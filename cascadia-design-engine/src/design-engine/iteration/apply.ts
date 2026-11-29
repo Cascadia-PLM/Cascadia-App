@@ -37,7 +37,12 @@ import type {
   DesignChange,
   FirmwareUnit,
 } from '../multidomain-types'
-import type { DesignArtifacts, DesignSessionStage, StageEvent } from '../types'
+import type {
+  BomNodeDraft,
+  DesignArtifacts,
+  DesignSessionStage,
+  StageEvent,
+} from '../types'
 import type { SessionStore } from '../stages/simulation'
 import {
   findAffectedAssemblies,

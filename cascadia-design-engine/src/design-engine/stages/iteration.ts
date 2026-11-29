@@ -572,7 +572,7 @@ export async function* runCorrectionLoop(
               .filter((change) => change.findingCheckIds.includes(check.id))
               .map((change) => change.targetTempId),
           )
-          revised[check.id] = loop.rounds
+          revised[check.id] = rounds
             .flatMap((r) => r.changes)
             .filter(
               (change) =>

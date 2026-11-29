@@ -46,7 +46,11 @@ import {
   worldInterfaceFrame,
 } from './world-placements'
 import type { WorldPlacement } from './world-placements'
-import type { SimulationCheck, SimulationCheckKind } from '../multidomain-types'
+import type {
+  SimulationCheck,
+  SimulationCheckKind,
+  SimulationDiscipline,
+} from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts } from '../types'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'

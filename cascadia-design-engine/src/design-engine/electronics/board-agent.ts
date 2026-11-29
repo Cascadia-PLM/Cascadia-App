@@ -21,13 +21,7 @@
 import { chat, maxIterations, toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
 import { runWorkerJob } from '../worker-job'
-import type {
-  BoardDesign,
-  BoardSpec,
-  CircuitDraft,
-  PinAssignment,
-  PowerRail,
-} from '../multidomain-types'
+import type { BoardDesign } from '../multidomain-types'
 import type { UsageAccumulator } from '@/ai/usage'
 import type {
   EcadBoardBuildResult,
@@ -439,9 +433,10 @@ export async function designBoard(
     // Parts placed on top of one another: a board that cannot be built
     // however clean its schematic is. Reported to be fixed, but a design
     // that is electrically right is still kept if nothing better follows.
-    const placementIssues = electricallyOk
-      ? placementConflicts(built.drc.errors, built.issues)
-      : []
+    const placementIssues =
+      electricallyOk && built
+        ? placementConflicts(built.drc.errors, built.issues)
+        : []
     issues.push(...placementIssues)
     const ok = electricallyOk && placementIssues.length === 0
 

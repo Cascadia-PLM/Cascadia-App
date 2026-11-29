@@ -275,7 +275,8 @@ The `MaterializationPreview` component renders the plan as a "What will happen" 
 4. Creates Part items in `Draft` state depth-first (leaves before parents) so BOM relationships can be established bottom-up
 5. Creates BOM relationships between parent and child parts
 6. Attaches the session's staged files to the items their BOM nodes became (see [Staged Files](#staged-files))
-7. Marks the session `complete` and records the materialization result
+7. Queues the CAD converter for each STEP it just attached, as an upload would, so the item page's viewer has a GLB/STL to show. Best effort: with no queue or no converter the item keeps its STEP and the conversion can be started from its page
+8. Marks the session `complete` and records the materialization result
 
 In `eco_required` mode, items are created via `ItemService.createOnBranch()` (as `added` working copies) and each is registered on the ECO with the `release` change action so it appears in the Affected Items tab. Nothing is written to `main` until the ECO is approved and merged.
 

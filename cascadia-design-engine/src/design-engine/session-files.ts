@@ -189,6 +189,12 @@ export class DesignSessionFileService {
     tempIdToItemId: ReadonlyMap<string, string>
     branchId: string
     userId: string
+    /** Told of each file this call attached (not ones attached before). */
+    onAttached?: (file: {
+      vaultFileId: string
+      itemId: string
+      fileName: string
+    }) => void
   }): Promise<number> {
     const { sessionId, artifacts, tempIdToItemId, branchId, userId } = args
     const referenced = referencedFileIds(artifacts)
@@ -213,7 +219,8 @@ export class DesignSessionFileService {
         continue
       }
 
-      await db.transaction(async (tx) => {
+      const vaultFileId = crypto.randomUUID()
+      const wrote = await db.transaction(async (tx) => {
         const [unattached] = await tx
           .select({ id: designSessionFiles.id })
           .from(designSessionFiles)
@@ -225,10 +232,9 @@ export class DesignSessionFileService {
           )
           .for('update')
         // Another run attached it between the listing and this lock.
-        if (!unattached) return
+        if (!unattached) return false
 
         const category = categoryForKind(file.kind)
-        const vaultFileId = crypto.randomUUID()
         await tx.insert(vaultFiles).values({
           id: vaultFileId,
           itemId,
@@ -259,7 +265,11 @@ export class DesignSessionFileService {
           .update(designSessionFiles)
           .set({ materializedVaultFileId: vaultFileId })
           .where(eq(designSessionFiles.id, file.id))
+        return true
       })
+      if (wrote) {
+        args.onAttached?.({ vaultFileId, itemId, fileName: file.fileName })
+      }
       attached++
     }
 

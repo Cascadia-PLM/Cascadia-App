@@ -58,6 +58,12 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
 Token cost in a report is an upper bound: it prices every input token at the
 full rate, and the count includes tokens served from the prompt cache.
 
+A materialized design's parts show in the 3D viewer only once the CAD
+converter (`cascadia-workers-cad`) has turned their STEPs into GLB/STL. It is
+not one of the workers a session needs, so it is easy to leave out; with it
+running, `convert-steps.ts` queues the conversion of every STEP in the lab
+database that has no viewable yet (`--dry` only counts them).
+
 ## What it writes
 
 `lab-runs/<stamp>-<brief>-<model>[-label]/` (git-ignored):

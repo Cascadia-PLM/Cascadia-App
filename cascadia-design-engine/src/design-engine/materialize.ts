@@ -46,6 +46,10 @@ import { BranchService } from '@/services/BranchService'
 import { CatalogService } from '@/services/CatalogService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { AlreadyExistsError, ConflictError, ValidationError } from '@/errors'
+import {
+  cadJobOutputFormats,
+  configuredCadOutputFormats,
+} from '@/jobs/definitions/conversion/types'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
 // Aliased: `preview()` builds a local `items` array of its own.
@@ -795,13 +799,26 @@ export class MaterializationService {
         'Could not resolve the branch to attach generated files on',
       )
     }
+    const newlyAttached: Array<{
+      vaultFileId: string
+      itemId: string
+      fileName: string
+    }> = []
     const attachedFiles = await DesignSessionFileService.attachToItems({
       sessionId: session.id,
       artifacts,
       tempIdToItemId: new Map(createdItems.map((i) => [i.tempId, i.itemId])),
       branchId: filesBranchId,
       userId,
+      onAttached: (file) => newlyAttached.push(file),
     })
+
+    // A STEP is not something the item page can show: the viewer reads the
+    // GLB/STL the CAD converter derives from it. An upload queues that
+    // conversion; so must this, or every generated part arrives with
+    // geometry nobody can look at. Best effort — an item with only its STEP
+    // is complete, and the conversion can be asked for from its page.
+    await queueViewables(newlyAttached, filesBranchId, userId)
 
     // Step 5: Update session and save materialization result to artifacts
     await DesignSessionService.setMaterializedDesign(
@@ -827,5 +844,50 @@ export class MaterializationService {
     await this.saveMaterializationResult(session.id, result)
 
     return result
+  }
+}
+
+const STEP_FILE = /\.(step|stp)$/i
+
+/** Queue the viewer derivatives of each newly attached STEP. */
+async function queueViewables(
+  files: ReadonlyArray<{
+    vaultFileId: string
+    itemId: string
+    fileName: string
+  }>,
+  branchId: string,
+  userId: string,
+): Promise<void> {
+  const steps = files.filter((file) => STEP_FILE.test(file.fileName))
+  if (steps.length === 0) return
+  const { JobService } = await import('@/jobs/JobService')
+  const outputFormats = cadJobOutputFormats(configuredCadOutputFormats(), false)
+  let failed = 0
+  for (const file of steps) {
+    try {
+      await JobService.submit(
+        'conversion.cad.step-to-stl',
+        {
+          vaultFileId: file.vaultFileId,
+          itemId: file.itemId,
+          outputBranchId: branchId,
+          outputFormats,
+          meshQuality: 'standard',
+          decompose: false,
+          userId,
+        },
+        userId,
+        { itemId: file.itemId },
+      )
+    } catch (error) {
+      failed++
+      if (failed === 1) {
+        serviceLogger.warn(
+          { err: error, itemId: file.itemId },
+          'Could not queue the viewable conversion of a generated STEP',
+        )
+      }
+    }
   }
 }

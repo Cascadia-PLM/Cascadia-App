@@ -52,6 +52,12 @@ interface PartRelationshipsPanelProps {
   itemType: string
   branchId?: string
   /**
+   * The item's `attributes` JSON, as the page already loaded it. The BOM tab
+   * reads the connector's `CAD_BOM` local-part rows from it — no extra
+   * request, and no new endpoint.
+   */
+  attributes?: Record<string, unknown>
+  /**
    * Hide add/remove affordances. Relationship changes are content edits of
    * the item, so they follow the click-Edit (checkout) policy — the parent
    * passes readOnly until the user holds the edit lock. The server enforces
@@ -77,6 +83,7 @@ export function PartRelationshipsPanel({
   itemId,
   itemType,
   branchId,
+  attributes,
   readOnly = false,
 }: PartRelationshipsPanelProps) {
   const { theme } = useTheme()
@@ -259,6 +266,7 @@ export function PartRelationshipsPanel({
           <TabsContent value="bom" className="mt-4">
             <BomView
               optionModel={parentPart?.optionModel ?? null}
+              attributes={attributes}
               nodes={bomQuery.data ?? []}
               loading={bomQuery.isPending || bomQuery.isFetching}
               expandedNodes={expandedBomNodes}

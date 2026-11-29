@@ -365,3 +365,76 @@ def compute_file_hash(file_path: str) -> str:
         for chunk in iter(lambda: f.read(8192), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+# ---------------------------------------------------------------------------
+# Session-staged files
+# ---------------------------------------------------------------------------
+#
+# A design session generates files before it has PLM items to attach them to
+# (materialization is its last stage). Those go in design_session_files,
+# keyed by session and BOM node; the bytes sit under the vault root exactly as
+# a vault file's do. A worker asked for a file by id may be handed either
+# kind, so the read path below looks in both.
+
+
+def insert_session_file(
+    session_id: str,
+    kind: str,
+    file_name: str,
+    file_size: int,
+    mime_type: str,
+    file_hash: str,
+    storage_path: str,
+    node_temp_id: Optional[str] = None,
+    metadata: Optional[dict] = None,
+) -> str:
+    """Insert a design_session_files row and return its id."""
+    conn = get_connection()
+    file_id = str(uuid.uuid4())
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO design_session_files "
+            "(id, session_id, node_temp_id, kind, file_name, mime_type, file_size, "
+            "file_hash, storage_path, metadata, created_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, NOW())",
+            (
+                file_id,
+                session_id,
+                node_temp_id,
+                kind,
+                file_name,
+                mime_type,
+                file_size,
+                file_hash,
+                storage_path,
+                psycopg.types.json.Json(metadata) if metadata else None,
+            ),
+        )
+    return file_id
+
+
+def get_stored_file_path(file_id: str) -> Optional[tuple[str, str]]:
+    """Resolve a file id to ``(storage_path, file_name)``.
+
+    Looks in ``vault_files`` first (soft-deleted rows included: a generator
+    re-reads what it produced) and then in ``design_session_files``. Returns
+    None when neither has it. ``storage_path`` is relative to the vault root.
+    """
+    conn = get_connection()
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT storage_path, file_name FROM vault_files WHERE id = %s",
+            (file_id,),
+        )
+        row = cur.fetchone()
+        if row:
+            return row[0], row[1]
+        cur.execute(
+            "SELECT storage_path, file_name FROM design_session_files WHERE id = %s",
+            (file_id,),
+        )
+        row = cur.fetchone()
+        if row:
+            return row[0], row[1]
+    return None

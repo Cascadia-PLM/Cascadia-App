@@ -6,11 +6,28 @@ import cadSettings from '@/server/routes/cad-settings'
 import partsCad from '@/server/routes/parts-cad'
 import { initiateCollaborativeDesignTool } from '@/ai/tools/design-engine-tool'
 import { registerTool } from '@/ai/tools/registry'
+import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { aiGenerationConfig } from '@/jobs/definitions/ai-generation/config'
 import { assemblyComposeConfig } from '@/jobs/definitions/assembly-composition/config'
+import {
+  ecadBoardBuildConfig,
+  ecadCircuitRenderConfig,
+  ecadLibrarySearchConfig,
+} from '@/jobs/definitions/ecad/config'
+import {
+  firmwareBuildConfig,
+  firmwareEmulateConfig,
+} from '@/jobs/definitions/firmware/config'
 import { freecadScriptConfig } from '@/jobs/definitions/freecad-script/config'
 import { mechanismGenerationConfig } from '@/jobs/definitions/mechanism-generation/config'
 import { parametricGenerationConfig } from '@/jobs/definitions/parametric-generation/config'
+import {
+  simFeaConfig,
+  simMassConfig,
+  simMotionConfig,
+  simScriptConfig,
+  simSpiceConfig,
+} from '@/jobs/definitions/simulation/config'
 import { aiGenerationHandler } from '@/jobs/node-handlers/ai-generation'
 import { JobTypeRegistry } from '@/jobs/registry'
 import { registerRoutes } from '@/api/route-registry'
@@ -23,6 +40,7 @@ export function registerDesignEngine(): void {
   done = true
 
   registerTool(initiateCollaborativeDesignTool)
+  registerMultidomainStages()
   registerRoutes('api-root', '/api/v1/design-engine', designEngine)
 }
 
@@ -52,6 +70,19 @@ export function registerCadGeneration(): void {
   JobTypeRegistry.register(assemblyComposeConfig)
   JobTypeRegistry.register(freecadScriptConfig)
   JobTypeRegistry.register(aiGenerationConfig)
+
+  // Electronics, firmware and simulation: every one executed by a Python
+  // worker (cascadia-workers-kicad, -firmware, -sim), none by a Node handler.
+  JobTypeRegistry.register(ecadLibrarySearchConfig)
+  JobTypeRegistry.register(ecadCircuitRenderConfig)
+  JobTypeRegistry.register(ecadBoardBuildConfig)
+  JobTypeRegistry.register(firmwareBuildConfig)
+  JobTypeRegistry.register(firmwareEmulateConfig)
+  JobTypeRegistry.register(simSpiceConfig)
+  JobTypeRegistry.register(simFeaConfig)
+  JobTypeRegistry.register(simMotionConfig)
+  JobTypeRegistry.register(simMassConfig)
+  JobTypeRegistry.register(simScriptConfig)
 }
 
 /**

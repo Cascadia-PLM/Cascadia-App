@@ -91,6 +91,10 @@ described under "The extension boundary" below; core never imports it.
   — Python: the CadQuery generator (parametric parts, mechanisms, assembly
   STEPs) and the headless FreeCAD runner (AI-written scripts), both serving the
   design engine.
+- **`cascadia-workers-kicad`**, **`cascadia-workers-firmware`** and
+  **`cascadia-workers-sim`** — Python: KiCad (schematics, draft boards),
+  PlatformIO (firmware builds and tests) and the simulators (ngspice, CalculiX)
+  behind the design engine's electronics, firmware and simulation stages.
 
 **The web never imports the api.** Its tsconfig maps no `@cascadia/api/*`
 path and the Vite alias plugin refuses the specifier, so a component that
@@ -265,6 +269,9 @@ npm run jobs:worker:dev    # Node.js worker only (requires RabbitMQ)
 npm run cad:worker:dev     # CAD converter only (Docker)
 npm run cadgen:worker:dev  # CadQuery CAD generator only (Docker) — design engine
 npm run freecad:worker:dev # FreeCAD runner only (Docker) — design engine
+npm run kicad:worker:dev   # KiCad worker only (Docker) — design engine electronics
+npm run firmware:worker:dev # Firmware worker only (Docker) — design engine firmware
+npm run sim:worker:dev     # Simulation worker only (Docker) — design engine simulation
 
 # Demo Stack (full pre-seeded environment via docker-compose.demo.yml)
 npm run demo:up       # Start the demo stack (Postgres, RabbitMQ, app, workers)
@@ -399,6 +406,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Generative CAD, the FreeCAD agent     | `./docs/features/cad-services.md`              |
 | The Python workers' test suites       | `./docs/development/python-worker-tests.md`    |
 | Measuring a design-engine change      | `./docs/development/design-engine-lab.md`      |
+| Electronics, firmware, simulation     | `./docs/features/design-engine-multidomain.md` |
 
 ## Architecture Quick Reference
 
@@ -785,19 +793,23 @@ the database, so no signing key exists to configure.
 A multi-stage AI workflow in the `cascadia-design-engine` module, at
 `cascadia-design-engine/src/design-engine/`:
 
-**Stages** (sequential): Toolset Establishment → Toolset Review → Requirements Drafting → Requirements Review → BOM Drafting → BOM Review → Materialization → CAD Generation → CAD Review → Assembly Composition → Assembly Review
+**Stages** (sequential): Toolset Establishment → Toolset Review → Requirements Drafting → Requirements Review → BOM Drafting → BOM Review → Electronics → Electronics Review → CAD Generation → CAD Review → Assembly Composition → Assembly Review → Firmware → Firmware Review → Simulation → Simulation Review → Materialization. Electronics runs only for a BOM with a circuit board and Firmware only for one with a Software part (`stage-applicability.ts`).
 
 The canonical stage enum is `DesignSessionStage` in `cascadia-design-engine/src/design-engine/types.ts`.
 
 **Key concepts:**
 
 - Sessions are persisted in the `design_sessions` table with JSONB artifacts; snapshots for rollback and forking in `design_session_snapshots`
-- Each drafting/review stage pair is one file in `stages/` (`toolset-establishment.ts`, `requirements.ts`, `bom.ts`, `cad-generation.ts`, `assembly-composition.ts`); materialization lives in `materialize.ts`, not `stages/`
+- Each drafting/review stage pair is one file in `stages/` (`toolset-establishment.ts`, `requirements.ts`, `bom.ts`, `cad-generation.ts`, `assembly-composition.ts`); materialization lives in `materialize.ts`, not `stages/`. Which stage follows which is decided only by `nextStageAfter()` in `stage-flow.ts`
 - Toolset Establishment captures the available manufacturing processes/tools and a scope (`in_house_only` | `in_house_preferred` | `unconstrained`); selections become per-BOM-node `ManufacturingConstraints` (FDM, laser-cut, CNC, …) that constrain downstream BOM and CAD generation
 - BOM drafting uses LLM tool-calling with tools defined in `tools/bom-tools.ts`
-- Materialization creates actual PLM items (parts, requirements, relationships, change order) from the draft, through the same services any other client uses
-- CAD generation has the AI provider write a FreeCAD Python script per part, executed by the FreeCAD runner (`cascadia-workers-freecad-runner/`) in an iterate-on-report loop (`cad-generation/freecad-agent.ts`); the accepted script's STEP lands in the vault
+- Materialization is the last stage and the session's only write into PLM: it creates the items (parts, requirements, relationships, change order) from the draft, through the same services any other client uses, and attaches the files the session generated. Until then generated files are staged in `design_session_files`, keyed by session and BOM node
+- CAD generation has the AI provider write a FreeCAD Python script per part, executed by the FreeCAD runner (`cascadia-workers-freecad-runner/`) in an iterate-on-report loop (`cad-generation/freecad-agent.ts`); the accepted script's STEP is stored in the vault's storage and staged against the session
 - Assembly composition plans placements with the LLM, serializes them to an assembly script, and renders the STEP via the CadQuery worker (`cascadia-workers-cad-generator/`)
+- Electronics designs each board (a "<function> PCB Assembly" BOM node) in KiCad through the KiCad worker: schematic with ERC, a **draft** placed-and-autorouted PCB, and a STEP that becomes the board node's geometry (`generationMethod: 'ecad'` — `isEcadBoard` makes it one finished body to CAD and assembly)
+- Firmware writes a PlatformIO project per Software part against a pin header generated from the board's pin map; the firmware worker builds it, runs host unit tests and cppcheck
+- Simulation plans checks tied to requirements (mechanical: mass, motion interference, FEA, calculations; electrical: ERC, power budget, pin compatibility, SPICE; software: build, unit tests, static analysis, AVR-only emulation), each individually selectable and selected by default, then runs them on the workers
+- A failed check drives a bounded correction loop (`stages/iteration.ts`, every decision in `iteration/loop-policy.ts`): part-geometry and firmware changes apply automatically, circuit/BOM/requirement changes wait for the user's approval, 3 rounds and 2 attempts per finding by default. See `docs/features/design-engine-multidomain.md`
 - SSE streaming for real-time updates via `POST /api/v1/design-engine/sessions/:id/stream`
 - UI workspace at `/designs/collaborative/$sessionId` (routes under `cascadia-design-engine/src/routes/`, composed by `cascadia-app/vite.config.ts`)
 
@@ -817,7 +829,15 @@ from `modules.schema.ts`.
 
 **FreeCAD runner** (`cascadia-workers-freecad-runner/`): headless FreeCAD (conda-forge). Executes AI-written scripts in a sandboxed child process — scrubbed environment, resource limits, wall-clock deadline — validates `result`, and stores the accepted STEP. A failing script is a completed job with `ok: false`; the agent's revision is the retry.
 
-CI runs none of the three workers' suites (only `cascadia-workers-commons`); they run locally — see `docs/development/python-worker-tests.md`.
+**KiCad worker** (`cascadia-workers-kicad/`): KiCad 9 (`kicad-cli`, `pcbnew`) and Freerouting. Library search, schematic render + ERC, draft board build + DRC + STEP, for the design engine's Electronics stage.
+
+**Firmware worker** (`cascadia-workers-firmware/`): PlatformIO (ESP32, RP2040, AVR), Unity host tests, cppcheck, simavr. Builds and tests the firmware the design engine writes; emulation is AVR only.
+
+**Simulation worker** (`cascadia-workers-sim/`): ngspice, CalculiX + gmsh, CadQuery. SPICE, structural FEA, motion-interference sweeps, mass properties and sandboxed engineering calculations for the Simulation stage.
+
+Every worker that writes to the shared vault runs as uid 999 (pinned in each Dockerfile), because one worker creates the directories the next writes into.
+
+CI runs none of these workers' suites (only `cascadia-workers-commons`); they run locally — see `docs/development/python-worker-tests.md`.
 
 ## Windows-Specific Notes
 

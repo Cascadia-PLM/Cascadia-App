@@ -5,7 +5,8 @@
  * Collaborative Design Engine
  *
  * Orchestrates the human-in-the-loop design workflow:
- * description -> requirements -> BOM structure -> materialization
+ * description -> requirements -> BOM structure -> CAD -> assembly ->
+ * materialization
  *
  * Each stage uses LLM-powered analysis with streaming output,
  * tool calls for searching existing PLM data, and structured
@@ -21,8 +22,23 @@ import { runBomStage } from './stages/bom'
 import { runCadGenerationStage } from './stages/cad-generation'
 import { runAssemblyCompositionStage } from './stages/assembly-composition'
 import { MaterializationService } from './materialize'
+import { nextStageAfter } from './stage-flow'
+import { runElectronicsStage } from './stages/electronics'
+import { runFirmwareStage } from './stages/firmware'
+import {
+  markChecksStale,
+  runSimulationPlanStage,
+  runSimulationRunStage,
+  setCheckSelection,
+} from './stages/simulation'
+import { decideProposedChanges, runCorrectionLoop } from './stages/iteration'
+import {
+  beginUpstreamReentry,
+  settleUpstreamReentry,
+} from './iteration/upstream'
 import type {
   BomNodeDraft,
+  ConfirmableStage,
   DesignArtifacts,
   DesignEngine,
   DesignSessionContext,
@@ -35,6 +51,15 @@ import type {
 } from './types'
 import { NotFoundError, ValidationError } from '@/errors'
 
+/** What a session's artifacts are before any stage has run. */
+const EMPTY_ARTIFACTS: DesignArtifacts = {
+  description: '',
+  requirements: [],
+  bom: null,
+  clarifications: [],
+  userMessages: [],
+}
+
 /**
  * Count items still awaiting review for the gate being confirmed.
  * Only the requirements and BOM gates track per-item review state.
@@ -42,7 +67,7 @@ import { NotFoundError, ValidationError } from '@/errors'
  */
 function countUnresolvedItems(
   artifacts: DesignArtifacts,
-  stage: 'toolset' | 'requirements' | 'bom' | 'cad' | 'assembly',
+  stage: ConfirmableStage,
 ): number {
   if (stage === 'requirements') {
     return artifacts.requirements.filter(
@@ -292,6 +317,153 @@ export class CollaborativeDesignEngine implements DesignEngine {
     )
   }
 
+  async *runElectronicsStage(
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { boardTempId: string; feedback: string },
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      this.staleAfter(
+        session,
+        runElectronicsStage(session, signal, revise),
+        revise?.boardTempId,
+      ),
+    )
+  }
+
+  async *runFirmwareStage(
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { softwareTempId: string; feedback: string },
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      this.staleAfter(
+        session,
+        runFirmwareStage(session, signal, revise),
+        revise?.softwareTempId,
+      ),
+    )
+  }
+
+  /**
+   * After a board or firmware unit is revised by hand, forget the simulation
+   * results that described the old one.
+   */
+  private async *staleAfter(
+    session: { id: string; artifacts: DesignArtifacts | null },
+    generator: AsyncIterable<StageEvent>,
+    revisedTempId: string | undefined,
+  ): AsyncIterable<StageEvent> {
+    yield* generator
+    const simulation = session.artifacts?.simulation
+    if (!revisedTempId || !session.artifacts || !simulation) return
+    const stale = markChecksStale(simulation, new Set([revisedTempId]))
+    if (stale.length === 0) return
+    await DesignSessionService.updateArtifacts(session.id, session.artifacts)
+    yield { type: 'artifact_update', artifacts: { simulation } }
+  }
+
+  async *planSimulation(
+    sessionId: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      runSimulationPlanStage(session, signal),
+    )
+  }
+
+  async *runSimulation(
+    sessionId: string,
+    signal?: AbortSignal,
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      runSimulationRunStage(session, signal),
+    )
+  }
+
+  async setSimulationSelection(
+    sessionId: string,
+    selection: Record<string, boolean>,
+  ): Promise<void> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new NotFoundError('DesignSession', sessionId)
+    const simulation = session.artifacts?.simulation
+    if (!session.artifacts || !simulation) {
+      throw new ValidationError('This session has no simulation plan yet')
+    }
+    setCheckSelection(simulation, selection)
+    await DesignSessionService.updateArtifacts(
+      sessionId,
+      session.artifacts,
+      session.artifactsVersion,
+    )
+  }
+
+  /**
+   * Run the correction loop, first recording any decisions the user made on
+   * changes awaiting approval. When the loop hands an approved BOM or
+   * requirement change back, the session goes to that stage and its drafting
+   * run starts here, with the change as guidance; the user confirms the gates
+   * from there back down to simulation.
+   */
+  async *runCorrection(
+    sessionId: string,
+    signal?: AbortSignal,
+    decisions?: Array<{ changeId: string; approved: boolean; note?: string }>,
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+    if (session.artifacts?.materializationResult) {
+      throw new ValidationError(
+        'This session has been materialized; its design can no longer be corrected here.',
+      )
+    }
+
+    if (decisions?.length && session.artifacts?.iteration) {
+      decideProposedChanges(session.artifacts.iteration, decisions)
+      await DesignSessionService.updateArtifacts(sessionId, session.artifacts)
+    }
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      runCorrectionLoop(session, signal),
+    )
+    if (signal?.aborted) return
+
+    const current = await DesignSessionService.getById(sessionId)
+    if (!current?.artifacts) return
+    const stage = beginUpstreamReentry(current.artifacts)
+    if (!stage) return
+    await DesignSessionService.updateArtifacts(sessionId, current.artifacts)
+    await DesignSessionService.updateStage(sessionId, stage)
+    yield {
+      type: 'artifact_update',
+      artifacts: {
+        iteration: current.artifacts.iteration,
+        simulation: current.artifacts.simulation,
+      },
+    }
+    yield* stage === 'bom_drafting'
+      ? this.runBomStage(sessionId, signal)
+      : this.runRequirementsStage(sessionId, signal)
+  }
+
   async pause(sessionId: string): Promise<void> {
     await DesignSessionService.updateStatus(sessionId, 'paused')
   }
@@ -375,26 +547,23 @@ export class CollaborativeDesignEngine implements DesignEngine {
 
   async confirmStage(
     sessionId: string,
-    stage: 'toolset' | 'requirements' | 'bom' | 'cad' | 'assembly',
+    stage: ConfirmableStage,
     options?: { force?: boolean },
   ): Promise<void> {
-    const transitions: Record<
-      typeof stage,
-      { reviewStage: DesignSessionStage; nextStage: DesignSessionStage }
-    > = {
-      toolset: {
-        reviewStage: 'toolset_review',
-        nextStage: 'requirements_drafting',
-      },
-      requirements: {
-        reviewStage: 'requirements_review',
-        nextStage: 'bom_drafting',
-      },
-      bom: { reviewStage: 'bom_review', nextStage: 'materialization' },
-      cad: { reviewStage: 'cad_review', nextStage: 'assembly_composition' },
-      assembly: { reviewStage: 'assembly_review', nextStage: 'complete' },
+    // Only the gate being closed is named here. Where the session goes next
+    // depends on what it contains and on which stages exist — see
+    // `nextStageAfter`.
+    const reviewStages: Record<typeof stage, DesignSessionStage> = {
+      toolset: 'toolset_review',
+      requirements: 'requirements_review',
+      bom: 'bom_review',
+      electronics: 'electronics_review',
+      cad: 'cad_review',
+      assembly: 'assembly_review',
+      firmware: 'firmware_review',
+      simulation: 'simulation_review',
     }
-    const { reviewStage, nextStage } = transitions[stage]
+    const reviewStage = reviewStages[stage]
 
     const session = await DesignSessionService.getById(sessionId)
 
@@ -410,6 +579,14 @@ export class CollaborativeDesignEngine implements DesignEngine {
       }
     }
 
+    // Coming back through the BOM gate after an approved correction: drop
+    // the geometry, boards and firmware of exactly the nodes it changed, so
+    // the stages below regenerate those and skip everything else.
+    if (stage === 'bom' && session?.artifacts?.iteration?.upstreamBaseline) {
+      settleUpstreamReentry(session.artifacts)
+      await DesignSessionService.updateArtifacts(sessionId, session.artifacts)
+    }
+
     // Snapshot the user-approved state at every gate — the diff base for
     // review stages and the restore target for reopenStage.
     if (session?.artifacts) {
@@ -421,6 +598,10 @@ export class CollaborativeDesignEngine implements DesignEngine {
       )
     }
 
+    const nextStage = nextStageAfter(
+      reviewStage,
+      session?.artifacts ?? EMPTY_ARTIFACTS,
+    )
     await DesignSessionService.updateStage(sessionId, nextStage)
     if (nextStage === 'complete') {
       await DesignSessionService.updateStatus(sessionId, 'completed')
@@ -431,6 +612,13 @@ export class CollaborativeDesignEngine implements DesignEngine {
    * Reopen a previously confirmed review gate, restoring the artifacts that
    * were approved there. This is the only sanctioned way to move a session
    * backward — the raw PATCH stage endpoint rejects backward moves.
+   *
+   * Allowed from any later stage until the session is materialized, CAD and
+   * assembly review included: nothing before materialization writes to PLM,
+   * so there is nothing to undo there. The restored artifacts predate any
+   * geometry generated since; the staged files of the abandoned pass stay in
+   * `design_session_files`, unreferenced, and materialization attaches only
+   * files the BOM names.
    */
   async reopenStage(
     sessionId: string,

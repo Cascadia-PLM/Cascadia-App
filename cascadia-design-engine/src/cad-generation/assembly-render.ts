@@ -5,10 +5,11 @@
  * Assembly Render
  *
  * Submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which
- * imports each child STEP from the vault, applies the plan's placement
+ * imports each child STEP from the vault's storage (a child may be a vault
+ * file or a file staged on a session), applies the plan's placement
  * transforms (rotateX → rotateY → rotateZ about the global origin, in
  * degrees, then translate — the same convention assembly-script.ts serializes),
- * and exports one structured STEP assembly back into the vault.
+ * and exports one structured STEP assembly, registered against the target.
  *
  * The same job, run with `checkOnly`, places the parts and reports where
  * each landed and which pairs of solids overlap, storing nothing. That is how
@@ -16,7 +17,8 @@
  * and this process does not.
  */
 
-import type { AssemblyPlan, BoundingBox3D } from './types'
+import { fileTargetPayload } from './types'
+import type { AssemblyPlan, BoundingBox3D, GeneratedFileTarget } from './types'
 import type {
   AssemblyInterference,
   AssemblyPlacedPart,
@@ -48,8 +50,11 @@ interface AssemblyJobOptions {
   assemblyName: string
   /** Children with geometry — the source of truth for STEP file keys */
   children: Array<AssemblyRenderChild>
-  itemId: string
-  branchId: string
+  /**
+   * Where the rendered STEP is registered. A check stores nothing and needs
+   * none; a render without one is refused before a job is submitted.
+   */
+  target?: GeneratedFileTarget
   userId: string
   signal?: AbortSignal
   maxWaitMs?: number
@@ -93,6 +98,9 @@ async function runAssemblyJob(
   if (placements.length === 0) {
     throw new Error('Assembly plan has no placements matching known children')
   }
+  if (!checkOnly && !options.target) {
+    throw new Error('Assembly render needs an item or a session to store into')
+  }
 
   // Dynamic import keeps the DB out of the client bundle
   const { JobService } = await import('@/jobs/JobService')
@@ -102,14 +110,15 @@ async function runAssemblyJob(
     {
       assemblyTempId: options.plan.assemblyTempId,
       assemblyName: options.assemblyName,
-      itemId: options.itemId,
-      branchId: options.branchId,
+      ...(options.target ? fileTargetPayload(options.target) : {}),
       userId: options.userId,
       placements,
       ...(checkOnly ? { checkOnly: true } : {}),
     },
     options.userId,
-    { priority: 'high', itemId: options.itemId },
+    options.target && 'itemId' in options.target
+      ? { priority: 'high', itemId: options.target.itemId }
+      : { priority: 'high' },
   )
 
   const maxWaitMs = options.maxWaitMs ?? 180_000

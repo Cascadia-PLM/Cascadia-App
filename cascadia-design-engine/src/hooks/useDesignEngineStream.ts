@@ -84,6 +84,18 @@ type StreamAction =
   | 'confirm_bom'
   | 'confirm_cad'
   | 'confirm_assembly'
+  | 'confirm_electronics'
+  | 'confirm_firmware'
+  | 'confirm_simulation'
+  | 'start_electronics'
+  | 'start_firmware'
+  | 'plan_simulation'
+  | 'run_simulation'
+  | 'select_checks'
+  | 'run_correction'
+  | 'decide_changes'
+  | 'revise_board'
+  | 'revise_firmware'
   | 'answer_clarification'
   | 'send_message'
   | 'revise'
@@ -97,7 +109,23 @@ interface StreamActionExtra {
   feedback?: string
   targetStage?: 'toolset_review' | 'requirements_review' | 'bom_review'
   force?: boolean
+  selection?: Record<string, boolean>
+  decisions?: Array<{ changeId: string; approved: boolean; note?: string }>
 }
+
+/** Actions answered with the updated session rather than an event stream. */
+const NON_STREAMING: ReadonlySet<StreamAction> = new Set([
+  'confirm_toolset',
+  'confirm_requirements',
+  'confirm_bom',
+  'confirm_cad',
+  'confirm_assembly',
+  'confirm_electronics',
+  'confirm_firmware',
+  'confirm_simulation',
+  'select_checks',
+  'reopen_stage',
+])
 
 export function useDesignEngineStream({
   sessionId,
@@ -291,14 +319,7 @@ export function useDesignEngineStream({
   const sendAction = useCallback(
     async (action: StreamAction, extra?: StreamActionExtra) => {
       // Handle non-streaming actions (stage confirmations and reopens)
-      if (
-        action === 'confirm_toolset' ||
-        action === 'confirm_requirements' ||
-        action === 'confirm_bom' ||
-        action === 'confirm_cad' ||
-        action === 'confirm_assembly' ||
-        action === 'reopen_stage'
-      ) {
+      if (NON_STREAMING.has(action)) {
         // Guard against double-clicks
         if (state.isStreaming) return
         setState((prev) => ({ ...prev, isStreaming: true, error: null }))
@@ -328,7 +349,8 @@ export function useDesignEngineStream({
               isStreaming: false,
               currentStage: session.stage as DesignSessionStage,
               artifacts: session.artifacts ?? prev.artifacts,
-              events: [],
+              // Ticking a check is not a new stage: keep the feed.
+              events: action === 'select_checks' ? prev.events : [],
             }))
           } else {
             // Response OK but no session — log and show error

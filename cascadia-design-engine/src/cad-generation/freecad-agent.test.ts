@@ -185,7 +185,7 @@ function generate(overrides: Record<string, unknown> = {}) {
     },
     partName: 'Bracket',
     userId: USER_ID,
-    itemId: ITEM_ID,
+    target: { itemId: ITEM_ID },
     execute,
     ...overrides,
   })

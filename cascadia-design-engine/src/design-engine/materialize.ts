@@ -5,7 +5,10 @@
  * Materialization Service
  *
  * Converts the session's reviewed artifacts (requirements + BOM draft) into
- * real PLM data. The contract is computed by plan() and shared between
+ * real PLM data, and attaches the files the session generated along the way.
+ * It is the session's last stage and its only write into PLM: until it runs,
+ * a session owns no item, and abandoning one leaves nothing behind. The
+ * contract is computed by plan() and shared between
  * preview() and execute(), so what the user is told will happen is exactly
  * what happens:
  *
@@ -23,6 +26,9 @@
 
 import { and, asc, sql } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
+import { DesignSessionFileService } from './session-files'
+import { resolveSessionBranchId } from './session-branch'
+import { nextStageAfter } from './stage-flow'
 import { activeRequirements } from './types'
 import type { BaseItem } from '@/items/types/base'
 import type { DesignSession } from './session-service'
@@ -261,8 +267,9 @@ export class MaterializationService {
 
   /**
    * Execute materialization following the plan: create the design if needed,
-   * then create all requirements, parts, and BOM relationships in 'Draft'
-   * state on the target design's main branch.
+   * create all requirements, parts, and BOM relationships in 'Draft' state on
+   * the target design's main branch (or the ECO's), then attach the session's
+   * staged files to the items they were generated for.
    */
   static async execute(
     session: DesignSession,
@@ -773,8 +780,35 @@ export class MaterializationService {
 
     await createPartNode(bom.rootAssembly)
 
-    // Step 4: Update session and save materialization result to artifacts
-    await DesignSessionService.setMaterializedDesign(session.id, designId)
+    // Step 4: Attach what the session generated before it had items — part
+    // and assembly STEPs today — to the items just created, on the branch
+    // they were created on. Before the session is marked complete, because
+    // that clears the journal: a failure here must leave a resumable run, not
+    // a finished session whose items have no geometry. Not journaled itself;
+    // each staged row records its own attachment (see `attachToItems`).
+    const filesBranchId = await resolveSessionBranchId({
+      designId,
+      ecoId: changeOrderId,
+    })
+    if (!filesBranchId) {
+      throw new ValidationError(
+        'Could not resolve the branch to attach generated files on',
+      )
+    }
+    const attachedFiles = await DesignSessionFileService.attachToItems({
+      sessionId: session.id,
+      artifacts,
+      tempIdToItemId: new Map(createdItems.map((i) => [i.tempId, i.itemId])),
+      branchId: filesBranchId,
+      userId,
+    })
+
+    // Step 5: Update session and save materialization result to artifacts
+    await DesignSessionService.setMaterializedDesign(
+      session.id,
+      designId,
+      nextStageAfter('materialization', artifacts),
+    )
 
     const result: MaterializationResult = {
       mode: plan.mode,
@@ -785,9 +819,11 @@ export class MaterializationService {
       ...(changeOrderNumber ? { ecoNumber: changeOrderNumber } : {}),
       createdItems,
       bomRelationshipsCreated,
+      attachedFiles,
     }
 
-    // Save result into artifacts for downstream CAD generation stage
+    // Save the result into artifacts: it is what the workspace shows, and
+    // what marks the session as materialized for every later decision.
     await this.saveMaterializationResult(session.id, result)
 
     return result

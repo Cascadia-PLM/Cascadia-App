@@ -29,8 +29,13 @@ class FreecadScriptPayload(BaseModel):
     partName: str
     userId: str
     persist: bool
+    # A persisted STEP is registered against an item (itemId, with its
+    # branchId) or against a design session's BOM node (sessionId +
+    # nodeTempId): a session has no items until it is materialized.
     itemId: Optional[str] = None
     branchId: Optional[str] = None
+    sessionId: Optional[str] = None
+    nodeTempId: Optional[str] = None
     partTempId: Optional[str] = None
     timeoutMs: Optional[int] = None
 
@@ -105,6 +110,8 @@ class FreecadScriptResult(BaseModel):
     issues: list[str] = Field(default_factory=list)
     geometry: Optional[GeometrySummary] = None
     interfaceFrames: list[InterfaceFrame] = Field(default_factory=list)
+    # A design_session_files id when the run was session-targeted. The name
+    # predates staging and is kept so stored reports still read.
     vaultFileId: Optional[str] = None
     fileName: Optional[str] = None
 

@@ -65,3 +65,6 @@ __pycache__/
 
 # Design-engine lab output
 lab-runs/
+
+# Sample outputs from running the KiCad worker by hand
+cascadia-workers-kicad/out/

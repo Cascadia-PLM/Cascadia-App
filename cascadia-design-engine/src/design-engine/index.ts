@@ -5,12 +5,19 @@
  * Collaborative Design Engine
  *
  * AI-powered human-in-the-loop workflow:
- * description -> requirements -> BOM structure -> materialization
+ * description -> requirements -> BOM structure -> CAD -> assembly ->
+ * materialization
  */
 
 export { CollaborativeDesignEngine, designEngine } from './engine'
 export { DesignSessionService } from './session-service'
 export { MaterializationService } from './materialize'
+export { DesignSessionFileService } from './session-files'
+export {
+  nextStageAfter,
+  registerStageApplicability,
+  stageApplies,
+} from './stage-flow'
 
 // Re-export all types
 export type {

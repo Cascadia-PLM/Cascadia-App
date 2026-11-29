@@ -18,9 +18,33 @@ import type {
 /** How a part's geometry was produced. */
 export type CadGenerationMethod = 'parametric' | 'freecad' | 'mechanism'
 
+/**
+ * Where a generated file is registered once its bytes are stored.
+ *
+ * A design session has no items until materialization, its last stage, so it
+ * stages files against itself and the BOM node they are for; the part page,
+ * and a session materialized under the old order, attach them to an item.
+ */
+export type GeneratedFileTarget =
+  | { itemId: string; branchId?: string }
+  | { sessionId: string; nodeTempId: string }
+
+/** The target as the generation jobs' payloads spell it. */
+export function fileTargetPayload(target: GeneratedFileTarget): {
+  itemId?: string
+  branchId?: string
+  sessionId?: string
+  nodeTempId?: string
+} {
+  return 'sessionId' in target
+    ? { sessionId: target.sessionId, nodeTempId: target.nodeTempId }
+    : { itemId: target.itemId, branchId: target.branchId }
+}
+
 export interface CadGenerationResult {
   tempId: string
-  itemId: string
+  /** The item the file was attached to; absent when it was staged on a session. */
+  itemId?: string
   success: boolean
   generationMethod?: CadGenerationMethod
   vaultFileId?: string

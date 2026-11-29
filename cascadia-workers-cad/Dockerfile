@@ -56,7 +56,11 @@ ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
 # Create non-root user and Xvfb socket directory
-RUN groupadd -r cadworker && useradd -r -g cadworker -m cadworker && \
+# Every worker that writes to the shared vault runs as uid 999. A worker
+# creates directories there that the next one writes into (a session's staging
+# folder is created by whichever stage runs first), so the uid is pinned
+# rather than left to whatever `useradd -r` hands out in each base image.
+RUN groupadd -r cadworker && useradd -r -u 999 -g cadworker -m cadworker && \
     mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
 
 # Create app directory and vault mount point

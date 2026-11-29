@@ -15,7 +15,13 @@
  *   would only burn a worker slot to reach the same traceback.
  * - `persist` is false while the agent iterates, so a dozen attempts leave
  *   nothing in the vault. The accepted script is run once more with
- *   `persist: true`, which is the only run that writes a `vault_files` row.
+ *   `persist: true`, which is the only run that registers a file.
+ *
+ * Where a persisted STEP is registered depends on who asked. A design session
+ * has no items until it is materialized, so it names itself and the BOM node
+ * (`sessionId` + `nodeTempId`) and the worker writes a `design_session_files`
+ * row; a part page names the item (`itemId`, with its `branchId`) and gets a
+ * `vault_files` row, as it always has. The bytes are stored the same way.
  */
 
 import { z } from 'zod'
@@ -42,18 +48,30 @@ export const freecadScriptPayloadSchema = z
     /** Used for the STEP file name and the job log. */
     partName: z.string().min(1).max(200),
     userId: z.string().uuid(),
-    /** Write the STEP into the vault (requires `itemId`). False while iterating. */
+    /**
+     * Store the STEP and register it — against `itemId`, or against
+     * `sessionId` + `nodeTempId`. False while iterating.
+     */
     persist: z.boolean(),
     itemId: z.string().uuid().optional(),
     branchId: z.string().uuid().optional(),
+    sessionId: z.string().uuid().optional(),
+    nodeTempId: z.string().optional(),
     partTempId: z.string().optional(),
     /** Wall-clock budget for the script process; the worker clamps it. */
     timeoutMs: z.number().int().min(10_000).max(600_000).optional(),
   })
-  .refine((payload) => !payload.persist || payload.itemId !== undefined, {
-    message: 'itemId is required when persist is true',
-    path: ['itemId'],
-  })
+  .refine(
+    (payload) =>
+      !payload.persist ||
+      payload.itemId !== undefined ||
+      (payload.sessionId !== undefined && payload.nodeTempId !== undefined),
+    {
+      message:
+        'itemId, or sessionId with nodeTempId, is required when persist is true',
+      path: ['itemId'],
+    },
+  )
 
 export type FreecadScriptPayload = z.infer<typeof freecadScriptPayloadSchema>
 
@@ -125,7 +143,12 @@ export const freecadScriptResultSchema = z.object({
   geometry: freecadGeometrySummarySchema.optional(),
   /** The script's `interfaces` declaration, validated. Empty when it made none. */
   interfaceFrames: z.array(interfaceFrameSchema).optional(),
-  /** Set only when `persist` was true and the STEP was stored. */
+  /**
+   * Set only when `persist` was true and the STEP was stored. A `vault_files`
+   * id for an item-targeted run and a `design_session_files` id for a
+   * session-targeted one; the name predates the second and is kept so reports
+   * and sessions already stored still read.
+   */
   vaultFileId: z.string().uuid().optional(),
   fileName: z.string().optional(),
 })

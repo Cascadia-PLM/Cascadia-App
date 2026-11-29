@@ -29,6 +29,9 @@ const CAD_WORKERS = [
   ['cascadia-workers-cad', 'cad-converter-dev'],
   ['cascadia-workers-cad-generator', 'cad-generator-dev'],
   ['cascadia-workers-freecad-runner', 'freecad-runner-dev'],
+  ['cascadia-workers-kicad', 'kicad-worker-dev'],
+  ['cascadia-workers-firmware', 'firmware-worker-dev'],
+  ['cascadia-workers-sim', 'sim-worker-dev'],
 ]
 
 const services = CAD_WORKERS.filter(([dir]) => existsSync(dir)).map(

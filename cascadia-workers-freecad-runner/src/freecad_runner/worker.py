@@ -44,6 +44,7 @@ from .db import (
     claim_job,
     close_connection,
     compute_file_hash,
+    insert_session_file,
     insert_vault_file,
     mark_job_completed,
     mark_job_failed,
@@ -415,8 +416,15 @@ def _execute_script_job(
             update_job_progress(job_id, 95, "Reporting...")
             return result
 
-        if not payload.itemId:
-            raise ValueError("persist requires itemId")
+        # A design session stages its files until materialization; anything
+        # else names the item. Checked before a byte is written.
+        staged = bool(payload.sessionId)
+        if staged and not payload.nodeTempId:
+            raise ValueError("persist to a session requires nodeTempId")
+        if not staged and not payload.itemId:
+            raise ValueError(
+                "persist requires itemId, or sessionId with nodeTempId"
+            )
 
         update_job_progress(job_id, 85, "Storing in vault...")
 
@@ -441,19 +449,34 @@ def _execute_script_job(
             "scriptSha256": hashlib.sha256(payload.script.encode("utf-8")).hexdigest(),
         }
 
-        vault_file_id = insert_vault_file(
-            item_id=payload.itemId,
-            branch_id=payload.branchId,
-            file_name=step_filename,
-            original_file_name=step_filename,
-            file_size=file_size,
-            mime_type="application/step",
-            file_hash=file_hash,
-            storage_path=vault_storage_path,
-            uploaded_by=payload.userId,
-            file_category="cad_model",
-            cad_metadata=cad_metadata,
-        )
+        if staged:
+            # The metadata is kept whole, so the vault file materialization
+            # makes of this row carries what a directly attached one would.
+            vault_file_id = insert_session_file(
+                session_id=payload.sessionId,
+                kind="part_step",
+                file_name=step_filename,
+                file_size=file_size,
+                mime_type="application/step",
+                file_hash=file_hash,
+                storage_path=vault_storage_path,
+                node_temp_id=payload.nodeTempId,
+                metadata=cad_metadata,
+            )
+        else:
+            vault_file_id = insert_vault_file(
+                item_id=payload.itemId,
+                branch_id=payload.branchId,
+                file_name=step_filename,
+                original_file_name=step_filename,
+                file_size=file_size,
+                mime_type="application/step",
+                file_hash=file_hash,
+                storage_path=vault_storage_path,
+                uploaded_by=payload.userId,
+                file_category="cad_model",
+                cad_metadata=cad_metadata,
+            )
 
         add_job_log(
             job_id,

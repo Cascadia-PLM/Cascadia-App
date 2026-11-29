@@ -16,6 +16,11 @@ interface AssemblyReviewPanelProps {
   rootAssembly: BomNodeDraft
   onConfirmAssembly: () => void
   onRecompose?: () => void
+  /**
+   * The session was materialized before its CAD ran (the old stage order),
+   * so confirming here finishes it. Otherwise materialization comes next.
+   */
+  alreadyMaterialized?: boolean
   className?: string
 }
 
@@ -23,6 +28,7 @@ export function AssemblyReviewPanel({
   rootAssembly,
   onConfirmAssembly,
   onRecompose,
+  alreadyMaterialized,
   className,
 }: AssemblyReviewPanelProps) {
   const assemblies = collectAssemblies(rootAssembly)
@@ -156,7 +162,9 @@ export function AssemblyReviewPanel({
         disabled={completedAssemblies.length === 0}
       >
         <Check className="h-4 w-4 mr-2" />
-        Confirm &amp; Complete
+        {alreadyMaterialized
+          ? 'Confirm & Complete'
+          : 'Confirm & Proceed to Materialization'}
       </Button>
     </div>
   )

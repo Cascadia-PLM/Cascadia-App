@@ -44,7 +44,11 @@ import {
   CAD_GENERATION_DISABLED_MESSAGE,
   resolveCadGenerationSettings,
 } from './settings'
-import type { BoundingBox3D, CadPromptContext } from './types'
+import type {
+  BoundingBox3D,
+  CadPromptContext,
+  GeneratedFileTarget,
+} from './types'
 import type {
   CylinderGroup,
   FreecadGeometrySummary,
@@ -75,9 +79,8 @@ export interface FreecadAgentOptions {
   promptContext: CadPromptContext
   partName: string
   userId: string
-  /** The item the accepted STEP is attached to. */
-  itemId: string
-  branchId?: string
+  /** Where the accepted STEP is registered: an item, or a session's BOM node. */
+  target: GeneratedFileTarget
   /** Resolves the AI provider and budget; the global row when omitted. */
   programId?: string | null
   /** On regeneration: the script that produced the previous geometry. */
@@ -102,6 +105,7 @@ export interface FreecadAgentOptions {
 export type FreecadAgentResult =
   | {
       success: true
+      /** A session file id when the target was a session; see `GeneratedFileTarget`. */
       vaultFileId: string
       fileName: string
       boundingBox?: BoundingBox3D
@@ -512,8 +516,7 @@ export async function generatePartWithFreecad(
       partName: options.partName,
       userId: options.userId,
       persist: true,
-      itemId: options.itemId,
-      branchId: options.branchId,
+      target: options.target,
       timeoutMs,
       signal: options.signal,
     })

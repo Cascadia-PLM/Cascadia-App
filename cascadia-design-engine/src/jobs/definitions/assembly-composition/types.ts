@@ -9,35 +9,59 @@ const vector3Schema = z.object({
   z: z.number(),
 })
 
-export const assemblyComposePayloadSchema = z.object({
-  assemblyTempId: z.string(),
-  assemblyName: z.string(),
-  itemId: z.string().uuid(),
-  branchId: z.string().uuid(),
-  userId: z.string().uuid(),
-  placements: z
-    .array(
-      z.object({
-        tempId: z.string(),
-        partName: z.string(),
-        stepFileKey: z.string().uuid(),
-        transform: z.object({
-          // Euler angles in degrees, applied rotateX → rotateY → rotateZ about
-          // the global origin, then translated — matching assembly-script.ts.
-          translation: vector3Schema,
-          rotation: vector3Schema,
+/**
+ * The composed STEP is registered against the assembly's item (`itemId` +
+ * `branchId`) or against a design session's BOM node (`sessionId` +
+ * `nodeTempId`). A `checkOnly` run stores nothing and needs neither.
+ *
+ * A placement's `stepFileKey` may name a vault file or a session file: the
+ * worker looks in both, so an unmaterialized session's sub-assemblies compose
+ * from staged parts.
+ */
+export const assemblyComposePayloadSchema = z
+  .object({
+    assemblyTempId: z.string(),
+    assemblyName: z.string(),
+    itemId: z.string().uuid().optional(),
+    branchId: z.string().uuid().optional(),
+    sessionId: z.string().uuid().optional(),
+    nodeTempId: z.string().optional(),
+    userId: z.string().uuid(),
+    placements: z
+      .array(
+        z.object({
+          tempId: z.string(),
+          partName: z.string(),
+          stepFileKey: z.string().uuid(),
+          transform: z.object({
+            // Euler angles in degrees, applied rotateX → rotateY → rotateZ
+            // about the global origin, then translated — matching
+            // assembly-script.ts.
+            translation: vector3Schema,
+            rotation: vector3Schema,
+          }),
+          quantity: z.number().int().min(1),
         }),
-        quantity: z.number().int().min(1),
-      }),
-    )
-    .min(1),
-  /**
-   * Place the parts and report where they landed and what collides, without
-   * storing anything. The planner checks a candidate plan this way before the
-   * run that writes the vault file.
-   */
-  checkOnly: z.boolean().optional(),
-})
+      )
+      .min(1),
+    /**
+     * Place the parts and report where they landed and what collides, without
+     * storing anything. The planner checks a candidate plan this way before
+     * the run that stores the file.
+     */
+    checkOnly: z.boolean().optional(),
+  })
+  .refine(
+    (payload) =>
+      payload.checkOnly === true ||
+      (payload.itemId !== undefined && payload.branchId !== undefined) ||
+      (payload.sessionId !== undefined && payload.nodeTempId !== undefined),
+    {
+      message:
+        'itemId with branchId, or sessionId with nodeTempId, is required unless checkOnly',
+      path: ['itemId'],
+    },
+  )
 
 export type AssemblyComposePayload = z.infer<
   typeof assemblyComposePayloadSchema
@@ -77,7 +101,10 @@ export type AssemblyPlacedPart = z.infer<typeof assemblyPlacedPartSchema>
 
 export const assemblyComposeResultSchema = z.object({
   assemblyTempId: z.string(),
-  /** Absent on a `checkOnly` run, which stores nothing. */
+  /**
+   * Absent on a `checkOnly` run, which stores nothing. A
+   * `design_session_files` id when the job was session-targeted.
+   */
   vaultFileId: z.string().uuid().nullish(),
   fileName: z.string().nullish(),
   generationTimeMs: z.number(),

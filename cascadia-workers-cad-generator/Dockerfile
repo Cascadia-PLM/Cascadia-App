@@ -30,7 +30,11 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /venv /venv
 ENV PATH="/venv/bin:$PATH" PYTHONPATH="/app/src:/app/common/src" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-RUN groupadd -r cadworker && useradd -r -g cadworker -m cadworker
+# Every worker that writes to the shared vault runs as uid 999. A worker
+# creates directories there that the next one writes into (a session's staging
+# folder is created by whichever stage runs first), so the uid is pinned
+# rather than left to whatever `useradd -r` hands out in each base image.
+RUN groupadd -r cadworker && useradd -r -u 999 -g cadworker -m cadworker
 WORKDIR /app
 RUN mkdir -p /vault && chown cadworker:cadworker /vault
 # Attribution for everything this image redistributes. THIRD-PARTY-NOTICES is

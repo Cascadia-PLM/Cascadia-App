@@ -19,12 +19,20 @@ class ParametricSpec(BaseModel):
 
 
 class ParametricGenerationPayload(BaseModel):
-    """Payload stored in jobs.payload JSONB column."""
+    """Payload stored in jobs.payload JSONB column.
+
+    The STEP is registered against an item (``itemId`` + ``branchId``, a
+    ``vault_files`` row) or against a design session's BOM node
+    (``sessionId`` + ``nodeTempId``, a ``design_session_files`` row): a
+    session has no items until it is materialized. One of the two is given.
+    """
 
     partTempId: str
     partName: str
-    itemId: str
-    branchId: str
+    itemId: Optional[str] = None
+    branchId: Optional[str] = None
+    sessionId: Optional[str] = None
+    nodeTempId: Optional[str] = None
     userId: str
     spec: ParametricSpec
 
@@ -44,6 +52,8 @@ class ParametricGenerationResult(BaseModel):
     """Result stored in jobs.result JSONB column."""
 
     partTempId: str
+    # A design_session_files id when the job was session-targeted. The name
+    # predates staging and is kept so stored results still read.
     vaultFileId: str
     fileName: str
     generationTimeMs: int
@@ -77,7 +87,8 @@ class MechanismPartMapping(BaseModel):
 
     role: str
     tempId: str
-    itemId: str
+    # Absent on a session-targeted job, where the file is staged by tempId.
+    itemId: Optional[str] = None
 
 
 class MechanismGenerationPayload(BaseModel):
@@ -89,7 +100,10 @@ class MechanismGenerationPayload(BaseModel):
     parameters: dict[str, float]
     units: str = "mm"
     partMapping: list[MechanismPartMapping]
-    branchId: str
+    # Item-targeted: branchId, with an itemId on every mapping.
+    # Session-targeted: sessionId, each file staged under its mapping's tempId.
+    branchId: Optional[str] = None
+    sessionId: Optional[str] = None
     userId: str
 
 
@@ -142,7 +156,8 @@ class AssemblyPlacement(BaseModel):
 
     tempId: str
     partName: str
-    stepFileKey: str  # vault_files.id of the child STEP
+    # The child STEP: a vault_files id or a design_session_files id.
+    stepFileKey: str
     transform: PlacementTransform
     quantity: int = 1
 
@@ -152,13 +167,18 @@ class AssemblyComposePayload(BaseModel):
 
     assemblyTempId: str
     assemblyName: str
-    itemId: str
-    branchId: str
+    # Where the composed STEP is registered: an item (itemId + branchId) or a
+    # design session's BOM node (sessionId + nodeTempId). A checkOnly run
+    # stores nothing and carries neither.
+    itemId: Optional[str] = None
+    branchId: Optional[str] = None
+    sessionId: Optional[str] = None
+    nodeTempId: Optional[str] = None
     userId: str
     placements: list[AssemblyPlacement]
     # Place the parts and report where they landed and what collides, but
     # store nothing. The planner checks a candidate plan this way before the
-    # run that writes the vault file.
+    # run that stores the file.
     checkOnly: bool = False
 
 

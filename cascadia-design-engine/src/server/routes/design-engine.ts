@@ -14,6 +14,8 @@ import { DesignSessionService } from '@/design-engine/session-service'
 import { DesignSnapshotService } from '@/design-engine/snapshot-service'
 import { MaterializationService } from '@/design-engine/materialize'
 import { designEngine } from '@/design-engine/engine'
+import { DesignSessionFileService } from '@/design-engine/session-files'
+import { StorageFactory } from '@/vault/storage'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 import { requireSessionAccess } from '@/auth/session-access'
@@ -46,6 +48,15 @@ const streamActionSchema = z.object({
     'start_bom',
     'start_cad_generation',
     'start_assembly_composition',
+    'start_electronics',
+    'start_firmware',
+    'plan_simulation',
+    'run_simulation',
+    'select_checks',
+    'run_correction',
+    'decide_changes',
+    'revise_board',
+    'revise_firmware',
     'regenerate_part',
     'resume',
     'confirm_toolset',
@@ -53,6 +64,9 @@ const streamActionSchema = z.object({
     'confirm_bom',
     'confirm_cad',
     'confirm_assembly',
+    'confirm_electronics',
+    'confirm_firmware',
+    'confirm_simulation',
     'answer_clarification',
     'send_message',
     'revise',
@@ -65,6 +79,18 @@ const streamActionSchema = z.object({
   feedback: z.string().optional(),
   targetStage: z
     .enum(['toolset_review', 'requirements_review', 'bom_review'])
+    .optional(),
+  // select_checks: simulation check id -> whether it runs
+  selection: z.record(z.string(), z.boolean()).optional(),
+  // decide_changes: the user's verdict on each proposed correction
+  decisions: z
+    .array(
+      z.object({
+        changeId: z.string(),
+        approved: z.boolean(),
+        note: z.string().optional(),
+      }),
+    )
     .optional(),
   // Skip the per-item review gate on confirm_* ("Confirm anyway")
   force: z.boolean().optional(),
@@ -81,9 +107,10 @@ function encodeSSE(event: string, data: unknown): string {
 /**
  * Map a stage that supports a streaming (re)start to the generator that runs it.
  *
- * Covers the drafting stages that can pause for a clarification / user guidance
- * and later resume: toolset establishment, requirements, and BOM. Returns null
- * for stages with no streaming resume path (reviews, materialization, etc.).
+ * Covers the stages that can pause for a clarification / user guidance and
+ * later resume: toolset establishment, requirements, BOM, CAD generation and
+ * assembly composition. Returns null for stages with no streaming resume path
+ * (the review gates, and materialization, which is a plain request).
  *
  * Each generator re-fetches the session, so any answer/message persisted just
  * before the call is picked up as context when the stage continues.
@@ -106,6 +133,14 @@ function draftingStageSource(
       return designEngine.runCadGenerationStage(sessionId, signal)
     case 'assembly_composition':
       return designEngine.runAssemblyCompositionStage(sessionId, signal)
+    // Boards and firmware units that are already done are skipped, and a
+    // simulation run repeats only the checks without a passing result.
+    case 'electronics_drafting':
+      return designEngine.runElectronicsStage(sessionId, signal)
+    case 'firmware_drafting':
+      return designEngine.runFirmwareStage(sessionId, signal)
+    case 'simulation':
+      return designEngine.runSimulation(sessionId, signal)
     default:
       return null
   }
@@ -537,6 +572,76 @@ app.get(
   ),
 )
 
+// GET /api/design-engine/sessions/:id/files — what the session has staged
+app.get(
+  '/sessions/:id/files',
+  adapt(
+    apiHandler({}, async ({ params, user }) => {
+      if (!params.id) throw new ValidationError('Session id is required')
+      const session = await DesignSessionService.getById(params.id)
+      if (!session) throw new NotFoundError('DesignSession', params.id)
+      await requireSessionAccess(user.id, session, 'read')
+
+      const files = await DesignSessionFileService.listForSession(params.id)
+      return {
+        files: files.map((file) => ({
+          id: file.id,
+          nodeTempId: file.nodeTempId,
+          kind: file.kind,
+          fileName: file.fileName,
+          mimeType: file.mimeType,
+          fileSize: file.fileSize,
+          createdAt: file.createdAt,
+        })),
+      }
+    }),
+  ),
+)
+
+// GET /api/design-engine/sessions/:id/files/:fileId — one staged file's bytes
+// (a schematic plot, a board render, a simulation report, a STEP).
+app.get(
+  '/sessions/:id/files/:fileId',
+  adapt(
+    apiHandler({}, async ({ params, user }) => {
+      if (!params.id) throw new ValidationError('Session id is required')
+      if (!params.fileId) throw new ValidationError('File id is required')
+      const session = await DesignSessionService.getById(params.id)
+      if (!session) throw new NotFoundError('DesignSession', params.id)
+      await requireSessionAccess(user.id, session, 'read')
+
+      const file = await DesignSessionFileService.getForSession(
+        params.id,
+        params.fileId,
+      )
+      if (!file) throw new NotFoundError('DesignSessionFile', params.fileId)
+
+      const storage = await StorageFactory.createFromSettings()
+      const bytes = await storage.retrieve(file.storagePath)
+      // Shown in the browser only for types that cannot run script there; an
+      // SVG can, so it and everything else is a download.
+      const inline =
+        file.mimeType === 'application/pdf' ||
+        file.mimeType === 'image/png' ||
+        file.mimeType === 'image/jpeg' ||
+        file.mimeType === 'text/plain'
+      const safeName = file.fileName.replace(/[^A-Za-z0-9._-]/g, '_')
+      return new Response(new Uint8Array(bytes), {
+        headers: {
+          'Content-Type': inline ? file.mimeType : 'application/octet-stream',
+          'Content-Disposition':
+            (inline ? 'inline' : 'attachment') +
+            '; filename="' +
+            safeName +
+            '"',
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, max-age=300',
+        },
+      })
+    }),
+  ),
+)
+
 // GET /api/design-engine/sessions/:id/materialize
 app.get(
   '/sessions/:id/materialize',
@@ -579,8 +684,21 @@ app.post(
         throw new ValidationError('No BOM to materialize')
       }
 
-      if (session.status === 'completed') {
+      if (
+        session.status === 'completed' ||
+        session.artifacts.materializationResult
+      ) {
         throw new ValidationError('This session has already been materialized')
+      }
+
+      // Materialization is the last stage: it commits what the session has
+      // by then, and attaches the geometry generated so far. Run early it
+      // would create the items with whatever CAD happened to be finished and
+      // end the session there.
+      if (session.stage !== 'materialization') {
+        throw new ValidationError(
+          `This session is not ready to materialize: it is at "${session.stage}". Finish and confirm the stages before it first.`,
+        )
       }
 
       const result = await MaterializationService.execute(session, user.id)
@@ -647,6 +765,31 @@ app.post(
           await designEngine.confirmStage(params.id, 'assembly')
           const updated = await DesignSessionService.getById(params.id)
           return { session: updated, confirmed: 'assembly' }
+        }
+
+        if (
+          action === 'confirm_electronics' ||
+          action === 'confirm_firmware' ||
+          action === 'confirm_simulation'
+        ) {
+          const gate = action.slice('confirm_'.length) as
+            'electronics' | 'firmware' | 'simulation'
+          await designEngine.confirmStage(params.id, gate)
+          const updated = await DesignSessionService.getById(params.id)
+          return { session: updated, confirmed: gate }
+        }
+
+        // Tick or untick simulation checks before a run (non-streaming)
+        if (action === 'select_checks') {
+          if (!parsed.data.selection) {
+            throw new ValidationError('selection is required for select_checks')
+          }
+          await designEngine.setSimulationSelection(
+            params.id,
+            parsed.data.selection,
+          )
+          const updated = await DesignSessionService.getById(params.id)
+          return { session: updated }
         }
 
         // Reopen a previously confirmed review gate (non-streaming)
@@ -814,6 +957,45 @@ app.post(
           return streamResponse(eventSource, params.id, request, user.id)
         }
 
+        if (action === 'revise_board' || action === 'revise_firmware') {
+          const { tempId, feedback } = parsed.data
+          if (!tempId || !feedback) {
+            throw new ValidationError(
+              `tempId and feedback are required for ${action}`,
+            )
+          }
+          const eventSource =
+            action === 'revise_board'
+              ? designEngine.runElectronicsStage(
+                  params.id,
+                  abortController.signal,
+                  { boardTempId: tempId, feedback },
+                )
+              : designEngine.runFirmwareStage(
+                  params.id,
+                  abortController.signal,
+                  { softwareTempId: tempId, feedback },
+                )
+          return streamResponse(eventSource, params.id, request, user.id)
+        }
+
+        // The correction loop: `decide_changes` records the user's verdicts
+        // on the changes awaiting approval and continues; `run_correction`
+        // starts or resumes it.
+        if (action === 'run_correction' || action === 'decide_changes') {
+          if (action === 'decide_changes' && !parsed.data.decisions?.length) {
+            throw new ValidationError(
+              'decisions are required for decide_changes',
+            )
+          }
+          const eventSource = designEngine.runCorrection(
+            params.id,
+            abortController.signal,
+            action === 'decide_changes' ? parsed.data.decisions : undefined,
+          )
+          return streamResponse(eventSource, params.id, request, user.id)
+        }
+
         // Handle streaming stages
         let eventSource: AsyncIterable<StageEvent>
 
@@ -839,6 +1021,26 @@ app.post(
           )
         } else if (action === 'start_assembly_composition') {
           eventSource = designEngine.runAssemblyCompositionStage(
+            params.id,
+            abortController.signal,
+          )
+        } else if (action === 'start_electronics') {
+          eventSource = designEngine.runElectronicsStage(
+            params.id,
+            abortController.signal,
+          )
+        } else if (action === 'start_firmware') {
+          eventSource = designEngine.runFirmwareStage(
+            params.id,
+            abortController.signal,
+          )
+        } else if (action === 'plan_simulation') {
+          eventSource = designEngine.planSimulation(
+            params.id,
+            abortController.signal,
+          )
+        } else if (action === 'run_simulation') {
+          eventSource = designEngine.runSimulation(
             params.id,
             abortController.signal,
           )

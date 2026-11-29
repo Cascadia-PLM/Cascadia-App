@@ -17,6 +17,12 @@
 // ============================================================================
 
 import { z } from 'zod'
+import type {
+  ElectronicsArtifacts,
+  FirmwareArtifacts,
+  IterationArtifacts,
+  SimulationArtifacts,
+} from './multidomain-types'
 
 export type DesignSessionStatus = 'active' | 'paused' | 'completed' | 'failed'
 
@@ -28,17 +34,32 @@ export type DesignSessionStage =
   | 'requirements_review'
   | 'bom_drafting'
   | 'bom_review'
-  | 'materialization'
+  | 'electronics_drafting'
+  | 'electronics_review'
   | 'cad_generation'
   | 'cad_review'
   | 'assembly_composition'
   | 'assembly_review'
+  | 'firmware_drafting'
+  | 'firmware_review'
+  | 'simulation'
+  | 'simulation_review'
+  | 'materialization'
   | 'complete'
   | 'error'
 
 /**
  * Canonical forward order of session stages. 'error' sits at the end so a
  * failed session can still be reopened to any real stage.
+ *
+ * Materialization is the last real stage: it is the commit, made after the
+ * user has seen the geometry, and nothing before it creates a PLM item. A
+ * session does not necessarily visit every stage in this list — see
+ * `nextStageAfter` in `stage-flow.ts` for which ones it enters.
+ *
+ * Sessions created while materialization still came straight after the BOM
+ * carry a `materializationResult` from before their CAD stages. They are
+ * recognised by that, not by their position here, and keep working.
  */
 export const DESIGN_SESSION_STAGE_ORDER: Array<DesignSessionStage> = [
   'idle',
@@ -48,11 +69,17 @@ export const DESIGN_SESSION_STAGE_ORDER: Array<DesignSessionStage> = [
   'requirements_review',
   'bom_drafting',
   'bom_review',
-  'materialization',
+  'electronics_drafting',
+  'electronics_review',
   'cad_generation',
   'cad_review',
   'assembly_composition',
   'assembly_review',
+  'firmware_drafting',
+  'firmware_review',
+  'simulation',
+  'simulation_review',
+  'materialization',
   'complete',
   'error',
 ]
@@ -61,7 +88,11 @@ export function stageIndex(stage: DesignSessionStage): number {
   return DESIGN_SESSION_STAGE_ORDER.indexOf(stage)
 }
 
-/** Review gates that can be reopened after being confirmed (pre-materialization only). */
+/**
+ * Review gates that can be reopened after being confirmed. Any of them, from
+ * any later stage, until the session is materialized — after that the session
+ * has created PLM items and the way to explore an alternative is a fork.
+ */
 export type ReopenableStage =
   'toolset_review' | 'requirements_review' | 'bom_review'
 
@@ -366,7 +397,14 @@ export interface MechanismTemplate {
 
 export interface CadGenerationStatus {
   status: 'pending' | 'generating' | 'complete' | 'failed'
-  generationMethod?: 'parametric' | 'freecad' | 'mechanism'
+  generationMethod?: 'parametric' | 'freecad' | 'mechanism' | 'ecad'
+  /**
+   * The part's STEP. A `design_session_files` id while the session is
+   * unmaterialized, which is every session created since materialization
+   * became the last stage; a `vault_files` id on a session materialized
+   * under the old order. Materialization does not rewrite it: the staged row
+   * records the vault file it became (`materializedVaultFileId`).
+   */
   stepFileKey?: string
   errorMessage?: string
   promptUsed?: string
@@ -405,7 +443,11 @@ export interface CadGenerationStatus {
 }
 
 export interface AssemblyCompositionStatus {
-  /** `code_only`: plan and script kept, no STEP rendered (no item/branch to attach it to). */
+  /**
+   * `code_only`: plan and script kept, no STEP rendered. Only a session
+   * materialized under the old order can end up here, when its item or branch
+   * could not be resolved; a staged render needs neither.
+   */
   status:
     'pending' | 'planning' | 'rendering' | 'complete' | 'code_only' | 'failed'
   assemblyPlan?: string // JSON of AssemblyPlan
@@ -440,6 +482,7 @@ export interface AssemblyCompositionStatus {
       fractionOfSmaller: number
     }>
   }
+  /** The composed STEP — a session file id or a vault file id, as `stepFileKey` is. */
   assemblyStepFileKey?: string
   errorMessage?: string
   /** Composed-assembly bounds from the render job — parent planning context */
@@ -570,6 +613,10 @@ export interface DesignArtifacts {
   }
   materializationResult?: MaterializationResult
   cadGenerationState?: CadGenerationState
+  electronics?: ElectronicsArtifacts
+  firmware?: FirmwareArtifacts
+  simulation?: SimulationArtifacts
+  iteration?: IterationArtifacts
 }
 
 // ============================================================================
@@ -686,6 +733,12 @@ export interface MaterializationResult {
     name: string
   }>
   bomRelationshipsCreated: number
+  /**
+   * Staged session files attached to the created items as vault files. Absent
+   * on results from before files were staged, when the workers wrote vault
+   * files directly.
+   */
+  attachedFiles?: number
 }
 
 // ============================================================================
@@ -705,6 +758,17 @@ export interface RequirementEdit {
   tempId?: string
   data?: Partial<RequirementDraft>
 }
+
+/** The review gates a session can confirm. */
+export type ConfirmableStage =
+  | 'toolset'
+  | 'requirements'
+  | 'bom'
+  | 'electronics'
+  | 'cad'
+  | 'assembly'
+  | 'firmware'
+  | 'simulation'
 
 export interface DesignEngine {
   createSession: (
@@ -736,6 +800,33 @@ export interface DesignEngine {
     feedback?: string,
     signal?: AbortSignal,
   ) => AsyncIterable<StageEvent>
+  runElectronicsStage: (
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { boardTempId: string; feedback: string },
+  ) => AsyncIterable<StageEvent>
+  runFirmwareStage: (
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { softwareTempId: string; feedback: string },
+  ) => AsyncIterable<StageEvent>
+  planSimulation: (
+    sessionId: string,
+    signal?: AbortSignal,
+  ) => AsyncIterable<StageEvent>
+  runSimulation: (
+    sessionId: string,
+    signal?: AbortSignal,
+  ) => AsyncIterable<StageEvent>
+  setSimulationSelection: (
+    sessionId: string,
+    selection: Record<string, boolean>,
+  ) => Promise<void>
+  runCorrection: (
+    sessionId: string,
+    signal?: AbortSignal,
+    decisions?: Array<{ changeId: string; approved: boolean; note?: string }>,
+  ) => AsyncIterable<StageEvent>
   pause: (sessionId: string) => Promise<void>
   updateDescription: (sessionId: string, description: string) => Promise<void>
   updateRequirements: (
@@ -744,7 +835,7 @@ export interface DesignEngine {
   ) => Promise<void>
   confirmStage: (
     sessionId: string,
-    stage: 'toolset' | 'requirements' | 'bom' | 'cad' | 'assembly',
+    stage: ConfirmableStage,
     options?: { force?: boolean },
   ) => Promise<void>
   reopenStage: (
@@ -864,11 +955,17 @@ export const designSessionStageSchema = z.enum([
   'requirements_review',
   'bom_drafting',
   'bom_review',
-  'materialization',
+  'electronics_drafting',
+  'electronics_review',
   'cad_generation',
   'cad_review',
   'assembly_composition',
   'assembly_review',
+  'firmware_drafting',
+  'firmware_review',
+  'simulation',
+  'simulation_review',
+  'materialization',
   'complete',
   'error',
 ])

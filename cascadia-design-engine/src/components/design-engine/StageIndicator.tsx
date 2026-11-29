@@ -6,77 +6,96 @@
  *
  * Completed toolset/requirements/BOM steps become clickable when `onReopen`
  * is provided, letting the user reopen a confirmed review gate.
+ *
+ * The steps follow the session's own path: Electronics, Firmware and Simulate
+ * appear only for a session that visits them (see `stageApplies`), so a
+ * mechanical-only design is not shown three steps it will never take.
  */
 
 import { Check, Circle } from 'lucide-react'
-import type { DesignSessionStage, ReopenableStage } from '@/design-engine/types'
+import type {
+  DesignArtifacts,
+  DesignSessionStage,
+  ReopenableStage,
+} from '@/design-engine/types'
+import { stageApplies } from '@/design-engine/stage-flow'
 import { cn } from '@/utils'
 
-const STAGES = [
+interface StageGroup {
+  key: string
+  label: string
+  /** The session stages this step stands for, in order. */
+  stages: Array<DesignSessionStage>
+  reopenTarget?: ReopenableStage
+  /** Shown only when the session visits it. */
+  optional?: boolean
+}
+
+/** In pipeline order: materialization is the last step, the commit. */
+const STAGES: Array<StageGroup> = [
   {
     key: 'toolset',
     label: 'Toolset',
-    activeStages: ['toolset_establishment', 'toolset_review'] as Array<string>,
-    reopenTarget: 'toolset_review' as ReopenableStage | undefined,
+    stages: ['toolset_establishment', 'toolset_review'],
+    reopenTarget: 'toolset_review',
   },
   {
     key: 'requirements',
     label: 'Requirements',
-    activeStages: [
-      'requirements_drafting',
-      'requirements_review',
-    ] as Array<string>,
-    reopenTarget: 'requirements_review' as ReopenableStage | undefined,
+    stages: ['requirements_drafting', 'requirements_review'],
+    reopenTarget: 'requirements_review',
   },
   {
     key: 'bom',
     label: 'BOM',
-    activeStages: ['bom_drafting', 'bom_review'] as Array<string>,
-    reopenTarget: 'bom_review' as ReopenableStage | undefined,
+    stages: ['bom_drafting', 'bom_review'],
+    reopenTarget: 'bom_review',
   },
   {
-    key: 'materialize',
-    label: 'Materialize',
-    activeStages: ['materialization'] as Array<string>,
-    reopenTarget: undefined as ReopenableStage | undefined,
+    key: 'electronics',
+    label: 'Electronics',
+    stages: ['electronics_drafting', 'electronics_review'],
+    optional: true,
   },
   {
     key: 'cad',
     label: 'CAD',
-    activeStages: ['cad_generation', 'cad_review'] as Array<string>,
-    reopenTarget: undefined as ReopenableStage | undefined,
+    stages: ['cad_generation', 'cad_review'],
   },
   {
     key: 'assembly',
     label: 'Assembly',
-    activeStages: [
-      'assembly_composition',
-      'assembly_review',
-      'complete',
-    ] as Array<string>,
-    reopenTarget: undefined as ReopenableStage | undefined,
+    stages: ['assembly_composition', 'assembly_review'],
   },
-] as const
-
-function getStageIndex(stage: DesignSessionStage): number {
-  if (stage === 'idle') return -1
-  if (stage === 'toolset_establishment' || stage === 'toolset_review') return 0
-  if (stage === 'requirements_drafting' || stage === 'requirements_review')
-    return 1
-  if (stage === 'bom_drafting' || stage === 'bom_review') return 2
-  if (stage === 'materialization') return 3
-  if (stage === 'cad_generation' || stage === 'cad_review') return 4
-  if (
-    stage === 'assembly_composition' ||
-    stage === 'assembly_review' ||
-    stage === 'complete'
-  )
-    return 5
-  return -1
-}
+  {
+    key: 'firmware',
+    label: 'Firmware',
+    stages: ['firmware_drafting', 'firmware_review'],
+    optional: true,
+  },
+  {
+    key: 'simulate',
+    label: 'Simulate',
+    stages: ['simulation', 'simulation_review'],
+    optional: true,
+  },
+  {
+    key: 'materialize',
+    label: 'Materialize',
+    stages: ['materialization'],
+  },
+]
 
 interface StageIndicatorProps {
   currentStage: DesignSessionStage
+  /** Decides which optional steps this session shows. */
+  artifacts?: DesignArtifacts
+  /**
+   * The session has created its PLM items. Marks Materialize done wherever
+   * the session is — a session from when materialization came straight after
+   * the BOM is materialized while still on its CAD steps.
+   */
+  materialized?: boolean
   className?: string
   /** When set, completed reopenable stages render as clickable buttons. */
   onReopen?: (targetStage: ReopenableStage) => void
@@ -86,21 +105,36 @@ interface StageIndicatorProps {
 
 export function StageIndicator({
   currentStage,
+  artifacts,
+  materialized,
   className,
   onReopen,
   reopenDisabled,
 }: StageIndicatorProps) {
-  const currentIndex = getStageIndex(currentStage)
+  const visible = STAGES.filter((group) => {
+    if (!group.optional) return true
+    if (group.stages.includes(currentStage)) return true
+    const first = group.stages[0]
+    return !!artifacts && !!first && stageApplies(first, artifacts)
+  })
+  // Past the last step once complete; before the first while idle.
+  const currentIndex =
+    currentStage === 'complete'
+      ? visible.length
+      : visible.findIndex((group) => group.stages.includes(currentStage))
 
   return (
     <div className={cn('flex items-center gap-2', className)}>
-      {STAGES.map((stage, index) => {
-        const isCompleted = currentIndex > index
-        const isActive = stage.activeStages.includes(currentStage)
+      {visible.map((stage, index) => {
+        const isCompleted =
+          currentIndex > index ||
+          (stage.key === 'materialize' && !!materialized)
+        const isActive = !isCompleted && stage.stages.includes(currentStage)
+        const reopenTarget = stage.reopenTarget
         const canReopen =
           isCompleted &&
           !reopenDisabled &&
-          stage.reopenTarget !== undefined &&
+          reopenTarget !== undefined &&
           onReopen !== undefined
 
         const content = (
@@ -141,7 +175,9 @@ export function StageIndicator({
             {index > 0 && (
               <div
                 className={cn(
-                  'h-0.5 w-8',
+                  // Narrower once the optional steps join, so the stepper
+                  // still fits the top bar.
+                  visible.length > 6 ? 'h-0.5 w-4' : 'h-0.5 w-8',
                   isCompleted
                     ? 'bg-cyan-500'
                     : 'bg-slate-300 dark:bg-slate-600',
@@ -151,7 +187,7 @@ export function StageIndicator({
             {canReopen ? (
               <button
                 type="button"
-                onClick={() => onReopen(stage.reopenTarget!)}
+                onClick={() => onReopen(reopenTarget)}
                 title={`Reopen ${stage.label} review`}
                 className="flex items-center gap-1.5 rounded px-1 py-0.5 -mx-1 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 cursor-pointer"
               >

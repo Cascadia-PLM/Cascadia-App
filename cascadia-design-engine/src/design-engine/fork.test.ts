@@ -10,6 +10,10 @@
  * materialization state is stripped and the stage capped at bom_review;
  * pending clarifications are cleared; snapshots copy over; the source row
  * is untouched.
+ *
+ * An unmaterialized fork keeps its generated geometry, and then the same rule
+ * applies one level down: it must not share staged file *rows* with its
+ * source, because the row is what a materialization claims.
  */
 
 import {
@@ -21,6 +25,7 @@ import {
   expect,
   it,
 } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
 import { DesignSnapshotService } from './snapshot-service'
 import type { DesignArtifacts } from './types'
@@ -28,6 +33,7 @@ import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { programs } from '@/db/schema'
+import { designSessionFiles } from '@/db/schema/design-engine'
 
 function buildArtifacts(overrides?: Partial<DesignArtifacts>): DesignArtifacts {
   return {
@@ -194,6 +200,67 @@ describe('DesignSessionService.fork', () => {
     // Generation status untouched pre-materialization (no PLM linkage in it
     // to leak — stepFileKey references vault files, not parts)
     expect(fork.pendingGuidance).toEqual([])
+  })
+
+  it('gives an unmaterialized fork its own staged file rows and points its BOM at them', async () => {
+    const session = await createSession(buildArtifacts())
+    const [staged] = await testDb.db
+      .insert(designSessionFiles)
+      .values({
+        sessionId: session.id,
+        nodeTempId: 'jaw',
+        kind: 'part_step',
+        fileName: 'Jaw_Plate.step',
+        mimeType: 'application/step',
+        fileSize: 1234,
+        fileHash: 'a'.repeat(64),
+        storagePath: 'cad-output/job-1/Jaw_Plate.step',
+        metadata: { software: 'freecad' },
+      })
+      .returning()
+    const artifacts = buildArtifacts()
+    artifacts.bom!.rootAssembly.children[0]!.cadGeneration = {
+      status: 'complete',
+      stepFileKey: staged!.id,
+    }
+    await DesignSessionService.updateArtifacts(session.id, artifacts)
+    await DesignSessionService.updateStage(session.id, 'cad_review')
+
+    const fork = await DesignSessionService.fork(session.id, user.id)
+
+    // The fork carries on from where the source was, geometry included.
+    expect(fork.stage).toBe('cad_review')
+    const forkRows = await testDb.db
+      .select()
+      .from(designSessionFiles)
+      .where(eq(designSessionFiles.sessionId, fork.id))
+    expect(forkRows).toHaveLength(1)
+    const copy = forkRows[0]!
+    expect(copy.id).not.toBe(staged!.id)
+    // Same bytes, own row, not yet attached to anything.
+    expect(copy.storagePath).toBe(staged!.storagePath)
+    expect(copy.nodeTempId).toBe('jaw')
+    expect(copy.materializedVaultFileId).toBeNull()
+
+    // Invariant: the fork's BOM names the fork's row — as returned, and as
+    // stored — and the source still names its own.
+    const stored = await DesignSessionService.getById(fork.id)
+    for (const forked of [fork, stored!]) {
+      expect(
+        forked.artifacts!.bom!.rootAssembly.children[0]!.cadGeneration
+          ?.stepFileKey,
+      ).toBe(copy.id)
+    }
+    const source = await DesignSessionService.getById(session.id)
+    expect(
+      source!.artifacts!.bom!.rootAssembly.children[0]!.cadGeneration
+        ?.stepFileKey,
+    ).toBe(staged!.id)
+    const sourceRows = await testDb.db
+      .select()
+      .from(designSessionFiles)
+      .where(eq(designSessionFiles.sessionId, session.id))
+    expect(sourceRows.map((r) => r.id)).toEqual([staged!.id])
   })
 
   it('copies snapshots so diff bases and rollback survive in the fork', async () => {

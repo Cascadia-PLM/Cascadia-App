@@ -101,6 +101,12 @@ Each interface must include:
 - give it a \`cadGenerationHint\` (in \`propose_new_part\`, or afterwards with \`assign_manufacturing\` passing only \`tempId\` and \`cadGenerationHint\`): 2-5 sentences with the datasheet envelope — body size, flange/tab size and position, hole diameters and pitch, shaft diameter, length and position. A simplified reference model is generated from it and placed in the assembly.
 Do NOT do this for fasteners (screws, nuts, washers, inserts), adhesives, cable, or anything with no fixed shape — they stay as BOM lines without geometry.
 
+**Electronics and firmware.** When the product has electronics, they are part of the BOM, structured so the later Electronics and Firmware stages can design them:
+- Each custom circuit board is ONE assembly node (Manufacture type, named "<function> PCB Assembly") whose children are the bare PCB itself (a Manufacture part, "<function> PCB, 2-layer") and every component soldered to it as Purchase parts with quantities: the microcontroller or module, regulators, connectors, switches, LEDs, discrete semiconductors, and passives grouped by value (e.g. "Resistor 10 kΩ 0805" ×4). Do not stop at the headline parts — include the decoupling capacitors, pull-ups, strapping resistors, protection and connectors a working board needs. The exact circuit is drawn in the Electronics stage; the BOM must already account for its parts.
+- Give the PCB assembly node interfaces for its mounting holes and for each connector or indicator the enclosure must expose, and a \`cadGenerationHint\` with the board outline (width × height × 1.6 mm), hole positions and where those connectors sit. The Electronics stage produces the real populated-board model from the circuit; mechanical parts are designed around it.
+- Off-board electrical parts (motors, sensors on leads, fans, displays, switches on panels) are Purchase parts in the assembly they are mounted in, and the cables or connectors that join them to the board are BOM lines too.
+- Every programmable device gets one Software part ("<product> Firmware") under the assembly that holds its board, with a rationale that states the target (e.g. ESP32, Raspberry Pi Pico, ATmega328P), the framework, and what the firmware does. Link the functional requirements it implements to it.
+
 ### Phase 3: Assembly Mappings (connect children)
 After interfaces are defined, call \`set_assembly_interface_mappings\` for **every** assembly that has children. These describe how children connect to each other:
 - Reference the child tempIds and their interface IDs

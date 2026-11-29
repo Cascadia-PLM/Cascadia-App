@@ -489,11 +489,17 @@ export class DesignSessionService {
    * Integrity resets on the copy:
    * - pendingClarification is always cleared (it belongs to the source's
    *   stream; the fork's owner can resume and the AI re-asks if needed).
-   * - If the source materialized (or reached that stage), the fork strips
-   *   materializationResult, cadGenerationState, and all per-node
-   *   generation status, and caps the stage at bom_review —
-   *   materializationResult maps tempIds to REAL PLM itemIds, and a fork
-   *   keeping it would upload regenerated CAD onto the original's parts.
+   * - If the source is materialized, the fork strips materializationResult,
+   *   cadGenerationState, and all per-node generation status, and re-enters
+   *   at bom_review. materializationResult maps tempIds to REAL PLM itemIds,
+   *   and the file keys of a session materialized under the old order are
+   *   vault files on those items; a fork keeping either would write onto the
+   *   original's parts.
+   * - Otherwise the fork keeps its stage and everything generated so far, and
+   *   gets rows of its own for the source's staged files, with every file key
+   *   in its BOM re-pointed at them. The geometry is the expensive part of a
+   *   session and the thing most worth branching from; sharing the *rows*
+   *   would let whichever session materialized first claim the other's files.
    */
   static async fork(
     sessionId: string,
@@ -519,17 +525,12 @@ export class DesignSessionService {
     artifacts.pendingClarification = undefined
 
     let stage = source.stage as DesignSessionStage
-    const generationStages: Array<DesignSessionStage> = [
-      'materialization',
-      'cad_generation',
-      'cad_review',
-      'assembly_composition',
-      'assembly_review',
-      'complete',
-    ]
+    // `complete` without a result is a session that finished under an order
+    // older still; it has nothing to continue from either.
     const materialized =
       artifacts.materializationResult !== undefined ||
-      generationStages.includes(stage)
+      source.materializedDesignId !== null ||
+      stage === 'complete'
     if (materialized) {
       artifacts.materializationResult = undefined
       artifacts.cadGenerationState = undefined
@@ -544,6 +545,12 @@ export class DesignSessionService {
       stage = 'bom_review'
     }
 
+    const { DesignSessionFileService, rekeyFileIds } =
+      await import('./session-files')
+
+    // One transaction for the session row, its file rows and the re-keyed
+    // artifacts: a fork whose BOM still named the source's rows would look
+    // complete and then materialize with no geometry.
     const forked = await db.transaction(async (tx) => {
       const [session] = await tx
         .insert(designSessions)
@@ -566,7 +573,24 @@ export class DesignSessionService {
           forkedFromSessionId: source.id,
         })
         .returning()
-      return session as DesignSession
+      const created = session as DesignSession
+
+      if (!materialized) {
+        const idMap = await DesignSessionFileService.copyToSession(
+          source.id,
+          created.id,
+          tx,
+        )
+        if (idMap.size > 0) {
+          rekeyFileIds(artifacts, idMap)
+          await tx
+            .update(designSessions)
+            .set({ artifacts })
+            .where(eq(designSessions.id, created.id))
+          created.artifacts = artifacts
+        }
+      }
+      return created
     })
 
     // Preserve diff bases and rollback targets in the fork
@@ -576,17 +600,23 @@ export class DesignSessionService {
     return forked
   }
 
+  /**
+   * Record a successful materialization and move the session on. `stage` is
+   * where the stage flow says a materialized session goes; a session is
+   * `completed` only when that is the end.
+   */
   static async setMaterializedDesign(
     id: string,
     materializedDesignId: string,
+    stage: DesignSessionStage = 'complete',
   ): Promise<void> {
+    const finished = stage === 'complete'
     await db
       .update(designSessions)
       .set({
         materializedDesignId,
-        stage: 'complete',
-        status: 'completed',
-        completedAt: new Date(),
+        stage,
+        ...(finished ? { status: 'completed', completedAt: new Date() } : {}),
         // Success clears the journal: nothing left to resume.
         materializationJournal: null,
         updatedAt: new Date(),

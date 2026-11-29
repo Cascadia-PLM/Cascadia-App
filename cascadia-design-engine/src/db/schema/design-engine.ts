@@ -9,6 +9,7 @@
  */
 
 import {
+  bigint,
   index,
   integer,
   jsonb,
@@ -197,6 +198,69 @@ export const designSessionSnapshots = pgTable(
     ),
   ],
 )
+
+/**
+ * Files a session generates before it is materialized: part and assembly
+ * STEPs, KiCad schematics and boards, firmware source and binaries,
+ * simulation reports.
+ *
+ * `vault_files` rows belong to an item, and a session has no items until its
+ * last stage — materialization is the commit, after the user has seen the
+ * geometry, the board and the simulation results. Until then the workers
+ * write here, against the session and the BOM node the file is for; the
+ * bytes live in the vault's storage like any other file. Materialization
+ * attaches each to the item it creates and records the resulting vault file
+ * in `materializedVaultFileId`.
+ *
+ * Deleting a session deletes its rows; the stored bytes are reclaimed by the
+ * vault's orphan sweep, the same as an unreferenced upload.
+ */
+export const designSessionFiles = pgTable(
+  'design_session_files',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+
+    sessionId: uuid('session_id')
+      .notNull()
+      .references(() => designSessions.id, { onDelete: 'cascade' }),
+
+    /** The BOM node (or board / firmware unit) the file belongs to. */
+    nodeTempId: varchar('node_temp_id', { length: 100 }),
+
+    /**
+     * What the file is: 'part_step', 'assembly_step', 'schematic', 'pcb',
+     * 'board_step', 'netlist', 'ecad_plot', 'firmware_source',
+     * 'firmware_binary', 'simulation_report', 'render', …
+     */
+    kind: varchar('kind', { length: 50 }).notNull(),
+
+    fileName: text('file_name').notNull(),
+    mimeType: varchar('mime_type', { length: 200 }).notNull(),
+    fileSize: bigint('file_size', { mode: 'number' }).notNull(),
+    fileHash: varchar('file_hash', { length: 64 }).notNull(),
+    /** Relative to the vault root, as `vault_files.storage_path` is. */
+    storagePath: text('storage_path').notNull(),
+
+    /** Producer-specific facts: bounding box, generating script, ERC summary. */
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+
+    /** Set when materialization attached this file to an item. */
+    materializedVaultFileId: uuid('materialized_vault_file_id'),
+
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index('design_session_files_session_id_idx').on(table.sessionId),
+    index('design_session_files_session_node_idx').on(
+      table.sessionId,
+      table.nodeTempId,
+    ),
+  ],
+)
+
+export type DesignSessionFile = typeof designSessionFiles.$inferSelect
 
 // ============================================================================
 // Relations

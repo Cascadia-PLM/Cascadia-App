@@ -52,6 +52,15 @@ interface Node {
   }
 }
 
+/** One `design_session_files` row, as the report needs it. */
+export interface StagedFileSummary {
+  kind: string
+  nodeTempId: string | null
+  fileName: string
+  /** Materialization turned it into a vault file on an item. */
+  attached: boolean
+}
+
 export interface SummaryInput {
   brief: LabBrief
   model: string
@@ -67,6 +76,7 @@ export interface SummaryInput {
   }>
   simulatorUsage: { inputTokens: number; outputTokens: number; calls: number }
   stepFiles: Record<string, string>
+  stagedFiles?: Array<StagedFileSummary>
   failure: string | null
 }
 
@@ -185,6 +195,47 @@ export function summarize(input: SummaryInput): {
   const validationIssues: Array<{ severity: string; message: string }> =
     bom?.validationIssues ?? []
 
+  // Materialization is the session's last stage and its only write into
+  // PLM; until it has run, the generated files exist only as staged rows.
+  const stagedFiles = input.stagedFiles ?? []
+  const result = input.session?.artifacts?.materializationResult as
+    | {
+        mode?: string
+        designId: string
+        designName?: string | null
+        ecoNumber?: string
+        createdItems: Array<{ itemType: string }>
+        bomRelationshipsCreated: number
+        attachedFiles?: number
+      }
+    | undefined
+  const materialization = {
+    materialized: !!result,
+    mode: result?.mode ?? null,
+    designId: result?.designId ?? null,
+    designName: result?.designName ?? null,
+    ecoNumber: result?.ecoNumber ?? null,
+    items: result?.createdItems.length ?? 0,
+    parts:
+      result?.createdItems.filter((i) => i.itemType === 'Part').length ?? 0,
+    bomRelationships: result?.bomRelationshipsCreated ?? 0,
+    attachedFiles: result?.attachedFiles ?? 0,
+    stagedFiles: stagedFiles.length,
+    stagedFilesAttached: stagedFiles.filter((f) => f.attached).length,
+  }
+
+  const boards: Array<any> = artifacts.electronics?.boards ?? []
+  const units: Array<any> = artifacts.firmware?.units ?? []
+  const checks: Array<any> = artifacts.simulation?.checks ?? []
+  const rounds: Array<any> = artifacts.iteration?.iterations ?? []
+  const verdicts = { verified: 0, failed: 0, not_run: 0, not_covered: 0 }
+  for (const entry of Object.values(
+    (artifacts.simulation?.verification ?? {}) as Record<string, any>,
+  )) {
+    const verdict = entry.verdict as keyof typeof verdicts
+    if (verdict in verdicts) verdicts[verdict]++
+  }
+
   const json = {
     brief: input.brief.id,
     model: input.model,
@@ -242,6 +293,77 @@ export function summarize(input: SummaryInput): {
       withStep: asm.filter((a) => a.hasStep).length,
       detail: asm,
     },
+    electronics: {
+      boards: boards.length,
+      designed: boards.filter((b) => b.status === 'board_ok').length,
+      detail: boards.map((b) => ({
+        name: b.name,
+        status: b.status,
+        attempts: b.iterations ?? null,
+        components: b.circuit?.components?.length ?? 0,
+        nets: b.circuit?.nets?.length ?? 0,
+        ercErrors: b.erc?.errors?.length ?? null,
+        drcErrors: b.drc?.errors?.length ?? null,
+        unconnected: b.drc?.unconnectedCount ?? null,
+        routed: b.routing
+          ? `${b.routing.routedNets}/${b.routing.totalNets}`
+          : null,
+        sizeMm: b.board ? `${b.board.widthMm} × ${b.board.heightMm}` : null,
+        pins: b.pinMap?.length ?? 0,
+        issues: b.issues ?? [],
+      })),
+    },
+    firmware: {
+      units: units.length,
+      built: units.filter((u) => u.status === 'built').length,
+      detail: units.map((u) => ({
+        name: u.name,
+        status: u.status,
+        board: u.platformBoard,
+        attempts: u.iterations ?? null,
+        files: u.files?.length ?? 0,
+        lines: (u.files ?? []).reduce(
+          (sum: number, f: any) => sum + String(f.content).split('\n').length,
+          0,
+        ),
+        testsPassed: u.unitTests?.passed ?? null,
+        testsFailed: u.unitTests?.failed ?? null,
+        flashPercent: u.build?.flashPercent ?? null,
+        ramPercent: u.build?.ramPercent ?? null,
+        issues: u.issues ?? [],
+      })),
+    },
+    simulation: {
+      checks: checks.length,
+      selected: checks.filter((c) => c.selected).length,
+      passed: checks.filter((c) => c.status === 'passed').length,
+      failed: checks.filter((c) => c.status === 'failed').length,
+      couldNotRun: checks.filter((c) => c.status === 'error').length,
+      requirements: verdicts,
+      correctionRounds: rounds.length,
+      correctionState: artifacts.iteration?.state ?? null,
+      changes: rounds.flatMap((r) =>
+        (r.changes ?? []).map((c: any) => ({
+          round: r.index,
+          kind: c.kind,
+          target: c.targetName,
+          status: c.status,
+          instruction: c.instruction,
+          note: c.resultNote ?? null,
+        })),
+      ),
+      openFindings: artifacts.iteration?.openFindings ?? [],
+      detail: checks.map((c) => ({
+        discipline: c.discipline,
+        kind: c.kind,
+        title: c.title,
+        status: c.status,
+        summary: c.summary ?? c.detail ?? null,
+        requirements: c.requirementTempIds?.length ?? 0,
+        iteration: c.iteration ?? null,
+      })),
+    },
+    materialization,
     stepFiles: Object.values(input.stepFiles),
   }
 
@@ -284,6 +406,24 @@ export function summarize(input: SummaryInput): {
     `| BOM validation | ${json.bom.validationErrors} errors · ${json.bom.validationWarnings} warnings · ${json.bom.uncoveredRequirements ?? '?'} uncovered requirements |`,
     `| CAD | ${json.cad.complete}/${json.cad.parts} complete · ${json.cad.failed} failed · ${json.cad.parametric} parametric · mean ${json.cad.meanIterations.toFixed(1)} attempts |`,
     `| Assemblies | ${json.assembly.withStep}/${json.assembly.nodes} rendered to STEP |`,
+    boards.length
+      ? `| Electronics | ${json.electronics.designed}/${json.electronics.boards} boards designed |`
+      : '',
+    units.length
+      ? `| Firmware | ${json.firmware.built}/${json.firmware.units} units build and pass their tests |`
+      : '',
+    checks.length
+      ? `| Simulation | ${json.simulation.passed} passed · ${json.simulation.failed} failed · ${json.simulation.couldNotRun} could not run, of ${json.simulation.selected} selected · requirements ${verdicts.verified} verified, ${verdicts.failed} failed, ${verdicts.not_run} not run, ${verdicts.not_covered} not covered |`
+      : '',
+    rounds.length
+      ? `| Correction | ${rounds.length} round${rounds.length === 1 ? '' : 's'} · ${json.simulation.changes.length} change${json.simulation.changes.length === 1 ? '' : 's'} · ended ${json.simulation.correctionState} |`
+      : '',
+    `| Staged files | ${materialization.stagedFiles} staged on the session · ${materialization.stagedFilesAttached} attached to items |`,
+    `| Materialization | ${
+      materialization.materialized
+        ? `${materialization.mode ?? 'materialized'} → design "${materialization.designName ?? materialization.designId}"${materialization.ecoNumber ? ` via ${materialization.ecoNumber}` : ''} · ${materialization.items} items (${materialization.parts} parts) · ${materialization.bomRelationships} BOM relationships · ${materialization.attachedFiles} files attached`
+        : 'not run — the session has no PLM items'
+    } |`,
     '',
     errors.length
       ? `## Errors\n${errors.map((e) => `- ${e}`).join('\n')}\n`
@@ -310,6 +450,66 @@ export function summarize(input: SummaryInput): {
         `| ${a.name} | ${a.children} | ${a.childrenWithGeometry} | ${a.placements} | ${a.mappings} | ${a.status} | ${a.size} | ${a.error ?? ''} |`,
     ),
     '',
+    ...(boards.length
+      ? [
+          '## Circuit boards',
+          '| Board | Status | Attempts | Parts | Nets | Size (mm) | ERC errors | Routed | DRC errors | Unconnected | Pins | Issues |',
+          '|---|---|---|---|---|---|---|---|---|---|---|---|',
+          ...json.electronics.detail.map(
+            (b) =>
+              `| ${b.name} | ${b.status} | ${b.attempts ?? '—'} | ${b.components} | ${b.nets} | ${b.sizeMm ?? '—'} | ${b.ercErrors ?? '—'} | ${b.routed ?? '—'} | ${b.drcErrors ?? '—'} | ${b.unconnected ?? '—'} | ${b.pins} | ${b.issues.slice(0, 3).join('; ')} |`,
+          ),
+          '',
+        ]
+      : []),
+    ...(units.length
+      ? [
+          '## Firmware',
+          '| Unit | Status | Target | Attempts | Files | Lines | Tests passed | Tests failed | Flash % | RAM % | Issues |',
+          '|---|---|---|---|---|---|---|---|---|---|---|',
+          ...json.firmware.detail.map(
+            (u) =>
+              `| ${u.name} | ${u.status} | ${u.board} | ${u.attempts ?? '—'} | ${u.files} | ${u.lines} | ${u.testsPassed ?? '—'} | ${u.testsFailed ?? '—'} | ${u.flashPercent ?? '—'} | ${u.ramPercent ?? '—'} | ${u.issues.slice(0, 3).join('; ')} |`,
+          ),
+          '',
+        ]
+      : []),
+    ...(checks.length
+      ? [
+          '## Simulation checks',
+          '| Discipline | Check | Kind | Result | Finding | Reqs | Round |',
+          '|---|---|---|---|---|---|---|',
+          ...json.simulation.detail.map(
+            (c) =>
+              `| ${c.discipline} | ${c.title} | ${c.kind} | ${c.status} | ${String(
+                c.summary ?? '',
+              )
+                .replace(/\|/g, '/')
+                .slice(0, 220)} | ${c.requirements} | ${c.iteration ?? '—'} |`,
+          ),
+          '',
+        ]
+      : []),
+    ...(json.simulation.changes.length
+      ? [
+          '## Corrections',
+          '| Round | Kind | Target | Status | Instruction | Outcome |',
+          '|---|---|---|---|---|---|',
+          ...json.simulation.changes.map(
+            (c) =>
+              `| ${c.round} | ${c.kind} | ${c.target} | ${c.status} | ${String(c.instruction).replace(/\|/g, '/').slice(0, 200)} | ${String(
+                c.note ?? '',
+              )
+                .replace(/\|/g, '/')
+                .slice(0, 200)} |`,
+          ),
+          '',
+          ...json.simulation.openFindings.map(
+            (f: any) => `- Left open: ${f.checkId} — ${f.reason}`,
+          ),
+          '',
+        ]
+      : []),
     validationIssues.length
       ? `## BOM validation issues\n${validationIssues.map((i) => `- [${i.severity}] ${i.message}`).join('\n')}\n`
       : '',

@@ -3,17 +3,20 @@
 
 /**
  * Design-engine lab: drive one collaborative design session from a brief to a
- * composed assembly with no browser and no HTTP server, and write down what
- * happened.
+ * composed assembly — and, with `--until materialize`, on to PLM items — with
+ * no browser and no HTTP server, and write down what happened.
  *
  *   node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
- *     --brief pan-tilt --model claude-opus-5-5 [--until bom|cad|assembly]
+ *     --brief pan-tilt --model claude-opus-5-5 \
+ *     [--until bom|electronics|cad|assembly|firmware|simulate|materialize]
+ *     [--approve all|none]
  *
- * It calls the same engine methods the SSE route does, in the same order, and
+ * It calls the same engine methods the SSE route does, in the same order
+ * (BOM → CAD → assembly → materialization, the session's last stage), and
  * stands in for the user at the three places a session needs one: review
- * gates are confirmed as-is, materialization is executed, and clarification
- * questions are answered by a simulated user who knows only the brief's
- * persona. Everything else is the product's own code path.
+ * gates are confirmed as-is, materialization is executed when asked for, and
+ * clarification questions are answered by a simulated user who knows only
+ * the brief's persona. Everything else is the product's own code path.
  *
  * Environment:
  *   DATABASE_URL, RABBITMQ_URL, VAULT_ROOT   as for the app (a lab database!)
@@ -45,8 +48,30 @@ function arg(name: string, fallback?: string): string | undefined {
 
 const briefId = arg('brief', 'pan-tilt')!
 const model = arg('model', 'claude-opus-5-5')!
-const until = arg('until', 'assembly') as
-  'requirements' | 'bom' | 'cad' | 'assembly'
+const UNTIL_ORDER = [
+  'requirements',
+  'bom',
+  'electronics',
+  'cad',
+  'assembly',
+  'firmware',
+  'simulate',
+  'materialize',
+] as const
+const until = arg('until', 'assembly') as (typeof UNTIL_ORDER)[number]
+if (!UNTIL_ORDER.includes(until)) {
+  console.error(`--until must be one of: ${UNTIL_ORDER.join(', ')}`)
+  process.exit(2)
+}
+/**
+ * What the simulated reviewer does with corrections that need approval:
+ * `all` approves every one (the default — it is what lets a run finish on
+ * its own), `none` rejects them, leaving the findings open.
+ */
+const approve = arg('approve', 'all') as 'all' | 'none'
+/** Whether the run goes at least as far as `stage`. */
+const reaches = (stage: (typeof UNTIL_ORDER)[number]) =>
+  UNTIL_ORDER.indexOf(until) >= UNTIL_ORDER.indexOf(stage)
 const resumeSessionId = arg('session')
 const label = arg('label', '')
 
@@ -124,8 +149,12 @@ async function main() {
   const { ProgramService } =
     await import('@cascadia/api/services/ProgramService')
   const enginePackage = '@cascadia/design-engine'
-  const { designEngine, DesignSessionService, MaterializationService } =
-    await import(`${enginePackage}/design-engine`)
+  const {
+    designEngine,
+    DesignSessionService,
+    DesignSessionFileService,
+    MaterializationService,
+  } = await import(`${enginePackage}/design-engine`)
 
   const brief = getBrief(briefId)
   const startedAt = new Date()
@@ -329,60 +358,195 @@ async function main() {
       }
     }
 
-    if (until === 'cad' || until === 'assembly') {
+    // From the BOM gate on, the session's own stage decides what runs next:
+    // which stages a design visits depends on what is in it (a board, some
+    // firmware), and a correction can send it back up. Each pass does the one
+    // thing the current stage is waiting for, or stops at `--until`.
+    const materializeNow = async () => {
+      const t0 = Date.now()
+      const session = await DesignSessionService.getById(sessionId)
+      const staged = await DesignSessionFileService.listForSession(sessionId)
+      // What the session has written to PLM so far, which should be
+      // nothing: no design of its own, and (after --isolate) no live item
+      // anywhere in the lab program.
+      const { items } = await import('@cascadia/api/db/schema/items')
+      const { designs } = await import('@cascadia/api/db/schema/designs')
+      const { isNull } = await import('drizzle-orm')
+      const liveItemsBefore = await db
+        .select({ id: items.id })
+        .from(items)
+        .innerJoin(designs, eq(items.designId, designs.id))
+        .where(and(eq(designs.programId, program.id), isNull(items.deletedAt)))
+      record('materialization', {
+        type: 'before_materialization',
+        stagedFiles: staged.length,
+        sessionDesignId: session?.materializedDesignId ?? null,
+        liveItemsInProgram: liveItemsBefore.length,
+      })
+      log(
+        `  before materialization: ${staged.length} staged file(s), session design ${session?.materializedDesignId ?? 'none'}, ${liveItemsBefore.length} live item(s) in the lab program`,
+      )
+      const result = await MaterializationService.execute(session, user.id)
+      timings.materialization = Date.now() - t0
+      record('materialization', {
+        type: 'materialized',
+        designId: result.designId,
+        ecoId: result.ecoId ?? null,
+        items: result.createdItems.length,
+        stagedFiles: staged.length,
+        attachedFiles: result.attachedFiles ?? 0,
+      })
+      log(
+        `  materialized ${result.createdItems.length} items, attached ${result.attachedFiles ?? 0} of ${staged.length} staged file(s) (design ${result.designId}, eco ${result.ecoId ?? 'none'})`,
+      )
+    }
+
+    const stopAfter = (name: (typeof UNTIL_ORDER)[number]) => until === name
+    let cadRetried = false
+    let correctedRun: string | undefined
+    let last = ''
+    let repeats = 0
+    for (let step = 0; step < 80 && until !== 'requirements'; step++) {
       stage = await stageOf()
-      if (stage === 'bom_review') {
-        await designEngine.confirmStage(sessionId, 'bom', { force: true })
-        stage = await stageOf()
-      }
-      if (stage === 'materialization') {
-        const t0 = Date.now()
-        const session = await DesignSessionService.getById(sessionId)
-        const result = await MaterializationService.execute(session, user.id)
-        timings.materialization = Date.now() - t0
-        record('materialization', {
-          type: 'materialized',
-          designId: result.designId,
-          ecoId: result.ecoId ?? null,
-          items: result.createdItems.length,
-        })
-        log(
-          `  materialized ${result.createdItems.length} items (design ${result.designId}, eco ${result.ecoId ?? 'none'})`,
+      repeats = stage === last ? repeats + 1 : 0
+      last = stage
+      if (repeats >= 3) await fail('The session stopped advancing')
+
+      if (stage === 'requirements_drafting') {
+        // Reached only when a correction went back to the requirements.
+        await runStage('requirements', () =>
+          stream(designEngine.runRequirementsStage(sessionId)),
         )
-      }
-      // Materialization marks the session complete (it was once the last
-      // stage); the workspace then offers CAD generation from its result
-      // panel, and the CAD stage moves the session on itself. Follow the
-      // same path: run CAD whenever there is a materialized BOM without CAD.
-      stage = await stageOf()
-      const materialized = await DesignSessionService.getById(sessionId)
-      const anyFailed = (node: any): boolean =>
-        node?.cadGeneration?.status === 'failed' ||
-        (node?.children ?? []).some(anyFailed)
-      const cadPending =
-        !!materialized?.artifacts?.materializationResult &&
-        (!materialized.artifacts.cadGenerationState?.completedAt ||
-          anyFailed(materialized.artifacts.bom?.rootAssembly))
-      if (stage === 'cad_generation' || cadPending) {
+      } else if (stage === 'requirements_review') {
+        await designEngine.confirmStage(sessionId, 'requirements', {
+          force: true,
+        })
+      } else if (stage === 'bom_drafting') {
+        await runStage('bom', () => stream(designEngine.runBomStage(sessionId)))
+      } else if (stage === 'bom_review') {
+        if (stopAfter('bom')) break
+        await designEngine.confirmStage(sessionId, 'bom', { force: true })
+      } else if (stage === 'electronics_drafting') {
+        await runStage('electronics', () =>
+          stream(designEngine.runElectronicsStage(sessionId)),
+        )
+        if ((await stageOf()) !== 'electronics_review')
+          await fail('Electronics stage did not reach review')
+      } else if (stage === 'electronics_review') {
+        if (stopAfter('electronics')) break
+        await designEngine.confirmStage(sessionId, 'electronics')
+      } else if (stage === 'cad_generation') {
+        if (!reaches('cad')) break
         await runStage('cad', () =>
           stream(designEngine.runCadGenerationStage(sessionId)),
         )
         if ((await stageOf()) !== 'cad_review')
           await fail('CAD stage did not reach review')
-      }
-    }
-
-    if (until === 'assembly') {
-      stage = await stageOf()
-      if (stage === 'cad_review') {
+      } else if (stage === 'cad_review') {
+        // A resumed run whose parts did not all generate tries them once more.
+        const current = await DesignSessionService.getById(sessionId)
+        const anyFailed = (node: any): boolean =>
+          node?.cadGeneration?.status === 'failed' ||
+          (node?.children ?? []).some(anyFailed)
+        if (!cadRetried && anyFailed(current?.artifacts?.bom?.rootAssembly)) {
+          cadRetried = true
+          await runStage('cad', () =>
+            stream(designEngine.runCadGenerationStage(sessionId)),
+          )
+          continue
+        }
+        if (stopAfter('cad')) break
         await designEngine.confirmStage(sessionId, 'cad')
-        stage = await stageOf()
-      }
-      if (stage === 'assembly_composition') {
+      } else if (stage === 'assembly_composition') {
+        if (!reaches('assembly')) break
         await runStage('assembly', () =>
           stream(designEngine.runAssemblyCompositionStage(sessionId)),
         )
+      } else if (stage === 'assembly_review') {
+        if (stopAfter('assembly')) break
+        await designEngine.confirmStage(sessionId, 'assembly')
+      } else if (stage === 'firmware_drafting') {
+        if (!reaches('firmware')) break
+        await runStage('firmware', () =>
+          stream(designEngine.runFirmwareStage(sessionId)),
+        )
+        if ((await stageOf()) !== 'firmware_review')
+          await fail('Firmware stage did not reach review')
+      } else if (stage === 'firmware_review') {
+        if (stopAfter('firmware')) break
+        await designEngine.confirmStage(sessionId, 'firmware')
+      } else if (stage === 'simulation') {
+        if (!reaches('simulate')) break
+        await runStage('simulation-plan', () =>
+          stream(designEngine.planSimulation(sessionId)),
+        )
+        await runStage('simulation', () =>
+          stream(designEngine.runSimulation(sessionId)),
+        )
+        if ((await stageOf()) !== 'simulation_review')
+          await fail('Simulation did not reach review')
+      } else if (stage === 'simulation_review') {
+        const current = await DesignSessionService.getById(sessionId)
+        const simulation = current?.artifacts?.simulation
+        const failing = (simulation?.checks ?? []).filter(
+          (c: any) => c.selected && c.status === 'failed',
+        )
+        // The correction loop, with the simulated reviewer deciding whatever
+        // it stops to ask. Once per simulation run: a loop that has given up
+        // is not started again on the same results.
+        if (failing.length > 0 && correctedRun !== simulation?.lastRunAt) {
+          correctedRun = simulation?.lastRunAt
+          let decisions: Array<{ changeId: string; approved: boolean }> = []
+          for (let pass = 0; pass < 12; pass++) {
+            await runStage('correction', () =>
+              stream(
+                designEngine.runCorrection(
+                  sessionId,
+                  undefined,
+                  decisions.length > 0 ? decisions : undefined,
+                ),
+              ),
+            )
+            decisions = []
+            const after = await DesignSessionService.getById(sessionId)
+            if (after?.stage !== 'simulation_review') break
+            const loop = after.artifacts?.iteration
+            if (loop?.state !== 'awaiting_approval') break
+            const waiting = (loop.iterations.at(-1)?.changes ?? []).filter(
+              (c: any) => c.status === 'proposed' && !c.autoApplicable,
+            )
+            if (waiting.length === 0) break
+            for (const change of waiting) {
+              log(
+                `  correction ? ${approve === 'all' ? 'approving' : 'rejecting'} ${change.kind} change to "${change.targetName}": ${change.instruction}`,
+              )
+              record('correction', {
+                type: 'change_decided',
+                approved: approve === 'all',
+                kind: change.kind,
+                target: change.targetName,
+                instruction: change.instruction,
+              })
+            }
+            decisions = waiting.map((c: any) => ({
+              changeId: c.id,
+              approved: approve === 'all',
+            }))
+          }
+          continue
+        }
+        if (stopAfter('simulate')) break
+        await designEngine.confirmStage(sessionId, 'simulation')
+      } else if (stage === 'materialization') {
+        if (!reaches('materialize')) break
+        await materializeNow()
+      } else {
+        // 'complete', or a stage this harness does not drive.
+        break
       }
+    }
+    if (reaches('materialize') && (await stageOf()) !== 'complete') {
+      await fail('Session did not reach materialization')
     }
   } catch (error) {
     failure =
@@ -404,7 +568,10 @@ ${JSON.stringify(extra, null, 1).slice(0, 3000)}`
   const session = await DesignSessionService.getById(sessionId)
   writeFileSync(join(outDir, 'session.json'), JSON.stringify(session, null, 2))
 
-  // Copy every generated STEP out of the vault, named for its part.
+  // Copy every generated STEP out of the vault's storage, named for its part.
+  // A file key is a staged session file until the session is materialized
+  // (and stays one in the artifacts afterwards), or a vault file on a session
+  // materialized under the old order — so both tables are asked.
   const stepFiles: Record<string, string> = {}
   const keys = new Map<string, string>()
   const walk = (node: any) => {
@@ -416,10 +583,14 @@ ${JSON.stringify(extra, null, 1).slice(0, 3000)}`
   }
   if (session?.artifacts?.bom) walk(session.artifacts.bom.rootAssembly)
   if (keys.size > 0) {
-    const rows = await db
+    const vaultRows: Array<{ id: string; storagePath: string }> = await db
       .select({ id: vaultFiles.id, storagePath: vaultFiles.storagePath })
       .from(vaultFiles)
       .where(inArray(vaultFiles.id, [...keys.keys()]))
+    const stagedRows: Array<{ id: string; storagePath: string }> = (
+      await DesignSessionFileService.listForSession(sessionId)
+    ).filter((row: { id: string }) => keys.has(row.id))
+    const rows = [...vaultRows, ...stagedRows]
     const vaultRoot = resolve(process.env.VAULT_ROOT ?? './vault')
     for (const row of rows) {
       const name = (keys.get(row.id) ?? row.id).replace(/[^a-zA-Z0-9_-]+/g, '_')
@@ -500,6 +671,19 @@ ${JSON.stringify(extra, null, 1).slice(0, 3000)}`
     })),
     simulatorUsage: simulator.usage,
     stepFiles,
+    stagedFiles: (await DesignSessionFileService.listForSession(sessionId)).map(
+      (row: {
+        kind: string
+        nodeTempId: string | null
+        fileName: string
+        materializedVaultFileId: string | null
+      }) => ({
+        kind: row.kind,
+        nodeTempId: row.nodeTempId,
+        fileName: row.fileName,
+        attached: row.materializedVaultFileId !== null,
+      }),
+    ),
     failure,
   })
   writeFileSync(

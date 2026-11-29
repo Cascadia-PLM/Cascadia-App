@@ -1,0 +1,5 @@
+{
+  "query": "ldo regulator 3.3V sot-223",
+  "kind": "symbol",
+  "limit": 5
+}

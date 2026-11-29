@@ -7244,11 +7244,17 @@
                       "requirements_review",
                       "bom_drafting",
                       "bom_review",
-                      "materialization",
+                      "electronics_drafting",
+                      "electronics_review",
                       "cad_generation",
                       "cad_review",
                       "assembly_composition",
                       "assembly_review",
+                      "firmware_drafting",
+                      "firmware_review",
+                      "simulation",
+                      "simulation_review",
+                      "materialization",
                       "complete",
                       "error"
                     ],
@@ -7261,6 +7267,84 @@
           },
           "required": true
         },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/files": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/files/{fileId}": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdFilesByFileId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "400": {
             "$ref": "#/components/responses/ValidationError"
@@ -7509,6 +7593,15 @@
                       "start_bom",
                       "start_cad_generation",
                       "start_assembly_composition",
+                      "start_electronics",
+                      "start_firmware",
+                      "plan_simulation",
+                      "run_simulation",
+                      "select_checks",
+                      "run_correction",
+                      "decide_changes",
+                      "revise_board",
+                      "revise_firmware",
                       "regenerate_part",
                       "resume",
                       "confirm_toolset",
@@ -7516,6 +7609,9 @@
                       "confirm_bom",
                       "confirm_cad",
                       "confirm_assembly",
+                      "confirm_electronics",
+                      "confirm_firmware",
+                      "confirm_simulation",
                       "answer_clarification",
                       "send_message",
                       "revise",
@@ -7525,6 +7621,27 @@
                   },
                   "answer": {
                     "type": "string"
+                  },
+                  "decisions": {
+                    "items": {
+                      "properties": {
+                        "approved": {
+                          "type": "boolean"
+                        },
+                        "changeId": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "changeId",
+                        "approved"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
                   },
                   "feedback": {
                     "type": "string"
@@ -7540,6 +7657,12 @@
                   },
                   "queue": {
                     "type": "boolean"
+                  },
+                  "selection": {
+                    "additionalProperties": {
+                      "type": "boolean"
+                    },
+                    "type": "object"
                   },
                   "targetStage": {
                     "enum": [

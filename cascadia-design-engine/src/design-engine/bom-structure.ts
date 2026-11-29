@@ -31,6 +31,7 @@ import type { BomNodeDraft } from './types'
  */
 export function isFabricatedPart(node: BomNodeDraft): boolean {
   return (
+    !isEcadBoard(node) &&
     node.partType === 'Manufacture' &&
     node.children.length > 0 &&
     node.children.every(
@@ -39,14 +40,29 @@ export function isFabricatedPart(node: BomNodeDraft): boolean {
   )
 }
 
-/** A node that is a single body: a true leaf, or a fabricated part. */
+/**
+ * A circuit board the Electronics stage designed. Its children are the parts
+ * soldered to it, and its geometry — the populated board, as one STEP — came
+ * out of KiCad. To every later stage it is a single finished body: nothing
+ * beneath it is modelled, it is never composed from its children, and the
+ * CAD stage never authors it.
+ */
+export function isEcadBoard(node: BomNodeDraft): boolean {
+  return node.cadGeneration?.generationMethod === 'ecad'
+}
+
+/** A node that is a single body: a true leaf, a fabricated part, or a board. */
 export function isGeometryLeaf(node: BomNodeDraft): boolean {
-  return node.children.length === 0 || isFabricatedPart(node)
+  return (
+    node.children.length === 0 || isFabricatedPart(node) || isEcadBoard(node)
+  )
 }
 
 /** A node whose children are components to be placed relative to each other. */
 export function isAssemblyNode(node: BomNodeDraft): boolean {
-  return node.children.length > 0 && !isFabricatedPart(node)
+  return (
+    node.children.length > 0 && !isFabricatedPart(node) && !isEcadBoard(node)
+  )
 }
 
 /**
@@ -78,6 +94,7 @@ export function isManufacturedCadPart(node: BomNodeDraft): boolean {
 
 /** A new part the engine must generate geometry for. */
 export function needsGeneratedCad(node: BomNodeDraft): boolean {
+  if (isEcadBoard(node)) return false
   return isManufacturedCadPart(node) || isReferenceGeometryPart(node)
 }
 

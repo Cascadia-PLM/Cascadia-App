@@ -40,7 +40,11 @@ ENV PATH="/venv/bin:$PATH" PYTHONPATH="/app/src:/app/common/src" PYTHONUNBUFFERE
 # fails. The runner already has a setting for exactly this (config.py,
 # harness.py); the image has to set it, or every job reports FreeCAD missing.
 ENV FREECAD_LIB_DIR="/venv/lib"
-RUN groupadd -r cadworker && useradd -r -g cadworker -m cadworker
+# Every worker that writes to the shared vault runs as uid 999. A worker
+# creates directories there that the next one writes into (a session's staging
+# folder is created by whichever stage runs first), so the uid is pinned
+# rather than left to whatever `useradd -r` hands out in each base image.
+RUN groupadd -r cadworker && useradd -r -u 999 -g cadworker -m cadworker
 WORKDIR /app
 RUN mkdir -p /vault && chown cadworker:cadworker /vault
 # Attribution for everything this image redistributes. THIRD-PARTY-NOTICES is

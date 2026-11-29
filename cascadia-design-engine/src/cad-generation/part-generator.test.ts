@@ -161,6 +161,63 @@ describe('generateAllParts parametric polling', () => {
   })
 })
 
+/**
+ * Where a generated file is registered is a data-integrity decision, not a
+ * detail of the call: a session that has not been materialized owns no item,
+ * and a payload that named one would be a write into PLM before the user
+ * committed to anything.
+ */
+describe('generateAllParts file target', () => {
+  const SESSION_ID = '55555555-5555-4555-8555-555555555555'
+
+  beforeEach(() => {
+    jobGet.mockReset()
+    jobSubmit.mockClear()
+    jobGet.mockResolvedValue({
+      id: 'job-1',
+      status: 'completed',
+      result: { partTempId: 'part-1', vaultFileId: 'staged-1' },
+    })
+  })
+
+  async function submittedPayload(
+    options: Parameters<typeof generateAllParts>[1],
+  ): Promise<Record<string, unknown>> {
+    const tree = parametricTree()
+    for await (const _event of generateAllParts(tree, options)) {
+      // drained for its side effects
+    }
+    const call = jobSubmit.mock.calls[0] as unknown as
+      [string, Record<string, unknown>] | undefined
+    if (!call) throw new Error('no job was submitted')
+    return call[1]
+  }
+
+  it("stages an unmaterialized session's part against the session and its node, naming no item", async () => {
+    const payload = await submittedPayload({
+      sessionId: SESSION_ID,
+      userId: 'user-1',
+    })
+
+    expect(payload.sessionId).toBe(SESSION_ID)
+    expect(payload.nodeTempId).toBe('part-1')
+    expect(payload.itemId).toBeUndefined()
+    expect(payload.branchId).toBeUndefined()
+  })
+
+  it('still attaches to the item for a session materialized before its CAD ran', async () => {
+    const payload = await submittedPayload({
+      tempIdToItemId: new Map([['part-1', 'item-1']]),
+      branchId: 'branch-1',
+      userId: 'user-1',
+    })
+
+    expect(payload.itemId).toBe('item-1')
+    expect(payload.branchId).toBe('branch-1')
+    expect(payload.sessionId).toBeUndefined()
+  })
+})
+
 describe('generateAllParts FreeCAD agent relay', () => {
   it("streams the agent's progress before the part finishes", async () => {
     agentBehaviour = async (options) => {

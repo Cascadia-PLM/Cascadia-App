@@ -10,11 +10,18 @@ The engine runs as a multi-stage pipeline:
 Description
   -> Requirements Drafting -> Requirements Review
   -> BOM Drafting          -> BOM Review
-  -> Materialization
+  -> Electronics           -> Electronics Review   (designs with a circuit board)
   -> CAD Generation        -> CAD Review
   -> Assembly Composition  -> Assembly Review
+  -> Firmware              -> Firmware Review      (designs with firmware)
+  -> Simulation            -> Simulation Review
+  -> Materialization
   -> Complete
 ```
+
+**Materialization is the last stage.** It is the session's commit and its only write into PLM: until it runs, a session owns no item, the geometry it generates is staged against the session itself ([Staged Files](#staged-files)), and any earlier review gate can be reopened. Abandoning a session leaves nothing behind in the design.
+
+Which stage follows which is decided in one place, `nextStageAfter()` in `design-engine/stage-flow.ts`, from the canonical order in `DESIGN_SESSION_STAGE_ORDER` and from what the session contains. A BOM with nothing to generate geometry for skips CAD and assembly and goes from BOM review straight to materialization. Electronics (`electronics_drafting`, `electronics_review`), firmware (`firmware_drafting`, `firmware_review`) and simulation (`simulation`, `simulation_review`) are optional units: a session enters one only when the predicate registered for it with `registerStageApplicability()` says the session needs it — a board in the BOM, a Software part, any BOM at all. Those stages, the checks simulation runs and the correction loop a failed check drives are described in [Electronics, Firmware, Simulation and Correction](./design-engine-multidomain.md).
 
 Each transition is explicit. The user must confirm a review stage before the engine moves forward. At any drafting stage, the AI may ask clarification questions; the user answers, and the stage resumes with enriched context.
 
@@ -125,51 +132,13 @@ The user reviews the BOM tree in the left panel. The panel displays:
 - A **Requirements Coverage** matrix showing which requirements are linked to which parts
 - Badges indicating parametric specs and interface counts per node
 
-When satisfied, the user clicks **Confirm BOM** to advance to materialization.
+When satisfied, the user clicks **Confirm BOM**. The session advances to CAD generation — or, when no part in the BOM needs geometry generated, straight to materialization.
 
-### Stage 5: Materialization
-
-**Stage key**: `materialization`
-
-This stage converts the draft BOM into real PLM data. It has three phases: plan, preview, and execution.
-
-**Plan**: `MaterializationService.plan()` computes the materialization contract — exactly what executing will do. Both the preview and the execution derive from this shared plan, so the message shown to the user cannot drift from the actual behavior. The plan has one of three modes:
-
-| Mode            | When                                                | What happens                                                                                                                                                        |
-| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `create_design` | Session has no target design                        | A new design is created in the session's program; all items are created in `Draft` state on its `main` branch                                                       |
-| `add_to_design` | Target design exists and is pre-release             | Items are created in `Draft` state directly on the design's `main` branch                                                                                           |
-| `eco_required`  | Target design has released items (branch-protected) | An ECO is created and the new items are added to its branch (as `added` working copies, registered with the `release` change action); they release when it's merged |
-
-No ECO is created in the `create_design`/`add_to_design` modes: pre-release designs are directly editable, and revision letters are assigned later when the design is first released through an ECO. In `eco_required` mode the ECO is the mechanism for releasing the new items — revision letters are assigned when the ECO is approved and merged to `main`.
-
-**Preview** (automatic on entering the stage): `MaterializationService.preview()` returns the plan plus counts from walking the BOM tree:
-
-- New parts to create
-- Existing parts to reuse
-- New requirements to create
-- BOM relationships to establish
-
-The `MaterializationPreview` component renders the plan as a "What will happen" summary, with summary cards and a scrollable item list.
-
-**Execution** (on user confirmation): `MaterializationService.execute()` re-derives the plan, then:
-
-1. Creates the target Design if the session has none (mode `create_design`)
-2. In `eco_required` mode, creates the ECO (`ItemService.create('ChangeOrder', …)`), starts its workflow, and creates its branch (`ChangeOrderService.addDesign`); items are then created on that branch instead of `main`
-3. Creates Requirement items in `Draft` state (mapping priority and type enums to PLM equivalents)
-4. Creates Part items in `Draft` state depth-first (leaves before parents) so BOM relationships can be established bottom-up
-5. Creates BOM relationships between parent and child parts
-6. Updates the session with the materialization result
-
-In `eco_required` mode, items are created via `ItemService.createOnBranch()` (as `added` working copies) and each is registered on the ECO with the `release` change action so it appears in the Affected Items tab. Nothing is written to `main` until the ECO is approved and merged.
-
-The materialization result is persisted in `artifacts.materializationResult` and provides the `tempId -> itemId` mapping needed by subsequent CAD generation.
-
-### Stage 6: CAD Generation
+### Stage 5: CAD Generation
 
 **Stage key**: `cad_generation`
 
-Generates a STEP file for every new part that needs geometry. Two generation paths are available.
+Generates a STEP file for every new part that needs geometry. Two generation paths are available. The session has no items at this point, so each STEP is staged against the session and the part's BOM node rather than attached to an item; `cadGeneration.stepFileKey` holds the staged file's id.
 
 #### Which parts get CAD
 
@@ -218,12 +187,12 @@ Each script also declares **interface frames** — where every interface listed 
 
 1. Walk the BOM tree to collect every part that needs CAD (see the table above)
 2. For each part, dispatch to either parametric or FreeCAD-agent generation
-3. The workers write the resulting STEP files into the vault (CadQuery for parametric and mechanism parts, the FreeCAD runner for agent parts)
+3. The workers store the resulting STEP files in the vault's storage and register each as a `design_session_files` row for the part's node (CadQuery for parametric and mechanism parts, the FreeCAD runner for agent parts)
 4. Stream progress events (`[n/total] Part CAD generated/failed`)
 5. Update `cadGeneration` status on each BOM node
 6. Transition to `cad_review`
 
-### Stage 7: CAD Review
+### Stage 6: CAD Review
 
 **Stage key**: `cad_review`
 
@@ -236,12 +205,12 @@ The user reviews generated CAD files in the `CadReviewPanel`. For each part:
 **Regeneration** invokes `regeneratePartCad()`, which:
 
 1. Re-generates the STEP file (parametric via job, or the FreeCAD agent with the feedback appended to the specification and the previous script handed back for revision)
-2. Uploads the replacement file to the vault
+2. Stages the replacement file as a new `design_session_files` row and points the node at it (the superseded row stays behind, unreferenced, and is never attached)
 3. Marks ancestor assemblies as **stale** via `cascade-recompose`, since the child geometry changed
 
 When satisfied, the user clicks **Confirm CAD & Proceed to Assembly**.
 
-### Stage 8: Assembly Composition
+### Stage 7: Assembly Composition
 
 **Stage key**: `assembly_composition`
 
@@ -259,9 +228,9 @@ Composes assemblies bottom-up: LLM-planned transforms, a FreeCAD assembly script
 4. **Resolution and verification**: `assembly-plan-resolver.ts` resolves mates in dependency order and names what it cannot resolve (an unknown interface, a cycle, an instance never placed). The plan is then placed on the worker with `checkOnly` — no file stored — which reports where each part landed and the exact overlap volume of every interfering pair of solids. Those findings, plus any mapped part that touches nothing, go back to the planner for up to two revision rounds; the best plan seen is the one rendered. The outcome is kept on the node (`assemblyComposition.verification`) and shown in the review panel.
 5. **Assembly script generation**: `generateAssemblyScript()` serializes the plan to a FreeCAD Python script that reads each child STEP and applies its transform (kept on the node as `assemblyScript`, a portable side artifact).
 6. **Interface propagation**: `computeExposedInterfaces()` determines which child interfaces are not consumed by internal mappings and propagates them up for parent-level use. The frames of those interfaces are carried up too (`assemblyComposition.exposedFrames`), transformed into the assembly's coordinates, so the parent can mate a sub-assembly by a feature of one of its parts.
-7. **STEP rendering**: `renderAssemblyStep()` submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which imports each child STEP from the vault, applies the plan's transforms, and stores one composed STEP assembly back in the vault. On success the node gets `status: 'complete'` with `assemblyStepFileKey` and a `boundingBox` (used by the parent assembly's planning). Files are attached on the ECO's branch when materialization created one, and otherwise on the design's `main` branch (`session-branch.ts`) — a session that created its own design has no ECO. Only with no materialized item at all does the node fall back to `status: 'code_only'` (plan + script, no geometry). See [cad-services.md](./cad-services.md) for the rendering details and rotation convention.
+7. **STEP rendering**: `renderAssemblyStep()` submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which imports each child STEP (a staged session file, or a vault file), applies the plan's transforms, and stores one composed STEP assembly, staged against the session and the assembly's BOM node. On success the node gets `status: 'complete'` with `assemblyStepFileKey` and a `boundingBox` (used by the parent assembly's planning). `status: 'code_only'` (plan + script, no geometry) now arises only for a session materialized under the old order whose item or branch cannot be resolved; a staged render needs neither. See [cad-services.md](./cad-services.md) for the rendering details and rotation convention.
 
-### Stage 9: Assembly Review
+### Stage 8: Assembly Review
 
 **Stage key**: `assembly_review`
 
@@ -269,9 +238,56 @@ The user reviews the composed assemblies in the `AssemblyReviewPanel`. They can:
 
 - View the assembly composition status for each node
 - Trigger **recomposition** if changes are needed
-- Click **Confirm Assembly** to complete the session
+- Click **Confirm Assembly** to move on to materialization
 
-On confirmation, the session transitions to `complete` and its status is set to `completed`.
+On confirmation, the session transitions to `materialization`, where the preview of what will be created is shown.
+
+### Stage 9: Materialization
+
+**Stage key**: `materialization`
+
+The last stage: it converts the reviewed session into real PLM data — items, BOM relationships, and the files generated for them. It has three phases: plan, preview, and execution.
+
+**Plan**: `MaterializationService.plan()` computes the materialization contract — exactly what executing will do. Both the preview and the execution derive from this shared plan, so the message shown to the user cannot drift from the actual behavior. The plan has one of three modes:
+
+| Mode            | When                                                | What happens                                                                                                                                                        |
+| --------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `create_design` | Session has no target design                        | A new design is created in the session's program; all items are created in `Draft` state on its `main` branch                                                       |
+| `add_to_design` | Target design exists and is pre-release             | Items are created in `Draft` state directly on the design's `main` branch                                                                                           |
+| `eco_required`  | Target design has released items (branch-protected) | An ECO is created and the new items are added to its branch (as `added` working copies, registered with the `release` change action); they release when it's merged |
+
+No ECO is created in the `create_design`/`add_to_design` modes: pre-release designs are directly editable, and revision letters are assigned later when the design is first released through an ECO. In `eco_required` mode the ECO is the mechanism for releasing the new items — revision letters are assigned when the ECO is approved and merged to `main`.
+
+**Preview** (automatic on entering the stage): `MaterializationService.preview()` returns the plan plus counts from walking the BOM tree:
+
+- New parts to create
+- Existing parts to reuse
+- New requirements to create
+- BOM relationships to establish
+
+The `MaterializationPreview` component renders the plan as a "What will happen" summary, with summary cards and a scrollable item list.
+
+**Execution** (on user confirmation): `MaterializationService.execute()` re-derives the plan, then:
+
+1. Creates the target Design if the session has none (mode `create_design`)
+2. In `eco_required` mode, creates the ECO (`ItemService.create('ChangeOrder', …)`), starts its workflow, and creates its branch (`ChangeOrderService.addDesign`); items are then created on that branch instead of `main`
+3. Creates Requirement items in `Draft` state (mapping priority and type enums to PLM equivalents)
+4. Creates Part items in `Draft` state depth-first (leaves before parents) so BOM relationships can be established bottom-up
+5. Creates BOM relationships between parent and child parts
+6. Attaches the session's staged files to the items their BOM nodes became (see [Staged Files](#staged-files))
+7. Marks the session `complete` and records the materialization result
+
+In `eco_required` mode, items are created via `ItemService.createOnBranch()` (as `added` working copies) and each is registered on the ECO with the `release` change action so it appears in the Affected Items tab. Nothing is written to `main` until the ECO is approved and merged.
+
+The materialization result is persisted in `artifacts.materializationResult`: the design, the ECO if one was created, the `tempId -> itemId` mapping, and `attachedFiles`, the number of staged files that became vault files. Its presence is what marks a session as materialized.
+
+`POST /sessions/:id/materialize` is refused unless the session is at the `materialization` stage: run earlier it would commit whatever geometry happened to be finished and end the session there.
+
+A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file.
+
+**Sessions from the old order.** Materialization used to come straight after the BOM, with CAD and assembly generated afterwards against the items. A session that was materialized that way carries its `materializationResult` while still in a CAD stage; it is recognised by that, its remaining CAD and assemblies attach directly to its items as they did then, and confirming its assembly review completes it without a second materialization.
+
+On success the session transitions to `complete` and its status is set to `completed`.
 
 ## BOM Drafting Tools
 
@@ -360,6 +376,60 @@ A snapshot is written by every `confirm_*` action. The latest snapshot for a
 stage is the **diff base** for that review gate and the **restore target**
 for `reopen_stage`.
 
+### Staged Files
+
+A `vault_files` row belongs to an item, and a session has no items until its
+last stage. Everything it generates before then is registered in
+`design_session_files`, against the session and the BOM node the file is for:
+
+```
+design_session_files
+  id                          UUID (PK)
+  session_id                  UUID (FK -> design_sessions, cascade)
+  node_temp_id                VARCHAR(100)  -- the BOM node's tempId
+  kind                        VARCHAR(50)   -- 'part_step', 'assembly_step', …
+  file_name                   TEXT
+  mime_type                   VARCHAR(200)
+  file_size                   BIGINT
+  file_hash                   VARCHAR(64)
+  storage_path                TEXT          -- relative to the vault root
+  metadata                    JSONB         -- what cad_metadata carries on a vault file
+  materialized_vault_file_id  UUID          -- set when attached to an item
+  created_at                  TIMESTAMPTZ
+```
+
+The bytes are stored under the vault root exactly as a vault file's are; only
+the row differs. The workers write the rows (`insert_session_file` in
+`cascadia-workers-commons`) when a generation job names a session instead of
+an item, and resolve a file id against either table when they read one back.
+
+**Attachment at materialization** (`DesignSessionFileService.attachToItems`,
+`design-engine/session-files.ts`): for each staged row whose node became an
+item in this materialization, a `vault_files` row is inserted for that item on
+the branch the items were created on — the ECO's branch in `eco_required`
+mode, otherwise the design's `main` (`session-branch.ts`) — pointing at the
+same `storage_path`, and its id is written to `materialized_vault_file_id` in
+the same transaction. That column is what makes attachment happen exactly
+once across resumed runs. STEPs are filed as `cad_model` with the staged
+metadata as `cad_metadata`; other kinds map to the nearest vault category.
+
+Two kinds of row are deliberately left staged:
+
+- **Geometry the BOM no longer names.** Regenerating a part stages a new row
+  and reopening a gate restores artifacts from before the CAD ran; the
+  superseded rows remain. Only the row a node's `stepFileKey` /
+  `assemblyStepFileKey` points at is attached.
+- **Files for a node that reuses an existing item.** Materialization did not
+  create that item and has no working copy of it to attach to.
+
+The artifacts are not rewritten: `stepFileKey` keeps naming the staged row,
+and the staged row names the vault file it became.
+
+**Forks.** A fork of an unmaterialized session keeps its stage and its
+generated geometry, and gets copies of the staged rows (same `storage_path`,
+new ids, unattached) with the file keys in its BOM re-pointed at them. Rows
+are never shared between sessions: the row is what a materialization claims.
+
 ### Artifacts JSONB Structure
 
 The `artifacts` column stores all working data for the session as a single JSONB document:
@@ -378,6 +448,12 @@ interface DesignArtifacts {
   pendingClarification?: { id; question; options?; multiSelect?; context? }
   materializationResult?: MaterializationResult
   cadGenerationState?: CadGenerationState
+  // Reserved for the electronics, firmware and simulation stages and the
+  // correction loop (design-engine/multidomain-types.ts)
+  electronics?: ElectronicsArtifacts
+  firmware?: FirmwareArtifacts
+  simulation?: SimulationArtifacts
+  iteration?: IterationArtifacts
 }
 ```
 
@@ -410,7 +486,8 @@ This design keeps all stage data in one place, avoids extra tables/joins, and al
 - `saveLlmHistory(id, history)` -- Persist LLM conversation history
 - `getUserSessions(userId)` -- List all sessions for a user
 - `getUserActiveSessionsForProgram(userId, programId)` -- Active sessions in a program
-- `setMaterializedDesign(id, designId)` -- Mark session as materialized
+- `setMaterializedDesign(id, designId, stage)` -- Mark session as materialized and move it to the stage that follows
+- `fork(id, userId, options?)` -- Copy a session, with its own staged file rows, to explore a variant
 
 ### Session Statuses
 
@@ -430,13 +507,23 @@ This design keeps all stage data in one place, avoids extra tables/joins, and al
 | `requirements_review`   | User is reviewing requirements   |
 | `bom_drafting`          | LLM is building the BOM          |
 | `bom_review`            | User is reviewing the BOM        |
-| `materialization`       | Preview/execute materialization  |
+| `electronics_drafting`  | Circuit boards being designed    |
+| `electronics_review`    | User is reviewing the boards     |
 | `cad_generation`        | STEP files being generated       |
 | `cad_review`            | User is reviewing generated CAD  |
 | `assembly_composition`  | Assemblies being composed        |
 | `assembly_review`       | User is reviewing assemblies     |
+| `firmware_drafting`     | Firmware being written and built |
+| `firmware_review`       | User is reviewing the firmware   |
+| `simulation`            | Checks planned, chosen and run   |
+| `simulation_review`     | Results, and any corrections     |
+| `materialization`       | Preview/execute materialization  |
 | `complete`              | Session finished                 |
 | `error`                 | Terminal error state             |
+
+The table is in pipeline order. The electronics, firmware and simulation
+stages are visited only by sessions they apply to (`stage-flow.ts`,
+`stage-applicability.ts`).
 
 ## SSE Streaming
 
@@ -468,29 +555,33 @@ Client
 
 ### Stream Actions
 
-| Action                       | Type          | Description                                                                                                                                                                                                   |
-| ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `start_toolset`              | Streaming     | Start toolset establishment                                                                                                                                                                                   |
-| `start_requirements`         | Streaming     | Start requirements drafting                                                                                                                                                                                   |
-| `start_bom`                  | Streaming     | Start BOM drafting                                                                                                                                                                                            |
-| `start_cad_generation`       | Streaming     | Start CAD file generation                                                                                                                                                                                     |
-| `start_assembly_composition` | Streaming     | Start assembly composition                                                                                                                                                                                    |
-| `regenerate_part`            | Streaming     | Regenerate a single part's CAD                                                                                                                                                                                |
-| `resume`                     | Streaming     | Resume whatever stage was in progress (drafting + generation stages; the generation stages skip already-completed parts/assemblies)                                                                           |
-| `answer_clarification`       | Streaming     | Answer a clarification question and resume                                                                                                                                                                    |
-| `send_message`               | Streaming\*   | Send user guidance. With `queue: true` (sent while the client holds an open drafting stream) it enqueues into the steering mailbox instead — the running generation picks it up mid-stream without restarting |
-| `confirm_toolset`            | Non-streaming | Advance from toolset_review to requirements_drafting (snapshots artifacts)                                                                                                                                    |
-| `confirm_requirements`       | Non-streaming | Advance from requirements_review to bom_drafting (snapshots; gated on per-item review, `force` to override)                                                                                                   |
-| `confirm_bom`                | Non-streaming | Advance from bom_review to materialization (snapshots; gated on per-item review, `force` to override)                                                                                                         |
-| `confirm_cad`                | Non-streaming | Advance from cad_review to assembly_composition (snapshots artifacts)                                                                                                                                         |
-| `confirm_assembly`           | Non-streaming | Advance from assembly_review to complete (snapshots artifacts)                                                                                                                                                |
-| `reopen_stage`               | Non-streaming | Move back to a previously confirmed review gate (`targetStage`), restoring that gate's snapshot and truncating llmHistory to match. Refused after materialization — fork instead                              |
+| Action                       | Type          | Description                                                                                                                                                                                                                                         |
+| ---------------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `start_toolset`              | Streaming     | Start toolset establishment                                                                                                                                                                                                                         |
+| `start_requirements`         | Streaming     | Start requirements drafting                                                                                                                                                                                                                         |
+| `start_bom`                  | Streaming     | Start BOM drafting                                                                                                                                                                                                                                  |
+| `start_cad_generation`       | Streaming     | Start CAD file generation                                                                                                                                                                                                                           |
+| `start_assembly_composition` | Streaming     | Start assembly composition                                                                                                                                                                                                                          |
+| `regenerate_part`            | Streaming     | Regenerate a single part's CAD                                                                                                                                                                                                                      |
+| `resume`                     | Streaming     | Resume whatever stage was in progress (drafting + generation stages; the generation stages skip already-completed parts/assemblies)                                                                                                                 |
+| `answer_clarification`       | Streaming     | Answer a clarification question and resume                                                                                                                                                                                                          |
+| `send_message`               | Streaming\*   | Send user guidance. With `queue: true` (sent while the client holds an open drafting stream) it enqueues into the steering mailbox instead — the running generation picks it up mid-stream without restarting                                       |
+| `confirm_toolset`            | Non-streaming | Advance from toolset_review to requirements_drafting (snapshots artifacts)                                                                                                                                                                          |
+| `confirm_requirements`       | Non-streaming | Advance from requirements_review to bom_drafting (snapshots; gated on per-item review, `force` to override)                                                                                                                                         |
+| `confirm_bom`                | Non-streaming | Advance from bom_review to cad_generation, or to materialization when the BOM needs no generated geometry (snapshots; gated on per-item review, `force` to override)                                                                                |
+| `confirm_cad`                | Non-streaming | Advance from cad_review to assembly_composition (snapshots artifacts)                                                                                                                                                                               |
+| `confirm_assembly`           | Non-streaming | Advance from assembly_review to materialization (snapshots artifacts)                                                                                                                                                                               |
+| `reopen_stage`               | Non-streaming | Move back to a previously confirmed review gate (`targetStage`), from any later stage including CAD and assembly review, restoring that gate's snapshot and truncating llmHistory to match. Refused once the session is materialized — fork instead |
+
+The actions of the electronics, firmware and simulation stages and of the
+correction loop are listed in
+[their own page](./design-engine-multidomain.md#stream-actions).
 
 **Other session endpoints**:
 
 - `GET /sessions/:id/snapshots` — snapshot metadata (id, stage, seq, createdAt), newest first
 - `GET /sessions/:id/snapshots/:snapshotId` — full snapshot payload (the diff base for review panels)
-- `POST /sessions/:id/fork` — copy the session (`{ title?, includeLlmHistory? }`) to explore a variant. Pending clarifications are cleared; a materialized source is stripped of materialization/CAD state and re-enters at `bom_review` so the fork never touches the original's PLM items. Snapshots copy over.
+- `POST /sessions/:id/fork` — copy the session (`{ title?, includeLlmHistory? }`) to explore a variant. Pending clarifications are cleared. An unmaterialized source is copied as it stands — stage, generated geometry and its own copies of the staged file rows. A materialized source is stripped of materialization/CAD state and re-enters at `bom_review`, so the fork never touches the original's PLM items. Snapshots copy over.
 
 ### Stage Events
 
@@ -545,14 +636,14 @@ The coverage map is rebuilt every time a BOM tool modifies the tree (via the `re
 
 ## Materialization Preview
 
-Before committing changes to the database, the materialization stage shows a preview of what will be created. The `MaterializationPreview` component displays:
+Before committing anything to PLM, the materialization stage — reached after assembly review, or straight after BOM review when there is no geometry to generate — shows a preview of what will be created. The `MaterializationPreview` component displays:
 
 - **Summary cards**: New parts count, reused parts count, requirements count, BOM relationships count
 - **ECO notice**: If the target design has released items, an ECO will be auto-created (shown with a branch icon and explanation)
 - **Items list**: Scrollable list of all items to be created, each with name, type badge, and NEW/existing item number badge
 - **Two-step confirmation**: "Review & Materialize" button reveals a detailed warning and "Confirm & Create" / "Cancel" buttons
 
-After execution, the `MaterializationResult` component shows what was created with links to navigate to the design and ECO.
+After execution, the `MaterializationResult` component shows what was created with links to navigate to the design and ECO. The generated STEPs are on the created items by then, as vault files.
 
 ## Interface Definitions
 
@@ -654,9 +745,9 @@ The workspace is a full-height two-panel layout:
 |   - Description (edit)    |   - Start button          |
 |   - Requirements list     |   - LLM text stream       |
 |   - BOM tree              |   - Tool call/results      |
-|   - Materialization       |   - Clarification Q&A      |
-|   - CAD review            |   - User messages          |
-|   - Assembly review       |   - Error display          |
+|   - CAD review            |   - Clarification Q&A      |
+|   - Assembly review       |   - User messages          |
+|   - Materialization       |   - Error display          |
 |                           |                           |
 +---------------------------+---------------------------+
 ```
@@ -665,28 +756,32 @@ The workspace is a full-height two-panel layout:
 
 ### Stage Indicator
 
-The `StageIndicator` component renders a horizontal stepper with five stages: Requirements, BOM, Materialize, CAD, Assembly. Each stage shows:
+The `StageIndicator` component renders a horizontal stepper in pipeline order: Toolset, Requirements, BOM, CAD, Assembly, Materialize — with Electronics (after BOM), Firmware and Simulate (after Assembly) appearing only for a session that visits those stages. Each stage shows:
 
 - Completed (cyan checkmark) if the current stage index is past it
 - Active (cyan ring + dot) if the current stage falls within it
 - Pending (gray) otherwise
 
-Connecting lines between stages are cyan (completed) or gray (pending).
+Connecting lines between stages are cyan (completed) or gray (pending). Completed Toolset, Requirements and BOM steps are clickable to reopen that gate until the session is materialized.
 
 ### Components by Stage
 
-| Stage                   | Left Panel Component                                | Right Panel                         |
-| ----------------------- | --------------------------------------------------- | ----------------------------------- |
-| `idle`                  | `ArtifactPanel` (description only)                  | Start Requirements button           |
-| `requirements_drafting` | `ArtifactPanel` (requirements appearing)            | ActivityFeed with LLM stream        |
-| `requirements_review`   | `ArtifactPanel` (editable requirements)             | ActivityFeed                        |
-| `bom_drafting`          | `ArtifactPanel` (BOM tree building)                 | ActivityFeed with LLM stream        |
-| `bom_review`            | `ArtifactPanel` (BOM tree + coverage + confirm)     | ActivityFeed                        |
-| `materialization`       | `MaterializationPreview` or `MaterializationResult` | ActivityFeed                        |
-| `cad_generation`        | `CadGenerationPanel` (progress)                     | ActivityFeed with generation stream |
-| `cad_review`            | `CadReviewPanel` (per-part review + regenerate)     | ActivityFeed                        |
-| `assembly_composition`  | `AssemblyPanel` (progress)                          | ActivityFeed                        |
-| `assembly_review`       | `AssemblyReviewPanel` (confirm)                     | ActivityFeed                        |
+| Stage                   | Left Panel Component                                | Right Panel                          |
+| ----------------------- | --------------------------------------------------- | ------------------------------------ |
+| `idle`                  | `ArtifactPanel` (description only)                  | Start Requirements button            |
+| `requirements_drafting` | `ArtifactPanel` (requirements appearing)            | ActivityFeed with LLM stream         |
+| `requirements_review`   | `ArtifactPanel` (editable requirements)             | ActivityFeed                         |
+| `bom_drafting`          | `ArtifactPanel` (BOM tree building)                 | ActivityFeed with LLM stream         |
+| `bom_review`            | `ArtifactPanel` (BOM tree + coverage + confirm)     | ActivityFeed                         |
+| `cad_generation`        | `CadGenerationPanel` (progress)                     | Generate CAD button, then the stream |
+| `cad_review`            | `CadReviewPanel` (per-part review + regenerate)     | ActivityFeed                         |
+| `assembly_composition`  | `AssemblyPanel` (progress)                          | ActivityFeed                         |
+| `assembly_review`       | `AssemblyReviewPanel` (confirm)                     | ActivityFeed                         |
+| `electronics_*`         | `ElectronicsReviewPanel` (boards, rails, pin map)   | Design-boards button, then stream    |
+| `firmware_*`            | `FirmwareReviewPanel` (build, tests, source)        | Write-firmware button, then stream   |
+| `simulation`            | `SimulationPanel` (choose checks, run)              | Plan-checks button, then stream      |
+| `simulation_review`     | `SimulationPanel` (results, proposed changes)       | ActivityFeed                         |
+| `materialization`       | `MaterializationPreview` or `MaterializationResult` | ActivityFeed                         |
 
 ## API Endpoints
 

@@ -6,16 +6,20 @@
  *
  * Composes assemblies bottom-up: for each assembly node where all children
  * have STEP files, generates an assembly plan via LLM, serializes it to a
- * FreeCAD assembly script (the plan's portable record), renders the composed
- * STEP via the CadQuery/OCCT worker (generation.cad.assemble), and stores the
- * assembled STEP file in the vault.
+ * FreeCAD assembly script (the plan's portable record), and renders the
+ * composed STEP via the CadQuery/OCCT worker (generation.cad.assemble).
+ *
+ * Like part CAD, this runs before materialization: the composed STEP is
+ * staged against the session and the assembly's BOM node, and attached to
+ * the assembly item when materialization creates it. A session materialized
+ * under the old order attaches straight to its item instead.
  *
  * Multi-level assemblies are processed in topological order (leaves first);
  * a composed sub-assembly's STEP + bounding box feed its parent's planning.
  */
 
 import { DesignSessionService } from '../session-service'
-import { resolveSessionBranchId } from '../session-branch'
+import { assemblyFileTarget, sessionFileTargets } from '../session-file-targets'
 import { nodeBoundingBox, nodeStepFileKey } from '../bom-structure'
 import { unresolvedComments } from '../types'
 import type { DesignSession } from '../session-service'
@@ -69,27 +73,11 @@ export async function* runAssemblyCompositionStage(
     return
   }
 
-  if (!artifacts.materializationResult) {
-    yield {
-      type: 'error',
-      message: 'Materialization result not found.',
-    }
-    return
-  }
-
   const rootAssembly = artifacts.bom.rootAssembly
 
-  // tempId → itemId from materialization, for attaching assembly STEP files
-  const tempIdToItemId = new Map<string, string>()
-  for (const item of artifacts.materializationResult.createdItems) {
-    tempIdToItemId.set(item.tempId, item.itemId)
-  }
-
-  // Resolve branchId from the materialized design's ECO-design relationship
-  // (assembly STEP files are written into the ECO branch, like part CAD).
-  const branchId = await resolveSessionBranchId(
-    artifacts.materializationResult,
-  ).catch(() => undefined)
+  // Where composed STEPs are registered: staged on the session, or — for a
+  // session materialized under the old order — on its items' branch.
+  const targets = await sessionFileTargets(session.id, artifacts)
 
   // One accumulator for the whole run, as the BOM stage does: the planner is
   // called once per assembly node, but a stage run is one *run* however many
@@ -337,10 +325,10 @@ export async function* runAssemblyCompositionStage(
           throw new Error('Assembly plan has no placements')
         }
 
-        // Without a materialized item + branch there is nowhere to attach a
-        // file, and the worker's payload needs both even to check a plan.
-        const assemblyItemId =
-          tempIdToItemId.get(assemblyNode.tempId) ?? assemblyNode.existingItemId
+        // Null only for a session materialized under the old order whose
+        // item or branch cannot be resolved: there is nowhere to attach a
+        // file then. A staged render always has a target.
+        const renderTarget = assemblyFileTarget(targets, assemblyNode)
         const renderChildren = childData.map((c) => ({
           tempId: c.tempId,
           name: c.name,
@@ -367,7 +355,10 @@ export async function* runAssemblyCompositionStage(
         let plan = firstPlan
         let verification = summarizeVerification(plan, null, expectedConnected)
         let best = { plan, verification }
-        const canCheck = !!assemblyItemId && !!branchId
+        // A check stores nothing and needs no target of its own; it is
+        // skipped only where the render will be, so a plan is never revised
+        // against geometry for a node that ends script-only.
+        const canCheck = renderTarget !== null
 
         for (let revision = 0; ; revision++) {
           if (signal?.aborted) break
@@ -376,8 +367,6 @@ export async function* runAssemblyCompositionStage(
               plan,
               assemblyName: assemblyNode.name,
               children: renderChildren,
-              itemId: assemblyItemId,
-              branchId,
               userId: session.userId,
               signal,
             })
@@ -443,10 +432,10 @@ export async function* runAssemblyCompositionStage(
           }
         }
 
-        // Render the composed STEP via the CadQuery/OCCT worker. Without a
-        // materialized item + branch there is nowhere to attach the file, so
-        // fall back to the script-only result rather than failing the node.
-        if (!assemblyItemId || !branchId) {
+        // Render the composed STEP via the CadQuery/OCCT worker. With nowhere
+        // to attach the file, fall back to the script-only result rather
+        // than failing the node.
+        if (!renderTarget) {
           assemblyNode.assemblyComposition = {
             status: 'code_only',
             ...recorded,
@@ -466,8 +455,7 @@ export async function* runAssemblyCompositionStage(
             plan,
             assemblyName: assemblyNode.name,
             children: renderChildren,
-            itemId: assemblyItemId,
-            branchId,
+            target: renderTarget,
             userId: session.userId,
             signal,
           })

@@ -5,6 +5,9 @@
  * Part CAD Generator
  *
  * Orchestrates parallel generation of STEP files for new Manufacture parts.
+ * Each file is registered wherever `fileTarget` says: staged against the
+ * session and the part's BOM node, or — for a session materialized under the
+ * old order — attached to the item that node became.
  * Parts with a parametricSpec are dispatched to the CadQuery worker via
  * RabbitMQ for instant generation (~1s). Parts without a spec go to the
  * FreeCAD agent (`freecad-agent.ts`): the AI provider writes a FreeCAD script,
@@ -14,6 +17,7 @@
 
 import { generatePartWithFreecad } from './freecad-agent'
 import { createProgressChannel } from './progress-channel'
+import { fileTargetPayload } from './types'
 import type { ProgressChannel } from './progress-channel'
 import type {
   BomNodeDraft,
@@ -24,9 +28,11 @@ import type {
   BoundingBox3D,
   CadGenerationResult,
   CadPromptContext,
+  GeneratedFileTarget,
 } from './types'
 import type { UsageAccumulator } from '@/ai/usage'
 import {
+  isEcadBoard,
   isFabricatedPart,
   needsGeneratedCad,
 } from '@/design-engine/bom-structure'
@@ -34,11 +40,20 @@ import {
 export interface PartGeneratorOptions {
   /** Max parts generated at once (each FreeCAD part is one agent run). */
   concurrency?: number
-  /** Map from tempId to itemId (from materialization result) */
-  tempIdToItemId: Map<string, string>
+  /**
+   * The session to stage files against. Set for every session that has not
+   * been materialized, which is every session created since materialization
+   * became the last stage.
+   */
+  sessionId?: string
+  /**
+   * tempId → itemId, from the materialization result of a session that was
+   * materialized before its CAD ran. Used only when `sessionId` is absent.
+   */
+  tempIdToItemId?: Map<string, string>
   /** Overall product description for context */
   productDescription?: string
-  /** Branch the generated STEP files belong to */
+  /** Branch the generated STEP files belong to (item-targeted runs only) */
   branchId?: string
   /** User the jobs are submitted as; required for every generation path */
   userId?: string
@@ -100,6 +115,9 @@ export function collectCadParts(rootNode: BomNodeDraft): {
     // A fabricated part's children are the stock it is made from — nothing
     // beneath it is a part of its own.
     if (isFabricatedPart(node)) return
+    // Nor is anything on a designed circuit board: its STEP is the populated
+    // board, components included.
+    if (isEcadBoard(node)) return
 
     for (const child of node.children) {
       walk(child, node)
@@ -108,6 +126,29 @@ export function collectCadParts(rootNode: BomNodeDraft): {
 
   walk(rootNode)
   return { parts, parentMap, mechanismAssemblies, mechanismCoveredTempIds }
+}
+
+/**
+ * Where a node's generated file is registered, or null when there is nowhere:
+ * an item-targeted run whose materialization did not create this node.
+ */
+export function fileTarget(
+  options: Pick<
+    PartGeneratorOptions,
+    'sessionId' | 'tempIdToItemId' | 'branchId'
+  >,
+  tempId: string,
+): GeneratedFileTarget | null {
+  if (options.sessionId) {
+    return { sessionId: options.sessionId, nodeTempId: tempId }
+  }
+  const itemId = options.tempIdToItemId?.get(tempId)
+  return itemId ? { itemId, branchId: options.branchId } : null
+}
+
+/** The item behind a target, for results and job links; absent when staged. */
+function targetItemId(target: GeneratedFileTarget | null): string | undefined {
+  return target && 'itemId' in target ? target.itemId : undefined
 }
 
 /** What the concurrency pool races: a finished part, or progress to relay. */
@@ -237,7 +278,7 @@ export async function* generateAllParts(
           kind: 'result',
           result: {
             tempId: part.tempId,
-            itemId: options.tempIdToItemId.get(part.tempId) ?? '',
+            itemId: targetItemId(fileTarget(options, part.tempId)),
             success: false,
             errorMessage:
               error instanceof Error ? error.message : 'Unknown error',
@@ -363,16 +404,16 @@ async function generateFreecadPart(
   parentMap: Map<string, BomNodeDraft>,
   progress: ProgressChannel,
 ): Promise<CadGenerationResult> {
-  const itemId = options.tempIdToItemId.get(part.tempId)
-  if (!itemId) {
+  const target = fileTarget(options, part.tempId)
+  if (!target) {
     return {
       tempId: part.tempId,
-      itemId: '',
       success: false,
       generationMethod: 'freecad',
       errorMessage: `No materialized item found for tempId ${part.tempId}`,
     }
   }
+  const itemId = targetItemId(target)
 
   if (!options.userId) {
     return {
@@ -393,8 +434,7 @@ async function generateFreecadPart(
       ),
       partName: part.name,
       userId: options.userId,
-      itemId,
-      branchId: options.branchId,
+      target,
       programId: options.programId,
       maxIterations: options.maxIterations,
       scriptTimeoutMs: options.scriptTimeoutMs,
@@ -447,18 +487,19 @@ async function generateParametricPart(
   part: BomNodeDraft,
   options: PartGeneratorOptions,
 ): Promise<CadGenerationResult> {
-  const itemId = options.tempIdToItemId.get(part.tempId)
-  if (!itemId) {
+  const target = fileTarget(options, part.tempId)
+  if (!target) {
     return {
       tempId: part.tempId,
-      itemId: '',
       success: false,
       generationMethod: 'parametric',
       errorMessage: `No materialized item found for tempId ${part.tempId}`,
     }
   }
+  const itemId = targetItemId(target)
 
-  if (!options.branchId || !options.userId) {
+  // A vault file belongs to a branch; a staged file does not need one.
+  if (!options.userId || ('itemId' in target && !target.branchId)) {
     return {
       tempId: part.tempId,
       itemId,
@@ -476,13 +517,12 @@ async function generateParametricPart(
       {
         partTempId: part.tempId,
         partName: part.name,
-        itemId,
-        branchId: options.branchId,
+        ...fileTargetPayload(target),
         userId: options.userId,
         spec: part.parametricSpec,
       },
       options.userId,
-      { priority: 'high', itemId },
+      itemId ? { priority: 'high', itemId } : { priority: 'high' },
     )
 
     // Poll for completion (parametric jobs typically finish in 1-2s)
@@ -570,14 +610,17 @@ async function generateMechanismParts(
   const mt = assembly.mechanismTemplate
   if (!mt) return results
 
-  // Build partMapping with itemIds from materialization
-  const partMapping = mt.partMapping.map((m) => {
-    const itemId = options.tempIdToItemId.get(m.tempId) ?? ''
-    return { role: m.role, tempId: m.tempId, itemId }
-  })
+  // Each role's file goes to its own node: staged by tempId on a session,
+  // or attached to the item materialization made of that node.
+  const staged = !!options.sessionId
+  const partMapping = mt.partMapping.map((m) => ({
+    role: m.role,
+    tempId: m.tempId,
+    itemId: targetItemId(fileTarget(options, m.tempId)),
+  }))
 
-  // Check all itemIds resolved
-  const missingItemId = partMapping.find((m) => !m.itemId)
+  // An item-targeted run needs every role's item.
+  const missingItemId = staged ? undefined : partMapping.find((m) => !m.itemId)
   if (missingItemId) {
     for (const m of partMapping) {
       results.set(m.role, {
@@ -591,7 +634,7 @@ async function generateMechanismParts(
     return results
   }
 
-  if (!options.branchId || !options.userId) {
+  if (!options.userId || (!staged && !options.branchId)) {
     for (const m of partMapping) {
       results.set(m.role, {
         tempId: m.tempId,
@@ -616,7 +659,9 @@ async function generateMechanismParts(
         parameters: mt.parameters,
         units: mt.units,
         partMapping,
-        branchId: options.branchId,
+        ...(staged
+          ? { sessionId: options.sessionId }
+          : { branchId: options.branchId }),
         userId: options.userId,
       },
       options.userId,

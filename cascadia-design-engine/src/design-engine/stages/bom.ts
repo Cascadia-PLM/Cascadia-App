@@ -683,7 +683,7 @@ export async function* runBomStage(
     }
     if (root) countByOrigin(root)
 
-    let summary = `BOM structure built with ${treePartCount} items (${newCount} new, ${existingCount} reused). Review the tree in the left panel, then confirm to proceed to materialization.`
+    let summary = `BOM structure built with ${treePartCount} items (${newCount} new, ${existingCount} reused). Review the tree in the left panel, then confirm to continue.`
     if (orphanCount > 0) {
       summary += ` Warning: ${orphanCount} node(s) were not linked to the tree and have been excluded.`
     }

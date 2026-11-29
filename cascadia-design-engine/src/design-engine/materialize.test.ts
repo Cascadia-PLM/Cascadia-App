@@ -11,6 +11,8 @@
  * - Every created item lands in the 'Draft' state on the target design.
  * - For a released (branch-protected) design, an ECO is created and the new
  *   items land on its branch as 'added' working copies — main stays untouched.
+ * - Every file the session staged for a node is attached exactly once to the
+ *   item that node became, on that item's branch, resumed runs included.
  *
  * Run: npx vitest run src/design-engine/materialize.test.ts
  */
@@ -28,6 +30,7 @@ import {
 import { and, eq, inArray } from 'drizzle-orm'
 import { MaterializationService } from './materialize'
 import { DesignSessionService } from './session-service'
+import { DesignSessionFileService } from './session-files'
 import type { DesignSession } from './session-service'
 import type {
   BomDraft,
@@ -56,6 +59,9 @@ import {
   lifecycleDefinitions,
   lifecycleInstances,
 } from '@/db/schema/lifecycles'
+import { designSessionFiles } from '@/db/schema/design-engine'
+import { vaultFiles } from '@/db/schema/vault'
+import { BranchService } from '@/services/BranchService'
 import {
   SYSTEM_USER_ID,
   overrideItemTypeConfig,
@@ -971,6 +977,262 @@ describe('MaterializationService', () => {
       ).toHaveLength(4)
       expect(fresh?.artifacts?.itemComments).toHaveLength(1)
       expect(fresh?.artifacts?.itemComments?.[0]?.id).toBe('ic-1')
+    })
+  })
+
+  /**
+   * Staged files (data integrity). A session generates its geometry before it
+   * has items; materialization is what hangs each file on the item its BOM
+   * node became. Invariants: every current file reaches exactly one vault row
+   * on the right item and branch, a superseded or foreign file reaches none,
+   * and a resumed run attaches nothing twice.
+   */
+  describe('staged file attachment', () => {
+    async function stageFile(
+      sessionId: string,
+      nodeTempId: string | null,
+      kind: string,
+      name: string,
+    ) {
+      const [row] = await testDb.db
+        .insert(designSessionFiles)
+        .values({
+          sessionId,
+          nodeTempId,
+          kind,
+          fileName: `${name}.step`,
+          mimeType: 'application/step',
+          fileSize: 2048,
+          fileHash: name.padEnd(64, '0').slice(0, 64),
+          storagePath: `cad-output/${name}/${name}.step`,
+          metadata: { software: 'freecad', script: `# ${name}` },
+        })
+        .returning()
+      return row!
+    }
+
+    /** A session whose part and root assembly each have a current STEP. */
+    async function createSessionWithGeometry(designId?: string) {
+      const session = await createSession(designId)
+      const part = await stageFile(session.id, 'part-1', 'part_step', 'base')
+      // The part was regenerated once: this row is no longer the node's file.
+      const superseded = await stageFile(
+        session.id,
+        'part-1',
+        'part_step',
+        'base-old',
+      )
+      const assembly = await stageFile(
+        session.id,
+        'asm-1',
+        'assembly_step',
+        'bracket-assembly',
+      )
+      // Staged for a node the BOM does not have (removed after a reopen).
+      const orphan = await stageFile(
+        session.id,
+        'gone',
+        'part_step',
+        'removed-part',
+      )
+
+      const artifacts = buildArtifacts()
+      const root = artifacts.bom!.rootAssembly
+      root.assemblyComposition = {
+        status: 'complete',
+        assemblyStepFileKey: assembly.id,
+      }
+      root.children[0]!.cadGeneration = {
+        status: 'complete',
+        generationMethod: 'freecad',
+        stepFileKey: part.id,
+      }
+      await DesignSessionService.updateArtifacts(session.id, artifacts)
+      return {
+        session: { ...session, artifacts },
+        part,
+        superseded,
+        assembly,
+        orphan,
+      }
+    }
+
+    async function vaultRowsAt(storagePath: string) {
+      return testDb.db
+        .select()
+        .from(vaultFiles)
+        .where(eq(vaultFiles.storagePath, storagePath))
+    }
+
+    async function stagedRow(id: string) {
+      const [row] = await testDb.db
+        .select()
+        .from(designSessionFiles)
+        .where(eq(designSessionFiles.id, id))
+      return row!
+    }
+
+    it('attaches each current file once, to the item its node became, on main', async () => {
+      const { session, part, superseded, assembly, orphan } =
+        await createSessionWithGeometry()
+
+      // Before: the session has files and the program has no design at all.
+      expect(
+        await testDb.db
+          .select({ id: designs.id })
+          .from(designs)
+          .where(eq(designs.programId, programId)),
+      ).toHaveLength(0)
+
+      const result = await MaterializationService.execute(session, user.id)
+      expect(result.attachedFiles).toBe(2)
+
+      const itemFor = (tempId: string) =>
+        result.createdItems.find((i) => i.tempId === tempId)!.itemId
+      const main = await BranchService.getMainBranch(result.designId)
+
+      for (const [staged, tempId] of [
+        [part, 'part-1'],
+        [assembly, 'asm-1'],
+      ] as const) {
+        const rows = await vaultRowsAt(staged.storagePath)
+        expect(rows).toHaveLength(1)
+        const row = rows[0]!
+        expect(row.itemId).toBe(itemFor(tempId))
+        expect(row.branchId).toBe(main!.id)
+        expect(row.fileCategory).toBe('cad_model')
+        expect(row.fileHash).toBe(staged.fileHash)
+        expect(row.isLatestVersion).toBe(true)
+        // What the worker recorded beside the file travels with it.
+        expect(row.cadMetadata).toMatchObject({ software: 'freecad' })
+        expect((await stagedRow(staged.id)).materializedVaultFileId).toBe(
+          row.id,
+        )
+      }
+
+      // A superseded STEP and a file for a node that is not in the BOM stay
+      // staged: nothing in PLM points at their bytes.
+      for (const staged of [superseded, orphan]) {
+        expect(await vaultRowsAt(staged.storagePath)).toHaveLength(0)
+        expect((await stagedRow(staged.id)).materializedVaultFileId).toBeNull()
+      }
+    })
+
+    it('attaches on the ECO branch when the design is released', async () => {
+      const design = await DesignService.create(
+        {
+          programId,
+          name: 'Released Design',
+          code: `RELF-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+      const releasedPart = await ItemService.create<BaseItem>(
+        'Part',
+        {
+          name: 'Released Part',
+          revision: 'A',
+          itemType: 'Part',
+          designId: design.id,
+        },
+        user.id,
+      )
+      await testDb.db
+        .update(items)
+        .set({ state: 'Released' })
+        .where(eq(items.id, releasedPart.id!))
+
+      const { session, part } = await createSessionWithGeometry(design.id)
+      const result = await MaterializationService.execute(session, user.id)
+      expect(result.mode).toBe('eco_required')
+
+      const [ecoDesign] = await testDb.db
+        .select()
+        .from(changeOrderDesigns)
+        .where(
+          and(
+            eq(changeOrderDesigns.changeOrderId, result.ecoId!),
+            eq(changeOrderDesigns.designId, design.id),
+          ),
+        )
+      const rows = await vaultRowsAt(part.storagePath)
+      expect(rows).toHaveLength(1)
+      // On the ECO's branch, with the item: nothing reaches main unreleased.
+      expect(rows[0]!.branchId).toBe(ecoDesign!.branchId)
+    })
+
+    it('attaches nothing twice when a run that had attached its files is resumed', async () => {
+      const { session, part, assembly } = await createSessionWithGeometry()
+
+      // Die on the step right after the files are attached, so the journal
+      // is left 'failed' with every file already on its item.
+      const spy = vi
+        .spyOn(DesignSessionService, 'setMaterializedDesign')
+        .mockRejectedValueOnce(new Error('injected failure after attach'))
+      await expect(
+        MaterializationService.execute(session, user.id),
+      ).rejects.toThrow('injected failure after attach')
+      spy.mockRestore()
+
+      const firstPass = {
+        part: (await stagedRow(part.id)).materializedVaultFileId,
+        assembly: (await stagedRow(assembly.id)).materializedVaultFileId,
+      }
+      expect(firstPass.part).toBeTruthy()
+      expect(firstPass.assembly).toBeTruthy()
+
+      const result = await MaterializationService.execute(session, user.id)
+
+      // Identical to a clean run, and the same vault rows as the first pass.
+      expect(result.attachedFiles).toBe(2)
+      for (const [staged, vaultFileId] of [
+        [part, firstPass.part],
+        [assembly, firstPass.assembly],
+      ] as const) {
+        const rows = await vaultRowsAt(staged.storagePath)
+        expect(rows).toHaveLength(1)
+        expect(rows[0]!.id).toBe(vaultFileId)
+        expect((await stagedRow(staged.id)).materializedVaultFileId).toBe(
+          vaultFileId,
+        )
+      }
+    })
+
+    it('a resumed run attaches only what the failed run had not', async () => {
+      const { session, part, assembly } = await createSessionWithGeometry()
+
+      // The failed run got as far as the part's file and no further.
+      const realAttach = DesignSessionFileService.attachToItems.bind(
+        DesignSessionFileService,
+      )
+      const spy = vi
+        .spyOn(DesignSessionFileService, 'attachToItems')
+        .mockImplementationOnce(async (args) => {
+          const partOnly = structuredClone(args.artifacts)
+          partOnly.bom!.rootAssembly.assemblyComposition = undefined
+          await realAttach({ ...args, artifacts: partOnly })
+          throw new Error('injected failure between files')
+        })
+      await expect(
+        MaterializationService.execute(session, user.id),
+      ).rejects.toThrow('injected failure between files')
+      spy.mockRestore()
+
+      const partVaultFileId = (await stagedRow(part.id)).materializedVaultFileId
+      expect(partVaultFileId).toBeTruthy()
+      expect((await stagedRow(assembly.id)).materializedVaultFileId).toBeNull()
+
+      const result = await MaterializationService.execute(session, user.id)
+
+      expect(result.attachedFiles).toBe(2)
+      const partRows = await vaultRowsAt(part.storagePath)
+      expect(partRows.map((r) => r.id)).toEqual([partVaultFileId])
+      const assemblyRows = await vaultRowsAt(assembly.storagePath)
+      expect(assemblyRows).toHaveLength(1)
+      expect(assemblyRows[0]!.itemId).toBe(
+        result.createdItems.find((i) => i.tempId === 'asm-1')!.itemId,
+      )
     })
   })
 })

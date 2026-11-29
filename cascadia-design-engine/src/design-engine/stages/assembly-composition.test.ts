@@ -99,22 +99,23 @@ const doneChunk = (promptTokens: number, completionTokens: number) => ({
   },
 })
 
-/** A plan the real parser and validator both accept. */
-function planFor(tempId: string): string {
+/**
+ * A plan the real parser and resolver both accept with nothing to revise:
+ * every child of the assembly placed once. A plan that leaves a child out is
+ * a finding, and a finding buys a revision round — a second planner call.
+ */
+function planFor(...tempIds: Array<string>): string {
   return JSON.stringify({
     reasoning: 'stack them',
-    placements: [
-      {
-        tempId,
-        partName: `Part ${tempId}`,
-        stepFileKey: `vault-${tempId}`,
-        transform: {
-          translation: { x: 0, y: 0, z: 0 },
-          rotation: { x: 0, y: 0, z: 0 },
-        },
-        quantity: 1,
+    placements: tempIds.map((tempId, index) => ({
+      tempId,
+      instance: 1,
+      mode: 'fixed',
+      transform: {
+        translation: { x: 0, y: 0, z: index * 10 },
+        rotation: { x: 0, y: 0, z: 0 },
       },
-    ],
+    })),
   })
 }
 
@@ -257,8 +258,8 @@ describe('runAssemblyCompositionStage usage metering', () => {
 
   it('writes one row for the whole run, however many assemblies it planned', async () => {
     chunkScript = [
-      [contentChunk(planFor('a1')), doneChunk(10, 5)],
-      [contentChunk(planFor('b1')), doneChunk(7, 3)],
+      [contentChunk(planFor('a1', 'a2')), doneChunk(10, 5)],
+      [contentChunk(planFor('b1', 'b2')), doneChunk(7, 3)],
     ]
 
     await runStage(

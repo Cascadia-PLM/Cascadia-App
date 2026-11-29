@@ -30,6 +30,8 @@ from .assembly import (
     apply_placement_transform,
     compose_assembly,
     compute_assembly_bounding_box,
+    describe_placed_parts,
+    find_interferences,
 )
 from .config import settings
 from .db import (
@@ -700,6 +702,7 @@ def _execute_assembly_composition(
 
     total = len(payload.placements)
     parts = []
+    placed = []
     for idx, placement in enumerate(payload.placements):
         record = get_vault_file(placement.stepFileKey)
         if not record:
@@ -717,19 +720,11 @@ def _execute_assembly_composition(
         workplane = cq.importers.importStep(step_path)
         workplane = apply_placement_transform(workplane, placement.transform)
 
-        if placement.quantity > 1:
-            # The plan carries one transform per placement, so duplicate
-            # instances have nowhere distinct to go (same gap as the
-            # assembly script). Place a single instance and record the gap.
-            add_job_log(
-                job_id,
-                "warning",
-                f"Placement '{placement.partName}' has quantity "
-                f"{placement.quantity} but only one transform — "
-                "placing a single instance",
-            )
-
+        # One placement is one instance. A part used several times arrives as
+        # several placements, each with its own transform; `quantity` is kept
+        # on the payload for the record and no longer changes what is placed.
         parts.append((placement.partName, workplane))
+        placed.append((placement.tempId, placement.partName, workplane))
         progress = 5 + int(50 * (idx + 1) / total)
         update_job_progress(
             job_id, progress, f"Loaded {placement.partName} ({idx + 1}/{total})"
@@ -738,6 +733,28 @@ def _execute_assembly_composition(
     update_job_progress(job_id, 60, "Composing assembly...")
     assembly = compose_assembly(payload.assemblyName, parts)
     bbox = compute_assembly_bounding_box(assembly)
+
+    update_job_progress(job_id, 65, "Checking for interference...")
+    placed_parts = describe_placed_parts(placed)
+    interferences, unchecked_pairs = find_interferences(placed)
+    if interferences:
+        add_job_log(
+            job_id,
+            "warning",
+            f"{len(interferences)} interfering pair(s); largest "
+            f"{interferences[0].aName} / {interferences[0].bName} "
+            f"({interferences[0].volumeMm3:.1f} mm3)",
+        )
+
+    if payload.checkOnly:
+        return AssemblyComposeResult(
+            assemblyTempId=payload.assemblyTempId,
+            generationTimeMs=int((time.monotonic() - start_time) * 1000),
+            boundingBox=bbox,
+            placedParts=placed_parts,
+            interferences=interferences,
+            uncheckedPairs=unchecked_pairs,
+        )
 
     update_job_progress(job_id, 75, "Exporting assembly STEP...")
 
@@ -794,6 +811,9 @@ def _execute_assembly_composition(
         fileName=step_filename,
         generationTimeMs=elapsed_ms,
         boundingBox=bbox,
+        placedParts=placed_parts,
+        interferences=interferences,
+        uncheckedPairs=unchecked_pairs,
     )
 
 

@@ -62,8 +62,14 @@ export function CollaborativeWorkspace({
     applyArtifacts: stream.applyArtifacts,
   })
 
-  const [materializationResult, setMaterializationResult] =
+  // The result of a materialization run on this page — or, for a session
+  // opened later, the one persisted in its artifacts. Without the fallback a
+  // reloaded session forgot it had been materialized: no result panel, no
+  // links to the created items, and no way on to CAD generation.
+  const [freshMaterializationResult, setMaterializationResult] =
     useState<ResultType | null>(null)
+  const materializationResult: ResultType | null =
+    freshMaterializationResult ?? stream.artifacts.materializationResult ?? null
   const [isMaterializing, setIsMaterializing] = useState(false)
   const [materializationError, setMaterializationError] = useState<
     string | null
@@ -316,13 +322,18 @@ export function CollaborativeWorkspace({
     (stream.currentStage === 'bom_drafting' ||
       (stream.currentStage === 'bom_review' && !stream.artifacts.bom)) &&
     !stream.isStreaming
+  // Materialization leaves the session at 'complete' (it was once the last
+  // stage). A session reloaded in that state has its PLM items and no CAD
+  // yet, and used to offer no way to generate any: the button was hidden for
+  // 'complete' outright. It is hidden there only once CAD has been run.
+  const cadAlreadyRun = Boolean(stream.artifacts.cadGenerationState)
   const showGenerateCad =
     materializationResult !== null &&
     stream.currentStage !== 'cad_generation' &&
     stream.currentStage !== 'cad_review' &&
     stream.currentStage !== 'assembly_composition' &&
     stream.currentStage !== 'assembly_review' &&
-    stream.currentStage !== 'complete' &&
+    !(stream.currentStage === 'complete' && cadAlreadyRun) &&
     !stream.isStreaming
   const showStartAssembly =
     stream.currentStage === 'assembly_composition' && !stream.isStreaming

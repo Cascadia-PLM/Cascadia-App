@@ -52,6 +52,25 @@ class Vector3(BaseModel):
     z: float
 
 
+class CylinderGroup(BaseModel):
+    """Cylindrical faces sharing a diameter and an axis direction."""
+
+    diameterMm: float
+    axis: Vector3
+    count: int
+    axisPoints: list[Vector3] = Field(default_factory=list)
+
+
+class InterfaceFrame(BaseModel):
+    """Where one declared interface sits in the part's own coordinates."""
+
+    id: str
+    origin: Vector3
+    axis: Vector3
+    xAxis: Optional[Vector3] = None
+    distanceToSurfaceMm: Optional[float] = None
+
+
 class GeometrySummary(BaseModel):
     """What the harness measured on the script's ``result`` shape."""
 
@@ -63,6 +82,9 @@ class GeometrySummary(BaseModel):
     isValid: bool
     boundingBox: BoundingBox6
     centerOfMass: Optional[Vector3] = None
+    # Cylindrical faces grouped by diameter and axis: the part's hole and
+    # boss patterns as measured, not as scripted.
+    cylinders: list[CylinderGroup] = Field(default_factory=list)
 
 
 class FreecadScriptResult(BaseModel):
@@ -82,6 +104,7 @@ class FreecadScriptResult(BaseModel):
     traceback: Optional[str] = None
     issues: list[str] = Field(default_factory=list)
     geometry: Optional[GeometrySummary] = None
+    interfaceFrames: list[InterfaceFrame] = Field(default_factory=list)
     vaultFileId: Optional[str] = None
     fileName: Optional[str] = None
 

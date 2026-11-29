@@ -21,6 +21,16 @@ import type { ManufacturingConstraints } from '@/design-engine/types'
 export function buildCadPrompt(context: CadPromptContext): string {
   const sections: Array<string> = []
 
+  if (context.isPurchasedReference) {
+    sections.push(
+      'REFERENCE MODEL OF A PURCHASED COMPONENT. This part is bought, not made. ' +
+        'Model a simplified stand-in that is dimensionally faithful where it matters to the parts around it: ' +
+        'the overall body envelope, mounting flanges/tabs and their holes at the true pitch, shafts, bosses and connectors that other parts must clear or engage. ' +
+        'Use the standard datasheet dimensions for this component; where the specification below gives a dimension, it wins. ' +
+        'Leave out internal detail, logos, threads, fillets under 0.5 mm and anything cosmetic. One solid (fuse sub-bodies).',
+    )
+  }
+
   // Lead with geometry and features, not just the part name
   sections.push(buildGeometryDescription(context))
 
@@ -91,7 +101,9 @@ function buildInterfaceFeatures(
   interfaces: CadPromptContext['interfaces'],
 ): string {
   const features = interfaces.map((iface) => {
-    let feature = iface.description
+    let feature = iface.id
+      ? `[${iface.id}] ${iface.description}`
+      : iface.description
 
     // Add explicit geometry
     const dims = Object.entries(iface.geometry.nominalDimensions)
@@ -121,7 +133,10 @@ function buildInterfaceFeatures(
     return `- ${feature}`
   })
 
-  return `Required features:\n${features.join('\n')}`
+  const declare = interfaces.some((iface) => iface.id)
+    ? "\nDeclare each bracketed id in the script's `interfaces` dict (origin on the feature, axis pointing out of the part)."
+    : ''
+  return `Required features:\n${features.join('\n')}${declare}`
 }
 
 function buildAssemblyContext(context: CadPromptContext): string {

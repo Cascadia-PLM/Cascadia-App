@@ -57,6 +57,35 @@ export const freecadScriptPayloadSchema = z
 
 export type FreecadScriptPayload = z.infer<typeof freecadScriptPayloadSchema>
 
+/** Cylindrical faces sharing a diameter and an axis direction. */
+export const cylinderGroupSchema = z.object({
+  diameterMm: z.number(),
+  axis: vector3Schema,
+  /** Distinct axis lines in the group: four for a 4-hole pattern. */
+  count: z.number().int(),
+  /** One point per axis line (its foot on the plane through the origin). */
+  axisPoints: z.array(vector3Schema),
+})
+
+export type CylinderGroup = z.infer<typeof cylinderGroupSchema>
+
+/**
+ * Where one declared interface sits, in the part's own coordinates: a point
+ * on the mating feature and the direction the feature faces (out of the
+ * part). The script declares these; the harness validates them and measures
+ * how far each origin is from the part's surface.
+ */
+export const interfaceFrameSchema = z.object({
+  id: z.string(),
+  origin: vector3Schema,
+  axis: vector3Schema,
+  /** Optional in-plane reference direction, fixing rotation about `axis`. */
+  xAxis: vector3Schema.nullish(),
+  distanceToSurfaceMm: z.number().nullish(),
+})
+
+export type InterfaceFrame = z.infer<typeof interfaceFrameSchema>
+
 /** What the harness measured on the `result` shape. */
 export const freecadGeometrySummarySchema = z.object({
   solidCount: z.number().int(),
@@ -67,6 +96,12 @@ export const freecadGeometrySummarySchema = z.object({
   isValid: z.boolean(),
   boundingBox: boundingBoxSchema,
   centerOfMass: vector3Schema.optional(),
+  /**
+   * Cylindrical faces grouped by diameter and axis direction — the part's
+   * hole and boss patterns as measured on the geometry. Absent from reports
+   * written by a worker older than this field.
+   */
+  cylinders: z.array(cylinderGroupSchema).optional(),
 })
 
 export type FreecadGeometrySummary = z.infer<
@@ -88,6 +123,8 @@ export const freecadScriptResultSchema = z.object({
   /** Validation findings — fatal ones when `ok` is false, advisory otherwise. */
   issues: z.array(z.string()),
   geometry: freecadGeometrySummarySchema.optional(),
+  /** The script's `interfaces` declaration, validated. Empty when it made none. */
+  interfaceFrames: z.array(interfaceFrameSchema).optional(),
   /** Set only when `persist` was true and the STEP was stored. */
   vaultFileId: z.string().uuid().optional(),
   fileName: z.string().optional(),

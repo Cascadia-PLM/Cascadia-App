@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ParametricSpec(BaseModel):
@@ -156,13 +156,44 @@ class AssemblyComposePayload(BaseModel):
     branchId: str
     userId: str
     placements: list[AssemblyPlacement]
+    # Place the parts and report where they landed and what collides, but
+    # store nothing. The planner checks a candidate plan this way before the
+    # run that writes the vault file.
+    checkOnly: bool = False
+
+
+class PlacedPart(BaseModel):
+    """Where one placement ended up, in assembly coordinates."""
+
+    tempId: str
+    partName: str
+    boundingBox: BoundingBox6
+    volumeMm3: float
+
+
+class Interference(BaseModel):
+    """Two placed parts that occupy the same space."""
+
+    aTempId: str
+    aName: str
+    bTempId: str
+    bName: str
+    volumeMm3: float
+    # Share of the smaller part's volume that is inside the other part.
+    fractionOfSmaller: float
+    boundingBox: Optional[BoundingBox6] = None
 
 
 class AssemblyComposeResult(BaseModel):
     """Result for assembly STEP composition jobs."""
 
     assemblyTempId: str
-    vaultFileId: str
-    fileName: str
+    # Absent on a checkOnly run, which stores nothing.
+    vaultFileId: Optional[str] = None
+    fileName: Optional[str] = None
     generationTimeMs: int
     boundingBox: Optional[BoundingBox6] = None
+    placedParts: list[PlacedPart] = Field(default_factory=list)
+    interferences: list[Interference] = Field(default_factory=list)
+    # Pairs whose overlap could not be computed (a kernel failure), by name.
+    uncheckedPairs: list[str] = Field(default_factory=list)

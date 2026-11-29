@@ -51,6 +51,7 @@ import {
   streamChunkErrorToError,
 } from './stream-error'
 import { buildSteeringUserMessage } from './guidance'
+import { withHeartbeat } from './stream-heartbeat'
 import type { GuidanceChecker } from './guidance'
 import type { StageEvent, UserMessage } from '../types'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
@@ -58,6 +59,29 @@ import { maxOutputTokens, splitSystemPrompts } from '@/ai/chat-options'
 
 /** How many times one request is retried after a transient provider failure. */
 export const MAX_TRANSIENT_RETRIES = 2
+
+/** How often a silent stream is reported to the user as still thinking. */
+const HEARTBEAT_INTERVAL_MS = 20_000
+/**
+ * Silence after which a stream is treated as dead and the request retried.
+ * Five minutes: a working turn is never that quiet — text streams, and each
+ * tool call announces itself as the model starts writing it — while a turn
+ * that sends nothing for longer is, to the person waiting, indistinguishable
+ * from a hang and is treated as one. A model that needs longer than this
+ * before its first output is the wrong model for an interactive stage.
+ */
+const STREAM_STALL_MS = 5 * 60_000
+
+function formatElapsed(ms: number): string {
+  const seconds = Math.round(ms / 1000)
+  return seconds < 90
+    ? `${seconds}s`
+    : `${Math.floor(seconds / 60)} min ${seconds % 60}s`
+}
+
+/** What the model is told after a turn of its own was cut off at the output cap. */
+const TRUNCATED_TURN_NOTE =
+  "Your previous turn was cut off at the output limit, so NONE of the tool calls you wrote in it were executed. Do that work again now, in smaller turns: make at most five tool calls per turn, keep each call's text concise, and continue until everything is done."
 
 /** Why the loop stopped. The stage decides what each one means for it. */
 export type AgentLoopOutcome =
@@ -190,6 +214,10 @@ export async function* runAgentLoop(
 
       // Drained mid-stream; injected as the next round's user turn.
       let drainedSteering: Array<UserMessage> | null = null
+      // The model's turn hit the output cap. Tool calls are executed only
+      // when a turn finishes cleanly, so every call it had written — complete
+      // or not — was discarded with it.
+      let truncated = false
 
       for (let attempt = 0; ; attempt++) {
         // Internal controller: aborted by the caller's signal *and* by steering,
@@ -224,7 +252,40 @@ export async function* runAgentLoop(
             abortController,
           } as never) as AsyncIterable<Record<string, unknown>>
 
-          for await (const chunk of stream) {
+          for await (const item of withHeartbeat(stream, {
+            intervalMs: HEARTBEAT_INTERVAL_MS,
+            stallMs: STREAM_STALL_MS,
+          })) {
+            if (item.kind === 'stalled') {
+              // Longer than any think: the connection is gone without an
+              // error. Tear it down and treat it as the dropped socket it is.
+              abortController.abort()
+              if (attempt < maxRetries) {
+                retryTransient = true
+                yield {
+                  type: 'llm_text',
+                  text: `\n\n_The AI provider sent nothing for ${Math.round(item.idleMs / 60_000)} minutes — retrying (attempt ${attempt + 2}/${maxRetries + 1})..._\n\n`,
+                }
+                break
+              }
+              throw new Error(
+                `The AI provider stopped responding (no data for ${Math.round(item.idleMs / 60_000)} minutes)`,
+              )
+            }
+            if (item.kind === 'idle') {
+              if (clarificationRef.requested || signal?.aborted) {
+                abortController.abort()
+                break
+              }
+              // Nothing to process — but say so, with the time, so a long
+              // think does not look like a hang.
+              yield {
+                type: 'progress',
+                text: `The AI is thinking… ${formatElapsed(item.idleMs)} since its last output`,
+              }
+              continue
+            }
+            const chunk = item.chunk
             if (clarificationRef.requested || signal?.aborted) {
               // Tear the provider request down before walking away. The
               // chained handler cannot be relied on to have done it:
@@ -257,6 +318,7 @@ export async function* runAgentLoop(
               throw streamChunkErrorToError(chunkError)
             }
             if (chunkError) {
+              truncated = true
               yield {
                 type: 'llm_text',
                 text: `\n\n_${chunkError.message}_\n\n`,
@@ -319,6 +381,26 @@ export async function* runAgentLoop(
           text: '\n\n_Incorporating your guidance..._\n\n',
         }
         steering = drainedSteering
+        continue
+      }
+
+      // A cut-off turn did none of what it wrote. Reporting that as
+      // "completed" left the requirements stage with no requirements and an
+      // error telling the user to start again; go round once more instead,
+      // telling the model why and to work in smaller turns. Bounded by the
+      // same round budget as steering, and not recorded as user guidance.
+      if (truncated && round < maxSteeringContinuations) {
+        yield {
+          type: 'llm_text',
+          text: '\n\n_That turn ran past the output limit before its steps could run — continuing in smaller steps..._\n\n',
+        }
+        steering = [
+          {
+            id: crypto.randomUUID(),
+            text: TRUNCATED_TURN_NOTE,
+            createdAt: new Date().toISOString(),
+          } as UserMessage,
+        ]
         continue
       }
 

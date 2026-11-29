@@ -118,6 +118,11 @@ export function ActivityFeed({
     }
   }
 
+  // The newest event, when it is a progress note, is what the stage is doing
+  // right now.
+  const newest = events[events.length - 1]
+  const progressText = newest?.type === 'progress' ? newest.text : undefined
+
   for (let i = 0; i < events.length; i++) {
     const event = events[i]
     if (!event) continue
@@ -130,6 +135,8 @@ export function ActivityFeed({
 
     // artifact_update events don't render and shouldn't split text groups.
     if (event.type === 'artifact_update') continue
+    // Neither does a progress note: it is shown on the status line below.
+    if (event.type === 'progress') continue
 
     // Any other event is visible — flush any pending text first.
     flushText()
@@ -308,7 +315,7 @@ export function ActivityFeed({
         {isStreaming && (
           <div className="flex items-center gap-2 text-xs text-slate-400">
             <span className="inline-block w-1 h-4 bg-cyan-500 animate-pulse" />
-            Processing...
+            {progressText ?? 'Processing...'}
           </div>
         )}
 

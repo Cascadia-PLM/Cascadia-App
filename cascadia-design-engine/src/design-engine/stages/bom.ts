@@ -25,6 +25,7 @@ import { validateBomDraft } from '../validation/bom-validator'
 import { detectMirrorCandidates } from '../validation/mirror-detection'
 import { DesignSessionService } from '../session-service'
 import { activeRequirements, unresolvedComments } from '../types'
+import { isAssemblyNode, isManufacturedCadPart } from '../bom-structure'
 import { runAgentLoop } from './agent-loop'
 import { buildSteeringUserMessage, createGuidanceChecker } from './guidance'
 import { isResumingStage } from './resume'
@@ -34,6 +35,7 @@ import type {
   BomDraft,
   BomNodeDraft,
   DesignArtifacts,
+  DesignSessionToolset,
   ProposedPart,
   StageEvent,
   UserMessage,
@@ -41,6 +43,14 @@ import type {
 } from '../types'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
+
+/**
+ * Output cap for one BOM pass's model turn. Thinking counts against it on
+ * current Claude models, and a turn that defines interfaces for a dozen parts
+ * emits a dozen large tool calls: at 16k the turn was cut off mid-call, the
+ * truncated call was lost, and a continuation pass paid to redo it.
+ */
+const BOM_PASS_MAX_TOKENS = 32_000
 
 /** Bound the number of mid-stream steering restarts per request. */
 const MAX_STEERING_CONTINUATIONS = 5
@@ -71,18 +81,36 @@ function collectNodes(
 /**
  * Detect gaps in the BOM that need additional LLM iterations.
  */
-function detectBomGaps(bomState: {
-  nodes: Map<string, BomNodeDraft>
-  rootTempId: string | null
-}): {
+function detectBomGaps(
+  bomState: {
+    nodes: Map<string, BomNodeDraft>
+    rootTempId: string | null
+  },
+  toolset?: DesignSessionToolset,
+): {
   undecomposedAssemblies: Array<{ tempId: string; name: string }>
   partsWithoutInterfaces: Array<{ tempId: string; name: string }>
   assembliesWithoutMappings: Array<{ tempId: string; name: string }>
+  partsWithoutManufacturing: Array<{ tempId: string; name: string }>
+  partsWithoutGeometrySpec: Array<{ tempId: string; name: string }>
   hasGaps: boolean
 } {
   const undecomposedAssemblies: Array<{ tempId: string; name: string }> = []
   const partsWithoutInterfaces: Array<{ tempId: string; name: string }> = []
   const assembliesWithoutMappings: Array<{ tempId: string; name: string }> = []
+  const partsWithoutManufacturing: Array<{ tempId: string; name: string }> = []
+  const partsWithoutGeometrySpec: Array<{ tempId: string; name: string }> = []
+  const hasToolset = !!toolset && toolset.tools.length > 0
+  // Only nodes still in the tree count: the map also holds orphans.
+  const inTree = new Set<string>()
+  const rootNode = bomState.rootTempId
+    ? bomState.nodes.get(bomState.rootTempId)
+    : undefined
+  const mark = (node: BomNodeDraft) => {
+    inTree.add(node.tempId)
+    node.children.forEach(mark)
+  }
+  if (rootNode) mark(rootNode)
 
   for (const node of Array.from(bomState.nodes.values())) {
     // Phantom nodes with 0 children are likely undecomposed assemblies
@@ -103,9 +131,29 @@ function detectBomGaps(bomState: {
       partsWithoutInterfaces.push({ tempId: node.tempId, name: node.name })
     }
 
-    // Assemblies with children should have interface mappings
+    // Phase 4 used to be nobody's job to check: the prompt asks for a tool,
+    // manufacturing constraints and a geometry specification on every part
+    // the shop makes, the validator blocks confirmation without the tool —
+    // and a run that stopped after Phase 3 sailed through gap detection, so
+    // the user met a wall of errors at review and CAD generation had only a
+    // part name to model from.
+    if (inTree.has(node.tempId) && isManufacturedCadPart(node)) {
+      if (
+        hasToolset &&
+        !node.assignedToolId &&
+        !node.manufacturingConstraints?.outsourced
+      ) {
+        partsWithoutManufacturing.push({ tempId: node.tempId, name: node.name })
+      }
+      if (!node.cadGenerationHint && !node.parametricSpec) {
+        partsWithoutGeometrySpec.push({ tempId: node.tempId, name: node.name })
+      }
+    }
+
+    // Assemblies with children should have interface mappings. A part cut
+    // from purchased stock has a child and nothing to map: it is one body.
     if (
-      node.children.length > 0 &&
+      isAssemblyNode(node) &&
       (!node.interfaceMappings || node.interfaceMappings.length === 0)
     ) {
       assembliesWithoutMappings.push({ tempId: node.tempId, name: node.name })
@@ -116,10 +164,14 @@ function detectBomGaps(bomState: {
     undecomposedAssemblies,
     partsWithoutInterfaces,
     assembliesWithoutMappings,
+    partsWithoutManufacturing,
+    partsWithoutGeometrySpec,
     hasGaps:
       undecomposedAssemblies.length > 0 ||
       partsWithoutInterfaces.length > 0 ||
-      assembliesWithoutMappings.length > 0,
+      assembliesWithoutMappings.length > 0 ||
+      partsWithoutManufacturing.length > 0 ||
+      partsWithoutGeometrySpec.length > 0,
   }
 }
 
@@ -329,7 +381,7 @@ export async function* runBomStage(
     // --- Initial pass, restarted on mid-stream steering ---
     const initialOutcome = yield* bomPass({
       tools,
-      maxTokens: 16384,
+      maxTokens: BOM_PASS_MAX_TOKENS,
       maxIterations: 30,
       maxSteeringContinuations: MAX_STEERING_CONTINUATIONS,
       buildMessages: ({ steering }) => {
@@ -410,11 +462,11 @@ export async function* runBomStage(
     }
 
     // --- Continuation loop: fill gaps the initial pass missed ---
-    const MAX_CONTINUATIONS = 3
+    const MAX_CONTINUATIONS = 4
     for (let cont = 0; cont < MAX_CONTINUATIONS; cont++) {
       if (signal?.aborted) break
 
-      const gaps = detectBomGaps(bomState)
+      const gaps = detectBomGaps(bomState, artifacts.toolset ?? undefined)
       if (!gaps.hasGaps) break
 
       yield {
@@ -430,7 +482,7 @@ export async function* runBomStage(
       // reports drained steering rather than restarting itself.
       const contOutcome = yield* bomPass({
         tools,
-        maxTokens: 16384,
+        maxTokens: BOM_PASS_MAX_TOKENS,
         maxIterations: 30,
         maxSteeringContinuations: 0,
         buildMessages: () => [
@@ -546,7 +598,7 @@ export async function* runBomStage(
         // a consolidation that has already half-run.
         const consOutcome = yield* bomPass({
           tools: consolidationTools,
-          maxTokens: 8192,
+          maxTokens: 16_000,
           maxIterations: 20,
           maxSteeringContinuations: 0,
           buildMessages: () => [

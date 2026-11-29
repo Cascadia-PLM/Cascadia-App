@@ -1,0 +1,68 @@
+# Design-Engine Lab
+
+A headless harness that drives one collaborative design session from a brief
+to a composed assembly — no browser, no HTTP server — and writes down what
+happened. It exists to answer "did that change make designs better?" with the
+same run before and after.
+
+It calls the engine methods the SSE route calls, in the same order, and stands
+in for the user at three points only: review gates are confirmed as they are,
+materialization is executed, and clarification questions are answered by a
+simulated user who knows nothing but the brief's persona. Everything else is
+the product's own code path.
+
+## Running it
+
+It needs what the app needs for CAD: PostgreSQL, RabbitMQ, the FreeCAD runner
+and the CadQuery generator (see `docs/features/cad-services.md`), and an
+Anthropic API key in a file.
+
+```bash
+# A database of its own — the harness refuses any DATABASE_URL without "lab" in it.
+createdb -U postgres cascadia_delab
+DATABASE_URL=…/cascadia_delab npm run db:migrate && npm run db:seed
+npm run db:seed:catalog && npm run db:seed:tools
+
+DE_LAB_KEY_FILE=/path/to/key.txt \
+  node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
+  --brief pan-tilt --model claude-opus-5-5 --until assembly --isolate
+```
+
+| Option            | Meaning                                                                                         |
+| ----------------- | ----------------------------------------------------------------------------------------------- |
+| `--brief <id>`    | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`)                            |
+| `--model <id>`    | The model the engine uses (set as `ANTHROPIC_MODEL`; the lab database has no `ai_settings` row) |
+| `--until <stage>` | Stop after `requirements`, `bom`, `cad` or `assembly`                                           |
+| `--session <id>`  | Continue an existing session from wherever it stopped                                           |
+| `--isolate`       | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)    |
+| `--label <text>`  | Suffix for the output directory                                                                 |
+
+## What it writes
+
+`lab-runs/<stamp>-<brief>-<model>[-label]/` (git-ignored):
+
+- `report.md` / `summary.json` — time and tokens per run, the BOM tree, the brief's completeness checklist, validation issues, a row per CAD part (status, attempts, size) and per assembly (placements, mates, status).
+- `events.jsonl` — every stage event, timestamped.
+- `session.json` — the session row as it ended, artifacts included.
+- `step/` — every generated part and assembly STEP, copied out of the vault.
+- `png/` — an iso view of each STEP, when SolidCraft's CLI is installed (`SOLIDCRAFT_CLI`, or its default location).
+
+The checklist in each brief is written before any run and matched loosely
+against node names; it measures whether a BOM accounts for what the design
+needs, not whether it is good. Token cost is an upper bound: cached input is
+counted at the full rate.
+
+## SolidCraft authoring bench
+
+`solidcraft-bench.ts` takes the parts of a finished run and has a model build
+each again as a SolidCraft command script, from the same specification and
+with the same attempt budget the FreeCAD agent had:
+
+```bash
+node scripts/app-tsx.mjs scripts/design-engine-lab/solidcraft-bench.ts \
+  --run lab-runs/<run dir> --model claude-opus-5-5
+```
+
+It writes a STEP, a parametric `.sc` design, a picture and the scripts per
+part, and `bench.json` comparing attempts, time and tokens with the FreeCAD
+result for the same part.

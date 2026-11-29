@@ -56,6 +56,19 @@ export const EXECUTION_OVERHEAD_MS = 90_000
 /**
  * Run one script in the FreeCAD worker and return its report.
  */
+/** A JSON value with every null-valued object member removed, recursively. */
+export function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, member]) => member !== null)
+        .map(([key, member]) => [key, withoutNulls(member)]),
+    )
+  }
+  return value
+}
+
 export async function executeFreecadScript(
   options: ExecuteFreecadScriptOptions,
 ): Promise<FreecadScriptResult> {
@@ -103,7 +116,12 @@ export async function executeFreecadScript(
     }
 
     if (current.status === 'completed') {
-      const parsed = freecadScriptResultSchema.safeParse(current.result)
+      // Nulls dropped first: a Python worker serializes an unset optional as
+      // null, the schema's optionals mean "absent", and the mismatch used to
+      // reject every report — a successful one included — as malformed.
+      const parsed = freecadScriptResultSchema.safeParse(
+        withoutNulls(current.result),
+      )
       if (!parsed.success) {
         throw new ExternalServiceError(
           FREECAD_WORKER_SERVICE,

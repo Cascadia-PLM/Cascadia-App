@@ -423,13 +423,13 @@ The AI assistant supports multiple LLM providers through TanStack AI adapters.
 
 ### Supported Providers
 
-| Provider               | Status    | Default Model      | Adapter                                            |
-| ---------------------- | --------- | ------------------ | -------------------------------------------------- |
-| **Anthropic** (Claude) | Supported | `claude-sonnet-5`  | `@tanstack/ai-anthropic`                           |
-| **OpenAI** (GPT)       | Supported | `gpt-5.6-terra`    | `@tanstack/ai-openai`                              |
-| **DeepSeek**           | Supported | `deepseek-chat`    | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
-| **Google** (Gemini)    | Supported | `gemini-3.6-flash` | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
-| **Ollama** (local)     | Supported | `llama3.3`         | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
+| Provider               | Status    | Default Model       | Adapter                                            |
+| ---------------------- | --------- | ------------------- | -------------------------------------------------- |
+| **Anthropic** (Claude) | Supported | `claude-sonnet-5-5` | `@tanstack/ai-anthropic`                           |
+| **OpenAI** (GPT)       | Supported | `gpt-5.6-terra`     | `@tanstack/ai-openai`                              |
+| **DeepSeek**           | Supported | `deepseek-chat`     | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
+| **Google** (Gemini)    | Supported | `gemini-3.6-flash`  | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
+| **Ollama** (local)     | Supported | `llama3.3`          | `@tanstack/ai-openai` (OpenAI-compatible endpoint) |
 
 Defaults live in `DEFAULT_MODEL` in `cascadia-commons/src/ai/model-catalog.ts` and are re-exported as `DEFAULT_MODELS` from `adapters.ts`, so there is one place to change them.
 

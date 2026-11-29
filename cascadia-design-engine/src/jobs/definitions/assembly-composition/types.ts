@@ -31,27 +31,60 @@ export const assemblyComposePayloadSchema = z.object({
       }),
     )
     .min(1),
+  /**
+   * Place the parts and report where they landed and what collides, without
+   * storing anything. The planner checks a candidate plan this way before the
+   * run that writes the vault file.
+   */
+  checkOnly: z.boolean().optional(),
 })
 
 export type AssemblyComposePayload = z.infer<
   typeof assemblyComposePayloadSchema
 >
 
+const boundingBoxSchema = z.object({
+  minX: z.number(),
+  minY: z.number(),
+  minZ: z.number(),
+  maxX: z.number(),
+  maxY: z.number(),
+  maxZ: z.number(),
+})
+
+/** Two placed parts that occupy the same space, measured on the real solids. */
+export const assemblyInterferenceSchema = z.object({
+  aTempId: z.string(),
+  aName: z.string(),
+  bTempId: z.string(),
+  bName: z.string(),
+  volumeMm3: z.number(),
+  /** Share of the smaller part's volume that is inside the other part. */
+  fractionOfSmaller: z.number(),
+  boundingBox: boundingBoxSchema.nullish(),
+})
+
+export type AssemblyInterference = z.infer<typeof assemblyInterferenceSchema>
+
+export const assemblyPlacedPartSchema = z.object({
+  tempId: z.string(),
+  partName: z.string(),
+  boundingBox: boundingBoxSchema,
+  volumeMm3: z.number(),
+})
+
+export type AssemblyPlacedPart = z.infer<typeof assemblyPlacedPartSchema>
+
 export const assemblyComposeResultSchema = z.object({
   assemblyTempId: z.string(),
-  vaultFileId: z.string().uuid(),
-  fileName: z.string(),
+  /** Absent on a `checkOnly` run, which stores nothing. */
+  vaultFileId: z.string().uuid().nullish(),
+  fileName: z.string().nullish(),
   generationTimeMs: z.number(),
-  boundingBox: z
-    .object({
-      minX: z.number(),
-      minY: z.number(),
-      minZ: z.number(),
-      maxX: z.number(),
-      maxY: z.number(),
-      maxZ: z.number(),
-    })
-    .optional(),
+  boundingBox: boundingBoxSchema.nullish(),
+  placedParts: z.array(assemblyPlacedPartSchema).optional(),
+  interferences: z.array(assemblyInterferenceSchema).optional(),
+  uncheckedPairs: z.array(z.string()).optional(),
 })
 
 export type AssemblyComposeResult = z.infer<typeof assemblyComposeResultSchema>

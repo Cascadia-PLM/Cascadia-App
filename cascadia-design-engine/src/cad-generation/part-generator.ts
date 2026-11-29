@@ -26,6 +26,10 @@ import type {
   CadPromptContext,
 } from './types'
 import type { UsageAccumulator } from '@/ai/usage'
+import {
+  isFabricatedPart,
+  needsGeneratedCad,
+} from '@/design-engine/bom-structure'
 
 export interface PartGeneratorOptions {
   /** Max parts generated at once (each FreeCAD part is one agent run). */
@@ -86,16 +90,16 @@ export function collectCadParts(rootNode: BomNodeDraft): {
 
     // Generate CAD for new Manufacture parts (leaf parts without children,
     // or parts with children that also need their own geometry)
-    if (
-      node.isNew &&
-      node.partType === 'Manufacture' &&
-      node.children.length === 0
-    ) {
+    if (needsGeneratedCad(node)) {
       if (parent) {
         parentMap.set(node.tempId, parent)
       }
       parts.push(node)
     }
+
+    // A fabricated part's children are the stock it is made from — nothing
+    // beneath it is a part of its own.
+    if (isFabricatedPart(node)) return
 
     for (const child of node.children) {
       walk(child, node)
@@ -222,7 +226,7 @@ export async function* generateAllParts(
   let partIndex = 0
 
   const start = (part: BomNodeDraft) => {
-    const promise = part.parametricSpec
+    const promise = usesParametricTemplate(part)
       ? generateParametricPart(part, options)
       : generateFreecadPart(part, options, parentMap, progress)
     pending.set(
@@ -292,6 +296,7 @@ export function buildPartPromptContext(
     partDescription: part.rationale || part.name,
     material: part.material,
     interfaces: (part.interfaces ?? []).map((i) => ({
+      id: i.id,
       description: i.description,
       mateType: i.mateType,
       geometry: i.geometry,
@@ -301,7 +306,8 @@ export function buildPartPromptContext(
     parentAssemblyDescription: parentNode?.rationale,
     overallProductDescription: productDescription,
     manufacturingConstraints: part.manufacturingConstraints,
-    cadGenerationHint: part.cadGenerationHint,
+    cadGenerationHint: withTemplateEnvelope(part),
+    isPurchasedReference: part.partType === 'Purchase',
   }
 
   // Sibling context, for proportioning
@@ -316,6 +322,34 @@ export function buildPartPromptContext(
   }
 
   return promptContext
+}
+
+/** The geometry hint, led by the parametric envelope when the BOM gave one. */
+function withTemplateEnvelope(part: BomNodeDraft): string | undefined {
+  const spec = part.parametricSpec
+  if (!spec) return part.cadGenerationHint
+  const parameters = Object.entries(spec.parameters)
+    .map(([key, value]) => `${key}=${value}${spec.units}`)
+    .join(', ')
+  const envelope = `Base envelope: a ${spec.shapeTemplate.replace(/_/g, ' ')} with ${parameters}. Build the interface features into it.`
+  return part.cadGenerationHint
+    ? `${envelope}
+${part.cadGenerationHint}`
+    : envelope
+}
+
+/**
+ * Whether a part is generated straight from its parametric template.
+ *
+ * A template is a bare shape: a plate, a block, an L. It knows nothing of the
+ * part's interfaces, so a "plate" with four mounting holes and a bore came
+ * out as a blank plate — and, having no interface frames, could not be mated
+ * in the assembly either. A part that has interfaces therefore goes to the
+ * agent, which is given the template and its parameters as the envelope to
+ * build the features into; only a featureless part takes the fast path.
+ */
+export function usesParametricTemplate(part: BomNodeDraft): boolean {
+  return !!part.parametricSpec && (part.interfaces?.length ?? 0) === 0
 }
 
 /**
@@ -391,6 +425,8 @@ async function generateFreecadPart(
       boundingBox: result.boundingBox,
       script: result.script,
       iterations: result.iterations,
+      interfaceFrames: result.interfaceFrames,
+      cylinders: result.cylinders,
     }
   } catch (error) {
     return {
@@ -705,6 +741,8 @@ function updatePartStatus(
     boundingBox: result.boundingBox,
     generationScript: result.script,
     iterations: result.iterations,
+    interfaceFrames: result.interfaceFrames,
+    cylinders: result.cylinders,
   }
 }
 

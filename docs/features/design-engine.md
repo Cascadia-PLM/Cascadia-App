@@ -84,9 +84,13 @@ The LLM decomposes the product into a hierarchical BOM tree, using confirmed req
    - **Phase 1 -- Structure**: Build the complete tree top-down. Create the root assembly, decompose into sub-assemblies (Phantom type), search for existing parts, propose new parts, and link requirements.
    - **Phase 2 -- Interfaces**: Define mechanical interface features on every Manufacture part (mounting holes, mating faces, shafts, etc.).
    - **Phase 3 -- Assembly Mappings**: Define how children connect within each assembly node.
-3. After the initial LLM call completes, a **gap detection** pass runs. If it finds undecomposed assemblies, parts without interfaces, or assemblies without mappings, it triggers up to 3 **continuation passes** with targeted prompts.
-4. After all passes complete, the BOM is validated (see [Validation](#bom-validation)).
-5. The stage transitions to `bom_review`.
+3. After the initial LLM call completes, a **gap detection** pass runs. If it finds undecomposed assemblies, parts without interfaces, assemblies without mappings, Manufacture parts with no tool assigned from the session toolset, or Manufacture parts with no geometry specification (`cadGenerationHint`), it triggers up to 4 **continuation passes** with targeted prompts. The last two are Phase 4 of the prompt: the validator blocks confirmation without a tool assignment, so a run that stopped after Phase 3 must not pass gap detection.
+
+**Purchased components that occupy space** — a servo, a motor, a bearing, a board — are given interfaces and a `cadGenerationHint` describing their datasheet envelope, like a Manufacture part. Fasteners, adhesives and cable are not. See [Which parts get CAD](#which-parts-get-cad).
+
+**A silent stream** is reported, not waited out. While a model turn sends nothing, the loop emits a `progress` event every 20 seconds with the elapsed time; after five minutes of silence the request is torn down and retried as a dropped connection (twice), then the stage fails with a message saying the provider stopped responding. A working turn is never that quiet — text streams, and each tool call announces itself as the model starts writing it.
+
+**A turn cut off at the output cap** executes none of the tool calls it wrote. The shared agent loop (`stages/agent-loop.ts`) detects the truncation and goes round again, telling the model why and to work in smaller turns, rather than reporting an empty stage as complete. 4. After all passes complete, the BOM is validated (see [Validation](#bom-validation)). 5. The stage transitions to `bom_review`.
 
 **BOM node structure** (each `BomNodeDraft`):
 
@@ -165,9 +169,23 @@ The materialization result is persisted in `artifacts.materializationResult` and
 
 **Stage key**: `cad_generation`
 
-Generates individual STEP files for each new Manufacture leaf part. Two generation paths are available:
+Generates a STEP file for every new part that needs geometry. Two generation paths are available.
 
-**Parametric generation** (fast, ~1 second): Parts with a `parametricSpec` are dispatched to the CadQuery worker via RabbitMQ. Available shape templates:
+#### Which parts get CAD
+
+One definition, in `design-engine/bom-structure.ts`, shared by the CAD stage, assembly ordering and BOM gap detection so they cannot disagree:
+
+| Node                                                              | Treated as                                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| New Manufacture part with no children                             | A part: gets CAD                                                          |
+| New Manufacture part whose only children are Purchase leaves      | A **fabricated part** (cut from the stock beneath it): one body, gets CAD |
+| New Purchase leaf with a `cadGenerationHint`                      | A **reference model** of a bought component: gets simplified CAD          |
+| Any other node with children                                      | An assembly: its children are placed                                      |
+| Purchase leaf without a hint (fasteners, cable), Software, reused | No geometry                                                               |
+
+The raw-stock pattern the BOM prompt asks for — a finished part with its stock as a child — makes the part a non-leaf. Before this rule such parts were never modelled and silently dropped out of their parent assembly.
+
+**Parametric generation** (fast, ~1 second): Parts with a `parametricSpec` **and no interfaces** are dispatched to the CadQuery worker via RabbitMQ. A template is a bare shape and knows nothing of the part's holes or bores, so a part that has interfaces goes to the agent instead, with the template and its parameters given as the envelope to build the features into. Available shape templates:
 
 | Template                | Required Parameters                                |
 | ----------------------- | -------------------------------------------------- |
@@ -188,7 +206,9 @@ Generates individual STEP files for each new Manufacture leaf part. Two generati
 - Parent assembly context and sibling part information
 - Overall product description
 
-The FreeCAD worker (`cascadia-workers-freecad-runner/`) runs each script headlessly and reports back (exception and traceback, or solid count, volume and bounding box); the model revises on failure until the geometry is valid or the admin-configured attempt budget is spent. The accepted script is stored on the node and handed back for revision on regeneration. See [CAD Services](./cad-services.md).
+The FreeCAD worker (`cascadia-workers-freecad-runner/`) runs each script headlessly and reports back (exception and traceback, or solid count, volume, bounding box and the hole/boss patterns measured on the solid); the model revises on failure until the geometry is valid or the admin-configured attempt budget is spent.
+
+Each script also declares **interface frames** — where every interface listed in the specification ended up in the part's own coordinates, and which way it faces. The worker validates them and reports each one's distance from the part's surface; the agent is told about any it missed or misplaced. They are stored on the node (`cadGeneration.interfaceFrames`) and are what assembly placement is computed from. The accepted script is stored on the node and handed back for revision on regeneration. See [CAD Services](./cad-services.md).
 
 **Concurrency**: Parts are generated in parallel with a configurable concurrency limit (default 3, controlled by the `CAD_GENERATION_CONCURRENCY` env var).
 
@@ -196,7 +216,7 @@ The FreeCAD worker (`cascadia-workers-freecad-runner/`) runs each script headles
 
 **Flow**:
 
-1. Walk the BOM tree to collect all new Manufacture leaf parts
+1. Walk the BOM tree to collect every part that needs CAD (see the table above)
 2. For each part, dispatch to either parametric or FreeCAD-agent generation
 3. The workers write the resulting STEP files into the vault (CadQuery for parametric and mechanism parts, the FreeCAD runner for agent parts)
 4. Stream progress events (`[n/total] Part CAD generated/failed`)
@@ -233,13 +253,13 @@ Composes assemblies bottom-up: LLM-planned transforms, a FreeCAD assembly script
 
 1. **Readiness check**: All child Manufacture parts must have CAD complete; all child sub-assemblies must have composition complete.
 2. **Composable geometry check**: Skip assemblies where no children have STEP files (e.g., all Purchase parts).
-3. **Assembly planning**: The `AssemblyPlanner` sends the assembly node's children (with bounding boxes, interfaces, and interface mappings) to the LLM. The LLM produces:
-   - A reasoning section explaining the strategy
-   - Placement transforms (translation + rotation) for each child
-4. **Plan validation**: `validateAssemblyPlan()` checks for collisions, out-of-bounds placements, and missing children.
+3. **Assembly planning**: The `AssemblyPlanner` sends the assembly node's children (bounding boxes in their own coordinates, quantities, interfaces with their frames, and interface mappings) to the LLM. The LLM produces a reasoning section and one placement per _instance_ of each child, in one of two modes:
+   - `mate`: this interface of mine meets that interface of a placed part (facing opposed or aligned, an optional twist, gap and offset). The transform is computed by `mate-solver.ts`; the model is not asked to compose rotations.
+   - `fixed`: an explicit transform, for the base part and for children with no frames.
+4. **Resolution and verification**: `assembly-plan-resolver.ts` resolves mates in dependency order and names what it cannot resolve (an unknown interface, a cycle, an instance never placed). The plan is then placed on the worker with `checkOnly` — no file stored — which reports where each part landed and the exact overlap volume of every interfering pair of solids. Those findings, plus any mapped part that touches nothing, go back to the planner for up to two revision rounds; the best plan seen is the one rendered. The outcome is kept on the node (`assemblyComposition.verification`) and shown in the review panel.
 5. **Assembly script generation**: `generateAssemblyScript()` serializes the plan to a FreeCAD Python script that reads each child STEP and applies its transform (kept on the node as `assemblyScript`, a portable side artifact).
-6. **Interface propagation**: `computeExposedInterfaces()` determines which child interfaces are not consumed by internal mappings and propagates them up for parent-level use.
-7. **STEP rendering**: `renderAssemblyStep()` submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which imports each child STEP from the vault, applies the plan's transforms, and stores one composed STEP assembly back in the vault. On success the node gets `status: 'complete'` with `assemblyStepFileKey` and a `boundingBox` (used by the parent assembly's planning). Without a materialized item or ECO branch the node falls back to `status: 'code_only'` (plan + script, no geometry). See [cad-services.md](./cad-services.md) for the rendering details and rotation convention.
+6. **Interface propagation**: `computeExposedInterfaces()` determines which child interfaces are not consumed by internal mappings and propagates them up for parent-level use. The frames of those interfaces are carried up too (`assemblyComposition.exposedFrames`), transformed into the assembly's coordinates, so the parent can mate a sub-assembly by a feature of one of its parts.
+7. **STEP rendering**: `renderAssemblyStep()` submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which imports each child STEP from the vault, applies the plan's transforms, and stores one composed STEP assembly back in the vault. On success the node gets `status: 'complete'` with `assemblyStepFileKey` and a `boundingBox` (used by the parent assembly's planning). Files are attached on the ECO's branch when materialization created one, and otherwise on the design's `main` branch (`session-branch.ts`) — a session that created its own design has no ECO. Only with no materialized item at all does the node fall back to `status: 'code_only'` (plan + script, no geometry). See [cad-services.md](./cad-services.md) for the rendering details and rotation convention.
 
 ### Stage 9: Assembly Review
 
@@ -476,18 +496,19 @@ Client
 
 All events are typed as a discriminated union (`StageEvent`):
 
-| Event Type             | Payload                              | Purpose                             |
-| ---------------------- | ------------------------------------ | ----------------------------------- |
-| `stage_change`         | `{ stage }`                          | Notify stage transition             |
-| `artifact_update`      | `{ artifacts }`                      | Partial artifact update             |
-| `llm_text`             | `{ text }`                           | Streamed LLM text output (delta)    |
-| `tool_call`            | `{ toolName, args }`                 | LLM invoked a tool                  |
-| `tool_result`          | `{ toolName, result }`               | Tool returned a result              |
-| `clarification_needed` | `{ questionId, question, options? }` | LLM is asking the user a question   |
-| `stage_complete`       | `{ stage, summary }`                 | Stage finished with summary message |
-| `error`                | `{ message }`                        | Error occurred                      |
-| `paused`               | `{ reason }`                         | Stream paused (awaiting user input) |
-| `user_message`         | `{ id, text }`                       | User sent a message                 |
+| Event Type             | Payload                              | Purpose                                                                                                                                            |
+| ---------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage_change`         | `{ stage }`                          | Notify stage transition                                                                                                                            |
+| `artifact_update`      | `{ artifacts }`                      | Partial artifact update                                                                                                                            |
+| `llm_text`             | `{ text }`                           | Streamed LLM text output (delta)                                                                                                                   |
+| `tool_call`            | `{ toolName, args }`                 | LLM invoked a tool                                                                                                                                 |
+| `tool_result`          | `{ toolName, result }`               | Tool returned a result                                                                                                                             |
+| `clarification_needed` | `{ questionId, question, options? }` | LLM is asking the user a question                                                                                                                  |
+| `stage_complete`       | `{ stage, summary }`                 | Stage finished with summary message                                                                                                                |
+| `error`                | `{ message }`                        | Error occurred                                                                                                                                     |
+| `paused`               | `{ reason }`                         | Stream paused (awaiting user input)                                                                                                                |
+| `user_message`         | `{ id, text }`                       | User sent a message                                                                                                                                |
+| `progress`             | `{ text }`                           | What the stage is doing right now; transient, shown on the status line while a long model turn writes its tool calls, never stored in `llmHistory` |
 
 ### Client Hook: `useDesignEngineStream`
 
@@ -728,6 +749,11 @@ All endpoints require authentication. Session access is restricted to the owning
 | Assembly order        | `cascadia-design-engine/src/cad-generation/assembly-order.ts`                    |
 | Interface propagation | `cascadia-design-engine/src/cad-generation/interface-propagation.ts`             |
 | Cascade recompose     | `cascadia-design-engine/src/cad-generation/cascade-recompose.ts`                 |
+| Part / assembly rules | `cascadia-design-engine/src/design-engine/bom-structure.ts`                      |
+| Session branch        | `cascadia-design-engine/src/design-engine/session-branch.ts`                     |
+| Mate solver           | `cascadia-design-engine/src/cad-generation/mate-solver.ts`                       |
+| Plan resolver         | `cascadia-design-engine/src/cad-generation/assembly-plan-resolver.ts`            |
+| Plan verification     | `cascadia-design-engine/src/cad-generation/assembly-verification.ts`             |
 | FreeCAD agent         | `cascadia-design-engine/src/cad-generation/freecad-agent.ts`                     |
 | FreeCAD execution     | `cascadia-design-engine/src/cad-generation/freecad-execute.ts`                   |
 | FreeCAD prompts       | `cascadia-design-engine/src/cad-generation/freecad-system-prompt.ts`             |

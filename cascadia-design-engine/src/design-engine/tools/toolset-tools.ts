@@ -11,7 +11,7 @@
 
 import { toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
-import { and, eq, ilike, notInArray, or, sql } from 'drizzle-orm'
+import { and, eq, ilike, inArray, notInArray, or, sql } from 'drizzle-orm'
 import { toolErrorMessage } from './tool-utils'
 import type {
   DesignSessionToolset,
@@ -31,6 +31,24 @@ import { LifecycleService } from '@/services/LifecycleService'
  * can tell a slice from the whole library.
  */
 const TOOL_SEARCH_LIMIT = 20
+
+/**
+ * The words of a tool-library query worth matching on. Any one of them
+ * matching any searched column is a hit: the library is one shop's equipment,
+ * dozens of rows, so recall matters far more than precision — a model shown
+ * three near-misses picks the right one, a model shown nothing concludes the
+ * tool does not exist. "3d" is dropped because subtypes spell the process
+ * (`fdm_printer`, `sla_printer`), never "3d".
+ */
+export function searchWords(query: string | undefined): Array<string> {
+  if (!query) return []
+  const ignored = new Set(['3d', 'the', 'and', 'for', 'tool', 'machine'])
+  const words = query
+    .toLowerCase()
+    .split(/[^a-z0-9+.]+/)
+    .filter((word) => word.length >= 2 && !ignored.has(word))
+  return [...new Set(words)].slice(0, 8)
+}
 
 export interface ToolsetBuildState {
   scope: ManufacturingScope
@@ -87,6 +105,8 @@ export function createToolsetTools(
     outputSchema: z.object({
       tools: z.array(z.record(z.string(), z.unknown())),
       total: z.number(),
+      notInService: z.array(z.record(z.string(), z.unknown())).optional(),
+      note: z.string().optional(),
       error: z.string().optional(),
     }),
   }).server(async (input) => {
@@ -97,14 +117,26 @@ export function createToolsetTools(
         notDeleted(),
       ]
 
-      // Search across name, manufacturer, model
-      if (input.query) {
-        const pattern = likeContains(input.query)
+      // Search by word, across everything that says what a tool is. The query
+      // used to be one phrase matched against name, manufacturer and model
+      // only — so "3D printer", "printer" and "FDM" all missed a library
+      // holding "Original Prusa i3 MK3S+" (subtype fdm_printer), and
+      // "Prusa Bambu Ender" matched nothing because no tool is named all
+      // three. The stage then told the user they own no printer.
+      const words = searchWords(input.query)
+      if (words.length > 0) {
         conditions.push(
           or(
-            ilike(items.name, pattern),
-            ilike(tools.manufacturer, pattern),
-            ilike(tools.model, pattern),
+            ...words.flatMap((word) => {
+              const pattern = likeContains(word)
+              return [
+                ilike(items.name, pattern),
+                ilike(tools.manufacturer, pattern),
+                ilike(tools.model, pattern),
+                ilike(tools.toolSubtype, pattern),
+                ilike(tools.notes, pattern),
+              ]
+            }),
           )!,
         )
       }
@@ -129,6 +161,9 @@ export function createToolsetTools(
         LifecycleService.getFinalStateIds('Tool'),
       ])
       const excluded = [...initialStates, ...finalStates]
+      // What the search matched before the in-service filter, kept so a
+      // match that is merely not yet in service can be named below.
+      const matchConditions = [...conditions]
       if (excluded.length > 0) {
         conditions.push(notInArray(items.state, excluded))
       }
@@ -162,9 +197,40 @@ export function createToolsetTools(
       // `total` counts every match, not the rows returned — the model needs to
       // know when it is looking at a slice so it can narrow its query rather
       // than conclude the shop owns only what it can see.
+      const total = Number(countRows[0]?.count ?? results.length)
+
+      // Nothing in service matched — but a tool entered in the library and
+      // never moved out of its initial state would match. Reporting plain
+      // "0 results" had the assistant tell a user with a printer in their
+      // library that they own none. Name those tools, as not in service, so
+      // it can ask about them instead of denying they exist.
+      let notInService: Array<Record<string, unknown>> | undefined
+      if (total === 0 && initialStates.length > 0) {
+        const pending = await db
+          .select({
+            id: items.id,
+            itemNumber: items.itemNumber,
+            name: items.name,
+            state: items.state,
+            toolType: tools.toolType,
+            toolSubtype: tools.toolSubtype,
+          })
+          .from(items)
+          .innerJoin(tools, eq(items.id, tools.itemId))
+          .where(and(...matchConditions, inArray(items.state, initialStates)))
+          .limit(10)
+        if (pending.length > 0) notInService = pending
+      }
+
       return {
         tools: results,
-        total: Number(countRows[0]?.count ?? results.length),
+        total,
+        ...(notInService
+          ? {
+              notInService,
+              note: 'These library tools match but are not yet in service (still in their initial lifecycle state), so they are not offered for planning. Ask the user whether the tool is actually available; if it is, add it with add_session_tool using its id.',
+            }
+          : {}),
       }
     } catch (err) {
       return { tools: [], total: 0, error: toolErrorMessage(err) }

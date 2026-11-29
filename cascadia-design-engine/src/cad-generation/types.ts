@@ -10,6 +10,11 @@
 
 import type { ManufacturingConstraints } from '@/design-engine/types'
 
+import type {
+  CylinderGroup,
+  InterfaceFrame,
+} from '@/jobs/definitions/freecad-script/types'
+
 /** How a part's geometry was produced. */
 export type CadGenerationMethod = 'parametric' | 'freecad' | 'mechanism'
 
@@ -25,6 +30,10 @@ export interface CadGenerationResult {
   script?: string
   /** Script attempts the AI agent needed (`freecad` method). */
   iterations?: number
+  /** Declared interface positions in part coordinates (`freecad` method). */
+  interfaceFrames?: Array<InterfaceFrame>
+  /** Hole and boss patterns measured on the geometry (`freecad` method). */
+  cylinders?: Array<CylinderGroup>
 }
 
 export interface BoundingBox3D {
@@ -47,6 +56,30 @@ export interface AssemblyChildPlacement {
   stepFileKey: string
   transform: Transform3D
   quantity: number
+  /**
+   * Which instance of the child this is, when it is placed more than once
+   * (a part with quantity 4 is four placements). 1-based.
+   */
+  instance?: number
+  /** Suffix for the instance's name in the rendered assembly, e.g. "#2". */
+  instanceLabel?: string
+  /**
+   * How the transform was arrived at: computed from a mate between two
+   * interface frames, or stated outright by the planner. Kept so a reviewer
+   * can see why a part is where it is.
+   */
+  source?:
+    | { kind: 'fixed' }
+    | {
+        kind: 'mate'
+        interfaceId: string
+        toTempId: string
+        toInstance: number
+        toInterfaceId: string
+        facing: 'opposed' | 'aligned'
+        twistDeg: number
+        gapMm: number
+      }
 }
 
 /**
@@ -59,6 +92,14 @@ export interface AssemblyPlan {
   assemblyTempId: string
   reasoning: string
   placements: Array<AssemblyChildPlacement>
+  /** Problems found turning the planner's answer into placements. */
+  resolutionIssues?: Array<string>
+  /**
+   * Children the planner left out on purpose, with its reason: things listed
+   * under the assembly that are not physically part of it (a test coupon, a
+   * jig, a spare).
+   */
+  omitted?: Array<{ tempId: string; partName: string; reason: string }>
 }
 
 export interface AssemblyValidation {
@@ -75,6 +116,8 @@ export interface CadPromptContext {
   partDescription: string
   material?: string
   interfaces: Array<{
+    /** The interface's id on the BOM node — what the script's `interfaces` declaration is keyed by. */
+    id?: string
     description: string
     mateType: string
     geometry: {
@@ -98,4 +141,9 @@ export interface CadPromptContext {
   additionalFeedback?: string
   manufacturingConstraints?: ManufacturingConstraints
   cadGenerationHint?: string
+  /**
+   * The part is bought, not made: model a simplified stand-in from its
+   * datasheet dimensions, for use in the assembly only.
+   */
+  isPurchasedReference?: boolean
 }

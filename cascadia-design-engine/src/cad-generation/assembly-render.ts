@@ -9,9 +9,18 @@
  * transforms (rotateX → rotateY → rotateZ about the global origin, in
  * degrees, then translate — the same convention assembly-script.ts serializes),
  * and exports one structured STEP assembly back into the vault.
+ *
+ * The same job, run with `checkOnly`, places the parts and reports where
+ * each landed and which pairs of solids overlap, storing nothing. That is how
+ * a plan is verified before it is rendered: the worker has the real geometry
+ * and this process does not.
  */
 
 import type { AssemblyPlan, BoundingBox3D } from './types'
+import type {
+  AssemblyInterference,
+  AssemblyPlacedPart,
+} from '@/jobs/definitions/assembly-composition/types'
 
 export interface AssemblyRenderChild {
   tempId: string
@@ -23,14 +32,18 @@ export interface AssemblyRenderResult {
   vaultFileId: string
   fileName: string
   boundingBox?: BoundingBox3D
+  placedParts: Array<AssemblyPlacedPart>
+  interferences: Array<AssemblyInterference>
+  uncheckedPairs: Array<string>
 }
 
-/**
- * Render an assembly plan to a STEP file via the worker. Throws on job
- * failure, timeout, or abort — callers treat any throw as a failed
- * composition for this node.
- */
-export async function renderAssemblyStep(options: {
+/** What a `checkOnly` run reports: the placement's consequences, no file. */
+export type AssemblyCheckResult = Omit<
+  AssemblyRenderResult,
+  'vaultFileId' | 'fileName'
+>
+
+interface AssemblyJobOptions {
   plan: AssemblyPlan
   assemblyName: string
   /** Children with geometry — the source of truth for STEP file keys */
@@ -40,22 +53,39 @@ export async function renderAssemblyStep(options: {
   userId: string
   signal?: AbortSignal
   maxWaitMs?: number
-}): Promise<AssemblyRenderResult> {
+}
+
+interface RawAssemblyResult {
+  vaultFileId?: string | null
+  fileName?: string | null
+  boundingBox?: BoundingBox3D | null
+  placedParts?: Array<AssemblyPlacedPart>
+  interferences?: Array<AssemblyInterference>
+  uncheckedPairs?: Array<string>
+}
+
+async function runAssemblyJob(
+  options: AssemblyJobOptions,
+  checkOnly: boolean,
+): Promise<RawAssemblyResult> {
   const childByTempId = new Map(options.children.map((c) => [c.tempId, c]))
 
   // Re-key stepFileKeys from our own child data — the plan's keys are
   // LLM-echoed and must not be trusted. Placements for unknown tempIds
-  // are dropped.
+  // are dropped. A child placed several times (quantity > 1) appears as
+  // several placements; each is one instance.
   const placements = options.plan.placements.flatMap((p) => {
     const child = childByTempId.get(p.tempId)
     if (!child) return []
     return [
       {
         tempId: p.tempId,
-        partName: child.name,
+        partName: p.instanceLabel
+          ? `${child.name} ${p.instanceLabel}`
+          : child.name,
         stepFileKey: child.stepFileKey,
         transform: p.transform,
-        quantity: Math.max(1, Math.round(p.quantity || 1)),
+        quantity: 1,
       },
     ]
   })
@@ -76,6 +106,7 @@ export async function renderAssemblyStep(options: {
       branchId: options.branchId,
       userId: options.userId,
       placements,
+      ...(checkOnly ? { checkOnly: true } : {}),
     },
     options.userId,
     { priority: 'high', itemId: options.itemId },
@@ -93,16 +124,7 @@ export async function renderAssemblyStep(options: {
     if (!current) break
 
     if (current.status === 'completed' && current.result) {
-      const result = current.result as {
-        vaultFileId: string
-        fileName: string
-        boundingBox?: BoundingBox3D
-      }
-      return {
-        vaultFileId: result.vaultFileId,
-        fileName: result.fileName,
-        boundingBox: result.boundingBox,
-      }
+      return current.result
     }
 
     if (current.status === 'failed') {
@@ -113,4 +135,42 @@ export async function renderAssemblyStep(options: {
   }
 
   throw new Error(`Assembly render timed out after ${maxWaitMs}ms`)
+}
+
+/**
+ * Render an assembly plan to a STEP file via the worker. Throws on job
+ * failure, timeout, or abort — callers treat any throw as a failed
+ * composition for this node.
+ */
+export async function renderAssemblyStep(
+  options: AssemblyJobOptions,
+): Promise<AssemblyRenderResult> {
+  const result = await runAssemblyJob(options, false)
+  if (!result.vaultFileId || !result.fileName) {
+    throw new Error('Assembly render job returned no file')
+  }
+  return {
+    vaultFileId: result.vaultFileId,
+    fileName: result.fileName,
+    boundingBox: result.boundingBox ?? undefined,
+    placedParts: result.placedParts ?? [],
+    interferences: result.interferences ?? [],
+    uncheckedPairs: result.uncheckedPairs ?? [],
+  }
+}
+
+/**
+ * Place a plan's parts and report bounds and interference without storing a
+ * file. Same failure contract as `renderAssemblyStep`.
+ */
+export async function checkAssemblyPlan(
+  options: AssemblyJobOptions,
+): Promise<AssemblyCheckResult> {
+  const result = await runAssemblyJob(options, true)
+  return {
+    boundingBox: result.boundingBox ?? undefined,
+    placedParts: result.placedParts ?? [],
+    interferences: result.interferences ?? [],
+    uncheckedPairs: result.uncheckedPairs ?? [],
+  }
 }

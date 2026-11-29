@@ -18,6 +18,7 @@
  */
 
 import { DesignSessionService } from '../session-service'
+import { resolveSessionBranchId } from '../session-branch'
 import { unresolvedComments } from '../types'
 import type { DesignSession } from '../session-service'
 import type { BomNodeDraft, DesignArtifacts, StageEvent } from '../types'
@@ -25,6 +26,7 @@ import type { FreecadAgentResult } from '@/cad-generation/freecad-agent'
 import {
   buildPartPromptContext,
   generateAllParts,
+  usesParametricTemplate,
 } from '@/cad-generation/part-generator'
 import { generatePartWithFreecad } from '@/cad-generation/freecad-agent'
 import { createProgressChannel } from '@/cad-generation/progress-channel'
@@ -159,28 +161,9 @@ export async function* runCadGenerationStage(
 
   try {
     // Resolve branchId from the materialized design's ECO-design relationship
-    let branchId: string | undefined
-    if (artifacts.materializationResult.ecoId) {
-      try {
-        const { db } = await import('@/db')
-        const { changeOrderDesigns } = await import('@/db/schema/items')
-        const { eq } = await import('drizzle-orm')
-        const [cod] = await db
-          .select({ branchId: changeOrderDesigns.branchId })
-          .from(changeOrderDesigns)
-          .where(
-            eq(
-              changeOrderDesigns.changeOrderId,
-              artifacts.materializationResult.ecoId,
-            ),
-          )
-          .limit(1)
-        branchId = cod?.branchId ?? undefined
-      } catch {
-        // Non-critical — parametric parts report the missing branch as their
-        // failure; FreeCAD parts still generate, attached to no branch.
-      }
-    }
+    const branchId = await resolveSessionBranchId(
+      artifacts.materializationResult,
+    ).catch(() => undefined)
 
     // Run part generation, forwarding all events (checking abort between each).
     //
@@ -315,8 +298,10 @@ export async function* regeneratePartCad(
     text: `Regenerating CAD for "${partNode.name}"${feedback ? ` with feedback: ${feedback}` : ''}...`,
   }
 
-  // Use parametric path if part has a parametric spec
-  if (partNode.parametricSpec) {
+  // The same routing the first generation used: the template only for a
+  // part with no interfaces, so a regeneration cannot swap an agent-built
+  // part for a bare template shape.
+  if (usesParametricTemplate(partNode)) {
     yield* regenerateParametric(
       session,
       artifacts,
@@ -400,27 +385,9 @@ async function* regenerateFreecad(
 
     // Resolve branchId from the ECO-design relationship, so the replacement
     // STEP lands on the same branch as the original. Non-critical.
-    let branchId: string | undefined
-    if (artifacts.materializationResult?.ecoId) {
-      try {
-        const { db } = await import('@/db')
-        const { changeOrderDesigns } = await import('@/db/schema/items')
-        const { eq } = await import('drizzle-orm')
-        const [cod] = await db
-          .select({ branchId: changeOrderDesigns.branchId })
-          .from(changeOrderDesigns)
-          .where(
-            eq(
-              changeOrderDesigns.changeOrderId,
-              artifacts.materializationResult.ecoId,
-            ),
-          )
-          .limit(1)
-        branchId = cod?.branchId ?? undefined
-      } catch {
-        // Attach to no branch rather than fail the regeneration.
-      }
-    }
+    const branchId = await resolveSessionBranchId(
+      artifacts.materializationResult,
+    ).catch(() => undefined)
 
     // The agent runs as a promise; its progress lines are relayed as they
     // arrive rather than after it finishes, which for a multi-attempt part is
@@ -533,23 +500,9 @@ async function* regenerateParametric(
 ): AsyncGenerator<StageEvent> {
   try {
     // Resolve branchId from ECO-design relationship
-    let branchId: string | undefined
-    if (artifacts.materializationResult?.ecoId) {
-      const { db } = await import('@/db')
-      const { changeOrderDesigns } = await import('@/db/schema/items')
-      const { eq } = await import('drizzle-orm')
-      const [cod] = await db
-        .select({ branchId: changeOrderDesigns.branchId })
-        .from(changeOrderDesigns)
-        .where(
-          eq(
-            changeOrderDesigns.changeOrderId,
-            artifacts.materializationResult.ecoId,
-          ),
-        )
-        .limit(1)
-      branchId = cod?.branchId ?? undefined
-    }
+    const branchId = await resolveSessionBranchId(
+      artifacts.materializationResult,
+    ).catch(() => undefined)
 
     if (!branchId) {
       yield {

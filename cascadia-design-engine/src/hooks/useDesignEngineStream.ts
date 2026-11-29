@@ -137,7 +137,12 @@ export function useDesignEngineStream({
 
   const handleStageEvent = useCallback((event: StageEvent) => {
     setState((prev) => {
-      const newState = { ...prev, events: [...prev.events, event] }
+      // Progress notes are transient: each replaces the one before it, and any
+      // other event supersedes it, so a long turn does not grow the list.
+      const last = prev.events[prev.events.length - 1]
+      const kept =
+        last?.type === 'progress' ? prev.events.slice(0, -1) : prev.events
+      const newState = { ...prev, events: [...kept, event] }
 
       switch (event.type) {
         case 'stage_change':

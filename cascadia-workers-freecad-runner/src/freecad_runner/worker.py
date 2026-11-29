@@ -295,7 +295,11 @@ def _run_job(
 
         payload = FreecadScriptPayload(**job.payload)
         result = _execute_script_job(msg.jobId, payload)
-        mark_job_completed(msg.jobId, result.model_dump())
+        # exclude_none: the consumer's schema declares these fields optional,
+        # which admits "absent" and not JSON null — a report carrying
+        # `"errorMessage": null` was rejected whole as malformed, so no part
+        # could ever be generated.
+        mark_job_completed(msg.jobId, result.model_dump(exclude_none=True))
         add_job_log(
             msg.jobId,
             "info" if result.ok else "warning",

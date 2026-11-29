@@ -96,6 +96,11 @@ Each interface must include:
 - Geometry: shape (circular/rectangular/linear/planar/cylindrical), nominal dimensions (e.g., \`{ diameter: 6, depth: 12 }\`), units (mm or in), optional count and pattern
 - A location hint (e.g., "bottom face", "left side", "front panel")
 
+**Purchased components that occupy space.** A servo, motor, bearing, circuit board, fan, rail, switch, display or battery is part of the geometry even though nobody here makes it: brackets are designed around it and the assembly is meaningless without it. For every such Purchase part:
+- call \`set_part_interfaces\` with the features other parts attach to (mounting holes and their pitch, the output shaft or spline, the mounting face), and
+- give it a \`cadGenerationHint\` (in \`propose_new_part\`, or afterwards with \`assign_manufacturing\` passing only \`tempId\` and \`cadGenerationHint\`): 2-5 sentences with the datasheet envelope — body size, flange/tab size and position, hole diameters and pitch, shaft diameter, length and position. A simplified reference model is generated from it and placed in the assembly.
+Do NOT do this for fasteners (screws, nuts, washers, inserts), adhesives, cable, or anything with no fixed shape — they stay as BOM lines without geometry.
+
 ### Phase 3: Assembly Mappings (connect children)
 After interfaces are defined, call \`set_assembly_interface_mappings\` for **every** assembly that has children. These describe how children connect to each other:
 - Reference the child tempIds and their interface IDs
@@ -232,6 +237,7 @@ apply_mechanism_template({
 - Quantities must be positive integers
 - Find numbers should be unique within each parent assembly
 - Every Manufacture part should have at least one interface defined
+- Every purchased component that occupies space (not fasteners) has interfaces and a cadGenerationHint
 - Every assembly should have interface mappings connecting its children
 `
 
@@ -303,6 +309,8 @@ export function buildBomContinuationPrompt(gaps: {
   undecomposedAssemblies: Array<{ tempId: string; name: string }>
   partsWithoutInterfaces: Array<{ tempId: string; name: string }>
   assembliesWithoutMappings: Array<{ tempId: string; name: string }>
+  partsWithoutManufacturing?: Array<{ tempId: string; name: string }>
+  partsWithoutGeometrySpec?: Array<{ tempId: string; name: string }>
 }): string {
   const sections: Array<string> = []
 
@@ -334,6 +342,30 @@ export function buildBomContinuationPrompt(gaps: {
       .join('\n')
     sections.push(
       `## Assemblies Missing Interface Mappings\nThese assemblies have children but no interface mappings. Call \`set_assembly_interface_mappings\` for each:\n${list}`,
+    )
+  }
+
+  if (
+    gaps.partsWithoutManufacturing &&
+    gaps.partsWithoutManufacturing.length > 0
+  ) {
+    const list = gaps.partsWithoutManufacturing
+      .map((p) => `- "${p.name}" (${p.tempId})`)
+      .join('\n')
+    sections.push(
+      `## Parts Missing a Manufacturing Assignment\nThese Manufacture parts have no tool from the session toolset. Call \`assign_manufacturing\` for each with \`assignedToolId\` and \`manufacturingConstraints\` — or mark it outsourced if no session tool can make it:\n${list}`,
+    )
+  }
+
+  if (
+    gaps.partsWithoutGeometrySpec &&
+    gaps.partsWithoutGeometrySpec.length > 0
+  ) {
+    const list = gaps.partsWithoutGeometrySpec
+      .map((p) => `- "${p.name}" (${p.tempId})`)
+      .join('\n')
+    sections.push(
+      `## Parts Missing a Geometry Specification\nCAD is generated from the \`cadGenerationHint\`; without one the modeller has only the part's name. Call \`assign_manufacturing\` for each with a \`cadGenerationHint\` of 3-8 dense sentences: overall envelope in mm, every feature with its size and position relative to a stated datum, and the dimensions it shares with its mating parts (the same bolt pattern, the same bore). Write the hints for mating parts together so their numbers agree:\n${list}`,
     )
   }
 

@@ -118,6 +118,14 @@ async function findByMaterializationKey(
   return row ? { itemId: row.id, itemNumber: row.itemNumber } : null
 }
 
+/**
+ * A value as JSON would store it: `undefined` members dropped, dates as ISO
+ * strings, nothing that is not a JSON value left inside.
+ */
+function toJsonValue<T>(value: T): unknown {
+  return JSON.parse(JSON.stringify(value)) as unknown
+}
+
 export class MaterializationService {
   /**
    * Determine what materialization will do for this session.
@@ -653,7 +661,13 @@ export class MaterializationService {
             const catalogEntry = await CatalogService.getById(
               node.catalogComponentId,
             )
-            attributes.catalogSnapshot = {
+            // Through `toJsonValue`: a snapshot is stored as JSON and the item
+            // schema accepts only JSON values. `selectedStockSize` is undefined
+            // for everything that is not raw stock, and `undefined` is not a
+            // JSON value — so every BOM with a catalog-matched purchased part
+            // (which is most of them) failed materialization with a bare
+            // "Validation failed" on `attributes.catalogSnapshot`.
+            attributes.catalogSnapshot = toJsonValue({
               catalogComponentId: catalogEntry.id,
               name: catalogEntry.name,
               dimensions: catalogEntry.dimensions,
@@ -664,7 +678,7 @@ export class MaterializationService {
               designNotes: catalogEntry.designNotes,
               selectedStockSize: node.selectedStockSize,
               snapshotDate: new Date().toISOString(),
-            }
+            })
             // Extract cost from first supplier. `parts.cost` is a decimal
             // column, which Drizzle and `partSchema` both take as a string.
             const primarySupplier = catalogEntry.suppliers[0]
@@ -682,12 +696,12 @@ export class MaterializationService {
             (m) => m.tempId === node.tempId,
           )
           if (roleMapping) {
-            attributes.mechanismMetadata = {
+            attributes.mechanismMetadata = toJsonValue({
               mechanismType: parentNode.mechanismTemplate.mechanismType,
               role: roleMapping.role,
               parameters: parentNode.mechanismTemplate.parameters,
               parentAssemblyTempId: parentNode.tempId,
-            }
+            })
           }
         }
 

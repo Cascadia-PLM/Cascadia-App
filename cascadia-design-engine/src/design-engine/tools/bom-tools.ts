@@ -9,6 +9,7 @@
 
 import { toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
+import { eq } from 'drizzle-orm'
 import {
   computeMechanismPreview,
   getMechanismRoles,
@@ -32,6 +33,8 @@ import {
   getItemDetailsHandler,
   searchItemsHandler,
 } from '@/ai/tools/handlers'
+import { db } from '@/db'
+import { designs, items } from '@/db/schema'
 import { CatalogService } from '@/services/CatalogService'
 
 interface BomBuildState {
@@ -111,6 +114,49 @@ const manufacturingConstraintsSchema = z.object({
   outsourced: z.boolean().optional(),
   outsourceNotes: z.string().optional(),
 })
+
+/**
+ * Why an existing item cannot be reused as a BOM line, or null when it can.
+ * Mirrors `ItemRelationshipService`'s rule for BOM targets: the part must
+ * belong to the design being built or to a Library design.
+ */
+export async function reuseRefusal(
+  existingItemId: string,
+  sessionDesignId: string | undefined,
+): Promise<string | null> {
+  if (!UUID_PATTERN.test(existingItemId)) {
+    return `"${existingItemId}" is not an item id. Pass the id from search_parts, or use propose_new_part.`
+  }
+  const [item] = await db
+    .select({
+      itemNumber: items.itemNumber,
+      itemType: items.itemType,
+      designId: items.designId,
+    })
+    .from(items)
+    .where(eq(items.id, existingItemId))
+    .limit(1)
+  if (!item) {
+    return `No item with id ${existingItemId} exists. Use propose_new_part instead.`
+  }
+  if (item.itemType !== 'Part') {
+    return `${item.itemNumber} is a ${item.itemType}, not a Part, and cannot be a BOM line.`
+  }
+  if (item.designId && item.designId === sessionDesignId) return null
+  if (item.designId) {
+    const [design] = await db
+      .select({ designType: designs.designType, name: designs.name })
+      .from(designs)
+      .where(eq(designs.id, item.designId))
+      .limit(1)
+    if (design?.designType === 'Library') return null
+    return `${item.itemNumber} belongs to another design ("${design?.name ?? 'unknown'}"), not to a library, so it cannot be used in this BOM. Propose it as a new part with propose_new_part (for a purchased component, look it up in the component catalog).`
+  }
+  return `${item.itemNumber} is not in a library design and cannot be reused here. Use propose_new_part.`
+}
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export function createBomTools(
   context: ToolContext,
@@ -468,9 +514,19 @@ export function createBomTools(
         ),
     }),
     outputSchema: z.object({
-      tempId: z.string(),
+      tempId: z.string().optional(),
+      error: z.string().optional(),
     }),
-  }).server((input) => {
+  }).server(async (input) => {
+    // Only a part that a BOM line may actually point at. PLM allows a BOM
+    // target in the same design or in a Library design and nothing else; the
+    // search tools return parts from every design the user can see, and
+    // accepting one here produced a BOM that passed review and then failed
+    // materialization outright ("BOM relationships are limited to the source
+    // design and libraries"), with no way for the user to repair it.
+    const refusal = await reuseRefusal(input.existingItemId, context.designId)
+    if (refusal) return { error: refusal }
+
     // Structural dedup: same existing item under the same parent → return the
     // existing node instead of adding a duplicate (guards re-adds on resume).
     const duplicate = siblingsFor(input.parentTempId).find(
@@ -733,7 +789,10 @@ export function createBomTools(
       tempId: z.string().describe('BOM node tempId to update'),
       assignedToolId: z
         .string()
-        .describe('SessionTool.id from the session toolset'),
+        .optional()
+        .describe(
+          'SessionTool.id from the session toolset. Omit to leave the current assignment unchanged (e.g. when only adding a cadGenerationHint).',
+        ),
       manufacturingConstraints: manufacturingConstraintsSchema
         .optional()
         .describe('Manufacturing constraints from the assigned tool'),
@@ -754,7 +813,9 @@ export function createBomTools(
       return { success: false, message: `Node ${input.tempId} not found` }
     }
 
-    node.assignedToolId = input.assignedToolId
+    // Optional: a session with no toolset still needs geometry hints, and
+    // requiring a tool id here made the hint unwritable without one.
+    if (input.assignedToolId) node.assignedToolId = input.assignedToolId
     if (input.manufacturingConstraints) {
       node.manufacturingConstraints = input.manufacturingConstraints as any
     }

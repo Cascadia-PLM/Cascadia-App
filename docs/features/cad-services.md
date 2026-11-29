@@ -233,7 +233,8 @@ Design engine / jobs worker (Node.js)             FreeCAD runner (Python)
 
 1. **Settings and provider.** Reads the admin settings (`resolveCadGenerationSettings`) and resolves the AI provider for the part's program — the same chokepoint every other AI surface uses, so the monthly token budget applies.
 2. **Prompt.** The system prompt (`freecad-system-prompt.ts`) carries the execution contract, the slice of FreeCAD's `Part` API that reliably builds manufacturable solids headless, and the modelling habits that keep boolean operations from failing (overshooting cutters, fillets last, no coplanar faces). The user turn is the part specification from `buildCadPrompt` (below), the attempt budget, and — on regeneration — the previous script and the feedback.
-3. **One tool.** `run_freecad_script` takes a complete script. Each call is one attempt: the script goes to the FreeCAD worker as a `generation.cad.freecad` job with `persist: false`, and the tool returns the report — the exception and trimmed traceback and the harness's validation issues, or the geometry summary (solid count, face and edge counts, volume, bounding box and size) and the tails of stdout/stderr — plus a line of guidance on what to do next.
+3. **One tool.** `run_freecad_script` takes a complete script. Each call is one attempt: the script goes to the FreeCAD worker as a `generation.cad.freecad` job with `persist: false`, and the tool returns the report — the exception and trimmed traceback and the harness's validation issues, or the geometry summary (solid count, face and edge counts, volume, bounding box and size, and `cylinders`: every cylindrical face group actually in the solid, by diameter, axis and position — the part's hole and boss patterns as measured) and the tails of stdout/stderr — plus a line of guidance on what to do next. A bounding box cannot tell four holes from three; the cylinder groups can.
+   The script also assigns `interfaces = {"<id>": {"origin": (x, y, z), "axis": (dx, dy, dz), "xAxis"?: …}}` — one frame per interface in the specification, in the part's coordinates. The report echoes them with each origin's distance from the part's surface, and the tool names any interface left undeclared or placed off the surface.
 4. **Acceptance.** When the model stops calling the tool after an `ok` run, the last `ok` script is accepted and run once more with `persist: true`. That is the only run that writes a vault file: a dozen attempts leave one STEP behind, not a dozen.
 5. **Result.** The vault file id, bounding box, accepted script and attempt count. The script is stored on the BOM node (`cadGeneration.generationScript`) and in the vault file's `cad_metadata`; a regeneration hands it back to the model to revise, so a small piece of feedback yields a small change.
 
@@ -316,7 +317,7 @@ A Python worker, deployed beside the CAD converter and the CadQuery generator, t
 - **resource limits** on POSIX: no core dumps, a 512 MB file-size cap, a CPU-time backstop, an optional address-space cap (`SCRIPT_MEMORY_MB`), and its own session so the whole process group is killed at once;
 - a **wall-clock deadline**: the payload's `timeoutMs` (clamped to `MAX_SCRIPT_TIMEOUT_MS`) plus a start-up allowance for importing the kernel; a runaway script is killed and reported as such.
 
-**Harness (`harness.py`).** Runs inside the FreeCAD process with a restricted set of builtins and a guarded `__import__` enforcing the same allowlist at run time. It executes the script with `FreeCAD`, `App` and `Part` pre-imported, then validates `result`: it must be a `Part.Shape` (a document object's `Shape` and lists of shapes are accepted), non-null, with at least one solid, `isValid()`, non-zero volume, and extents that look like millimetres. Fatal findings fail the run with an actionable message; advisories (several solids, a very large part) ride along in `issues`. On success it exports the STEP and records the geometry summary. The **report file** is the source of truth; the harness leaves through `os._exit` after writing it, so FreeCAD's known crash-on-exit and a script's stray `SystemExit` cannot turn a result into a failure or vice versa.
+**Harness (`harness.py`).** Runs inside the FreeCAD process with a restricted set of builtins and a guarded `__import__` enforcing the same allowlist at run time. The guard admits FreeCAD's own distribution modules (anything under its `Mod/` and `Ext/` trees or beside `FreeCAD.so`, GUI modules excepted): the kernel imports helpers lazily from inside operations a script calls — a boolean on a compound imports `PartEnums` — and a refusal there does not raise in the script, it ends the process with no report. FreeCAD's start-up also deletes names from `__main__`, which is the harness; the harness restores its own globals after the import. It executes the script with `FreeCAD`, `App` and `Part` pre-imported, then validates `result`: it must be a `Part.Shape` (a document object's `Shape` and lists of shapes are accepted), non-null, with at least one solid, `isValid()`, non-zero volume, and extents that look like millimetres. Fatal findings fail the run with an actionable message; advisories (several solids, a very large part) ride along in `issues`. On success it exports the STEP and records the geometry summary. The **report file** is the source of truth; the harness leaves through `os._exit` after writing it, so FreeCAD's known crash-on-exit and a script's stray `SystemExit` cannot turn a result into a failure or vice versa.
 
 **Persisting.** With `persist: true` the STEP is copied into the vault under `cad-output/<job_id>/` and a `vault_files` row is inserted (`file_category: 'cad_model'`) with `cad_metadata` carrying `software: "freecad"`, the FreeCAD version, the bounding box and volume, and the script itself with its SHA-256 — the script _is_ the parametric record of the part.
 
@@ -328,23 +329,23 @@ A Python worker, deployed beside the CAD converter and the CadQuery generator, t
 
 ### Environment Variables (FreeCAD runner)
 
-| Variable                    | Default                                                  | Description                                                                                  |
-| --------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `postgresql://postgres:postgres@localhost:5432/cascadia` | PostgreSQL connection string                                                                 |
-| `RABBITMQ_URL`              | `amqp://localhost:5672`                                  | RabbitMQ connection URL                                                                      |
-| `WORKER_CONCURRENCY`        | `2`                                                      | Max concurrent scripts (each is a FreeCAD process)                                           |
-| `JOB_TIMEOUT`               | `420000`                                                 | Job timeout in ms (7 min); the watchdog fires only on a wedged worker                        |
-| `SCRIPT_TIMEOUT_MS`         | `120000`                                                 | Script budget when the payload names none                                                    |
-| `MAX_SCRIPT_TIMEOUT_MS`     | `300000`                                                 | Ceiling applied to the payload's `timeoutMs`                                                 |
-| `FREECAD_PYTHON`            | (this interpreter)                                       | Interpreter that can `import FreeCAD`; set for a system or AppImage FreeCAD                  |
-| `FREECAD_LIB_DIR`           | (none)                                                   | Extra `sys.path` entries for FreeCAD installs outside site-packages (`/usr/lib/freecad/lib`) |
-| `SCRIPT_MEMORY_MB`          | `0`                                                      | Address-space cap for the script process; 0 = unlimited                                      |
-| `OUTPUT_CAPTURE_CHARS`      | `8000`                                                   | Tail of the script's stdout/stderr kept in the report                                        |
-| `CLAIM_RETRY_DELAY_SECONDS` | `5`                                                      | Pause before requeueing an unclaimable delivery                                              |
-| `POISON_EXIT_GRACE_MS`      | `60000`                                                  | Grace after a timeout before the worker restarts                                             |
-| `EXIT_ON_HUNG_JOB`          | `true`                                                   | Restart the worker on a job hung past that grace                                             |
-| `HEALTH_PORT`               | `3005`                                                   | Health check HTTP port                                                                       |
-| `VAULT_ROOT`                | `/vault`                                                 | Root path for vault file storage                                                             |
+| Variable                    | Default                                                  | Description                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `postgresql://postgres:postgres@localhost:5432/cascadia` | PostgreSQL connection string                                                                                                                                            |
+| `RABBITMQ_URL`              | `amqp://localhost:5672`                                  | RabbitMQ connection URL                                                                                                                                                 |
+| `WORKER_CONCURRENCY`        | `2`                                                      | Max concurrent scripts (each is a FreeCAD process)                                                                                                                      |
+| `JOB_TIMEOUT`               | `420000`                                                 | Job timeout in ms (7 min); the watchdog fires only on a wedged worker                                                                                                   |
+| `SCRIPT_TIMEOUT_MS`         | `120000`                                                 | Script budget when the payload names none                                                                                                                               |
+| `MAX_SCRIPT_TIMEOUT_MS`     | `300000`                                                 | Ceiling applied to the payload's `timeoutMs`                                                                                                                            |
+| `FREECAD_PYTHON`            | (this interpreter)                                       | Interpreter that can `import FreeCAD`; set for a system or AppImage FreeCAD                                                                                             |
+| `FREECAD_LIB_DIR`           | (none; `/venv/lib` in the image)                         | Extra `sys.path` entries for FreeCAD installs outside site-packages. conda-forge's FreeCAD 26 installs `FreeCAD.so` in the environment's `lib/`, so the image sets this |
+| `SCRIPT_MEMORY_MB`          | `0`                                                      | Address-space cap for the script process; 0 = unlimited                                                                                                                 |
+| `OUTPUT_CAPTURE_CHARS`      | `8000`                                                   | Tail of the script's stdout/stderr kept in the report                                                                                                                   |
+| `CLAIM_RETRY_DELAY_SECONDS` | `5`                                                      | Pause before requeueing an unclaimable delivery                                                                                                                         |
+| `POISON_EXIT_GRACE_MS`      | `60000`                                                  | Grace after a timeout before the worker restarts                                                                                                                        |
+| `EXIT_ON_HUNG_JOB`          | `true`                                                   | Restart the worker on a job hung past that grace                                                                                                                        |
+| `HEALTH_PORT`               | `3005`                                                   | Health check HTTP port                                                                                                                                                  |
+| `VAULT_ROOT`                | `/vault`                                                 | Root path for vault file storage                                                                                                                                        |
 
 ### Standalone generation from a part
 
@@ -415,7 +416,9 @@ The `AssemblyPlanner` class (`assembly-planner.ts`) uses an LLM to determine how
 The LLM produces a JSON response with:
 
 - `reasoning`: explanation of the assembly strategy.
-- `placements`: list of transforms (translation + rotation) for each child.
+- `placements`: one entry per instance of each child — `mode: "mate"` naming the two interfaces that meet, or `mode: "fixed"` with an explicit transform.
+
+Mates are solved in `mate-solver.ts`: the two origins coincide (offset by `gapMm` along the target's axis), the axes are opposed or aligned, and rotation about the mate axis is fixed by the frames' `xAxis` when both have one, then adjusted by `twistDeg`.
 
 The `placements` list is the engine-agnostic source of truth: each entry carries a `Transform3D` (translation in mm, rotation as Euler XYZ in degrees) plus the child's vault STEP file key. The assembly script is one serialization of it; the OCCT render consumes it directly. The model is never asked to write code.
 
@@ -437,7 +440,9 @@ Two deliberate fallbacks:
 - The stage re-keys every placement's `stepFileKey` from its own child data before submission — LLM-echoed file keys are never trusted.
 - If the assembly has no materialized item or ECO branch to attach a file to, the node falls back to `status: 'code_only'` (plan + script retained, no geometry). `code_only` nodes are not skipped on re-run, so they gain geometry once the context exists.
 
-`quantity > 1` placements currently render a single instance (the plan carries one transform per placement); the worker logs a warning when this happens.
+A child with `quantity > 1` is placed once per instance: the planner writes one placement for each (`instance` 1..N), and each is one placement in the job payload, named `<part> #n` in the rendered assembly.
+
+Run with `checkOnly: true`, the same job places the parts and returns `placedParts` (each instance's bounding box and volume in assembly coordinates) and `interferences` (every pair of solids that overlap, with the exact overlap volume and its share of the smaller part) and stores nothing. That is the check the stage runs before rendering; the stored render returns the same fields.
 
 ### Bottom-Up Assembly Order
 
@@ -459,12 +464,14 @@ Before and after assembly planning, validators check for issues:
 - All sub-assemblies have been composed.
 - All children have interface mappings (warning if not).
 
-**Post-planning** (`validateAssemblyPlan`):
+**Post-planning** (`assembly-plan-resolver.ts`, `assembly-verification.ts`):
 
-- At least one placement exists.
-- At least one part is near the origin (within 100mm).
-- No parts are placed more than 10 meters from origin.
-- No bounding box overlaps between placed parts (AABB check).
+- Every mate resolves: both interfaces have frames, and every chain leads back to a fixed part.
+- Every instance of every child is placed exactly once.
+- No two placed solids overlap by more than contact (measured by the worker on the real geometry — an overlap under 1 mm³ or 0.2% of the smaller part is contact).
+- Every child an interface mapping ties to another child in this assembly touches something.
+
+Findings are fed back to the planner for a revision; they are recorded on the node whether or not the revision clears them.
 
 ### Interface Propagation
 

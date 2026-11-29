@@ -398,6 +398,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | `cascadia-design-engine/`, its stages | `./docs/features/design-engine.md`             |
 | Generative CAD, the FreeCAD agent     | `./docs/features/cad-services.md`              |
 | The Python workers' test suites       | `./docs/development/python-worker-tests.md`    |
+| Measuring a design-engine change      | `./docs/development/design-engine-lab.md`      |
 
 ## Architecture Quick Reference
 

@@ -206,6 +206,14 @@ export type StageEvent =
   | { type: 'error'; message: string }
   | { type: 'paused'; reason: string }
   | { type: 'user_message'; id: string; text: string }
+  /**
+   * What the stage is doing right now, when nothing else would say so. A
+   * model turn that writes a dozen large tool calls streams no text and
+   * completes no call for minutes; this is the only sign of life in that
+   * time. Transient: shown in place of the generic "Processing…" line, never
+   * recorded in `llmHistory`, and superseded by the next event of any kind.
+   */
+  | { type: 'progress'; text: string }
 
 // ============================================================================
 // Per-item Review State
@@ -366,6 +374,26 @@ export interface CadGenerationStatus {
   generationScript?: string
   /** Script attempts the AI agent needed (`freecad` method). */
   iterations?: number
+  /**
+   * Where each interface sits in the part's own coordinates, as the accepted
+   * script declared it and the worker validated it. This is what assembly
+   * placement is computed from; a part without frames can only be placed by
+   * its bounding box.
+   */
+  interfaceFrames?: Array<{
+    id: string
+    origin: { x: number; y: number; z: number }
+    axis: { x: number; y: number; z: number }
+    xAxis?: { x: number; y: number; z: number } | null
+    distanceToSurfaceMm?: number | null
+  }>
+  /** Hole and boss patterns measured on the accepted geometry. */
+  cylinders?: Array<{
+    diameterMm: number
+    axis: { x: number; y: number; z: number }
+    count: number
+    axisPoints: Array<{ x: number; y: number; z: number }>
+  }>
   boundingBox?: {
     minX: number
     minY: number
@@ -383,6 +411,35 @@ export interface AssemblyCompositionStatus {
   assemblyPlan?: string // JSON of AssemblyPlan
   /** FreeCAD Python serialization of the plan — see `assembly-script.ts`. */
   assemblyScript?: string
+  /**
+   * Interface frames this assembly offers its parent, in the assembly's own
+   * coordinates: its children's frames that its own mates did not consume.
+   */
+  exposedFrames?: Array<{
+    id: string
+    origin: { x: number; y: number; z: number }
+    axis: { x: number; y: number; z: number }
+    xAxis?: { x: number; y: number; z: number } | null
+  }>
+  /**
+   * What checking the plan against the real geometry found. `checked` is
+   * false when no check could run; an empty `findings` with `checked` true
+   * means the parts are connected and nothing overlaps.
+   */
+  verification?: {
+    checked: boolean
+    revisions: number
+    findings: Array<string>
+    interferenceVolumeMm3: number
+    interferences: Array<{
+      aTempId: string
+      aName: string
+      bTempId: string
+      bName: string
+      volumeMm3: number
+      fractionOfSmaller: number
+    }>
+  }
   assemblyStepFileKey?: string
   errorMessage?: string
   /** Composed-assembly bounds from the render job — parent planning context */

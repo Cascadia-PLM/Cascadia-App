@@ -7,6 +7,7 @@
 
 import { AlertCircle, Check, Layers, RefreshCw } from 'lucide-react'
 import type { BomNodeDraft } from '@/design-engine/types'
+import { isAssemblyNode } from '@/design-engine/bom-structure'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/utils'
@@ -47,31 +48,85 @@ export function AssemblyReviewPanel({
       </div>
 
       <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
-        {assemblies.map((asm) => (
-          <div
-            key={asm.tempId}
-            className="flex items-center gap-2 px-3 py-2 text-sm"
-          >
-            {asm.assemblyComposition?.status === 'complete' ? (
-              <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
-            ) : asm.assemblyComposition?.status === 'failed' ? (
-              <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
-            ) : (
-              <Layers className="h-4 w-4 text-slate-400 flex-shrink-0" />
-            )}
-            <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
-              {asm.name}
-            </span>
-            {asm.assemblyComposition?.status === 'pending' && (
-              <Badge
-                variant="outline"
-                className="text-[9px] px-1 py-0 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
-              >
-                stale
-              </Badge>
-            )}
-          </div>
-        ))}
+        {assemblies.map((asm) => {
+          const composition = asm.assemblyComposition
+          const verification = composition?.verification
+          const findings = verification?.findings ?? []
+          const placements = countPlacements(composition?.assemblyPlan)
+          return (
+            <div key={asm.tempId} className="px-3 py-2 text-sm">
+              <div className="flex items-center gap-2">
+                {composition?.status === 'complete' ? (
+                  <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                ) : composition?.status === 'failed' ? (
+                  <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+                ) : (
+                  <Layers className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                )}
+                <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
+                  {asm.name}
+                </span>
+                {placements && (
+                  <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                    {placements.total} placed
+                    {placements.mated > 0
+                      ? ` · ${placements.mated} by mate`
+                      : ''}
+                  </span>
+                )}
+                {composition?.status === 'pending' && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] px-1 py-0 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  >
+                    stale
+                  </Badge>
+                )}
+                {composition?.status === 'code_only' && (
+                  <Badge variant="outline" className="text-[9px] px-1 py-0">
+                    plan only
+                  </Badge>
+                )}
+                {verification?.checked && findings.length === 0 && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] px-1 py-0 text-green-700 dark:text-green-400 border-green-300 dark:border-green-800"
+                  >
+                    no interference
+                  </Badge>
+                )}
+                {findings.length > 0 && (
+                  <Badge
+                    variant="outline"
+                    className="text-[9px] px-1 py-0 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  >
+                    {findings.length} to check
+                  </Badge>
+                )}
+              </div>
+              {composition?.status === 'failed' && composition.errorMessage && (
+                <p className="mt-1 ml-6 text-xs text-red-600 dark:text-red-400">
+                  {composition.errorMessage}
+                </p>
+              )}
+              {findings.length > 0 && (
+                <details className="mt-1 ml-6 text-xs text-slate-600 dark:text-slate-400">
+                  <summary className="cursor-pointer select-none">
+                    Measured on the placed parts
+                    {verification && verification.revisions > 0
+                      ? ` (after ${verification.revisions} revision${verification.revisions === 1 ? '' : 's'})`
+                      : ''}
+                  </summary>
+                  <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                    {findings.map((finding, index) => (
+                      <li key={index}>{finding}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          )
+        })}
       </div>
 
       {staleAssemblies.length > 0 && onRecompose && (
@@ -111,7 +166,8 @@ function collectAssemblies(node: BomNodeDraft): Array<BomNodeDraft> {
   const assemblies: Array<BomNodeDraft> = []
 
   function walk(n: BomNodeDraft) {
-    if (n.children.length > 0) {
+    // A part cut from purchased stock has a child and is not an assembly.
+    if (isAssemblyNode(n)) {
       assemblies.push(n)
     }
     for (const child of n.children) {
@@ -121,4 +177,23 @@ function collectAssemblies(node: BomNodeDraft): Array<BomNodeDraft> {
 
   walk(node)
   return assemblies
+}
+
+/** How many instances a stored plan places, and how many of those by mate. */
+function countPlacements(
+  planJson: string | undefined,
+): { total: number; mated: number } | null {
+  if (!planJson) return null
+  try {
+    const plan = JSON.parse(planJson) as {
+      placements?: Array<{ source?: { kind?: string } }>
+    }
+    const placements = plan.placements ?? []
+    return {
+      total: placements.length,
+      mated: placements.filter((p) => p.source?.kind === 'mate').length,
+    }
+  } catch {
+    return null
+  }
 }

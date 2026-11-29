@@ -116,8 +116,8 @@ extraction.
 
 The part page's **BOM Structure** tab renders the two sources as two sections:
 
-- **XREF / LINKED PARTS** — the assembly's `BOM` relationship tree, exactly as before. These are items and have links, expansion and exports.
-- **LOCAL PARTS (CAD BOM)** — the `CAD_BOM` rows, as a flat metadata-driven table. They are not items: no tree, no expansion, no item links.
+- **LINKED PARTS** — the assembly's `BOM` relationship tree, exactly as before. These are PDM items and have links, expansion and exports.
+- **CAD-ONLY PARTS** — the `CAD_BOM` rows, as a flat metadata-driven table. They exist only in the drawing and have no PDM item: no tree, no expansion, no item links.
 
 The table's columns come from the payload: `Name`, `Type` and `Qty` are always present, and one column is added per distinct `Properties` key across the rows. The keys in `CAD_BOM_DEFAULT_COLUMNS` are visible by default when a row carries them; any other key still gets a column, behind the **Columns** menu, so a CAD system with an unusual property set needs no web change.
 

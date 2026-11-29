@@ -25,6 +25,20 @@ import { OptionConditionChips } from '@/components/variants/OptionConditionChips
 import { getItemDetailPath } from '@/items/item-type-ui'
 
 /**
+ * Display wording for the two BOM sources. Deliberately CAD-neutral: `XREF`,
+ * `CAD_BOM` and "local part" are our internal vocabulary or one CAD system's,
+ * not something an engineer using another CAD should have to learn. Kept as
+ * constants so a future settings surface can override them in one place; today
+ * Cascadia has no runtime label configuration, so this is code.
+ *
+ * - `LINKED_PARTS` is the assembly's real `BOM` edges: parts resolved to PDM items.
+ * - `CAD_ONLY_PARTS` is the connector-reported `attributes.CAD_BOM` rows: parts
+ *   that exist only in the drawing and have no PDM item.
+ */
+const SECTION_LINKED_PARTS = 'LINKED PARTS'
+const SECTION_CAD_ONLY_PARTS = 'CAD-ONLY PARTS'
+
+/**
  * The BOM structure tab: the assembly tree, in a grid layout.
  *
  * Two sources make up the tab. Real `BOM` relationship edges — the resolved /
@@ -216,7 +230,7 @@ export function BomView({
             {bomNodes.length > 0 && (
               <section>
                 <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  XREF / LINKED PARTS
+                  {SECTION_LINKED_PARTS}
                 </h3>
                 <BomTreeView
                   nodes={bomNodes}
@@ -238,7 +252,7 @@ export function BomView({
                 }
               >
                 <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                  LOCAL PARTS (CAD BOM)
+                  {SECTION_CAD_ONLY_PARTS}
                 </h3>
                 <CadBomTable rows={cadBomRows} />
               </section>

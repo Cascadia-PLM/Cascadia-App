@@ -131,11 +131,17 @@ export function summarize(input: SummaryInput): {
     node.children.every(
       (c) => c.partType === 'Purchase' && c.children.length === 0,
     )
+  // A board the Electronics stage designed is one body; what is soldered to
+  // it is not modelled separately.
+  const onEcadBoard = (n: { parent?: Node }) =>
+    (n.parent?.cadGeneration as { generationMethod?: string } | undefined)
+      ?.generationMethod === 'ecad'
   const cadNodes = nodes.filter(
     (n) =>
-      !!n.node.cadGeneration ||
-      (n.node.partType === 'Manufacture' &&
-        (n.node.children.length === 0 || isFabricated(n.node))),
+      !onEcadBoard(n) &&
+      (!!n.node.cadGeneration ||
+        (n.node.partType === 'Manufacture' &&
+          (n.node.children.length === 0 || isFabricated(n.node)))),
   )
   const cad = cadNodes.map((n) => ({
     name: n.node.name,

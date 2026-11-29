@@ -215,13 +215,27 @@ int main(int argc, char **argv)
 	uint64_t end = duration_ms * (uint64_t)freq / 1000ULL;
 	size_t next = 0;
 	int state = cpu_Running;
+	/*
+	 * Which timer compare outputs the firmware ever connected to a pin
+	 * (the COMnx bits of TCCRnA, megaX8 addresses). A pin driven that way
+	 * is not written through its port register, and simavr does not
+	 * report its level in every waveform mode — so the harness says which
+	 * pins those are, and the caller does not read their silence as "the
+	 * firmware never drove the pin".
+	 */
+	uint8_t com0 = 0, com1 = 0, com2 = 0;
 	while (avr->cycle < end) {
 		while (next < n_stimuli && stimuli[next].cycle <= avr->cycle)
 			apply(&stimuli[next++]);
 		state = avr_run(avr);
+		com0 |= avr->data[0x44];
+		com1 |= avr->data[0x80];
+		com2 |= avr->data[0xB0];
 		if (state == cpu_Done || state == cpu_Crashed)
 			break;
 	}
+	fprintf(events, "T %u %u %u\n", (unsigned)(com0 & 0xF0),
+		(unsigned)(com1 & 0xF0), (unsigned)(com2 & 0xF0));
 
 	const char *verdict = state == cpu_Crashed ? "crashed"
 			      : state == cpu_Done  ? "halted"

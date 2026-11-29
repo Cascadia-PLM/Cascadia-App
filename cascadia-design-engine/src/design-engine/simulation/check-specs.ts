@@ -595,6 +595,21 @@ export interface CheckOutcome {
   reportFileId?: string
 }
 
+/**
+ * Whether a script or deck ran far enough to judge: every assertion has a
+ * number. The workers report a failed assertion through `errorMessage` too,
+ * and a calculation that ran and missed its limit is a finding about the
+ * design — not a check that could not be run.
+ */
+function assertionsEvaluated(
+  assertions: Array<{ value?: number | null }>,
+): boolean {
+  return (
+    assertions.length > 0 &&
+    assertions.every((a) => typeof a.value === 'number')
+  )
+}
+
 function errorOutcome(summary: string, detail?: string): CheckOutcome {
   return { status: 'error', measurements: [], summary, detail }
 }
@@ -1053,12 +1068,36 @@ export function motionOutcome(
     )
   }
   let worst = 0
+  let worstAt: { value: number; aName: string; bName: string } | null = null
+  const pairs = new Map<string, { volume: number; value: number }>()
   for (const step of result.steps) {
     for (const hit of step.interferences) {
-      worst = Math.max(worst, hit.volumeMm3)
+      if (hit.volumeMm3 > worst) {
+        worst = hit.volumeMm3
+        worstAt = { value: step.value, aName: hit.aName, bName: hit.bName }
+      }
+      const key = `"${hit.aName}" and "${hit.bName}"`
+      const seen = pairs.get(key)
+      if (!seen || hit.volumeMm3 > seen.volume) {
+        pairs.set(key, { volume: hit.volumeMm3, value: step.value })
+      }
     }
   }
   const unitName = spec.joint.type === 'revolute' ? 'deg' : 'mm'
+  // Every colliding pair with where it is worst: the first collision alone
+  // hides whether the overlap grows or shrinks along the travel, which is
+  // what tells a real clash from a joint swept the wrong way.
+  const collisionDetail =
+    pairs.size > 0
+      ? [...pairs.entries()]
+          .sort((a, b) => b[1].volume - a[1].volume)
+          .slice(0, 8)
+          .map(
+            ([pair, at]) =>
+              `${pair}: up to ${round(at.volume)} mm³, worst at ${round(at.value)} ${unitName}`,
+          )
+          .join('\n')
+      : undefined
   const clear = result.clearRange
   const measurements = [
     // Contact below 1 mm³ is the worker's own threshold for a collision.
@@ -1077,12 +1116,15 @@ export function motionOutcome(
     measurements[0] = { ...measurements[0], pass: false } as CheckMeasurement
   }
   const hit = result.firstCollision
-  return verdict(measurements, (passed) =>
-    passed
-      ? `No interference across ${spec.joint.min} to ${spec.joint.max} ${unitName} (${result.steps.length} positions).`
-      : hit
-        ? `"${hit.aName}" collides with "${hit.bName}" at ${round(hit.value)} ${unitName} (${round(hit.volumeMm3)} mm³ overlap); clear travel is ${clear ? `${round(clear.min)} to ${round(clear.max)}` : 'nil'} ${unitName}.`
-        : `Interference within the range: ${failing(measurements)}.`,
+  return verdict(
+    measurements,
+    (passed) =>
+      passed
+        ? `No interference across ${spec.joint.min} to ${spec.joint.max} ${unitName} (${result.steps.length} positions).`
+        : hit
+          ? `"${hit.aName}" collides with "${hit.bName}" at ${round(hit.value)} ${unitName} (${round(hit.volumeMm3)} mm³ overlap)${worstAt && worst > hit.volumeMm3 * 1.5 ? `, growing to ${round(worst)} mm³ at ${round(worstAt.value)} ${unitName}` : ''}; clear travel is ${clear ? `${round(clear.min)} to ${round(clear.max)}` : 'nil'} ${unitName}.`
+          : `Interference within the range: ${failing(measurements)}.`,
+    collisionDetail ? { detail: collisionDetail } : {},
   )
 }
 
@@ -1090,6 +1132,18 @@ export function feaOutcome(
   spec: StructuralFeaSpec,
   result: SimFeaResult,
 ): CheckOutcome {
+  if (result.meshable === false) {
+    // Not "could not run": the part as modelled is not a solid a mesher — or
+    // a slicer — can fill, and that is the part's fault. Reported as a
+    // failure so the correction loop sends it back to be remodelled.
+    const at = result.meshDefectAt
+    return {
+      status: 'failed',
+      measurements: [measure('meshable solid', 0, { min: 1 })],
+      summary: `The part's geometry is defective${at ? ` near (${round(at.x)}, ${round(at.y)}, ${round(at.z)}) mm` : ''}: it cannot be meshed, so its strength cannot be analysed.`,
+      detail: result.issues.join('\n'),
+    }
+  }
   if (
     result.safetyFactor === undefined ||
     result.maxDisplacementMm === undefined
@@ -1258,7 +1312,7 @@ export async function executeCheck(
         service: SIM_SERVICE,
         maxWaitMs: 90_000,
       })
-      if (result.errorMessage) {
+      if (result.errorMessage && !assertionsEvaluated(result.assertions)) {
         // A script that does not run says nothing about the design.
         return errorOutcome(
           'The calculation script did not run.',
@@ -1326,7 +1380,7 @@ export async function executeCheck(
         service: SIM_SERVICE,
         maxWaitMs: 150_000,
       })
-      if (result.errorMessage) {
+      if (result.errorMessage && !assertionsEvaluated(result.assertions)) {
         return errorOutcome(
           'The SPICE deck did not run.',
           `${result.errorMessage}\n${result.logTail}`.trim(),
@@ -1527,7 +1581,21 @@ export async function executeCheck(
           result.reason,
         )
       }
-      const unmet = result.expectations.filter((e) => !e.pass)
+      // An expectation the emulator could not observe is neither met nor
+      // unmet, and must not send the firmware back to be "fixed".
+      const unseen = result.expectations.filter((e) => e.unobservable)
+      const unmet = result.expectations.filter(
+        (e) => !e.pass && !e.unobservable,
+      )
+      const observed = result.expectations.length - unseen.length
+      if (observed === 0) {
+        return errorOutcome(
+          'Nothing the scenario expected could be observed in the emulator.',
+          unseen
+            .map((e) => `#${e.index + 1} ${e.kind}: ${e.detail}`)
+            .join('\n'),
+        )
+      }
       const measurements = [
         measure('unmet expectations', unmet.length, { max: 0 }),
       ]
@@ -1544,7 +1612,7 @@ export async function executeCheck(
         measurements,
         (passed) =>
           passed
-            ? `"${unit.name}" met all ${result.expectations.length} expectation${result.expectations.length === 1 ? '' : 's'} over ${result.simulatedMs ?? spec.durationMs} ms in ${result.emulator ?? 'the emulator'}.`
+            ? `"${unit.name}" met ${unseen.length > 0 ? `the ${observed} observable` : `all ${observed}`} expectation${observed === 1 ? '' : 's'} over ${result.simulatedMs ?? spec.durationMs} ms in ${result.emulator ?? 'the emulator'}${unseen.length > 0 ? `; ${unseen.length} on a hardware-PWM pin could not be observed` : ''}.`
             : `"${unit.name}" in emulation: ${unmet[0]?.detail ?? result.reason ?? 'the run did not complete'}.`,
         {
           reportFileId: result.files?.simulationReport,
@@ -1552,6 +1620,10 @@ export async function executeCheck(
             [
               result.reason,
               ...unmet.map((e) => `#${e.index + 1} ${e.kind}: ${e.detail}`),
+              ...unseen.map(
+                (e) =>
+                  `#${e.index + 1} ${e.kind} (not observable): ${e.detail}`,
+              ),
               result.uartLog
                 ? `UART:\n${result.uartLog.slice(-1500)}`
                 : undefined,

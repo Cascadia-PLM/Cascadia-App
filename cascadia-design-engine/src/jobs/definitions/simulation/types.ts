@@ -173,6 +173,11 @@ export const simFeaResultSchema = z.object({
   maxDisplacementMm: z.number().optional(),
   /** Yield strength / peak von Mises. */
   safetyFactor: z.number().optional(),
+  /** False when the solid itself cannot be meshed: a finding about the part. */
+  meshable: z.boolean().optional(),
+  meshDefectAt: z
+    .object({ x: z.number(), y: z.number(), z: z.number() })
+    .optional(),
   nodeCount: z.number().int().optional(),
   elementCount: z.number().int().optional(),
   fixedFaces: z.number().int(),

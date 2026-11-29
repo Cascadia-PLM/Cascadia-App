@@ -508,13 +508,20 @@ def compute_fea(
 
         size = choose_mesh_size(diagonal, volume, area, payload.meshSizeMm, options.max_nodes)
 
+        # Delaunay first: it is the fastest and gives the best elements. It is
+        # also the one that gives up on a boundary it cannot recover ("PLC
+        # Error: a segment and a facet intersect"), which printed enclosures
+        # with thin ribs and vents provoke; `algorithm_3d` is switched by the
+        # fallbacks below.
+        algorithm_3d = {"value": 1}
+
         def configure(size_mm: float, straight: bool) -> None:
             gmsh.option.setNumber("Mesh.MeshSizeMax", size_mm)
             gmsh.option.setNumber("Mesh.MeshSizeMin", size_mm / 4.0)
             # Elements per full circle on curved faces: refines holes and
             # fillets, where the stress concentrates, down to MeshSizeMin.
             gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 12)
-            gmsh.option.setNumber("Mesh.Algorithm3D", 1)
+            gmsh.option.setNumber("Mesh.Algorithm3D", algorithm_3d["value"])
             gmsh.option.setNumber("Mesh.Optimize", 1)
             gmsh.option.setNumber("Mesh.SecondOrderLinear", 1 if straight else 0)
             gmsh.option.setNumber("Mesh.ElementOrder", 1)
@@ -601,6 +608,8 @@ def compute_fea(
         straight = False
         attempt_log = []
         for attempt in range(4):
+            failure = None
+            gmsh.logger.start()
             try:
                 if attempt:
                     gmsh.model.mesh.clear()
@@ -609,14 +618,54 @@ def compute_fea(
                 gmsh.model.mesh.generate(3)
                 gmsh.model.mesh.setOrder(2)
             except Exception as exc:
+                failure = exc
+            if failure is not None:
+                # Before calling the solid unmeshable, try what usually gets
+                # past a boundary-recovery failure: another tetrahedraliser
+                # (HXT, then frontal), then a finer surface mesh under each.
+                for algorithm, factor in ((10, 1.0), (4, 1.0), (1, 0.6), (10, 0.6), (4, 0.4)):
+                    try:
+                        algorithm_3d["value"] = algorithm
+                        gmsh.model.mesh.clear()
+                        configure(size * factor, straight)
+                        gmsh.model.mesh.generate(2)
+                        gmsh.model.mesh.generate(3)
+                        gmsh.model.mesh.setOrder(2)
+                        # The frontal mesher gives up without raising.
+                        filled, _ = gmsh.model.mesh.getElementsByType(_TET10)
+                        if len(filled) == 0:
+                            continue
+                    except Exception as exc:
+                        failure = exc
+                        continue
+                    size *= factor
+                    attempt_log.append({"fallback": {"algorithm3D": algorithm, "sizeFactor": factor}})
+                    failure = None
+                    break
+            mesher_log = gmsh.logger.get()
+            gmsh.logger.stop()
+            if failure is not None:
+                exc = failure
+                defect = _mesh_defect_point(mesher_log)
+                where = (
+                    f" The mesher located the defect at ({defect.x:g}, {defect.y:g}, {defect.z:g}) mm"
+                    " in the part's own coordinates."
+                    if defect is not None
+                    else ""
+                )
                 return done(
                     FeaResult(
                         ok=False,
+                        meshable=False,
+                        meshDefectAt=defect,
                         issues=[
-                            f"volume meshing failed ({_short(exc)}). The solid is probably "
-                            "not watertight, self-intersecting, or has slivers thinner than "
-                            f"the {size:.2f} mm element size; clean the geometry or pass a "
-                            "smaller meshSizeMm."
+                            f"The solid cannot be meshed ({_short(exc)}), with three meshers and "
+                            f"element sizes down to {size * 0.4:.2f} mm.{where} This is a defect "
+                            "of the geometry, not of the load case: faces that meet along a "
+                            "line or at a point with no material between them (a boss tangent "
+                            "to a wall, two features sharing only an edge), or a "
+                            "self-intersection. Features must overlap by real volume where "
+                            "they join, or be clearly separate."
                         ],
                         fixedFaces=len(fixed_faces), loadedFaces=len(loaded_faces),
                     )
@@ -843,6 +892,23 @@ def compute_fea(
     result.issues = issues
     result.ok = not issues
     return done(result)
+
+
+_DEFECT_POINT = re.compile(
+    r"intersect at point \(\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*\)"
+)
+
+
+def _mesh_defect_point(log: list) -> Optional[Vector3]:
+    """The first point at which the mesher said the boundary intersects itself."""
+    for line in log:
+        match = _DEFECT_POINT.search(str(line))
+        if match:
+            try:
+                return Vector3(x=float(match.group(1)), y=float(match.group(2)), z=float(match.group(3)))
+            except ValueError:
+                return None
+    return None
 
 
 def _short(exc: Exception) -> str:

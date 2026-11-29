@@ -157,7 +157,9 @@ def execute_emulate(
         reason = f"{reason}; {note}" if reason else note
 
     result = FirmwareEmulateResult(
-        ok=all(v.passed for v in verdicts) and trace.state == "ok" and not outcome.timed_out,
+        ok=all(v.passed or v.unobservable for v in verdicts)
+        and trace.state == "ok"
+        and not outcome.timed_out,
         supported=True,
         reason=reason,
         uartLog=trace.uart_text(),

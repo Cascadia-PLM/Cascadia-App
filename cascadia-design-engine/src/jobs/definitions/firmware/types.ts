@@ -233,6 +233,8 @@ export const firmwareEmulateResultSchema = z.object({
       kind: z.string(),
       pass: z.boolean(),
       detail: z.string(),
+      /** The emulator could not observe it (hardware PWM): neither met nor unmet. */
+      unobservable: z.boolean().optional(),
     }),
   ),
   buildErrors: z.array(firmwareDiagnosticSchema).optional(),

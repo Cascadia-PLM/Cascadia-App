@@ -210,6 +210,9 @@ class ExpectationResult(BaseModel):
     # legal, and it is what the consumer's schema calls it.
     passed: bool = Field(serialization_alias="pass", validation_alias="pass")
     detail: str
+    # True when the emulator could not observe what the expectation is about
+    # (a pin driven by hardware PWM). Neither met nor unmet.
+    unobservable: Optional[bool] = None
 
     model_config = {"populate_by_name": True}
 

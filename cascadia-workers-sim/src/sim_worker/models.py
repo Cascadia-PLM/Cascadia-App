@@ -193,6 +193,12 @@ class FeaResult(BaseModel):
     maxDisplacementAt: Optional[Vector3] = None
     # The element size actually meshed with (after the node cap).
     meshSizeMm: Optional[float] = None
+    # False when no mesher could fill the solid: a defect of the geometry
+    # itself (faces meeting along a line, a self-intersection), and so a
+    # finding about the part rather than a check that failed to run.
+    meshable: Optional[bool] = None
+    # Where the mesher reported the defect, when it said.
+    meshDefectAt: Optional[Vector3] = None
     runSeconds: float = 0.0
     files: Optional[FeaFiles] = None
 

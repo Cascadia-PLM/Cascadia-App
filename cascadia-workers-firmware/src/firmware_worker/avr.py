@@ -139,6 +139,10 @@ class SimTrace:
     # harness died before writing its last line.
     state: str = "incomplete"
     pin_events_dropped: int = 0
+    # Pins the firmware connected to a timer's compare output at some point
+    # in the run (hardware PWM). Their level is the timer's doing, and the
+    # emulator does not always report it.
+    timer_pins: set[tuple[str, int]] = field(default_factory=set)
 
     def uart_bytes(self) -> bytes:
         return bytes(byte for _ms, byte in self.uart)
@@ -148,6 +152,14 @@ class SimTrace:
         if len(text) > MAX_UART_LOG_CHARS:
             text = "…" + text[-MAX_UART_LOG_CHARS:]
         return text
+
+
+# OCnA and OCnB of timers 0, 1 and 2 on the ATmega328P.
+_TIMER_OUTPUT_PINS = (
+    (("D", 6), ("D", 5)),
+    (("B", 1), ("B", 2)),
+    (("B", 3), ("D", 3)),
+)
 
 
 def parse_events(text: str, f_cpu: int) -> SimTrace:
@@ -166,6 +178,14 @@ def parse_events(text: str, f_cpu: int) -> SimTrace:
                 trace.pins.setdefault((parts[2], int(parts[3])), []).append(
                     (to_ms(parts[1]), int(parts[4]) & 1)
                 )
+            elif len(parts) == 4 and parts[0] == "T":
+                for value, (pin_a, pin_b) in zip(
+                    (int(parts[1]), int(parts[2]), int(parts[3])), _TIMER_OUTPUT_PINS
+                ):
+                    if value & 0xC0:
+                        trace.timer_pins.add(pin_a)
+                    if value & 0x30:
+                        trace.timer_pins.add(pin_b)
             elif len(parts) >= 3 and parts[0] == "E":
                 trace.end_ms = to_ms(parts[1])
                 trace.state = parts[2]
@@ -206,6 +226,20 @@ def _evaluate_one(index: int, expectation: Expectation, trace: SimTrace) -> Expe
     def verdict(passed: bool, detail: str) -> ExpectationResult:
         return ExpectationResult(index=index, kind=expectation.kind, passed=passed, detail=detail)
 
+    def unobservable(name: str) -> ExpectationResult:
+        return ExpectationResult(
+            index=index,
+            kind=expectation.kind,
+            passed=False,
+            unobservable=True,
+            detail=(
+                f"{name} is driven by a timer compare output (hardware PWM), and the "
+                "emulator reported no level for it, so this expectation establishes "
+                "nothing either way. Check the behaviour through the serial output, or "
+                "on a pin the firmware writes directly."
+            ),
+        )
+
     if isinstance(expectation, UartContainsExpectation):
         needle = expectation.text.encode("utf-8")
         limit = expectation.withinMs if expectation.withinMs is not None else trace.end_ms
@@ -241,6 +275,10 @@ def _evaluate_one(index: int, expectation: Expectation, trace: SimTrace) -> Expe
         level, changed = level_at(trace, port, bit, expectation.atMs)
         since = f"since {_fmt_ms(changed)}" if changed is not None else "never driven"
         detail = f"{name} was {level} at {_fmt_ms(expectation.atMs)} ({since})"
+        # Before comparing: a level the emulator never reported agrees with
+        # an expected 0 only by default.
+        if changed is None and (port, bit) in trace.timer_pins:
+            return unobservable(name)
         if level == expectation.value:
             return verdict(True, detail)
         return verdict(False, f"{detail}; expected {expectation.value}")
@@ -253,6 +291,8 @@ def _evaluate_one(index: int, expectation: Expectation, trace: SimTrace) -> Expe
             detail += f" (first at {_fmt_ms(changes[0])}, last at {_fmt_ms(changes[-1])})"
         if len(changes) >= expectation.minCount:
             return verdict(True, detail)
+        if not trace.pins.get((port, bit)) and (port, bit) in trace.timer_pins:
+            return unobservable(name)
         return verdict(False, f"{detail}; expected at least {expectation.minCount}")
 
     return verdict(False, f"unknown expectation kind {expectation.kind!r}")  # pragma: no cover

@@ -31,6 +31,7 @@ import type { GeneratedFileTarget } from '@/cad-generation/types'
 import { fileTargetPayload } from '@/cad-generation/types'
 import {
   buildPartPromptContext,
+  collectCadParts,
   fileTarget,
   generateAllParts,
   usesParametricTemplate,
@@ -188,7 +189,10 @@ export async function* runCadGenerationStage(
     }
 
     // Count actual results from mutated BOM nodes
-    const cadLeaves = collectLeafManufactureParts(artifacts.bom.rootAssembly)
+    // The same set the generator worked through: made parts, parts fabricated
+    // from stock, and purchased parts given reference geometry — and nothing
+    // on a board the Electronics stage designed.
+    const cadLeaves = collectCadParts(artifacts.bom.rootAssembly).parts
     const completedCount = cadLeaves.filter(
       (p) => p.cadGeneration?.status === 'complete',
     ).length
@@ -637,19 +641,4 @@ async function recordStageUsage(
     outputTokens: totals.outputTokens,
     durationMs: Date.now() - startedAt,
   })
-}
-
-/** Collect leaf Manufacture parts from the BOM tree (for counting results). */
-function collectLeafManufactureParts(node: BomNodeDraft): Array<BomNodeDraft> {
-  const parts: Array<BomNodeDraft> = []
-  function walk(n: BomNodeDraft) {
-    if (n.isNew && n.partType === 'Manufacture' && n.children.length === 0) {
-      parts.push(n)
-    }
-    for (const child of n.children) {
-      walk(child)
-    }
-  }
-  walk(node)
-  return parts
 }

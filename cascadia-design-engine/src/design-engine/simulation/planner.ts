@@ -40,7 +40,11 @@ import {
   structuralFeaSpecSchema,
   validateCheckSpec,
 } from './check-specs'
-import { flattenWorldPlacements, nodeMaterial } from './world-placements'
+import {
+  flattenWorldPlacements,
+  nodeMaterial,
+  worldInterfaceFrame,
+} from './world-placements'
 import type { WorldPlacement } from './world-placements'
 import type { SimulationCheck, SimulationCheckKind } from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts } from '../types'
@@ -315,6 +319,11 @@ const fmtVec = (v: { x: number; y: number; z: number }) =>
 
 function bomOutline(root: BomNodeDraft): string {
   const lines: Array<string> = []
+  // Where each part sits in the assembled product, first instance of each.
+  const placed = new Map<string, WorldPlacement>()
+  for (const placement of flattenWorldPlacements(root).placements) {
+    if (!placed.has(placement.tempId)) placed.set(placement.tempId, placement)
+  }
   const walk = (node: BomNodeDraft, depth: number) => {
     const indent = '  '.repeat(depth)
     const cad = node.cadGeneration
@@ -336,8 +345,12 @@ function bomOutline(root: BomNodeDraft): string {
       }
       for (const frame of cad.interfaceFrames ?? []) {
         const intent = node.interfaces?.find((i) => i.id === frame.id)
+        const placement = placed.get(node.tempId)
+        const world = placement
+          ? worldInterfaceFrame(root, placement, frame.id)
+          : null
         lines.push(
-          `${indent}    interface "${frame.id}": at ${fmtVec(frame.origin)} facing ${fmtVec(frame.axis)}${intent ? ` — ${intent.description}` : ''}`,
+          `${indent}    interface "${frame.id}": at ${fmtVec(frame.origin)} facing ${fmtVec(frame.axis)}${world ? `; in the assembled product at ${fmtVec(world.origin)} facing ${fmtVec(world.axis)}` : ''}${intent ? ` — ${intent.description}` : ''}`,
         )
       }
       // The children of a part with geometry are what it is made of.
@@ -465,11 +478,11 @@ Take every load, limit, range and threshold from the requirements' own numbers. 
 
 ## What each tool establishes — and what it cannot
 - **add_mass_check**: total mass, centre of mass and tip-over stability of the whole assembly at rest, from the real solids. Give a mass for every purchased part (motors, boards, bearings: from the datasheet you know) and a density for any material other than PLA, PETG, ABS, aluminium and steel. It says nothing about dynamic loads.
-- **add_motion_check**: sweeps one revolute or prismatic joint through its range and reports where solids collide. Add one for EVERY articulated joint in the design. Locate the joint by a part's interface frame (tempId + interfaceId) so it follows the part; list in ignorePairs the pairs that overlap by design (a shaft in its bore). One joint per check; it does not simulate forces or several joints moving together.
-- **add_fea_check**: linear static stress and deflection of ONE part, fixed at some faces and loaded at others. Add one only for a part that carries real load — a bracket, an arm, a mount, a hook — not for covers, spacers or decorative parts. Locate fixtures and loads by the part's interface ids. Forces are in the part's own coordinates, in newtons, as the total over the face. Give real material properties; for printed plastic use conservative values (PLA: E 3500 MPa, ν 0.36, yield 50 MPa, and remember layer adhesion is weaker). It cannot model contact, fatigue, buckling, impact or anisotropy.
+- **add_motion_check**: sweeps one revolute or prismatic joint through its range and reports where solids collide. Add one for EVERY articulated joint in the design. Locate the joint by a part's interface frame (tempId + interfaceId) so it follows the part; list in ignorePairs the pairs that overlap by design (a shaft in its bore). The joint's axis is the interface's facing direction in the assembled product (given in the design below), and a positive value moves the parts ALONG that direction — so check which way the interface faces before choosing the range: to slide a lid off when its interface faces into the box, the travel is negative (min -25, max 0). For a part that is removed or opened, 0 is the assembled position and must itself be clear. One joint per check; it does not simulate forces or several joints moving together.
+- **add_fea_check**: linear static stress and deflection of ONE part, fixed at some faces and loaded at others. Tie each check to the requirement whose stated number it tests, even when that requirement also has clauses only a bench test can settle — say what remains untested in the description. Add one only for a part that carries real load — a bracket, an arm, a mount, a hook — not for covers, spacers or decorative parts. Locate fixtures and loads by the part's interface ids. Forces are in the part's own coordinates, in newtons, as the total over the face. Give real material properties; for printed plastic use conservative values (PLA: E 3500 MPa, ν 0.36, yield 50 MPa, and remember layer adhesion is weaker). It cannot model contact, fatigue, buckling, impact or anisotropy.
 - **add_calculation_check**: a short Python script (math, statistics, numpy only) that assigns a dict \`results\`, with assertions on its values. For what closed-form engineering answers: torque and speed margins, gear ratios, battery life, thermal rise, bolt and bearing loads, tolerance stacks. State your inputs as named variables with units in comments.
-- **add_spice_check**: an ngspice deck with measures and assertions. Use it only for an analog sub-circuit you can write a complete, self-contained deck for from the board's nets — a divider into an ADC, an LED or transistor drive stage, an RC filter, a regulator's load step with a simple model. Do not attempt a whole board, an MCU, or any part that needs a vendor model. Every line is netlist (start comments with *), at most one each of .op/.dc/.ac/.tran, no .control, .include or .lib.
-- **add_emulation_check**: runs the built firmware in an emulator with scripted inputs and checks what it does on its pins and serial port. ONLY AVR targets can be emulated (uno, nanoatmega328, nanoatmega328new); ESP32 and RP2040 firmware cannot, so do not add one for them. Base stimuli and expectations on what the firmware source actually does; pins are Arduino pin numbers or names, time is simulated milliseconds, at most 60 seconds.
+- **add_spice_check**: an ngspice deck with measures and assertions. Use it only for an analog sub-circuit you can write a complete, self-contained deck for from the board's nets — a divider into an ADC, an LED or transistor drive stage, an RC filter, a regulator's load step with a simple model. Do not attempt a whole board, an MCU, or any part that needs a vendor model. Every line is netlist (start comments with *), at most one each of .op/.dc/.ac/.tran, no .control, .include or .lib. Keep every measurement strictly inside the swept or simulated interval: FIND ... AT= the last point of a sweep fails on rounding, so sweep a little past it (0 to 5.1 to measure at 5). Measure currents through a named voltage source.
+- **add_emulation_check**: runs the built firmware in an emulator with scripted inputs and checks what it does on its pins and serial port. ONLY AVR targets can be emulated (uno, nanoatmega328, nanoatmega328new); ESP32 and RP2040 firmware cannot, so do not add one for them. The emulator sees a pin the firmware writes through its port (digitalWrite), not one driven by a timer's compare output (analogWrite, or OCnx hardware PWM): check PWM and duty behaviour through what the firmware prints, never through the level of the PWM pin. Base stimuli and expectations on what the firmware source actually does; pins are Arduino pin numbers or names, time is simulated milliseconds, at most 60 seconds.
 - **link_check_to_requirements**: ties an already-planned check to requirements it is evidence for.
 
 A tool call that names a part, interface, board or firmware unit that does not exist is rejected with the valid ids. Correct it and call again. Do not add two checks that establish the same thing.`

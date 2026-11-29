@@ -804,7 +804,7 @@ export async function planSimulation(
     const pass = await (options.toolPass ?? runToolPass)({
       systemPrompt: PLANNER_SYSTEM_PROMPT,
       task: repair
-        ? `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Checks to set up again\nThese checks either could not run as specified, or describe a part that has since been changed. Nothing about the design as it is now is known from them.\n${repair.broken
+        ? `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Checks to set up again\nThese checks either could not run as specified, or describe a part or firmware that has since been changed. Nothing about the design as it is now is known from them.\n${repair.broken
             .map(
               (c) =>
                 `### ${c.title} (${c.kind})\nDescription: ${c.description}\nRequirements: ${c.requirementTempIds.join(', ') || '(none)'}\n${
@@ -815,7 +815,7 @@ export async function planSimulation(
             )
             .join(
               '\n\n',
-            )}\n\n## Task\nAdd each of these checks again with a spec that fixes what stopped it, keeping its title and requirements. Fix the set-up, not the question: the same part, load and limits, applied in a way the tool can run (a load on a face no fixture holds, a measurement inside the simulated interval). For a check the design changed under, write it again with its inputs taken from the changes listed (the latest value of each dimension wins; a dimension no change mentions keeps its value), and keep the method, every assertion and every limit exactly as they are — the question is whether the changed part now meets the same limit. Leave a check out only when the tool cannot do what it asks, and say so. Add no other checks.`
+            )}\n\n## Task\nAdd each of these checks again with a spec that fixes what stopped it, keeping its title and requirements. Fix the set-up, not the question: the same part, load and limits, applied in a way the tool can run (a load on a face no fixture holds, a measurement inside the simulated interval). For a check the design changed under, write it again with its inputs taken from the changes listed (the latest value of each dimension wins; a dimension no change mentions keeps its value), and keep the method, every assertion and every limit exactly as they are — the question is whether the changed design now meets the same limit. Leave a check out only when the tool cannot do what it asks, and say so. Add no other checks.`
         : `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Task\nAdd the checks this design needs, then stop and summarise.`,
       tools,
       purpose: 'simulation-plan',

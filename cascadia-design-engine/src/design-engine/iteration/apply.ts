@@ -200,12 +200,13 @@ async function* recompose(
     (deps.runAssembly ?? runAssemblyCompositionStage)(
       { ...session, stage: 'assembly_composition' },
       signal,
+      { unattended: true },
     ),
     problems,
     errored,
   )
-  // A planner that stopped to ask a question has nobody to ask from inside a
-  // correction; the assembly stays stale and the checks on it say so.
+  // The planner is run unattended and cannot ask; this clears a question a
+  // substituted stage (or an older one) left behind all the same.
   if (artifacts?.pendingClarification) {
     artifacts.pendingClarification = undefined
     artifacts.pendingClarificationId = undefined

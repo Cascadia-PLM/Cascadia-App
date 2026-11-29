@@ -551,10 +551,12 @@ export async function* runCorrectionLoop(
       }
 
       // A calculation carries its inputs in its script, so one that sent a
-      // part back would be re-run on the part as it was and report the same
-      // number for ever. It is written again from every change made to that
-      // part, with its limits held fixed.
-      const reshaped = applied.filter((c) => c.kind === 'part_geometry')
+      // part or the firmware back would be re-run on the design as it was
+      // and report the same number for ever. It is written again from every
+      // change made to that target, with its limits held fixed.
+      const reshaped = applied.filter(
+        (c) => c.kind === 'part_geometry' || c.kind === 'firmware',
+      )
       const outdated = simulation.checks.filter(
         (c) =>
           c.kind === 'engineering_calculation' &&
@@ -574,7 +576,8 @@ export async function* runCorrectionLoop(
             .flatMap((r) => r.changes)
             .filter(
               (change) =>
-                change.kind === 'part_geometry' &&
+                (change.kind === 'part_geometry' ||
+                  change.kind === 'firmware') &&
                 change.status === 'applied' &&
                 targets.has(change.targetTempId),
             )
@@ -585,7 +588,7 @@ export async function* runCorrectionLoop(
             .join(' ')
         }
         yield say(
-          `Updating ${outdated.length} calculation${outdated.length === 1 ? '' : 's'} to the changed part${outdated.length === 1 ? '' : 's'}: ${outdated.map((c) => c.title).join('; ')}`,
+          `Updating ${outdated.length} calculation${outdated.length === 1 ? '' : 's'} to what changed: ${outdated.map((c) => c.title).join('; ')}`,
         )
         try {
           const kept = new Set(simulation.checks)
@@ -628,7 +631,7 @@ export async function* runCorrectionLoop(
           )
           if (stale.length > 0) {
             yield say(
-              `Not updated, so still describing the part before the change: ${stale.map((c) => c.title).join('; ')}`,
+              `Not updated, so still describing the design before the change: ${stale.map((c) => c.title).join('; ')}`,
             )
           }
         } catch (error) {

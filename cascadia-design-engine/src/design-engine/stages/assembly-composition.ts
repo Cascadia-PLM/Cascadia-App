@@ -53,6 +53,14 @@ import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
 export async function* runAssemblyCompositionStage(
   session: DesignSession,
   signal?: AbortSignal,
+  options: {
+    /**
+     * Nobody is there to answer: the planner is given no way to ask, and
+     * must place the parts on what it knows. Set by the correction loop,
+     * where a question would leave the product with no assembly at all.
+     */
+    unattended?: boolean
+  } = {},
 ): AsyncGenerator<StageEvent> {
   const isResuming = session.stage === 'assembly_composition'
   if (!isResuming) {
@@ -270,11 +278,12 @@ export async function* runAssemblyCompositionStage(
                   ? priorClarifications
                   : undefined,
               // A revision is fixing a measured fault, not asking the user.
-              onClarification: revision
-                ? undefined
-                : (request) => {
-                    clarificationRequest = request
-                  },
+              onClarification:
+                revision || options.unattended
+                  ? undefined
+                  : (request) => {
+                      clarificationRequest = request
+                    },
               usage,
               onProviderResolved: (resolved) => {
                 usageProviderRef.current = resolved

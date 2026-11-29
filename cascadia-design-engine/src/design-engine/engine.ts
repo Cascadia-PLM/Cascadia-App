@@ -393,7 +393,7 @@ export class CollaborativeDesignEngine implements DesignEngine {
 
     yield* this.wrapWithHistoryCapture(
       sessionId,
-      runSimulationRunStage(session, signal),
+      runSimulationRunStage(session, signal, { repairSpecs: true }),
     )
   }
 

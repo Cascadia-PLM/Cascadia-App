@@ -239,6 +239,7 @@ async function main() {
       })
     ).sessionId as string
   }
+  await DesignSessionService.clearFailure(sessionId)
   const usageSessionId: string | null =
     (await DesignSessionService.getById(sessionId))?.aiChatSessionId ?? null
   log(`session ${sessionId} — brief "${brief.id}" on ${model} → ${outDir}`)

@@ -531,6 +531,12 @@ export interface PlanSimulationOptions {
   /** Defaults to the real model call; tests pass a fake. */
   toolPass?: ToolPass
   onToolResult?: ToolPassOptions['onToolResult']
+  /**
+   * Re-specify these checks instead of planning afresh: checks that could
+   * not run as written (a load on a fixed face, a measurement outside the
+   * sweep). The rest of `existing` is kept exactly as it is, results and all.
+   */
+  repair?: { existing: Array<SimulationCheck>; broken: Array<SimulationCheck> }
 }
 
 export interface SimulationPlan {
@@ -560,9 +566,12 @@ function hasSomethingToJudge(artifacts: DesignArtifacts): boolean {
 export async function planSimulation(
   options: PlanSimulationOptions,
 ): Promise<SimulationPlan> {
-  const { artifacts } = options
-  const checks = deterministicChecks(artifacts)
-  if (!hasSomethingToJudge(artifacts)) return { checks }
+  const { artifacts, repair } = options
+  const broken = new Set(repair?.broken.map((c) => c.id))
+  const checks = repair
+    ? repair.existing.filter((c) => !broken.has(c.id))
+    : deterministicChecks(artifacts)
+  if (!repair && !hasSomethingToJudge(artifacts)) return { checks }
 
   const validRequirements = new Set(
     activeRequirements(artifacts.requirements).map((r) => r.tempId),
@@ -748,11 +757,17 @@ export async function planSimulation(
   const linkSchema = z.object({
     checkId: z.string(),
     requirementTempIds: z.array(z.string()).min(1),
+    replace: z
+      .boolean()
+      .optional()
+      .describe(
+        'Replace the requirements the check is tied to with this list, instead of adding to them. Use it to correct a wrong link.',
+      ),
   })
   tools.push({
     name: 'link_check_to_requirements',
     description:
-      'Tie an already-planned check to requirements it is direct evidence for.',
+      'Tie an already-planned check to requirements it is direct evidence for, or (with replace) correct the requirements it is tied to.',
     inputSchema: linkSchema,
     handle: (raw) => {
       const parsed = linkSchema.safeParse(raw)
@@ -768,7 +783,7 @@ export async function planSimulation(
       if (unknown) return reject(unknown)
       check.requirementTempIds = [
         ...new Set([
-          ...check.requirementTempIds,
+          ...(parsed.data.replace ? [] : check.requirementTempIds),
           ...parsed.data.requirementTempIds,
         ]),
       ]
@@ -779,7 +794,16 @@ export async function planSimulation(
   try {
     const pass = await (options.toolPass ?? runToolPass)({
       systemPrompt: PLANNER_SYSTEM_PROMPT,
-      task: `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Task\nAdd the checks this design needs, then stop and summarise.`,
+      task: repair
+        ? `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Checks to set up again\nThese checks were planned and could not run as specified. Nothing about the design is known from them yet.\n${repair.broken
+            .map(
+              (c) =>
+                `### ${c.title} (${c.kind})\nDescription: ${c.description}\nRequirements: ${c.requirementTempIds.join(', ') || '(none)'}\nWhy it could not run: ${c.summary ?? ''} ${c.detail ?? ''}\nSpec as planned:\n\`\`\`json\n${JSON.stringify(c.spec, null, 1).slice(0, 6000)}\n\`\`\``,
+            )
+            .join(
+              '\n\n',
+            )}\n\n## Task\nAdd each of these checks again with a spec that fixes what stopped it, keeping its title and requirements. Fix the set-up, not the question: the same part, load and limits, applied in a way the tool can run (a load on a face no fixture holds, a measurement inside the simulated interval). Leave a check out only when the tool cannot do what it asks, and say so. Add no other checks.`
+        : `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Task\nAdd the checks this design needs, then stop and summarise.`,
       tools,
       purpose: 'simulation-plan',
       programId: options.programId,

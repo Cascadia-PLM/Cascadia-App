@@ -66,6 +66,13 @@ export interface ApplyDeps {
   runFirmware?: typeof runFirmwareStage
   runElectronics?: typeof runElectronicsStage
   store?: SessionStore
+  /**
+   * Mark the assemblies above a changed part stale and leave recomposing
+   * them to the caller (`recomposeStaleAssemblies`). A round that changes
+   * three parts of one product then recomposes the product once, not three
+   * times — and recomposing is the slow part of a correction.
+   */
+  deferRecompose?: boolean
 }
 
 /** Firmware units that run on a board. */
@@ -158,6 +165,28 @@ async function* relay(
  * handed over as if it were already in that stage, so the stage resumes
  * rather than enters, and its stage is put back afterwards.
  */
+/** Whether any assembly is waiting to be recomposed. */
+export function hasStaleAssemblies(artifacts: DesignArtifacts): boolean {
+  const walk = (node: BomNodeDraft): boolean =>
+    node.assemblyComposition?.status === 'pending' || node.children.some(walk)
+  const root = artifacts.bom?.rootAssembly
+  return !!root && walk(root)
+}
+
+/**
+ * Recompose every assembly left stale by changes applied with
+ * `deferRecompose`. Returns what the assembly stage reported as wrong.
+ */
+export async function* recomposeStaleAssemblies(
+  session: DesignSession,
+  signal?: AbortSignal,
+  deps: ApplyDeps = {},
+): AsyncGenerator<StageEvent, Array<string>> {
+  const problems: Array<string> = []
+  yield* recompose(session, signal, deps, problems)
+  return problems
+}
+
 async function* recompose(
   session: DesignSession,
   signal: AbortSignal | undefined,
@@ -258,12 +287,15 @@ export async function* applyDesignChange(
       if (ancestors.length > 0) {
         markAssembliesStale(root, ancestors)
         await store.updateArtifacts(session.id, artifacts)
-        yield* recompose(session, signal, deps, problems)
+        if (!deps.deferRecompose) {
+          yield* recompose(session, signal, deps, problems)
+        }
       }
+      const above = `${ancestors.length} assembl${ancestors.length === 1 ? 'y' : 'ies'} above it`
       return {
         applied: true,
         changedNodeTempIds: staleNodesFor(change, artifacts),
-        note: `"${node.name}" regenerated${ancestors.length > 0 ? ` and ${ancestors.length} assembl${ancestors.length === 1 ? 'y' : 'ies'} above it recomposed` : ''}${problems.length > 0 ? `; recomposition reported: ${why()}` : ''}.`,
+        note: `"${node.name}" regenerated${ancestors.length === 0 ? '' : deps.deferRecompose ? `; ${above} will be recomposed` : ` and ${above} recomposed`}${problems.length > 0 ? `; recomposition reported: ${why()}` : ''}.`,
       }
     }
 
@@ -358,7 +390,7 @@ export async function* applyDesignChange(
       const ancestors = findAffectedAssemblies(node.tempId, root)
       if (ancestors.length > 0) markAssembliesStale(root, ancestors)
       await store.updateArtifacts(session.id, artifacts)
-      if (ancestors.length > 0) {
+      if (ancestors.length > 0 && !deps.deferRecompose) {
         yield* recompose(session, signal, deps, problems)
       }
       return {

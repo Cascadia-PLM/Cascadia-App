@@ -269,7 +269,22 @@ export interface SimulationRunOptions {
   onlyCheckIds?: Array<string>
   /** The correction-loop iteration whose design these results are for. */
   iteration?: number
+  /**
+   * Have the planner set up again, once, the checks that could not run as
+   * specified, and run the new versions. A model call, so opt-in.
+   */
+  repairSpecs?: boolean
 }
+
+/** Kinds whose spec the planner wrote, and so can write again. */
+const RESPECIFIABLE: ReadonlySet<SimulationCheck['kind']> = new Set([
+  'structural_fea',
+  'motion_interference',
+  'mass_properties',
+  'engineering_calculation',
+  'spice',
+  'firmware_emulation',
+])
 
 type Settled =
   | { check: SimulationCheck; outcome: CheckOutcome }
@@ -345,75 +360,135 @@ export async function* runSimulationRunStage(
       }
     }
 
-    const queue = simulation.checks.filter((check) =>
-      targeted
-        ? targeted.has(check.id)
-        : check.selected && check.status !== 'passed',
-    )
-    const total = queue.length
     const limit = Math.max(1, deps.concurrency ?? DEFAULT_CONCURRENCY)
-    const running = new Map<string, Promise<Settled>>()
-    let finished = 0
+    // Checks that ran and answered "this cannot be run as specified", as
+    // opposed to a worker that could not be reached.
+    const unrunnable = new Set<SimulationCheck>()
 
-    while (queue.length > 0 || running.size > 0) {
-      while (!signal?.aborted && running.size < limit && queue.length > 0) {
-        const check = queue.shift()
-        if (!check) break
-        check.status = 'running'
-        running.set(
-          check.id,
-          executeCheck(check, {
-            sessionId: session.id,
-            userId: session.userId,
-            artifacts,
-            signal,
-            runJob: deps.runJob,
-          }).then(
-            (outcome) => ({ check, outcome }),
-            (error: unknown) => ({ check, error }),
-          ),
-        )
-        yield { type: 'progress', text: `Running: ${check.title}…` }
-      }
-      if (running.size === 0) break
+    const drain = async function* (
+      queue: Array<SimulationCheck>,
+    ): AsyncGenerator<StageEvent> {
+      const total = queue.length
+      const running = new Map<string, Promise<Settled>>()
+      let finished = 0
 
-      const settled = await Promise.race(running.values())
-      const check = settled.check
-      running.delete(check.id)
-      finished++
-
-      if ('outcome' in settled) {
-        recordOutcome(check, settled.outcome, iteration)
-      } else if (signal?.aborted) {
-        // Cancelled, not failed: leave it to be run again.
-        check.status = 'planned'
-      } else {
-        // The worker could not be reached or broke. That is not a finding.
-        recordOutcome(
-          check,
-          {
-            status: 'error',
-            measurements: [],
-            summary: 'The check could not be run.',
-            detail:
-              settled.error instanceof Error
-                ? settled.error.message
-                : String(settled.error),
-          },
-          iteration,
-        )
-      }
-
-      // Persisted as each one lands, so an interrupted run resumes with the
-      // finished checks finished.
-      await store.updateArtifacts(session.id, artifacts)
-      if (check.status !== 'planned') {
-        yield {
-          type: 'llm_text',
-          text: `[${finished}/${total}] ${check.title}: ${check.status === 'error' ? `could not run — ${check.detail ?? check.summary}` : `${check.status} — ${check.summary}`}\n`,
+      while (queue.length > 0 || running.size > 0) {
+        while (!signal?.aborted && running.size < limit && queue.length > 0) {
+          const check = queue.shift()
+          if (!check) break
+          check.status = 'running'
+          running.set(
+            check.id,
+            executeCheck(check, {
+              sessionId: session.id,
+              userId: session.userId,
+              artifacts,
+              signal,
+              runJob: deps.runJob,
+            }).then(
+              (outcome) => ({ check, outcome }),
+              (error: unknown) => ({ check, error }),
+            ),
+          )
+          yield { type: 'progress', text: `Running: ${check.title}…` }
         }
+        if (running.size === 0) break
+
+        const settled = await Promise.race(running.values())
+        const check = settled.check
+        running.delete(check.id)
+        finished++
+
+        if ('outcome' in settled) {
+          recordOutcome(check, settled.outcome, iteration)
+          if (settled.outcome.status === 'error') unrunnable.add(check)
+        } else if (signal?.aborted) {
+          // Cancelled, not failed: leave it to be run again.
+          check.status = 'planned'
+        } else {
+          // The worker could not be reached or broke. That is not a finding.
+          recordOutcome(
+            check,
+            {
+              status: 'error',
+              measurements: [],
+              summary: 'The check could not be run.',
+              detail:
+                settled.error instanceof Error
+                  ? settled.error.message
+                  : String(settled.error),
+            },
+            iteration,
+          )
+        }
+
+        // Persisted as each one lands, so an interrupted run resumes with the
+        // finished checks finished.
+        await store.updateArtifacts(session.id, artifacts)
+        if (check.status !== 'planned') {
+          yield {
+            type: 'llm_text',
+            text: `[${finished}/${total}] ${check.title}: ${check.status === 'error' ? `could not run — ${check.detail ?? check.summary}` : `${check.status} — ${check.summary}`}\n`,
+          }
+        }
+        yield { type: 'artifact_update', artifacts: { simulation } }
       }
-      yield { type: 'artifact_update', artifacts: { simulation } }
+    }
+
+    yield* drain(
+      simulation.checks.filter((check) =>
+        targeted
+          ? targeted.has(check.id)
+          : check.selected && check.status !== 'passed',
+      ),
+    )
+
+    // One repair round: a check that could not run as written is set up
+    // again by the planner and run once more. Its second failure stands.
+    const broken = [...unrunnable].filter(
+      (c) => c.status === 'error' && RESPECIFIABLE.has(c.kind),
+    )
+    if (options.repairSpecs && !signal?.aborted && broken.length > 0) {
+      yield {
+        type: 'progress',
+        text: `Setting up ${broken.length} check${broken.length === 1 ? '' : 's'} again that could not run as specified…`,
+      }
+      const usage = new UsageAccumulator()
+      const startedAt = Date.now()
+      let resolved: { provider: string | null; model: string | null } | null =
+        null
+      try {
+        const kept = new Set(simulation.checks)
+        const plan = await planSimulation({
+          artifacts,
+          programId: session.programId,
+          signal,
+          usage,
+          onProviderResolved: (r) => {
+            resolved = r
+          },
+          toolPass: deps.toolPass,
+          repair: { existing: simulation.checks, broken },
+        })
+        const fresh = plan.checks.filter((c) => !kept.has(c))
+        if (!signal?.aborted && fresh.length > 0) {
+          // A rewritten check takes the place of the one it rewrites; one
+          // the planner left out keeps its "could not run" as the record.
+          const replaced = new Set(fresh.map((c) => c.id))
+          simulation.checks = [
+            ...simulation.checks.filter((c) => !replaced.has(c.id)),
+            ...fresh,
+          ]
+          yield {
+            type: 'llm_text',
+            text: `Set up again: ${fresh.map((c) => c.title).join('; ')}.${plan.summary ? ` ${plan.summary}` : ''}\n`,
+          }
+          await store.updateArtifacts(session.id, artifacts)
+          yield* drain(fresh.slice())
+        }
+      } finally {
+        await writeUsage(session, usage, resolved, startedAt, deps)
+      }
     }
 
     if (signal?.aborted) {

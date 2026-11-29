@@ -239,6 +239,16 @@ export class DesignSessionService {
       .where(eq(designSessions.id, id))
   }
 
+  /** Return a failed session to active: a new run is starting on it. */
+  static async clearFailure(id: string): Promise<void> {
+    await db
+      .update(designSessions)
+      .set({ status: 'active', errorMessage: null, updatedAt: new Date() })
+      .where(
+        and(eq(designSessions.id, id), eq(designSessions.status, 'failed')),
+      )
+  }
+
   static async saveLlmHistory(
     id: string,
     history: Array<LlmHistoryEntry>,

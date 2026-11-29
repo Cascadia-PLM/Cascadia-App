@@ -25,7 +25,12 @@
  */
 
 import { DEFAULT_ITERATION_LIMITS } from '../multidomain-types'
-import { applyDesignChange, staleNodesFor } from '../iteration/apply'
+import {
+  applyDesignChange,
+  hasStaleAssemblies,
+  recomposeStaleAssemblies,
+  staleNodesFor,
+} from '../iteration/apply'
 import {
   checksToRerun,
   decideNextStep,
@@ -447,7 +452,8 @@ export async function* runCorrectionLoop(
             session,
             change,
             signal,
-            deps,
+            // Every change of the round first, then the assemblies once.
+            { ...deps, deferRecompose: true },
           )
         } catch (error) {
           outcome = {
@@ -470,6 +476,19 @@ export async function* runCorrectionLoop(
         }
         await persist()
         yield say(outcome.note)
+        yield update()
+      }
+      // Also true on resuming a round interrupted between a change and its
+      // recomposition, which is why it asks the design and not a flag.
+      if (!signal?.aborted && hasStaleAssemblies(artifacts)) {
+        yield say('Recomposing the assemblies above the changed parts.')
+        const problems = yield* recomposeStaleAssemblies(session, signal, deps)
+        if (problems.length > 0) {
+          yield say(
+            `Recomposition reported: ${problems.slice(0, 3).join('; ')}`,
+          )
+        }
+        await persist()
         yield update()
       }
       if (signal?.aborted) break

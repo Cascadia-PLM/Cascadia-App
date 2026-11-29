@@ -235,6 +235,10 @@ async function streamResponse(
   let claimId: string
   try {
     claimId = await DesignSessionService.claimStream(sessionId)
+    // A new run supersedes the failure of the last one. Without this a
+    // session that once hit a provider stall reads "failed", with that
+    // stall's message, however much it has completed since.
+    await DesignSessionService.clearFailure(sessionId)
   } catch (error) {
     releaseSlotOnce()
     throw error
@@ -618,9 +622,13 @@ app.get(
 
       const storage = await StorageFactory.createFromSettings()
       const bytes = await storage.retrieve(file.storagePath)
-      // Shown in the browser only for types that cannot run script there; an
-      // SVG can, so it and everything else is a download.
+      // Shown in the browser only for types that cannot run script there.
+      // An SVG can, so it is shown inside a sandbox that runs none and has
+      // no origin of ours (the schematic is an SVG, and a schematic that
+      // only downloads is not a review). Everything else is a download.
+      const svg = file.mimeType === 'image/svg+xml'
       const inline =
+        svg ||
         file.mimeType === 'application/pdf' ||
         file.mimeType === 'image/png' ||
         file.mimeType === 'image/jpeg' ||
@@ -636,6 +644,12 @@ app.get(
             '"',
           'X-Content-Type-Options': 'nosniff',
           'Cache-Control': 'private, max-age=300',
+          ...(svg
+            ? {
+                'Content-Security-Policy':
+                  "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:",
+              }
+            : {}),
         },
       })
     }),

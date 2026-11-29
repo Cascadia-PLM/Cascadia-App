@@ -19,7 +19,7 @@ import {
   findParent,
   findSoftwareNodes,
 } from '../electronics/board-brief'
-import { writeFirmware } from '../firmware/firmware-agent'
+import { guessPlatformBoard, writeFirmware } from '../firmware/firmware-agent'
 import type { DesignSession } from '../session-service'
 import type {
   BoardDesign,
@@ -57,6 +57,14 @@ export function boardFor(
     if (nearby) return nearby
   }
   return boards.length === 1 ? boards[0] : undefined
+}
+
+function boardMcu(board: BoardDesign | undefined): string | undefined {
+  if (!board) return undefined
+  const mcu = board.circuit.components.find((c) =>
+    board.pinMap.some((p) => p.mcuRef === c.ref),
+  )
+  return mcu ? `${mcu.value} ${mcu.description ?? ''}` : undefined
 }
 
 export function buildFirmwareBrief(
@@ -209,6 +217,7 @@ export async function* runFirmwareStage(
         name: node.name,
         brief: buildFirmwareBrief(artifacts, node, board),
         pinMap: board?.pinMap ?? [],
+        mcu: boardMcu(board),
         previous:
           revise && existing
             ? {
@@ -227,8 +236,28 @@ export async function* runFirmwareStage(
       })
       for (const note of notes) yield { type: 'llm_text', text: `${note}\n` }
 
-      const unit: FirmwareUnit | undefined = result.unit
+      // A unit that produced nothing is still a unit: recorded as failed so
+      // the review shows it, the build check fails on it, and the
+      // correction loop has something to send back to be written.
+      const unit: FirmwareUnit | undefined =
+        result.unit ??
+        (result.success
+          ? undefined
+          : (existing ?? {
+              softwareTempId: node.tempId,
+              name: node.name,
+              platformBoard: guessPlatformBoard(boardMcu(board)),
+              files: [],
+              status: 'failed',
+            }))
       if (unit) {
+        if (!result.success) {
+          unit.status = 'failed'
+          unit.issues = [
+            result.errorMessage,
+            ...(unit.issues ?? []).filter((i) => i !== result.errorMessage),
+          ]
+        }
         unit.boardTempId = board?.boardTempId
         const index = firmware.units.findIndex(
           (u) => u.softwareTempId === node.tempId,

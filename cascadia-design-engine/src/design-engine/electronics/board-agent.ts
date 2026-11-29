@@ -215,9 +215,58 @@ Design a complete, working circuit for the board in the brief, and submit it wit
 - Check the arithmetic: LED current, divider ratios against the ADC reference, regulator dropout and dissipation (input minus output, times load current, against the package), total rail load against the source.
 - Use parts the brief names, and footprints a person can assemble with the tools the brief describes. When the brief lists BOM lines for the board, every one of them must appear as components, and you may add parts a working circuit needs that the BOM missed — say so in your final message.
 - Unused pins of an IC go in noConnects unless the datasheet wants them tied.
+- **A module that plugs into sockets is one footprint, not two.** For a dev board or breakout carried on socket headers (a Pico, a stepper driver module, a display), put on the board the part that is soldered to it and nothing else in the same place: either the module's own footprint, or the socket headers with the module's signals on their pins — never both stacked. Say in your final message which modules are socketed.
+- No two parts may share board area. Give placements only where position matters, leave room around them for the footprint's real size (a 2×20 header is 51 mm long, a module is as large as its outline), and let the rest be placed for you.
 
 ## Reading the report
-ok means the schematic rendered, the electrical rules check has no errors, and every part was placed on the board. \`issues\` are things to fix: an unknown symbol comes with the closest library matches, an unknown pin with the symbol's real pin list. ERC errors name the pins involved; an "input power pin not driven" error usually means a power net needs to be in powerFlags, and "pin not connected" means a pin is on no net. \`unplaced\` parts did not fit: enlarge the board or use smaller footprints. Your submission budget is limited and stated in the task, so fix everything a report lists before submitting again.`
+ok means the schematic rendered, the electrical rules check has no errors, and every part was placed on the board. \`issues\` are things to fix: an unknown symbol comes with the closest library matches, an unknown pin with the symbol's real pin list. ERC errors name the pins involved; an "input power pin not driven" error usually means a power net needs to be in powerFlags, and "pin not connected" means a pin is on no net. \`unplaced\` parts did not fit: enlarge the board or use smaller footprints. A placement conflict names two parts whose pads or outlines overlap: move one of them (the report's \`placements\` say where everything ended up), enlarge the board, or — if one plugs into the other — remove the one that is not soldered to the board. Your submission budget is limited and stated in the task, so fix everything a report lists before submitting again.`
+
+/**
+ * Parts placed on top of one another, from the design-rule check of the
+ * unrouted board. Before routing, a pad-to-pad short or clearance violation
+ * can only come from placement, so each is reported once per pair of parts.
+ */
+export function placementConflicts(
+  drcErrors: Array<{ type: string; message: string }>,
+  buildIssues: Array<string> = [],
+): Array<string> {
+  const pairs = new Map<
+    string,
+    { refs: [string, string]; short: boolean; count: number }
+  >()
+  for (const error of drcErrors) {
+    const short = error.type === 'shorting_items'
+    if (
+      !short &&
+      error.type !== 'clearance' &&
+      error.type !== 'courtyards_overlap'
+    ) {
+      continue
+    }
+    const refs = [
+      ...error.message.matchAll(/\bof ([A-Za-z]+\d+[A-Za-z]?)\b/g),
+    ].map((m) => m[1] as string)
+    const [a, b] = [...new Set(refs)].sort()
+    if (!a || !b) continue
+    const key = `${a}|${b}`
+    const seen = pairs.get(key)
+    if (seen) {
+      seen.count++
+      seen.short ||= short
+    } else pairs.set(key, { refs: [a, b], short, count: 1 })
+  }
+  const conflicts = [...pairs.values()].map(
+    ({ refs, short, count }) =>
+      `Placement conflict: ${refs[0]} and ${refs[1]} overlap on the board (${count} pad pair${count === 1 ? '' : 's'} ${short ? 'shorting different nets' : 'closer than the clearance'}).`,
+  )
+  // The worker's own note about a placement it was given and could not honour.
+  for (const issue of buildIssues) {
+    if (/overlaps .* courtyard/.test(issue)) {
+      conflicts.push(`Placement conflict: ${issue}.`)
+    }
+  }
+  return conflicts.slice(0, 25)
+}
 
 /** Run the board agent for one board. Never throws for a design that failed. */
 export async function designBoard(
@@ -239,6 +288,8 @@ export async function designBoard(
     attempts: number
     searches: number
     lastOk: BoardDesign | null
+    /** Whether `lastOk` also places every part clear of the others. */
+    lastOkPlacesCleanly: boolean
     last: BoardDesign | null
     infrastructureError: Error | null
     controller: AbortController | null
@@ -246,6 +297,7 @@ export async function designBoard(
     attempts: 0,
     searches: 0,
     lastOk: null,
+    lastOkPlacesCleanly: false,
     last: null,
     infrastructureError: null,
     controller: null,
@@ -379,22 +431,37 @@ export async function designBoard(
       ...railIssues,
       ...pinIssues,
     ]
-    const ok =
+    const electricallyOk =
       rendered.ok &&
       !!built?.ok &&
       railIssues.length === 0 &&
       pinIssues.length === 0
+    // Parts placed on top of one another: a board that cannot be built
+    // however clean its schematic is. Reported to be fixed, but a design
+    // that is electrically right is still kept if nothing better follows.
+    const placementIssues = electricallyOk
+      ? placementConflicts(built.drc.errors, built.issues)
+      : []
+    issues.push(...placementIssues)
+    const ok = electricallyOk && placementIssues.length === 0
 
     const design = toBoardDesign(options, input, rendered, built, attempt)
-    design.status = ok ? 'board_ok' : rendered.ok ? 'schematic_ok' : 'failed'
+    design.status = electricallyOk
+      ? 'board_ok'
+      : rendered.ok
+        ? 'schematic_ok'
+        : 'failed'
     design.issues = issues.length > 0 ? issues : undefined
     run.last = design
-    if (ok) run.lastOk = design
+    if (ok || (electricallyOk && !run.lastOkPlacesCleanly)) {
+      run.lastOk = design
+      run.lastOkPlacesCleanly = ok
+    }
 
     progress(
       ok
         ? `${options.boardName}: design ${attempt} is clean — ERC passed, ${built?.placements.length ?? 0} parts placed`
-        : `${options.boardName}: design ${attempt} needs work — ${issues.length} issue(s), ${rendered.erc.errors.length} ERC error(s)`,
+        : `${options.boardName}: design ${attempt} needs work — ${issues.length} issue(s), ${rendered.erc.errors.length} ERC error(s)${placementIssues.length > 0 ? `, ${placementIssues.length} placement conflict(s)` : ''}`,
     )
 
     const remaining = maxAttempts - attempt

@@ -43,6 +43,21 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
 | `--isolate`           | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)                          |
 | `--label <text>`      | Suffix for the output directory                                                                                       |
 
+Two smaller scripts replay one model step against a finished run's
+`session.json`, so a change to that step can be measured without the hour it
+takes to reach it: `plan-only.ts` plans the simulation checks, and
+`firmware-only.ts` writes the firmware (it needs the firmware worker, and the
+session to still be in the lab database). Neither changes the session.
+
+```bash
+DE_LAB_KEY_FILE=/path/to/key.txt \
+  node scripts/app-tsx.mjs scripts/design-engine-lab/firmware-only.ts \
+  lab-runs/<run>/session.json
+```
+
+Token cost in a report is an upper bound: it prices every input token at the
+full rate, and the count includes tokens served from the prompt cache.
+
 ## What it writes
 
 `lab-runs/<stamp>-<brief>-<model>[-label]/` (git-ignored):

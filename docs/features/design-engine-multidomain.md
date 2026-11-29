@@ -71,6 +71,16 @@ overloaded and the pin map must agree with the circuit (`checkRails`,
 builds the board. A submission that fails any of these goes back to the agent
 with the findings; it gets up to eight attempts.
 
+The unrouted board is also checked for **placement conflicts**
+(`placementConflicts`): two parts whose pads short or sit closer than the
+clearance can only have been placed on top of one another, since nothing is
+routed yet. Each pair is reported once and sent back to be moved. The usual
+cause is a module drawn twice — a dev board and the socket headers it plugs
+into, stacked in the same place — so the agent is told to put on the board only
+the part that is soldered to it. A design that is electrically right but still
+has conflicts when the attempts run out is kept, with the conflicts listed on
+it, rather than discarded.
+
 What the worker produces for an accepted board:
 
 - the KiCad schematic, a netlist and a PDF plot of the schematic;
@@ -105,10 +115,25 @@ generated from the board's pin map, and the firmware is checked for using a
 pin constant that the header does not define (`checkPinUsage`). When a board is
 later revised, the header is regenerated and the firmware rebuilt against it.
 
-Each submission is built by the firmware worker, which compiles for the target
-with PlatformIO, runs the unit tests natively on the host (Unity) and runs
-cppcheck. A unit counts as built when it compiles and its tests pass; failures
-go back to the agent.
+The agent writes into a **project workspace** rather than submitting a project
+whole: `write_files` puts a few files in at a time, `delete_files` removes
+them, and `build_firmware` builds what the workspace holds. This is what lets a
+project of any size be written. A provider discards every tool call of a turn
+that runs past its output limit, so a dozen-file project sent in one call was
+written and never received. Files written in earlier turns survive a cut-off
+turn; the conversation is restarted from the workspace, up to three times.
+Paths are confined to `src/`, `include/`, `lib/` and `test/`
+(`workspacePathError`).
+
+Each build is run by the firmware worker, which compiles for the target with
+PlatformIO, runs the unit tests natively on the host (Unity) and runs cppcheck.
+A unit counts as built when it compiles and its tests pass; failures go back to
+the agent.
+
+A unit that could not be completed is still recorded, as `failed`, with what
+was written and why it stopped. The review shows it, the firmware build check
+fails on it, and the correction loop can send it back to be written — a
+Software part never silently ends up with no firmware.
 
 ## Simulation
 
@@ -151,6 +176,13 @@ the finished checks finished.
 A check ends `passed`, `failed`, `skipped`, or `error`. `error` means the
 check could not be run — a worker was unreachable, a solver did not converge —
 and is never treated as a pass or as a finding.
+
+A check the planner specified in a way the tool cannot run — a load placed on
+a face that is also held, a measurement outside the simulated interval — gets
+**one** second set-up: after the run, the planner is shown each such check with
+the tool's reason and writes it again, keeping its title, requirements and
+limits, and the new version is run. A second failure to run stands as `error`.
+This happens on the user's run only, never inside the correction loop.
 
 **MCU emulation covers AVR targets only** (`uno`, `nanoatmega328`). ESP32 and
 RP2040 firmware is built, unit-tested and statically analysed, but not run in

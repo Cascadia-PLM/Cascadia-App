@@ -478,7 +478,7 @@ Take every load, limit, range and threshold from the requirements' own numbers. 
 
 ## What each tool establishes — and what it cannot
 - **add_mass_check**: total mass, centre of mass and tip-over stability of the whole assembly at rest, from the real solids. Give a mass for every purchased part (motors, boards, bearings: from the datasheet you know) and a density for any material other than PLA, PETG, ABS, aluminium and steel. It says nothing about dynamic loads.
-- **add_motion_check**: sweeps one revolute or prismatic joint through its range and reports where solids collide. Add one for EVERY articulated joint in the design. Locate the joint by a part's interface frame (tempId + interfaceId) so it follows the part; list in ignorePairs the pairs that overlap by design (a shaft in its bore). The joint's axis is the interface's facing direction in the assembled product (given in the design below), and a positive value moves the parts ALONG that direction — so check which way the interface faces before choosing the range: to slide a lid off when its interface faces into the box, the travel is negative (min -25, max 0). For a part that is removed or opened, 0 is the assembled position and must itself be clear. One joint per check; it does not simulate forces or several joints moving together.
+- **add_motion_check**: sweeps one revolute or prismatic joint through its range and reports where solids collide. Add one for EVERY articulated joint in the design. Locate the joint by a part's interface frame (tempId + interfaceId) so it follows the part; list in ignorePairs the pairs that overlap by design (a shaft in its bore). The joint's axis is the interface's facing direction in the assembled product (given in the design below), and a positive value moves the parts ALONG that direction — so check which way the interface faces before choosing the range: to slide a lid off when its interface faces into the box, the travel is negative (min -25, max 0). For a part that is removed or opened, 0 is the assembled position and must itself be clear. List as moving only the parts that travel with the joint; everything else, however near, stays fixed. One joint per check; it does not simulate forces or several joints moving together.
 - **add_fea_check**: linear static stress and deflection of ONE part, fixed at some faces and loaded at others. Tie each check to the requirement whose stated number it tests, even when that requirement also has clauses only a bench test can settle — say what remains untested in the description. Add one only for a part that carries real load — a bracket, an arm, a mount, a hook — not for covers, spacers or decorative parts. Locate fixtures and loads by the part's interface ids. Forces are in the part's own coordinates, in newtons, as the total over the face. Give real material properties; for printed plastic use conservative values (PLA: E 3500 MPa, ν 0.36, yield 50 MPa, and remember layer adhesion is weaker). It cannot model contact, fatigue, buckling, impact or anisotropy.
 - **add_calculation_check**: a short Python script (math, statistics, numpy only) that assigns a dict \`results\`, with assertions on its values. For what closed-form engineering answers: torque and speed margins, gear ratios, battery life, thermal rise, bolt and bearing loads, tolerance stacks. State your inputs as named variables with units in comments.
 - **add_spice_check**: an ngspice deck with measures and assertions. Use it only for an analog sub-circuit you can write a complete, self-contained deck for from the board's nets — a divider into an ADC, an LED or transistor drive stage, an RC filter, a regulator's load step with a simple model. Do not attempt a whole board, an MCU, or any part that needs a vendor model. Every line is netlist (start comments with *), at most one each of .op/.dc/.ac/.tran, no .control, .include or .lib. Keep every measurement strictly inside the swept or simulated interval: FIND ... AT= the last point of a sweep fails on rounding, so sweep a little past it (0 to 5.1 to measure at 5). Measure currents through a named voltage source.
@@ -536,7 +536,16 @@ export interface PlanSimulationOptions {
    * not run as written (a load on a fixed face, a measurement outside the
    * sweep). The rest of `existing` is kept exactly as it is, results and all.
    */
-  repair?: { existing: Array<SimulationCheck>; broken: Array<SimulationCheck> }
+  repair?: {
+    existing: Array<SimulationCheck>
+    broken: Array<SimulationCheck>
+    /**
+     * By check id: how the design changed under a check whose inputs are
+     * written into it (a calculation). Such a check ran; it is rewritten
+     * because it now describes a part that no longer exists.
+     */
+    revised?: Record<string, string>
+  }
 }
 
 export interface SimulationPlan {
@@ -795,14 +804,18 @@ export async function planSimulation(
     const pass = await (options.toolPass ?? runToolPass)({
       systemPrompt: PLANNER_SYSTEM_PROMPT,
       task: repair
-        ? `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Checks to set up again\nThese checks were planned and could not run as specified. Nothing about the design is known from them yet.\n${repair.broken
+        ? `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Checks to set up again\nThese checks either could not run as specified, or describe a part that has since been changed. Nothing about the design as it is now is known from them.\n${repair.broken
             .map(
               (c) =>
-                `### ${c.title} (${c.kind})\nDescription: ${c.description}\nRequirements: ${c.requirementTempIds.join(', ') || '(none)'}\nWhy it could not run: ${c.summary ?? ''} ${c.detail ?? ''}\nSpec as planned:\n\`\`\`json\n${JSON.stringify(c.spec, null, 1).slice(0, 6000)}\n\`\`\``,
+                `### ${c.title} (${c.kind})\nDescription: ${c.description}\nRequirements: ${c.requirementTempIds.join(', ') || '(none)'}\n${
+                  repair.revised?.[c.id]
+                    ? `The design changed under it: ${repair.revised[c.id]}`
+                    : `Why it could not run: ${c.summary ?? ''} ${c.detail ?? ''}`
+                }\nSpec as planned:\n\`\`\`json\n${JSON.stringify(c.spec, null, 1).slice(0, 6000)}\n\`\`\``,
             )
             .join(
               '\n\n',
-            )}\n\n## Task\nAdd each of these checks again with a spec that fixes what stopped it, keeping its title and requirements. Fix the set-up, not the question: the same part, load and limits, applied in a way the tool can run (a load on a face no fixture holds, a measurement inside the simulated interval). Leave a check out only when the tool cannot do what it asks, and say so. Add no other checks.`
+            )}\n\n## Task\nAdd each of these checks again with a spec that fixes what stopped it, keeping its title and requirements. Fix the set-up, not the question: the same part, load and limits, applied in a way the tool can run (a load on a face no fixture holds, a measurement inside the simulated interval). For a check the design changed under, write it again with its inputs taken from the changes listed (the latest value of each dimension wins; a dimension no change mentions keeps its value), and keep the method, every assertion and every limit exactly as they are — the question is whether the changed part now meets the same limit. Leave a check out only when the tool cannot do what it asks, and say so. Add no other checks.`
         : `${buildPlannerBrief(artifacts, checks.slice())}\n\n## Task\nAdd the checks this design needs, then stop and summarise.`,
       tools,
       purpose: 'simulation-plan',

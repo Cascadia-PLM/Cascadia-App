@@ -38,6 +38,7 @@ import {
   partitionChanges,
 } from '../iteration/loop-policy'
 import { proposeChanges } from '../iteration/proposer'
+import { planSimulation } from '../simulation/planner'
 import { shortfall } from '../simulation/verification'
 import { runSimulationRunStage, sessionStore } from './simulation'
 import type { ApplyDeps, ApplyOutcome } from '../iteration/apply'
@@ -64,6 +65,16 @@ export interface CorrectionLoopDeps extends SimulationStageDeps, ApplyDeps {
   propose?: typeof proposeChanges
   apply?: typeof applyDesignChange
   runChecks?: typeof runSimulationRunStage
+  respecify?: typeof planSimulation
+}
+
+/**
+ * The limits a calculation is held to. A calculation rewritten for a changed
+ * part must keep them: the loop may change the design, never the bar.
+ */
+function assertionsOf(check: SimulationCheck): string {
+  const spec = check.spec as { assertions?: unknown }
+  return JSON.stringify(spec.assertions ?? null)
 }
 
 function boundedLimits(limits: Partial<IterationLimits>): IterationLimits {
@@ -538,6 +549,96 @@ export async function* runCorrectionLoop(
         yield update()
         continue
       }
+
+      // A calculation carries its inputs in its script, so one that sent a
+      // part back would be re-run on the part as it was and report the same
+      // number for ever. It is written again from every change made to that
+      // part, with its limits held fixed.
+      const reshaped = applied.filter((c) => c.kind === 'part_geometry')
+      const outdated = simulation.checks.filter(
+        (c) =>
+          c.kind === 'engineering_calculation' &&
+          c.selected &&
+          c.status === 'planned' &&
+          reshaped.some((change) => change.findingCheckIds.includes(c.id)),
+      )
+      if (outdated.length > 0 && !signal?.aborted) {
+        const revised: Record<string, string> = {}
+        for (const check of outdated) {
+          const targets = new Set(
+            reshaped
+              .filter((change) => change.findingCheckIds.includes(check.id))
+              .map((change) => change.targetTempId),
+          )
+          revised[check.id] = loop.rounds
+            .flatMap((r) => r.changes)
+            .filter(
+              (change) =>
+                change.kind === 'part_geometry' &&
+                change.status === 'applied' &&
+                targets.has(change.targetTempId),
+            )
+            .map(
+              (change, n) =>
+                `(${n + 1}) "${change.targetName}": ${change.instruction}`,
+            )
+            .join(' ')
+        }
+        yield say(
+          `Updating ${outdated.length} calculation${outdated.length === 1 ? '' : 's'} to the changed part${outdated.length === 1 ? '' : 's'}: ${outdated.map((c) => c.title).join('; ')}`,
+        )
+        try {
+          const kept = new Set(simulation.checks)
+          const plan = await (deps.respecify ?? planSimulation)({
+            artifacts,
+            programId: session.programId,
+            signal,
+            usage,
+            onProviderResolved: (r) => {
+              resolved = r
+            },
+            toolPass: deps.toolPass,
+            repair: { existing: simulation.checks, broken: outdated, revised },
+          })
+          const was = new Map(outdated.map((c) => [c.id, c]))
+          const fresh = plan.checks.filter((c) => {
+            if (kept.has(c)) return false
+            const old = was.get(c.id)
+            return (
+              !!old &&
+              c.kind === old.kind &&
+              assertionsOf(c) === assertionsOf(old)
+            )
+          })
+          if (!signal?.aborted && fresh.length > 0) {
+            const replaced = new Set(fresh.map((c) => c.id))
+            simulation.checks = simulation.checks.map((c) =>
+              replaced.has(c.id)
+                ? {
+                    ...(fresh.find((f) => f.id === c.id) ?? c),
+                    requirementTempIds: c.requirementTempIds,
+                    selected: c.selected,
+                  }
+                : c,
+            )
+            await persist()
+          }
+          const stale = outdated.filter(
+            (c) => !fresh.some((f) => f.id === c.id),
+          )
+          if (stale.length > 0) {
+            yield say(
+              `Not updated, so still describing the part before the change: ${stale.map((c) => c.title).join('; ')}`,
+            )
+          }
+        } catch (error) {
+          // The old calculation still runs; it just cannot show the change.
+          yield say(
+            `The calculations could not be updated (${error instanceof Error ? error.message : String(error)}).`,
+          )
+        }
+      }
+      if (signal?.aborted) break
 
       // Whatever an applied change invalidated and nothing has since
       // replaced. On a resumed round that is exactly the checks still owed.

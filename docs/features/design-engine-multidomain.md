@@ -184,6 +184,14 @@ the tool's reason and writes it again, keeping its title, requirements and
 limits, and the new version is run. A second failure to run stands as `error`.
 This happens on the user's run only, never inside the correction loop.
 
+A calculation carries its inputs in its script, so one that sent a part back
+for a geometry change would be re-run on the part as it was. Before the re-run
+the planner writes it again from every change applied to that part. The
+rewrite is accepted only if its assertions are identical to the original's:
+the loop may change the design, never the limit it is held to. The inputs are
+the dimensions the change asked for, not ones measured from the regenerated
+model.
+
 **MCU emulation covers AVR targets only** (`uno`, `nanoatmega328`). ESP32 and
 RP2040 firmware is built, unit-tested and statically analysed, but not run in
 an emulator; the emulation check is not planned for those boards.

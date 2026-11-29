@@ -36,6 +36,7 @@ import {
   beginUpstreamReentry,
   settleUpstreamReentry,
 } from './iteration/upstream'
+import { hasStaleAssemblies } from './iteration/apply'
 import type {
   BomNodeDraft,
   ConfirmableStage,
@@ -575,6 +576,22 @@ export class CollaborativeDesignEngine implements DesignEngine {
         const noun = stage === 'requirements' ? 'requirement' : 'BOM item'
         throw new ValidationError(
           `${unresolved} ${noun}${unresolved === 1 ? ' is' : 's are'} still unreviewed — accept, edit, or reject each item, or confirm again with force to skip review`,
+        )
+      }
+    }
+
+    // A correction round that was cut off has changed parts whose checks
+    // were never re-run and whose assemblies may not have been recomposed.
+    // Closing the gate there would materialize a design nobody simulated.
+    if (stage === 'simulation' && !options?.force && session?.artifacts) {
+      if (session.artifacts.iteration?.state === 'running') {
+        throw new ValidationError(
+          'A correction round was interrupted before its checks were re-run — continue the correction, or confirm again with force to accept the design as it stands',
+        )
+      }
+      if (hasStaleAssemblies(session.artifacts)) {
+        throw new ValidationError(
+          'A part was changed and the assemblies above it have not been recomposed — continue the correction, or confirm again with force to materialize without them',
         )
       }
     }

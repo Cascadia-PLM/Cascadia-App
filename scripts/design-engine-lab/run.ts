@@ -495,7 +495,13 @@ async function main() {
         // The correction loop, with the simulated reviewer deciding whatever
         // it stops to ask. Once per simulation run: a loop that has given up
         // is not started again on the same results.
-        if (failing.length > 0 && correctedRun !== simulation?.lastRunAt) {
+        // Also when a round was cut off: its findings are no longer marked
+        // failed (the changes it applied invalidated them), but it is owed.
+        const interrupted = current?.artifacts?.iteration?.state === 'running'
+        if (
+          (failing.length > 0 || interrupted) &&
+          correctedRun !== simulation?.lastRunAt
+        ) {
           correctedRun = simulation?.lastRunAt
           let decisions: Array<{ changeId: string; approved: boolean }> = []
           for (let pass = 0; pass < 12; pass++) {

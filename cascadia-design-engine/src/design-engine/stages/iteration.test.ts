@@ -21,6 +21,7 @@
 import { describe, expect, it } from 'vitest'
 import { findBomNode } from '../simulation/world-placements'
 import {
+  assertionsOf,
   decideProposedChanges,
   pendingApprovals,
   runCorrectionLoop,
@@ -691,5 +692,42 @@ describe('runCorrectionLoop', () => {
     expect(w.regenerated).toEqual([])
     expect(loopOf(artifacts).iterations).toEqual([])
     expect(loopOf(artifacts).state).toBe('idle')
+  })
+})
+
+describe('assertionsOf', () => {
+  // The correction loop accepts a rewritten calculation only when this
+  // matches: it may change the design, never the limit it is held to.
+  const calc = (assertions: unknown) =>
+    ({ spec: { script: 'x = 1', assertions } }) as unknown as SimulationCheck
+
+  it('reads the same limits in another order as the same', () => {
+    expect(
+      assertionsOf(
+        calc([
+          { name: 'margin', min: 1 },
+          { name: 'height', max: 80 },
+        ]),
+      ),
+    ).toBe(
+      assertionsOf(
+        calc([
+          { max: 80, name: 'height' },
+          { min: 1, name: 'margin' },
+        ]),
+      ),
+    )
+  })
+
+  it('tells a loosened, dropped or renamed limit apart', () => {
+    const original = assertionsOf(calc([{ name: 'margin', min: 1 }]))
+    expect(assertionsOf(calc([{ name: 'margin', min: 0.8 }]))).not.toBe(
+      original,
+    )
+    expect(assertionsOf(calc([]))).not.toBe(original)
+    expect(assertionsOf(calc([{ name: 'margin2', min: 1 }]))).not.toBe(original)
+    expect(assertionsOf(calc([{ name: 'margin', min: 1, max: 9 }]))).not.toBe(
+      original,
+    )
   })
 })

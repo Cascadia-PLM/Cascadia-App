@@ -72,9 +72,22 @@ export interface CorrectionLoopDeps extends SimulationStageDeps, ApplyDeps {
  * The limits a calculation is held to. A calculation rewritten for a changed
  * part must keep them: the loop may change the design, never the bar.
  */
-function assertionsOf(check: SimulationCheck): string {
+export function assertionsOf(check: SimulationCheck): string {
   const spec = check.spec as { assertions?: unknown }
-  return JSON.stringify(spec.assertions ?? null)
+  if (!Array.isArray(spec.assertions)) return 'null'
+  // The same limits written in another order, or with keys in another
+  // order, are the same limits.
+  return JSON.stringify(
+    spec.assertions
+      .map((assertion: unknown) =>
+        JSON.stringify(
+          Object.entries(assertion as Record<string, unknown>)
+            .filter(([, value]) => value !== undefined && value !== null)
+            .sort(([a], [b]) => a.localeCompare(b)),
+        ),
+      )
+      .sort(),
+  )
 }
 
 function boundedLimits(limits: Partial<IterationLimits>): IterationLimits {
@@ -604,14 +617,21 @@ export async function* runCorrectionLoop(
             repair: { existing: simulation.checks, broken: outdated, revised },
           })
           const was = new Map(outdated.map((c) => [c.id, c]))
+          const refused: Array<string> = plan.modelError
+            ? [`the planner stopped: ${plan.modelError}`]
+            : []
           const fresh = plan.checks.filter((c) => {
             if (kept.has(c)) return false
             const old = was.get(c.id)
-            return (
-              !!old &&
-              c.kind === old.kind &&
-              assertionsOf(c) === assertionsOf(old)
-            )
+            if (!old || c.kind !== old.kind) {
+              refused.push(`"${c.title}" is not one of the calculations`)
+              return false
+            }
+            if (assertionsOf(c) !== assertionsOf(old)) {
+              refused.push(`"${c.title}" came back with different limits`)
+              return false
+            }
+            return true
           })
           if (!signal?.aborted && fresh.length > 0) {
             const replaced = new Set(fresh.map((c) => c.id))
@@ -631,7 +651,7 @@ export async function* runCorrectionLoop(
           )
           if (stale.length > 0) {
             yield say(
-              `Not updated, so still describing the design before the change: ${stale.map((c) => c.title).join('; ')}`,
+              `Not updated, so still describing the design before the change: ${stale.map((c) => c.title).join('; ')}${refused.length > 0 ? ` (${refused.join('; ')})` : ''}`,
             )
           }
         } catch (error) {

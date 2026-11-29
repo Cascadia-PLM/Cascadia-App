@@ -45,11 +45,16 @@ const OPTIONAL_STAGE_UNIT: Partial<
   firmware_review: 'firmware_drafting',
   simulation: 'simulation',
   simulation_review: 'simulation',
+  work_instructions_drafting: 'work_instructions_drafting',
+  work_instructions_review: 'work_instructions_drafting',
 }
 
 /** The key each optional stage unit registers under: its first stage. */
 export type OptionalStageKey =
-  'electronics_drafting' | 'firmware_drafting' | 'simulation'
+  | 'electronics_drafting'
+  | 'firmware_drafting'
+  | 'simulation'
+  | 'work_instructions_drafting'
 
 const applicability = new Map<OptionalStageKey, StageApplicability>()
 

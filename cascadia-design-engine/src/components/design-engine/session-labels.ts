@@ -29,6 +29,8 @@ export const STAGE_LABELS: Record<string, string> = {
   firmware_review: 'Reviewing firmware',
   simulation: 'Simulating',
   simulation_review: 'Reviewing simulation',
+  work_instructions_drafting: 'Writing work instructions',
+  work_instructions_review: 'Reviewing work instructions',
   materialization: 'Materializing',
   complete: 'Complete',
 }

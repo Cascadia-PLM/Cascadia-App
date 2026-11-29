@@ -10,6 +10,7 @@
 
 import { findBoardNodes, findSoftwareNodes } from './electronics/board-brief'
 import { registerStageApplicability } from './stage-flow'
+import { instructionTargets } from './work-instructions/sequence'
 
 export function registerMultidomainStages(): void {
   registerStageApplicability(
@@ -26,4 +27,9 @@ export function registerMultidomainStages(): void {
   // Every design is offered simulation: the checks are chosen per design and
   // each can be unticked, so the stage is where that choice is made.
   registerStageApplicability('simulation', (artifacts) => !!artifacts.bom)
+  // Something composed to put together, or firmware that builds to load.
+  registerStageApplicability(
+    'work_instructions_drafting',
+    (artifacts) => instructionTargets(artifacts).length > 0,
+  )
 }

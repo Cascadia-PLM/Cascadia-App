@@ -213,6 +213,10 @@ export function summarize(input: SummaryInput): {
         createdItems: Array<{ itemType: string }>
         bomRelationshipsCreated: number
         attachedFiles?: number
+        workInstructions?: {
+          created: number
+          failed: Array<{ name: string; reason: string }>
+        }
       }
     | undefined
   const materialization = {
@@ -232,6 +236,11 @@ export function summarize(input: SummaryInput): {
 
   const boards: Array<any> = artifacts.electronics?.boards ?? []
   const units: Array<any> = artifacts.firmware?.units ?? []
+  const instructions: Array<any> =
+    artifacts.workInstructions?.instructions ?? []
+  const instructionSteps = instructions.flatMap((d) => d.steps ?? [])
+  const pathOf = (status: string) =>
+    instructionSteps.filter((s) => s.pathCheck?.status === status).length
   const checks: Array<any> = artifacts.simulation?.checks ?? []
   const rounds: Array<any> = artifacts.iteration?.iterations ?? []
   const verdicts = { verified: 0, failed: 0, not_run: 0, not_covered: 0 }
@@ -317,6 +326,33 @@ export function summarize(input: SummaryInput): {
         sizeMm: b.board ? `${b.board.widthMm} × ${b.board.heightMm}` : null,
         pins: b.pinMap?.length ?? 0,
         issues: b.issues ?? [],
+      })),
+    },
+    workInstructions: {
+      instructions: instructions.length,
+      ready: instructions.filter((d) => d.status === 'drafted').length,
+      steps: instructionSteps.length,
+      pathsClear: pathOf('clear'),
+      pathsBlocked: pathOf('collides'),
+      pathsUnchecked: pathOf('unchecked'),
+      created: result?.workInstructions?.created ?? 0,
+      notCreated: result?.workInstructions?.failed ?? [],
+      detail: instructions.map((d) => ({
+        name: d.name,
+        kind: d.kind,
+        status: d.status,
+        passes: d.attempts ?? null,
+        steps: d.steps?.length ?? 0,
+        instances: d.instances?.length ?? 0,
+        minutes: d.estimatedTimeMin ?? null,
+        checks: (d.steps ?? []).reduce(
+          (n: number, s: any) => n + (s.checks?.length ?? 0),
+          0,
+        ),
+        blocked: (d.steps ?? []).filter(
+          (s: any) => s.pathCheck?.status === 'collides',
+        ).length,
+        issues: d.issues ?? [],
       })),
     },
     firmware: {
@@ -418,6 +454,9 @@ export function summarize(input: SummaryInput): {
     units.length
       ? `| Firmware | ${json.firmware.built}/${json.firmware.units} units build and pass their tests |`
       : '',
+    instructions.length
+      ? `| Work instructions | ${json.workInstructions.ready}/${json.workInstructions.instructions} ready · ${json.workInstructions.steps} steps · insertion paths ${json.workInstructions.pathsClear} clear, ${json.workInstructions.pathsBlocked} blocked, ${json.workInstructions.pathsUnchecked} unchecked · ${json.workInstructions.created} created as items${json.workInstructions.notCreated.length ? `, ${json.workInstructions.notCreated.length} not created` : ''} |`
+      : '',
     checks.length
       ? `| Simulation | ${json.simulation.passed} passed · ${json.simulation.failed} failed · ${json.simulation.couldNotRun} could not run, of ${json.simulation.selected} selected · requirements ${verdicts.verified} verified, ${verdicts.failed} failed, ${verdicts.not_run} not run, ${verdicts.not_covered} not covered |`
       : '',
@@ -476,6 +515,21 @@ export function summarize(input: SummaryInput): {
           ...json.firmware.detail.map(
             (u) =>
               `| ${u.name} | ${u.status} | ${u.board} | ${u.attempts ?? '—'} | ${u.files} | ${u.lines} | ${u.testsPassed ?? '—'} | ${u.testsFailed ?? '—'} | ${u.flashPercent ?? '—'} | ${u.ramPercent ?? '—'} | ${u.issues.slice(0, 3).join('; ')} |`,
+          ),
+          '',
+        ]
+      : []),
+    ...(instructions.length
+      ? [
+          '## Work instructions',
+          '| Instruction | Kind | Status | Passes | Steps | Instances | Checks | Blocked paths | Minutes | Issues |',
+          '|---|---|---|---|---|---|---|---|---|---|',
+          ...json.workInstructions.detail.map(
+            (d) =>
+              `| ${d.name} | ${d.kind} | ${d.status} | ${d.passes ?? '—'} | ${d.steps} | ${d.instances} | ${d.checks} | ${d.blocked} | ${d.minutes ?? '—'} | ${d.issues.slice(0, 3).join('; ')} |`,
+          ),
+          ...json.workInstructions.notCreated.map(
+            (f: any) => `- Not created: ${f.name} — ${f.reason}`,
           ),
           '',
         ]

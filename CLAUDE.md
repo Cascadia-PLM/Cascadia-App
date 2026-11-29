@@ -793,7 +793,7 @@ the database, so no signing key exists to configure.
 A multi-stage AI workflow in the `cascadia-design-engine` module, at
 `cascadia-design-engine/src/design-engine/`:
 
-**Stages** (sequential): Toolset Establishment → Toolset Review → Requirements Drafting → Requirements Review → BOM Drafting → BOM Review → Electronics → Electronics Review → CAD Generation → CAD Review → Assembly Composition → Assembly Review → Firmware → Firmware Review → Simulation → Simulation Review → Materialization. Electronics runs only for a BOM with a circuit board and Firmware only for one with a Software part (`stage-applicability.ts`).
+**Stages** (sequential): Toolset Establishment → Toolset Review → Requirements Drafting → Requirements Review → BOM Drafting → BOM Review → Electronics → Electronics Review → CAD Generation → CAD Review → Assembly Composition → Assembly Review → Firmware → Firmware Review → Simulation → Simulation Review → Work Instructions → Work Instructions Review → Materialization. Electronics runs only for a BOM with a circuit board and Firmware only for one with a Software part (`stage-applicability.ts`).
 
 The canonical stage enum is `DesignSessionStage` in `cascadia-design-engine/src/design-engine/types.ts`.
 
@@ -809,6 +809,7 @@ The canonical stage enum is `DesignSessionStage` in `cascadia-design-engine/src/
 - Electronics designs each board (a "<function> PCB Assembly" BOM node) in KiCad through the KiCad worker: schematic with ERC, a **draft** placed-and-autorouted PCB, and a STEP that becomes the board node's geometry (`generationMethod: 'ecad'` — `isEcadBoard` makes it one finished body to CAD and assembly)
 - Firmware writes a PlatformIO project per Software part against a pin header generated from the board's pin map; the firmware worker builds it, runs host unit tests and cppcheck
 - Simulation plans checks tied to requirements (mechanical: mass, motion interference, FEA, calculations; electrical: ERC, power budget, pin compatibility, SPICE; software: build, unit tests, static analysis, AVR-only emulation), each individually selectable and selected by default, then runs them on the workers
+- Work Instructions writes one procedure per composed assembly, deepest first, and one per firmware unit that builds. Each assembly step's parts are swept along their approach on the simulation worker against what is already installed, and a blocked path sends the sequence back (3 passes at most). Materialization creates them as WorkInstruction items on the parts they build, with animated `assembly` step blocks
 - A failed check drives a bounded correction loop (`stages/iteration.ts`, every decision in `iteration/loop-policy.ts`): part-geometry and firmware changes apply automatically, circuit/BOM/requirement changes wait for the user's approval, 3 rounds and 2 attempts per finding by default. See `docs/features/design-engine-multidomain.md`
 - SSE streaming for real-time updates via `POST /api/v1/design-engine/sessions/:id/stream`
 - UI workspace at `/designs/collaborative/$sessionId` (routes under `cascadia-design-engine/src/routes/`, composed by `cascadia-app/vite.config.ts`)

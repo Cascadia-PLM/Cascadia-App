@@ -11,6 +11,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Activity,
   CircuitBoard,
+  ClipboardCheck,
   Code2,
   Cpu,
   GitFork,
@@ -33,6 +34,7 @@ import { AssemblyReviewPanel } from './AssemblyReviewPanel'
 import { ElectronicsReviewPanel } from './ElectronicsReviewPanel'
 import { FirmwareReviewPanel } from './FirmwareReviewPanel'
 import { SimulationPanel } from './SimulationPanel'
+import { WorkInstructionsReviewPanel } from './WorkInstructionsReviewPanel'
 import type {
   DesignArtifacts,
   DesignSessionStage,
@@ -408,6 +410,8 @@ export function CollaborativeWorkspace({
     !stream.isStreaming &&
     !stream.artifacts.simulation
   const simulationHasRun = stream.currentStage === 'simulation_review'
+  const showStartWorkInstructions =
+    stream.currentStage === 'work_instructions_drafting' && !stream.isStreaming
   const startButton: {
     label: string
     icon: typeof Play
@@ -456,7 +460,14 @@ export function CollaborativeWorkspace({
                       icon: Activity,
                       onClick: () => stream.sendAction('plan_simulation'),
                     }
-                  : null
+                  : showStartWorkInstructions
+                    ? {
+                        label: 'Write the Work Instructions',
+                        icon: ClipboardCheck,
+                        onClick: () =>
+                          stream.sendAction('start_work_instructions'),
+                      }
+                    : null
 
   return (
     <div className="h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-white dark:bg-slate-900">
@@ -557,6 +568,24 @@ export function CollaborativeWorkspace({
                   stream.sendAction('revise_firmware', { tempId, feedback })
                 }
                 onConfirm={() => stream.sendAction('confirm_firmware')}
+              />
+            </div>
+          ) : stream.currentStage === 'work_instructions_drafting' ||
+            stream.currentStage === 'work_instructions_review' ? (
+            <div className="p-4 overflow-y-auto flex-1">
+              <WorkInstructionsReviewPanel
+                workInstructions={stream.artifacts.workInstructions}
+                isStreaming={
+                  stream.isStreaming ||
+                  stream.currentStage === 'work_instructions_drafting'
+                }
+                onRevise={(tempId, feedback) =>
+                  stream.sendAction('revise_work_instruction', {
+                    tempId,
+                    feedback,
+                  })
+                }
+                onConfirm={() => stream.sendAction('confirm_work_instructions')}
               />
             </div>
           ) : stream.currentStage === 'simulation' ||

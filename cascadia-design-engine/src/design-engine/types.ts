@@ -22,6 +22,7 @@ import type {
   FirmwareArtifacts,
   IterationArtifacts,
   SimulationArtifacts,
+  WorkInstructionArtifacts,
 } from './multidomain-types'
 
 export type DesignSessionStatus = 'active' | 'paused' | 'completed' | 'failed'
@@ -44,6 +45,8 @@ export type DesignSessionStage =
   | 'firmware_review'
   | 'simulation'
   | 'simulation_review'
+  | 'work_instructions_drafting'
+  | 'work_instructions_review'
   | 'materialization'
   | 'complete'
   | 'error'
@@ -79,6 +82,8 @@ export const DESIGN_SESSION_STAGE_ORDER: Array<DesignSessionStage> = [
   'firmware_review',
   'simulation',
   'simulation_review',
+  'work_instructions_drafting',
+  'work_instructions_review',
   'materialization',
   'complete',
   'error',
@@ -617,6 +622,7 @@ export interface DesignArtifacts {
   firmware?: FirmwareArtifacts
   simulation?: SimulationArtifacts
   iteration?: IterationArtifacts
+  workInstructions?: WorkInstructionArtifacts
 }
 
 // ============================================================================
@@ -673,6 +679,8 @@ export interface MaterializationPreview {
   reusedPartsCount: number
   newRequirementsCount: number
   bomRelationshipsCount: number
+  /** Work instructions the session drafted that will become items. */
+  newWorkInstructionsCount?: number
   items: Array<{
     tempId: string
     name: string
@@ -739,6 +747,15 @@ export interface MaterializationResult {
    * files directly.
    */
   attachedFiles?: number
+  /**
+   * The drafted work instructions that became items, and any that could not.
+   * A failure here does not undo the design: the parts exist and the
+   * instruction can be written against them by hand.
+   */
+  workInstructions?: {
+    created: number
+    failed: Array<{ name: string; reason: string }>
+  }
 }
 
 // ============================================================================
@@ -769,6 +786,7 @@ export type ConfirmableStage =
   | 'assembly'
   | 'firmware'
   | 'simulation'
+  | 'work_instructions'
 
 export interface DesignEngine {
   createSession: (
@@ -809,6 +827,11 @@ export interface DesignEngine {
     sessionId: string,
     signal?: AbortSignal,
     revise?: { softwareTempId: string; feedback: string },
+  ) => AsyncIterable<StageEvent>
+  runWorkInstructionsStage: (
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { instructionId: string; feedback: string },
   ) => AsyncIterable<StageEvent>
   planSimulation: (
     sessionId: string,
@@ -965,6 +988,8 @@ export const designSessionStageSchema = z.enum([
   'firmware_review',
   'simulation',
   'simulation_review',
+  'work_instructions_drafting',
+  'work_instructions_review',
   'materialization',
   'complete',
   'error',

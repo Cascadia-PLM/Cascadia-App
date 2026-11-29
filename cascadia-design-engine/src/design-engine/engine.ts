@@ -25,6 +25,7 @@ import { MaterializationService } from './materialize'
 import { nextStageAfter } from './stage-flow'
 import { runElectronicsStage } from './stages/electronics'
 import { runFirmwareStage } from './stages/firmware'
+import { runWorkInstructionsStage } from './stages/work-instructions'
 import {
   markChecksStale,
   runSimulationPlanStage,
@@ -354,6 +355,20 @@ export class CollaborativeDesignEngine implements DesignEngine {
     )
   }
 
+  async *runWorkInstructionsStage(
+    sessionId: string,
+    signal?: AbortSignal,
+    revise?: { instructionId: string; feedback: string },
+  ): AsyncIterable<StageEvent> {
+    const session = await DesignSessionService.getById(sessionId)
+    if (!session) throw new Error(`Session ${sessionId} not found`)
+
+    yield* this.wrapWithHistoryCapture(
+      sessionId,
+      runWorkInstructionsStage(session, signal, revise),
+    )
+  }
+
   /**
    * After a board or firmware unit is revised by hand, forget the simulation
    * results that described the old one.
@@ -563,6 +578,7 @@ export class CollaborativeDesignEngine implements DesignEngine {
       assembly: 'assembly_review',
       firmware: 'firmware_review',
       simulation: 'simulation_review',
+      work_instructions: 'work_instructions_review',
     }
     const reviewStage = reviewStages[stage]
 

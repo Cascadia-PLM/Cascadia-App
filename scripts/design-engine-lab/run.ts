@@ -56,6 +56,7 @@ const UNTIL_ORDER = [
   'assembly',
   'firmware',
   'simulate',
+  'instructions',
   'materialize',
 ] as const
 const until = arg('until', 'assembly') as (typeof UNTIL_ORDER)[number]
@@ -544,6 +545,16 @@ async function main() {
         }
         if (stopAfter('simulate')) break
         await designEngine.confirmStage(sessionId, 'simulation')
+      } else if (stage === 'work_instructions_drafting') {
+        if (!reaches('instructions')) break
+        await runStage('instructions', () =>
+          stream(designEngine.runWorkInstructionsStage(sessionId)),
+        )
+        if ((await stageOf()) !== 'work_instructions_review')
+          await fail('Work instructions did not reach review')
+      } else if (stage === 'work_instructions_review') {
+        if (stopAfter('instructions')) break
+        await designEngine.confirmStage(sessionId, 'work_instructions')
       } else if (stage === 'materialization') {
         if (!reaches('materialize')) break
         await materializeNow()

@@ -80,6 +80,12 @@ const STAGES: Array<StageGroup> = [
     optional: true,
   },
   {
+    key: 'instructions',
+    label: 'Instructions',
+    stages: ['work_instructions_drafting', 'work_instructions_review'],
+    optional: true,
+  },
+  {
     key: 'materialize',
     label: 'Materialize',
     stages: ['materialization'],

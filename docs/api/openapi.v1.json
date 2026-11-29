@@ -7254,6 +7254,8 @@
                       "firmware_review",
                       "simulation",
                       "simulation_review",
+                      "work_instructions_drafting",
+                      "work_instructions_review",
                       "materialization",
                       "complete",
                       "error"
@@ -7595,6 +7597,7 @@
                       "start_assembly_composition",
                       "start_electronics",
                       "start_firmware",
+                      "start_work_instructions",
                       "plan_simulation",
                       "run_simulation",
                       "select_checks",
@@ -7602,6 +7605,7 @@
                       "decide_changes",
                       "revise_board",
                       "revise_firmware",
+                      "revise_work_instruction",
                       "regenerate_part",
                       "resume",
                       "confirm_toolset",
@@ -7612,6 +7616,7 @@
                       "confirm_electronics",
                       "confirm_firmware",
                       "confirm_simulation",
+                      "confirm_work_instructions",
                       "answer_clarification",
                       "send_message",
                       "revise",
@@ -36351,6 +36356,105 @@
         ]
       }
     },
+    "/api/v1/work-instructions/{id}/resolve-models": {
+      "get": {
+        "description": "For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.",
+        "operationId": "getApiV1WorkInstructionsByIdResolveModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "models": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fileId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "fileName": {
+                                    "type": "string"
+                                  },
+                                  "fileType": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "fileId",
+                                  "fileName",
+                                  "fileType"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "models"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Resolve the parts in this template's assembly steps to their current 3D models",
+        "tags": [
+          "Work Instructions"
+        ]
+      }
+    },
     "/api/v1/work-instructions/{id}/resolve-parametric": {
       "get": {
         "operationId": "getApiV1WorkInstructionsByIdResolveParametric",
@@ -36446,6 +36550,122 @@
                             "alt": {
                               "type": "string"
                             },
+                            "assembly": {
+                              "properties": {
+                                "parts": {
+                                  "items": {
+                                    "properties": {
+                                      "approach": {
+                                        "properties": {
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          },
+                                          "z": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "x",
+                                          "y",
+                                          "z"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "distance": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "key": {
+                                        "maxLength": 200,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "partId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "enum": [
+                                          "installed",
+                                          "adding"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "transform": {
+                                        "properties": {
+                                          "rotation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "translation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        },
+                                        "required": [
+                                          "translation",
+                                          "rotation"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "partId",
+                                      "name",
+                                      "transform",
+                                      "role"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 500,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "parts"
+                              ],
+                              "type": "object"
+                            },
                             "attributePath": {
                               "type": "string"
                             },
@@ -36508,7 +36728,8 @@
                                 "text",
                                 "image",
                                 "parametric",
-                                "dataField"
+                                "dataField",
+                                "assembly"
                               ],
                               "type": "string"
                             },
@@ -36772,6 +36993,122 @@
                             "alt": {
                               "type": "string"
                             },
+                            "assembly": {
+                              "properties": {
+                                "parts": {
+                                  "items": {
+                                    "properties": {
+                                      "approach": {
+                                        "properties": {
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          },
+                                          "z": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "x",
+                                          "y",
+                                          "z"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "distance": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "key": {
+                                        "maxLength": 200,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "partId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "enum": [
+                                          "installed",
+                                          "adding"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "transform": {
+                                        "properties": {
+                                          "rotation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "translation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        },
+                                        "required": [
+                                          "translation",
+                                          "rotation"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "partId",
+                                      "name",
+                                      "transform",
+                                      "role"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 500,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "parts"
+                              ],
+                              "type": "object"
+                            },
                             "attributePath": {
                               "type": "string"
                             },
@@ -36834,7 +37171,8 @@
                                 "text",
                                 "image",
                                 "parametric",
-                                "dataField"
+                                "dataField",
+                                "assembly"
                               ],
                               "type": "string"
                             },
@@ -38205,6 +38543,115 @@
           }
         },
         "summary": "Re-freeze a traveler line from its template (only while unexecuted)",
+        "tags": [
+          "Work Orders"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/instructions/{instructionId}/resolve-models": {
+      "get": {
+        "description": "The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.",
+        "operationId": "getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "instructionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "models": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fileId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "fileName": {
+                                    "type": "string"
+                                  },
+                                  "fileType": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "fileId",
+                                  "fileName",
+                                  "fileType"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "models"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Resolve the parts in the snapshot's assembly steps to their current 3D models",
         "tags": [
           "Work Orders"
         ]

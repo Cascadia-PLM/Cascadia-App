@@ -1,4 +1,4 @@
-# Design Engine: Electronics, Firmware, Simulation and Correction
+# Design Engine: Electronics, Firmware, Simulation, Correction and Work Instructions
 
 The [Collaborative Design Engine](./design-engine.md) designs more than
 mechanical parts. A session whose BOM contains a circuit board gets that board
@@ -6,7 +6,8 @@ designed in KiCad; one with a firmware line gets the firmware written, built
 and tested; and every session is offered a simulation stage that checks the
 design against its requirements on three fronts — mechanical, electrical and
 software — and, when a check fails, a bounded correction loop that feeds the
-failure back into the design.
+failure back into the design. The last authoring stage writes the work
+instructions that build what was designed.
 
 ```
 Toolset -> Requirements -> BOM
@@ -14,6 +15,7 @@ Toolset -> Requirements -> BOM
   -> CAD -> Assembly
   -> Firmware      (only when the BOM has a Software part)
   -> Simulation    (plan -> choose checks -> run -> correct)
+  -> Work Instructions (only when something was composed or firmware builds)
   -> Materialization -> Complete
 ```
 
@@ -21,9 +23,10 @@ Electronics comes before mechanical CAD because the enclosure is designed
 around the board: by the time a bracket or a case is modelled, the board has
 real dimensions, mounting holes and connector positions. Firmware comes after
 assembly because it depends on both the board (which pin does what) and the
-mechanism (a gear ratio, a travel). Simulation comes last before
-materialization so that what is committed to PLM is a design that has been
-checked.
+mechanism (a gear ratio, a travel). Simulation comes before materialization so
+that what is committed to PLM is a design that has been checked, and work
+instructions come after simulation because a procedure describes the design as
+it will be built — after the corrections, not before them.
 
 Nothing here writes to PLM. Every file these stages produce is staged against
 the session ([Staged Files](./design-engine.md#staged-files)) and attached to
@@ -31,14 +34,15 @@ the items materialization creates.
 
 ## Which sessions visit which stage
 
-`design-engine/stage-applicability.ts` registers three predicates with
+`design-engine/stage-applicability.ts` registers four predicates with
 `registerStageApplicability()`:
 
-| Stage unit  | A session visits it when                                                  |
-| ----------- | ------------------------------------------------------------------------- |
-| Electronics | the BOM has a board assembly (`findBoardNodes`)                           |
-| Firmware    | the BOM has a part with `partType: 'Software'` (`findSoftwareNodes`)      |
-| Simulation  | the session has a BOM — always; the choice of checks is made in the stage |
+| Stage unit  | A session visits it when                                                   |
+| ----------- | -------------------------------------------------------------------------- |
+| Electronics | the BOM has a board assembly (`findBoardNodes`)                            |
+| Firmware    | the BOM has a part with `partType: 'Software'` (`findSoftwareNodes`)       |
+| Simulation  | the session has a BOM — always; the choice of checks is made in the stage  |
+| Work instr. | an assembly was composed, or a firmware unit builds (`instructionTargets`) |
 
 The BOM prompt asks for each custom board as one assembly named
 "`<function>` PCB Assembly" holding the bare PCB and the parts soldered to it,
@@ -275,24 +279,103 @@ reason, and the user can accept the design with them open, revise something by
 hand, or reopen an earlier gate. A check that could not be run is reported as
 such — the loop does not call a design clean while one is outstanding.
 
+## Work instructions
+
+The stage writes one [work instruction](./work-instructions.md) per thing that
+is built (`instructionTargets`):
+
+- **one per assembly** that the Assembly stage composed, **deepest first**. An
+  assembly is built from sub-assemblies that already exist, so its instruction
+  comes after theirs and treats each sub-assembly as one part that arrives
+  whole. A board assembly is not one of these — it has no placement plan — and
+  gets no instruction;
+- **one per firmware unit that builds**: connect, load the build, confirm it
+  started, then one step per function to prove, with a pass/fail or numeric
+  check.
+
+Fabrication procedures for individual parts and board soldering procedures are
+not written.
+
+### How a sequence is written
+
+The model (`work-instructions/planner.ts`) is given what the assembly's plan
+placed — every instance, where it ends up, what it was mated to — the items
+with no model (fasteners, adhesive, ties) and how the parts join. It records
+an overview and then each step: the operation it belongs to, the instruction,
+the instances it **adds** with the direction each travels as it goes in and
+how far back it starts, the loose items it **consumes**, tools, and what the
+technician checks or records.
+
+### How a sequence is held to the geometry
+
+A planned order is a claim about access, and the stage tests it
+(`work-instructions/sequence.ts`):
+
+1. **As a sequence** (`validateSequence`): every instance installed exactly
+   once, and nothing installed before the part its mate put it on.
+2. **Each insertion path** (`pathSweeps`, `pathCollisions`): the parts a step
+   adds are swept along their approach by the simulation worker (`sim.motion`,
+   a prismatic sweep from the starting distance to seated) against everything
+   the earlier steps installed. A pair counts as a collision only where it
+   overlaps on the way by more than it does once seated — overlap at rest is
+   the Assembly stage's finding, and a press fit modelled solid overlaps by
+   design.
+
+Anything either finds goes back to the model with the previous attempt, for
+another pass: three passes per instruction at most (`MAX_PLANNING_PASSES`).
+What is still wrong after that stays on the instruction — `needs_attention`,
+with the step marked **Path blocked** — and is shown at review rather than
+hidden. A sweep that could not run (the worker is away, a model is missing)
+leaves the step **Path not checked**, which is not a finding.
+
+A part the planner marks **flexible** — a belt, an O-ring, a cable, a gasket —
+is left out of the sweeps in both directions: its path is not checked and
+nothing is checked against it, because a rigid model of a belt colliding with
+a pulley is the technique, not a fault. The review shows which parts were
+marked so.
+
+The sweep is a straight line. It does not know about tilting a part in,
+flexing a snap fit, or a tool's access, and it reports those as blocked or
+clear accordingly.
+
+### Review, and what materialization creates
+
+The review shows each procedure's steps, what they add and use, their checks
+and the path verdicts; one instruction can be sent back with a note
+(`revise_work_instruction`). The animated 3D view is not available here: it
+draws the parts' viewable models, which exist once the parts are items.
+
+Materialization creates each drafted instruction as a `WorkInstruction` item
+whose **output part** is the node it builds, with its operations and steps.
+Each assembly step gets a text block, an `assembly` block (everything
+installed so far in place, this step's parts travelling in), and a data-field
+block per check. The parts a procedure handles are attached to it, so a later
+change to one raises a change alert. Work instructions are free-lifecycle, so
+they are created on main even when the parts went onto a change order's
+branch. An instruction that cannot be created is reported in the result
+(`workInstructions.failed`) and does not undo the design.
+
 ## Stream actions
 
 In addition to those in [Stream Actions](./design-engine.md#stream-actions):
 
-| Action                | Type          | Description                                                                                              |
-| --------------------- | ------------- | -------------------------------------------------------------------------------------------------------- |
-| `start_electronics`   | Streaming     | Design the boards (finished boards are skipped)                                                          |
-| `revise_board`        | Streaming     | Revise one board: `tempId`, `feedback`                                                                   |
-| `confirm_electronics` | Non-streaming | Advance from `electronics_review`                                                                        |
-| `start_firmware`      | Streaming     | Write the firmware (units that build are skipped)                                                        |
-| `revise_firmware`     | Streaming     | Revise one firmware unit: `tempId`, `feedback`                                                           |
-| `confirm_firmware`    | Non-streaming | Advance from `firmware_review`                                                                           |
-| `plan_simulation`     | Streaming     | Plan the checks; merges with an existing plan, keeping selections and results                            |
-| `select_checks`       | Non-streaming | Tick or untick checks: `selection` maps check id to boolean                                              |
-| `run_simulation`      | Streaming     | Run the selected checks that have no passing result                                                      |
-| `run_correction`      | Streaming     | Start or resume the correction loop                                                                      |
-| `decide_changes`      | Streaming     | Record `decisions` (`{ changeId, approved, note? }`) on changes awaiting approval, and continue the loop |
-| `confirm_simulation`  | Non-streaming | Advance from `simulation_review` to materialization, with or without open findings                       |
+| Action                      | Type          | Description                                                                                              |
+| --------------------------- | ------------- | -------------------------------------------------------------------------------------------------------- |
+| `start_electronics`         | Streaming     | Design the boards (finished boards are skipped)                                                          |
+| `revise_board`              | Streaming     | Revise one board: `tempId`, `feedback`                                                                   |
+| `confirm_electronics`       | Non-streaming | Advance from `electronics_review`                                                                        |
+| `start_firmware`            | Streaming     | Write the firmware (units that build are skipped)                                                        |
+| `revise_firmware`           | Streaming     | Revise one firmware unit: `tempId`, `feedback`                                                           |
+| `confirm_firmware`          | Non-streaming | Advance from `firmware_review`                                                                           |
+| `plan_simulation`           | Streaming     | Plan the checks; merges with an existing plan, keeping selections and results                            |
+| `select_checks`             | Non-streaming | Tick or untick checks: `selection` maps check id to boolean                                              |
+| `run_simulation`            | Streaming     | Run the selected checks that have no passing result                                                      |
+| `run_correction`            | Streaming     | Start or resume the correction loop                                                                      |
+| `decide_changes`            | Streaming     | Record `decisions` (`{ changeId, approved, note? }`) on changes awaiting approval, and continue the loop |
+| `confirm_simulation`        | Non-streaming | Advance from `simulation_review`, with or without open findings                                          |
+| `start_work_instructions`   | Streaming     | Write the work instructions (ones already written are kept)                                              |
+| `revise_work_instruction`   | Streaming     | Rewrite one: `tempId` is the instruction id, `feedback` the note                                         |
+| `confirm_work_instructions` | Non-streaming | Advance from `work_instructions_review` to materialization                                               |
 
 Staged files are served to the session's readers:
 
@@ -342,6 +425,9 @@ attached.
   it is not imported into a `Software` item's source store.
 - A simulation report is attached only when its check names a node that became
   an item.
+- Work instructions are reviewed as text before materialization; the animated
+  view of a step exists only afterwards. The insertion-path check is a
+  straight-line sweep.
 - Reopening a gate restores the artifacts approved there; boards, firmware and
   simulation results produced since are discarded with them.
 
@@ -362,6 +448,10 @@ attached.
 | `design-engine/simulation/world-placements.ts`        | Where every part is in the product, for motion and FEA      |
 | `design-engine/simulation/verification.ts`            | Per-requirement verdicts                                    |
 | `design-engine/stages/iteration.ts`                   | The correction loop                                         |
+| `design-engine/stages/work-instructions.ts`           | Work Instructions stage                                     |
+| `design-engine/work-instructions/planner.ts`          | The model's pass over one instruction                       |
+| `design-engine/work-instructions/sequence.ts`         | Targets, sequence validation, insertion-path sweeps         |
+| `design-engine/work-instructions/blocks.ts`           | A draft as a work instruction's operations and step blocks  |
 | `design-engine/iteration/loop-policy.ts`              | Every decision the loop makes                               |
 | `design-engine/iteration/proposer.ts`                 | Proposing changes                                           |
 | `design-engine/iteration/apply.ts`                    | Carrying a change out through its authoring stage           |

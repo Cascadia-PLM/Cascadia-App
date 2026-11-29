@@ -24,14 +24,16 @@
  *   letters when the ECO is reviewed, approved, and merged to main.
  */
 
-import { and, asc, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
 import { resolveSessionBranchId } from './session-branch'
 import { nextStageAfter } from './stage-flow'
+import { buildOperations, involvedTempIds } from './work-instructions/blocks'
 import { activeRequirements } from './types'
 import type { BaseItem } from '@/items/types/base'
 import type { DesignSession } from './session-service'
+import type { WorkInstructionDraft } from './multidomain-types'
 import type {
   BomNodeDraft,
   MaterializationJournal,
@@ -52,6 +54,12 @@ import {
 } from '@/jobs/definitions/conversion/types'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
+import { takeFirst } from '@/db/take-first'
+import {
+  workInstructionOperations,
+  workInstructionPartAttachments,
+  workInstructionSteps,
+} from '@/db/schema/items'
 // Aliased: `preview()` builds a local `items` array of its own.
 import { items as itemsTable } from '@/db/schema'
 import { notDeleted } from '@/db/filters'
@@ -259,12 +267,25 @@ export class MaterializationService {
       })
     }
 
+    const instructions = (
+      artifacts.workInstructions?.instructions ?? []
+    ).filter((draft) => draft.steps.length > 0)
+    for (const draft of instructions) {
+      items.push({
+        tempId: `wi:${draft.id}`,
+        name: draft.name,
+        itemType: 'WorkInstruction',
+        isNew: true,
+      })
+    }
+
     return {
       plan,
       newPartsCount: newParts,
       reusedPartsCount: reusedParts,
       newRequirementsCount,
       bomRelationshipsCount: bomRelationships,
+      newWorkInstructionsCount: instructions.length,
       items,
     }
   }
@@ -490,7 +511,7 @@ export class MaterializationService {
     // change action so it appears in the Affected Items tab for review.
     const createItem = async (
       tempId: string,
-      type: 'Requirement' | 'Part',
+      type: 'Requirement' | 'Part' | 'WorkInstruction',
       data: BaseItem,
     ): Promise<{ itemId: string; itemNumber: string }> => {
       // Already journaled: the previous run created (and, on the ECO path,
@@ -536,7 +557,7 @@ export class MaterializationService {
     }
 
     const createItemUnjournaled = async (
-      type: 'Requirement' | 'Part',
+      type: 'Requirement' | 'Part' | 'WorkInstruction',
       data: BaseItem,
     ): Promise<BaseItem> => {
       if (changeOrderBranchId) {
@@ -820,6 +841,95 @@ export class MaterializationService {
     // is complete, and the conversion can be asked for from its page.
     await queueViewables(newlyAttached, filesBranchId, userId)
 
+    // Step 4b: The work instructions the session drafted, now that the parts
+    // they build exist. Each becomes a WorkInstruction item whose output part
+    // is the node it builds. Work instructions are free-lifecycle and never
+    // branch-protected, so they are created on main even when the parts went
+    // onto a change order's branch. One that cannot be created is reported,
+    // not fatal: the design is whole without it.
+    const workInstructionOutcome = {
+      created: 0,
+      failed: [] as Array<{ name: string; reason: string }>,
+    }
+    for (const draft of artifacts.workInstructions?.instructions ?? []) {
+      if (draft.steps.length === 0) continue
+      const outputPartId = tempIdToItemId.get(draft.outputTempId)
+      if (!outputPartId) {
+        workInstructionOutcome.failed.push({
+          name: draft.name,
+          reason: 'the part it builds was not created',
+        })
+        continue
+      }
+      try {
+        const key = `wi:${draft.id}`
+        const journaled = journal.items[key]
+        let instructionId = journaled?.itemId
+        let instructionNumber = journaled?.itemNumber ?? ''
+        if (!instructionId) {
+          const orphan = resumed
+            ? await findByMaterializationKey(
+                materializationKey(session.id, key),
+              )
+            : null
+          const item =
+            orphan ??
+            (await ItemService.create(
+              'WorkInstruction',
+              {
+                name: draft.name,
+                revision: '-',
+                itemType: 'WorkInstruction',
+                designId,
+                description: draft.description,
+                estimatedTime: draft.estimatedTimeMin,
+                difficulty: draft.difficulty,
+                safetyNotes: draft.safetyNotes,
+                requiredTools: draft.requiredTools,
+                outputPartId,
+                attributes: {
+                  [MATERIALIZATION_KEY]: materializationKey(session.id, key),
+                },
+              } as BaseItem,
+              userId,
+            ))
+          instructionId = orphan ? orphan.itemId : (item as BaseItem).id
+          instructionNumber = item.itemNumber ?? ''
+          if (!instructionId) throw new Error('the item was not created')
+          journal.items[key] = {
+            itemId: instructionId,
+            itemNumber: instructionNumber,
+            itemType: 'WorkInstruction',
+            name: draft.name,
+          }
+          await saveJournal()
+        }
+        await writeInstructionContent(
+          instructionId,
+          draft,
+          (tempId) => tempIdToItemId.get(tempId),
+          userId,
+        )
+        createdItems.push({
+          tempId: key,
+          itemId: instructionId,
+          itemNumber: instructionNumber,
+          itemType: 'WorkInstruction',
+          name: draft.name,
+        })
+        workInstructionOutcome.created++
+      } catch (error) {
+        serviceLogger.warn(
+          { err: error, sessionId: session.id, instruction: draft.name },
+          'Could not materialize a drafted work instruction',
+        )
+        workInstructionOutcome.failed.push({
+          name: draft.name,
+          reason: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
     // Step 5: Update session and save materialization result to artifacts
     await DesignSessionService.setMaterializedDesign(
       session.id,
@@ -837,6 +947,10 @@ export class MaterializationService {
       createdItems,
       bomRelationshipsCreated,
       attachedFiles,
+      ...(workInstructionOutcome.created > 0 ||
+      workInstructionOutcome.failed.length > 0
+        ? { workInstructions: workInstructionOutcome }
+        : {}),
     }
 
     // Save the result into artifacts: it is what the workspace shows, and
@@ -890,4 +1004,75 @@ async function queueViewables(
       }
     }
   }
+}
+
+/**
+ * Write a drafted instruction's operations, steps and part attachments onto
+ * its item. A no-op when the item already has steps: a resumed run that
+ * created the item and its content must not write the content twice, and one
+ * that created only the item must still write it.
+ */
+async function writeInstructionContent(
+  workInstructionId: string,
+  draft: WorkInstructionDraft,
+  itemIdOf: (tempId: string) => string | undefined,
+  userId: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: workInstructionSteps.id })
+      .from(workInstructionSteps)
+      .where(eq(workInstructionSteps.workInstructionId, workInstructionId))
+      .limit(1)
+    if (existing) return
+
+    const operations = buildOperations(draft, itemIdOf, () =>
+      crypto.randomUUID(),
+    )
+    let stepIndex = 0
+    for (const [index, operation] of operations.entries()) {
+      const row = takeFirst(
+        await tx
+          .insert(workInstructionOperations)
+          .values({
+            workInstructionId,
+            orderIndex: index,
+            title: operation.title.slice(0, 500),
+          })
+          .returning({ id: workInstructionOperations.id }),
+      )
+      for (const step of operation.steps) {
+        await tx.insert(workInstructionSteps).values({
+          workInstructionId,
+          operationId: row.id,
+          orderIndex: stepIndex++,
+          title: step.title.slice(0, 500),
+          content: { blocks: step.blocks },
+        })
+      }
+    }
+
+    // The parts the procedure handles besides the one it builds, so a change
+    // to any of them raises a change alert on the instruction.
+    const partIds = [
+      ...new Set(
+        involvedTempIds(draft)
+          .map(itemIdOf)
+          .filter((id): id is string => !!id),
+      ),
+    ]
+    if (partIds.length > 0) {
+      await tx
+        .insert(workInstructionPartAttachments)
+        .values(
+          partIds.map((partId) => ({
+            workInstructionId,
+            partId,
+            isOutput: false,
+            createdBy: userId,
+          })),
+        )
+        .onConflictDoNothing()
+    }
+  })
 }

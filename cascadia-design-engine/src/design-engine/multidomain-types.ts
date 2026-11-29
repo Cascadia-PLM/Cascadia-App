@@ -336,3 +336,100 @@ export const AUTO_APPLICABLE_CHANGES: ReadonlySet<DesignChangeKind> = new Set([
   'part_geometry',
   'firmware',
 ])
+
+// ============================================================================
+// Work instructions
+// ============================================================================
+
+export interface WorkInstructionVec3 {
+  x: number
+  y: number
+  z: number
+}
+
+/**
+ * One physical instance placed in the assembly a work instruction builds,
+ * in that assembly's own coordinates.
+ */
+export interface WorkInstructionInstance {
+  /** Unique within the instruction: `tempId` or `tempId#n`. */
+  key: string
+  /** The BOM node it is an instance of. */
+  tempId: string
+  name: string
+  /** Session file holding its geometry, for the insertion-path check. */
+  stepFileKey: string
+  transform: {
+    translation: WorkInstructionVec3
+    rotation: WorkInstructionVec3
+  }
+}
+
+export interface WorkInstructionDraftStep {
+  id: string
+  /** The phase of the procedure this step belongs to ("Fit the bearings"). */
+  operation: string
+  title: string
+  /** The instruction itself, in plain sentences. */
+  text: string
+  /** The instances this step puts in, and how each travels into place. */
+  adds: Array<{
+    instanceKey: string
+    /** Unit direction of travel as it goes in, in the assembly's frame. */
+    approach: WorkInstructionVec3
+    /** How far back along `approach` it starts, in mm. 0: it is set down. */
+    distanceMm: number
+    /**
+     * The part bends or stretches to go on — a belt, an O-ring, a cable, a
+     * gasket. A straight sweep of a rigid model says nothing true about it,
+     * so its path is not checked and nothing is checked against it.
+     */
+    flexible?: boolean
+  }>
+  /** BOM lines with no model that the step uses: fasteners, adhesive, ties. */
+  consumes: Array<{ tempId: string; name: string; quantity: number }>
+  tools: Array<string>
+  /** What the technician records or confirms before moving on. */
+  checks: Array<{
+    label: string
+    kind: 'checkbox' | 'passFail' | 'numeric' | 'text'
+    min?: number
+    max?: number
+    required?: boolean
+  }>
+  caution?: string
+  /**
+   * Whether the parts this step adds reach their place without passing
+   * through what is already there. `unchecked` says why in `detail`.
+   */
+  pathCheck?: {
+    status: 'clear' | 'collides' | 'unchecked'
+    detail?: string
+  }
+}
+
+export interface WorkInstructionDraft {
+  id: string
+  /** `assembly`: build an assembly node. `firmware`: load and prove a unit. */
+  kind: 'assembly' | 'firmware'
+  /** The BOM node the instruction produces: its output part once materialized. */
+  outputTempId: string
+  name: string
+  description: string
+  estimatedTimeMin?: number
+  difficulty?: 'Easy' | 'Medium' | 'Hard'
+  safetyNotes?: string
+  requiredTools?: string
+  /** Assembly instructions only: everything placed in the assembly. */
+  instances: Array<WorkInstructionInstance>
+  steps: Array<WorkInstructionDraftStep>
+  status: 'drafted' | 'needs_attention' | 'failed'
+  /** What is wrong with it, for the review. */
+  issues?: Array<string>
+  /** Planning passes it took, sequence revisions included. */
+  attempts?: number
+}
+
+export interface WorkInstructionArtifacts {
+  instructions: Array<WorkInstructionDraft>
+}

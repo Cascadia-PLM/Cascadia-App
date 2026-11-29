@@ -33,21 +33,24 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
   --brief pan-tilt --model claude-opus-5-5 --until assembly --isolate
 ```
 
-| Option                | Meaning                                                                                                               |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`)                                                  |
-| `--model <id>`        | The model the engine uses (set as `ANTHROPIC_MODEL`; the lab database has no `ai_settings` row)                       |
-| `--until <stage>`     | Stop after `requirements`, `bom`, `electronics`, `cad`, `assembly` (default), `firmware`, `simulate` or `materialize` |
-| `--approve all\|none` | What the simulated reviewer does with corrections that need approval (default `all`)                                  |
-| `--session <id>`      | Continue an existing session from wherever it stopped                                                                 |
-| `--isolate`           | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)                          |
-| `--label <text>`      | Suffix for the output directory                                                                                       |
+| Option                | Meaning                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`)                                                                  |
+| `--model <id>`        | The model the engine uses (set as `ANTHROPIC_MODEL`; the lab database has no `ai_settings` row)                                       |
+| `--until <stage>`     | Stop after `requirements`, `bom`, `electronics`, `cad`, `assembly` (default), `firmware`, `simulate`, `instructions` or `materialize` |
+| `--approve all\|none` | What the simulated reviewer does with corrections that need approval (default `all`)                                                  |
+| `--session <id>`      | Continue an existing session from wherever it stopped                                                                                 |
+| `--isolate`           | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)                                          |
+| `--label <text>`      | Suffix for the output directory                                                                                                       |
 
 Two smaller scripts replay one model step against a finished run's
 `session.json`, so a change to that step can be measured without the hour it
 takes to reach it: `plan-only.ts` plans the simulation checks, and
 `firmware-only.ts` writes the firmware (it needs the firmware worker, and the
 session to still be in the lab database). Neither changes the session.
+`instructions-only.ts <session id>` does the same for the Work Instructions
+stage, reading the session from the lab database and writing the drafts to
+`lab-runs/instructions-<session>.json`; it needs the simulation worker.
 
 ```bash
 DE_LAB_KEY_FILE=/path/to/key.txt \

@@ -50,6 +50,7 @@ const streamActionSchema = z.object({
     'start_assembly_composition',
     'start_electronics',
     'start_firmware',
+    'start_work_instructions',
     'plan_simulation',
     'run_simulation',
     'select_checks',
@@ -57,6 +58,7 @@ const streamActionSchema = z.object({
     'decide_changes',
     'revise_board',
     'revise_firmware',
+    'revise_work_instruction',
     'regenerate_part',
     'resume',
     'confirm_toolset',
@@ -67,6 +69,7 @@ const streamActionSchema = z.object({
     'confirm_electronics',
     'confirm_firmware',
     'confirm_simulation',
+    'confirm_work_instructions',
     'answer_clarification',
     'send_message',
     'revise',
@@ -141,6 +144,9 @@ function draftingStageSource(
       return designEngine.runFirmwareStage(sessionId, signal)
     case 'simulation':
       return designEngine.runSimulation(sessionId, signal)
+    // Instructions already written are kept; only the missing ones are.
+    case 'work_instructions_drafting':
+      return designEngine.runWorkInstructionsStage(sessionId, signal)
     default:
       return null
   }
@@ -784,10 +790,11 @@ app.post(
         if (
           action === 'confirm_electronics' ||
           action === 'confirm_firmware' ||
-          action === 'confirm_simulation'
+          action === 'confirm_simulation' ||
+          action === 'confirm_work_instructions'
         ) {
           const gate = action.slice('confirm_'.length) as
-            'electronics' | 'firmware' | 'simulation'
+            'electronics' | 'firmware' | 'simulation' | 'work_instructions'
           await designEngine.confirmStage(params.id, gate)
           const updated = await DesignSessionService.getById(params.id)
           return { session: updated, confirmed: gate }
@@ -993,6 +1000,21 @@ app.post(
           return streamResponse(eventSource, params.id, request, user.id)
         }
 
+        if (action === 'revise_work_instruction') {
+          const { tempId, feedback } = parsed.data
+          if (!tempId || !feedback) {
+            throw new ValidationError(
+              'tempId (the instruction id) and feedback are required for revise_work_instruction',
+            )
+          }
+          const eventSource = designEngine.runWorkInstructionsStage(
+            params.id,
+            abortController.signal,
+            { instructionId: tempId, feedback },
+          )
+          return streamResponse(eventSource, params.id, request, user.id)
+        }
+
         // The correction loop: `decide_changes` records the user's verdicts
         // on the changes awaiting approval and continues; `run_correction`
         // starts or resumes it.
@@ -1045,6 +1067,11 @@ app.post(
           )
         } else if (action === 'start_firmware') {
           eventSource = designEngine.runFirmwareStage(
+            params.id,
+            abortController.signal,
+          )
+        } else if (action === 'start_work_instructions') {
+          eventSource = designEngine.runWorkInstructionsStage(
             params.id,
             abortController.signal,
           )

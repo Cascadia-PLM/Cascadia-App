@@ -20,6 +20,7 @@ import {
   PlayCircle,
   Trash2,
 } from 'lucide-react'
+import { hasAssemblyBlocks } from '@cascadia/commons/items/work-instruction-assembly'
 import type {
   WorkInstruction,
   WorkInstructionOperation,
@@ -27,11 +28,11 @@ import type {
   WorkInstructionWithSteps,
 } from '@cascadia/commons/items/types/work-instruction'
 import type { WorkOrderInstructionStatus } from '@cascadia/commons/items/types/work-order'
-import type { StepContentBlock } from '@cascadia/commons/items/types/work-instruction-content'
 import { PageContainer } from '@/components/layout'
 import { PartAttachmentPanel } from '@/components/work-instructions/PartAttachmentPanel'
 import { OperationEditor } from '@/components/work-instructions/OperationEditor'
 import { StepEditor } from '@/components/work-instructions/StepEditor'
+import { StepBlockView } from '@/components/work-instructions/StepBlockView'
 import { WorkInstructionForm } from '@/components/work-instructions/WorkInstructionForm'
 import { ChangeAlertBanner } from '@/components/work-instructions/ChangeAlertBanner'
 import { ChangeAlertPanel } from '@/components/work-instructions/ChangeAlertPanel'
@@ -66,6 +67,8 @@ import {
   workInstructionAlertCountQuery,
   workInstructionDetailQuery,
   workInstructionOperationsQuery,
+  workInstructionResolvedModelsQuery,
+  workInstructionResolvedParametricsQuery,
   workInstructionUsageQuery,
 } from '@/query'
 import { apiFetch } from '@/api/client'
@@ -654,6 +657,7 @@ function WorkInstructionDetailView({
                   }
                   onSuccess={(message) => showSuccess('Success', message)}
                   isLoading={isSubmitting}
+                  uploadBranchId={editContext?.lockBranchId}
                 />
               ) : (
                 <StepEditor
@@ -666,6 +670,7 @@ function WorkInstructionDetailView({
                   onError={(error) =>
                     handleError(error, { title: 'Step error' })
                   }
+                  uploadBranchId={editContext?.lockBranchId}
                 />
               )}
               {/* Show "Add Operation" hint when no operations exist but steps do */}
@@ -685,7 +690,11 @@ function WorkInstructionDetailView({
               )}
             </>
           ) : (
-            <ReadOnlyStepsView operations={operations} steps={steps} />
+            <ReadOnlyStepsView
+              workInstructionId={workInstruction.id ?? ''}
+              operations={operations}
+              steps={steps}
+            />
           )}
         </TabsContent>
 
@@ -851,59 +860,35 @@ function WorkInstructionDetailView({
   )
 }
 
-function ReadOnlyStepBlock({ block }: { block: StepContentBlock }) {
-  if (block.type === 'text') {
-    return (
-      <p className="text-sm leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-        {block.content}
-      </p>
-    )
-  }
-  if (block.type === 'image') {
-    return block.fileId ? (
-      <div>
-        <img
-          src={`/api/v1/files/${block.fileId}`}
-          alt={block.alt || 'Step image'}
-          className="max-w-md max-h-64 rounded-md border border-slate-200 dark:border-slate-700"
-        />
-        {block.caption && (
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-            {block.caption}
-          </p>
-        )}
-      </div>
-    ) : null
-  }
-  if (block.type === 'parametric') {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700 rounded">
-        {block.label && <span className="font-medium">{block.label}:</span>}
-        <span>{block.fallbackValue || '—'}</span>
-        {block.unit && <span>{block.unit}</span>}
-      </span>
-    )
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 text-xs bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded">
-      {block.fieldLabel || 'Data Field'}
-      {block.fieldRequired && <span className="text-red-500">*</span>}
-    </span>
-  )
-}
-
 /**
  * Read-only rendering of the step structure shown outside an edit session.
  * Authoring (add/edit/reorder/delete) requires clicking Edit, which acquires
  * the server-side checkout lock.
  */
 function ReadOnlyStepsView({
+  workInstructionId,
   operations,
   steps,
 }: {
+  workInstructionId: string
   operations: Array<WorkInstructionOperation>
   steps: Array<WorkInstructionStep>
 }) {
+  // What the blocks point at, read live: parametric values and the models an
+  // assembly step draws. Each is asked for only if some step needs it.
+  const hasParametric = steps.some((step) =>
+    step.content.blocks.some((block) => block.type === 'parametric'),
+  )
+  const { data: resolvedValues } = useQuery(
+    workInstructionResolvedParametricsQuery(workInstructionId, hasParametric),
+  )
+  const modelsQuery = useQuery(
+    workInstructionResolvedModelsQuery(
+      workInstructionId,
+      hasAssemblyBlocks(steps),
+    ),
+  )
+
   if (steps.length === 0 && operations.length === 0) {
     return (
       <Card>
@@ -934,14 +919,22 @@ function ReadOnlyStepsView({
       <div className="shrink-0 w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm font-medium text-slate-600 dark:text-slate-300">
         {index + 1}
       </div>
-      <div className="space-y-2 min-w-0">
+      <div className="space-y-2 min-w-0 flex-1">
         {step.title && (
           <p className="font-medium text-slate-900 dark:text-white">
             {step.title}
           </p>
         )}
         {step.content.blocks.map((block) => (
-          <ReadOnlyStepBlock key={block.id} block={block} />
+          <div key={block.id}>
+            <StepBlockView
+              block={block}
+              size="compact"
+              resolvedValues={resolvedValues}
+              models={modelsQuery.data}
+              modelsPending={modelsQuery.isLoading}
+            />
+          </div>
         ))}
       </div>
     </div>

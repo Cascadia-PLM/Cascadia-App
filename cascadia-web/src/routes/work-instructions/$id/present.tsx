@@ -5,16 +5,20 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight, X } from 'lucide-react'
+import { hasAssemblyBlocks } from '@cascadia/commons/items/work-instruction-assembly'
 import type {
   StepContentBlock,
   WorkInstructionOperation,
   WorkInstructionWithSteps,
 } from '@cascadia/commons/items/types/work-instruction'
 import { Button } from '@/components/ui'
+import { StepBlockView } from '@/components/work-instructions/StepBlockView'
+import { isStepInteractiveTarget } from '@/components/work-instructions/step-keys'
 import { cn } from '@/utils'
 import {
   workInstructionDetailQuery,
   workInstructionOperationsQuery,
+  workInstructionResolvedModelsQuery,
   workInstructionResolvedParametricsQuery,
 } from '@/query'
 
@@ -27,84 +31,6 @@ export const Route = createFileRoute('/work-instructions/$id/present')({
     ])
   },
 })
-
-function StepBlockRenderer({ block }: { block: StepContentBlock }) {
-  if (block.type === 'text') {
-    return (
-      <div className="max-w-none">
-        <p className="text-xl leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-white">
-          {block.content}
-        </p>
-      </div>
-    )
-  }
-
-  if (block.type === 'image') {
-    return (
-      <div className="flex flex-col items-center">
-        {block.fileId ? (
-          <>
-            <img
-              src={`/api/v1/files/${block.fileId}`}
-              alt={block.alt || 'Step image'}
-              className="max-w-full max-h-[50vh] rounded-lg shadow-lg"
-            />
-            {block.caption && (
-              <p className="mt-4 text-lg text-slate-500 dark:text-slate-400">
-                {block.caption}
-              </p>
-            )}
-          </>
-        ) : (
-          <div className="flex items-center justify-center w-full h-64 bg-slate-100 dark:bg-slate-800 rounded-lg">
-            <p className="text-slate-500">Image placeholder</p>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  if (block.type === 'parametric') {
-    // Parametric blocks show fallback in presentation (resolved values loaded separately)
-    return (
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700 rounded-md">
-        {block.label && (
-          <span className="text-sm font-medium text-sky-700 dark:text-sky-300">
-            {block.label}:
-          </span>
-        )}
-        <span className="text-lg font-semibold text-sky-900 dark:text-sky-100">
-          {block.fallbackValue || '—'}
-        </span>
-        {block.unit && (
-          <span className="text-sm text-sky-600 dark:text-sky-400">
-            {block.unit}
-          </span>
-        )}
-      </div>
-    )
-  }
-
-  const fieldLabel = block.fieldLabel || 'Data Field'
-  const fieldType = block.fieldType || 'text'
-  const typeLabels: Record<string, string> = {
-    text: 'Text',
-    numeric: 'Numeric',
-    checkbox: 'Checkbox',
-    passFail: 'Pass/Fail',
-  }
-  return (
-    <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 rounded-md">
-      <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-        {fieldLabel}
-      </span>
-      <span className="text-xs px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-800 text-emerald-600 dark:text-emerald-300">
-        {typeLabels[fieldType] || fieldType}
-      </span>
-      {block.fieldRequired && <span className="text-xs text-red-500">*</span>}
-    </div>
-  )
-}
 
 function PresentationModePage() {
   const { id } = Route.useParams()
@@ -218,24 +144,40 @@ function PresentationView({
   const hasParametric = sortedSteps.some((step) =>
     step.content.blocks.some((b: StepContentBlock) => b.type === 'parametric'),
   )
-  const { data: resolvedValues = {} } = useQuery(
+  const { data: resolvedValues } = useQuery(
     workInstructionResolvedParametricsQuery(
       workInstruction.id ?? '',
       hasParametric,
     ),
   )
 
+  // The models the assembly steps draw, resolved once for the whole template
+  // so moving between steps does not ask again.
+  const modelsQuery = useQuery(
+    workInstructionResolvedModelsQuery(
+      workInstruction.id ?? '',
+      hasAssemblyBlocks(sortedSteps),
+    ),
+  )
+
   // Keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleExit()
+        return
+      }
+      // A key pressed on a control inside the step — the 3D view's play
+      // button, its scrubber — belongs to that control. Without this, Space
+      // on "Play" also turned the page.
+      if (isStepInteractiveTarget(e.target)) return
+
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
         e.preventDefault()
         goToNextStep()
       } else if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
         e.preventDefault()
         goToPreviousStep()
-      } else if (e.key === 'Escape') {
-        handleExit()
       }
     }
 
@@ -355,47 +297,16 @@ function PresentationView({
               {/* Step content */}
               <div className="space-y-8">
                 {currentItem.step.content.blocks.map(
-                  (block: StepContentBlock, index: number) => {
-                    // For parametric blocks, override with resolved value
-                    if (
-                      block.type === 'parametric' &&
-                      block.partId &&
-                      block.attributePath
-                    ) {
-                      const key = `${block.partId}.${block.attributePath}`
-                      const resolved = resolvedValues[key]
-                      if (resolved) {
-                        return (
-                          <div
-                            key={block.id || index}
-                            className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700 rounded-md"
-                          >
-                            {block.label && (
-                              <span className="text-sm font-medium text-sky-700 dark:text-sky-300">
-                                {block.label}:
-                              </span>
-                            )}
-                            <span className="text-lg font-semibold text-sky-900 dark:text-sky-100">
-                              {resolved.available
-                                ? (resolved.value ?? block.fallbackValue ?? '—')
-                                : (block.fallbackValue ?? 'N/A')}
-                            </span>
-                            {block.unit && resolved.available && (
-                              <span className="text-sm text-sky-600 dark:text-sky-400">
-                                {block.unit}
-                              </span>
-                            )}
-                          </div>
-                        )
-                      }
-                    }
-                    return (
-                      <StepBlockRenderer
-                        key={block.id || index}
+                  (block: StepContentBlock, index: number) => (
+                    <div key={block.id || index}>
+                      <StepBlockView
                         block={block}
+                        resolvedValues={resolvedValues}
+                        models={modelsQuery.data}
+                        modelsPending={modelsQuery.isLoading}
                       />
-                    )
-                  },
+                    </div>
+                  ),
                 )}
                 {currentItem.step.content.blocks.length === 0 && (
                   <p className="text-xl text-slate-500 dark:text-slate-400 text-center py-8">

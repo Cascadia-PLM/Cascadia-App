@@ -5,13 +5,23 @@ import { z } from 'zod'
 import { baseItemSchema } from './base'
 import type { BaseItem } from './base'
 import type {
+  AssemblyStepPart,
+  AssemblyStepVec3,
+  AssemblyStepView,
   StepBlockType,
   StepContent,
   StepContentBlock,
 } from './work-instruction-content'
 
 // Re-export step types for use in components
-export type { StepContent, StepContentBlock, StepBlockType }
+export type {
+  AssemblyStepPart,
+  AssemblyStepVec3,
+  AssemblyStepView,
+  StepContent,
+  StepContentBlock,
+  StepBlockType,
+}
 
 // WorkInstruction-specific interface
 export interface WorkInstruction extends BaseItem {
@@ -173,6 +183,24 @@ export const assemblyStepPartSchema = z.object({
 export const assemblyStepViewSchema = z.object({
   // A view of a few hundred instances is a whole product; more is a mistake.
   parts: z.array(assemblyStepPartSchema).max(500),
+})
+
+/**
+ * What the resolve-models endpoints answer: each part an assembly block names,
+ * by the id the block stores, with the model it currently shows — or null when
+ * it has none the caller can be shown. `ResolvedAssemblyModels` is the type.
+ */
+export const resolvedAssemblyModelsResponseSchema = z.object({
+  models: z.record(
+    z.string(),
+    z
+      .object({
+        fileId: z.string().uuid(),
+        fileName: z.string(),
+        fileType: z.string(),
+      })
+      .nullable(),
+  ),
 })
 
 // Step content block schema

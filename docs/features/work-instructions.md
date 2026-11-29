@@ -107,26 +107,40 @@ interface StepContent {
 
 interface StepContentBlock {
   id: string
-  type: 'text' | 'image' | 'parametric' | 'dataField'
+  type: 'text' | 'image' | 'parametric' | 'dataField' | 'assembly'
   // ... type-specific fields below
 }
 ```
 
+Every surface that shows a step read-only — the template's Steps tab, presentation mode, and the traveler runner — renders a block through one component, `StepBlockView`. A new block type is added there once, not in three places.
+
 ### Text Blocks
 
-Plain rich-text content. The `content` field holds HTML.
+Instruction prose. The step editor is a plain textarea, so authored content is **plain text**, and its line breaks are kept when it is shown.
 
 ```json
 {
   "id": "block-uuid",
   "type": "text",
-  "content": "<p>Apply thread locker to the M6 bolts before inserting into the housing.</p>"
+  "content": "Apply thread locker to the M6 bolts before inserting into the housing."
 }
 ```
 
+Content written by something other than the editor — the API, an import, a generator — may instead be simple HTML, and is rendered as such:
+
+```json
+{
+  "id": "block-uuid",
+  "type": "text",
+  "content": "<p>Apply <strong>thread locker</strong> to the M6 bolts.</p><ul><li>Loctite 243</li></ul>"
+}
+```
+
+Markup is never handed to the browser. `StepText` (`cascadia-web/src/components/work-instructions/step-text.tsx`) parses it into an inert document and rebuilds it from an allowlist of formatting elements — `p`, `div`, `br`, `strong`/`b`, `em`/`i`, `u`, `s`, `sub`, `sup`, `code`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote` — with **no attributes**: no `href`, `src`, `style` or event handler survives. Any other element keeps its text and loses its tag; `script`, `style`, `iframe`, `svg` and the like are dropped whole. Text that merely contains an angle bracket ("torque < 25 Nm") is not treated as markup.
+
 ### Image Blocks
 
-Reference files stored in the Cascadia vault. Images are uploaded through the existing file vault infrastructure and referenced by `fileId`.
+Reference files stored in the Cascadia vault. Images are uploaded through the existing file vault infrastructure — as files on the work instruction item, on the branch its edit session holds the checkout lock on — and referenced by `fileId`. They are displayed from `GET /api/v1/files/:fileId/content`, the inline-preview route, which takes the content type from the file extension.
 
 ```json
 {
@@ -187,6 +201,68 @@ Capture input from the technician during execution. These blocks define what dat
 | `numeric`  | Number input         | Optional `min` and `max` bounds |
 | `checkbox` | Boolean toggle       | None                            |
 | `passFail` | Pass/Fail selector   | None                            |
+
+### Assembly Blocks
+
+An animated 3D view of one assembly step: the parts already in place, drawn as muted context, and the parts this step puts in, highlighted and travelling into position.
+
+```json
+{
+  "id": "block-uuid",
+  "type": "assembly",
+  "caption": "Lower the motor onto the bracket and fit the four M4 screws",
+  "assembly": {
+    "parts": [
+      {
+        "key": "bracket",
+        "partId": "part-item-uuid",
+        "name": "Motor Bracket",
+        "transform": {
+          "translation": { "x": 0, "y": 0, "z": 0 },
+          "rotation": { "x": 0, "y": 0, "z": 0 }
+        },
+        "role": "installed"
+      },
+      {
+        "key": "motor",
+        "partId": "part-item-uuid",
+        "name": "NEMA 17 Motor",
+        "transform": {
+          "translation": { "x": 0, "y": 0, "z": 12 },
+          "rotation": { "x": 0, "y": 0, "z": 90 }
+        },
+        "role": "adding",
+        "approach": { "x": 0, "y": 0, "z": -1 },
+        "distance": 80
+      }
+    ]
+  }
+}
+```
+
+| Field                   | Meaning                                                                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                   | Unique within the block. The block lists **instances**, not BOM lines: four of one screw are four entries sharing a `partId`.                                                                               |
+| `partId`                | The part item whose model is drawn. Resolved to its current model when the step is shown (below).                                                                                                           |
+| `name`                  | The part's name at authoring time — the legend's label, and what is shown if the part has no model.                                                                                                         |
+| `transform.translation` | Where the part ends up, in millimetres, in the frame of the assembly being built. CAD convention: **Z is up**.                                                                                              |
+| `transform.rotation`    | Euler angles in degrees, applied about the fixed X, then Y, then Z axes (R = Rz·Ry·Rx). In three.js: `new Euler(x, y, z, 'ZYX')`, in radians.                                                               |
+| `role`                  | `installed`: in place when the step starts. `adding`: what this step puts in.                                                                                                                               |
+| `approach`, `distance`  | For an `adding` part: the unit direction it travels as it goes in, and how many millimetres back along it the part starts — at `translation − approach × distance`. Without them the part appears in place. |
+
+The stored shape is `AssemblyStepView` in `cascadia-commons/src/items/types/work-instruction-content.ts`, validated by `assemblyStepViewSchema` (at most 500 instances per block). `cascadia-commons/src/items/work-instruction-assembly.ts` holds the arithmetic the server and the viewer share: which parts a set of steps names, and where an arriving part starts.
+
+**Models are resolved, not stored.** A block names parts by item id, the way a parametric block does, so a step authored against revision A draws revision B's geometry once B is released. The resolve-models endpoints (see [API Endpoints](#api-endpoints)) answer, for every part an instruction's assembly blocks name, the file the part's own page would show by default — `pickDefaultCadFile` in `cascadia-commons/src/vault/cad-model-choice.ts`, the one rule both surfaces apply — from the `cad_model` files listed on the part on its design's main branch, following a superseded revision to the one that replaced it. A part resolves to `null` when it has no viewable model (`.glb`, `.gltf`, `.stl`, `.obj`), when it has been deleted, or when the caller may not read it; a model inherited through a CAD Doc relationship is not followed. A traveler line resolves the same way from its frozen snapshot: the snapshot freezes which parts a step names, not their geometry.
+
+**The viewer** is `AssemblyStepViewer` (`cascadia-web/src/components/work-instructions/`):
+
+- Each distinct model file is downloaded once and shared by every viewer on the page; every instance of a model is drawn through an `InstancedMesh` (one for its installed instances, one for its arriving ones), so a hundred fasteners are two draw calls. The canvas renders on demand, so a paused step costs nothing per frame.
+- Play/pause, replay, a scrub slider, a loop toggle, orbit controls and fit-to-view. The camera frames the parts' start positions as well as their final ones, so an arriving part is in view from the first frame.
+- A legend lists what the step adds (name × count) and how many parts are already in place. A part whose model cannot be resolved or fails to load is listed under **No 3D model**; the rest of the step still renders.
+- Under `prefers-reduced-motion` nothing plays by itself: the finished state is shown, with the slider to move through the step by hand.
+- A converter-written GLB carries a root rotation to glTF's Y-up; the loader undoes it, so every geometry is in the part's own Z-up CAD frame — the frame the transforms are written in — and the whole assembly is turned Z-up-to-screen-up once, at the scene root. STL and OBJ files are taken to be in the part's CAD frame already.
+
+**Authoring.** In the step editor, _Add 3D Assembly_ creates the block. Its editor shows a live preview and, per part: an _In place_ / _Adding_ toggle, position and rotation fields, and for an arriving part the approach direction (±X/±Y/±Z presets, numeric fields, or _No travel_) and distance. Parts are added from the instruction's attached parts, at the origin; a part is attached on the Parts tab first.
 
 ---
 
@@ -455,6 +531,29 @@ Work instructions are created through the standard `POST /api/v1/items` flow wit
 
 Returns a map keyed by `{partId}.{attributePath}` with `{ value, available }` for each parametric reference.
 
+### Assembly Model Resolution
+
+| Method | Path                                           | Permission               | Description                                                  |
+| ------ | ---------------------------------------------- | ------------------------ | ------------------------------------------------------------ |
+| GET    | `/api/v1/work-instructions/:id/resolve-models` | `work_instructions:read` | Resolve the parts in every assembly block to their 3D models |
+
+```json
+{
+  "data": {
+    "models": {
+      "<partId>": {
+        "fileId": "<vault file id>",
+        "fileName": "bracket.glb",
+        "fileType": "glb"
+      },
+      "<partId>": null
+    }
+  }
+}
+```
+
+Every part named by an assembly block in any step has an entry, keyed by the id the block stores; `null` means there is no model to show the caller. Fetch a model from `/api/v1/files/:fileId/download`. The work instruction's own design gates the endpoint; each part is then checked against its own design, so a block naming a part from a program the caller is not a member of yields `null` for that part rather than a file id — and never its file name.
+
 ### Change Alerts
 
 | Method | Path                                   | Permission                 | Description                                                                 |
@@ -484,6 +583,7 @@ Instantiation and execution live under `/api/v1/work-orders/:id/…` — the tem
 | POST     | `…/instructions/:instructionId/skip` / `unskip` / `refresh`   | `work_orders:update`     | Skip (reason required) / unskip / re-freeze                                         |
 | DELETE   | `…/instructions/:instructionId`                               | `work_orders:update`     | Remove (only while unexecuted)                                                      |
 | GET      | `…/instructions/:instructionId/resolve-parametric`            | `work_orders:read`       | Resolve snapshot parametric blocks against current part data                        |
+| GET      | `…/instructions/:instructionId/resolve-models`                | `work_orders:read`       | Resolve the parts in the snapshot's assembly blocks to their current 3D models      |
 | GET/POST | `…/instructions/:instructionId/executions`                    | `work_instructions:read` | List runs / start-or-resume a run (`{ unitLabel? }`)                                |
 | GET      | `…/executions`                                                | `work_orders:read`       | Every run for the order                                                             |
 | GET/PUT  | `…/executions/:executionId`                                   | `work_instructions:read` | Run detail / step data & progress                                                   |
@@ -525,6 +625,11 @@ Note: running executions requires only `work_instructions:read`, since manufactu
 | Execution service           | `cascadia-api/src/services/InstructionExecutionService.ts`             |
 | Traveler/execution schema   | `cascadia-api/src/db/schema/work-orders.ts`                            |
 | Parametric resolution       | `cascadia-api/src/services/ParametricResolutionService.ts`             |
+| Assembly model resolution   | `cascadia-api/src/services/AssemblyModelResolutionService.ts`          |
+| Assembly block arithmetic   | `cascadia-commons/src/items/work-instruction-assembly.ts`              |
+| Default CAD file rule       | `cascadia-commons/src/vault/cad-model-choice.ts`                       |
+| Step block rendering (UI)   | `cascadia-web/src/components/work-instructions/StepBlockView.tsx`      |
+| 3D assembly viewer (UI)     | `cascadia-web/src/components/work-instructions/AssemblyStepViewer.tsx` |
 | Background job definitions  | `cascadia-api/src/jobs/definitions/workinstruction/`                   |
 | API routes                  | `cascadia-api/src/server/routes/work-instructions.ts`                  |
 | Parts reverse-lookup        | `cascadia-api/src/server/routes/parts.ts`                              |

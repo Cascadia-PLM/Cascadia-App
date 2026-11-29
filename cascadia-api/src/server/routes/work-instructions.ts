@@ -5,7 +5,10 @@ import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
-import { stepContentSchema } from '@cascadia/commons/items/types/work-instruction'
+import {
+  resolvedAssemblyModelsResponseSchema,
+  stepContentSchema,
+} from '@cascadia/commons/items/types/work-instruction'
 import { tagged } from '../adapter'
 import type { WorkInstruction } from '@cascadia/commons/items/types/work-instruction'
 import type { StepContent } from '@/db/schema/items'
@@ -13,6 +16,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { WorkOrderInstructionService } from '@/services/WorkOrderInstructionService'
 import { WorkInstructionChangeAlertService } from '@/services/WorkInstructionChangeAlertService'
 import { ParametricResolutionService } from '@/services/ParametricResolutionService'
+import { AssemblyModelResolutionService } from '@/services/AssemblyModelResolutionService'
 import { NotFoundError, ValidationError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
@@ -893,6 +897,52 @@ app.get(
         )
 
         return { resolved }
+      },
+    ),
+  ),
+)
+
+// GET /api/work-instructions/:id/resolve-models
+app.get(
+  '/:id/resolve-models',
+  adapt(
+    apiHandler<{ id: string }>(
+      {
+        permission: ['work_instructions', 'read'],
+        openapi: {
+          summary:
+            "Resolve the parts in this template's assembly steps to their current 3D models",
+          description:
+            'For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.',
+          request: { params: z.object({ id: z.string().uuid() }) },
+          responses: {
+            200: { schema: resolvedAssemblyModelsResponseSchema },
+          },
+        },
+      },
+      async ({ params, user }) => {
+        await requireItemAccess(user.id, params.id)
+        const [wi] = await db
+          .select({ itemId: workInstructions.itemId })
+          .from(workInstructions)
+          .where(eq(workInstructions.itemId, params.id))
+          .limit(1)
+
+        if (!wi) {
+          throw new NotFoundError('Work Instruction', params.id)
+        }
+
+        const steps = await db
+          .select({ content: workInstructionSteps.content })
+          .from(workInstructionSteps)
+          .where(eq(workInstructionSteps.workInstructionId, params.id))
+
+        const models = await AssemblyModelResolutionService.resolveSteps(
+          user.id,
+          steps,
+        )
+
+        return { models }
       },
     ),
   ),

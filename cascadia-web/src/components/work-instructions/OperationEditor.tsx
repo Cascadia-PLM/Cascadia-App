@@ -44,6 +44,8 @@ interface OperationEditorProps {
   onError?: (error: Error) => void
   onSuccess?: (message: string) => void
   isLoading?: boolean
+  /** The edit session's checkout branch; see `StepEditor`. */
+  uploadBranchId?: string | null
 }
 
 export function OperationEditor({
@@ -57,6 +59,7 @@ export function OperationEditor({
   onError,
   onSuccess,
   isLoading,
+  uploadBranchId,
 }: OperationEditorProps) {
   const invalidate = useInvalidateResources()
 
@@ -337,6 +340,7 @@ export function OperationEditor({
                   onReorderSteps={onReorderSteps}
                   onError={onError}
                   isLoading={isLoading}
+                  uploadBranchId={uploadBranchId}
                   operations={sortedOps}
                   onAssignToOperation={handleAssignStepToOperation}
                 />
@@ -369,6 +373,7 @@ export function OperationEditor({
               onReorderSteps={onReorderSteps}
               onError={onError}
               isLoading={isLoading}
+              uploadBranchId={uploadBranchId}
               operations={sortedOps}
               onAssignToOperation={handleAssignStepToOperation}
             />

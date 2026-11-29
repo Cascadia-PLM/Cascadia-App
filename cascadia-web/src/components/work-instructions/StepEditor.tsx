@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  Boxes,
   ChevronDown,
   ChevronUp,
   FormInput,
@@ -16,6 +17,8 @@ import {
 } from 'lucide-react'
 import { ParametricBlockEditor } from './ParametricBlockEditor'
 import { DataFieldBlockEditor } from './DataFieldBlockEditor'
+import { AssemblyBlockEditor } from './AssemblyBlockEditor'
+import { stepImageUrl } from './StepBlockView'
 import type {
   StepContent,
   StepContentBlock,
@@ -31,7 +34,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { cn } from '@/utils'
-import { apiErrorFromResponse } from '@/api/client'
+import { uploadItemFiles } from '@/api/item-files'
 
 interface StepEditorProps {
   steps: Array<WorkInstructionStep>
@@ -47,6 +50,12 @@ interface StepEditorProps {
   ) => Promise<void>
   onError?: (error: Error) => void
   isLoading?: boolean
+  /**
+   * The branch the edit session's checkout lock is held on. Step images are
+   * files on the work instruction, and the server refuses an upload that does
+   * not name the working copy's branch.
+   */
+  uploadBranchId?: string | null
   // Operations support
   operations?: Array<WorkInstructionOperation>
   onAssignToOperation?: (
@@ -58,6 +67,15 @@ interface StepEditorProps {
 interface StepBlockEditorProps {
   block: StepContentBlock
   workInstructionId: string
+  uploadBranchId?: string | null
+  /**
+   * Change some of this block's fields. Preferred over `onUpdate` for anything
+   * debounced: a patch is merged into the block as it is when the timer
+   * fires, where a whole block captured when the timer was set would write
+   * back every other field as it was then.
+   */
+  onPatch: (patch: Partial<StepContentBlock>) => void
+  /** Replace the block. */
   onUpdate: (block: StepContentBlock) => void
   onDelete: () => void
   onError?: (error: Error) => void
@@ -66,6 +84,8 @@ interface StepBlockEditorProps {
 function StepBlockEditor({
   block,
   workInstructionId,
+  uploadBranchId,
+  onPatch,
   onUpdate,
   onDelete,
   onError,
@@ -82,31 +102,17 @@ function StepBlockEditor({
 
     setUploading(true)
     try {
-      const formData = new FormData()
-      formData.append('file_0', file)
-
-      const response = await fetch(
-        `/api/v1/items/${workInstructionId}/files/upload`,
-        {
-          method: 'POST',
-          body: formData,
-        },
-      )
-
-      if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Upload failed')
+      // The shared helper, not a hand-rolled fetch: it sends the branch the
+      // server requires and unwraps the `{ data: { files } }` envelope. The
+      // fetch that used to live here did neither, so an upload either was
+      // refused or succeeded and was then thrown away.
+      const [uploadedFile] = await uploadItemFiles(workInstructionId, [file], {
+        branchId: uploadBranchId ?? undefined,
+      })
+      if (!uploadedFile) {
+        throw new Error('The upload finished but returned no file')
       }
-
-      const result = await response.json()
-      const uploadedFile = result.files?.[0]
-
-      if (uploadedFile?.id) {
-        onUpdate({
-          ...block,
-          fileId: uploadedFile.id,
-          alt: file.name,
-        })
-      }
+      onPatch({ fileId: uploadedFile.id, alt: block.alt || file.name })
     } catch (error) {
       onError?.(error as Error)
     } finally {
@@ -149,7 +155,7 @@ function StepBlockEditor({
             // Debounce the parent update
             if (textTimeoutRef.current) clearTimeout(textTimeoutRef.current)
             textTimeoutRef.current = setTimeout(() => {
-              onUpdate({ ...block, content: val })
+              onPatch({ content: val })
             }, 300)
           }}
           placeholder="Enter instruction text..."
@@ -202,7 +208,7 @@ function StepBlockEditor({
           ) : block.fileId ? (
             <div className="text-center w-full">
               <img
-                src={`/api/v1/files/${block.fileId}`}
+                src={stepImageUrl(block.fileId)}
                 alt={block.alt || 'Step image'}
                 className="max-w-full max-h-64 rounded mx-auto"
               />
@@ -218,9 +224,7 @@ function StepBlockEditor({
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() =>
-                    onUpdate({ ...block, fileId: undefined, alt: undefined })
-                  }
+                  onClick={() => onPatch({ fileId: undefined, alt: undefined })}
                 >
                   <Trash2 className="h-4 w-4 mr-2" />
                   Remove
@@ -252,7 +256,7 @@ function StepBlockEditor({
             if (captionTimeoutRef.current)
               clearTimeout(captionTimeoutRef.current)
             captionTimeoutRef.current = setTimeout(() => {
-              onUpdate({ ...block, caption: val })
+              onPatch({ caption: val })
             }, 300)
           }}
         />
@@ -265,7 +269,7 @@ function StepBlockEditor({
             setLocalAlt(val)
             if (altTimeoutRef.current) clearTimeout(altTimeoutRef.current)
             altTimeoutRef.current = setTimeout(() => {
-              onUpdate({ ...block, alt: val })
+              onPatch({ alt: val })
             }, 300)
           }}
         />
@@ -293,6 +297,17 @@ function StepBlockEditor({
     )
   }
 
+  if (block.type === 'assembly') {
+    return (
+      <AssemblyBlockEditor
+        block={block}
+        workInstructionId={workInstructionId}
+        onUpdate={onUpdate}
+        onDelete={onDelete}
+      />
+    )
+  }
+
   return (
     <DataFieldBlockEditor
       block={block}
@@ -300,14 +315,27 @@ function StepBlockEditor({
       onDelete={onDelete}
     />
   )
+}
 
-  return null
+/** JSON with object keys sorted, so two equal contents compare equal however
+ * each was assembled — the server re-serialises a step in schema order. */
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner as Record<string, unknown>).sort(([a], [b]) =>
+            a.localeCompare(b),
+          ),
+        )
+      : inner,
+  )
 }
 
 interface SingleStepEditorProps {
   step: WorkInstructionStep
   index: number
   workInstructionId: string
+  uploadBranchId?: string | null
   isExpanded: boolean
   onToggleExpand: () => void
   onUpdate: (data: Partial<WorkInstructionStep>) => void
@@ -329,6 +357,7 @@ function SingleStepEditor({
   step,
   index,
   workInstructionId,
+  uploadBranchId,
   isExpanded,
   onToggleExpand,
   onUpdate,
@@ -350,20 +379,57 @@ function SingleStepEditor({
     setLocalTitle(step.title || '')
   }, [step.id])
 
-  const content: StepContent = step.content
+  // The step's blocks as they are being edited.
+  //
+  // Every block edit used to be computed from `step.content` — the server's
+  // copy, which only catches up after the debounced save and its refetch,
+  // most of a second later. Two edits inside that window each started from
+  // the same stale list, and the second save overwrote the first: add a block
+  // and type in another, or type in two blocks in turn, and one change was
+  // silently lost. So the working copy lives here, every edit builds on the
+  // last one, and the server's copy is adopted only when there is nothing
+  // local it would overwrite.
+  const [blocks, setBlocks] = useState(step.content.blocks)
+  const blocksRef = useRef(blocks)
+  const dirtyRef = useRef(false)
 
-  const updateBlock = (blockIndex: number, updatedBlock: StepContentBlock) => {
-    const newBlocks = [...content.blocks]
-    newBlocks[blockIndex] = updatedBlock
-    onUpdate({ content: { blocks: newBlocks } })
+  useEffect(() => {
+    const incoming = step.content.blocks
+    if (dirtyRef.current) {
+      // Our own save coming back round: the edit has landed.
+      if (stableJson(incoming) === stableJson(blocksRef.current)) {
+        dirtyRef.current = false
+      }
+      return
+    }
+    blocksRef.current = incoming
+    setBlocks(incoming)
+  }, [step.content])
+
+  const commitBlocks = (next: Array<StepContentBlock>) => {
+    blocksRef.current = next
+    dirtyRef.current = true
+    setBlocks(next)
+    const content: StepContent = { blocks: next }
+    onUpdate({ content })
   }
 
-  const deleteBlock = (blockIndex: number) => {
-    const newBlocks = content.blocks.filter((_, i) => i !== blockIndex)
-    onUpdate({ content: { blocks: newBlocks } })
-  }
+  const patchBlock = (blockId: string, patch: Partial<StepContentBlock>) =>
+    commitBlocks(
+      blocksRef.current.map((b) => (b.id === blockId ? { ...b, ...patch } : b)),
+    )
 
-  const addBlock = (type: 'text' | 'image' | 'parametric' | 'dataField') => {
+  const replaceBlock = (updatedBlock: StepContentBlock) =>
+    commitBlocks(
+      blocksRef.current.map((b) =>
+        b.id === updatedBlock.id ? updatedBlock : b,
+      ),
+    )
+
+  const deleteBlock = (blockId: string) =>
+    commitBlocks(blocksRef.current.filter((b) => b.id !== blockId))
+
+  const addBlock = (type: StepContentBlock['type']) => {
     const newBlock: StepContentBlock = {
       id: crypto.randomUUID(),
       type,
@@ -371,8 +437,9 @@ function SingleStepEditor({
       fieldType: type === 'dataField' ? 'text' : undefined,
       fieldLabel: type === 'dataField' ? '' : undefined,
       fieldRequired: type === 'dataField' ? false : undefined,
+      assembly: type === 'assembly' ? { parts: [] } : undefined,
     }
-    onUpdate({ content: { blocks: [...content.blocks, newBlock] } })
+    commitBlocks([...blocksRef.current, newBlock])
   }
 
   return (
@@ -474,18 +541,20 @@ function SingleStepEditor({
       </CardHeader>
       {isExpanded && (
         <CardContent className="space-y-4">
-          {content.blocks.map((block, blockIndex) => (
+          {blocks.map((block) => (
             <StepBlockEditor
               key={block.id}
               block={block}
               workInstructionId={workInstructionId}
-              onUpdate={(updatedBlock) => updateBlock(blockIndex, updatedBlock)}
-              onDelete={() => deleteBlock(blockIndex)}
+              uploadBranchId={uploadBranchId}
+              onPatch={(patch) => patchBlock(block.id, patch)}
+              onUpdate={replaceBlock}
+              onDelete={() => deleteBlock(block.id)}
               onError={onError}
             />
           ))}
 
-          {content.blocks.length === 0 && (
+          {blocks.length === 0 && (
             <div className="text-center py-8 text-slate-500">
               <p className="mb-4">
                 No content yet. Add a block to get started.
@@ -493,7 +562,7 @@ function SingleStepEditor({
             </div>
           )}
 
-          <div className="flex gap-2 justify-center pt-2 border-t">
+          <div className="flex flex-wrap gap-2 justify-center pt-2 border-t">
             <Button
               variant="outline"
               size="sm"
@@ -526,6 +595,14 @@ function SingleStepEditor({
               <FormInput className="h-4 w-4 mr-2" />
               Add Data Field
             </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => addBlock('assembly')}
+            >
+              <Boxes className="h-4 w-4 mr-2" />
+              Add 3D Assembly
+            </Button>
           </div>
         </CardContent>
       )}
@@ -542,11 +619,19 @@ export function StepEditor({
   onReorderSteps,
   onError,
   isLoading,
+  uploadBranchId,
   operations,
   onAssignToOperation,
 }: StepEditorProps) {
   const [expandedSteps, setExpandedSteps] = useState<Set<string>>(new Set())
-  const pendingUpdatesRef = useRef<Map<string, NodeJS.Timeout>>(new Map())
+  const pendingUpdatesRef = useRef(
+    new Map<
+      string,
+      { timer: NodeJS.Timeout; data: Partial<WorkInstructionStep> }
+    >(),
+  )
+  const onUpdateStepRef = useRef(onUpdateStep)
+  onUpdateStepRef.current = onUpdateStep
 
   const toggleExpand = (stepId: string) => {
     setExpandedSteps((prev) => {
@@ -560,25 +645,39 @@ export function StepEditor({
     })
   }
 
-  // Debounced update to avoid too many API calls
+  // Debounced update to avoid too many API calls.
+  //
+  // A step's title and its content arrive as separate partial updates, so the
+  // pending one is merged into, not replaced: replacing it dropped a title
+  // typed just before a block edit (or the reverse) on the floor.
   const debouncedUpdate = useCallback(
     (stepId: string, data: Partial<WorkInstructionStep>) => {
-      // Clear existing timeout for this step
-      const existingTimeout = pendingUpdatesRef.current.get(stepId)
-      if (existingTimeout) {
-        clearTimeout(existingTimeout)
-      }
+      const pending = pendingUpdatesRef.current.get(stepId)
+      if (pending) clearTimeout(pending.timer)
 
-      // Set new timeout
-      const timeout = setTimeout(() => {
-        onUpdateStep(stepId, data)
+      const merged = { ...pending?.data, ...data }
+      const timer = setTimeout(() => {
         pendingUpdatesRef.current.delete(stepId)
+        void onUpdateStepRef.current(stepId, merged)
       }, 500)
 
-      pendingUpdatesRef.current.set(stepId, timeout)
+      pendingUpdatesRef.current.set(stepId, { timer, data: merged })
     },
-    [onUpdateStep],
+    [],
   )
+
+  // Leaving the editor inside the debounce window sends what is pending now
+  // rather than half a second after the editor is gone.
+  useEffect(() => {
+    const pendingUpdates = pendingUpdatesRef.current
+    return () => {
+      for (const [stepId, { timer, data }] of pendingUpdates) {
+        clearTimeout(timer)
+        void onUpdateStepRef.current(stepId, data)
+      }
+      pendingUpdates.clear()
+    }
+  }, [])
 
   const handleAddStep = async () => {
     const newOrderIndex = steps.length
@@ -642,6 +741,7 @@ export function StepEditor({
             step={step}
             index={index}
             workInstructionId={workInstructionId}
+            uploadBranchId={uploadBranchId}
             isExpanded={expandedSteps.has(step.id)}
             onToggleExpand={() => toggleExpand(step.id)}
             onUpdate={(data) => debouncedUpdate(step.id, data)}

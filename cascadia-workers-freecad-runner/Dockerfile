@@ -1,7 +1,7 @@
 # Base digests pinned (resolved 2026-08-27, shared with the other Python
 # workers) so the fragile conda solve builds from a known image; bump via
 # `docker buildx imagetools inspect <image>`.
-FROM condaforge/miniforge3:latest@sha256:f752860f77bd417aa4db35be3d2e906fdb740fb80f40755ed651fff9e8873aad AS build
+FROM condaforge/miniforge3:latest@sha256:006e761a6dcdb6e19e885c54616cad054c960a1191ce92fdf6fbbb9b34e9a279 AS build
 # Build context is the repo root (not this directory): the image also carries
 # the shared cascadia-workers-commons package alongside the worker source
 # (JOBS-8).
@@ -24,7 +24,7 @@ RUN mkdir -p /licenses && \
     (cd /opt/conda/pkgs && \
      find . -path '*/info/licenses/*' -type f -exec cp --parents {} /licenses/ \;) || true
 
-FROM debian:bookworm-slim@sha256:7c7b2c966bc9ee8cedfeef67e0e279108992c77681fa595db4a9d65c06ccc587 AS runtime
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 # FreeCAD links Qt and OpenGL even headless; these are the system libraries
 # the conda-packed environment expects from the host image.
 RUN apt-get update && \

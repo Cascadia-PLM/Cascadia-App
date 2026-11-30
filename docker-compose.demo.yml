@@ -103,7 +103,7 @@ services:
     networks: [cascadia-demo]
 
   app:
-    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:80563862704720b2c56cc38b2aee426fbcf82eda2c29dc9d5f8802c88791cc5b
+    image: ghcr.io/cascadia-plm/cascadia-app:latest@sha256:25e2ea3c5a1f575ade77645a981738f4dafb53857fc69ec760da1f09962eed87
     container_name: cascadia-demo-app
     restart: unless-stopped
     depends_on:
@@ -162,7 +162,7 @@ services:
       && npm run serve"
 
   cad-converter:
-    image: ghcr.io/cascadia-plm/cascadia-cad-converter:latest@sha256:ab1928344c87916b365668d133c9029263c5ae2a988ccae88dae1a8a8906b51d
+    image: ghcr.io/cascadia-plm/cascadia-cad-converter:latest@sha256:4057c2f3966b199bc7ec7b40e2e4faabbd3933493da800b80965bebbe0c1f12f
     container_name: cascadia-demo-cad-converter
     restart: unless-stopped
     depends_on:
@@ -181,7 +181,7 @@ services:
     networks: [cascadia-demo]
 
   jobs-worker:
-    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:7fea99abfb576f9c3d115fcbaa63e472a4b600a4c03dbfe1641ffca9e95c8f9c
+    image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:21691e4b600283f84972f9ba76961171b0dab519868661b6f882ad35491bc3f2
     container_name: cascadia-demo-jobs-worker
     restart: unless-stopped
     depends_on:

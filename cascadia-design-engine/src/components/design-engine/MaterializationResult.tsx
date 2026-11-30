@@ -47,6 +47,9 @@ export function MaterializationResult({
                     ? `, all in the "${result.initialState}" state`
                     : ''
                 }`}
+            {result.attachedFiles
+              ? ` ${result.attachedFiles} generated CAD file${result.attachedFiles === 1 ? ' is' : 's are'} attached to the items they were generated for.`
+              : ''}
           </p>
         </div>
       </div>

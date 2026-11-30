@@ -21,11 +21,13 @@ All endpoints require authentication. Sessions are scoped to the creating user -
 ```
 idle -> requirements_drafting -> requirements_review
      -> bom_drafting -> bom_review
-     -> materialization
      -> cad_generation -> cad_review
      -> assembly_composition -> assembly_review
+     -> materialization
      -> complete
 ```
+
+Materialization is the last stage and the only one that writes PLM items. A session whose BOM needs no generated geometry goes from `bom_review` straight to `materialization`.
 
 Stages alternate between AI drafting (streamed) and human review (non-streaming confirmation). The `error` and `paused` states can occur at any point.
 
@@ -239,12 +241,12 @@ The primary endpoint for driving stage execution. Accepts an action and returns 
 
 #### Non-streaming actions (return JSON)
 
-| Action                 | Response                                 | Description                                   |
-| ---------------------- | ---------------------------------------- | --------------------------------------------- |
-| `confirm_requirements` | `{ session, confirmed: "requirements" }` | Confirm requirements and advance to BOM stage |
-| `confirm_bom`          | `{ session, confirmed: "bom" }`          | Confirm BOM and advance to materialization    |
-| `confirm_cad`          | `{ session, confirmed: "cad" }`          | Confirm CAD output                            |
-| `confirm_assembly`     | `{ session, confirmed: "assembly" }`     | Confirm assembly composition                  |
+| Action                 | Response                                 | Description                                    |
+| ---------------------- | ---------------------------------------- | ---------------------------------------------- |
+| `confirm_requirements` | `{ session, confirmed: "requirements" }` | Confirm requirements and advance to BOM stage  |
+| `confirm_bom`          | `{ session, confirmed: "bom" }`          | Confirm BOM and advance to CAD generation      |
+| `confirm_cad`          | `{ session, confirmed: "cad" }`          | Confirm CAD output                             |
+| `confirm_assembly`     | `{ session, confirmed: "assembly" }`     | Confirm assemblies, advance to materialization |
 
 #### Interactive actions (may return SSE or JSON)
 
@@ -356,7 +358,9 @@ Execute materialization -- creates actual PLM items (parts, requirements, BOM re
 
 If the target design has released items (plan mode `eco_required`), an ECO is created and the new items are added to its branch instead of `main`. The response includes `ecoId`/`ecoNumber`; the items are released with revision letters only when that ECO is approved and merged.
 
-Can only be executed once per session. After successful materialization the session status changes to `completed`.
+The generated part and assembly STEPs, staged against the session until now, are attached to the created items as vault files on the same branch; the result reports the count as `attachedFiles`.
+
+Can only be executed once per session, and only when the session is at the `materialization` stage. After successful materialization the session stage is `complete` and its status `completed`.
 
 ### Response
 
@@ -385,11 +389,11 @@ Can only be executed once per session. After successful materialization the sess
 
 ### Errors
 
-| Status | Condition                                                     |
-| ------ | ------------------------------------------------------------- |
-| 404    | Session not found                                             |
-| 403    | User is not the session owner                                 |
-| 422    | No BOM artifacts to materialize, or session already completed |
+| Status | Condition                                                                                                        |
+| ------ | ---------------------------------------------------------------------------------------------------------------- |
+| 404    | Session not found                                                                                                |
+| 403    | User is not the session owner                                                                                    |
+| 422    | No BOM artifacts to materialize, session already materialized, or session not yet at the `materialization` stage |
 
 ---
 

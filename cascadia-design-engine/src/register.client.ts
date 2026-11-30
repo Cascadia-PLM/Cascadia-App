@@ -3,6 +3,7 @@
 
 import { CadGenerationSection } from '@/components/admin/CadGenerationSection'
 import { DesignSessionsNavItem } from '@/components/design-engine/DesignSessionsNavItem'
+import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { PartCadActions } from '@/components/parts/PartCadActions'
 import { registerDesignEngineResources } from '@/query/design-engine-resources'
 import { registerSlot } from '@/ui/slot-registry'
@@ -23,6 +24,7 @@ export function registerDesignEngineClient(): void {
   done = true
 
   registerDesignEngineResources()
+  registerMultidomainStages()
   registerSlot('designs-nav-items', DesignSessionsNavItem)
 }
 

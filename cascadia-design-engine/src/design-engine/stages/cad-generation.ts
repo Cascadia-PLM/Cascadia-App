@@ -8,8 +8,12 @@
  * templates and mechanisms through the CadQuery worker, everything else
  * through the FreeCAD agent (`@/cad-generation/freecad-agent`), which has
  * the AI provider write a FreeCAD script and iterate on the worker's report.
- * Runs after materialization, which provides the tempId → itemId mapping the
- * vault files are attached under.
+ *
+ * Runs before materialization: the session has no items yet, so each STEP is
+ * staged against the session and the part's BOM node (`design_session_files`)
+ * and attached to the item when materialization creates it. A session that
+ * was materialized first, under the old order, still attaches straight to
+ * its items — `sessionFileTargets` is where the two are told apart.
  *
  * Metering: the agent is invoked once per part, several in parallel, and
  * those are one *run* — so this stage owns a single `UsageAccumulator`, hands
@@ -18,13 +22,19 @@
  */
 
 import { DesignSessionService } from '../session-service'
+import { sessionFileTargets } from '../session-file-targets'
 import { unresolvedComments } from '../types'
 import type { DesignSession } from '../session-service'
 import type { BomNodeDraft, DesignArtifacts, StageEvent } from '../types'
 import type { FreecadAgentResult } from '@/cad-generation/freecad-agent'
+import type { GeneratedFileTarget } from '@/cad-generation/types'
+import { fileTargetPayload } from '@/cad-generation/types'
 import {
   buildPartPromptContext,
+  collectCadParts,
+  fileTarget,
   generateAllParts,
+  usesParametricTemplate,
 } from '@/cad-generation/part-generator'
 import { generatePartWithFreecad } from '@/cad-generation/freecad-agent'
 import { createProgressChannel } from '@/cad-generation/progress-channel'
@@ -99,15 +109,6 @@ export async function* runCadGenerationStage(
     return
   }
 
-  if (!artifacts.materializationResult) {
-    yield {
-      type: 'error',
-      message:
-        'Materialization result not found. Run materialization before CAD generation.',
-    }
-    return
-  }
-
   // Pre-flight ambiguity check: this stage has no LLM loop that could ask,
   // so a deterministic check pauses ONCE for under-specified parts before
   // spending minutes generating guesswork geometry.
@@ -143,12 +144,6 @@ export async function* runCadGenerationStage(
     await DesignSessionService.updateArtifacts(session.id, artifacts)
   }
 
-  // Build tempId → itemId mapping from materialization result
-  const tempIdToItemId = new Map<string, string>()
-  for (const item of artifacts.materializationResult.createdItems) {
-    tempIdToItemId.set(item.tempId, item.itemId)
-  }
-
   // One accumulator for the whole run; the single row is written in the
   // finally below. Null provider until an agent call actually resolved one —
   // a run whose every part was parametric never reached the model, and a
@@ -158,29 +153,7 @@ export async function* runCadGenerationStage(
   const startedAt = Date.now()
 
   try {
-    // Resolve branchId from the materialized design's ECO-design relationship
-    let branchId: string | undefined
-    if (artifacts.materializationResult.ecoId) {
-      try {
-        const { db } = await import('@/db')
-        const { changeOrderDesigns } = await import('@/db/schema/items')
-        const { eq } = await import('drizzle-orm')
-        const [cod] = await db
-          .select({ branchId: changeOrderDesigns.branchId })
-          .from(changeOrderDesigns)
-          .where(
-            eq(
-              changeOrderDesigns.changeOrderId,
-              artifacts.materializationResult.ecoId,
-            ),
-          )
-          .limit(1)
-        branchId = cod?.branchId ?? undefined
-      } catch {
-        // Non-critical — parametric parts report the missing branch as their
-        // failure; FreeCAD parts still generate, attached to no branch.
-      }
-    }
+    const targets = await sessionFileTargets(session.id, artifacts)
 
     // Run part generation, forwarding all events (checking abort between each).
     //
@@ -188,16 +161,15 @@ export async function* runCadGenerationStage(
     // other stage generator: `generateAllParts` mutates the BOM nodes in
     // place — they are the same objects `artifacts.bom` holds — so a write
     // here captures each finished part's status the moment its STEP file
-    // lands in the vault. Without it, an abort, a crash or a claim
+    // is stored. Without it, an abort, a crash or a claim
     // displacement threw away the whole run's statuses while the files
     // stayed in the vault, and the resume filter re-ran every part's agent
     // loop from scratch. Non-CAS by design (session-service's documented
     // policy): the stream claim makes this generator the session's only
     // streaming writer.
     for await (const event of generateAllParts(artifacts.bom.rootAssembly, {
-      tempIdToItemId,
+      ...targets,
       productDescription: artifacts.description,
-      branchId,
       userId: session.userId,
       programId: session.programId,
       signal,
@@ -217,7 +189,10 @@ export async function* runCadGenerationStage(
     }
 
     // Count actual results from mutated BOM nodes
-    const cadLeaves = collectLeafManufactureParts(artifacts.bom.rootAssembly)
+    // The same set the generator worked through: made parts, parts fabricated
+    // from stock, and purchased parts given reference geometry — and nothing
+    // on a board the Electronics stage designed.
+    const cadLeaves = collectCadParts(artifacts.bom.rootAssembly).parts
     const completedCount = cadLeaves.filter(
       (p) => p.cadGeneration?.status === 'complete',
     ).length
@@ -290,8 +265,8 @@ export async function* regeneratePartCad(
     userMessages: [],
   }
 
-  if (!artifacts.bom || !artifacts.materializationResult) {
-    yield { type: 'error', message: 'Missing BOM or materialization data' }
+  if (!artifacts.bom) {
+    yield { type: 'error', message: 'No BOM found for CAD regeneration' }
     return
   }
 
@@ -302,11 +277,14 @@ export async function* regeneratePartCad(
     return
   }
 
-  const itemId = artifacts.materializationResult.createdItems.find(
-    (i) => i.tempId === tempId,
-  )?.itemId
-  if (!itemId) {
-    yield { type: 'error', message: `No materialized item for ${tempId}` }
+  // The replacement goes where the original went: staged on the session, or
+  // onto the item of a session materialized under the old order.
+  const target = fileTarget(
+    await sessionFileTargets(session.id, artifacts),
+    tempId,
+  )
+  if (!target) {
+    yield { type: 'error', message: `Nowhere to store CAD for ${tempId}` }
     return
   }
 
@@ -315,14 +293,16 @@ export async function* regeneratePartCad(
     text: `Regenerating CAD for "${partNode.name}"${feedback ? ` with feedback: ${feedback}` : ''}...`,
   }
 
-  // Use parametric path if part has a parametric spec
-  if (partNode.parametricSpec) {
+  // The same routing the first generation used: the template only for a
+  // part with no interfaces, so a regeneration cannot swap an agent-built
+  // part for a bare template shape.
+  if (usesParametricTemplate(partNode)) {
     yield* regenerateParametric(
       session,
       artifacts,
       partNode,
       tempId,
-      itemId,
+      target,
       signal,
     )
     return
@@ -333,7 +313,7 @@ export async function* regeneratePartCad(
     artifacts,
     partNode,
     tempId,
-    itemId,
+    target,
     feedback,
     signal,
   )
@@ -371,7 +351,7 @@ async function* regenerateFreecad(
   artifacts: DesignArtifacts,
   partNode: BomNodeDraft,
   tempId: string,
-  itemId: string,
+  target: GeneratedFileTarget,
   feedback: string | undefined,
   signal?: AbortSignal,
 ): AsyncGenerator<StageEvent> {
@@ -398,30 +378,6 @@ async function* regenerateFreecad(
     )
     promptContext.additionalFeedback = combinedFeedback
 
-    // Resolve branchId from the ECO-design relationship, so the replacement
-    // STEP lands on the same branch as the original. Non-critical.
-    let branchId: string | undefined
-    if (artifacts.materializationResult?.ecoId) {
-      try {
-        const { db } = await import('@/db')
-        const { changeOrderDesigns } = await import('@/db/schema/items')
-        const { eq } = await import('drizzle-orm')
-        const [cod] = await db
-          .select({ branchId: changeOrderDesigns.branchId })
-          .from(changeOrderDesigns)
-          .where(
-            eq(
-              changeOrderDesigns.changeOrderId,
-              artifacts.materializationResult.ecoId,
-            ),
-          )
-          .limit(1)
-        branchId = cod?.branchId ?? undefined
-      } catch {
-        // Attach to no branch rather than fail the regeneration.
-      }
-    }
-
     // The agent runs as a promise; its progress lines are relayed as they
     // arrive rather than after it finishes, which for a multi-attempt part is
     // the difference between a live log and a minutes-long silence.
@@ -431,8 +387,7 @@ async function* regenerateFreecad(
         promptContext,
         partName: partNode.name,
         userId: session.userId,
-        itemId,
-        branchId,
+        target,
         programId: session.programId,
         previousScript: partNode.cadGeneration?.generationScript,
         signal,
@@ -467,6 +422,10 @@ async function* regenerateFreecad(
       generationScript: outcome.script,
       iterations: outcome.iterations,
       promptUsed: buildCadPrompt(promptContext),
+      // The frames and cylinders the assembly solver mates on. Dropping them
+      // here left a regenerated part with nothing to be positioned by.
+      interfaceFrames: outcome.interfaceFrames,
+      cylinders: outcome.cylinders,
     }
 
     yield {
@@ -528,30 +487,12 @@ async function* regenerateParametric(
   artifacts: DesignArtifacts,
   partNode: BomNodeDraft,
   tempId: string,
-  itemId: string,
+  target: GeneratedFileTarget,
   signal?: AbortSignal,
 ): AsyncGenerator<StageEvent> {
   try {
-    // Resolve branchId from ECO-design relationship
-    let branchId: string | undefined
-    if (artifacts.materializationResult?.ecoId) {
-      const { db } = await import('@/db')
-      const { changeOrderDesigns } = await import('@/db/schema/items')
-      const { eq } = await import('drizzle-orm')
-      const [cod] = await db
-        .select({ branchId: changeOrderDesigns.branchId })
-        .from(changeOrderDesigns)
-        .where(
-          eq(
-            changeOrderDesigns.changeOrderId,
-            artifacts.materializationResult.ecoId,
-          ),
-        )
-        .limit(1)
-      branchId = cod?.branchId ?? undefined
-    }
-
-    if (!branchId) {
+    // A vault file belongs to a branch; a staged file does not need one.
+    if ('itemId' in target && !target.branchId) {
       yield {
         type: 'error',
         message: `Cannot resolve branchId for parametric regeneration of ${tempId}`,
@@ -566,13 +507,14 @@ async function* regenerateParametric(
       {
         partTempId: tempId,
         partName: partNode.name,
-        itemId,
-        branchId,
+        ...fileTargetPayload(target),
         userId: session.userId,
         spec: partNode.parametricSpec,
       },
       session.userId,
-      { priority: 'high', itemId },
+      'itemId' in target
+        ? { priority: 'high', itemId: target.itemId }
+        : { priority: 'high' },
     )
 
     // Poll for completion
@@ -699,19 +641,4 @@ async function recordStageUsage(
     outputTokens: totals.outputTokens,
     durationMs: Date.now() - startedAt,
   })
-}
-
-/** Collect leaf Manufacture parts from the BOM tree (for counting results). */
-function collectLeafManufactureParts(node: BomNodeDraft): Array<BomNodeDraft> {
-  const parts: Array<BomNodeDraft> = []
-  function walk(n: BomNodeDraft) {
-    if (n.isNew && n.partType === 'Manufacture' && n.children.length === 0) {
-      parts.push(n)
-    }
-    for (const child of n.children) {
-      walk(child)
-    }
-  }
-  walk(node)
-  return parts
 }

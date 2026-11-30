@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { pickDefaultCadFile } from '@cascadia/commons/vault/cad-model-choice'
 import { useCADViewerKeyboard } from './useCADViewerKeyboard'
 import type { CADModelStats, CADViewerHandle } from './CADViewer'
 import type {
@@ -114,19 +115,12 @@ export function useCADViewerState({
   const containerRef = useRef<HTMLDivElement>(null)
 
   // Follow the file list: keep the user's choice while it is still present,
-  // otherwise pick the best default. Colour-bearing GLB first, because that
-  // is the only format that renders per-face colour; then the part's own
-  // primary model; then any primary; then whatever there is.
+  // otherwise pick the best default — by the rule the server also applies
+  // when it resolves a part to its model for an assembly step.
   useEffect(() => {
     setSelectedFile((current) => {
       if (current && files.some((f) => f.id === current.id)) return current
-      return (
-        files.find((f) => f.fileType === 'glb' && f.hasColors) ??
-        files.find((f) => f.isPrimaryModel && f.source === 'direct') ??
-        files.find((f) => f.isPrimaryModel) ??
-        files.at(0) ??
-        null
-      )
+      return pickDefaultCadFile(files)
     })
   }, [files])
 

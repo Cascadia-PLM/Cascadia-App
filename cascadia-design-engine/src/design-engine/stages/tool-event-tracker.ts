@@ -57,6 +57,11 @@ function parseResult(content: string): Record<string, unknown> {
   }
 }
 
+/** `set_part_interfaces` → "set part interfaces": readable without a label table. */
+function describeToolCall(name: string): string {
+  return name.replace(/_/g, ' ')
+}
+
 export interface ToolEventTracker {
   /** Feed one raw SDK chunk; returns 0+ StageEvents to yield for it. */
   handle: (chunk: unknown) => Array<StageEvent>
@@ -128,7 +133,20 @@ export function createToolEventTracker(): ToolEventTracker {
         if (!id) return []
         pending.set(id, { id, name, args: '' })
         if (name) idToName.set(id, name)
-        return []
+        // The call itself is announced when it runs, which is after the model
+        // has finished writing every call of the turn. Say now that it is
+        // being written, so a long turn is not a silent one.
+        if (!name) return []
+        const queued = pending.size
+        return [
+          {
+            type: 'progress',
+            text:
+              queued > 1
+                ? `Preparing ${queued} steps — now ${describeToolCall(name)}…`
+                : `Preparing: ${describeToolCall(name)}…`,
+          },
+        ]
       }
 
       if (chunk.type === 'TOOL_CALL_ARGS') {

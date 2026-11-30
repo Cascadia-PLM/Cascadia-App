@@ -35,7 +35,7 @@ from typing import Any, Optional
 
 from .config import settings
 from .guard import ALLOWED_IMPORT_ROOTS
-from .models import FreecadScriptResult, GeometrySummary
+from .models import FreecadScriptResult, GeometrySummary, InterfaceFrame
 
 logger = logging.getLogger(__name__)
 
@@ -346,6 +346,13 @@ def build_result(outcome: ExecutionOutcome) -> FreecadScriptResult:
         except Exception as exc:  # a harness/model drift, not a script fault
             logger.warning("Geometry summary did not validate: %s", exc)
 
+    interface_frames: list[InterfaceFrame] = []
+    for raw in report.get("interfaceFrames") or []:
+        try:
+            interface_frames.append(InterfaceFrame(**raw))
+        except Exception as exc:  # one malformed frame must not cost the rest
+            logger.warning("Interface frame did not validate: %s", exc)
+
     return FreecadScriptResult(
         ok=ok,
         freecadVersion=report.get("freecadVersion"),
@@ -356,4 +363,5 @@ def build_result(outcome: ExecutionOutcome) -> FreecadScriptResult:
         traceback=report.get("traceback"),
         issues=issues,
         geometry=geometry,
+        interfaceFrames=interface_frames,
     )

@@ -12,11 +12,13 @@ import {
   workOrderCreateSchema,
   workOrderUpdateSchema,
 } from '@cascadia/commons/items/types/work-order'
+import { resolvedAssemblyModelsResponseSchema } from '@cascadia/commons/items/types/work-instruction'
 import { tagged } from '../adapter'
 import { WorkOrderService } from '@/services/WorkOrderService'
 import { WorkOrderInstructionService } from '@/services/WorkOrderInstructionService'
 import { InstructionExecutionService } from '@/services/InstructionExecutionService'
 import { ParametricResolutionService } from '@/services/ParametricResolutionService'
+import { AssemblyModelResolutionService } from '@/services/AssemblyModelResolutionService'
 import {
   WorkOrderMaterialService,
   consumeMaterialSchema,
@@ -563,6 +565,45 @@ app.get(
           line.snapshot.steps,
         )
         return { resolved }
+      },
+    ),
+  ),
+)
+
+// GET /api/work-orders/:id/instructions/:instructionId/resolve-models
+app.get(
+  '/:id/instructions/:instructionId/resolve-models',
+  adapt(
+    apiHandler<{ id: string; instructionId: string }>(
+      {
+        permission: ['work_orders', 'read'],
+        openapi: {
+          summary:
+            "Resolve the parts in the snapshot's assembly steps to their current 3D models",
+          description:
+            "The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.",
+          request: {
+            params: z.object({
+              id: z.string().uuid(),
+              instructionId: z.string().uuid(),
+            }),
+          },
+          responses: {
+            200: { schema: resolvedAssemblyModelsResponseSchema },
+          },
+        },
+      },
+      async ({ params, user }) => {
+        await requireWorkOrderAccess(user.id, params.id)
+        const line = await WorkOrderInstructionService.getLineRow(
+          params.id,
+          params.instructionId,
+        )
+        const models = await AssemblyModelResolutionService.resolveSteps(
+          user.id,
+          line.snapshot.steps,
+        )
+        return { models }
       },
     ),
   ),

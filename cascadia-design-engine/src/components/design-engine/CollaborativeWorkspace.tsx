@@ -8,7 +8,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
-import { Cpu, GitFork, Layers, Lightbulb, Pause, Play, X } from 'lucide-react'
+import {
+  Activity,
+  CircuitBoard,
+  ClipboardCheck,
+  Code2,
+  Cpu,
+  GitFork,
+  Layers,
+  Lightbulb,
+  Pause,
+  Play,
+  X,
+} from 'lucide-react'
 import { StageIndicator } from './StageIndicator'
 import { ArtifactPanel } from './ArtifactPanel'
 import { ActivityFeed } from './ActivityFeed'
@@ -19,6 +31,10 @@ import { CadGenerationPanel } from './CadGenerationPanel'
 import { CadReviewPanel } from './CadReviewPanel'
 import { AssemblyPanel } from './AssemblyPanel'
 import { AssemblyReviewPanel } from './AssemblyReviewPanel'
+import { ElectronicsReviewPanel } from './ElectronicsReviewPanel'
+import { FirmwareReviewPanel } from './FirmwareReviewPanel'
+import { SimulationPanel } from './SimulationPanel'
+import { WorkInstructionsReviewPanel } from './WorkInstructionsReviewPanel'
 import type {
   DesignArtifacts,
   DesignSessionStage,
@@ -27,11 +43,13 @@ import type {
   ReopenableStage,
   MaterializationResult as ResultType,
 } from '@/design-engine/types'
+import type { SimulationDiscipline } from '@/design-engine/multidomain-types'
 import { useDesignEngineStream } from '@/hooks/useDesignEngineStream'
 import { useArtifactMutations } from '@/hooks/useArtifactMutations'
 import { Button } from '@/components/ui/Button'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { diffBom, diffRequirements } from '@/design-engine/artifact-diff'
+import { bomNeedsCad } from '@/design-engine/stage-flow'
 import {
   sessionDiffBaseQuery,
   sessionMaterializePreviewQuery,
@@ -62,8 +80,14 @@ export function CollaborativeWorkspace({
     applyArtifacts: stream.applyArtifacts,
   })
 
-  const [materializationResult, setMaterializationResult] =
+  // The result of a materialization run on this page — or, for a session
+  // opened later, the one persisted in its artifacts. Without the fallback a
+  // reloaded session forgot it had been materialized: no result panel and no
+  // links to the created items.
+  const [freshMaterializationResult, setMaterializationResult] =
     useState<ResultType | null>(null)
+  const materializationResult: ResultType | null =
+    freshMaterializationResult ?? stream.artifacts.materializationResult ?? null
   const [isMaterializing, setIsMaterializing] = useState(false)
   const [materializationError, setMaterializationError] = useState<
     string | null
@@ -160,6 +184,39 @@ export function CollaborativeWorkspace({
     stream.sendAction('confirm_assembly')
   }, [stream])
 
+  const handleToggleCheck = useCallback(
+    (checkId: string, selected: boolean) => {
+      stream.sendAction('select_checks', { selection: { [checkId]: selected } })
+    },
+    [stream],
+  )
+
+  const handleToggleDiscipline = useCallback(
+    (discipline: SimulationDiscipline, selected: boolean) => {
+      const selection: Record<string, boolean> = {}
+      for (const check of stream.artifacts.simulation?.checks ?? []) {
+        if (check.discipline === discipline) selection[check.id] = selected
+      }
+      stream.sendAction('select_checks', { selection })
+    },
+    [stream],
+  )
+
+  const handleDecideChange = useCallback(
+    (changeId: string, decision: 'approved' | 'rejected') => {
+      stream.sendAction('decide_changes', {
+        decisions: [{ changeId, approved: decision === 'approved' }],
+      })
+    },
+    [stream],
+  )
+
+  const stagedFileHref = useCallback(
+    (fileId: string) =>
+      `/api/v1/design-engine/sessions/${sessionId}/files/${fileId}`,
+    [sessionId],
+  )
+
   const handleRegeneratePart = useCallback(
     (tempId: string, feedback?: string) => {
       stream.sendAction('regenerate_part', { tempId, feedback })
@@ -169,12 +226,16 @@ export function CollaborativeWorkspace({
 
   const handleReopenStage = useCallback(
     (targetStage: ReopenableStage) => {
+      // Nothing has been written to PLM before materialization, so going
+      // back costs only the work done since the gate — which, from a CAD or
+      // assembly stage, includes the generated geometry.
       const discards: Record<ReopenableStage, string> = {
         toolset_review:
-          'Later drafts (requirements and BOM) revert to the state approved at this gate.',
+          'Everything after this gate — requirements, BOM and any generated CAD — reverts to the state approved here.',
         requirements_review:
-          'The BOM draft reverts to the state approved at this gate.',
-        bom_review: 'The session returns to BOM review.',
+          'The BOM draft and any generated CAD revert to the state approved at this gate.',
+        bom_review:
+          'The session returns to BOM review; any generated CAD and assemblies are discarded.',
       }
       const labels: Record<ReopenableStage, string> = {
         toolset_review: 'Toolset',
@@ -316,16 +377,97 @@ export function CollaborativeWorkspace({
     (stream.currentStage === 'bom_drafting' ||
       (stream.currentStage === 'bom_review' && !stream.artifacts.bom)) &&
     !stream.isStreaming
-  const showGenerateCad =
+  // CAD comes after BOM confirmation: the session arrives at
+  // 'cad_generation' with nothing running, and a session reloaded there
+  // (a dropped stream, a later visit) must be able to carry on — the stage
+  // skips the parts it already finished. A pending clarification drives the
+  // resume from the feed instead.
+  const cadReadyToRun =
+    stream.currentStage === 'cad_generation' &&
+    !stream.artifacts.pendingClarification
+  // A session from when materialization came straight after the BOM is
+  // materialized and 'complete' with no CAD yet. It keeps its way on to CAD
+  // generation, which attaches to the items it already has.
+  const materializedBeforeCad =
     materializationResult !== null &&
-    stream.currentStage !== 'cad_generation' &&
-    stream.currentStage !== 'cad_review' &&
-    stream.currentStage !== 'assembly_composition' &&
-    stream.currentStage !== 'assembly_review' &&
-    stream.currentStage !== 'complete' &&
-    !stream.isStreaming
+    (stream.currentStage === 'complete' ||
+      stream.currentStage === 'materialization') &&
+    !stream.artifacts.cadGenerationState &&
+    bomNeedsCad(stream.artifacts)
+  const showGenerateCad =
+    (cadReadyToRun || materializedBeforeCad) && !stream.isStreaming
   const showStartAssembly =
     stream.currentStage === 'assembly_composition' && !stream.isStreaming
+  // The same for the stages around mechanical CAD: arriving at one (or coming
+  // back to one that was interrupted) offers its run, which skips whatever is
+  // already done.
+  const showStartElectronics =
+    stream.currentStage === 'electronics_drafting' && !stream.isStreaming
+  const showStartFirmware =
+    stream.currentStage === 'firmware_drafting' && !stream.isStreaming
+  const showPlanSimulation =
+    stream.currentStage === 'simulation' &&
+    !stream.isStreaming &&
+    !stream.artifacts.simulation
+  const simulationHasRun = stream.currentStage === 'simulation_review'
+  const showStartWorkInstructions =
+    stream.currentStage === 'work_instructions_drafting' && !stream.isStreaming
+  const startButton: {
+    label: string
+    icon: typeof Play
+    onClick: () => void
+  } | null = showStartToolset
+    ? {
+        label: 'Start Toolset Establishment',
+        icon: Play,
+        onClick: handleStartToolset,
+      }
+    : showStartRequirements
+      ? {
+          label: 'Start Requirements Analysis',
+          icon: Play,
+          onClick: handleStartRequirements,
+        }
+      : showStartBom
+        ? { label: 'Start BOM Generation', icon: Play, onClick: handleStartBom }
+        : showStartElectronics
+          ? {
+              label: 'Design the Circuit Boards',
+              icon: CircuitBoard,
+              onClick: () => stream.sendAction('start_electronics'),
+            }
+          : showGenerateCad
+            ? {
+                label: 'Generate CAD Files',
+                icon: Cpu,
+                onClick: handleStartCadGeneration,
+              }
+            : showStartAssembly
+              ? {
+                  label: 'Start Assembly Composition',
+                  icon: Layers,
+                  onClick: handleStartAssemblyComposition,
+                }
+              : showStartFirmware
+                ? {
+                    label: 'Write the Firmware',
+                    icon: Code2,
+                    onClick: () => stream.sendAction('start_firmware'),
+                  }
+                : showPlanSimulation
+                  ? {
+                      label: 'Plan the Simulation Checks',
+                      icon: Activity,
+                      onClick: () => stream.sendAction('plan_simulation'),
+                    }
+                  : showStartWorkInstructions
+                    ? {
+                        label: 'Write the Work Instructions',
+                        icon: ClipboardCheck,
+                        onClick: () =>
+                          stream.sendAction('start_work_instructions'),
+                      }
+                    : null
 
   return (
     <div className="h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-white dark:bg-slate-900">
@@ -339,11 +481,13 @@ export function CollaborativeWorkspace({
         </div>
         <StageIndicator
           currentStage={stream.currentStage}
+          artifacts={stream.artifacts}
+          materialized={materializationResult !== null}
           onReopen={handleReopenStage}
           reopenDisabled={
             stream.isStreaming ||
             stream.currentStage === 'complete' ||
-            Boolean(stream.artifacts.materializationResult)
+            materializationResult !== null
           }
         />
         <div className="flex items-center gap-2">
@@ -395,6 +539,72 @@ export function CollaborativeWorkspace({
                 onConfirmToolset={handleConfirmToolset}
               />
             </div>
+          ) : stream.currentStage === 'electronics_drafting' ||
+            stream.currentStage === 'electronics_review' ? (
+            <div className="p-4 overflow-y-auto flex-1">
+              <ElectronicsReviewPanel
+                electronics={stream.artifacts.electronics}
+                isStreaming={
+                  stream.isStreaming ||
+                  stream.currentStage === 'electronics_drafting'
+                }
+                onRevise={(tempId, feedback) =>
+                  stream.sendAction('revise_board', { tempId, feedback })
+                }
+                onConfirm={() => stream.sendAction('confirm_electronics')}
+                fileHref={stagedFileHref}
+              />
+            </div>
+          ) : stream.currentStage === 'firmware_drafting' ||
+            stream.currentStage === 'firmware_review' ? (
+            <div className="p-4 overflow-y-auto flex-1">
+              <FirmwareReviewPanel
+                firmware={stream.artifacts.firmware}
+                isStreaming={
+                  stream.isStreaming ||
+                  stream.currentStage === 'firmware_drafting'
+                }
+                onRevise={(tempId, feedback) =>
+                  stream.sendAction('revise_firmware', { tempId, feedback })
+                }
+                onConfirm={() => stream.sendAction('confirm_firmware')}
+              />
+            </div>
+          ) : stream.currentStage === 'work_instructions_drafting' ||
+            stream.currentStage === 'work_instructions_review' ? (
+            <div className="p-4 overflow-y-auto flex-1">
+              <WorkInstructionsReviewPanel
+                workInstructions={stream.artifacts.workInstructions}
+                isStreaming={
+                  stream.isStreaming ||
+                  stream.currentStage === 'work_instructions_drafting'
+                }
+                onRevise={(tempId, feedback) =>
+                  stream.sendAction('revise_work_instruction', {
+                    tempId,
+                    feedback,
+                  })
+                }
+                onConfirm={() => stream.sendAction('confirm_work_instructions')}
+              />
+            </div>
+          ) : stream.currentStage === 'simulation' ||
+            stream.currentStage === 'simulation_review' ? (
+            <div className="p-4 overflow-y-auto flex-1">
+              <SimulationPanel
+                simulation={stream.artifacts.simulation}
+                iteration={stream.artifacts.iteration}
+                requirements={stream.artifacts.requirements}
+                isStreaming={stream.isStreaming}
+                hasRun={simulationHasRun}
+                onToggleCheck={handleToggleCheck}
+                onToggleDiscipline={handleToggleDiscipline}
+                onRun={() => stream.sendAction('run_simulation')}
+                onDecideChange={handleDecideChange}
+                onContinueCorrection={() => stream.sendAction('run_correction')}
+                onConfirm={() => stream.sendAction('confirm_simulation')}
+              />
+            </div>
           ) : stream.currentStage === 'assembly_review' &&
             stream.artifacts.bom ? (
             <div className="p-4 overflow-y-auto flex-1">
@@ -402,6 +612,7 @@ export function CollaborativeWorkspace({
                 rootAssembly={stream.artifacts.bom.rootAssembly}
                 onConfirmAssembly={handleConfirmAssembly}
                 onRecompose={handleStartAssemblyComposition}
+                alreadyMaterialized={materializationResult !== null}
               />
             </div>
           ) : stream.currentStage === 'assembly_composition' &&
@@ -499,44 +710,16 @@ export function CollaborativeWorkspace({
             </div>
           )}
 
-          {/* Start button for initial stages */}
-          {(showStartToolset ||
-            showStartRequirements ||
-            showStartBom ||
-            showGenerateCad ||
-            showStartAssembly) && (
+          {/* Start button for whichever stage is waiting to run */}
+          {startButton && (
             <div className="p-4 border-b border-slate-200 dark:border-slate-700 space-y-2">
               <Button
                 variant="default"
-                onClick={
-                  showStartToolset
-                    ? handleStartToolset
-                    : showStartRequirements
-                      ? handleStartRequirements
-                      : showStartBom
-                        ? handleStartBom
-                        : showGenerateCad
-                          ? handleStartCadGeneration
-                          : handleStartAssemblyComposition
-                }
+                onClick={startButton.onClick}
                 className="w-full gap-2"
               >
-                {showGenerateCad ? (
-                  <Cpu className="h-4 w-4" />
-                ) : showStartAssembly ? (
-                  <Layers className="h-4 w-4" />
-                ) : (
-                  <Play className="h-4 w-4" />
-                )}
-                {showStartToolset
-                  ? 'Start Toolset Establishment'
-                  : showStartRequirements
-                    ? 'Start Requirements Analysis'
-                    : showStartBom
-                      ? 'Start BOM Generation'
-                      : showGenerateCad
-                        ? 'Generate CAD Files'
-                        : 'Start Assembly Composition'}
+                <startButton.icon className="h-4 w-4" />
+                {startButton.label}
               </Button>
               {showStartToolset && (
                 <Button

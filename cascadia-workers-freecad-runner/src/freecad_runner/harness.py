@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import builtins
 import json
+import math
 import os
 import sys
 import time
@@ -83,7 +84,51 @@ def _finish(report_path: str, report: dict[str, Any], code: int) -> None:
     os._exit(code)
 
 
-def _restricted_builtins(allowed_roots: set[str]) -> dict[str, Any]:
+def _freecad_module_dirs(freecad_module: Any) -> tuple[str, list[str]]:
+    """Where FreeCAD's own Python lives: (the directory holding its compiled
+    modules, the workbench trees under its home)."""
+    lib_dir = os.path.dirname(os.path.abspath(getattr(freecad_module, "__file__", "") or ""))
+    trees: list[str] = []
+    try:
+        home = os.path.abspath(freecad_module.getHomePath())
+        trees = [os.path.join(home, "Mod") + os.sep, os.path.join(home, "Ext") + os.sep]
+    except Exception:
+        pass
+    return lib_dir, trees
+
+
+def _is_freecad_internal(root: str, lib_dir: str, trees: list[str]) -> bool:
+    """Whether a top-level module is part of the FreeCAD distribution itself.
+
+    The kernel imports its own helpers lazily, from inside operations a script
+    calls: a boolean on a compound pulls in ``PartEnums``, for one. Those
+    imports go through the calling frame's ``__import__`` — the guard — and a
+    refusal there does not raise in the script: FreeCAD ends the process, with
+    no report and nothing on stderr, and the runner tells the model its
+    geometry is degenerate. A valid script was then rewritten until the
+    attempt budget ran out. GUI modules stay refused: nothing headless needs
+    them and importing one can abort for want of a display.
+    """
+    if not root or root.endswith("Gui"):
+        return False
+    try:
+        import importlib.util
+
+        spec = importlib.util.find_spec(root)
+    except Exception:
+        return False
+    origin = getattr(spec, "origin", None) if spec else None
+    if not origin or not os.path.isabs(origin):
+        return False
+    origin = os.path.abspath(origin)
+    if lib_dir and os.path.dirname(origin) == lib_dir:
+        return True
+    return any(origin.startswith(tree) for tree in trees)
+
+
+def _restricted_builtins(
+    allowed_roots: set[str], freecad_module: Any = None
+) -> dict[str, Any]:
     """A copy of the builtins with file/interpreter access removed and a
     guarded ``__import__`` that admits only the allowlisted roots.
 
@@ -97,10 +142,18 @@ def _restricted_builtins(allowed_roots: set[str]) -> dict[str, Any]:
         safe.pop(name, None)
 
     real_import = builtins.__import__
+    lib_dir, trees = (
+        _freecad_module_dirs(freecad_module) if freecad_module is not None else ("", [])
+    )
+    internal: dict[str, bool] = {}
 
     def guarded_import(name, globals=None, locals=None, fromlist=(), level=0):  # noqa: A002
         root = name.split(".")[0] if name else ""
         if level == 0 and root not in allowed_roots:
+            if root not in internal:
+                internal[root] = _is_freecad_internal(root, lib_dir, trees)
+            if internal[root]:
+                return real_import(name, globals, locals, fromlist, level)
             raise ImportError(
                 f"import of '{root}' is not allowed in a part script. "
                 "Available: FreeCAD (App), Part, PartDesign, Sketcher, Draft, "
@@ -193,6 +246,150 @@ def _center_of_mass(shape: Any) -> dict[str, float] | None:
         return None
 
 
+_MAX_INTERFACE_FRAMES = 40
+_MAX_CYLINDER_GROUPS = 16
+
+
+def _vec3(value: Any) -> tuple[float, float, float] | None:
+    """A 3-vector from a FreeCAD Vector or any 3-sequence of finite numbers."""
+    try:
+        if hasattr(value, "x") and hasattr(value, "y") and hasattr(value, "z"):
+            coords = (float(value.x), float(value.y), float(value.z))
+        else:
+            coords = tuple(float(c) for c in value)  # type: ignore[assignment]
+        if len(coords) != 3 or not all(math.isfinite(c) for c in coords):
+            return None
+        return coords  # type: ignore[return-value]
+    except Exception:
+        return None
+
+
+def _unit(vector: tuple[float, float, float]) -> tuple[float, float, float] | None:
+    length = math.sqrt(sum(c * c for c in vector))
+    if length < 1e-9:
+        return None
+    return (vector[0] / length, vector[1] / length, vector[2] / length)
+
+
+def _interface_frames(
+    declared: Any, shape: Any, part_module: Any, freecad_module: Any
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """Validate the script's ``interfaces`` declaration.
+
+    A script may assign ``interfaces = {"<id>": {"origin": (x, y, z),
+    "axis": (dx, dy, dz)}}``: where each connection feature sits in the part's
+    own coordinates, and which way it faces. That is what lets an assembly be
+    computed instead of guessed — a bounding box says how big a part is, not
+    where its holes are. Each frame is reported with its distance from the
+    part's surface, so a frame placed from a wrong mental model of the
+    geometry shows up as a number rather than as a misassembled product.
+    """
+    if declared is None:
+        return [], []
+    if not isinstance(declared, dict):
+        return [], [
+            "`interfaces` must be a dict of interface id -> "
+            "{'origin': (x, y, z), 'axis': (dx, dy, dz)}"
+        ]
+
+    frames: list[dict[str, Any]] = []
+    issues: list[str] = []
+    for key, value in list(declared.items())[:_MAX_INTERFACE_FRAMES]:
+        name = str(key)
+        if not isinstance(value, dict):
+            issues.append(f"interfaces[{name!r}] must be a dict with origin and axis")
+            continue
+        origin = _vec3(value.get("origin"))
+        raw_axis = _vec3(value.get("axis"))
+        axis = _unit(raw_axis) if raw_axis is not None else None
+        if origin is None:
+            issues.append(f"interfaces[{name!r}].origin must be three finite numbers")
+            continue
+        if axis is None:
+            issues.append(f"interfaces[{name!r}].axis must be a non-zero 3-vector")
+            continue
+
+        distance: float | None
+        try:
+            vertex = part_module.Vertex(freecad_module.Vector(*origin))
+            distance = float(shape.distToShape(vertex)[0])
+        except Exception:
+            distance = None
+
+        frame: dict[str, Any] = {
+            "id": name,
+            "origin": {"x": origin[0], "y": origin[1], "z": origin[2]},
+            "axis": {"x": axis[0], "y": axis[1], "z": axis[2]},
+            "distanceToSurfaceMm": distance,
+        }
+        raw_x = _vec3(value.get("xAxis")) if value.get("xAxis") is not None else None
+        x_axis = _unit(raw_x) if raw_x is not None else None
+        if x_axis is not None:
+            frame["xAxis"] = {"x": x_axis[0], "y": x_axis[1], "z": x_axis[2]}
+        frames.append(frame)
+    return frames, issues
+
+
+def _cylinder_features(shape: Any, part_module: Any) -> list[dict[str, Any]]:
+    """Cylindrical faces grouped by diameter and axis direction.
+
+    The bounding box and volume cannot tell a plate with four holes from a
+    plate with three, or a 3.4 mm hole from a 4.3 mm one. Grouped cylinders
+    can: each group is a diameter, an axis direction, how many distinct axes
+    share them, and where those axes are — a hole pattern read back from the
+    geometry rather than from the script's intentions.
+    """
+    groups: dict[tuple[float, tuple[int, ...]], dict[str, Any]] = {}
+    try:
+        faces = list(shape.Faces)
+    except Exception:
+        return []
+    for face in faces:
+        try:
+            surface = face.Surface
+            if not isinstance(surface, part_module.Cylinder):
+                continue
+            radius = float(surface.Radius)
+            direction = surface.Axis
+            center = surface.Center
+            d = [float(direction.x), float(direction.y), float(direction.z)]
+            # Canonical sign so opposite-facing halves of one hole group together.
+            lead = next((c for c in d if abs(c) > 1e-6), 1.0)
+            if lead < 0:
+                d = [-c for c in d]
+            key = (round(radius * 2, 2), tuple(int(round(c * 100)) for c in d))
+            group = groups.setdefault(
+                key,
+                {
+                    "diameterMm": round(radius * 2, 3),
+                    "axis": {"x": round(d[0], 3), "y": round(d[1], 3), "z": round(d[2], 3)},
+                    "axes": {},
+                },
+            )
+            # One point per distinct axis line: the centre's foot on the plane
+            # through the origin normal to the axis.
+            c = [float(center.x), float(center.y), float(center.z)]
+            along = sum(ci * di for ci, di in zip(c, d))
+            foot = tuple(round(ci - along * di, 2) for ci, di in zip(c, d))
+            group["axes"][foot] = True
+        except Exception:
+            continue
+
+    out: list[dict[str, Any]] = []
+    for group in sorted(groups.values(), key=lambda g: (-len(g["axes"]), g["diameterMm"])):
+        out.append(
+            {
+                "diameterMm": group["diameterMm"],
+                "axis": group["axis"],
+                "count": len(group["axes"]),
+                "axisPoints": [
+                    {"x": p[0], "y": p[1], "z": p[2]} for p in list(group["axes"].keys())[:12]
+                ],
+            }
+        )
+    return out[:_MAX_CYLINDER_GROUPS]
+
+
 def _validate(shape: Any) -> tuple[list[str], list[str], dict[str, Any] | None]:
     """Return (fatal_issues, advisory_issues, geometry_summary)."""
     fatal: list[str] = []
@@ -280,21 +477,31 @@ def main() -> None:
         "traceback": None,
         "stepWritten": False,
         "harnessTimeMs": 0,
+        "interfaceFrames": [],
     }
 
     lib_dirs = os.environ.get("FREECAD_LIB_DIR", "")
     if lib_dirs:
         sys.path.extend(p for p in lib_dirs.split(os.pathsep) if p)
 
+    # FreeCAD's start-up script runs in `__main__` — which is this file — and
+    # on its way out deletes names it imported for itself. With conda-forge's
+    # FreeCAD 26 those include `builtins` and `json`, so the harness lost its
+    # own imports the moment the kernel loaded and every job died with a
+    # NameError that the runner reported as a kernel crash. Put this module's
+    # globals back exactly as they were.
+    own_globals = dict(globals())
     try:
         import FreeCAD  # noqa: N813 — FreeCAD's own module name
         import Part
     except Exception as exc:
+        globals().update(own_globals)
         report["errorMessage"] = f"FreeCAD is not importable in this interpreter: {exc}"
         report["issues"] = [report["errorMessage"]]
         _finish(report_path, report, _EXIT_NO_FREECAD)
         return
 
+    globals().update(own_globals)
     report["freecadVersion"] = _version_string(FreeCAD)
 
     with open(script_path, "r", encoding="utf-8") as fh:
@@ -302,7 +509,7 @@ def main() -> None:
 
     namespace: dict[str, Any] = {
         "__name__": "__cascadia_part__",
-        "__builtins__": _restricted_builtins(allowed_roots),
+        "__builtins__": _restricted_builtins(allowed_roots, FreeCAD),
         "FreeCAD": FreeCAD,
         "App": FreeCAD,
         "Part": Part,
@@ -338,6 +545,19 @@ def main() -> None:
         return
 
     report["geometry"] = geometry
+    if geometry is not None and not fatal:
+        try:
+            geometry["cylinders"] = _cylinder_features(shape, Part)
+        except Exception:
+            geometry["cylinders"] = []
+        try:
+            frames, frame_issues = _interface_frames(
+                namespace.get("interfaces"), shape, Part, FreeCAD
+            )
+        except Exception as exc:
+            frames, frame_issues = [], [f"could not read `interfaces`: {exc}"]
+        report["interfaceFrames"] = frames
+        advisory = advisory + frame_issues
     report["issues"] = fatal + advisory
 
     if fatal:

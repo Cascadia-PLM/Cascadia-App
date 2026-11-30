@@ -4,18 +4,28 @@
 /**
  * Assembly Planner
  *
- * Uses an LLM to plan how child parts should be positioned within an
- * assembly, producing one placement transform per child. The planner receives
- * child bounding boxes, interface descriptions, and interface mappings. The
- * placements are the whole output: the render worker positions the real STEP
- * geometry from them, and `assembly-script.ts` serializes them to a FreeCAD
- * script for the record, so the model is never asked to write code.
+ * Uses an LLM to plan how child parts go together within an assembly. The
+ * planner is shown each child's bounds and interface frames (where a feature
+ * is in the part's own coordinates and which way it faces) and answers with
+ * *mates* — this interface meets that one — wherever frames exist, and with an
+ * explicit transform otherwise. `assembly-plan-resolver.ts` turns the mates
+ * into exact transforms; the model is never asked to compose rotations, and
+ * never asked to write code.
+ *
+ * The placements that come out are the whole output: the render worker
+ * positions the real STEP geometry from them, and `assembly-script.ts`
+ * serializes them to a FreeCAD script for the record.
  */
 
 import { EventType, chat, toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
+import {
+  parseRawPlacements,
+  resolveAssemblyPlan,
+} from './assembly-plan-resolver'
 import type { BomNodeDraft } from '@/design-engine/types'
-import type { AssemblyPlan, BoundingBox3D, Transform3D } from './types'
+import type { Frame } from './mate-solver'
+import type { AssemblyPlan, BoundingBox3D } from './types'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
 import { maxOutputTokens } from '@/ai/chat-options'
@@ -61,13 +71,32 @@ export interface PlanAssemblyOptions {
    * stage stops paying for a stream nobody is reading.
    */
   signal?: AbortSignal
+  /**
+   * A previous plan for this assembly and what was wrong with it: unresolved
+   * mates, and the interference the worker measured on the placed solids.
+   * Given, the planner revises that plan rather than starting over.
+   */
+  revision?: {
+    previousPlanJson: string
+    findings: Array<string>
+  }
 }
 
-interface AssemblyChildData {
+export interface AssemblyChildData {
   tempId: string
   name: string
   stepFileKey: string
+  /** How many of this child the assembly holds; each needs its own placement. */
+  quantity?: number
+  /** What kind of thing it is, for the planner's judgement. */
+  partType?: string
   boundingBox?: BoundingBox3D
+  /**
+   * Where each interface sits in the child's own coordinates. Present for
+   * parts whose CAD script declared them; a child without frames can only be
+   * placed with an explicit transform.
+   */
+  frames?: Array<{ id: string } & Frame>
   interfaces: Array<{
     id: string
     description: string
@@ -80,6 +109,12 @@ interface AssemblyChildData {
     }
   }>
 }
+
+/**
+ * Thinking is always on for current Claude models and counts against the
+ * output cap; a multi-part plan with mates needs the room.
+ */
+const PLAN_MAX_TOKENS = 24_000
 
 export class AssemblyPlanner {
   /**
@@ -108,6 +143,7 @@ export class AssemblyPlanner {
       designContext,
       options?.userNotes,
       options?.priorClarifications,
+      options?.revision,
     )
 
     const messages = [{ role: 'user' as const, content: prompt }]
@@ -171,7 +207,7 @@ export class AssemblyPlanner {
       ...(tools ? { tools } : {}),
       // One plan per assembly node, never a conversation to resume.
       threadId: `assembly-plan-${assemblyNode.tempId}-${crypto.randomUUID()}`,
-      modelOptions: maxOutputTokens(adapter, 8192),
+      modelOptions: maxOutputTokens(adapter, PLAN_MAX_TOKENS),
       abortController,
     })
 
@@ -198,40 +234,55 @@ export class AssemblyPlanner {
       return null
     }
 
-    return parseAssemblyPlan(assemblyNode.tempId, fullResponse)
+    return parseAssemblyPlan(assemblyNode.tempId, fullResponse, childData)
   }
 }
 
-const ASSEMBLY_SYSTEM_PROMPT = `You are a mechanical engineering CAD assembly planner. Given a set of child parts with their bounding boxes, interfaces, and connection mappings, you must produce:
+const ASSEMBLY_SYSTEM_PROMPT = `You are a mechanical engineer planning how the parts of one assembly go together. You decide which feature of each part meets which feature of another; the exact position and orientation that follows from that is computed for you, so do not do rotation arithmetic in your head when a mate can express it.
 
-1. A "reasoning" section explaining your assembly strategy
-2. A list of "placements" with translation and rotation transforms for each child
+## What you are given
+For every child part: its bounding box in its OWN coordinates (min and max corners, mm), its quantity, and its interfaces. An interface that has a frame is listed with an origin (a point on the feature, in the part's coordinates) and an axis (the direction the feature faces, pointing out of the part), and sometimes an xAxis (a reference direction in the mating plane). Each part's STEP is in the pose those coordinates describe.
 
-Rules:
-- Place the first/largest part at or near the origin
-- Position subsequent parts based on interface mappings
-- Ensure mating interfaces are aligned (e.g., coaxial holes share the same axis)
-- No parts should overlap (respect bounding boxes)
-- Use millimeters for all dimensions
-- Each child's STEP geometry is in its own canonical pose (base on Z=0, footprint centred on the origin). Rotation is Euler XYZ in degrees, applied rotateX then rotateY then rotateZ about the global origin, followed by the translation
-- If the composition is too ambiguous to plan confidently (e.g. no interface mappings and no obvious arrangement) and the ask_assembly_clarification tool is available, call it ONCE instead of responding with JSON
+## How to place a part
+Each instance of each child gets exactly one placement, in one of two modes.
 
-Respond with ONLY a JSON object in this exact format:
+**mode "mate"** — preferred whenever both parts have a frame for the features that meet:
+- "interfaceId": the interface on THIS part.
+- "to": { tempId, instance, interfaceId } — the interface on a part that is placed (directly, or through its own chain of mates).
+- "facing": "opposed" (default) when the two features face each other — two faces bolted together, a shaft into a bore, a plug into a socket. "aligned" when they face the same direction — a part sitting in a pocket that opens the way the part's own face does.
+- The two origins are made to coincide and the axes opposed/aligned. If both frames have an xAxis, those are aligned too; otherwise rotation about the mate axis is arbitrary and you should set "twistDeg" (rotation about the target interface's axis, right-hand rule) to orient the part sensibly.
+- "gapMm": separation along the target interface's axis; 0 is contact. Use it for a washer stack, a standoff, or clearance.
+- "offset": {x,y,z} extra shift in assembly coordinates after the mate. Use it to put the instances of a repeated part at the positions of a pattern whose frame is the pattern centre.
+
+**mode "fixed"** — an explicit transform, for the part everything else hangs from, and for parts with no usable frames:
+- "transform.rotation" is Euler angles in degrees applied rotateX, then rotateY, then rotateZ about the GLOBAL axes through the origin; "transform.translation" (mm) is applied after. Work out where the part's bounding box lands after the rotation before choosing the translation.
+
+**mode "omit"** — { "tempId", "mode": "omit", "reason" }: for a child that is listed under this assembly but is not physically part of it once built — a test or calibration coupon, an assembly jig, a spare, tooling, documentation. It is left out of the model. Never omit a part of the product itself because it is hard to place.
+
+## Rules
+- Exactly one part — normally the largest, or the one mounted to the outside world — is the base: give it mode "fixed" at the origin with zero rotation unless there is a reason not to. Every mate chain must lead back to a fixed part.
+- A child with quantity N needs N placements, with "instance" 1..N, each somewhere different.
+- Parts must not pass through each other. A fastener in its hole and a shaft in its bore touch; they do not overlap by more than a thread's depth. Think about which side of a face the mating part's material is on — that is what "opposed" versus "aligned" decides.
+- Use the interface mappings to choose mates, but check them against the frames: a mapping tells you intent, the frames tell you geometry.
+- If the composition is too ambiguous to plan confidently and the ask_assembly_clarification tool is available, call it ONCE instead of responding with JSON. Do not ask about anything the frames or mappings already settle.
+
+Respond with ONLY a JSON object in this exact shape:
 {
-  "reasoning": "...",
+  "reasoning": "which part is the base and why; how each other part attaches",
   "placements": [
-    {
-      "tempId": "...",
-      "partName": "...",
-      "stepFileKey": "...",
-      "transform": {
-        "translation": { "x": 0, "y": 0, "z": 0 },
-        "rotation": { "x": 0, "y": 0, "z": 0 }
-      },
-      "quantity": 1
-    }
+    { "tempId": "...", "instance": 1, "mode": "fixed",
+      "transform": { "translation": {"x":0,"y":0,"z":0}, "rotation": {"x":0,"y":0,"z":0} } },
+    { "tempId": "...", "instance": 1, "mode": "mate", "interfaceId": "...",
+      "to": { "tempId": "...", "instance": 1, "interfaceId": "..." },
+      "facing": "opposed", "twistDeg": 0, "gapMm": 0, "offset": {"x":0,"y":0,"z":0} }
   ]
 }`
+
+const num = (value: number) => (Math.round(value * 100) / 100).toString()
+const vecText = (v: { x: number; y: number; z: number }) =>
+  `(${num(v.x)}, ${num(v.y)}, ${num(v.z)})`
+const frameText = (frame: Frame) =>
+  `FRAME origin ${vecText(frame.origin)}, axis ${vecText(frame.axis)}${frame.xAxis ? `, xAxis ${vecText(frame.xAxis)}` : ''}`
 
 function buildAssemblyPlanPrompt(
   assemblyNode: BomNodeDraft,
@@ -239,6 +290,7 @@ function buildAssemblyPlanPrompt(
   designContext?: string,
   userNotes?: Array<string>,
   priorClarifications?: Array<{ question: string; answer: string }>,
+  revision?: PlanAssemblyOptions['revision'],
 ): string {
   let prompt = `## Assembly: ${assemblyNode.name}\n`
   if (assemblyNode.rationale) {
@@ -262,25 +314,34 @@ function buildAssemblyPlanPrompt(
 
   prompt += `\n## Child Parts\n`
   for (const child of childData) {
+    const quantity = child.quantity ?? 1
     prompt += `\n### ${child.name} (tempId: ${child.tempId})\n`
-    prompt += `STEP file: ${child.stepFileKey}\n`
+    prompt += `Quantity: ${quantity}${quantity > 1 ? ` — place ${quantity} instances` : ''}${child.partType ? ` · ${child.partType}` : ''}\n`
 
     if (child.boundingBox) {
       const bb = child.boundingBox
-      const w = (bb.maxX - bb.minX).toFixed(1)
-      const h = (bb.maxY - bb.minY).toFixed(1)
-      const d = (bb.maxZ - bb.minZ).toFixed(1)
-      prompt += `Bounding box: ${w} x ${h} x ${d} mm\n`
+      prompt += `Bounding box (own coordinates): min ${vecText({ x: bb.minX, y: bb.minY, z: bb.minZ })}, max ${vecText({ x: bb.maxX, y: bb.maxY, z: bb.maxZ })} — size ${num(bb.maxX - bb.minX)} × ${num(bb.maxY - bb.minY)} × ${num(bb.maxZ - bb.minZ)} mm\n`
     }
 
-    if (child.interfaces.length > 0) {
+    const frames = new Map((child.frames ?? []).map((f) => [f.id, f]))
+    if (child.interfaces.length > 0 || frames.size > 0) {
       prompt += `Interfaces:\n`
+      const listed = new Set<string>()
       for (const iface of child.interfaces) {
+        listed.add(iface.id)
         const dims = Object.entries(iface.geometry.nominalDimensions)
           .map(([k, v]) => `${k}=${v}${iface.geometry.units}`)
           .join(', ')
-        prompt += `  - [${iface.id}] ${iface.description} (${iface.mateType}, ${dims}) on ${iface.locationHint}\n`
+        const frame = frames.get(iface.id)
+        prompt += `  - [${iface.id}] ${iface.description} (${iface.mateType}${dims ? `, ${dims}` : ''}) on ${iface.locationHint} — ${frame ? frameText(frame) : 'no frame (cannot be used in a mate)'}\n`
       }
+      // Frames the CAD script declared beyond the BOM's interface list.
+      for (const [id, frame] of frames) {
+        if (listed.has(id)) continue
+        prompt += `  - [${id}] ${frameText(frame)}\n`
+      }
+    } else {
+      prompt += `Interfaces: none — place with mode "fixed" from its bounding box.\n`
     }
   }
 
@@ -297,45 +358,82 @@ function buildAssemblyPlanPrompt(
     }
   }
 
-  prompt += `\nGenerate the assembly plan with one transform per child.`
+  if (revision) {
+    prompt += `\n## Your previous plan\n\`\`\`json\n${revision.previousPlanJson}\n\`\`\`\n`
+    prompt += `\n## What was wrong with it\nThe plan was resolved and the parts placed; these problems were measured on the result. Fix each one, and keep the placements that were not implicated.\n`
+    for (const finding of revision.findings) {
+      prompt += `- ${finding}\n`
+    }
+    prompt += `\nRespond with the corrected plan — the complete JSON, every placement, not a diff.`
+  } else {
+    prompt += `\nGenerate the assembly plan: one placement per instance of every child.`
+  }
   return prompt
 }
 
-function parseAssemblyPlan(
+/**
+ * The outermost JSON object in a model's reply. A balanced-brace scan rather
+ * than a greedy regex, so prose after the object (or braces inside the
+ * reasoning string) does not corrupt the parse.
+ */
+function extractJsonObject(text: string): string | null {
+  const start = text.indexOf('{')
+  if (start < 0) return null
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i]
+    if (inString) {
+      if (escaped) escaped = false
+      else if (ch === '\\') escaped = true
+      else if (ch === '"') inString = false
+      continue
+    }
+    if (ch === '"') inString = true
+    else if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) return text.slice(start, i + 1)
+    }
+  }
+  return null
+}
+
+export function parseAssemblyPlan(
   assemblyTempId: string,
   response: string,
+  childData: Array<AssemblyChildData>,
 ): AssemblyPlan {
-  // Extract JSON from response (may be wrapped in markdown code fences)
-  const jsonMatch = response.match(/\{[\s\S]*\}/)
-  if (!jsonMatch) {
+  const json = extractJsonObject(response)
+  if (!json) {
     throw new Error(
       'Failed to parse assembly plan: no JSON found in LLM response',
     )
   }
 
+  let parsed: { reasoning?: unknown; placements?: unknown }
   try {
-    const parsed = JSON.parse(jsonMatch[0])
-
-    return {
-      assemblyTempId,
-      reasoning: parsed.reasoning ?? '',
-      placements: (parsed.placements ?? []).map(
-        (p: {
-          tempId: string
-          partName: string
-          stepFileKey: string
-          transform: Transform3D
-          quantity: number
-        }) => ({
-          tempId: p.tempId,
-          partName: p.partName,
-          stepFileKey: p.stepFileKey,
-          transform: p.transform,
-          quantity: p.quantity,
-        }),
-      ),
-    }
+    parsed = JSON.parse(json) as { reasoning?: unknown; placements?: unknown }
   } catch {
     throw new Error('Failed to parse assembly plan JSON from LLM response')
   }
+
+  return resolveAssemblyPlan(
+    assemblyTempId,
+    typeof parsed.reasoning === 'string' ? parsed.reasoning : '',
+    parseRawPlacements(parsed.placements),
+    childData.map((child) => ({
+      tempId: child.tempId,
+      name: child.name,
+      stepFileKey: child.stepFileKey,
+      quantity: Math.max(1, Math.round(child.quantity ?? 1)),
+      frames: new Map(
+        (child.frames ?? []).map((f) => [
+          f.id,
+          { origin: f.origin, axis: f.axis, xAxis: f.xAxis ?? null },
+        ]),
+      ),
+    })),
+  )
 }

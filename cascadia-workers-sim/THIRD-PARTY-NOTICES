@@ -1,0 +1,143 @@
+==============================================================================
+THIRD-PARTY SOFTWARE NOTICES - Cascadia Simulation Worker
+==============================================================================
+
+This image runs engineering simulations: SPICE circuit analysis, finite-
+element stress analysis, motion-range interference, mass properties and
+sandboxed calculation scripts. It includes the third-party software listed
+below, redistributed under the licences named.
+
+Nothing in this file changes the licence of any component it lists, and
+nothing in it grants rights in Cascadia itself.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  CalculiX CrunchiX (ccx)   GPL-2.0-or-later
+                            https://www.calculix.de
+                            The finite-element solver. It is a separate
+                            program: the worker writes an input deck to a
+                            file, starts `ccx` as its own process, and reads
+                            the result files it leaves. Nothing of CalculiX is
+                            linked into, imported by, or modified by
+                            Cascadia's code.
+
+  Gmsh                      GPL-2.0-or-later, with the Gmsh linking exception
+                            https://gmsh.info
+                            The mesh generator. It is driven through its own
+                            Python API (the `gmsh` module that ships with
+                            Gmsh, which loads the Gmsh shared library) from a
+                            short-lived child process that the worker starts
+                            for one job, hands a request file, and reads a
+                            response file from. The long-running worker
+                            process never loads Gmsh.
+
+  SPOOLES, ARPACK           Public domain / BSD-3-Clause
+                            Linear-algebra libraries CalculiX is built
+                            against on conda-forge; listed here because they
+                            arrive with it.
+
+Both programs are installed unmodified from their conda-forge packages. They
+are aggregated in this image alongside Cascadia's AGPL-3.0-or-later worker
+code and communicate with it through files and process boundaries, as
+described above. Cascadia's own code in this image is licensed
+AGPL-3.0-or-later, which is compatible with GPL-2.0-or-later components used
+under GPL version 3.
+
+You may replace either of them. They are ordinary installed packages inside
+this image, and you are entitled under their licences to modify them and to
+run this image against your modified version. Nothing in the image prevents
+that.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU LESSER GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  Open CASCADE Technology   LGPL-2.1, with the Open CASCADE exception
+  (OCCT)                    https://github.com/Open-Cascade-SAS/OCCT
+                            The geometry kernel behind STEP import, exact
+                            boolean intersection and mass properties.
+
+  psycopg (psycopg 3)       LGPL-3.0-only
+                            https://github.com/psycopg/psycopg
+
+Each of these is installed unmodified by conda or pip from its upstream
+package, and each is loaded at run time by the Python interpreter through the
+ordinary module import mechanism or as a shared library. None is statically
+linked into, or modified by, Cascadia's own code. You may replace any of them.
+
+The licence texts as published by their authors are collected under
+/app/licenses, alongside those of every other conda-installed component. The
+canonical texts are also published at:
+
+  GPL-2.0     https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+  GPL-3.0     https://www.gnu.org/licenses/gpl-3.0.html
+  LGPL-2.1    https://www.gnu.org/licenses/lgpl-2.1.html
+  LGPL-3.0    https://www.gnu.org/licenses/lgpl-3.0.html
+              (LGPL-3.0 applies as additional permissions on top of GPL-3.0)
+
+------------------------------------------------------------------------------
+OPEN CASCADE TECHNOLOGY NOTICE
+------------------------------------------------------------------------------
+
+This software uses the facilities of Open CASCADE Technology.
+
+Open CASCADE Technology is distributed under LGPL-2.1 together with an
+additional exception granted by Open Cascade SAS. That exception is the
+permission this image relies on, and the notice above is the condition it is
+granted in exchange for.
+
+------------------------------------------------------------------------------
+SOURCE AVAILABILITY
+------------------------------------------------------------------------------
+
+Source for each copyleft component above is available at the URL given with
+it, and the conda-forge recipes they were built from at
+https://github.com/conda-forge (calculix-feedstock, gmsh-feedstock,
+occt-feedstock). You may also obtain the corresponding source, on a medium
+customarily used for software interchange, by written request to:
+
+  info@cascadiaplm.com
+
+------------------------------------------------------------------------------
+PERMISSIVELY LICENSED COMPONENTS
+------------------------------------------------------------------------------
+
+  ngspice                   BSD-3-Clause (with parts under other permissive
+                            terms; see its COPYING)
+                            https://ngspice.sourceforge.io
+                            The circuit simulator. A separate program the
+                            worker starts once per deck.
+  CadQuery                  Apache-2.0
+  OCP (pythonocc bindings)  Apache-2.0
+  VTK                       BSD-3-Clause
+  FLTK                      LGPL-2.0-only with the FLTK static-linking
+                            exception (pulled in by Gmsh; no window is opened)
+  numpy                     BSD-3-Clause
+  OpenBLAS                  BSD-3-Clause
+  HDF5                      BSD-3-Clause
+  pika                      BSD-3-Clause
+  pydantic                  MIT
+  pydantic-settings         MIT
+  pytest                    MIT
+
+Apache-2.0 requires that a copy of the licence accompany the work. The full
+text is reproduced under /app/licenses, and is published at
+https://www.apache.org/licenses/LICENSE-2.0.
+
+------------------------------------------------------------------------------
+COMPLETE INVENTORY
+------------------------------------------------------------------------------
+
+The components named above are those this image installs directly, together
+with the copyleft-bearing libraries they pull in. They are not the whole
+dependency tree; CadQuery's is large.
+
+For a complete inventory of everything actually resolved into this image, with
+exact versions and declared licences, run inside a container:
+
+  conda list -p /venv
+  /venv/bin/pip list
+
+and read the collected licence texts under /app/licenses.

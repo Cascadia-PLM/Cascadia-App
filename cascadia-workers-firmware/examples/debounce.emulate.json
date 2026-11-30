@@ -1,0 +1,16 @@
+{
+  "durationMs": 1000,
+  "stimuli": [
+    { "atMs": 100, "kind": "gpio", "pin": 4, "value": 0 },
+    { "atMs": 103, "kind": "gpio", "pin": 4, "value": 1 },
+    { "atMs": 105, "kind": "gpio", "pin": 4, "value": 0 },
+    { "atMs": 400, "kind": "gpio", "pin": 4, "value": 1 }
+  ],
+  "expectations": [
+    { "kind": "uart_contains", "text": "READY", "withinMs": 50 },
+    { "kind": "uart_contains", "text": "LED:1", "withinMs": 200 },
+    { "kind": "gpio_level", "pin": 13, "value": 0, "atMs": 110 },
+    { "kind": "gpio_level", "pin": "LED_BUILTIN", "value": 1, "atMs": 300 },
+    { "kind": "gpio_toggles", "pin": 13, "minCount": 1, "withinMs": 1000 }
+  ]
+}

@@ -1116,6 +1116,78 @@ export class FileService {
   }
 
   /**
+   * The CAD model files each of several items shows on its own design's main
+   * branch, newest first, each file once at its latest version.
+   *
+   * The batch form of what the part page reads one item at a time: the same
+   * visibility rule (`listedFileConditions`), against each item's own main
+   * branch, for the `cad_model` category the 3D viewer lists. Grouped by main
+   * branch the way `summarizeItemFiles` is, so a hundred parts of one design
+   * are two queries, not a hundred. Every item given has an entry, empty when
+   * it has no such file.
+   */
+  static async listCadModelFilesOnMain(
+    rows: ReadonlyArray<{ id: string; designId?: string | null }>,
+  ): Promise<Map<string, Array<FileRecord>>> {
+    const byItem = new Map<string, Array<FileRecord>>()
+    for (const row of rows) byItem.set(row.id, [])
+    if (byItem.size === 0) return byItem
+
+    const designIds = [
+      ...new Set(
+        rows.map((row) => row.designId).filter((id): id is string => !!id),
+      ),
+    ]
+    const mainBranchOf = new Map(
+      designIds.length === 0
+        ? []
+        : (
+            await db
+              .select({
+                designId: designs.id,
+                mainBranchId: designs.defaultBranchId,
+              })
+              .from(designs)
+              .where(inArray(designs.id, designIds))
+          ).map((d) => [d.designId, d.mainBranchId ?? undefined]),
+    )
+
+    const groups = new Map<string | undefined, Array<string>>()
+    for (const row of rows) {
+      const mainBranchId = row.designId
+        ? mainBranchOf.get(row.designId)
+        : undefined
+      const group = groups.get(mainBranchId)
+      if (group) group.push(row.id)
+      else groups.set(mainBranchId, [row.id])
+    }
+
+    const files = await db
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.fileCategory, 'cad_model'),
+          eq(vaultFiles.isLatestVersion, true),
+          or(
+            ...[...groups].map(([mainBranchId, ids]) =>
+              and(
+                inArray(vaultFiles.itemId, ids),
+                ...listedFileConditions({ mainBranchId }, false),
+              ),
+            ),
+          ),
+        ),
+      )
+      .orderBy(desc(vaultFiles.uploadedAt))
+
+    for (const file of files as Array<FileRecord>) {
+      byItem.get(file.itemId)?.push(file)
+    }
+    return byItem
+  }
+
+  /**
    * Promote files from a branch to main (set branchId to null)
    * Called when an ECO is released/merged to make branch files visible everywhere
    */

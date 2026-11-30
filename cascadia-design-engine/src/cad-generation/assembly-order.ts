@@ -9,6 +9,12 @@
  */
 
 import type { BomNodeDraft } from '@/design-engine/types'
+import {
+  isAssemblyNode,
+  isGeometryLeaf,
+  needsGeneratedCad,
+  nodeStepFileKey,
+} from '@/design-engine/bom-structure'
 
 /**
  * Compute assembly processing order via post-order traversal.
@@ -25,8 +31,9 @@ export function computeAssemblyOrder(
       postOrder(child)
     }
 
-    // Only include assembly nodes (those with children)
-    if (node.children.length > 0) {
+    // Only nodes whose children are placed components. A part fabricated
+    // from purchased stock has children too, and is one body, not an assembly.
+    if (isAssemblyNode(node)) {
       order.push(node)
     }
   }
@@ -41,11 +48,10 @@ export function computeAssemblyOrder(
  */
 export function isAssemblyReady(node: BomNodeDraft): boolean {
   for (const child of node.children) {
-    // Leaf parts need CAD generation complete
-    if (child.children.length === 0) {
+    // Single-body parts need CAD generation complete
+    if (isGeometryLeaf(child)) {
       if (
-        child.isNew &&
-        child.partType === 'Manufacture' &&
+        needsGeneratedCad(child) &&
         child.cadGeneration?.status !== 'complete'
       ) {
         return false
@@ -66,10 +72,9 @@ export function isAssemblyReady(node: BomNodeDraft): boolean {
 export function getUnreadyChildren(node: BomNodeDraft): Array<string> {
   const unready: Array<string> = []
   for (const child of node.children) {
-    if (child.children.length === 0) {
+    if (isGeometryLeaf(child)) {
       if (
-        child.isNew &&
-        child.partType === 'Manufacture' &&
+        needsGeneratedCad(child) &&
         child.cadGeneration?.status !== 'complete'
       ) {
         const status = child.cadGeneration?.status ?? 'no CAD generated'
@@ -91,11 +96,5 @@ export function getUnreadyChildren(node: BomNodeDraft): Array<string> {
  * cannot be physically composed.
  */
 export function hasComposableGeometry(node: BomNodeDraft): boolean {
-  return node.children.some((child) => {
-    if (child.children.length === 0) {
-      return !!child.cadGeneration?.stepFileKey
-    } else {
-      return !!child.assemblyComposition?.assemblyStepFileKey
-    }
-  })
+  return node.children.some((child) => !!nodeStepFileKey(child))
 }

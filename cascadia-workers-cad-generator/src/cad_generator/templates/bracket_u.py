@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from ._edges import fillet_edges_at
+
 
 def make_bracket_u(params: dict[str, float]) -> cq.Workplane:
     bl = params["base_length"]
@@ -31,6 +33,8 @@ def make_bracket_u(params: dict[str, float]) -> cq.Workplane:
     )
 
     if fr and fr > 0:
-        result = result.edges("|Y").fillet(min(fr, t * 0.9))
+        # The two inner corners only — see bracket_l for why not every edge.
+        radius = min(fr, t * 0.9, (bl - 2 * t) / 2 * 0.95, lh - t)
+        result = fillet_edges_at(result, [(t, t), (bl - t, t)], radius)
 
     return result

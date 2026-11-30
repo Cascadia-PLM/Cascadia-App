@@ -145,16 +145,20 @@ export {
   partWorkInstructionsQuery,
   workInstructionAlertCountQuery,
   workInstructionAlertsQuery,
+  workInstructionAttachedPartsQuery,
   workInstructionDetailQuery,
   workInstructionOperationsQuery,
+  workInstructionResolvedModelsQuery,
   workInstructionResolvedParametricsQuery,
   workInstructionUsageQuery,
 } from './options/work-instructions'
+export type { WorkInstructionAttachedPart } from './options/work-instructions'
 export {
   workOrderDetailQuery,
   workOrderExecutionQuery,
   workOrderExecutionsQuery,
   workOrderInstructionQuery,
+  workOrderInstructionResolvedModelsQuery,
   workOrderInstructionsQuery,
   workOrderListQuery,
   workOrderMaterialsQuery,

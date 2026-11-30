@@ -35,7 +35,16 @@ RUN apt-get update && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=build /venv /venv
 ENV PATH="/venv/bin:$PATH" PYTHONPATH="/app/src:/app/common/src" PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 QT_QPA_PLATFORM=offscreen
-RUN groupadd -r cadworker && useradd -r -g cadworker -m cadworker
+# conda-forge's FreeCAD (26.x) installs FreeCAD.so and the workbench modules
+# into the environment's lib/, not site-packages, so a bare `import FreeCAD`
+# fails. The runner already has a setting for exactly this (config.py,
+# harness.py); the image has to set it, or every job reports FreeCAD missing.
+ENV FREECAD_LIB_DIR="/venv/lib"
+# Every worker that writes to the shared vault runs as uid 999. A worker
+# creates directories there that the next one writes into (a session's staging
+# folder is created by whichever stage runs first), so the uid is pinned
+# rather than left to whatever `useradd -r` hands out in each base image.
+RUN groupadd -r cadworker && useradd -r -u 999 -g cadworker -m cadworker
 WORKDIR /app
 RUN mkdir -p /vault && chown cadworker:cadworker /vault
 # Attribution for everything this image redistributes. THIRD-PARTY-NOTICES is
@@ -49,7 +58,10 @@ COPY cascadia-workers-commons/src/ /app/common/src/
 COPY cascadia-workers-freecad-runner/entrypoint.sh /app/entrypoint.sh
 RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod +x /app/entrypoint.sh
 # Fail the build, not the first job, if FreeCAD cannot import headless here.
-RUN python -c "import FreeCAD, Part; print('FreeCAD', '.'.join(str(p) for p in FreeCAD.Version()[:3]))"
+# Through the runner's own probe, so the check exercises the same lookup
+# (FREECAD_LIB_DIR included) a job will.
+RUN python -m freecad_runner.main probe && \
+    python -c "import sys; sys.path.append('/venv/lib'); import FreeCAD, Part; print('FreeCAD', '.'.join(str(p) for p in FreeCAD.Version()[:3]))"
 USER cadworker
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=90s \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:${HEALTH_PORT:-3005}/health')"

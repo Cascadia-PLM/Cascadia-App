@@ -13,15 +13,21 @@ import {
   LogOut,
   X,
 } from 'lucide-react'
+import { hasAssemblyBlocks } from '@cascadia/commons/items/work-instruction-assembly'
 import type {
   InstructionSnapshot,
   WorkOrderInstruction,
 } from '@cascadia/commons/items/types/work-order'
 import type { StepContentBlock } from '@cascadia/commons/items/types/work-instruction'
-import type { ResolvedParametricValue } from '@/components/work-orders/useInstructionRun'
 import { Button } from '@/components/ui'
+import { StepBlockView } from '@/components/work-instructions/StepBlockView'
+import { isStepInteractiveTarget } from '@/components/work-instructions/step-keys'
 import { cn } from '@/utils'
-import { useInvalidateResources, workOrderInstructionQuery } from '@/query'
+import {
+  useInvalidateResources,
+  workOrderInstructionQuery,
+  workOrderInstructionResolvedModelsQuery,
+} from '@/query'
 import { useInstructionRun } from '@/components/work-orders/useInstructionRun'
 
 type SnapshotOperation = InstructionSnapshot['operations'][number]
@@ -211,90 +217,6 @@ function ExecutionDataField({
   }
 }
 
-function ExecutionStepBlockRenderer({
-  block,
-  fieldValues,
-  onFieldChange,
-  resolvedValues,
-  fieldsDisabled,
-}: {
-  block: StepContentBlock
-  fieldValues: Record<string, unknown>
-  onFieldChange: (blockId: string, value: unknown) => void
-  resolvedValues: Record<string, ResolvedParametricValue>
-  fieldsDisabled: boolean
-}) {
-  if (block.type === 'text') {
-    return (
-      <div className="max-w-none">
-        <p className="text-xl leading-relaxed whitespace-pre-wrap text-slate-700 dark:text-white">
-          {block.content}
-        </p>
-      </div>
-    )
-  }
-
-  if (block.type === 'image') {
-    return (
-      <div className="flex flex-col items-center">
-        {block.fileId ? (
-          <>
-            <img
-              src={`/api/v1/files/${block.fileId}`}
-              alt={block.alt || 'Step image'}
-              className="max-w-full max-h-[50vh] rounded-lg shadow-lg"
-            />
-            {block.caption && (
-              <p className="mt-4 text-lg text-slate-500 dark:text-slate-400">
-                {block.caption}
-              </p>
-            )}
-          </>
-        ) : (
-          <div className="flex items-center justify-center w-full h-64 bg-slate-100 dark:bg-slate-800 rounded-lg">
-            <p className="text-slate-500">Image placeholder</p>
-          </div>
-        )}
-      </div>
-    )
-  }
-
-  if (block.type === 'parametric') {
-    const key = `${block.partId}.${block.attributePath}`
-    const resolved = resolvedValues[key]
-    return (
-      <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-sky-50 dark:bg-sky-900/30 border border-sky-200 dark:border-sky-700 rounded-md">
-        {block.label && (
-          <span className="text-sm font-medium text-sky-700 dark:text-sky-300">
-            {block.label}:
-          </span>
-        )}
-        <span className="text-lg font-semibold text-sky-900 dark:text-sky-100">
-          {resolved?.available
-            ? (resolved.value ?? block.fallbackValue ?? '—')
-            : (block.fallbackValue ?? '—')}
-        </span>
-        {block.unit && resolved?.available && (
-          <span className="text-sm text-sky-600 dark:text-sky-400">
-            {block.unit}
-          </span>
-        )}
-      </div>
-    )
-  }
-
-  return (
-    <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 rounded-lg">
-      <ExecutionDataField
-        block={block}
-        value={fieldValues[block.id]}
-        onChange={(value) => onFieldChange(block.id, value)}
-        disabled={fieldsDisabled}
-      />
-    </div>
-  )
-}
-
 function RunInstructionPage() {
   const { id: workOrderId, instructionId } = Route.useParams()
   const { data: instruction } = useQuery(
@@ -400,6 +322,16 @@ function InstructionRunner({
     onExit: exitToWorkOrder,
   })
 
+  // The snapshot freezes which parts an assembly step names; the geometry is
+  // read live, as the parametric values are.
+  const modelsQuery = useQuery(
+    workOrderInstructionResolvedModelsQuery(
+      workOrderId,
+      instruction.id,
+      hasAssemblyBlocks(sortedSteps),
+    ),
+  )
+
   const { currentStepIndex, goToStep } = run
   const currentItem = presentationSteps[currentStepIndex]
 
@@ -422,16 +354,11 @@ function InstructionRunner({
   // Keyboard navigation (no space/enter to prevent conflicts with inputs)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      const isInput =
-        target.tagName === 'INPUT' ||
-        target.tagName === 'TEXTAREA' ||
-        target.tagName === 'SELECT'
-
       if (e.key === 'Escape') {
         handleExit()
       }
-      if (isInput) return
+      // Fields, and the controls of a 3D assembly view, keep their own keys.
+      if (isStepInteractiveTarget(e.target)) return
 
       if (e.key === 'ArrowRight') {
         e.preventDefault()
@@ -594,14 +521,26 @@ function InstructionRunner({
               <div className="space-y-8">
                 {currentItem.step.content.blocks.map(
                   (block: StepContentBlock, index: number) => (
-                    <ExecutionStepBlockRenderer
-                      key={block.id || index}
-                      block={block}
-                      fieldValues={run.fieldValues}
-                      onFieldChange={run.setFieldValue}
-                      resolvedValues={run.resolvedValues}
-                      fieldsDisabled={run.fieldsDisabled}
-                    />
+                    <div key={block.id || index}>
+                      <StepBlockView
+                        block={block}
+                        resolvedValues={run.resolvedValues}
+                        models={modelsQuery.data}
+                        modelsPending={modelsQuery.isLoading}
+                        renderDataField={(field) => (
+                          <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 rounded-lg">
+                            <ExecutionDataField
+                              block={field}
+                              value={run.fieldValues[field.id]}
+                              onChange={(value) =>
+                                run.setFieldValue(field.id, value)
+                              }
+                              disabled={run.fieldsDisabled}
+                            />
+                          </div>
+                        )}
+                      />
+                    </div>
                   ),
                 )}
                 {currentItem.step.content.blocks.length === 0 && (

@@ -27,14 +27,24 @@
 export function maxOutputTokens(
   adapter: unknown,
   limit: number,
-): Record<string, number> {
+): Record<string, unknown> {
   const name =
     typeof adapter === 'object' && adapter !== null && 'name' in adapter
       ? adapter.name
       : undefined
-  return name === 'openai'
-    ? { max_output_tokens: limit }
-    : { max_tokens: limit }
+  if (name === 'openai') return { max_output_tokens: limit }
+  if (name === 'anthropic') {
+    // Anthropic caches nothing unless asked. Every call site here is a tool
+    // loop that re-sends its whole transcript each iteration — a BOM run of
+    // fifty tool rounds re-read the same system prompt and history fifty
+    // times at full input price (700k input tokens for one stage). The
+    // top-level marker caches up to the last cacheable block on each request,
+    // so every iteration after the first reads its prefix at the cached rate.
+    // It rides with the output cap because that is the one option every
+    // `chat()` call already asks this module for.
+    return { max_tokens: limit, cache_control: { type: 'ephemeral' } }
+  }
+  return { max_tokens: limit }
 }
 
 /**

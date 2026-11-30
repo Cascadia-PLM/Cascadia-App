@@ -30,6 +30,8 @@ from .assembly import (
     apply_placement_transform,
     compose_assembly,
     compute_assembly_bounding_box,
+    describe_placed_parts,
+    find_interferences,
 )
 from .config import settings
 from .db import (
@@ -38,10 +40,10 @@ from .db import (
     claim_job,
     close_connection,
     compute_file_hash,
-    get_vault_file,
-    insert_vault_file,
+    get_stored_file_path,
     mark_job_completed,
     mark_job_failed,
+    store_generated_step,
     update_job_progress,
 )
 from .export import compute_bounding_box, export_step
@@ -526,18 +528,18 @@ def _execute_generation(
             "boundingBox": bbox.model_dump(),
         }
 
-        vault_file_id = insert_vault_file(
+        vault_file_id = store_generated_step(
             item_id=payload.itemId,
             branch_id=payload.branchId,
+            session_id=payload.sessionId,
+            node_temp_id=payload.nodeTempId,
+            kind="part_step",
             file_name=step_filename,
-            original_file_name=step_filename,
             file_size=file_size,
-            mime_type="application/step",
             file_hash=file_hash,
             storage_path=vault_storage_path,
             uploaded_by=payload.userId,
-            file_category="cad_model",
-            cad_metadata=cad_metadata,
+            metadata=cad_metadata,
         )
 
         add_job_log(
@@ -649,18 +651,20 @@ def _execute_mechanism_generation(
                 "engineeringMetadata": metadata,
             }
 
-            vault_file_id = insert_vault_file(
+            # Each role's file belongs to that role's node: its item, or —
+            # on a session that has no items yet — its tempId.
+            vault_file_id = store_generated_step(
                 item_id=mapping.itemId,
                 branch_id=payload.branchId,
+                session_id=payload.sessionId,
+                node_temp_id=mapping.tempId,
+                kind="part_step",
                 file_name=step_filename,
-                original_file_name=step_filename,
                 file_size=file_size,
-                mime_type="application/step",
                 file_hash=file_hash,
                 storage_path=vault_storage_path,
                 uploaded_by=payload.userId,
-                file_category="cad_model",
-                cad_metadata=cad_metadata,
+                metadata=cad_metadata,
             )
 
             outputs[role] = MechanismPartOutput(
@@ -690,7 +694,7 @@ def _execute_mechanism_generation(
 def _execute_assembly_composition(
     job_id: str, payload: AssemblyComposePayload
 ) -> AssemblyComposeResult:
-    """Compose child STEP files into one assembly STEP and store it in vault."""
+    """Compose child STEP files into one assembly STEP and store it."""
     start_time = time.monotonic()
 
     if not payload.placements:
@@ -700,36 +704,32 @@ def _execute_assembly_composition(
 
     total = len(payload.placements)
     parts = []
+    placed = []
     for idx, placement in enumerate(payload.placements):
-        record = get_vault_file(placement.stepFileKey)
-        if not record:
+        # A child is a vault file, or a file staged on a session that has
+        # not been materialized; the lookup covers both.
+        stored = get_stored_file_path(placement.stepFileKey)
+        if not stored:
             raise ValueError(
-                f"Vault file {placement.stepFileKey} not found "
+                f"Stored file {placement.stepFileKey} not found "
                 f"(part '{placement.partName}')"
             )
-        step_path = os.path.join(settings.vault_root, record.storage_path)
+        storage_path = stored[0]
+        step_path = os.path.join(settings.vault_root, storage_path)
         if not os.path.exists(step_path):
             raise ValueError(
-                f"STEP file missing on disk: {record.storage_path} "
+                f"STEP file missing on disk: {storage_path} "
                 f"(part '{placement.partName}')"
             )
 
         workplane = cq.importers.importStep(step_path)
         workplane = apply_placement_transform(workplane, placement.transform)
 
-        if placement.quantity > 1:
-            # The plan carries one transform per placement, so duplicate
-            # instances have nowhere distinct to go (same gap as the
-            # assembly script). Place a single instance and record the gap.
-            add_job_log(
-                job_id,
-                "warning",
-                f"Placement '{placement.partName}' has quantity "
-                f"{placement.quantity} but only one transform — "
-                "placing a single instance",
-            )
-
+        # One placement is one instance. A part used several times arrives as
+        # several placements, each with its own transform; `quantity` is kept
+        # on the payload for the record and no longer changes what is placed.
         parts.append((placement.partName, workplane))
+        placed.append((placement.tempId, placement.partName, workplane))
         progress = 5 + int(50 * (idx + 1) / total)
         update_job_progress(
             job_id, progress, f"Loaded {placement.partName} ({idx + 1}/{total})"
@@ -738,6 +738,28 @@ def _execute_assembly_composition(
     update_job_progress(job_id, 60, "Composing assembly...")
     assembly = compose_assembly(payload.assemblyName, parts)
     bbox = compute_assembly_bounding_box(assembly)
+
+    update_job_progress(job_id, 65, "Checking for interference...")
+    placed_parts = describe_placed_parts(placed)
+    interferences, unchecked_pairs = find_interferences(placed)
+    if interferences:
+        add_job_log(
+            job_id,
+            "warning",
+            f"{len(interferences)} interfering pair(s); largest "
+            f"{interferences[0].aName} / {interferences[0].bName} "
+            f"({interferences[0].volumeMm3:.1f} mm3)",
+        )
+
+    if payload.checkOnly:
+        return AssemblyComposeResult(
+            assemblyTempId=payload.assemblyTempId,
+            generationTimeMs=int((time.monotonic() - start_time) * 1000),
+            boundingBox=bbox,
+            placedParts=placed_parts,
+            interferences=interferences,
+            uncheckedPairs=unchecked_pairs,
+        )
 
     update_job_progress(job_id, 75, "Exporting assembly STEP...")
 
@@ -765,18 +787,18 @@ def _execute_assembly_composition(
             "boundingBox": bbox.model_dump(),
         }
 
-        vault_file_id = insert_vault_file(
+        vault_file_id = store_generated_step(
             item_id=payload.itemId,
             branch_id=payload.branchId,
+            session_id=payload.sessionId,
+            node_temp_id=payload.nodeTempId,
+            kind="assembly_step",
             file_name=step_filename,
-            original_file_name=step_filename,
             file_size=file_size,
-            mime_type="application/step",
             file_hash=file_hash,
             storage_path=vault_storage_path,
             uploaded_by=payload.userId,
-            file_category="cad_model",
-            cad_metadata=cad_metadata,
+            metadata=cad_metadata,
         )
 
         add_job_log(
@@ -794,6 +816,9 @@ def _execute_assembly_composition(
         fileName=step_filename,
         generationTimeMs=elapsed_ms,
         boundingBox=bbox,
+        placedParts=placed_parts,
+        interferences=interferences,
+        uncheckedPairs=unchecked_pairs,
     )
 
 

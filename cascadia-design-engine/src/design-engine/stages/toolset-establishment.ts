@@ -134,7 +134,7 @@ export async function* runToolsetEstablishmentStage(
       signal,
       isResuming,
       tools,
-      maxTokens: 8192,
+      maxTokens: 16_000,
       maxIterations: TOOLSET_MAX_ITERATIONS,
       guidance,
       clarificationRef,

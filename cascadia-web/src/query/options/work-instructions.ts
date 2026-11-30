@@ -8,6 +8,7 @@ import type {
   WorkInstructionOperation,
   WorkInstructionWithSteps,
 } from '@cascadia/commons/items/types/work-instruction'
+import type { ResolvedAssemblyModels } from '@cascadia/commons/items/work-instruction-assembly'
 import { apiFetch } from '@/api/client'
 
 /**
@@ -79,6 +80,54 @@ export function workInstructionResolvedParametricsQuery(
     },
     enabled: enabled && Boolean(id),
   })
+}
+
+/**
+ * The model each part in the template's assembly steps currently shows, keyed
+ * by the part id the block stores; `null` for a part with none to show.
+ *
+ * Keyed beneath the work instruction, so saving a step — which is how a part
+ * gets into an assembly block — refetches it. Enabled only when the template
+ * has assembly blocks.
+ */
+export function workInstructionResolvedModelsQuery(id: string, enabled = true) {
+  return queryOptions({
+    queryKey: qk.sub('work-instructions', id, 'resolve-models'),
+    queryFn: async (): Promise<ResolvedAssemblyModels> => {
+      const result = await apiFetch<{
+        data: { models?: ResolvedAssemblyModels }
+      }>(`/api/v1/work-instructions/${id}/resolve-models`)
+      return result.data.models ?? {}
+    },
+    enabled: enabled && Boolean(id),
+  })
+}
+
+/** A part attached to a work instruction, as the attachments endpoint lists it. */
+export interface WorkInstructionAttachedPart {
+  id: string
+  partId: string
+  isOutput: boolean
+  part?: {
+    id: string
+    itemNumber: string
+    name?: string | null
+    revision: string
+  }
+}
+
+/**
+ * The parts attached to a work instruction. The same key the attachment panel
+ * reads, so attaching a part there offers it to the assembly block editor
+ * without a second fetch.
+ */
+export function workInstructionAttachedPartsQuery(id: string) {
+  return entitySubQuery<WorkInstructionAttachedPart>(
+    'work-instructions',
+    id,
+    'parts',
+    'attachments',
+  )
 }
 
 /** One change alert plus the panel's pending/total counters. */

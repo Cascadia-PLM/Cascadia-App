@@ -29,8 +29,13 @@ class FreecadScriptPayload(BaseModel):
     partName: str
     userId: str
     persist: bool
+    # A persisted STEP is registered against an item (itemId, with its
+    # branchId) or against a design session's BOM node (sessionId +
+    # nodeTempId): a session has no items until it is materialized.
     itemId: Optional[str] = None
     branchId: Optional[str] = None
+    sessionId: Optional[str] = None
+    nodeTempId: Optional[str] = None
     partTempId: Optional[str] = None
     timeoutMs: Optional[int] = None
 
@@ -52,6 +57,25 @@ class Vector3(BaseModel):
     z: float
 
 
+class CylinderGroup(BaseModel):
+    """Cylindrical faces sharing a diameter and an axis direction."""
+
+    diameterMm: float
+    axis: Vector3
+    count: int
+    axisPoints: list[Vector3] = Field(default_factory=list)
+
+
+class InterfaceFrame(BaseModel):
+    """Where one declared interface sits in the part's own coordinates."""
+
+    id: str
+    origin: Vector3
+    axis: Vector3
+    xAxis: Optional[Vector3] = None
+    distanceToSurfaceMm: Optional[float] = None
+
+
 class GeometrySummary(BaseModel):
     """What the harness measured on the script's ``result`` shape."""
 
@@ -63,6 +87,9 @@ class GeometrySummary(BaseModel):
     isValid: bool
     boundingBox: BoundingBox6
     centerOfMass: Optional[Vector3] = None
+    # Cylindrical faces grouped by diameter and axis: the part's hole and
+    # boss patterns as measured, not as scripted.
+    cylinders: list[CylinderGroup] = Field(default_factory=list)
 
 
 class FreecadScriptResult(BaseModel):
@@ -82,6 +109,9 @@ class FreecadScriptResult(BaseModel):
     traceback: Optional[str] = None
     issues: list[str] = Field(default_factory=list)
     geometry: Optional[GeometrySummary] = None
+    interfaceFrames: list[InterfaceFrame] = Field(default_factory=list)
+    # A design_session_files id when the run was session-targeted. The name
+    # predates staging and is kept so stored reports still read.
     vaultFileId: Optional[str] = None
     fileName: Optional[str] = None
 

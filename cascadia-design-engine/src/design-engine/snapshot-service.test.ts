@@ -253,6 +253,21 @@ describe('DesignSnapshotService + reopenStage', () => {
     ])
   })
 
+  it('reopenStage works from a CAD stage while the session is unmaterialized', async () => {
+    // Materialization is the last stage, so a session reviewing its CAD has
+    // created nothing in PLM and may still go back to any earlier gate.
+    const session = await createSession(buildArtifacts())
+    await DesignSessionService.updateStage(session.id, 'requirements_review')
+    await engine.confirmStage(session.id, 'requirements', { force: true })
+    await DesignSessionService.updateStage(session.id, 'cad_review')
+
+    await engine.reopenStage(session.id, 'requirements_review')
+
+    expect((await DesignSessionService.getById(session.id))!.stage).toBe(
+      'requirements_review',
+    )
+  })
+
   it('reopenStage throws once the session has materialized', async () => {
     const session = await createSession(
       buildArtifacts({
@@ -404,9 +419,11 @@ describe('DesignSnapshotService + reopenStage', () => {
       /1 BOM item is still unreviewed/,
     )
 
+    // The BOM has a part to model, so the session goes on to CAD;
+    // materialization is the last stage, not the next one.
     await engine.confirmStage(session.id, 'bom', { force: true })
     expect((await DesignSessionService.getById(session.id))!.stage).toBe(
-      'materialization',
+      'cad_generation',
     )
   })
 

@@ -44,10 +44,16 @@ import {
   CAD_GENERATION_DISABLED_MESSAGE,
   resolveCadGenerationSettings,
 } from './settings'
-import type { BoundingBox3D, CadPromptContext } from './types'
 import type {
+  BoundingBox3D,
+  CadPromptContext,
+  GeneratedFileTarget,
+} from './types'
+import type {
+  CylinderGroup,
   FreecadGeometrySummary,
   FreecadScriptResult,
+  InterfaceFrame,
 } from '@/jobs/definitions/freecad-script/types'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
@@ -73,9 +79,8 @@ export interface FreecadAgentOptions {
   promptContext: CadPromptContext
   partName: string
   userId: string
-  /** The item the accepted STEP is attached to. */
-  itemId: string
-  branchId?: string
+  /** Where the accepted STEP is registered: an item, or a session's BOM node. */
+  target: GeneratedFileTarget
   /** Resolves the AI provider and budget; the global row when omitted. */
   programId?: string | null
   /** On regeneration: the script that produced the previous geometry. */
@@ -100,6 +105,7 @@ export interface FreecadAgentOptions {
 export type FreecadAgentResult =
   | {
       success: true
+      /** A session file id when the target was a session; see `GeneratedFileTarget`. */
       vaultFileId: string
       fileName: string
       boundingBox?: BoundingBox3D
@@ -109,6 +115,10 @@ export type FreecadAgentResult =
       iterations: number
       /** The model's closing remark, if it made one. */
       summary?: string
+      /** Where each declared interface sits in the part's coordinates. */
+      interfaceFrames?: Array<InterfaceFrame>
+      /** Hole and boss patterns measured on the accepted geometry. */
+      cylinders?: Array<CylinderGroup>
     }
   | {
       success: false
@@ -120,11 +130,13 @@ export type FreecadAgentResult =
 
 /** How many times one request is retried after a transient provider failure. */
 const MAX_TRANSIENT_RETRIES = 2
+/** An interface origin further than this from the surface is reported as misplaced. */
+const INTERFACE_SURFACE_TOLERANCE_MM = 0.5
 /** A script's stdout/stderr is returned to the model from the tail only. */
 const TOOL_OUTPUT_TAIL_CHARS = 2000
 const TRACEBACK_TAIL_LINES = 30
 /** Scripts are a few hundred lines at most; the summary a sentence. */
-const MAX_TOKENS = 16384
+const MAX_TOKENS = 32_000
 
 interface Attempt {
   script: string
@@ -161,6 +173,16 @@ const geometryForModelSchema = z.object({
     maxZ: z.number(),
   }),
   size: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+  cylinders: z
+    .array(
+      z.object({
+        diameterMm: z.number(),
+        axis: z.array(z.number()),
+        count: z.number(),
+        axisPoints: z.array(z.array(z.number())),
+      }),
+    )
+    .optional(),
 })
 
 const toolOutputSchema = z.object({
@@ -171,6 +193,17 @@ const toolOutputSchema = z.object({
   attemptsRemaining: z.number(),
   geometry: geometryForModelSchema.optional(),
   issues: z.array(z.string()),
+  interfaceFrames: z
+    .array(
+      z.object({
+        id: z.string(),
+        origin: z.array(z.number()),
+        axis: z.array(z.number()),
+        distanceToSurfaceMm: z.number().optional(),
+      }),
+    )
+    .optional(),
+  missingInterfaces: z.array(z.string()).optional(),
   errorMessage: z.string().optional(),
   traceback: z.string().optional(),
   stdout: z.string().optional(),
@@ -282,6 +315,10 @@ export async function generatePartWithFreecad(
     return report
   }
 
+  const expectedInterfaceIds = options.promptContext.interfaces
+    .map((i) => i.id)
+    .filter((id): id is string => !!id)
+
   const runScriptTool = toolDefinition({
     name: 'run_freecad_script',
     description:
@@ -327,7 +364,7 @@ export async function generatePartWithFreecad(
           'The FreeCAD worker could not run the script. Do not call this tool again; reply with a one-line note that generation could not run.',
       }
     }
-    return toolOutput(report, run.attempts, maxAttempts)
+    return toolOutput(report, run.attempts, maxAttempts, expectedInterfaceIds)
   })
 
   const messages = [
@@ -479,8 +516,7 @@ export async function generatePartWithFreecad(
       partName: options.partName,
       userId: options.userId,
       persist: true,
-      itemId: options.itemId,
-      branchId: options.branchId,
+      target: options.target,
       timeoutMs,
       signal: options.signal,
     })
@@ -507,6 +543,11 @@ export async function generatePartWithFreecad(
     script: run.lastSuccess.script,
     iterations: run.attempts,
     summary: finalText.trim() || undefined,
+    interfaceFrames:
+      persisted.interfaceFrames ?? run.lastSuccess.report.interfaceFrames,
+    cylinders:
+      persisted.geometry?.cylinders ??
+      run.lastSuccess.report.geometry?.cylinders,
   }
 }
 
@@ -515,6 +556,7 @@ function toolOutput(
   report: FreecadScriptResult,
   attempt: number,
   maxAttempts: number,
+  expectedInterfaceIds: Array<string> = [],
 ): ToolOutput {
   const remaining = Math.max(0, maxAttempts - attempt)
   const base = {
@@ -528,12 +570,47 @@ function toolOutput(
   }
 
   if (report.ok) {
+    const round2 = (value: number) => Number(value.toFixed(2))
+    const frames = report.interfaceFrames ?? []
+    const declared = new Set(frames.map((f) => f.id))
+    const missing = expectedInterfaceIds.filter((id) => !declared.has(id))
+    const floating = frames.filter(
+      (f) =>
+        typeof f.distanceToSurfaceMm === 'number' &&
+        f.distanceToSurfaceMm > INTERFACE_SURFACE_TOLERANCE_MM,
+    )
+    const problems: Array<string> = []
+    if (missing.length > 0) {
+      problems.push(
+        `The \`interfaces\` dict does not declare: ${missing.join(', ')}. Add a frame for each.`,
+      )
+    }
+    if (floating.length > 0) {
+      problems.push(
+        `These interface origins are not on the part's surface: ${floating
+          .map((f) => `${f.id} (${round2(f.distanceToSurfaceMm ?? 0)} mm away)`)
+          .join(', ')}. Move each origin onto the feature.`,
+      )
+    }
     return {
       ...base,
       geometry: report.geometry ? geometryForModel(report.geometry) : undefined,
+      interfaceFrames: frames.map((f) => ({
+        id: f.id,
+        origin: [round2(f.origin.x), round2(f.origin.y), round2(f.origin.z)],
+        axis: [round2(f.axis.x), round2(f.axis.y), round2(f.axis.z)],
+        distanceToSurfaceMm:
+          typeof f.distanceToSurfaceMm === 'number'
+            ? round2(f.distanceToSurfaceMm)
+            : undefined,
+      })),
+      missingInterfaces: missing.length > 0 ? missing : undefined,
       guidance:
-        'The script ran and produced valid geometry. Compare size and volume with the specification. ' +
-        'If they match, stop calling tools and reply with your summary; otherwise revise and run again.' +
+        'The script ran and produced valid geometry. Compare size and volume with the specification, and check every hole pattern and bore against `geometry.cylinders`. ' +
+        (problems.length > 0 ? problems.join(' ') + ' ' : '') +
+        (problems.length > 0 && remaining > 0
+          ? 'Revise and run again.'
+          : 'If everything matches, stop calling tools and reply with your summary; otherwise revise and run again.') +
         (remaining === 0 ? ' No attempts remain: accept this result.' : ''),
     }
   }
@@ -576,6 +653,12 @@ function geometryForModel(
       y: round(bb.maxY - bb.minY, 2),
       z: round(bb.maxZ - bb.minZ, 2),
     },
+    cylinders: geometry.cylinders?.map((group) => ({
+      diameterMm: round(group.diameterMm, 2),
+      axis: [group.axis.x, group.axis.y, group.axis.z],
+      count: group.count,
+      axisPoints: group.axisPoints.map((p) => [p.x, p.y, p.z]),
+    })),
   }
 }
 

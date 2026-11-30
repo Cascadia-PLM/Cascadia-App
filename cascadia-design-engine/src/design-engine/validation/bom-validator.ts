@@ -14,6 +14,20 @@ import {
 } from './mechanism-schemas'
 import type { BomNodeDraft, DesignArtifacts, ValidationIssue } from '../types'
 
+/**
+ * Whether a nominal-dimension key names a size, which must be positive, as
+ * opposed to a signed quantity such as an angle, an offset or a coordinate.
+ */
+export function isSizeDimension(key: string): boolean {
+  const k = key.toLowerCase()
+  if (/(angle|offset|stop|position|pos$|^x$|^y$|^z$|delta|shift|deg)/.test(k)) {
+    return false
+  }
+  return /(diameter|radius|width|length|height|depth|thickness|size|pitch|spacing|bore|od$|id$|count|^d$|^r$|^w$|^h$|^l$|^t$)/.test(
+    k,
+  )
+}
+
 export function validateBomDraft(
   artifacts: DesignArtifacts,
 ): Array<ValidationIssue> {
@@ -221,7 +235,14 @@ export function validateBomDraft(
         for (const [key, val] of Object.entries(
           iface.geometry.nominalDimensions,
         )) {
-          if (typeof val !== 'number' || val <= 0) {
+          // Sizes must be positive; a signed quantity (a stop angle of
+          // -45°, an offset below a datum) is legitimately negative or zero
+          // and used to block BOM confirmation as an "error".
+          const invalid =
+            typeof val !== 'number' ||
+            !Number.isFinite(val) ||
+            (val <= 0 && isSizeDimension(key))
+          if (invalid) {
             issues.push({
               severity: 'error',
               message: `Interface "${iface.id}" on ${node.name}: dimension "${key}" must be a positive number`,

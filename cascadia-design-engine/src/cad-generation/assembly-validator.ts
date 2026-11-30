@@ -13,6 +13,10 @@
 
 import type { BomNodeDraft } from '@/design-engine/types'
 import type { AssemblyPlan, AssemblyValidation, BoundingBox3D } from './types'
+import {
+  isAssemblyNode,
+  needsGeneratedCad,
+} from '@/design-engine/bom-structure'
 
 /**
  * Validate that an assembly is ready for composition.
@@ -24,7 +28,7 @@ export function validateAssemblyReadiness(
 
   // Check all children have STEP files
   for (const child of assemblyNode.children) {
-    if (child.isNew && child.partType === 'Manufacture') {
+    if (needsGeneratedCad(child)) {
       if (!child.cadGeneration || child.cadGeneration.status !== 'complete') {
         issues.push({
           severity: 'error',
@@ -35,7 +39,7 @@ export function validateAssemblyReadiness(
     }
 
     // Check sub-assemblies have their STEP file too
-    if (child.children.length > 0) {
+    if (isAssemblyNode(child)) {
       if (
         !child.assemblyComposition ||
         child.assemblyComposition.status !== 'complete'

@@ -46,7 +46,7 @@ import { programs } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 
 /** Parts the (mocked) FreeCAD agent was asked to generate, in order. */
-const agentRuns: Array<{ partName: string; itemId: string }> = []
+const agentRuns: Array<{ partName: string; nodeTempId: string }> = []
 /** tempIds the fake generator generated, one array per run of the stage. */
 const generatedRuns: Array<Array<string>> = []
 /** Statuses the fake generator was handed, one snapshot per run. */
@@ -57,11 +57,15 @@ const failTempIds = new Set<string>()
 let realGenerateAllParts: typeof PartGenerator.generateAllParts
 
 vi.mock('@/cad-generation/freecad-agent', () => ({
-  generatePartWithFreecad: (options: { partName: string; itemId: string }) => {
-    agentRuns.push({ partName: options.partName, itemId: options.itemId })
+  generatePartWithFreecad: (options: {
+    partName: string
+    target: { sessionId: string; nodeTempId: string }
+  }) => {
+    const { nodeTempId } = options.target
+    agentRuns.push({ partName: options.partName, nodeTempId })
     return Promise.resolve({
       success: true,
-      vaultFileId: `vault-${options.itemId}`,
+      vaultFileId: `staged-${nodeTempId}`,
       fileName: `${options.partName}.step`,
       script: 'import Part\nresult = Part.makeBox(10, 10, 5)\n',
       iterations: 1,
@@ -186,17 +190,8 @@ function artifactsFor(bom: BomDraft): DesignArtifacts {
     bom,
     clarifications: [],
     userMessages: [],
-    materializationResult: {
-      designId: 'design-1',
-      createdItems: bom.rootAssembly.children.map((child) => ({
-        tempId: child.tempId,
-        itemId: `item-${child.tempId}`,
-        itemNumber: child.tempId.toUpperCase(),
-        itemType: 'Part',
-        name: child.name,
-      })),
-      bomRelationshipsCreated: 0,
-    },
+    // No materializationResult: CAD runs before the session has items, and
+    // the stage must not ask for one.
   }
 }
 
@@ -331,22 +326,19 @@ describe('generateAllParts resume filter', () => {
     const events: Array<StageEvent> = []
     for await (const event of realGenerateAllParts(bom.rootAssembly, {
       concurrency: 2,
-      tempIdToItemId: new Map([
-        ['p1', 'item-p1'],
-        ['p2', 'item-p2'],
-      ]),
+      sessionId: '44444444-4444-4444-8444-444444444444',
       userId: '33333333-3333-4333-8333-333333333333',
     })) {
       events.push(event)
     }
 
-    expect(agentRuns).toEqual([{ partName: 'Part p2', itemId: 'item-p2' }])
-    // The finished part's vault pointer survives untouched.
+    expect(agentRuns).toEqual([{ partName: 'Part p2', nodeTempId: 'p2' }])
+    // The finished part's file pointer survives untouched.
     expect(first.cadGeneration.stepFileKey).toBe('vault-p1')
     expect(second.cadGeneration).toMatchObject({
       status: 'complete',
       generationMethod: 'freecad',
-      stepFileKey: 'vault-item-p2',
+      stepFileKey: 'staged-p2',
       iterations: 1,
     })
     expect(

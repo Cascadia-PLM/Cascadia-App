@@ -17,6 +17,8 @@
  * those, because no revision of the script can fix them.
  */
 
+import { fileTargetPayload } from './types'
+import type { GeneratedFileTarget } from './types'
 import type { FreecadScriptResult } from '@/jobs/definitions/freecad-script/types'
 import { freecadScriptResultSchema } from '@/jobs/definitions/freecad-script/types'
 import { ExternalServiceError } from '@/errors'
@@ -25,10 +27,10 @@ export interface ExecuteFreecadScriptOptions {
   script: string
   partName: string
   userId: string
-  /** Store the STEP in the vault (needs `itemId`). False while iterating. */
+  /** Store the STEP and register it against `target`. False while iterating. */
   persist: boolean
-  itemId?: string
-  branchId?: string
+  /** Required when `persist` is true. */
+  target?: GeneratedFileTarget
   partTempId?: string
   /** The script's own wall-clock budget; the worker clamps it. */
   timeoutMs?: number
@@ -56,6 +58,19 @@ export const EXECUTION_OVERHEAD_MS = 90_000
 /**
  * Run one script in the FreeCAD worker and return its report.
  */
+/** A JSON value with every null-valued object member removed, recursively. */
+export function withoutNulls(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNulls)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, member]) => member !== null)
+        .map(([key, member]) => [key, withoutNulls(member)]),
+    )
+  }
+  return value
+}
+
 export async function executeFreecadScript(
   options: ExecuteFreecadScriptOptions,
 ): Promise<FreecadScriptResult> {
@@ -63,6 +78,10 @@ export async function executeFreecadScript(
   const { JobService } = await import('@/jobs/JobService')
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_SCRIPT_TIMEOUT_MS
+  const itemId =
+    options.target && 'itemId' in options.target
+      ? options.target.itemId
+      : undefined
   const job = await JobService.submit(
     'generation.cad.freecad',
     {
@@ -70,14 +89,14 @@ export async function executeFreecadScript(
       partName: options.partName,
       userId: options.userId,
       persist: options.persist,
-      itemId: options.itemId,
-      branchId: options.branchId,
+      ...(options.target ? fileTargetPayload(options.target) : {}),
       partTempId: options.partTempId,
       timeoutMs,
     },
     options.userId,
-    options.persist && options.itemId
-      ? { priority: 'high', itemId: options.itemId }
+    // The job is linked to an item only when there is one to link it to.
+    options.persist && itemId
+      ? { priority: 'high', itemId }
       : { priority: 'high' },
   )
 
@@ -103,7 +122,12 @@ export async function executeFreecadScript(
     }
 
     if (current.status === 'completed') {
-      const parsed = freecadScriptResultSchema.safeParse(current.result)
+      // Nulls dropped first: a Python worker serializes an unset optional as
+      // null, the schema's optionals mean "absent", and the mismatch used to
+      // reject every report — a successful one included — as malformed.
+      const parsed = freecadScriptResultSchema.safeParse(
+        withoutNulls(current.result),
+      )
       if (!parsed.success) {
         throw new ExternalServiceError(
           FREECAD_WORKER_SERVICE,

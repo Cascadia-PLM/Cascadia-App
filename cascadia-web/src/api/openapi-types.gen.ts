@@ -1538,6 +1538,38 @@ export interface paths {
         patch: operations["patchApiV1DesignEngineSessionsById"];
         trace?: never;
     };
+    "/api/v1/design-engine/sessions/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFilesByFileId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/design-engine/sessions/{id}/fork": {
         parameters: {
             query?: never;
@@ -5465,6 +5497,26 @@ export interface paths {
         patch: operations["patchApiV1WorkInstructionsByIdParts"];
         trace?: never;
     };
+    "/api/v1/work-instructions/{id}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in this template's assembly steps to their current 3D models
+         * @description For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.
+         */
+        get: operations["getApiV1WorkInstructionsByIdResolveModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-instructions/{id}/resolve-parametric": {
         parameters: {
             query?: never;
@@ -5740,6 +5792,26 @@ export interface paths {
         put?: never;
         /** Re-freeze a traveler line from its template (only while unexecuted) */
         post: operations["postApiV1WorkOrdersByIdInstructionsByInstructionIdRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/instructions/{instructionId}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in the snapshot's assembly steps to their current 3D models
+         * @description The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.
+         */
+        get: operations["getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -9370,10 +9442,47 @@ export interface operations {
                     };
                     description?: string;
                     /** @enum {string} */
-                    stage?: "idle" | "toolset_establishment" | "toolset_review" | "requirements_drafting" | "requirements_review" | "bom_drafting" | "bom_review" | "materialization" | "cad_generation" | "cad_review" | "assembly_composition" | "assembly_review" | "complete" | "error";
+                    stage?: "idle" | "toolset_establishment" | "toolset_review" | "requirements_drafting" | "requirements_review" | "bom_drafting" | "bom_review" | "electronics_drafting" | "electronics_review" | "cad_generation" | "cad_review" | "assembly_composition" | "assembly_review" | "firmware_drafting" | "firmware_review" | "simulation" | "simulation_review" | "work_instructions_drafting" | "work_instructions_review" | "materialization" | "complete" | "error";
                 };
             };
         };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFilesByFileId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
@@ -9493,13 +9602,21 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    action: "start_toolset" | "start_requirements" | "start_bom" | "start_cad_generation" | "start_assembly_composition" | "regenerate_part" | "resume" | "confirm_toolset" | "confirm_requirements" | "confirm_bom" | "confirm_cad" | "confirm_assembly" | "answer_clarification" | "send_message" | "revise" | "reopen_stage";
+                    action: "start_toolset" | "start_requirements" | "start_bom" | "start_cad_generation" | "start_assembly_composition" | "start_electronics" | "start_firmware" | "start_work_instructions" | "plan_simulation" | "run_simulation" | "select_checks" | "run_correction" | "decide_changes" | "revise_board" | "revise_firmware" | "revise_work_instruction" | "regenerate_part" | "resume" | "confirm_toolset" | "confirm_requirements" | "confirm_bom" | "confirm_cad" | "confirm_assembly" | "confirm_electronics" | "confirm_firmware" | "confirm_simulation" | "confirm_work_instructions" | "answer_clarification" | "send_message" | "revise" | "reopen_stage";
                     answer?: string;
+                    decisions?: {
+                        approved: boolean;
+                        changeId: string;
+                        note?: string;
+                    }[];
                     feedback?: string;
                     force?: boolean;
                     message?: string;
                     questionId?: string;
                     queue?: boolean;
+                    selection?: {
+                        [key: string]: boolean;
+                    };
                     /** @enum {string} */
                     targetStage?: "toolset_review" | "requirements_review" | "bom_review";
                     tempId?: string;
@@ -19755,6 +19872,44 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1WorkInstructionsByIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1WorkInstructionsByIdResolveParametric: {
         parameters: {
             query?: never;
@@ -19835,6 +19990,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -19855,7 +20038,7 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
@@ -19909,6 +20092,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -19929,7 +20140,7 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
@@ -20499,6 +20710,45 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                instructionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

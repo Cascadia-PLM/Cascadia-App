@@ -62,3 +62,9 @@ __pycache__/
 # objects to, since build output is ordinary text with nothing sensitive in
 # it. Ignored so a stray redirect cannot repeat that.
 .build_*.log
+
+# Design-engine lab output
+lab-runs/
+
+# Sample outputs from running the KiCad worker by hand
+cascadia-workers-kicad/out/

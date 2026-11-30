@@ -5,7 +5,10 @@
  * Materialization Service
  *
  * Converts the session's reviewed artifacts (requirements + BOM draft) into
- * real PLM data. The contract is computed by plan() and shared between
+ * real PLM data, and attaches the files the session generated along the way.
+ * It is the session's last stage and its only write into PLM: until it runs,
+ * a session owns no item, and abandoning one leaves nothing behind. The
+ * contract is computed by plan() and shared between
  * preview() and execute(), so what the user is told will happen is exactly
  * what happens:
  *
@@ -21,11 +24,16 @@
  *   letters when the ECO is reviewed, approved, and merged to main.
  */
 
-import { and, asc, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
+import { DesignSessionFileService } from './session-files'
+import { resolveSessionBranchId } from './session-branch'
+import { nextStageAfter } from './stage-flow'
+import { buildOperations, involvedTempIds } from './work-instructions/blocks'
 import { activeRequirements } from './types'
 import type { BaseItem } from '@/items/types/base'
 import type { DesignSession } from './session-service'
+import type { WorkInstructionDraft } from './multidomain-types'
 import type {
   BomNodeDraft,
   MaterializationJournal,
@@ -40,8 +48,18 @@ import { BranchService } from '@/services/BranchService'
 import { CatalogService } from '@/services/CatalogService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { AlreadyExistsError, ConflictError, ValidationError } from '@/errors'
+import {
+  cadJobOutputFormats,
+  configuredCadOutputFormats,
+} from '@/jobs/definitions/conversion/types'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
+import { takeFirst } from '@/db/take-first'
+import {
+  workInstructionOperations,
+  workInstructionPartAttachments,
+  workInstructionSteps,
+} from '@/db/schema/items'
 // Aliased: `preview()` builds a local `items` array of its own.
 import { items as itemsTable } from '@/db/schema'
 import { notDeleted } from '@/db/filters'
@@ -116,6 +134,14 @@ async function findByMaterializationKey(
 
   const row = rows.at(0)
   return row ? { itemId: row.id, itemNumber: row.itemNumber } : null
+}
+
+/**
+ * A value as JSON would store it: `undefined` members dropped, dates as ISO
+ * strings, nothing that is not a JSON value left inside.
+ */
+function toJsonValue<T>(value: T): unknown {
+  return JSON.parse(JSON.stringify(value)) as unknown
 }
 
 export class MaterializationService {
@@ -241,20 +267,34 @@ export class MaterializationService {
       })
     }
 
+    const instructions = (
+      artifacts.workInstructions?.instructions ?? []
+    ).filter((draft) => draft.steps.length > 0)
+    for (const draft of instructions) {
+      items.push({
+        tempId: `wi:${draft.id}`,
+        name: draft.name,
+        itemType: 'WorkInstruction',
+        isNew: true,
+      })
+    }
+
     return {
       plan,
       newPartsCount: newParts,
       reusedPartsCount: reusedParts,
       newRequirementsCount,
       bomRelationshipsCount: bomRelationships,
+      newWorkInstructionsCount: instructions.length,
       items,
     }
   }
 
   /**
    * Execute materialization following the plan: create the design if needed,
-   * then create all requirements, parts, and BOM relationships in 'Draft'
-   * state on the target design's main branch.
+   * create all requirements, parts, and BOM relationships in 'Draft' state on
+   * the target design's main branch (or the ECO's), then attach the session's
+   * staged files to the items they were generated for.
    */
   static async execute(
     session: DesignSession,
@@ -471,7 +511,7 @@ export class MaterializationService {
     // change action so it appears in the Affected Items tab for review.
     const createItem = async (
       tempId: string,
-      type: 'Requirement' | 'Part',
+      type: 'Requirement' | 'Part' | 'WorkInstruction',
       data: BaseItem,
     ): Promise<{ itemId: string; itemNumber: string }> => {
       // Already journaled: the previous run created (and, on the ECO path,
@@ -517,7 +557,7 @@ export class MaterializationService {
     }
 
     const createItemUnjournaled = async (
-      type: 'Requirement' | 'Part',
+      type: 'Requirement' | 'Part' | 'WorkInstruction',
       data: BaseItem,
     ): Promise<BaseItem> => {
       if (changeOrderBranchId) {
@@ -653,7 +693,13 @@ export class MaterializationService {
             const catalogEntry = await CatalogService.getById(
               node.catalogComponentId,
             )
-            attributes.catalogSnapshot = {
+            // Through `toJsonValue`: a snapshot is stored as JSON and the item
+            // schema accepts only JSON values. `selectedStockSize` is undefined
+            // for everything that is not raw stock, and `undefined` is not a
+            // JSON value — so every BOM with a catalog-matched purchased part
+            // (which is most of them) failed materialization with a bare
+            // "Validation failed" on `attributes.catalogSnapshot`.
+            attributes.catalogSnapshot = toJsonValue({
               catalogComponentId: catalogEntry.id,
               name: catalogEntry.name,
               dimensions: catalogEntry.dimensions,
@@ -664,7 +710,7 @@ export class MaterializationService {
               designNotes: catalogEntry.designNotes,
               selectedStockSize: node.selectedStockSize,
               snapshotDate: new Date().toISOString(),
-            }
+            })
             // Extract cost from first supplier. `parts.cost` is a decimal
             // column, which Drizzle and `partSchema` both take as a string.
             const primarySupplier = catalogEntry.suppliers[0]
@@ -682,12 +728,12 @@ export class MaterializationService {
             (m) => m.tempId === node.tempId,
           )
           if (roleMapping) {
-            attributes.mechanismMetadata = {
+            attributes.mechanismMetadata = toJsonValue({
               mechanismType: parentNode.mechanismTemplate.mechanismType,
               role: roleMapping.role,
               parameters: parentNode.mechanismTemplate.parameters,
               parentAssemblyTempId: parentNode.tempId,
-            }
+            })
           }
         }
 
@@ -759,8 +805,137 @@ export class MaterializationService {
 
     await createPartNode(bom.rootAssembly)
 
-    // Step 4: Update session and save materialization result to artifacts
-    await DesignSessionService.setMaterializedDesign(session.id, designId)
+    // Step 4: Attach what the session generated before it had items — part
+    // and assembly STEPs today — to the items just created, on the branch
+    // they were created on. Before the session is marked complete, because
+    // that clears the journal: a failure here must leave a resumable run, not
+    // a finished session whose items have no geometry. Not journaled itself;
+    // each staged row records its own attachment (see `attachToItems`).
+    const filesBranchId = await resolveSessionBranchId({
+      designId,
+      ecoId: changeOrderId,
+    })
+    if (!filesBranchId) {
+      throw new ValidationError(
+        'Could not resolve the branch to attach generated files on',
+      )
+    }
+    const newlyAttached: Array<{
+      vaultFileId: string
+      itemId: string
+      fileName: string
+    }> = []
+    const attachedFiles = await DesignSessionFileService.attachToItems({
+      sessionId: session.id,
+      artifacts,
+      tempIdToItemId: new Map(createdItems.map((i) => [i.tempId, i.itemId])),
+      branchId: filesBranchId,
+      userId,
+      onAttached: (file) => newlyAttached.push(file),
+    })
+
+    // A STEP is not something the item page can show: the viewer reads the
+    // GLB/STL the CAD converter derives from it. An upload queues that
+    // conversion; so must this, or every generated part arrives with
+    // geometry nobody can look at. Best effort — an item with only its STEP
+    // is complete, and the conversion can be asked for from its page.
+    await queueViewables(newlyAttached, filesBranchId, userId)
+
+    // Step 4b: The work instructions the session drafted, now that the parts
+    // they build exist. Each becomes a WorkInstruction item whose output part
+    // is the node it builds. Work instructions are free-lifecycle and never
+    // branch-protected, so they are created on main even when the parts went
+    // onto a change order's branch. One that cannot be created is reported,
+    // not fatal: the design is whole without it.
+    const workInstructionOutcome = {
+      created: 0,
+      failed: [] as Array<{ name: string; reason: string }>,
+    }
+    for (const draft of artifacts.workInstructions?.instructions ?? []) {
+      if (draft.steps.length === 0) continue
+      const outputPartId = tempIdToItemId.get(draft.outputTempId)
+      if (!outputPartId) {
+        workInstructionOutcome.failed.push({
+          name: draft.name,
+          reason: 'the part it builds was not created',
+        })
+        continue
+      }
+      try {
+        const key = `wi:${draft.id}`
+        const journaled = journal.items[key]
+        let instructionId = journaled?.itemId
+        let instructionNumber = journaled?.itemNumber ?? ''
+        if (!instructionId) {
+          const orphan = resumed
+            ? await findByMaterializationKey(
+                materializationKey(session.id, key),
+              )
+            : null
+          const item =
+            orphan ??
+            (await ItemService.create(
+              'WorkInstruction',
+              {
+                name: draft.name,
+                revision: '-',
+                itemType: 'WorkInstruction',
+                designId,
+                description: draft.description,
+                estimatedTime: draft.estimatedTimeMin,
+                difficulty: draft.difficulty,
+                safetyNotes: draft.safetyNotes,
+                requiredTools: draft.requiredTools,
+                outputPartId,
+                attributes: {
+                  [MATERIALIZATION_KEY]: materializationKey(session.id, key),
+                },
+              } as BaseItem,
+              userId,
+            ))
+          instructionId = orphan ? orphan.itemId : (item as BaseItem).id
+          instructionNumber = item.itemNumber ?? ''
+          if (!instructionId) throw new Error('the item was not created')
+          journal.items[key] = {
+            itemId: instructionId,
+            itemNumber: instructionNumber,
+            itemType: 'WorkInstruction',
+            name: draft.name,
+          }
+          await saveJournal()
+        }
+        await writeInstructionContent(
+          instructionId,
+          draft,
+          (tempId) => tempIdToItemId.get(tempId),
+          userId,
+        )
+        createdItems.push({
+          tempId: key,
+          itemId: instructionId,
+          itemNumber: instructionNumber,
+          itemType: 'WorkInstruction',
+          name: draft.name,
+        })
+        workInstructionOutcome.created++
+      } catch (error) {
+        serviceLogger.warn(
+          { err: error, sessionId: session.id, instruction: draft.name },
+          'Could not materialize a drafted work instruction',
+        )
+        workInstructionOutcome.failed.push({
+          name: draft.name,
+          reason: error instanceof Error ? error.message : String(error),
+        })
+      }
+    }
+
+    // Step 5: Update session and save materialization result to artifacts
+    await DesignSessionService.setMaterializedDesign(
+      session.id,
+      designId,
+      nextStageAfter('materialization', artifacts),
+    )
 
     const result: MaterializationResult = {
       mode: plan.mode,
@@ -771,11 +946,133 @@ export class MaterializationService {
       ...(changeOrderNumber ? { ecoNumber: changeOrderNumber } : {}),
       createdItems,
       bomRelationshipsCreated,
+      attachedFiles,
+      ...(workInstructionOutcome.created > 0 ||
+      workInstructionOutcome.failed.length > 0
+        ? { workInstructions: workInstructionOutcome }
+        : {}),
     }
 
-    // Save result into artifacts for downstream CAD generation stage
+    // Save the result into artifacts: it is what the workspace shows, and
+    // what marks the session as materialized for every later decision.
     await this.saveMaterializationResult(session.id, result)
 
     return result
   }
+}
+
+const STEP_FILE = /\.(step|stp)$/i
+
+/** Queue the viewer derivatives of each newly attached STEP. */
+async function queueViewables(
+  files: ReadonlyArray<{
+    vaultFileId: string
+    itemId: string
+    fileName: string
+  }>,
+  branchId: string,
+  userId: string,
+): Promise<void> {
+  const steps = files.filter((file) => STEP_FILE.test(file.fileName))
+  if (steps.length === 0) return
+  const { JobService } = await import('@/jobs/JobService')
+  const outputFormats = cadJobOutputFormats(configuredCadOutputFormats(), false)
+  let failed = 0
+  for (const file of steps) {
+    try {
+      await JobService.submit(
+        'conversion.cad.step-to-stl',
+        {
+          vaultFileId: file.vaultFileId,
+          itemId: file.itemId,
+          outputBranchId: branchId,
+          outputFormats,
+          meshQuality: 'standard',
+          decompose: false,
+          userId,
+        },
+        userId,
+        { itemId: file.itemId },
+      )
+    } catch (error) {
+      failed++
+      if (failed === 1) {
+        serviceLogger.warn(
+          { err: error, itemId: file.itemId },
+          'Could not queue the viewable conversion of a generated STEP',
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Write a drafted instruction's operations, steps and part attachments onto
+ * its item. A no-op when the item already has steps: a resumed run that
+ * created the item and its content must not write the content twice, and one
+ * that created only the item must still write it.
+ */
+async function writeInstructionContent(
+  workInstructionId: string,
+  draft: WorkInstructionDraft,
+  itemIdOf: (tempId: string) => string | undefined,
+  userId: string,
+): Promise<void> {
+  await db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: workInstructionSteps.id })
+      .from(workInstructionSteps)
+      .where(eq(workInstructionSteps.workInstructionId, workInstructionId))
+      .limit(1)
+    if (existing) return
+
+    const operations = buildOperations(draft, itemIdOf, () =>
+      crypto.randomUUID(),
+    )
+    let stepIndex = 0
+    for (const [index, operation] of operations.entries()) {
+      const row = takeFirst(
+        await tx
+          .insert(workInstructionOperations)
+          .values({
+            workInstructionId,
+            orderIndex: index,
+            title: operation.title.slice(0, 500),
+          })
+          .returning({ id: workInstructionOperations.id }),
+      )
+      for (const step of operation.steps) {
+        await tx.insert(workInstructionSteps).values({
+          workInstructionId,
+          operationId: row.id,
+          orderIndex: stepIndex++,
+          title: step.title.slice(0, 500),
+          content: { blocks: step.blocks },
+        })
+      }
+    }
+
+    // The parts the procedure handles besides the one it builds, so a change
+    // to any of them raises a change alert on the instruction.
+    const partIds = [
+      ...new Set(
+        involvedTempIds(draft)
+          .map(itemIdOf)
+          .filter((id): id is string => !!id),
+      ),
+    ]
+    if (partIds.length > 0) {
+      await tx
+        .insert(workInstructionPartAttachments)
+        .values(
+          partIds.map((partId) => ({
+            workInstructionId,
+            partId,
+            isOutput: false,
+            createdBy: userId,
+          })),
+        )
+        .onConflictDoNothing()
+    }
+  })
 }

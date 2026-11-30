@@ -48,7 +48,11 @@ describe('createToolEventTracker', () => {
   it('reassembles incrementally streamed arguments and pairs the result', () => {
     const t = createToolEventTracker()
     // id + name arrive on the start event; args stream in pieces against the id.
-    expect(t.handle(startChunk('c1', 'search_parts'))).toEqual([])
+    // The start announces that the call is being written — the only sign of
+    // life during a long turn — but the call itself is not reported yet.
+    expect(t.handle(startChunk('c1', 'search_parts'))).toEqual([
+      { type: 'progress', text: 'Preparing: search parts…' },
+    ])
     expect(t.handle(argsChunk('c1', '{"query":'))).toEqual([])
     expect(t.handle(argsChunk('c1', '"bear'))).toEqual([])
     expect(t.handle(argsChunk('c1', 'ing"}'))).toEqual([])

@@ -62,11 +62,15 @@ export interface AiModelOption {
 export const FALLBACK_MODELS: Record<AiProviderType, Array<string>> = {
   openai: ['gpt-5.6-sol', 'gpt-5.6-terra', 'gpt-5.6-luna', 'gpt-5.5'],
   deepseek: ['deepseek-reasoner', 'deepseek-chat'],
+  // Anthropic re-verified 2026-11-28: the 5.5 generation and Fable 5.2 lead;
+  // the previous generation is still served and stays selectable.
   anthropic: [
+    'claude-fable-5-2',
+    'claude-opus-5-5',
+    'claude-sonnet-5-5',
+    'claude-haiku-5-5',
     'claude-opus-5',
     'claude-sonnet-5',
-    'claude-fable-5',
-    'claude-haiku-4-5',
   ],
   gemini: [
     'gemini-3.6-flash',
@@ -90,7 +94,7 @@ export const FALLBACK_MODELS: Record<AiProviderType, Array<string>> = {
 export const DEFAULT_MODEL: Record<AiProviderType, string> = {
   openai: 'gpt-5.6-terra',
   deepseek: 'deepseek-chat',
-  anthropic: 'claude-sonnet-5',
+  anthropic: 'claude-sonnet-5-5',
   gemini: 'gemini-3.6-flash',
   ollama: 'llama3.3',
 }

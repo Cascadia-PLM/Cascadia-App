@@ -1,8 +1,8 @@
 # CLAUDE.md — @cascadia/design-engine
 
 The collaborative design engine — the multi-stage AI workflow that takes a
-design brief to requirements, a BOM, materialized PLM items, CAD and an
-assembly — and the generative CAD it drives, under `src/cad-generation/`:
+design brief to requirements, a BOM, CAD, an assembly and, as its last
+stage, materialized PLM items — and the generative CAD it drives, under `src/cad-generation/`:
 AI-written FreeCAD scripts executed by the headless FreeCAD worker, CadQuery
 templates and mechanisms, assembly composition. AGPL-3.0-or-later like the rest
 of the repository.
@@ -32,7 +32,7 @@ from two entry points, called by the app's composition roots
   `registerCadGenerationClient()` register the sidebar entry, the UI slots on
   parts and the admin CAD-generation section; the `/designs/collaborative`
   routes under `src/routes/` are composed by `cascadia-app/vite.config.ts`.
-- `src/db/schema/design-engine.ts` — its two tables, re-exported from
+- `src/db/schema/design-engine.ts` — its three tables, re-exported from
   `cascadia-app/src/modules.schema.ts` so drizzle-kit sees them. A schema
   change here commits its migration under `cascadia-app/drizzle/` like any
   other.
@@ -52,7 +52,12 @@ shadow the other).
 FreeCAD runner (`cascadia-workers-freecad-runner/`) exist to serve this
 package. They are services in the root `docker-compose.yml` (profiles `dev`
 and `cad`), started by `npm run workers:dev` or individually with
-`npm run cadgen:worker:dev` / `npm run freecad:worker:dev`. Their suites run
+`npm run cadgen:worker:dev` / `npm run freecad:worker:dev`. Three more serve
+the electronics, firmware and simulation stages — `cascadia-workers-kicad/`,
+`cascadia-workers-firmware/`, `cascadia-workers-sim/` — started the same way
+(`npm run kicad:worker:dev`, `firmware:worker:dev`, `sim:worker:dev`); those
+stages and the correction loop are documented in
+`docs/features/design-engine-multidomain.md`. Their suites run
 locally only — see `docs/development/python-worker-tests.md`.
 
 **Tests** run with the shared suite against the test database:

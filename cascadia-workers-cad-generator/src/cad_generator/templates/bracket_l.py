@@ -7,6 +7,8 @@ from __future__ import annotations
 
 import cadquery as cq
 
+from ._edges import fillet_edges_at
+
 
 def make_bracket_l(params: dict[str, float]) -> cq.Workplane:
     l1 = params["leg1_length"]
@@ -32,8 +34,11 @@ def make_bracket_l(params: dict[str, float]) -> cq.Workplane:
     )
 
     if fr and fr > 0:
-        # Fillet the inner corner
-        result = result.edges("|Y").fillet(min(fr, t * 0.9))
+        # Fillet the inner corner only. This used to fillet every edge along Y
+        # — including both edges of each leg's end face, where two fillets of
+        # radius up to 0.9·t cannot fit on a face t wide and the kernel raised
+        # StdFail, so any L-bracket asked for with a fillet failed outright.
+        result = fillet_edges_at(result, [(t, t)], min(fr, t * 0.9, min(l1, l2) - t))
 
     if hd and hd > 0:
         # Add mounting holes on leg1 (bottom face)

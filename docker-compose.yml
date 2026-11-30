@@ -292,6 +292,120 @@ services:
     networks:
       - cascadia-network
 
+  # KiCad Worker (Python - schematic, ERC, draft board, STEP for the design engine)
+  kicad-worker-dev:
+    build:
+      context: .
+      dockerfile: cascadia-workers-kicad/Dockerfile
+    container_name: cascadia-kicad-worker-dev
+    restart: unless-stopped
+    profiles:
+      - dev
+      - cad
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
+      VAULT_ROOT: /vault
+      WORKER_CONCURRENCY: 2
+      HEALTH_PORT: 3007
+    volumes:
+      - ./vault:/vault
+    ports:
+      - '127.0.0.1:3007:3007'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python3',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:3007/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - cascadia-network
+
+  # Firmware Worker (Python - PlatformIO build, host unit tests, cppcheck, simavr)
+  firmware-worker-dev:
+    build:
+      context: .
+      dockerfile: cascadia-workers-firmware/Dockerfile
+    container_name: cascadia-firmware-worker-dev
+    restart: unless-stopped
+    profiles:
+      - dev
+      - cad
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
+      VAULT_ROOT: /vault
+      WORKER_CONCURRENCY: 2
+      HEALTH_PORT: 3006
+    volumes:
+      - ./vault:/vault
+    ports:
+      - '127.0.0.1:3006:3006'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:3006/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - cascadia-network
+
+  # Simulation Worker (Python - ngspice, CalculiX FEA, motion and mass checks)
+  sim-worker-dev:
+    build:
+      context: .
+      dockerfile: cascadia-workers-sim/Dockerfile
+    container_name: cascadia-sim-worker-dev
+    restart: unless-stopped
+    profiles:
+      - dev
+      - cad
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
+      VAULT_ROOT: /vault
+      WORKER_CONCURRENCY: 2
+      HEALTH_PORT: 3008
+    volumes:
+      - ./vault:/vault
+    ports:
+      - '127.0.0.1:3008:3008'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          "import urllib.request; urllib.request.urlopen('http://localhost:3008/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+    networks:
+      - cascadia-network
+
   # Optional: pgAdmin for database management
   pgadmin:
     image: docker.io/dpage/pgadmin4:latest@sha256:3591b3d02910dcd817dec6fcaa681c278ba6966945283dd0ea0042731c330c83

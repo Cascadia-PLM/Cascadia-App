@@ -6,20 +6,28 @@
  *
  * Composes assemblies bottom-up: for each assembly node where all children
  * have STEP files, generates an assembly plan via LLM, serializes it to a
- * FreeCAD assembly script (the plan's portable record), renders the composed
- * STEP via the CadQuery/OCCT worker (generation.cad.assemble), and stores the
- * assembled STEP file in the vault.
+ * FreeCAD assembly script (the plan's portable record), and renders the
+ * composed STEP via the CadQuery/OCCT worker (generation.cad.assemble).
+ *
+ * Like part CAD, this runs before materialization: the composed STEP is
+ * staged against the session and the assembly's BOM node, and attached to
+ * the assembly item when materialization creates it. A session materialized
+ * under the old order attaches straight to its item instead.
  *
  * Multi-level assemblies are processed in topological order (leaves first);
  * a composed sub-assembly's STEP + bounding box feed its parent's planning.
  */
 
 import { DesignSessionService } from '../session-service'
+import { assemblyFileTarget, sessionFileTargets } from '../session-file-targets'
+import { nodeBoundingBox, nodeStepFileKey } from '../bom-structure'
 import { unresolvedComments } from '../types'
 import type { DesignSession } from '../session-service'
 import type { DesignArtifacts, StageEvent } from '../types'
-import type { BoundingBox3D } from '@/cad-generation/types'
-import type { AssemblyClarificationRequest } from '@/cad-generation/assembly-planner'
+import type {
+  AssemblyChildData,
+  AssemblyClarificationRequest,
+} from '@/cad-generation/assembly-planner'
 import { AssemblyPlanner } from '@/cad-generation/assembly-planner'
 import {
   computeAssemblyOrder,
@@ -27,18 +35,32 @@ import {
   hasComposableGeometry,
   isAssemblyReady,
 } from '@/cad-generation/assembly-order'
-import {
-  validateAssemblyPlan,
-  validateAssemblyReadiness,
-} from '@/cad-generation/assembly-validator'
+import { validateAssemblyReadiness } from '@/cad-generation/assembly-validator'
 import { generateAssemblyScript } from '@/cad-generation/assembly-script'
 import { computeExposedInterfaces } from '@/cad-generation/interface-propagation'
-import { renderAssemblyStep } from '@/cad-generation/assembly-render'
+import {
+  checkAssemblyPlan,
+  renderAssemblyStep,
+} from '@/cad-generation/assembly-render'
+import {
+  MAX_PLAN_REVISIONS,
+  computeExposedFrames,
+  planToPlannerJson,
+  summarizeVerification,
+} from '@/cad-generation/assembly-verification'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
 
 export async function* runAssemblyCompositionStage(
   session: DesignSession,
   signal?: AbortSignal,
+  options: {
+    /**
+     * Nobody is there to answer: the planner is given no way to ask, and
+     * must place the parts on what it knows. Set by the correction loop,
+     * where a question would leave the product with no assembly at all.
+     */
+    unattended?: boolean
+  } = {},
 ): AsyncGenerator<StageEvent> {
   const isResuming = session.stage === 'assembly_composition'
   if (!isResuming) {
@@ -59,45 +81,11 @@ export async function* runAssemblyCompositionStage(
     return
   }
 
-  if (!artifacts.materializationResult) {
-    yield {
-      type: 'error',
-      message: 'Materialization result not found.',
-    }
-    return
-  }
-
   const rootAssembly = artifacts.bom.rootAssembly
 
-  // tempId → itemId from materialization, for attaching assembly STEP files
-  const tempIdToItemId = new Map<string, string>()
-  for (const item of artifacts.materializationResult.createdItems) {
-    tempIdToItemId.set(item.tempId, item.itemId)
-  }
-
-  // Resolve branchId from the materialized design's ECO-design relationship
-  // (assembly STEP files are written into the ECO branch, like part CAD).
-  let branchId: string | undefined
-  if (artifacts.materializationResult.ecoId) {
-    try {
-      const { db } = await import('@/db')
-      const { changeOrderDesigns } = await import('@/db/schema/items')
-      const { eq } = await import('drizzle-orm')
-      const [cod] = await db
-        .select({ branchId: changeOrderDesigns.branchId })
-        .from(changeOrderDesigns)
-        .where(
-          eq(
-            changeOrderDesigns.changeOrderId,
-            artifacts.materializationResult.ecoId,
-          ),
-        )
-        .limit(1)
-      branchId = cod?.branchId ?? undefined
-    } catch {
-      // Non-critical — assemblies fall back to script-only below
-    }
-  }
+  // Where composed STEPs are registered: staged on the session, or — for a
+  // session materialized under the old order — on its items' branch.
+  const targets = await sessionFileTargets(session.id, artifacts)
 
   // One accumulator for the whole run, as the BOM stage does: the planner is
   // called once per assembly node, but a stage run is one *run* however many
@@ -150,6 +138,10 @@ export async function* runAssemblyCompositionStage(
 
     let completed = 0
     let failed = 0
+    // Nodes with no child geometry to place. Not failures, and not composed:
+    // counting them as composed reported "4/4 assemblies composed" for a run
+    // in which every part had failed and nothing was rendered.
+    let skipped = 0
 
     for (const assemblyNode of assemblyOrder) {
       if (signal?.aborted) break
@@ -159,8 +151,19 @@ export async function* runAssemblyCompositionStage(
       // 'code_only' nodes are NOT skipped — re-running now renders the
       // geometry they never got.
       const priorStatus = assemblyNode.assemblyComposition?.status
-      if (priorStatus === 'complete') {
-        completed++
+      // …but "complete" with no STEP means it was skipped for want of child
+      // geometry. If geometry has appeared since (failed parts regenerated),
+      // that skip is stale and the node composes now; otherwise the parent
+      // would be built around a hole where this sub-assembly should be.
+      const skippedEarlier =
+        priorStatus === 'complete' &&
+        !assemblyNode.assemblyComposition?.assemblyStepFileKey
+      if (
+        priorStatus === 'complete' &&
+        !(skippedEarlier && hasComposableGeometry(assemblyNode))
+      ) {
+        if (skippedEarlier) skipped++
+        else completed++
         continue
       }
 
@@ -175,7 +178,7 @@ export async function* runAssemblyCompositionStage(
           status: 'complete',
           errorMessage: 'No composable geometry — non-physical assembly',
         }
-        completed++
+        skipped++
         continue
       }
 
@@ -222,24 +225,22 @@ export async function* runAssemblyCompositionStage(
 
       try {
         // Build child data for the planner (only children with STEP files)
-        const childData = assemblyNode.children
-          .filter((child) => {
-            const stepKey =
-              child.cadGeneration?.stepFileKey ??
-              child.assemblyComposition?.assemblyStepFileKey
-            return !!stepKey
-          })
+        const childData: Array<AssemblyChildData> = assemblyNode.children
+          .filter((child) => !!nodeStepFileKey(child))
           .map((child) => ({
             tempId: child.tempId,
             name: child.name,
-            stepFileKey:
-              child.cadGeneration?.stepFileKey ??
-              child.assemblyComposition?.assemblyStepFileKey ??
-              '',
+            stepFileKey: nodeStepFileKey(child) ?? '',
+            quantity: child.quantity,
+            partType: child.partType,
             // Sub-assemblies carry their bounds on assemblyComposition
-            boundingBox:
-              child.cadGeneration?.boundingBox ??
-              child.assemblyComposition?.boundingBox,
+            boundingBox: nodeBoundingBox(child),
+            // A part's frames come from its CAD script; a sub-assembly's are
+            // its children's unconsumed frames, carried up in its own
+            // coordinates when it was composed.
+            frames:
+              child.cadGeneration?.interfaceFrames ??
+              child.assemblyComposition?.exposedFrames,
             interfaces: (child.interfaces ?? []).map((i) => ({
               id: i.id,
               description: i.description,
@@ -261,30 +262,43 @@ export async function* runAssemblyCompositionStage(
           .map((c) => ({ question: c.question, answer: c.answer }))
 
         let clarificationRequest: AssemblyClarificationRequest | null = null
-        const plan = await AssemblyPlanner.planAssembly(
-          assemblyNode,
-          childData,
-          artifacts.description,
-          session.programId,
-          {
-            userNotes: assemblyNotes.length > 0 ? assemblyNotes : undefined,
-            priorClarifications:
-              priorClarifications.length > 0 ? priorClarifications : undefined,
-            onClarification: (request) => {
-              clarificationRequest = request
+        const planOnce = (revision?: {
+          previousPlanJson: string
+          findings: Array<string>
+        }) =>
+          AssemblyPlanner.planAssembly(
+            assemblyNode,
+            childData,
+            artifacts.description,
+            session.programId,
+            {
+              userNotes: assemblyNotes.length > 0 ? assemblyNotes : undefined,
+              priorClarifications:
+                priorClarifications.length > 0
+                  ? priorClarifications
+                  : undefined,
+              // A revision is fixing a measured fault, not asking the user.
+              onClarification:
+                revision || options.unattended
+                  ? undefined
+                  : (request) => {
+                      clarificationRequest = request
+                    },
+              usage,
+              onProviderResolved: (resolved) => {
+                usageProviderRef.current = resolved
+              },
+              signal,
+              revision,
             },
-            usage,
-            onProviderResolved: (resolved) => {
-              usageProviderRef.current = resolved
-            },
-            signal,
-          },
-        )
+          )
+
+        const firstPlan = await planOnce()
 
         // The planner asked the user instead of planning: pause the stage.
         // On answer_clarification the stage re-runs, skips completed
         // assemblies, and re-plans this node with the answer in context.
-        if (!plan) {
+        if (!firstPlan) {
           const request =
             clarificationRequest as AssemblyClarificationRequest | null
           if (!request) {
@@ -316,42 +330,106 @@ export async function* runAssemblyCompositionStage(
           return
         }
 
-        // Validate the plan
-        const childBoundingBoxes = new Map<string, BoundingBox3D>()
-        for (const child of assemblyNode.children) {
-          const bb =
-            child.cadGeneration?.boundingBox ??
-            child.assemblyComposition?.boundingBox
-          if (bb) {
-            childBoundingBoxes.set(child.tempId, bb)
+        if (firstPlan.placements.length === 0) {
+          throw new Error('Assembly plan has no placements')
+        }
+
+        // Null only for a session materialized under the old order whose
+        // item or branch cannot be resolved: there is nowhere to attach a
+        // file then. A staged render always has a target.
+        const renderTarget = assemblyFileTarget(targets, assemblyNode)
+        const renderChildren = childData.map((c) => ({
+          tempId: c.tempId,
+          name: c.name,
+          stepFileKey: c.stepFileKey,
+        }))
+
+        // Verify, then revise: place the parts on the worker, measure what
+        // collides and what touches nothing, and hand those findings back to
+        // the planner. The best plan seen is kept — a revision can make
+        // things worse, and then the earlier plan is the one rendered.
+        // Children a mapping ties to another child that has geometry here.
+        const withGeometry = new Set(childData.map((c) => c.tempId))
+        const expectedConnected = new Set<string>()
+        for (const mapping of assemblyNode.interfaceMappings ?? []) {
+          if (
+            withGeometry.has(mapping.partATempId) &&
+            withGeometry.has(mapping.partBTempId)
+          ) {
+            expectedConnected.add(mapping.partATempId)
+            expectedConnected.add(mapping.partBTempId)
           }
         }
 
-        const planValidation = validateAssemblyPlan(plan, childBoundingBoxes)
+        let plan = firstPlan
+        let verification = summarizeVerification(plan, null, expectedConnected)
+        let best = { plan, verification }
+        // A check stores nothing and needs no target of its own; it is
+        // skipped only where the render will be, so a plan is never revised
+        // against geometry for a node that ends script-only.
+        const canCheck = renderTarget !== null
 
-        if (planValidation.issues.length > 0) {
-          const warnings = planValidation.issues
-            .map((i) => `[${i.severity}] ${i.message}`)
-            .join('; ')
+        for (let revision = 0; ; revision++) {
+          if (signal?.aborted) break
+          if (canCheck) {
+            const check = await checkAssemblyPlan({
+              plan,
+              assemblyName: assemblyNode.name,
+              children: renderChildren,
+              userId: session.userId,
+              signal,
+            })
+            verification = summarizeVerification(plan, check, expectedConnected)
+          } else {
+            verification = summarizeVerification(plan, null, expectedConnected)
+          }
+          verification.revisions = revision
+          if (verification.score < best.verification.score || revision === 0) {
+            best = { plan, verification }
+          }
+
+          if (verification.findings.length === 0) break
           yield {
             type: 'llm_text',
-            text: `Assembly "${assemblyNode.name}" plan warnings: ${warnings}`,
+            text: `Assembly "${assemblyNode.name}" check (pass ${revision + 1}): ${verification.findings.length} issue(s) — ${verification.findings.slice(0, 3).join(' ')}`,
           }
+          if (revision >= MAX_PLAN_REVISIONS) break
+
+          const revised = await planOnce({
+            previousPlanJson: planToPlannerJson(plan),
+            findings: verification.findings,
+          })
+          if (!revised || revised.placements.length === 0) break
+          plan = revised
         }
+        plan = best.plan
+        verification = best.verification
 
         // Serialize the plan to a FreeCAD script — the human-readable record
         // of the composition, kept beside the JSON plan on the node.
         const script = generateAssemblyScript(plan, assemblyNode.name)
 
-        assemblyNode.assemblyComposition = {
-          status: 'rendering',
+        // Frames this assembly offers its parent: every child frame its own
+        // mates did not consume, moved into this assembly's coordinates.
+        const exposedFrames = computeExposedFrames(plan, childData)
+        const recorded = {
           assemblyPlan: JSON.stringify(plan),
           assemblyScript: script.source,
+          exposedFrames,
+          verification: {
+            revisions: verification.revisions,
+            findings: verification.findings,
+            interferences: verification.interferences,
+            interferenceVolumeMm3: verification.interferenceVolumeMm3,
+            checked: verification.checked,
+          },
         }
+
+        assemblyNode.assemblyComposition = { status: 'rendering', ...recorded }
 
         yield {
           type: 'llm_text',
-          text: `Generated FreeCAD assembly script for "${assemblyNode.name}" (${plan.placements.length} placement(s)).`,
+          text: `Planned "${assemblyNode.name}": ${plan.placements.length} placement(s), ${plan.placements.filter((p) => p.source?.kind === 'mate').length} by mate${verification.checked ? `, ${verification.interferences.length} interfering pair(s) after ${verification.revisions} revision(s)` : ''}.`,
         }
 
         // Compute exposed interfaces for parent-level use
@@ -363,16 +441,13 @@ export async function* runAssemblyCompositionStage(
           }
         }
 
-        // Render the composed STEP via the CadQuery/OCCT worker. Without a
-        // materialized item + branch there is nowhere to attach the file, so
-        // fall back to the script-only result rather than failing the node.
-        const assemblyItemId =
-          tempIdToItemId.get(assemblyNode.tempId) ?? assemblyNode.existingItemId
-        if (!assemblyItemId || !branchId) {
+        // Render the composed STEP via the CadQuery/OCCT worker. With nowhere
+        // to attach the file, fall back to the script-only result rather
+        // than failing the node.
+        if (!renderTarget) {
           assemblyNode.assemblyComposition = {
             status: 'code_only',
-            assemblyPlan: JSON.stringify(plan),
-            assemblyScript: script.source,
+            ...recorded,
           }
           yield {
             type: 'llm_text',
@@ -382,27 +457,21 @@ export async function* runAssemblyCompositionStage(
         } else {
           yield {
             type: 'llm_text',
-            text: `Rendering assembly "${assemblyNode.name}" (${childData.length} children)...`,
+            text: `Rendering assembly "${assemblyNode.name}" (${plan.placements.length} placements)...`,
           }
 
           const rendered = await renderAssemblyStep({
             plan,
             assemblyName: assemblyNode.name,
-            children: childData.map((c) => ({
-              tempId: c.tempId,
-              name: c.name,
-              stepFileKey: c.stepFileKey,
-            })),
-            itemId: assemblyItemId,
-            branchId,
+            children: renderChildren,
+            target: renderTarget,
             userId: session.userId,
             signal,
           })
 
           assemblyNode.assemblyComposition = {
             status: 'complete',
-            assemblyPlan: JSON.stringify(plan),
-            assemblyScript: script.source,
+            ...recorded,
             assemblyStepFileKey: rendered.vaultFileId,
             boundingBox: rendered.boundingBox,
           }
@@ -431,7 +500,8 @@ export async function* runAssemblyCompositionStage(
 
       // Update progress
       if (artifacts.cadGenerationState) {
-        artifacts.cadGenerationState.assembliesCompleted = completed + failed
+        artifacts.cadGenerationState.assembliesCompleted =
+          completed + failed + skipped
         artifacts.cadGenerationState.assembliesFailed = failed
       }
 
@@ -469,7 +539,7 @@ export async function* runAssemblyCompositionStage(
     yield {
       type: 'stage_complete',
       stage: 'assembly_review',
-      summary: `Assembly composition complete: ${completed}/${assemblyOrder.length} assemblies composed${failed > 0 ? `, ${failed} failed` : ''}.`,
+      summary: `Assembly composition complete: ${completed}/${assemblyOrder.length} assemblies composed${skipped > 0 ? `, ${skipped} skipped (no part geometry to place)` : ''}${failed > 0 ? `, ${failed} failed` : ''}.`,
     }
   } catch (error) {
     const message =

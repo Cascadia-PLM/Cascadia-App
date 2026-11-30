@@ -233,9 +233,10 @@ Design engine / jobs worker (Node.js)             FreeCAD runner (Python)
 
 1. **Settings and provider.** Reads the admin settings (`resolveCadGenerationSettings`) and resolves the AI provider for the part's program — the same chokepoint every other AI surface uses, so the monthly token budget applies.
 2. **Prompt.** The system prompt (`freecad-system-prompt.ts`) carries the execution contract, the slice of FreeCAD's `Part` API that reliably builds manufacturable solids headless, and the modelling habits that keep boolean operations from failing (overshooting cutters, fillets last, no coplanar faces). The user turn is the part specification from `buildCadPrompt` (below), the attempt budget, and — on regeneration — the previous script and the feedback.
-3. **One tool.** `run_freecad_script` takes a complete script. Each call is one attempt: the script goes to the FreeCAD worker as a `generation.cad.freecad` job with `persist: false`, and the tool returns the report — the exception and trimmed traceback and the harness's validation issues, or the geometry summary (solid count, face and edge counts, volume, bounding box and size) and the tails of stdout/stderr — plus a line of guidance on what to do next.
-4. **Acceptance.** When the model stops calling the tool after an `ok` run, the last `ok` script is accepted and run once more with `persist: true`. That is the only run that writes a vault file: a dozen attempts leave one STEP behind, not a dozen.
-5. **Result.** The vault file id, bounding box, accepted script and attempt count. The script is stored on the BOM node (`cadGeneration.generationScript`) and in the vault file's `cad_metadata`; a regeneration hands it back to the model to revise, so a small piece of feedback yields a small change.
+3. **One tool.** `run_freecad_script` takes a complete script. Each call is one attempt: the script goes to the FreeCAD worker as a `generation.cad.freecad` job with `persist: false`, and the tool returns the report — the exception and trimmed traceback and the harness's validation issues, or the geometry summary (solid count, face and edge counts, volume, bounding box and size, and `cylinders`: every cylindrical face group actually in the solid, by diameter, axis and position — the part's hole and boss patterns as measured) and the tails of stdout/stderr — plus a line of guidance on what to do next. A bounding box cannot tell four holes from three; the cylinder groups can.
+   The script also assigns `interfaces = {"<id>": {"origin": (x, y, z), "axis": (dx, dy, dz), "xAxis"?: …}}` — one frame per interface in the specification, in the part's coordinates. The report echoes them with each origin's distance from the part's surface, and the tool names any interface left undeclared or placed off the surface.
+4. **Acceptance.** When the model stops calling the tool after an `ok` run, the last `ok` script is accepted and run once more with `persist: true`. That is the only run that stores a file: a dozen attempts leave one STEP behind, not a dozen. Where it is registered depends on the caller's target — see [Where generated files are registered](#where-generated-files-are-registered).
+5. **Result.** The stored file's id, bounding box, accepted script and attempt count. The script is stored on the BOM node (`cadGeneration.generationScript`) and beside the file (the staged row's `metadata`, which becomes the vault file's `cad_metadata`); a regeneration hands it back to the model to revise, so a small piece of feedback yields a small change.
 
 A run ends without geometry when every attempt failed or the budget ran out (the failure carries the last report's error), when the worker could not run a script at all (the conversation is torn down at once rather than letting the model spend tokens retrying against an outage), or when the caller aborts. Transient provider failures retry the request; a provider failure _after_ a valid geometry costs the summary, not the part. A model that answers with a fenced script instead of calling the tool gets that script run once.
 
@@ -288,18 +289,31 @@ Parts matching a template are dispatched to the CadQuery worker via the `generat
 
 ### Design Engine Integration
 
-The CAD generation stage (`cascadia-design-engine/src/design-engine/stages/cad-generation.ts`) is the primary consumer of the generation pipeline. It runs after materialization (which creates actual PLM items) and before assembly composition.
+The CAD generation stage (`cascadia-design-engine/src/design-engine/stages/cad-generation.ts`) is the primary consumer of the generation pipeline. It runs after BOM review and before assembly composition — and before materialization, which is the session's last stage, so no PLM item exists yet for a file to hang on.
 
 The stage:
 
-1. Builds a `tempId` to `itemId` mapping from the materialization result.
+1. Decides where its files are registered (`sessionFileTargets()` in `design-engine/session-file-targets.ts`): staged against the session and each part's BOM node, or — for a session that was materialized under the old order, before its CAD ran — attached to the items it already has.
 2. Collects all leaf Manufacture parts from the BOM tree that need CAD generation.
 3. Generates in parallel under a concurrency pool (default 3, `CAD_GENERATION_CONCURRENCY`): parametric parts and mechanisms through the CadQuery worker, everything else through the FreeCAD agent. The agent's per-attempt progress lines are relayed to the client while the part is still generating.
-4. Lets the workers write the STEP files into the vault (the CadQuery worker for parametric and mechanism parts, the FreeCAD runner for agent parts).
+4. Lets the workers store the STEP files and register them (the CadQuery worker for parametric and mechanism parts, the FreeCAD runner for agent parts).
 5. Tracks per-part status (complete/failed), the generation method, the attempt count and the accepted script on the BOM node's `cadGeneration` property, persisting each part the moment it finishes so an interrupted run resumes without regenerating.
 6. Supports single-part regeneration with optional user feedback text; the previous script is handed back for revision.
 
 When a part is regenerated, `cascade-recompose.ts` identifies all ancestor assemblies and marks them as stale for recomposition.
+
+### Where generated files are registered
+
+Every generation job — `generation.cad.freecad` (its persisting run), `generation.cad.parametric`, `generation.cad.mechanism` and `generation.cad.assemble` — stores its STEP under the vault root at `cad-output/<job_id>/` and then registers it in one of two places, according to its payload:
+
+| Payload target                                          | Row written                                                  | Used by                                                                        |
+| ------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| `sessionId` + `nodeTempId`                              | `design_session_files` (kind `part_step` or `assembly_step`) | A design session, which has no items until it is materialized                  |
+| `itemId` + `branchId` (`branchId` optional for FreeCAD) | `vault_files` (`file_category: 'cad_model'`)                 | The part page's Generate CAD action; sessions materialized under the old order |
+
+A mechanism job carries one `sessionId` for the whole job and stages each role's file under that role's `tempId`; item-targeted, it carries an `itemId` on every mapping. The payload schemas refuse a storing job that names neither target. A `checkOnly` assembly job and a non-persisting FreeCAD run store nothing and need none.
+
+The staged row's `metadata` holds exactly what `cad_metadata` holds on a vault file — bounding box, generating script and its hash, software, template and parameters — so nothing is lost when materialization turns the row into a vault file on the item the node became (see [Staged Files](./design-engine.md#staged-files)). The jobs' result field is still called `vaultFileId`; for a session-targeted job it holds the `design_session_files` id.
 
 ### The FreeCAD runner (`cascadia-workers-freecad-runner/`)
 
@@ -316,9 +330,9 @@ A Python worker, deployed beside the CAD converter and the CadQuery generator, t
 - **resource limits** on POSIX: no core dumps, a 512 MB file-size cap, a CPU-time backstop, an optional address-space cap (`SCRIPT_MEMORY_MB`), and its own session so the whole process group is killed at once;
 - a **wall-clock deadline**: the payload's `timeoutMs` (clamped to `MAX_SCRIPT_TIMEOUT_MS`) plus a start-up allowance for importing the kernel; a runaway script is killed and reported as such.
 
-**Harness (`harness.py`).** Runs inside the FreeCAD process with a restricted set of builtins and a guarded `__import__` enforcing the same allowlist at run time. It executes the script with `FreeCAD`, `App` and `Part` pre-imported, then validates `result`: it must be a `Part.Shape` (a document object's `Shape` and lists of shapes are accepted), non-null, with at least one solid, `isValid()`, non-zero volume, and extents that look like millimetres. Fatal findings fail the run with an actionable message; advisories (several solids, a very large part) ride along in `issues`. On success it exports the STEP and records the geometry summary. The **report file** is the source of truth; the harness leaves through `os._exit` after writing it, so FreeCAD's known crash-on-exit and a script's stray `SystemExit` cannot turn a result into a failure or vice versa.
+**Harness (`harness.py`).** Runs inside the FreeCAD process with a restricted set of builtins and a guarded `__import__` enforcing the same allowlist at run time. The guard admits FreeCAD's own distribution modules (anything under its `Mod/` and `Ext/` trees or beside `FreeCAD.so`, GUI modules excepted): the kernel imports helpers lazily from inside operations a script calls — a boolean on a compound imports `PartEnums` — and a refusal there does not raise in the script, it ends the process with no report. FreeCAD's start-up also deletes names from `__main__`, which is the harness; the harness restores its own globals after the import. It executes the script with `FreeCAD`, `App` and `Part` pre-imported, then validates `result`: it must be a `Part.Shape` (a document object's `Shape` and lists of shapes are accepted), non-null, with at least one solid, `isValid()`, non-zero volume, and extents that look like millimetres. Fatal findings fail the run with an actionable message; advisories (several solids, a very large part) ride along in `issues`. On success it exports the STEP and records the geometry summary. The **report file** is the source of truth; the harness leaves through `os._exit` after writing it, so FreeCAD's known crash-on-exit and a script's stray `SystemExit` cannot turn a result into a failure or vice versa.
 
-**Persisting.** With `persist: true` the STEP is copied into the vault under `cad-output/<job_id>/` and a `vault_files` row is inserted (`file_category: 'cad_model'`) with `cad_metadata` carrying `software: "freecad"`, the FreeCAD version, the bounding box and volume, and the script itself with its SHA-256 — the script _is_ the parametric record of the part.
+**Persisting.** With `persist: true` the STEP is copied into the vault under `cad-output/<job_id>/` and registered: a `design_session_files` row (kind `part_step`) when the payload names a session and BOM node, otherwise a `vault_files` row (`file_category: 'cad_model'`) for the payload's item. Either way the metadata beside it carries `software: "freecad"`, the FreeCAD version, the bounding box and volume, and the script itself with its SHA-256 — the script _is_ the parametric record of the part. A persisting run with no target is refused before anything is written.
 
 **Health.** `GET /health` on port 3005 reports the worker state and whether FreeCAD imports (`freecad.available`, `freecad.version`); a worker whose FreeCAD is broken answers 503 rather than silently failing every job.
 
@@ -328,23 +342,23 @@ A Python worker, deployed beside the CAD converter and the CadQuery generator, t
 
 ### Environment Variables (FreeCAD runner)
 
-| Variable                    | Default                                                  | Description                                                                                  |
-| --------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`              | `postgresql://postgres:postgres@localhost:5432/cascadia` | PostgreSQL connection string                                                                 |
-| `RABBITMQ_URL`              | `amqp://localhost:5672`                                  | RabbitMQ connection URL                                                                      |
-| `WORKER_CONCURRENCY`        | `2`                                                      | Max concurrent scripts (each is a FreeCAD process)                                           |
-| `JOB_TIMEOUT`               | `420000`                                                 | Job timeout in ms (7 min); the watchdog fires only on a wedged worker                        |
-| `SCRIPT_TIMEOUT_MS`         | `120000`                                                 | Script budget when the payload names none                                                    |
-| `MAX_SCRIPT_TIMEOUT_MS`     | `300000`                                                 | Ceiling applied to the payload's `timeoutMs`                                                 |
-| `FREECAD_PYTHON`            | (this interpreter)                                       | Interpreter that can `import FreeCAD`; set for a system or AppImage FreeCAD                  |
-| `FREECAD_LIB_DIR`           | (none)                                                   | Extra `sys.path` entries for FreeCAD installs outside site-packages (`/usr/lib/freecad/lib`) |
-| `SCRIPT_MEMORY_MB`          | `0`                                                      | Address-space cap for the script process; 0 = unlimited                                      |
-| `OUTPUT_CAPTURE_CHARS`      | `8000`                                                   | Tail of the script's stdout/stderr kept in the report                                        |
-| `CLAIM_RETRY_DELAY_SECONDS` | `5`                                                      | Pause before requeueing an unclaimable delivery                                              |
-| `POISON_EXIT_GRACE_MS`      | `60000`                                                  | Grace after a timeout before the worker restarts                                             |
-| `EXIT_ON_HUNG_JOB`          | `true`                                                   | Restart the worker on a job hung past that grace                                             |
-| `HEALTH_PORT`               | `3005`                                                   | Health check HTTP port                                                                       |
-| `VAULT_ROOT`                | `/vault`                                                 | Root path for vault file storage                                                             |
+| Variable                    | Default                                                  | Description                                                                                                                                                             |
+| --------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`              | `postgresql://postgres:postgres@localhost:5432/cascadia` | PostgreSQL connection string                                                                                                                                            |
+| `RABBITMQ_URL`              | `amqp://localhost:5672`                                  | RabbitMQ connection URL                                                                                                                                                 |
+| `WORKER_CONCURRENCY`        | `2`                                                      | Max concurrent scripts (each is a FreeCAD process)                                                                                                                      |
+| `JOB_TIMEOUT`               | `420000`                                                 | Job timeout in ms (7 min); the watchdog fires only on a wedged worker                                                                                                   |
+| `SCRIPT_TIMEOUT_MS`         | `120000`                                                 | Script budget when the payload names none                                                                                                                               |
+| `MAX_SCRIPT_TIMEOUT_MS`     | `300000`                                                 | Ceiling applied to the payload's `timeoutMs`                                                                                                                            |
+| `FREECAD_PYTHON`            | (this interpreter)                                       | Interpreter that can `import FreeCAD`; set for a system or AppImage FreeCAD                                                                                             |
+| `FREECAD_LIB_DIR`           | (none; `/venv/lib` in the image)                         | Extra `sys.path` entries for FreeCAD installs outside site-packages. conda-forge's FreeCAD 26 installs `FreeCAD.so` in the environment's `lib/`, so the image sets this |
+| `SCRIPT_MEMORY_MB`          | `0`                                                      | Address-space cap for the script process; 0 = unlimited                                                                                                                 |
+| `OUTPUT_CAPTURE_CHARS`      | `8000`                                                   | Tail of the script's stdout/stderr kept in the report                                                                                                                   |
+| `CLAIM_RETRY_DELAY_SECONDS` | `5`                                                      | Pause before requeueing an unclaimable delivery                                                                                                                         |
+| `POISON_EXIT_GRACE_MS`      | `60000`                                                  | Grace after a timeout before the worker restarts                                                                                                                        |
+| `EXIT_ON_HUNG_JOB`          | `true`                                                   | Restart the worker on a job hung past that grace                                                                                                                        |
+| `HEALTH_PORT`               | `3005`                                                   | Health check HTTP port                                                                                                                                                  |
+| `VAULT_ROOT`                | `/vault`                                                 | Root path for vault file storage                                                                                                                                        |
 
 ### Standalone generation from a part
 
@@ -352,7 +366,7 @@ A Python worker, deployed beside the CAD converter and the CadQuery generator, t
 
 ## Assembly Composition
 
-After individual part STEP files are generated, assemblies are composed by positioning child parts relative to each other. Composition has three parts: an LLM **plans** placements, the plan is serialized to a **FreeCAD assembly script** as a portable artifact, and the CadQuery/OCCT worker **renders** the composed STEP file into the vault.
+After individual part STEP files are generated, assemblies are composed by positioning child parts relative to each other. Composition has three parts: an LLM **plans** placements, the plan is serialized to a **FreeCAD assembly script** as a portable artifact, and the CadQuery/OCCT worker **renders** the composed STEP file, staged against the session until materialization attaches it to the assembly's item.
 
 ### Assembly script
 
@@ -415,7 +429,9 @@ The `AssemblyPlanner` class (`assembly-planner.ts`) uses an LLM to determine how
 The LLM produces a JSON response with:
 
 - `reasoning`: explanation of the assembly strategy.
-- `placements`: list of transforms (translation + rotation) for each child.
+- `placements`: one entry per instance of each child — `mode: "mate"` naming the two interfaces that meet, or `mode: "fixed"` with an explicit transform.
+
+Mates are solved in `mate-solver.ts`: the two origins coincide (offset by `gapMm` along the target's axis), the axes are opposed or aligned, and rotation about the mate axis is fixed by the frames' `xAxis` when both have one, then adjusted by `twistDeg`.
 
 The `placements` list is the engine-agnostic source of truth: each entry carries a `Transform3D` (translation in mm, rotation as Euler XYZ in degrees) plus the child's vault STEP file key. The assembly script is one serialization of it; the OCCT render consumes it directly. The model is never asked to write code.
 
@@ -423,10 +439,10 @@ The `placements` list is the engine-agnostic source of truth: each entry carries
 
 After planning, the stage submits a `generation.cad.assemble` job (`cascadia-design-engine/src/cad-generation/assembly-render.ts`) to the CadQuery worker at `cascadia-workers-cad-generator/`, which:
 
-1. Resolves each child STEP from the vault by file ID (`get_vault_file()` in the worker's `db.py` — the workers' only vault _read_ path; everything else is write-only).
+1. Resolves each child STEP by file ID with `get_stored_file_path()` (`cascadia-workers-commons`), which looks in `vault_files` and then in `design_session_files` — a child is a staged file in an unmaterialized session and a vault file otherwise. This is the workers' only file _read_ path; everything else is write-only.
 2. Imports each child with `cq.importers.importStep()` and applies the placement transform (`assembly.py`).
 3. Combines the transformed shapes into a structured `cq.Assembly` with deduplicated part names, exported via XDE so the CAD converter's decomposer can read the output back.
-4. Stores the composed STEP in the vault and returns `{ vaultFileId, fileName, boundingBox }`.
+4. Stores the composed STEP, registers it (a `design_session_files` row of kind `assembly_step` for a session, a `vault_files` row for an item) and returns `{ vaultFileId, fileName, boundingBox }`.
 
 On success the BOM node gets `assemblyComposition = { status: 'complete', assemblyStepFileKey, boundingBox, ... }`. The bounding box feeds the _parent_ assembly's planning and overlap validation — this is what makes multi-level composition work, since sub-assemblies have no `cadGeneration.boundingBox` of their own.
 
@@ -435,9 +451,11 @@ On success the BOM node gets `assemblyComposition = { status: 'complete', assemb
 Two deliberate fallbacks:
 
 - The stage re-keys every placement's `stepFileKey` from its own child data before submission — LLM-echoed file keys are never trusted.
-- If the assembly has no materialized item or ECO branch to attach a file to, the node falls back to `status: 'code_only'` (plan + script retained, no geometry). `code_only` nodes are not skipped on re-run, so they gain geometry once the context exists.
+- A session materialized under the old order whose assembly item or branch cannot be resolved has nowhere to attach a file, and the node falls back to `status: 'code_only'` (plan + script retained, no geometry). `code_only` nodes are not skipped on re-run, so they gain geometry once the context exists. An unmaterialized session never takes this path: a staged render needs neither item nor branch.
 
-`quantity > 1` placements currently render a single instance (the plan carries one transform per placement); the worker logs a warning when this happens.
+A child with `quantity > 1` is placed once per instance: the planner writes one placement for each (`instance` 1..N), and each is one placement in the job payload, named `<part> #n` in the rendered assembly.
+
+Run with `checkOnly: true`, the same job places the parts and returns `placedParts` (each instance's bounding box and volume in assembly coordinates) and `interferences` (every pair of solids that overlap, with the exact overlap volume and its share of the smaller part) and stores nothing. That is the check the stage runs before rendering; the stored render returns the same fields.
 
 ### Bottom-Up Assembly Order
 
@@ -459,12 +477,14 @@ Before and after assembly planning, validators check for issues:
 - All sub-assemblies have been composed.
 - All children have interface mappings (warning if not).
 
-**Post-planning** (`validateAssemblyPlan`):
+**Post-planning** (`assembly-plan-resolver.ts`, `assembly-verification.ts`):
 
-- At least one placement exists.
-- At least one part is near the origin (within 100mm).
-- No parts are placed more than 10 meters from origin.
-- No bounding box overlaps between placed parts (AABB check).
+- Every mate resolves: both interfaces have frames, and every chain leads back to a fixed part.
+- Every instance of every child is placed exactly once.
+- No two placed solids overlap by more than contact (measured by the worker on the real geometry — an overlap under 1 mm³ or 0.2% of the smaller part is contact).
+- Every child an interface mapping ties to another child in this assembly touches something.
+
+Findings are fed back to the planner for a revision; they are recorded on the node whether or not the revision clears them.
 
 ### Interface Propagation
 
@@ -474,7 +494,7 @@ When a sub-assembly is composed, not all child interfaces are consumed by intern
 
 ### Vault File Storage
 
-All generated and converted CAD files are stored in the Cascadia vault system. The Python workers write directly to the vault filesystem and insert `vault_files` records via SQL.
+All generated and converted CAD files are stored in the Cascadia vault system. The Python workers write directly to the vault filesystem and insert `vault_files` records via SQL — or, for a file generated by a design session that has not been materialized, a `design_session_files` record that materialization later turns into one.
 
 File categories used:
 
@@ -520,7 +540,7 @@ CAD operations use these job types registered in the background job system:
 - Retry delays: 5s, 15s, 30s
 - Consumed by the CadQuery worker.
 
-**`generation.cad.freecad`**: Runs one FreeCAD Python script and reports what it built; with `persist: true`, stores the STEP in the vault.
+**`generation.cad.freecad`**: Runs one FreeCAD Python script and reports what it built; with `persist: true`, stores the STEP and registers it against the payload's item or session.
 
 - Routing key: `jobs.generation.cad.freecad`
 - Timeout: 7 minutes (above the largest script budget an admin can set, plus FreeCAD start-up)
@@ -609,16 +629,16 @@ Jobs are submitted via `JobService.submit()` and tracked in the `jobs` table wit
 
 ### CAD Generator (Python)
 
-| File                                                                     | Purpose                                          |
-| ------------------------------------------------------------------------ | ------------------------------------------------ |
-| `cascadia-workers-cad-generator/src/cad_generator/worker.py`             | RabbitMQ consumer: parametric/mechanism/assemble |
-| `cascadia-workers-cad-generator/src/cad_generator/templates/`            | CadQuery parametric part templates               |
-| `cascadia-workers-cad-generator/src/cad_generator/mechanism_generators/` | Multi-part mechanism generators (cq-gears)       |
-| `cascadia-workers-cad-generator/src/cad_generator/assembly.py`           | Placement transforms + structured STEP assembly  |
-| `cascadia-workers-cad-generator/src/cad_generator/export.py`             | STEP export and bounding box computation         |
-| `cascadia-workers-cad-generator/src/cad_generator/models.py`             | Pydantic models for payloads and results         |
-| `cascadia-workers-cad-generator/src/cad_generator/db.py`                 | PostgreSQL operations (jobs, vault_files)        |
-| `cascadia-workers-cad-generator/tests/test_assembly.py`                  | Rotation-convention and STEP round-trip tests    |
+| File                                                                     | Purpose                                           |
+| ------------------------------------------------------------------------ | ------------------------------------------------- |
+| `cascadia-workers-cad-generator/src/cad_generator/worker.py`             | RabbitMQ consumer: parametric/mechanism/assemble  |
+| `cascadia-workers-cad-generator/src/cad_generator/templates/`            | CadQuery parametric part templates                |
+| `cascadia-workers-cad-generator/src/cad_generator/mechanism_generators/` | Multi-part mechanism generators (cq-gears)        |
+| `cascadia-workers-cad-generator/src/cad_generator/assembly.py`           | Placement transforms + structured STEP assembly   |
+| `cascadia-workers-cad-generator/src/cad_generator/export.py`             | STEP export and bounding box computation          |
+| `cascadia-workers-cad-generator/src/cad_generator/models.py`             | Pydantic models for payloads and results          |
+| `cascadia-workers-cad-generator/src/cad_generator/db.py`                 | PostgreSQL operations (jobs, vault/session files) |
+| `cascadia-workers-cad-generator/tests/test_assembly.py`                  | Rotation-convention and STEP round-trip tests     |
 
 ### FreeCAD Runner (Python)
 

@@ -7,7 +7,7 @@ Detailed installation and configuration instructions for Cascadia PLM.
 - **Node.js** 22+ ([download](https://nodejs.org/))
 - **PostgreSQL** 18+ ([download](https://www.postgresql.org/download/))
 - **npm** (included with Node.js)
-- **Docker** (optional, for RabbitMQ and CAD workers)
+- **Docker** (optional, for RabbitMQ and the container stack; CAD conversion runs in the Node.js jobs worker)
 
 ## Installation
 
@@ -74,24 +74,30 @@ For a production-like setup with all services:
 docker compose up -d
 ```
 
-This starts three services by default:
+This starts four services by default:
 
 - **postgres** — PostgreSQL database
 - **app** — Cascadia web application
 - **rabbitmq** — Message broker for background jobs
+- **jobs-worker** — Node.js jobs worker (built from source). It also runs CAD
+  conversion: STEP/IGES files are tessellated into GLB by the OCCT 8.0.2
+  WebAssembly converter inside this worker, so a fresh stack needs no Python
+  CAD converter image.
 
 ### Development Workers
 
-Background job workers and CAD conversion services run under Docker profiles:
+The jobs worker runs by default (above). The Python CAD converter is now an
+optional, legacy path: the default conversion runs in `jobs-worker`.
 
 ```bash
-# Node.js jobs worker (requires RabbitMQ)
+# Node.js jobs worker with source mount and live reload (dev profile)
 docker compose --profile dev up jobs-worker-dev -d
 
-# CAD converter worker
+# Legacy Python CAD converter (opt-in; the default stack does not need it,
+# and it must not run alongside the Node conversion handler)
 docker compose --profile cad up cad-converter-dev -d
 
-# All workers at once
+# Every profiled service (jobs worker dev + legacy Python converter)
 docker compose --profile dev --profile cad up -d
 ```
 
@@ -134,13 +140,19 @@ ANTHROPIC_API_KEY=your-key-here
 OPENAI_API_KEY=your-key-here
 ```
 
-### CAD Conversion Workers
+### CAD Conversion
 
-Convert STEP/IGES files to STL/GLB for in-browser 3D viewing. Requires Docker:
+STEP/IGES files are converted to GLB (and the item's 3D view) by the OCCT
+WebAssembly converter running inside the Node.js jobs worker — the default
+`docker compose up -d` stack and `npm run jobs:worker:dev` both provide it.
+Docker is only needed for RabbitMQ and PostgreSQL in that path.
+
+The historical Python converter (pythonocc-core) remains available as an
+opt-in legacy service:
 
 ```bash
-npm run cad:worker:dev      # CAD converter only
-npm run workers:dev         # All workers (RabbitMQ + CAD + jobs)
+npm run cad:worker:dev      # legacy Python converter (--profile cad)
+npm run workers:dev         # all workers (RabbitMQ + jobs + legacy Python CAD)
 ```
 
 ### OAuth (GitHub)

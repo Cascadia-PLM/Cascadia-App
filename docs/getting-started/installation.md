@@ -13,10 +13,10 @@ Local development setup guide for Cascadia PLM.
 
 ### Optional dependencies
 
-| Dependency         | Purpose                                                                                                       |
-| ------------------ | ------------------------------------------------------------------------------------------------------------- |
-| **Docker Desktop** | Required for RabbitMQ (background jobs), CAD converter, and containerized deployment.                         |
-| **Python 3.11+**   | Only if developing the CAD converter microservice locally (most developers use the Docker container instead). |
+| Dependency         | Purpose                                                                                                          |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------- |
+| **Docker Desktop** | Required for RabbitMQ (background jobs), the container stack, and the optional legacy CAD converter.             |
+| **Python 3.11+**   | Only if developing the legacy Python CAD converter locally (default conversion runs in the Node.js jobs worker). |
 
 ## Clone and install
 
@@ -220,7 +220,7 @@ npx tsx scripts/seed-minimal.ts
 
 ### Docker Desktop not running (Windows/macOS)
 
-If you see errors about Docker when running `docker compose` commands, ensure Docker Desktop is started. Background jobs (RabbitMQ) and the CAD converter are optional for basic development -- the core app works without them.
+If you see errors about Docker when running `docker compose` commands, ensure Docker Desktop is started. Background jobs (RabbitMQ) and CAD conversion are optional for basic development -- the core app works without them, and conversion itself needs no Python environment (it runs in the Node.js jobs worker).
 
 ## Next steps
 

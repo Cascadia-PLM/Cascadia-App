@@ -1,14 +1,14 @@
 # Docker Overview
 
-Cascadia PLM ships as a set of Docker images built from a single monorepo. Each image's Dockerfile lives in the workspace it builds: the app image in `cascadia-app/`, the jobs worker in `cascadia-workers-job/`, the CAD converter in `cascadia-workers-cad/`. Every build uses the repo root as its context.
+Cascadia PLM ships as a set of Docker images built from a single monorepo. Each image's Dockerfile lives in the workspace it builds: the app image in `cascadia-app/`, the jobs worker in `cascadia-workers-job/`, the legacy CAD converter in `cascadia-workers-cad/`. Every build uses the repo root as its context. STEP/IGES conversation is part of the jobs worker image (the OCCT WebAssembly converter); the Python converter image is optional and no longer started by the default stack.
 
 ## Docker Images
 
-| Image                                         | Dockerfile                        | Base Image                                                       | Purpose                         | Port |
-| --------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ------------------------------- | ---- |
-| `ghcr.io/cascadia-plm/cascadia-app`           | `cascadia-app/Dockerfile`         | `node:22-alpine`                                                 | Core web application (UI + API) | 3000 |
-| `ghcr.io/cascadia-plm/cascadia-jobs-worker`   | `cascadia-workers-job/Dockerfile` | `node:22-alpine`                                                 | Background job workers          | 3002 |
-| `ghcr.io/cascadia-plm/cascadia-cad-converter` | `cascadia-workers-cad/Dockerfile` | `condaforge/miniforge3` + `debian:bookworm-slim` (digest-pinned) | STEP/IGES to STL/GLB conversion | 3003 |
+| Image                                         | Dockerfile                        | Base Image                                                       | Purpose                                           | Port |
+| --------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---- |
+| `ghcr.io/cascadia-plm/cascadia-app`           | `cascadia-app/Dockerfile`         | `node:22-alpine`                                                 | Core web application (UI + API)                   | 3000 |
+| `ghcr.io/cascadia-plm/cascadia-jobs-worker`   | `cascadia-workers-job/Dockerfile` | `node:22-alpine`                                                 | Background job workers + OCCT wasm CAD conversion | 3002 |
+| `ghcr.io/cascadia-plm/cascadia-cad-converter` | `cascadia-workers-cad/Dockerfile` | `condaforge/miniforge3` + `debian:bookworm-slim` (digest-pinned) | Legacy Python STEP/IGES conversion (opt-in)       | 3003 |
 
 File storage (the vault) is part of the core app process — there is no
 standalone vault image. Point the app at local disk or S3 with
@@ -23,7 +23,7 @@ docker build -t ghcr.io/cascadia-plm/cascadia-app -f cascadia-app/Dockerfile .
 # Jobs server
 docker build -t ghcr.io/cascadia-plm/cascadia-jobs-worker -f cascadia-workers-job/Dockerfile .
 
-# CAD converter
+# CAD converter (legacy, opt-in — the default stack converts in the jobs worker)
 docker build -t ghcr.io/cascadia-plm/cascadia-cad-converter -f cascadia-workers-cad/Dockerfile .
 ```
 
@@ -55,10 +55,63 @@ Same four-stage pattern. Differences:
 
 - Production stage installs additional system packages: `imagemagick` (image processing), `ghostscript` (PDF operations). LibreOffice is available as a commented-out option for office document conversions.
 - Installs only production npm dependencies (`npm ci --omit=dev --ignore-scripts`), the same policy as the app image.
+- Carries the OCCT 8.0.2 WebAssembly converter assets (`occt-convert.js`/`.wasm`) and its child-process entry point under `/app/occt`; `OCCT_WASM_DIR` points the conversion handler at them. Each conversion runs in a SIGKILL-able child process (~1.1 GB RSS); the handler serialises conversions across the fleet (PostgreSQL advisory lock) and within the worker (one lane), so `WORKER_CONCURRENCY` only governs other job types. `OCCT_CONVERT_TIMEOUT_MS` (default 10 min), `OCCT_MAX_RSS_MB` (default 4096) and `OCCT_MIN_AVAILABLE_MB` (default 1536) bound a conversion.
 - Creates a `/app/tmp` directory for conversion scratch space.
 - Default environment: `WORKER_CONCURRENCY=5`, `JOB_TYPES=*`, `JOB_TIMEOUT=300000`.
 - Health check hits `GET /health` on port 3002.
-- Default command runs `node .output/server/jobs-worker.mjs`.
+- Default command runs `node .output/${APP}/server/jobs-worker.mjs`.
+
+### CAD conversion limits (jobs worker)
+
+STEP/IGES conversion runs in a **child process** of the jobs worker (OCCT
+WebAssembly), and its wasm32 address space is capped at 4 GB. Measured peak RSS
+is roughly **50x STEP file size** (53 MB -> 2.5 GB, 58 s) and **35x IGES file
+size** (92 MB -> 2.9 GB, 131 s), so a file above ~60 MB cannot be converted in
+this process at all. The handler refuses such a file before it waits for the
+conversion lane or starts a child process, logs the projection on the job, and
+fails it with a user-facing message:
+
+> CAD file too large for server conversion: … exceeds the … MB limit (projected
+> peak memory … MB). Upload a GLB/STL export or split the assembly before
+> converting.
+
+The limits live in one module (`cascadia-workers-job/src/handlers/conversion-limits.ts`)
+and are tunable per deployment:
+
+| Variable                         | Default | Meaning                                                          |
+| -------------------------------- | ------- | ---------------------------------------------------------------- |
+| `CAD_CONVERT_MAX_STEP_MB`        | `60`    | Refuse STEP files larger than this.                              |
+| `CAD_CONVERT_MAX_IGES_MB`        | `100`   | Refuse IGES files larger than this.                              |
+| `CAD_CONVERT_STEP_MEMORY_FACTOR` | `50`    | Projected peak RSS = file size x factor.                         |
+| `CAD_CONVERT_IGES_MEMORY_FACTOR` | `35`    | Projected peak RSS = file size x factor.                         |
+| `CAD_CONVERT_MEMORY_SAFETY_MB`   | `512`   | Headroom added to the projection before comparing with free RAM. |
+| `CAD_CONVERT_MIN_AVAILABLE_MB`   | `1536`  | Floor for free RAM required, regardless of projection.           |
+| `CAD_CONVERT_STEP_MS_PER_MB`     | `1100`  | Projected duration (used against the conversion timeout).        |
+| `CAD_CONVERT_IGES_MS_PER_MB`     | `1430`  | Projected duration (used against the conversion timeout).        |
+
+The child process itself additionally has `OCCT_CONVERT_TIMEOUT_MS` (default
+10 min) and `OCCT_MAX_RSS_MB` (default 4096) as hard SIGKILL bounds. A future
+"large model" worker class can raise these numbers in one place rather than
+changing the handler.
+
+`meshQuality` maps to the converter's single linear deflection: `preview`
+1.0 mm, `standard` 0.5 mm (the viewer default), `high` 0.25 mm. The projection
+above is scaled accordingly (0.7x / 1x / 1.5x).
+
+### CAD conversion output contract
+
+One job produces the same shape the Python worker produced:
+
+- `cadMetadata` on the GLB row: `software`, `polygonCount`, `hasColors`, and —
+  after the handler's GLB post-processor — `nodes: [{ nodeKey, name, path,
+polygonCount }]`, one entry per leaf part. The GLB's leaf nodes also carry
+  `extras.cascadiaNodeKey`, which the viewer uses for picking. Node keys are
+  the instance path joined by `/`, with `#2`, `#3`… on repeated paths.
+- A `thumbnail.png` vault row (`thumbnail` category) linked from the source,
+  GLB and STL rows through `thumbnail_file_id`; the converter renders it
+  in-process, so no Xvfb/browser is needed.
+- A binary STL vault row, exposed as `outputFileIds` (Python-parity field), and
+  the GLB as `glbFileIds`. Both are `cad_model` files; the GLB is made primary.
 
 ### CAD Converter (`cascadia-workers-cad/Dockerfile`)
 
@@ -79,13 +132,16 @@ Key details:
 The root `docker-compose.yml` provides the full development stack:
 
 ```bash
-# Core services (PostgreSQL + app + RabbitMQ)
+# Default services (PostgreSQL + app + RabbitMQ + jobs-worker, which also
+# performs STEP/IGES -> GLB conversion through the OCCT wasm converter)
 docker compose up -d
 
-# Add dev workers (jobs + CAD converter)
+# Dev jobs worker with a source mount (replaces the built jobs-worker for
+# live reload)
 docker compose --profile dev up -d
 
-# Add CAD services only
+# Legacy Python CAD converter only — opt-in, and must not run alongside the
+# Node conversion handler
 docker compose --profile cad up -d
 
 # Add pgAdmin
@@ -94,14 +150,15 @@ docker compose --profile tools up -d
 
 ### Development Services
 
-| Service             | Profile      | Description                                      |
-| ------------------- | ------------ | ------------------------------------------------ |
-| `postgres`          | default      | PostgreSQL 18 database                           |
-| `app`               | default      | Core app (builds from local source)              |
-| `rabbitmq`          | default      | RabbitMQ with management UI                      |
-| `jobs-worker-dev`   | `dev`        | Jobs worker with source mount and `tsx watch`    |
-| `cad-converter-dev` | `dev`, `cad` | CAD converter built from `cascadia-workers-cad/` |
-| `pgadmin`           | `tools`      | pgAdmin 4 for database management                |
+| Service             | Profile | Description                                             |
+| ------------------- | ------- | ------------------------------------------------------- |
+| `postgres`          | default | PostgreSQL 18 database                                  |
+| `app`               | default | Core app (builds from local source)                     |
+| `rabbitmq`          | default | RabbitMQ with management UI                             |
+| `jobs-worker`       | default | Jobs worker built from source; runs wasm CAD conversion |
+| `jobs-worker-dev`   | `dev`   | Jobs worker with source mount and `tsx watch`           |
+| `cad-converter-dev` | `cad`   | Legacy Python CAD converter (opt-in)                    |
+| `pgadmin`           | `tools` | pgAdmin 4 for database management                       |
 
 ### Development Worker Notes
 
@@ -112,11 +169,18 @@ The `jobs-worker-dev` service:
 - Uses `host.docker.internal` to reach PostgreSQL running on the Windows host. Set `POSTGRES_HOST=postgres` if PostgreSQL also runs in Docker.
 - **Must run inside Docker on Windows** due to Docker Desktop networking limitations with AMQP authentication.
 
-The `cad-converter-dev` service:
+The `jobs-worker` service (default profile) is the built image; it is what
+converts uploaded STEP/IGES files on a fresh stack. Its vault volume is the
+app's `app_vault`, so it reads the upload the app stored and writes the GLB the
+app serves.
 
-- Builds directly from the `cascadia-workers-cad/` Dockerfile.
+The `cad-converter-dev` service is the legacy Python path and is opt-in:
+
+- Builds from the `cascadia-workers-cad/` Dockerfile (conda + pythonocc).
 - Mounts the local `./vault` directory so it can read/write the same files as the host app.
 - Health check endpoint on port 3003.
+- **Do not run it together with the default `jobs-worker`**: both consume
+  `conversion.cad.step-to-stl` jobs, so every file would be converted twice.
 
 ### Environment Variables
 

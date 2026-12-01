@@ -51,6 +51,15 @@ coverage/
 __pycache__/
 *.pyc
 
+# OCCT WebAssembly converter runtime assets (experiment).
+# `cascadia-workers-job/occt/occt-worker.mjs` is tracked; these two are copied
+# from the `cascadia-occt-wasm` build's dist/ for the experiment and are NOT
+# committed. The mainline change must fetch pinned release assets by SHA-256 in
+# the jobs-worker Dockerfile instead of carrying them in the tree — see the note
+# in that Dockerfile.
+cascadia-workers-job/occt/occt-convert.js
+cascadia-workers-job/occt/occt-convert.wasm
+
 # pytest's run cache. It drops a .gitignore of its own, so this is belt and
 # braces — but the directory is also listed in .prettierignore, and keeping
 # both statements next to their subject is cheaper than remembering why only

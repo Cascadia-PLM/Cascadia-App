@@ -1,5 +1,14 @@
 # CAD Converter Service Deployment
 
+> **Legacy, opt-in service.** Cascadia converts STEP/IGES to GLB through the
+> OCCT 8.0.2 WebAssembly converter that runs inside the Node.js jobs worker
+> (`cascadia-workers-job/src/handlers/conversion.ts`); the default Docker stack
+> does not build or start this Python service. Deploy it only if you
+> specifically need pythonocc-core output (STL files, Xvfb-rendered thumbnails,
+> assembly decomposition), and do not run it alongside the Node handler — both
+> consume the same `conversion.cad.step-to-stl` jobs and each file would be
+> converted twice.
+
 The CAD converter is a Python microservice that converts STEP and IGES files into STL and GLB formats using pythonocc-core (the Python binding for OpenCASCADE). It runs as a RabbitMQ consumer, processing jobs submitted by the main Cascadia application.
 
 ## Overview

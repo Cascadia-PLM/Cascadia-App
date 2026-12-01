@@ -129,7 +129,7 @@ The [orchestration guide](./docs/orchestration/README.md) covers the services an
 
 ## For developers
 
-Cascadia is TypeScript end to end: a [Hono](https://hono.dev/) API server, a [Vite](https://vite.dev/) and [TanStack Router](https://tanstack.com/router) single-page app, PostgreSQL 18 with [Drizzle ORM](https://orm.drizzle.team), RabbitMQ for background jobs, and a Python worker built on pythonocc for CAD conversion. Tests run on Vitest and Playwright.
+Cascadia is TypeScript end to end: a [Hono](https://hono.dev/) API server, a [Vite](https://vite.dev/) and [TanStack Router](https://tanstack.com/router) single-page app, PostgreSQL 18 with [Drizzle ORM](https://orm.drizzle.team), RabbitMQ for background jobs, and an OCCT WebAssembly CAD converter that runs inside the Node.js jobs worker. A legacy Python/pythonocc converter remains as an opt-in profile. Tests run on Vitest and Playwright.
 
 ### Run from source
 
@@ -162,7 +162,10 @@ An npm workspace of four packages with a one-way dependency graph, plus the app 
 | `cascadia-workers-job` | The background jobs worker                                                       |
 | `cascadia-app`         | Composition root: entry points, build configuration, migrations, Dockerfile      |
 
-`cascadia-workers-cad` holds the Python CAD converter. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
+`cascadia-workers-job` also carries the CAD conversion path: the OCCT 8.0.2
+WebAssembly converter turns uploaded STEP/IGES files into the GLB the viewer
+loads, so a fresh stack needs no Python environment. `cascadia-workers-cad` holds
+the legacy Python converter, now an opt-in profile. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
 
 ### Extending it
 

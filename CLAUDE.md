@@ -47,7 +47,7 @@ Related repositories:
 - **Validation**: TanStack Form + Zod
 - **Graph Visualization**: React Flow (@xyflow/react) + Dagre for layout
 - **AI Integration**: TanStack AI with Anthropic and OpenAI adapters
-- **CAD Conversion**: Python worker with pythonocc-core (STEP/IGES → STL/GLB)
+- **CAD Conversion**: OCCT 8.0.2 WebAssembly converter running in the Node.js jobs worker (STEP/IGES → GLB); a legacy Python/pythonocc worker remains under `cascadia-workers-cad/`
 - **Testing**: Vitest (unit) + Playwright (E2E)
 - **Message Queue**: RabbitMQ
 - **Containerization**: Docker, Docker Compose
@@ -149,7 +149,7 @@ cascadia-workers-job/  The Node.js jobs worker
 │   ├── handlers/      One handler per job type
 │   └── register.ts    Registers the handlers into JobTypeRegistry
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-jobs-worker
-cascadia-workers-cad/  Python worker: STEP/IGES → STL/GLB (pythonocc)
+cascadia-workers-cad/  Legacy Python worker: STEP/IGES → STL/GLB (pythonocc), opt-in profile
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-cad-converter
 cascadia-workers-commons/  Python: jobs/vault DB layer shared by the Python workers
 cascadia-app/          Composition root
@@ -245,7 +245,7 @@ npm run workers:logs  # Tail Python worker logs
 
 # Individual workers (if you only need one)
 npm run jobs:worker:dev    # Node.js worker only (requires RabbitMQ)
-npm run cad:worker:dev     # CAD converter only (Docker)
+npm run cad:worker:dev     # Legacy Python CAD converter only (Docker, opt-in)
 
 # Demo Stack (full pre-seeded environment via docker-compose.demo.yml)
 npm run demo:up       # Start the demo stack (Postgres, RabbitMQ, app, workers)
@@ -769,9 +769,11 @@ RABBITMQ_URL=amqp://localhost  # For background jobs
 There is no session secret: sessions are opaque random tokens stored hashed in
 the database, so no signing key exists to configure.
 
-## CAD Conversion Worker
+## CAD Conversion
 
-**CAD converter** (`cascadia-workers-cad/`): Python worker using pythonocc-core. Processes STEP/IGES files into STL + GLB (with per-face color preservation). Connects to RabbitMQ for job processing.
+**CAD conversion** runs in the Node.js jobs worker: `cascadia-workers-job/src/handlers/conversion.ts` handles the `conversion.cad.step-to-stl` job type with the OCCT 8.0.2 WebAssembly converter (`occt/occt-convert-child.js`, one SIGKILL-able child process per job), writing the GLB to the vault and making it the item's primary CAD model. Conversions are single-flight across the fleet (PostgreSQL advisory lock) and per worker (one lane); the child has a 10-minute hard timeout, a ~3 GB RSS ceiling and a free-memory pre-flight. The default Docker stack therefore needs no Python environment.
+
+**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): retained as an opt-in service (`--profile cad`) with STL output, assembly decomposition and Xvfb-rendered thumbnails. It must not run alongside the Node handler — both consume the same conversion jobs.
 
 ## Windows-Specific Notes
 
@@ -1082,8 +1084,8 @@ Cascadia supports flexible deployment from single-server to distributed Kubernet
 ### Service Components
 
 - **Core App** (`cascadia-app`) - Web UI + API (file vault runs in-process)
-- **Jobs Server** (`cascadia-jobs`) - Background processing (optional standalone)
-- **CAD Converter** (`cascadia-cad-converter`) - Python STEP/IGES → STL/GLB conversion
+- **Jobs Server** (`cascadia-jobs`) - Background processing, including CAD conversion via the OCCT wasm converter (optional standalone)
+- **Legacy CAD Converter** (`cascadia-cad-converter`) - opt-in Python STEP/IGES → STL/GLB conversion
 
 ### Key Files
 

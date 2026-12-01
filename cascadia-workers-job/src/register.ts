@@ -21,6 +21,7 @@ import { eventsPruneHandler } from './handlers/events-prune'
 import { sessionCleanupHandler } from './handlers/session-cleanup'
 import { wiPartChangedHandler } from './handlers/workinstruction'
 import { watermarkPdfHandler } from './handlers/watermark'
+import { cadConversionHandler } from './handlers/conversion'
 import {
   batchCreateHandler,
   importDocumentsHandler,
@@ -36,6 +37,12 @@ JobTypeRegistry.registerHandler(eventsPruneHandler)
 JobTypeRegistry.registerHandler(sessionCleanupHandler)
 JobTypeRegistry.registerHandler(wiPartChangedHandler)
 JobTypeRegistry.registerHandler(watermarkPdfHandler)
+// CAD conversion runs on the OCCT WebAssembly converter here, not in the
+// Python `cad-converter` worker: the job type and payload are the Python
+// worker's, so the API and viewer are unchanged. A deployment still running
+// the Python converter must not also run this handler — both would consume
+// the same conversion jobs (see docs/deployment/cad-converter.md).
+JobTypeRegistry.registerHandler(cadConversionHandler)
 JobTypeRegistry.registerHandler(importPartsHandler)
 JobTypeRegistry.registerHandler(importDocumentsHandler)
 JobTypeRegistry.registerHandler(importRequirementsHandler)

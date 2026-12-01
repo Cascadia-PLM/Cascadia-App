@@ -7712,6 +7712,68 @@
         ]
       }
     },
+    "/api/v1/design-engine/sessions/{id}/variant": {
+      "post": {
+        "description": "Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.",
+        "operationId": "postApiV1DesignEngineSessionsByIdVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "changeBrief": {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "changeBrief"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Start a variant of a finished design session",
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
     "/api/v1/designs": {
       "get": {
         "operationId": "getApiV1Designs",

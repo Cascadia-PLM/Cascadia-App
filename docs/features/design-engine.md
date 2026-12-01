@@ -228,6 +228,8 @@ Composes assemblies bottom-up: LLM-planned transforms, a FreeCAD assembly script
 4. **Resolution and verification**: `assembly-plan-resolver.ts` resolves mates in dependency order and names what it cannot resolve (an unknown interface, a cycle, an instance never placed). The plan is then placed on the worker with `checkOnly` — no file stored — which reports where each part landed and the exact overlap volume of every interfering pair of solids. Those findings, plus any mapped part that touches nothing, go back to the planner for up to two revision rounds; the best plan seen is the one rendered. The outcome is kept on the node (`assemblyComposition.verification`) and shown in the review panel.
 5. **Assembly script generation**: `generateAssemblyScript()` serializes the plan to a FreeCAD Python script that reads each child STEP and applies its transform (kept on the node as `assemblyScript`, a portable side artifact).
 6. **Interface propagation**: `computeExposedInterfaces()` determines which child interfaces are not consumed by internal mappings and propagates them up for parent-level use. The frames of those interfaces are carried up too (`assemblyComposition.exposedFrames`), transformed into the assembly's coordinates, so the parent can mate a sub-assembly by a feature of one of its parts.
+   - **Loose groups.** A grouping in the BOM is not always a unit: the four wheels go on two different axles, a seat and a pedal plate both bolt to the frame, padding and a flag hang on the cage. Composed on its own such a group can only be a guess, and it then lands in the parent as one rigid, wrong block. So the planner of a Phantom assembly below the top may answer `{ "defer": true, "reason" }` instead of a plan. The node is marked `assemblyComposition.deferred` and is composed by its **parent**, after the parent's own parts are placed: it is planned in the parent's coordinates against a list of every piece already in place and the box each occupies (`assembly-surroundings.ts`), rendered to its own STEP, and placed in the parent at identity. A deferred group is never composed on its own again — the parent recomposing is what recomposes it.
+   - **Contents.** Every composed sub-assembly is shown to its parent's planner with what it holds and where (name and box per part, in the sub-assembly's coordinates), not only its overall bounding box.
 7. **STEP rendering**: `renderAssemblyStep()` submits a `generation.cad.assemble` job to the CadQuery/OCCT worker, which imports each child STEP (a staged session file, or a vault file), applies the plan's transforms, and stores one composed STEP assembly, staged against the session and the assembly's BOM node. On success the node gets `status: 'complete'` with `assemblyStepFileKey` and a `boundingBox` (used by the parent assembly's planning). `status: 'code_only'` (plan + script, no geometry) now arises only for a session materialized under the old order whose item or branch cannot be resolved; a staged render needs neither. See [cad-services.md](./cad-services.md) for the rendering details and rotation convention.
 
 ### Stage 8: Assembly Review
@@ -292,7 +294,7 @@ On success the session transitions to `complete` and its status is set to `compl
 
 ## BOM Drafting Tools
 
-The BOM stage provides ten LLM-callable tools:
+The BOM stage provides these LLM-callable tools:
 
 ### Data retrieval tools
 
@@ -317,6 +319,22 @@ The BOM stage provides ten LLM-callable tools:
 | --------------------------------- | ---------------------------------------------------------- |
 | `set_part_interfaces`             | Define mechanical interface features on a Manufacture part |
 | `set_assembly_interface_mappings` | Define how children connect within an assembly             |
+
+### Revision tools
+
+For a BOM that is being revised rather than drafted — a variant, an approved
+correction, a comment the user left on a part.
+
+| Tool             | Purpose                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------- |
+| `get_draft_part` | Read a draft part's full definition (geometry description, interfaces, constraints)             |
+| `revise_part`    | Change a draft part in place: name, material, quantity, geometry description, catalog component |
+| `remove_part`    | Take a part, and everything beneath it, out of the draft. The root assembly cannot be removed   |
+
+The requirements stage has the matching pair once requirements exist:
+`revise_requirement` changes one in place, and `withdraw_requirement` marks
+one that no longer applies as rejected with the reason, so it stops driving
+the BOM and is never materialized.
 
 ### Interaction tools
 
@@ -431,6 +449,50 @@ generated geometry, and gets copies of the staged rows (same `storage_path`,
 new ids, unattached) with the file keys in its BOM re-pointed at them. Rows
 are never shared between sessions: the row is what a materialization claims.
 
+### Variants
+
+A **variant** is a new design derived from a finished one by a stated change:
+_"make a new design based on this one, but make it electric."_ The _New
+variant_ action on a materialized session takes that one sentence and creates
+a session that starts with everything the source ended with — requirements,
+BOM, and its own copies of the staged geometry — and re-enters at
+**requirements drafting** with the change as guidance. The change is carried
+through each stage in turn and reviewed at each gate.
+
+What the change does not touch is not done again, in two senses
+(`design-engine/variant.ts`):
+
+- **Geometry.** A part whose definition is unchanged keeps the geometry it
+  had. A part whose definition changed loses it at the BOM gate, and every
+  assembly above it is recomposed. Simulation checks are planned afresh and
+  work instructions are written for the assemblies that are new.
+- **Identity.** A part the change left alone _is the same part_. At the BOM
+  gate each such node becomes a reuse of the item the source session created
+  for it; at materialization it is pulled into the new design as a **usage**
+  of that item — same part number, linked to its definition, the mechanism
+  behind the structure editor's _Use Existing_, because a BOM line may only
+  point into its own design or a library. A wholly unchanged sub-assembly
+  comes across with its BOM lines. A part that changed in any way — its
+  definition, its geometry, anything beneath it — is a new item. The root is
+  always new: it is the variant design's own top assembly.
+
+Sharing is derived, never remembered: `reconcileVariant` works it out from
+the source's record at the BOM gate and again at materialization, so a part
+a correction regenerates three stages later stops being shared without
+anything having to un-mark it. The session's `artifacts.variant` holds the
+source's record (item per node, each node's definition and geometry as
+copied) and the last reconciliation's counts; `forked_from_session_id` names
+the source. `MaterializationResult.sharedItems` lists the usages apart from
+`createdItems`.
+
+A variant always materializes into a design of its own. Requirements are
+created anew in it. Deriving needs only read access to the source, which is
+left exactly as it was.
+
+Unlike a fork, a variant requires a materialized source — a fork explores an
+alternative to a session still in progress, and a fork of a materialized
+session starts again from the BOM with no geometry.
+
 ### Artifacts JSONB Structure
 
 The `artifacts` column stores all working data for the session as a single JSONB document:
@@ -488,7 +550,8 @@ This design keeps all stage data in one place, avoids extra tables/joins, and al
 - `getUserSessions(userId)` -- List all sessions for a user
 - `getUserActiveSessionsForProgram(userId, programId)` -- Active sessions in a program
 - `setMaterializedDesign(id, designId, stage)` -- Mark session as materialized and move it to the stage that follows
-- `fork(id, userId, options?)` -- Copy a session, with its own staged file rows, to explore a variant
+- `fork(id, userId, options?)` -- Copy a session, with its own staged file rows, to explore an alternative
+- `deriveVariant(id, userId, { changeBrief, title? })` -- Start a variant of a materialized session (see [Variants](#variants))
 
 ### Session Statuses
 
@@ -582,7 +645,8 @@ correction loop are listed in
 
 - `GET /sessions/:id/snapshots` — snapshot metadata (id, stage, seq, createdAt), newest first
 - `GET /sessions/:id/snapshots/:snapshotId` — full snapshot payload (the diff base for review panels)
-- `POST /sessions/:id/fork` — copy the session (`{ title?, includeLlmHistory? }`) to explore a variant. Pending clarifications are cleared. An unmaterialized source is copied as it stands — stage, generated geometry and its own copies of the staged file rows. A materialized source is stripped of materialization/CAD state and re-enters at `bom_review`, so the fork never touches the original's PLM items. Snapshots copy over.
+- `POST /sessions/:id/variant` — start a variant of a materialized session (`{ changeBrief, title? }`): a new session with the source's requirements, BOM and geometry that re-enters at `requirements_drafting`. `400` if the source has not been materialized. See [Variants](#variants).
+- `POST /sessions/:id/fork` — copy the session (`{ title?, includeLlmHistory? }`) to explore an alternative. Pending clarifications are cleared. An unmaterialized source is copied as it stands — stage, generated geometry and its own copies of the staged file rows. A materialized source is stripped of materialization/CAD state and re-enters at `bom_review`, so the fork never touches the original's PLM items. Snapshots copy over.
 
 ### Stage Events
 

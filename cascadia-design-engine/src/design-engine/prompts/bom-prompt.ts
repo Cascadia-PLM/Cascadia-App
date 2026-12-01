@@ -281,7 +281,7 @@ apply_mechanism_template({
   }
 
   if (existingBom) {
-    prompt += `\n## Work Done So Far\nA partial BOM has already been built. Continue from where you left off — do NOT re-propose parts that already exist in the tree.\n\n`
+    prompt += `\n## Work Done So Far\nA partial BOM has already been built. Continue from where you left off — do NOT re-propose parts that already exist in the tree. Where the user guidance asks for an existing part to change, read it with \`get_draft_part\` and change it with \`revise_part\`; where the guidance makes a part unnecessary, take it out with \`remove_part\`. Leave every part the guidance does not concern exactly as it is.\n\n`
     prompt += `### Current Tree Structure\n\`\`\`\n${renderBomTree(existingBom.rootAssembly)}\`\`\`\n`
     prompt += `\n**IMPORTANT for interface mappings**: \`set_assembly_interface_mappings\` on an assembly node can ONLY reference that node's **direct children**. Use the tree above to identify each assembly's direct children by their tempIds.\n`
   }

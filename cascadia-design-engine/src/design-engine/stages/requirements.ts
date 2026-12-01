@@ -108,6 +108,10 @@ export async function* runRequirementsStage(
     } | null
   } = { requested: false, data: null }
 
+  // Set by a revision or a withdrawal, which change the list without
+  // lengthening it.
+  let requirementsDirty = false
+
   const tools = createRequirementsTools(
     toolContext,
     (requirement) => {
@@ -139,7 +143,38 @@ export async function* runRequirementsStage(
       clarificationRef.requested = true
       clarificationRef.data = { questionId, question, options, multiSelect }
     },
-    { allowClarification: !mustPropose },
+    {
+      allowClarification: !mustPropose,
+      // Revising is offered only when there is something to revise: a first
+      // draft has nothing to change, and a model handed these tools anyway
+      // spends turns second-guessing what it has just proposed.
+      ...(hasPriorWork && artifacts.requirements.length > 0
+        ? {
+            onRevise: (tempId, patch) => {
+              const target = proposedRequirements.find(
+                (r) => r.tempId === tempId,
+              )
+              if (!target) return `No requirement ${tempId} exists.`
+              if (effectiveReviewStatus(target) === 'rejected') {
+                return `"${target.name}" was rejected or withdrawn and cannot be revised.`
+              }
+              Object.assign(target, patch, { reviewStatus: 'proposed' })
+              requirementsDirty = true
+              return null
+            },
+            onWithdraw: (tempId, reason) => {
+              const target = proposedRequirements.find(
+                (r) => r.tempId === tempId,
+              )
+              if (!target) return `No requirement ${tempId} exists.`
+              target.reviewStatus = 'rejected'
+              target.reviewNote = `Withdrawn: ${reason}`
+              requirementsDirty = true
+              return null
+            },
+          }
+        : {}),
+    },
   )
 
   try {
@@ -235,7 +270,13 @@ export async function* runRequirementsStage(
       },
 
       persistDirtyArtifacts: async () => {
-        if (proposedRequirements.length <= lastRequirementsCount) return null
+        if (
+          proposedRequirements.length <= lastRequirementsCount &&
+          !requirementsDirty
+        ) {
+          return null
+        }
+        requirementsDirty = false
         artifacts.requirements = [...proposedRequirements]
         lastRequirementsCount = proposedRequirements.length
         await DesignSessionService.updateArtifacts(session.id, artifacts)

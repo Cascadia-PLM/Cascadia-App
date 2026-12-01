@@ -20,7 +20,7 @@ import type {
 } from './types'
 import { db } from '@/db'
 import { designSessions } from '@/db/schema/design-engine'
-import { ConflictError, NotFoundError } from '@/errors'
+import { ConflictError, NotFoundError, ValidationError } from '@/errors'
 import { serviceLogger } from '@/logging/logger'
 
 export interface DesignSession {
@@ -608,6 +608,105 @@ export class DesignSessionService {
     await DesignSnapshotService.copyToSession(source.id, forked.id)
 
     return forked
+  }
+
+  /**
+   * Start a variant of a finished design: a new session that begins with
+   * everything the source ended with and one sentence saying what differs.
+   *
+   * Unlike a fork, which exists to explore an alternative to a session still
+   * in progress, a variant is derived from a session that has materialized,
+   * and it keeps the geometry: the source's staged files are copied to rows
+   * of its own, so the parts the change leaves alone are not modelled again.
+   * It also records which item the source created for each BOM node, which
+   * is what lets those untouched parts be the *same* parts in the new design
+   * (see `variant.ts`).
+   *
+   * The variant targets no design: it creates its own at materialization.
+   * It re-enters at requirements drafting, with the change as guidance.
+   */
+  static async deriveVariant(
+    sessionId: string,
+    userId: string,
+    input: { changeBrief: string; title?: string; aiChatSessionId?: string },
+  ): Promise<DesignSession> {
+    const changeBrief = input.changeBrief.trim()
+    if (!changeBrief) {
+      throw new ValidationError('Say what is different about the variant')
+    }
+    const source = await this.getById(sessionId)
+    if (!source) {
+      throw new NotFoundError('DesignSession', sessionId)
+    }
+    const result = source.artifacts?.materializationResult
+    if (!source.artifacts?.bom || !result) {
+      throw new ValidationError(
+        'A variant is derived from a finished design. This session has not been materialized yet — fork it to explore an alternative.',
+      )
+    }
+
+    const artifacts = JSON.parse(
+      JSON.stringify(source.artifacts),
+    ) as DesignArtifacts
+    const sourceName = result.designName ?? source.title ?? 'Design'
+    const title =
+      input.title?.trim() || `${sourceName} — variant: ${changeBrief}`
+
+    const { DesignSessionFileService, rekeyFileIds } =
+      await import('./session-files')
+    const { beginVariant } = await import('./variant')
+
+    return db.transaction(async (tx) => {
+      const [session] = await tx
+        .insert(designSessions)
+        .values({
+          userId,
+          programId: source.programId,
+          designId: null,
+          aiChatSessionId: input.aiChatSessionId ?? null,
+          title: title.length > 200 ? `${title.slice(0, 197)}...` : title,
+          description: source.description,
+          stage: 'requirements_drafting',
+          status: 'active',
+          artifacts,
+          // The source's conversation is about drafting a design from
+          // nothing; replayed into a variant it reads as work to continue.
+          llmHistory: [],
+          pendingGuidance: [],
+          forkedFromSessionId: source.id,
+        })
+        .returning()
+      const created = session as DesignSession
+
+      const idMap = await DesignSessionFileService.copyToSession(
+        source.id,
+        created.id,
+        tx,
+      )
+      rekeyFileIds(artifacts, idMap)
+      beginVariant(artifacts, {
+        sourceSessionId: source.id,
+        sourceDesignId: result.designId,
+        sourceDesignName: result.designName ?? undefined,
+        sourceDescription:
+          source.artifacts?.description || source.description || '',
+        changeBrief,
+        // Every part the source design has: the ones it created and the
+        // ones it shares with a design it was itself derived from.
+        createdParts: [
+          ...result.createdItems.filter((item) => item.itemType === 'Part'),
+          ...(result.sharedItems ?? []),
+        ],
+      })
+
+      await tx
+        .update(designSessions)
+        .set({ artifacts, description: artifacts.description })
+        .where(eq(designSessions.id, created.id))
+      created.artifacts = artifacts
+      created.description = artifacts.description
+      return created
+    })
   }
 
   /**

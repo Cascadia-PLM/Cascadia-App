@@ -31,6 +31,7 @@ import { resolveSessionBranchId } from './session-branch'
 import { nextStageAfter } from './stage-flow'
 import { buildOperations, involvedTempIds } from './work-instructions/blocks'
 import { activeRequirements } from './types'
+import { reconcileVariant } from './variant'
 import type { BaseItem } from '@/items/types/base'
 import type { DesignSession } from './session-service'
 import type { WorkInstructionDraft } from './multidomain-types'
@@ -43,6 +44,7 @@ import type {
 } from './types'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
+import { UsageService } from '@/services/UsageService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
 import { CatalogService } from '@/services/CatalogService'
@@ -221,6 +223,10 @@ export class MaterializationService {
       }
     }
 
+    // A variant's shared parts are derived, never remembered (see
+    // `variant.ts`); derive them here exactly as execute() will, so the
+    // preview counts what execution creates.
+    reconcileVariant(artifacts)
     const bom = artifacts.bom
 
     // Count parts
@@ -395,8 +401,15 @@ export class MaterializationService {
     if (!artifacts?.bom) {
       throw new ValidationError('No BOM to materialize')
     }
+    // Last chance for a variant's reuse to be wrong: a correction may have
+    // regenerated a part since the BOM gate, and that part is no longer the
+    // source design's part. Persisted, so the workspace shows what was built.
+    if (reconcileVariant(artifacts)) {
+      await DesignSessionService.updateArtifacts(session.id, artifacts)
+    }
     const bom = artifacts.bom
     const tempIdToItemId = new Map<string, string>()
+    const sharedItems: NonNullable<MaterializationResult['sharedItems']> = []
     const tempIdToItemNumber = new Map<string, string>()
     const createdItems: MaterializationResult['createdItems'] = []
     let bomRelationshipsCreated = 0
@@ -645,11 +658,88 @@ export class MaterializationService {
       })
     }
 
+    // A reused part that belongs to another design. PLM lets a BOM line
+    // point only into its own design or a library, so such a part is pulled
+    // in the way the structure editor's "Use Existing" does it: as a usage —
+    // an item in this design, under the same number, that names the original
+    // as its definition. The whole subtree comes with it, lines included.
+    //
+    // Idempotent by lookup rather than by journal: a usage of that definition
+    // already in this design is the one to use, whether an earlier line of
+    // this BOM, another subtree or a failed run put it there.
+    const usageInDesign = async (
+      definitionId: string,
+    ): Promise<{ id: string; itemNumber: string } | undefined> => {
+      const [usage] = await UsageService.getUsagesOfDefinition(definitionId, {
+        designId,
+      })
+      return usage ? { id: usage.id, itemNumber: usage.itemNumber } : undefined
+    }
+    const isForeignItem = async (itemId: string): Promise<boolean> => {
+      const [row] = await db
+        .select({ designId: itemsTable.designId })
+        .from(itemsTable)
+        .where(eq(itemsTable.id, itemId))
+        .limit(1)
+      if (!row?.designId || row.designId === designId) return false
+      const owner = await DesignService.getById(row.designId)
+      return owner?.designType !== 'Library'
+    }
+    const pullIn = async (node: BomNodeDraft): Promise<string> => {
+      const definitionId = node.existingItemId!
+      let usage = await usageInDesign(definitionId)
+      if (!usage) {
+        await UsageService.createUsageSubtree(
+          {
+            rootItemId: definitionId,
+            targetDesignId: designId,
+            ...(changeOrderBranchId ? { branchId: changeOrderBranchId } : {}),
+          },
+          userId,
+        )
+        usage = await usageInDesign(definitionId)
+      }
+      if (!usage) {
+        throw new ValidationError(
+          `Could not bring "${node.name}" into the design as a shared part`,
+        )
+      }
+      // Record the node and everything beneath it: the subtree's usages are
+      // what the work instructions of the assemblies above refer to.
+      const record = async (n: BomNodeDraft, known?: typeof usage) => {
+        const found =
+          known ??
+          (n.existingItemId ? await usageInDesign(n.existingItemId) : undefined)
+        if (found) {
+          tempIdToItemId.set(n.tempId, found.id)
+          tempIdToItemNumber.set(n.tempId, found.itemNumber)
+          sharedItems.push({
+            tempId: n.tempId,
+            itemId: found.id,
+            itemNumber: found.itemNumber,
+            name: n.name,
+            definitionItemId: n.existingItemId!,
+          })
+        }
+        for (const child of n.children) await record(child)
+      }
+      await record(node, usage)
+      return usage.id
+    }
+
     // Step 3: Create parts depth-first (leaves before parents for BOM relationships)
     async function createPartNode(
       node: BomNodeDraft,
       parentNode?: BomNodeDraft,
     ): Promise<string> {
+      if (
+        !node.isNew &&
+        node.existingItemId &&
+        (await isForeignItem(node.existingItemId))
+      ) {
+        return pullIn(node)
+      }
+
       // Create children first
       const childItemIds: Array<{
         tempId: string
@@ -945,6 +1035,7 @@ export class MaterializationService {
       ...(changeOrderId ? { ecoId: changeOrderId } : {}),
       ...(changeOrderNumber ? { ecoNumber: changeOrderNumber } : {}),
       createdItems,
+      ...(sharedItems.length > 0 ? { sharedItems } : {}),
       bomRelationshipsCreated,
       attachedFiles,
       ...(workInstructionOutcome.created > 0 ||

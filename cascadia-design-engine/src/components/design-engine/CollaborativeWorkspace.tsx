@@ -14,6 +14,7 @@ import {
   ClipboardCheck,
   Code2,
   Cpu,
+  GitBranchPlus,
   GitFork,
   Layers,
   Lightbulb,
@@ -27,6 +28,7 @@ import { ActivityFeed } from './ActivityFeed'
 import { ManufacturingTab } from './ManufacturingTab'
 import { MaterializationPreview } from './MaterializationPreview'
 import { MaterializationResult } from './MaterializationResult'
+import { NewVariantDialog } from './NewVariantDialog'
 import { CadGenerationPanel } from './CadGenerationPanel'
 import { CadReviewPanel } from './CadReviewPanel'
 import { AssemblyPanel } from './AssemblyPanel'
@@ -300,6 +302,7 @@ export function CollaborativeWorkspace({
     [mutations, stream],
   )
 
+  const [variantDialogOpen, setVariantDialogOpen] = useState(false)
   const [isForking, setIsForking] = useState(false)
   const handleFork = useCallback(async () => {
     if (isForking) return
@@ -502,6 +505,19 @@ export function CollaborativeWorkspace({
               Pause
             </Button>
           )}
+          {materializationResult !== null && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setVariantDialogOpen(true)}
+              disabled={stream.isStreaming}
+              className="h-7 text-xs gap-1"
+              title="Start a new design based on this one, with a stated change"
+            >
+              <GitBranchPlus className="h-3 w-3" />
+              New variant
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
@@ -524,6 +540,13 @@ export function CollaborativeWorkspace({
           </Button>
         </div>
       </div>
+
+      <NewVariantDialog
+        sessionId={sessionId}
+        designName={materializationResult?.designName}
+        open={variantDialogOpen}
+        onOpenChange={setVariantDialogOpen}
+      />
 
       {/* Main content: two-panel layout */}
       <div className="flex-1 grid grid-cols-[3fr_2fr] min-h-0">

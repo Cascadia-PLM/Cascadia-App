@@ -10,6 +10,7 @@
  *     --brief pan-tilt --model claude-opus-5-5 \
  *     [--until bom|electronics|cad|assembly|firmware|simulate|materialize]
  *     [--approve all|none]
+ *     [--variant-of <session id>]   derive from a materialized session
  *
  * It calls the same engine methods the SSE route does, in the same order
  * (BOM → CAD → assembly → materialization, the session's last stage), and
@@ -74,6 +75,12 @@ const approve = arg('approve', 'all') as 'all' | 'none'
 const reaches = (stage: (typeof UNTIL_ORDER)[number]) =>
   UNTIL_ORDER.indexOf(until) >= UNTIL_ORDER.indexOf(stage)
 const resumeSessionId = arg('session')
+/**
+ * Derive the session from a finished one instead of starting from the brief:
+ * the brief's description is then the change ("make it electric"), and its
+ * persona still answers the clarifications.
+ */
+const variantOf = arg('variant-of')
 const label = arg('label', '')
 
 const keyFile = process.env.DE_LAB_KEY_FILE
@@ -190,6 +197,11 @@ async function main() {
   // designs from scratch instead of finding the last run's parts and reusing
   // them. A soft delete of those designs' items — which is why it must not be
   // used while another lab run is still going.
+  if (process.argv.includes('--isolate') && variantOf) {
+    throw new Error(
+      '--isolate hides the design a variant is derived from; drop one of the two',
+    )
+  }
   if (process.argv.includes('--isolate') && !resumeSessionId) {
     const { items } = await import('@cascadia/api/db/schema/items')
     const { designs } = await import('@cascadia/api/db/schema/designs')
@@ -231,14 +243,21 @@ async function main() {
         title: `Lab: ${brief.id} on ${model}`,
       })
       .returning()
-    sessionId = (
-      await designEngine.createSession({
-        userId: user.id,
-        programId: program.id,
-        description: brief.description,
-        aiChatSessionId: chatSession?.id,
-      })
-    ).sessionId as string
+    sessionId = variantOf
+      ? ((
+          await DesignSessionService.deriveVariant(variantOf, user.id, {
+            changeBrief: brief.description,
+            aiChatSessionId: chatSession?.id,
+          })
+        ).id as string)
+      : ((
+          await designEngine.createSession({
+            userId: user.id,
+            programId: program.id,
+            description: brief.description,
+            aiChatSessionId: chatSession?.id,
+          })
+        ).sessionId as string)
   }
   await DesignSessionService.clearFailure(sessionId)
   const usageSessionId: string | null =

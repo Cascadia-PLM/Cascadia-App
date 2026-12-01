@@ -27,7 +27,7 @@ import type { BomNodeDraft, DesignArtifacts } from '../types'
 export type UpstreamStage = 'bom_drafting' | 'requirements_drafting'
 
 /** What defines a node to the stages that generate from it. */
-function fingerprint(node: BomNodeDraft): string {
+export function fingerprint(node: BomNodeDraft): string {
   return JSON.stringify([
     node.name,
     node.partType,
@@ -42,6 +42,9 @@ function fingerprint(node: BomNodeDraft): string {
     node.catalogComponentId,
     node.existingItemId,
     node.children.map((child) => [child.tempId, child.quantity]),
+    // Last, and absent on a part never revised: fingerprints taken before
+    // this field existed must still compare equal.
+    ...(node.definitionRevision ? [node.definitionRevision] : []),
   ])
 }
 
@@ -131,6 +134,22 @@ export function settleUpstreamReentry(
   }
   walk(root)
 
+  invalidateChangedNodes(artifacts, changed)
+  return changed.map((node) => node.name)
+}
+
+/**
+ * Drop what a changed definition invalidated: the geometry of each changed
+ * node, the board or firmware generated for it, and the composition of every
+ * assembly above it. Nothing else is touched, which is the whole point —
+ * the generating stages then redo exactly this and skip the rest.
+ */
+export function invalidateChangedNodes(
+  artifacts: DesignArtifacts,
+  changed: ReadonlyArray<BomNodeDraft>,
+): void {
+  const root = artifacts.bom?.rootAssembly
+  if (!root || changed.length === 0) return
   const stale = new Set<string>()
   for (const node of changed) {
     for (const tempId of findAffectedAssemblies(node.tempId, root)) {
@@ -177,5 +196,4 @@ export function settleUpstreamReentry(
     )
   }
   if (stale.size > 0) markAssembliesStale(root, [...stale])
-  return changed.map((node) => node.name)
 }

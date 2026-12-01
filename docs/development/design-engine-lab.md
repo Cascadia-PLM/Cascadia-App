@@ -35,13 +35,28 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
 
 | Option                | Meaning                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`)                                                                  |
+| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`, `go-kart`, …)                                                    |
 | `--model <id>`        | The model the engine uses (set as `ANTHROPIC_MODEL`; the lab database has no `ai_settings` row)                                       |
 | `--until <stage>`     | Stop after `requirements`, `bom`, `electronics`, `cad`, `assembly` (default), `firmware`, `simulate`, `instructions` or `materialize` |
 | `--approve all\|none` | What the simulated reviewer does with corrections that need approval (default `all`)                                                  |
 | `--session <id>`      | Continue an existing session from wherever it stopped                                                                                 |
+| `--variant-of <id>`   | Derive the session from a materialized one; the brief's description is then the change, its persona still answers clarifications      |
 | `--isolate`           | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)                                          |
 | `--label <text>`      | Suffix for the output directory                                                                                                       |
+
+A variant run is two runs: the design, then the change.
+
+```bash
+# The gas kart, all the way to PLM items…
+node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
+  --brief go-kart --until materialize --isolate
+# …then "make it electric", from the session id the first run printed.
+node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
+  --brief go-kart-electric --variant-of <session id> --until materialize
+```
+
+`--isolate` is refused with `--variant-of`: it would hide the very design the
+variant shares its parts with.
 
 Two smaller scripts replay one model step against a finished run's
 `session.json`, so a change to that step can be measured without the hour it
@@ -51,6 +66,15 @@ session to still be in the lab database). Neither changes the session.
 `instructions-only.ts <session id>` does the same for the Work Instructions
 stage, reading the session from the lab database and writing the drafts to
 `lab-runs/instructions-<session>.json`; it needs the simulation worker.
+
+`recompose.ts <session id> [--reset "Wheels,Safety"] [--views iso,top,right]`
+replays Assembly Composition: it composes whatever is not composed (failed
+assemblies, plus those named by `--reset` and everything above them) and
+writes the STEPs and pictures to `lab-runs/<stamp>-recompose/`. Unlike the
+other single-stage scripts it **saves** — the session's artifacts are updated
+and, on a materialized session, the new STEPs are attached to its items — so a
+finished design whose top-level assembly came out wrong can be repaired in
+minutes. A whole go-kart (eleven assemblies) takes about fifteen.
 
 ```bash
 DE_LAB_KEY_FILE=/path/to/key.txt \

@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import signal
 import socket
@@ -64,6 +65,17 @@ from .templates import TEMPLATE_REGISTRY
 from .validation import validate_mechanism_parameters, validate_parameters
 
 logger = logging.getLogger(__name__)
+
+
+def safe_file_stem(name: str) -> str:
+    """A name as a file stem: no path separators, nothing a filesystem refuses.
+
+    Part names are free text ("Torque Converter Kit, 3/4 in Bore, 10T #35"),
+    and a "/" in one is a directory that does not exist.
+    """
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", name).strip("._")
+    return stem[:120] or "assembly"
+
 
 # RabbitMQ topology constants (must match Node.js client)
 EXCHANGE_NAME = "jobs.topic"
@@ -620,7 +632,7 @@ def _execute_mechanism_generation(
                 )
 
             # Sanitize filename
-            safe_name = payload.assemblyName.replace(" ", "_")
+            safe_name = safe_file_stem(payload.assemblyName)
             step_filename = f"{safe_name}_{role}.step"
             tmp_path = os.path.join(tmp_dir, step_filename)
             export_step(workplane, tmp_path)
@@ -764,7 +776,7 @@ def _execute_assembly_composition(
     update_job_progress(job_id, 75, "Exporting assembly STEP...")
 
     with tempfile.TemporaryDirectory(prefix="cad_asm_") as tmp_dir:
-        safe_name = payload.assemblyName.replace(" ", "_")
+        safe_name = safe_file_stem(payload.assemblyName)
         step_filename = f"{safe_name}_assembly.step"
         tmp_step_path = os.path.join(tmp_dir, step_filename)
         assembly.save(tmp_step_path, exportType="STEP")

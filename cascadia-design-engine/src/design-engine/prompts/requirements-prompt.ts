@@ -79,7 +79,7 @@ ${description}
       (r) => effectiveReviewStatus(r) !== 'rejected',
     )
     if (active.length > 0) {
-      prompt += `\n## Work Done So Far\nThe following requirements have already been proposed — do NOT re-propose these. You may propose additional requirements that complement them:\n`
+      prompt += `\n## Work Done So Far\nThe following requirements have already been proposed — do NOT re-propose these. You may propose additional requirements that complement them. Where the user guidance changes what one of them should say, change it with \`revise_requirement\`; where the guidance means one no longer applies, withdraw it with \`withdraw_requirement\`. Leave every other requirement exactly as it is:\n`
       for (const r of active) {
         prompt += `- [${r.tempId}] ${r.name} (${r.requirementType}, ${r.priority}): ${r.description}\n`
       }

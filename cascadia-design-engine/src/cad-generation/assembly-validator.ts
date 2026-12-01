@@ -38,8 +38,9 @@ export function validateAssemblyReadiness(
       }
     }
 
-    // Check sub-assemblies have their STEP file too
-    if (isAssemblyNode(child)) {
+    // Check sub-assemblies have their STEP file too. A loose group is the
+    // exception: this assembly composes it, after its own parts are placed.
+    if (isAssemblyNode(child) && !child.assemblyComposition?.deferred) {
       if (
         !child.assemblyComposition ||
         child.assemblyComposition.status !== 'complete'

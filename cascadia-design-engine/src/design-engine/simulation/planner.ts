@@ -27,7 +27,7 @@ import {
 import { boardFor } from '../stages/firmware'
 import { findSoftwareNodes } from '../electronics/board-brief'
 import { activeRequirements } from '../types'
-import { isAssemblyNode } from '../bom-structure'
+import { isAssemblyNode, nodeStepFileKey } from '../bom-structure'
 import {
   CHECK_DISCIPLINE,
   CHECK_ESTIMATED_SECONDS,
@@ -563,8 +563,14 @@ export interface SimulationPlan {
 /** Whether the design holds anything the judgement pass could plan a check for. */
 function hasSomethingToJudge(artifacts: DesignArtifacts): boolean {
   const root = artifacts.bom?.rootAssembly
+  // Any part with geometry, not only a composed top assembly: a design whose
+  // root failed to compose still has parts to weigh and load, sub-assemblies
+  // to sweep, and requirements a calculation can answer. Requiring the root
+  // meant one failed assembly silently left a whole design unchecked.
+  const hasGeometry = (node: BomNodeDraft): boolean =>
+    nodeStepFileKey(node) !== undefined || node.children.some(hasGeometry)
   return (
-    (!!root && flattenWorldPlacements(root).placements.length > 0) ||
+    (!!root && hasGeometry(root)) ||
     (artifacts.electronics?.boards.length ?? 0) > 0 ||
     (artifacts.firmware?.units.length ?? 0) > 0
   )

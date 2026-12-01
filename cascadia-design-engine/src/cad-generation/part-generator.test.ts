@@ -259,7 +259,7 @@ describe('generateAllParts FreeCAD agent relay', () => {
       t.startsWith('Bracket: Attempt 1/6: running'),
     )
     const resultIndex = texts.findIndex((t) =>
-      t.includes('Part CAD generated: part-1'),
+      t.includes('Part CAD generated: Bracket'),
     )
     expect(attemptIndex).toBeGreaterThanOrEqual(0)
     expect(resultIndex).toBeGreaterThan(attemptIndex)
@@ -299,7 +299,7 @@ describe('generateAllParts FreeCAD agent relay', () => {
         (e) =>
           e.type === 'llm_text' &&
           e.text.includes(
-            'Part CAD failed: part-1 (6 attempts) - FreeCAD generation failed',
+            'Part CAD failed: Bracket (6 attempts) - FreeCAD generation failed',
           ),
       ),
     ).toBe(true)

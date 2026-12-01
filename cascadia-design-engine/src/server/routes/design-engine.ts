@@ -41,6 +41,15 @@ const forkSessionSchema = z.object({
   includeLlmHistory: z.boolean().optional(),
 })
 
+const variantSessionSchema = z.object({
+  changeBrief: z
+    .string()
+    .trim()
+    .min(1, 'Say what is different about the variant')
+    .max(2000),
+  title: z.string().min(1).max(255).optional(),
+})
+
 const streamActionSchema = z.object({
   action: z.enum([
     'start_toolset',
@@ -529,6 +538,51 @@ app.post(
             status: forked.status,
             forkedFromSessionId: forked.forkedFromSessionId,
             workspaceUrl: `/designs/collaborative/${forked.id}`,
+          },
+        })
+      },
+    ),
+  ),
+)
+
+// POST /api/design-engine/sessions/:id/variant — derive a new design from a finished one
+app.post(
+  '/sessions/:id/variant',
+  adapt(
+    apiHandler<{ id: string }, z.infer<typeof variantSessionSchema>>(
+      {
+        body: variantSessionSchema,
+        openapi: {
+          summary: 'Start a variant of a finished design session',
+          description:
+            'Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.',
+        },
+      },
+      async ({ params, body, user }) => {
+        if (!params.id) throw new ValidationError('Session id is required')
+        const session = await DesignSessionService.getById(params.id)
+        if (!session) {
+          throw new NotFoundError('DesignSession', params.id)
+        }
+
+        // Like a fork, a variant leaves its source untouched, so reading the
+        // source suffices; the variant is owned by whoever derives it.
+        await requireSessionAccess(user.id, session, 'read')
+
+        const variant = await DesignSessionService.deriveVariant(
+          params.id,
+          user.id,
+          { changeBrief: body.changeBrief, title: body.title },
+        )
+
+        return created({
+          session: {
+            id: variant.id,
+            title: variant.title,
+            stage: variant.stage,
+            status: variant.status,
+            forkedFromSessionId: variant.forkedFromSessionId,
+            workspaceUrl: `/designs/collaborative/${variant.id}`,
           },
         })
       },

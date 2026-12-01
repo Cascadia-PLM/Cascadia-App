@@ -8,6 +8,8 @@ import type { CADModelStats, CADViewerHandle } from './CADViewer'
 import type {
   BackgroundPreset,
   MaterialPreset,
+  ProjectionMode,
+  RenderMode,
   StandardView,
 } from './CADViewerTypes'
 import type { CADFileEntry } from './cad-types'
@@ -46,8 +48,14 @@ export interface CADViewerState {
   showViewer: boolean
   setShowViewer: (show: boolean) => void
 
-  wireframe: boolean
-  toggleWireframe: () => void
+  /** How the model is drawn; the presets are shaded, shaded + feature edges, wireframe. */
+  renderMode: RenderMode
+  setRenderMode: (mode: RenderMode) => void
+  /** Camera projection. */
+  projection: ProjectionMode
+  toggleProjection: () => void
+  /** Download a PNG of the current view. */
+  snapshot: () => void
   showGrid: boolean
   toggleGrid: () => void
   fullscreen: boolean
@@ -103,7 +111,8 @@ export function useCADViewerState({
   const [selectedFile, setSelectedFile] = useState<CADFileEntry | null>(null)
   const [modelStats, setModelStats] = useState<Partial<CADModelStats>>({})
   const [showViewer, setShowViewer] = useState(true)
-  const [wireframe, setWireframe] = useState(false)
+  const [renderMode, setRenderMode] = useState<RenderMode>('shaded')
+  const [projection, setProjection] = useState<ProjectionMode>('perspective')
   const [showGrid, setShowGrid] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [background, setBackground] = useState<BackgroundPreset>('dark')
@@ -167,7 +176,15 @@ export function useCADViewerState({
   }, [])
 
   const toggleWireframe = useCallback(() => {
-    setWireframe((prev) => !prev)
+    setRenderMode((prev) => (prev === 'wireframe' ? 'shaded' : 'wireframe'))
+  }, [])
+  const toggleProjection = useCallback(() => {
+    setProjection((prev) =>
+      prev === 'perspective' ? 'orthographic' : 'perspective',
+    )
+  }, [])
+  const snapshot = useCallback(() => {
+    viewerRef.current?.snapshot()
   }, [])
   const toggleGrid = useCallback(() => {
     setShowGrid((prev) => !prev)
@@ -207,8 +224,11 @@ export function useCADViewerState({
     showFile,
     showViewer,
     setShowViewer,
-    wireframe,
-    toggleWireframe,
+    renderMode,
+    setRenderMode,
+    projection,
+    toggleProjection,
+    snapshot,
     showGrid,
     toggleGrid,
     fullscreen,

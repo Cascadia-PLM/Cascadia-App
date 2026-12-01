@@ -4,6 +4,7 @@
 import {
   Suspense,
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
@@ -18,6 +19,7 @@ import {
   GizmoViewcube,
   Grid,
   Lightformer,
+  OrthographicCamera,
   PerspectiveCamera,
   TrackballControls,
 } from '@react-three/drei'
@@ -29,6 +31,8 @@ import type {
   BackgroundPreset,
   EnvironmentConfig,
   MaterialPreset,
+  ProjectionMode,
+  RenderMode,
   StandardView,
 } from './CADViewerTypes'
 import type { CADModelStats } from './CADModel'
@@ -41,12 +45,27 @@ export interface CADViewerHandle {
   resetView: () => void
   /** Snap camera to a standard view */
   setView: (view: StandardView) => void
+  /** Render the current view to a PNG download */
+  snapshot: () => void
 }
 
 /** The volume the camera frames: a model's extents and where they sit. */
 interface ModelBounds {
   size: THREE.Vector3
   center: THREE.Vector3
+}
+
+/** What the PNG snapshot needs from the R3F root. */
+interface RenderCaptureTarget {
+  gl: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.Camera
+}
+
+/** Canvas pixels the orthographic camera has to fit its frustum to. */
+interface ViewportSize {
+  width: number
+  height: number
 }
 
 /** Which side of a comparison a model occupies. */
@@ -106,8 +125,10 @@ interface CADViewerProps {
   fileType: string
   /** Optional file name for display */
   fileName?: string
-  /** Whether to show wireframe mode */
-  wireframe?: boolean
+  /** How the model is drawn: shaded, shaded + feature edges, or wireframe */
+  renderMode?: RenderMode
+  /** Camera projection */
+  projection?: ProjectionMode
   /** Whether to show grid */
   showGrid?: boolean
   /** Background preset */
@@ -188,7 +209,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       fileUrl,
       fileType,
       fileName,
-      wireframe = false,
+      renderMode = 'shaded',
+      projection = 'perspective',
       showGrid = false,
       backgroundPreset = 'dark',
       materialPreset = 'default',
@@ -206,7 +228,14 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     const [slotB, setSlotB] = useState<SlotState>(IDLE_SLOT)
     const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null)
     const controlsRef = useRef<any>(null)
-    const cameraRef = useRef<THREE.PerspectiveCamera>(null)
+    // Either camera type may be the default, so the active one is held as the
+    // base class; `setCamera` is handed to both drei camera components.
+    const cameraRef = useRef<THREE.Camera | null>(null)
+    const setCamera = useCallback((camera: THREE.Camera | null) => {
+      cameraRef.current = camera
+    }, [])
+    /** Renderer/scene/camera from the R3F root, captured for PNG snapshots. */
+    const captureRef = useRef<RenderCaptureTarget | null>(null)
 
     const isComparing = comparison !== null
 
@@ -293,14 +322,32 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       setView('iso')
     }
 
+    // Render the current view to a PNG download.
+    const snapshot = useCallback(() => {
+      const capture = captureRef.current
+      if (!capture) return
+      // Draw and read in the same task: the canvas is not created with
+      // `preserveDrawingBuffer`, so the framebuffer copy must follow the draw
+      // before the browser clears it at the end of the frame.
+      capture.gl.render(capture.scene, capture.camera)
+      const dataUrl = capture.gl.domElement.toDataURL('image/png')
+      const link = document.createElement('a')
+      link.href = dataUrl
+      link.download = 'cad-model.png'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    }, [])
+
     // Expose resetView and setView via ref
     useImperativeHandle(
       ref,
       () => ({
         resetView,
         setView,
+        snapshot,
       }),
-      [modelBounds],
+      [modelBounds, snapshot],
     )
 
     const setSlot = (slot: CADCompareSlot, state: SlotState) => {
@@ -441,14 +488,28 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
             // menu still pointing at whatever was selected before it.
             onPointerMissed={selectable ? () => onNodeSelect(null) : undefined}
           >
-            <PerspectiveCamera
-              ref={cameraRef}
-              makeDefault
-              position={[0, 0, initialCameraDistance]}
-              fov={50}
-              near={cameraNear}
-              far={cameraFar}
-            />
+            {projection === 'orthographic' ? (
+              <OrthographicCamera
+                ref={setCamera}
+                makeDefault
+                position={[0, 0, initialCameraDistance]}
+                near={cameraNear}
+                far={cameraFar}
+                zoom={1}
+              />
+            ) : (
+              <PerspectiveCamera
+                ref={setCamera}
+                makeDefault
+                position={[0, 0, initialCameraDistance]}
+                fov={50}
+                near={cameraNear}
+                far={cameraFar}
+              />
+            )}
+
+            {/* Capture target for the PNG snapshot button */}
+            <RenderCapture target={captureRef} />
 
             {/* Scene Background */}
             <SceneBackground
@@ -476,7 +537,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                   key={layer.slot}
                   fileUrl={layer.fileUrl}
                   fileType={layer.fileType}
-                  wireframe={wireframe}
+                  renderMode={renderMode}
                   materialPreset={materialPreset}
                   hasEmbeddedColors={layer.hasEmbeddedColors}
                   tint={layer.tint}
@@ -541,6 +602,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               like OrbitControls), so models can be rotated freely for
               inspection from any direction. Dynamic zoom limits. */}
             <TrackballControls
+              key={projection}
               ref={controlsRef}
               makeDefault
               rotateSpeed={2.5}
@@ -554,7 +616,11 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
             {/* Auto-fit camera when model loads */}
             {modelBounds && (
-              <CameraAutoFit bounds={modelBounds} controlsRef={controlsRef} />
+              <CameraAutoFit
+                bounds={modelBounds}
+                controlsRef={controlsRef}
+                projection={projection}
+              />
             )}
           </Canvas>
         </ErrorBoundary>
@@ -820,6 +886,7 @@ function applyStandardView(
   controls: { target: THREE.Vector3; update: () => void } | null,
   bounds: ModelBounds,
   view: StandardView,
+  viewport?: ViewportSize,
 ) {
   const distance = getOptimalCameraDistance(bounds.size)
   const { offset, up } = getViewPlacement(view, distance)
@@ -827,6 +894,15 @@ function applyStandardView(
   camera.up.copy(up)
   camera.position.copy(bounds.center).add(offset)
   camera.lookAt(bounds.center)
+
+  // An orthographic camera's fit lives in `zoom`, not distance: its frustum is
+  // sized in pixels, so derive zoom from the viewport and the model extent.
+  if (camera instanceof THREE.OrthographicCamera && viewport) {
+    const maxDimension = Math.max(bounds.size.x, bounds.size.y, bounds.size.z)
+    const visibleExtent = Math.max(1e-3, maxDimension * 1.5)
+    camera.zoom = Math.min(viewport.width, viewport.height) / visibleExtent
+    camera.updateProjectionMatrix()
+  }
 
   if (controls) {
     controls.target.copy(bounds.center)
@@ -912,15 +988,33 @@ function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
 function CameraAutoFit({
   bounds,
   controlsRef,
+  projection,
 }: {
   bounds: ModelBounds
   controlsRef: React.RefObject<any>
+  /** Re-fit when the default camera swaps between projections. */
+  projection: ProjectionMode
 }) {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
 
   useEffect(() => {
-    applyStandardView(camera, controlsRef.current, bounds, 'iso')
-  }, [bounds, camera, controlsRef])
+    applyStandardView(camera, controlsRef.current, bounds, 'iso', size)
+  }, [bounds, camera, controlsRef, projection, size])
+
+  return null
+}
+
+/** Keeps the renderer/scene/camera reachable for the PNG snapshot action. */
+function RenderCapture({
+  target,
+}: {
+  target: { current: RenderCaptureTarget | null }
+}) {
+  const { gl, scene, camera } = useThree()
+
+  useEffect(() => {
+    target.current = { gl, scene, camera }
+  }, [target, gl, scene, camera])
 
   return null
 }

@@ -2,17 +2,29 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import {
+  Aperture,
   Box,
+  Camera,
   Download,
-  Grid3x3,
+  Layers,
+  ListTree,
   Maximize2,
   Minimize2,
   Paintbrush,
   RotateCcw,
   Sun,
 } from 'lucide-react'
-import { BACKGROUND_PRESETS, MATERIAL_PRESETS } from './CADViewerTypes'
-import type { BackgroundPreset, MaterialPreset } from './CADViewerTypes'
+import {
+  BACKGROUND_PRESETS,
+  MATERIAL_PRESETS,
+  RENDER_MODE_LABELS,
+} from './CADViewerTypes'
+import type {
+  BackgroundPreset,
+  MaterialPreset,
+  ProjectionMode,
+  RenderMode,
+} from './CADViewerTypes'
 import { cn } from '@/utils'
 import {
   Button,
@@ -30,45 +42,72 @@ import {
 } from '@/components/ui'
 
 interface CADViewerToolbarProps {
-  wireframe: boolean
+  renderMode: RenderMode
+  projection: ProjectionMode
   showGrid: boolean
   isFullscreen: boolean
+  /** Whether the part-structure tree is open. */
+  partTreeOpen: boolean
+  /** False for models with no assembly structure — the toggle is then disabled. */
+  canShowPartTree: boolean
   backgroundPreset: BackgroundPreset
   materialPreset: MaterialPreset
   polygonCount?: number
   /** Whether the loaded model has embedded colors (e.g. glTF with per-material colors) */
   hasEmbeddedColors?: boolean
   onResetView: () => void
-  onToggleWireframe: () => void
+  onRenderModeChange: (mode: RenderMode) => void
+  onToggleProjection: () => void
+  onTogglePartTree: () => void
   onToggleGrid: () => void
   onToggleFullscreen: () => void
   onBackgroundChange: (preset: BackgroundPreset) => void
   onMaterialChange: (preset: MaterialPreset) => void
   onDownload?: () => void
+  onSnapshot: () => void
 }
 
 function ToolbarButton({
   tooltip,
   active,
+  disabled = false,
   onClick,
+  control,
   children,
 }: {
   tooltip: string
   active?: boolean
+  disabled?: boolean
   onClick: () => void
+  /** Stable hook for end-to-end probes. */
+  control?: string
   children: React.ReactNode
 }) {
+  const button = (
+    <Button
+      variant={active ? 'default' : 'ghost'}
+      size="icon"
+      className="h-7 w-7"
+      onClick={onClick}
+      disabled={disabled}
+      data-cad-control={control}
+    >
+      {children}
+    </Button>
+  )
   return (
     <Tooltip>
+      {/* A disabled button fires no pointer events, so the tooltip trigger is
+          a focusable span wrapper — otherwise the "no structure" reason on a
+          disabled toggle could never be read. */}
       <TooltipTrigger asChild>
-        <Button
-          variant={active ? 'default' : 'ghost'}
-          size="icon"
-          className="h-7 w-7"
-          onClick={onClick}
-        >
-          {children}
-        </Button>
+        {disabled ? (
+          <span tabIndex={0} className="inline-flex">
+            {button}
+          </span>
+        ) : (
+          button
+        )}
       </TooltipTrigger>
       <TooltipContent side="bottom" className="text-xs">
         {tooltip}
@@ -82,34 +121,51 @@ function ToolbarDivider() {
 }
 
 export function CADViewerToolbar({
-  wireframe,
+  renderMode,
+  projection,
   showGrid,
   isFullscreen,
+  partTreeOpen,
+  canShowPartTree,
   backgroundPreset,
   materialPreset,
   polygonCount,
   hasEmbeddedColors = false,
   onResetView,
-  onToggleWireframe,
+  onRenderModeChange,
+  onToggleProjection,
+  onTogglePartTree,
   onToggleGrid,
   onToggleFullscreen,
   onBackgroundChange,
   onMaterialChange,
   onDownload,
+  onSnapshot,
 }: CADViewerToolbarProps) {
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="absolute top-3 left-3 z-20 flex items-center gap-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-lg shadow-lg px-2 py-1.5 border border-slate-200 dark:border-slate-700">
+      <div
+        className="absolute top-3 left-3 z-20 flex items-center gap-1 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-lg shadow-lg px-2 py-1.5 border border-slate-200 dark:border-slate-700"
+        data-testid="cad-viewer-toolbar"
+      >
         {/* View Group */}
         <ToolbarButton tooltip="Reset View (R)" onClick={onResetView}>
           <RotateCcw className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
-          tooltip="Wireframe (W)"
-          active={wireframe}
-          onClick={onToggleWireframe}
+          tooltip={
+            canShowPartTree
+              ? partTreeOpen
+                ? 'Hide part tree'
+                : 'Show part tree'
+              : 'No part structure in this model'
+          }
+          active={partTreeOpen}
+          disabled={!canShowPartTree}
+          onClick={onTogglePartTree}
+          control="part-tree"
         >
-          <Grid3x3 className="h-3.5 w-3.5" />
+          <ListTree className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
           tooltip="Grid (G)"
@@ -209,7 +265,67 @@ export function CADViewerToolbar({
 
         <ToolbarDivider />
 
+        {/* Render-mode + projection group */}
+        <DropdownMenu>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant={renderMode === 'shaded' ? 'ghost' : 'default'}
+                  size="icon"
+                  className="h-7 w-7"
+                  data-cad-control="render-mode"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" className="text-xs">
+              Render mode: {RENDER_MODE_LABELS[renderMode]}
+            </TooltipContent>
+          </Tooltip>
+          <DropdownMenuContent align="start">
+            <DropdownMenuLabel>Render mode</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={renderMode}
+              onValueChange={(v) => onRenderModeChange(v as RenderMode)}
+            >
+              {(
+                Object.entries(RENDER_MODE_LABELS) as Array<
+                  [RenderMode, string]
+                >
+              ).map(([mode, label]) => (
+                <DropdownMenuRadioItem key={mode} value={mode}>
+                  {label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <ToolbarButton
+          tooltip={
+            projection === 'orthographic'
+              ? 'Perspective projection'
+              : 'Orthographic projection'
+          }
+          active={projection === 'orthographic'}
+          onClick={onToggleProjection}
+          control="projection"
+        >
+          <Camera className="h-3.5 w-3.5" />
+        </ToolbarButton>
+
+        <ToolbarDivider />
+
         {/* Actions Group */}
+        <ToolbarButton
+          tooltip="Snapshot (PNG)"
+          onClick={onSnapshot}
+          control="snapshot"
+        >
+          <Aperture className="h-3.5 w-3.5" />
+        </ToolbarButton>
         {onDownload && (
           <ToolbarButton tooltip="Download" onClick={onDownload}>
             <Download className="h-3.5 w-3.5" />

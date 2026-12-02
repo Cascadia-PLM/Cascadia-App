@@ -5,6 +5,8 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   HelpCircle,
   Link2,
   MousePointerClick,
@@ -96,10 +98,19 @@ export function CADSelectionCaption({
 export function CADSelectionMenu({
   selection,
   onRelink,
+  visibility,
 }: {
   selection: CADSelectionState
   /** Open the dialog that says what this node actually is. */
   onRelink: () => void
+  /** Show/hide controls for the selected part, when the viewer offers them. */
+  visibility?: {
+    hiddenNodeKeys: Array<string>
+    soloNodeKey: string | null
+    onHide: (nodeKey: string) => void
+    onShowOnly: (nodeKey: string) => void
+    onShowAll: () => void
+  }
 }) {
   const navigate = useNavigate()
   const node = selection.selectedNode
@@ -161,6 +172,36 @@ export function CADSelectionMenu({
         <Copy className="mr-1.5 h-3.5 w-3.5" />
         Copy {node.part ? 'part number' : 'CAD name'}
       </ContextMenuItem>
+      {visibility && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            data-testid="cad-selection-show-only"
+            onClick={() => visibility.onShowOnly(node.nodeKey)}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            Show only this part
+          </ContextMenuItem>
+          <ContextMenuItem
+            data-testid="cad-selection-hide"
+            onClick={() => visibility.onHide(node.nodeKey)}
+          >
+            <EyeOff className="mr-1.5 h-3.5 w-3.5" />
+            Hide this part
+          </ContextMenuItem>
+          <ContextMenuItem
+            data-testid="cad-selection-show-all"
+            disabled={
+              visibility.hiddenNodeKeys.length === 0 &&
+              visibility.soloNodeKey === null
+            }
+            onClick={visibility.onShowAll}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            Show all parts
+          </ContextMenuItem>
+        </>
+      )}
     </ContextMenuContent>
   )
 }

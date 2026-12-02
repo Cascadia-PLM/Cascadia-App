@@ -54,11 +54,6 @@ export function CADPartTree({
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
-  const [menu, setMenu] = useState<{
-    nodeKey: string
-    x: number
-    y: number
-  } | null>(null)
 
   const hiddenPaths = useMemo(
     () =>
@@ -77,31 +72,6 @@ export function CADPartTree({
   )
   const hasHiddenOrSolo =
     visibility.hiddenNodeKeys.length > 0 || visibility.soloNodeKey !== null
-
-  // A fixed-position menu needs an outside dismissal; the pointer-down is
-  // ignored when it starts inside the menu so the item's own click still runs.
-  useEffect(() => {
-    if (!menu) return
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target
-      if (
-        target instanceof Element &&
-        target.closest('[data-cad-part-tree-menu]')
-      ) {
-        return
-      }
-      setMenu(null)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenu(null)
-    }
-    window.addEventListener('pointerdown', onPointerDown)
-    window.addEventListener('keydown', onKeyDown)
-    return () => {
-      window.removeEventListener('pointerdown', onPointerDown)
-      window.removeEventListener('keydown', onKeyDown)
-    }
-  }, [menu])
 
   // Initial expansion: the root assemblies and their immediate children. The
   // leaf parts of a converted assembly sit one level below that.
@@ -199,6 +169,7 @@ export function CADPartTree({
   }
 
   const partCount = nodes.length
+  const selectedNode = selection.selectedNode
 
   return (
     <aside
@@ -284,22 +255,69 @@ export function CADPartTree({
                   <ChevronsDownUp className="h-3 w-3" />
                   Collapse
                 </Button>
-                {hasHiddenOrSolo && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-6 gap-1 px-1.5 text-[11px]"
-                    onClick={visibility.onShowAll}
-                    title="Show all parts"
-                    data-testid="cad-part-tree-show-all"
-                  >
-                    <Eye className="h-3 w-3" />
-                    Show all
-                  </Button>
-                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 gap-1 px-1.5 text-[11px]"
+                  onClick={visibility.onShowAll}
+                  disabled={!hasHiddenOrSolo}
+                  title="Show all parts"
+                  data-testid="cad-part-tree-show-all"
+                >
+                  <Eye className="h-3 w-3" />
+                  Show all
+                </Button>
               </div>
             </div>
           </div>
+
+          {selectedNode && (
+            <div
+              className="flex shrink-0 items-center gap-1 border-b border-slate-200 px-2 py-1.5 text-[11px] dark:border-slate-700"
+              data-testid="cad-part-tree-selected-actions"
+            >
+              <span
+                className="min-w-0 flex-1 truncate text-slate-500 dark:text-slate-400"
+                title={selectedNode.name}
+              >
+                {selectedNode.name}
+              </span>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 gap-1 px-1.5 text-[11px]"
+                onClick={() => visibility.onShowOnly(selectedNode.nodeKey)}
+                title="Show only this part"
+                data-testid="cad-part-tree-selected-show-only"
+              >
+                <Eye className="h-3 w-3" />
+                Only
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 gap-1 px-1.5 text-[11px]"
+                onClick={() => visibility.onHide(selectedNode.nodeKey)}
+                title="Hide this part"
+                data-testid="cad-part-tree-selected-hide"
+              >
+                <EyeOff className="h-3 w-3" />
+                Hide
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 gap-1 px-1.5 text-[11px]"
+                onClick={visibility.onShowAll}
+                disabled={!hasHiddenOrSolo}
+                title="Show all parts"
+                data-testid="cad-part-tree-selected-show-all"
+              >
+                <Eye className="h-3 w-3" />
+                All
+              </Button>
+            </div>
+          )}
 
           <div
             className="min-h-0 flex-1 overflow-auto py-1"
@@ -332,7 +350,12 @@ export function CADPartTree({
                       if (element) rowRefs.current.set(item.id, element)
                       else rowRefs.current.delete(item.id)
                     }}
-                    className={`flex h-7 items-center pr-1 text-xs ${
+                    onContextMenu={
+                      // Let the shared context menu open (it owns Link / Open /
+                      // Copy); it reads the selection, so set that first.
+                      node ? () => selection.select(node.nodeKey) : undefined
+                    }
+                    className={`group flex h-7 items-center pr-1 text-xs ${
                       isSelected
                         ? 'bg-cyan-600/20 text-slate-900 dark:bg-cyan-500/25 dark:text-white'
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800/70'
@@ -367,16 +390,6 @@ export function CADPartTree({
                         aria-level={item.depth + 1}
                         aria-selected={isSelected}
                         onClick={() => selection.select(node.nodeKey)}
-                        onContextMenu={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          selection.select(node.nodeKey)
-                          setMenu({
-                            nodeKey: node.nodeKey,
-                            x: event.clientX,
-                            y: event.clientY,
-                          })
-                        }}
                         className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                         title={[
                           ...(node.path.length ? node.path : []),
@@ -413,72 +426,42 @@ export function CADPartTree({
                           )}
                       </button>
                     )}
+                    {node && (
+                      <div className="ml-1 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          type="button"
+                          aria-label="Show only this part"
+                          title="Show only this part"
+                          data-testid="cad-part-tree-row-show-only"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            visibility.onShowOnly(node.nodeKey)
+                          }}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        >
+                          <Eye className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
+                          aria-label="Hide this part"
+                          title="Hide this part"
+                          data-testid="cad-part-tree-row-hide"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            visibility.onHide(node.nodeKey)
+                          }}
+                          className="rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+                        >
+                          <EyeOff className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )
               })
             )}
           </div>
         </>
-      )}
-
-      {menu && (
-        <div
-          role="menu"
-          data-cad-part-tree-menu
-          data-testid="cad-part-tree-menu"
-          className="fixed z-50 min-w-[11rem] overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900"
-          style={{
-            left: Math.min(
-              menu.x,
-              (typeof window === 'undefined' ? 1024 : window.innerWidth) - 200,
-            ),
-            top: Math.min(
-              menu.y,
-              (typeof window === 'undefined' ? 768 : window.innerHeight) - 120,
-            ),
-          }}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="cad-part-tree-show-only"
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-            onClick={() => {
-              visibility.onShowOnly(menu.nodeKey)
-              setMenu(null)
-            }}
-          >
-            <Eye className="h-3 w-3 text-slate-400" />
-            Show only this part
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="cad-part-tree-hide"
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
-            onClick={() => {
-              visibility.onHide(menu.nodeKey)
-              setMenu(null)
-            }}
-          >
-            <EyeOff className="h-3 w-3 text-slate-400" />
-            Hide this part
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            data-testid="cad-part-tree-show-all-menu"
-            disabled={!hasHiddenOrSolo}
-            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
-            onClick={() => {
-              visibility.onShowAll()
-              setMenu(null)
-            }}
-          >
-            <Eye className="h-3 w-3 text-slate-400" />
-            Show all parts
-          </button>
-        </div>
       )}
     </aside>
   )

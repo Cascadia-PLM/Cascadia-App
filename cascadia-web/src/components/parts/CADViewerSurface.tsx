@@ -158,6 +158,13 @@ export function CADViewerSurface({
         <CADSelectionMenu
           selection={selection}
           onRelink={() => setLinkDialogOpen(true)}
+          visibility={{
+            hiddenNodeKeys: viewer.hiddenNodeKeys,
+            soloNodeKey: viewer.soloNodeKey,
+            onHide: viewer.hideNode,
+            onShowOnly: viewer.showOnlyNode,
+            onShowAll: viewer.showAllNodes,
+          }}
         />
       </ContextMenu>
       <CADNodeLinkDialog

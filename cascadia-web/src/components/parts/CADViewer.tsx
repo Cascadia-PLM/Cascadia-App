@@ -779,14 +779,11 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               />
             )}
             {measureEnabled && measureKind === 'faces' && (
-              <>
-                {pendingPick && (
-                  <MeasureFaceHighlight pick={pendingPick} color="#22d3ee" />
-                )}
-                {hoverPick && (
-                  <MeasureFaceHighlight pick={hoverPick} color="#f59e0b" />
-                )}
-              </>
+              <MeasureFaceHighlights
+                pairs={measurePairs}
+                pending={pendingPick}
+                hover={hoverPick}
+              />
             )}
             <MeasureMarkers
               pairs={measurePairs}
@@ -1420,6 +1417,11 @@ interface MeasurePair {
   kind: MeasureKind
 }
 
+/** The colour of measurement pair `index`, shared by its line and its faces. */
+function measureColor(index: number): string {
+  return MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+}
+
 /** Distinct line colours, so several measurements stay tellable apart. */
 const MEASURE_COLORS = [
   '#f97316',
@@ -1610,6 +1612,52 @@ function hitTriangle(
 }
 
 /**
+ * Face overlays for face-mode measurements: both the from and to face of every
+ * completed pair stay tinted in that pair's line colour, the pending first
+ * face takes the colour of the line it will become, and the face under the
+ * cursor previews amber.
+ */
+function MeasureFaceHighlights({
+  pairs,
+  pending,
+  hover,
+}: {
+  pairs: Array<MeasurePair>
+  pending: MeasurePick | null
+  hover: MeasurePick | null
+}) {
+  return (
+    <>
+      {pairs.map((pair, index) =>
+        pair.kind === 'faces' ? (
+          <group key={index}>
+            <MeasureFaceHighlight
+              pick={pair.start}
+              color={measureColor(index)}
+              opacity={0.28}
+            />
+            <MeasureFaceHighlight
+              pick={pair.end}
+              color={measureColor(index)}
+              opacity={0.28}
+            />
+          </group>
+        ) : null,
+      )}
+      {pending && (
+        <MeasureFaceHighlight
+          pick={pending}
+          color={measureColor(pairs.length)}
+          opacity={0.22}
+        />
+      )}
+      {hover && (
+        <MeasureFaceHighlight pick={hover} color="#f59e0b" opacity={0.35} />
+      )}
+    </>
+  )
+}
+/**
  * Translucent overlay on the triangle under the cursor (and on the first
  * locked face in face mode), so a face-to-face measurement shows which face
  * is being picked before the click lands.
@@ -1617,9 +1665,11 @@ function hitTriangle(
 function MeasureFaceHighlight({
   pick,
   color,
+  opacity = 0.35,
 }: {
   pick: MeasurePick
   color: string
+  opacity?: number
 }) {
   const geometry = useMemo(() => {
     if (!pick.triangle) return null
@@ -1650,7 +1700,7 @@ function MeasureFaceHighlight({
       <meshBasicMaterial
         color={color}
         transparent
-        opacity={0.35}
+        opacity={opacity}
         side={THREE.DoubleSide}
         depthWrite={false}
         polygonOffset
@@ -1676,7 +1726,7 @@ function MeasureMarkers({
           pair.end.point,
         ])
         const material = new THREE.LineBasicMaterial({
-          color: MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316',
+          color: measureColor(index),
           depthTest: false,
           depthWrite: false,
         })
@@ -1712,7 +1762,7 @@ function MeasureMarkers({
   return (
     <>
       {pairs.map((pair, index) => {
-        const color = MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+        const color = measureColor(index)
         const line = lines[index]
         return (
           <group key={index}>

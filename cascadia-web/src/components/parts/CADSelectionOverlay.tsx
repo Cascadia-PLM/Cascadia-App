@@ -45,6 +45,12 @@ export function CADSelectionCaption({
 }) {
   const node = selection.selectedNode
   if (!node) return null
+  // An unmatched node is not a finding about the part the user clicked — it is
+  // the normal state for models whose CAD names never appear in a BOM (every
+  // IGES import, for example). Showing an amber "no matching part" bar on every
+  // click is noise; the part tree already marks those rows. Deliberate
+  // exclusions still say so, because someone recorded that decision.
+  if (!node.part && node.resolution === 'unmatched') return null
 
   return (
     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 max-w-[min(32rem,calc(100%-2rem))] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">

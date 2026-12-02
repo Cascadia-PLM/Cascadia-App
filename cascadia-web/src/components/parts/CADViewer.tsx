@@ -1044,9 +1044,29 @@ function CameraAutoFit({
 }) {
   const { camera, size } = useThree()
 
+  // Re-fit only when what the fit depends on actually changes. The effect's
+  // dependencies include object identities (`bounds`, `size`) that can change
+  // on unrelated re-renders — e.g. the drag-state update on pointer-up — and
+  // re-fitting then yanks the camera back to the ISO view while the user is
+  // rotating. Numeric signature in, object churn out.
+  const fitKey = [
+    projection,
+    size.width,
+    size.height,
+    bounds.center.x,
+    bounds.center.y,
+    bounds.center.z,
+    bounds.size.x,
+    bounds.size.y,
+    bounds.size.z,
+  ].join(':')
+  const lastFitRef = useRef<string | null>(null)
+
   useEffect(() => {
+    if (lastFitRef.current === fitKey) return
+    lastFitRef.current = fitKey
     applyStandardView(camera, controlsRef.current, bounds, 'iso', size)
-  }, [bounds, camera, controlsRef, projection, size])
+  }, [bounds, camera, controlsRef, projection, size, fitKey])
 
   return null
 }

@@ -246,7 +246,13 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     // orbiting, and the hover raycast is suppressed for the duration.
     const [isNavigating, setIsNavigating] = useState(false)
     const [isLargeModel, setIsLargeModel] = useState(false)
-    const [measurePoints, setMeasurePoints] = useState<Array<THREE.Vector3>>([])
+    const [measurePairs, setMeasurePairs] = useState<Array<MeasurePair>>([])
+    const [pendingPick, setPendingPick] = useState<MeasurePick | null>(null)
+    const [measureKind, setMeasureKind] = useState<MeasureKind>('points')
+    const pendingPickRef = useRef<MeasurePick | null>(null)
+    const measureKindRef = useRef<MeasureKind>('points')
+    pendingPickRef.current = pendingPick
+    measureKindRef.current = measureKind
     const controlsRef = useRef<any>(null)
     // Either camera type may be the default, so the active one is held as the
     // base class; `setCamera` is handed to both drei camera components.
@@ -275,17 +281,17 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         const controls = controlsRef.current
         if (!camera || !controls) return null
 
+        // The cube's local axes ARE the model's world axes: its rotation is
+        // display-only (set from the inverse camera), so the clicked face
+        // normal — or the edge/corner cube's local position — is the world
+        // direction to look from. Transforming it by the cube's matrix would
+        // apply that display rotation and give a reflected, non-idempotent
+        // view (each press landed somewhere different).
         const direction = new THREE.Vector3()
         if (event.object.position.lengthSq() > 0) {
-          // Edge/corner cubes sit away from the centre; their position is the
-          // direction. Face cubes sit at the centre, where the face normal is.
-          direction
-            .copy(event.object.position)
-            .transformDirection(event.object.matrixWorld)
+          direction.copy(event.object.position)
         } else if (event.face) {
-          direction
-            .copy(event.face.normal)
-            .transformDirection(event.object.matrixWorld)
+          direction.copy(event.face.normal)
         }
         if (direction.lengthSq() === 0) return null
         direction.normalize()
@@ -293,7 +299,13 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         const target = controls.target as THREE.Vector3
         const distance = camera.position.distanceTo(target)
         camera.position.copy(target).addScaledVector(direction, distance)
-        camera.up.set(0, 1, 0)
+        // Looking straight down/up needs a horizontal up vector, or lookAt is
+        // degenerate and the view rolls.
+        if (Math.abs(direction.y) > 0.99) {
+          camera.up.set(0, 0, direction.y > 0 ? -1 : 1)
+        } else {
+          camera.up.set(0, 1, 0)
+        }
         camera.lookAt(target)
         controls.update()
         return null
@@ -301,25 +313,50 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       [],
     )
 
-    const handleMeasurePoint = useCallback((point: THREE.Vector3) => {
-      // A third click starts a new pair rather than accumulating points.
-      setMeasurePoints((previous) =>
-        previous.length >= 2 ? [point] : [...previous, point],
-      )
+    const clearMeasurements = useCallback(() => {
+      pendingPickRef.current = null
+      setPendingPick(null)
+      setMeasurePairs([])
     }, [])
 
+    const handleMeasurePick = useCallback((pick: MeasurePick) => {
+      const pending = pendingPickRef.current
+      if (!pending) {
+        pendingPickRef.current = pick
+        setPendingPick(pick)
+        return
+      }
+      // A second pick completes a pair; the next click starts a new line.
+      pendingPickRef.current = null
+      setPendingPick(null)
+      const kind = measureKindRef.current
+      setMeasurePairs((previous) => [
+        ...previous,
+        { start: pending, end: pick, kind },
+      ])
+    }, [])
+
+    const changeMeasureKind = useCallback(
+      (kind: MeasureKind) => {
+        setMeasureKind(kind)
+        measureKindRef.current = kind
+        clearMeasurements()
+      },
+      [clearMeasurements],
+    )
+
     useEffect(() => {
-      if (!measureEnabled) setMeasurePoints([])
-    }, [measureEnabled])
+      if (!measureEnabled) clearMeasurements()
+    }, [measureEnabled, clearMeasurements])
 
     useEffect(() => {
       if (!measureEnabled) return
       const onKeyDown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') setMeasurePoints([])
+        if (event.key === 'Escape') clearMeasurements()
       }
       window.addEventListener('keydown', onKeyDown)
       return () => window.removeEventListener('keydown', onKeyDown)
-    }, [measureEnabled])
+    }, [measureEnabled, clearMeasurements])
 
     const isComparing = comparison !== null
 
@@ -544,9 +581,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
     // Metres are the glTF convention and what the wasm converter writes; the
     // readout states that explicitly and gives millimetres alongside.
-    const [measureA, measureB] = measurePoints
-    const measuredMetres =
-      measureA && measureB ? measureA.distanceTo(measureB) : null
+    const hasMeasurements = measurePairs.length > 0
 
     return (
       <div className="relative w-full h-full rounded-lg overflow-hidden">
@@ -735,8 +770,12 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               />
             )}
 
-            {measureEnabled && <MeasurePicker onPoint={handleMeasurePoint} />}
-            <MeasureMarkers points={measurePoints} maxDim={maxDim} />
+            {measureEnabled && <MeasurePicker onPick={handleMeasurePick} />}
+            <MeasureMarkers
+              pairs={measurePairs}
+              pending={pendingPick}
+              maxDim={maxDim}
+            />
           </Canvas>
         </ErrorBoundary>
 
@@ -783,17 +822,86 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         )}
 
         {measureEnabled && (
-          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-2rem)] flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 shadow-lg">
-            {measuredMetres === null ? (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 w-[min(34rem,calc(100%-2rem))] space-y-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 shadow-lg">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Measure
+              </span>
+              <button
+                type="button"
+                data-cad-control="measure-points"
+                onClick={() => changeMeasureKind('points')}
+                className={
+                  measureKind === 'points'
+                    ? 'rounded bg-slate-900 px-1.5 py-0.5 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700'
+                }
+              >
+                point ↔ point
+              </button>
+              <button
+                type="button"
+                data-cad-control="measure-faces"
+                onClick={() => changeMeasureKind('faces')}
+                className={
+                  measureKind === 'faces'
+                    ? 'rounded bg-slate-900 px-1.5 py-0.5 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700'
+                }
+              >
+                face ↔ face
+              </button>
+              <span className="ml-auto tabular-nums text-slate-500 dark:text-slate-400">
+                {measurePairs.length} line
+                {measurePairs.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                data-cad-control="measure-clear"
+                onClick={clearMeasurements}
+                disabled={!hasMeasurements && !pendingPick}
+                className="rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700"
+              >
+                clear
+              </button>
+            </div>
+            {pendingPick ? (
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Measure: click {measureA ? 'the second' : 'two'} point
-                {measureA ? '' : 's'} on the model
-                {measureA ? ' (Esc to start over)' : ''}
+                Now click the second{' '}
+                {measureKind === 'points' ? 'point' : 'face'} on the model (Esc
+                clears).
+              </p>
+            ) : measurePairs.length === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Click two {measureKind === 'points' ? 'points' : 'faces'} on the
+                model; each pair stays as its own line. Units: m (mm, glTF
+                metres).
               </p>
             ) : (
-              <p className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums">
-                Distance: {formatMeasuredDistance(measuredMetres, fileType)}
-              </p>
+              <ul className="max-h-40 space-y-1 overflow-y-auto text-xs tabular-nums">
+                {measurePairs.map((pair, index) => {
+                  const summary = summarizeMeasurement(pair, fileType)
+                  const color =
+                    MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+                  return (
+                    <li key={index} className="flex items-start gap-2">
+                      <span
+                        className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="shrink-0 text-slate-400">
+                        #{index + 1}
+                      </span>
+                      <span className="min-w-0 text-slate-700 dark:text-slate-300">
+                        {summary.primary}
+                      </span>
+                      <span className="ml-auto shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                        {summary.secondary}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
             )}
           </div>
         )}
@@ -1280,6 +1388,29 @@ function CameraOrbitGuard() {
   return null
 }
 
+type MeasureKind = 'points' | 'faces'
+
+interface MeasurePick {
+  point: THREE.Vector3
+  normal: THREE.Vector3
+}
+
+interface MeasurePair {
+  start: MeasurePick
+  end: MeasurePick
+  kind: MeasureKind
+}
+
+/** Distinct line colours, so several measurements stay tellable apart. */
+const MEASURE_COLORS = [
+  '#f97316',
+  '#22d3ee',
+  '#a3e635',
+  '#f472b6',
+  '#facc15',
+  '#818cf8',
+]
+
 /** Formats a measured distance with explicit units (glTF models are metres). */
 function formatMeasuredDistance(metres: number, fileType: string): string {
   if (fileType !== 'glb') {
@@ -1288,19 +1419,68 @@ function formatMeasuredDistance(metres: number, fileType: string): string {
   return `${metres.toFixed(3)} m (${(metres * 1000).toFixed(1)} mm)`
 }
 
+function formatMillimetres(metres: number): string {
+  return `${(metres * 1000).toFixed(1)} mm`
+}
+
 /**
- * Two-click point picking for the measure tool.
+ * One line for the measurement list: the primary quantity (direct distance,
+ * or face separation / face angle) plus its X/Y/Z components.
+ */
+function summarizeMeasurement(
+  pair: MeasurePair,
+  fileType: string,
+): { primary: string; secondary: string } {
+  const dx = Math.abs(pair.end.point.x - pair.start.point.x)
+  const dy = Math.abs(pair.end.point.y - pair.start.point.y)
+  const dz = Math.abs(pair.end.point.z - pair.start.point.z)
+  const deltas = `ΔX ${formatMillimetres(dx)} · ΔY ${formatMillimetres(
+    dy,
+  )} · ΔZ ${formatMillimetres(dz)}`
+
+  if (pair.kind === 'points') {
+    const distance = pair.start.point.distanceTo(pair.end.point)
+    return {
+      primary: `distance ${formatMeasuredDistance(distance, fileType)}`,
+      secondary: deltas,
+    }
+  }
+
+  const dot = THREE.MathUtils.clamp(
+    Math.abs(pair.start.normal.dot(pair.end.normal)),
+    0,
+    1,
+  )
+  const angle = THREE.MathUtils.radToDeg(Math.acos(dot))
+  if (angle > 0.5) {
+    return {
+      primary: `faces not parallel (${angle.toFixed(1)}° angle)`,
+      secondary: deltas,
+    }
+  }
+  const separation = Math.abs(
+    pair.start.normal.dot(
+      new THREE.Vector3().subVectors(pair.end.point, pair.start.point),
+    ),
+  )
+  return {
+    primary: `face distance ${formatMeasuredDistance(
+      separation,
+      fileType,
+    )} (±${angle.toFixed(2)}°)`,
+    secondary: deltas,
+  }
+}
+
+/**
+ * Two-click point/face picking for the measure tool.
  *
  * The canvas listener is attached to the renderer's own element rather than
  * going through the model's pointer handlers: measurement has to hit any
  * surface at an arbitrary point, not just a named part, and the mesh's own
  * click handler answers with a node key only.
  */
-function MeasurePicker({
-  onPoint,
-}: {
-  onPoint: (point: THREE.Vector3) => void
-}) {
+function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
   const { gl, scene, camera, raycaster } = useThree()
 
   useEffect(() => {
@@ -1321,78 +1501,92 @@ function MeasurePicker({
             candidate.object.visible &&
             candidate.object.userData.cadMeasureMarker !== true,
         )
-      if (hit) onPoint(hit.point.clone())
+      if (!hit) return
+      // Face normals are local; the plane measurement needs them in world
+      // space, where the positions already are.
+      const normal = new THREE.Vector3(0, 1, 0)
+      if (hit.face) {
+        normal
+          .copy(hit.face.normal)
+          .applyNormalMatrix(
+            new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld),
+          )
+          .normalize()
+      }
+      onPick({ point: hit.point.clone(), normal })
     }
     canvas.addEventListener('pointerdown', onPointerDown)
     return () => canvas.removeEventListener('pointerdown', onPointerDown)
-  }, [gl, scene, camera, raycaster, onPoint])
+  }, [gl, scene, camera, raycaster, onPick])
 
   return null
 }
 
-/** Orange spheres at the picked points, and the line between the pair. */
+/** Coloured spheres and segments for every measurement pair. */
 function MeasureMarkers({
-  points,
+  pairs,
+  pending,
   maxDim,
 }: {
-  points: Array<THREE.Vector3>
+  pairs: Array<MeasurePair>
+  pending: MeasurePick | null
   maxDim: number
 }) {
-  const [start, end] = points
-  const line = useMemo(() => {
-    if (!start || !end) return null
-    const geometry = new THREE.BufferGeometry().setFromPoints([start, end])
-    const material = new THREE.LineBasicMaterial({
-      color: '#f97316',
-      depthTest: false,
-      depthWrite: false,
-    })
-    const object = new THREE.Line(geometry, material)
-    object.userData.cadMeasureMarker = true
-    object.renderOrder = 999
-    return object
-  }, [start, end])
+  const lines = useMemo(
+    () =>
+      pairs.map((pair, index) => {
+        const geometry = new THREE.BufferGeometry().setFromPoints([
+          pair.start.point,
+          pair.end.point,
+        ])
+        const material = new THREE.LineBasicMaterial({
+          color: MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316',
+          depthTest: false,
+          depthWrite: false,
+        })
+        const object = new THREE.Line(geometry, material)
+        object.userData.cadMeasureMarker = true
+        object.renderOrder = 999
+        return object
+      }),
+    [pairs],
+  )
   useEffect(
     () => () => {
-      if (!line) return
-      line.geometry.dispose()
-      ;(line.material as THREE.Material).dispose()
+      for (const line of lines) {
+        line.geometry.dispose()
+        ;(line.material as THREE.Material).dispose()
+      }
     },
-    [line],
+    [lines],
   )
-  if (!start) return null
+
   const radius = Math.max(maxDim * 0.004, 0.001)
+  const marker = (point: THREE.Vector3, color: string) => (
+    <mesh
+      position={point}
+      userData={{ cadMeasureMarker: true }}
+      renderOrder={999}
+    >
+      <sphereGeometry args={[radius, 16, 16]} />
+      <meshBasicMaterial color={color} depthTest={false} depthWrite={false} />
+    </mesh>
+  )
+
   return (
     <>
-      <mesh
-        position={start}
-        userData={{ cadMeasureMarker: true }}
-        renderOrder={999}
-      >
-        <sphereGeometry args={[radius, 16, 16]} />
-        <meshBasicMaterial
-          color="#f97316"
-          depthTest={false}
-          depthWrite={false}
-        />
-      </mesh>
-      {end && (
-        <>
-          <mesh
-            position={end}
-            userData={{ cadMeasureMarker: true }}
-            renderOrder={999}
-          >
-            <sphereGeometry args={[radius, 16, 16]} />
-            <meshBasicMaterial
-              color="#f97316"
-              depthTest={false}
-              depthWrite={false}
-            />
-          </mesh>
-          {line && <primitive object={line} />}
-        </>
-      )}
+      {pairs.map((pair, index) => {
+        const color = MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+        const line = lines[index]
+        return (
+          <group key={index}>
+            {marker(pair.start.point, color)}
+            {marker(pair.end.point, color)}
+            {line && <primitive object={line} />}
+          </group>
+        )
+      })}
+      {pending && marker(pending.point, '#f97316')}
     </>
   )
 }

@@ -185,7 +185,7 @@ export function CADViewerToolbar({
           tooltip={
             measureMode
               ? 'Exit measurement (Esc)'
-              : 'Measure between two points'
+              : 'Measure distance (points or faces)'
           }
           active={measureMode}
           onClick={onToggleMeasure}

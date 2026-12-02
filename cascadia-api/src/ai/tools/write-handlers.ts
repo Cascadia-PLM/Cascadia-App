@@ -26,6 +26,7 @@ import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
 import { parseOptionText } from '@cascadia/commons/types/variants'
 import { withWritePermissionAndAudit } from './permission-wrapper'
 import {
+  isAwaitingApproval,
   issueConfirmationToken,
   redeemConfirmationToken,
 } from './confirmation-store'
@@ -51,9 +52,8 @@ import {
   SUSPECTABLE_RELATIONSHIP_TYPES,
   isSuspectable,
 } from '@/items/trace-affirmation'
-import { BranchService } from '@/services/BranchService'
+import { canEditOnMain } from '@/items/branch-protection'
 import { DesignService } from '@/services/DesignService'
-import { LifecycleService } from '@/services/LifecycleService'
 import { ProgramService } from '@/services/ProgramService'
 import { getResourceType } from '@/items/item-type-resources'
 import { aiLogger } from '@/logging/logger'
@@ -209,11 +209,22 @@ async function resolveDesignId(
 }
 
 /**
- * Check if a design requires ECO for modifications.
- * Returns true if the design has any released items on main branch.
+ * Whether a write on main needs a change order — `canEditOnMain`, the policy
+ * the write itself enforces, so the tool suggests a change order exactly when
+ * going ahead would be refused and never otherwise.
+ *
+ * For a new item pass no `masterId`: it is asked about in its lifecycle's
+ * initial state, which is what `ItemService.create` will write. For an
+ * existing item pass its master and the row's state; a working copy on a live
+ * branch is not on main, so the caller does not ask about it at all.
  */
-async function designRequiresChangeOrder(designId: string): Promise<boolean> {
-  return BranchService.isMainBranchProtected(designId)
+async function mainRequiresChangeOrder(target: {
+  designId: string
+  itemType: string
+  masterId?: string
+  state?: string | null
+}): Promise<boolean> {
+  return !(await canEditOnMain(target)).allowed
 }
 
 /**
@@ -306,6 +317,40 @@ function errorResponse(error: string): WriteToolResponse {
 }
 
 /**
+ * True on a surface with a person in front of it. There the model's own
+ * repeat of the call is not enough: the user has to have approved the preview
+ * through the panel first (`POST /ai/confirmations/respond`).
+ */
+function needsHumanApproval(context: ToolContext): boolean {
+  return context.surface === 'chat' || context.surface === 'search'
+}
+
+/**
+ * The response for a call that repeats a preview the user has not answered
+ * yet, or `null` when the call should go on to `consumeConfirmation`.
+ *
+ * It has to be its own answer rather than a fresh preview. A model that
+ * re-calls eagerly would otherwise mint a second card for the same write on
+ * every attempt, and the token is left untouched — burning it here would kill
+ * the card the user is still reading.
+ */
+async function awaitingApproval(
+  input: { confirmationToken?: string },
+  context: ToolContext,
+): Promise<WriteToolResponse | null> {
+  if (!input.confirmationToken || !needsHumanApproval(context)) return null
+  const waiting = await isAwaitingApproval(
+    context.userId,
+    input.confirmationToken,
+  )
+  return waiting
+    ? errorResponse(
+        'Not executed: the user has not approved this yet. The chat panel is showing them a Confirm button for it. Stop here, do not call this tool again, and wait for their next message.',
+      )
+    : null
+}
+
+/**
  * Redeem the call's confirmation token, if it carries one. `false` means
  * "produce a preview": no token, an expired or already-used token, another
  * user's token, or a token minted for different parameters all land here —
@@ -323,13 +368,15 @@ async function consumeConfirmation(
     toolName,
     input,
     input.confirmationToken,
+    { requireApproved: needsHumanApproval(context) },
   )
 }
 
 /**
  * Attach a freshly minted token to a preview response. The token binds this
  * user, this tool, and exactly these parameters — the confirmed call must
- * repeat the previewed call.
+ * repeat the previewed call. Minted for the chat panel, it also waits on the
+ * user's own approval.
  */
 async function withConfirmationToken<T extends WriteToolResponse>(
   response: T,
@@ -341,6 +388,7 @@ async function withConfirmationToken<T extends WriteToolResponse>(
     context.userId,
     toolName,
     input as Record<string, unknown>,
+    { requiresApproval: needsHumanApproval(context) },
   )
   return { ...response, confirmationToken }
 }
@@ -435,9 +483,12 @@ async function createItemHandlerImpl(
       await requireChangeOrderAccess(context.userId, input.changeOrderId)
     }
 
-    // Step 2: Check if design requires ECO (post-release)
+    // Step 2: Check whether main takes the new item directly
     if (designId && !input.changeOrderId) {
-      const requiresChangeOrder = await designRequiresChangeOrder(designId)
+      const requiresChangeOrder = await mainRequiresChangeOrder({
+        designId,
+        itemType: input.itemType,
+      })
       if (requiresChangeOrder) {
         const designName = await getDesignName(designId)
         return {
@@ -449,6 +500,8 @@ async function createItemHandlerImpl(
     }
 
     // Step 3: Without a redeemed confirmation token, return the preview
+    const waiting = await awaitingApproval(input, context)
+    if (waiting) return waiting
     if (!(await consumeConfirmation('create_item', input, context))) {
       const designName = designId ? await getDesignName(designId) : undefined
       return withConfirmationToken(
@@ -583,27 +636,31 @@ async function updateItemHandlerImpl(
       return errorResponse(`Item with ID ${input.itemId} not found`)
     }
 
-    // Step 2: Check if item requires ECO for editing.
-    // "Released" means "the lifecycle offers a revise from here", not the
-    // literal state name - a lifecycle whose released state is called something
-    // else would otherwise be edited in place, outside any change order.
-    const isReleased = (
-      await LifecycleService.getValidActions(item.itemType, item.state)
-    ).includes('revise')
+    // Step 2: Check if the item needs a change order to be edited — asked of
+    // the same policy the update will run into, so the two cannot disagree. A
+    // working copy on a live branch is edited there, not on main.
     const hasDesign = !!item.designId
+    const onBranch = hasDesign
+      ? await ItemService.getItemBranchInfo(item.id)
+      : null
+    const requiresChangeOrder =
+      hasDesign && !onBranch
+        ? await mainRequiresChangeOrder({
+            designId: item.designId!,
+            itemType: item.itemType,
+            masterId: item.masterId,
+            state: item.state,
+          })
+        : false
 
-    if (isReleased && hasDesign && !input.changeOrderId) {
-      // Check if design is protected
-      const requiresChangeOrder = await designRequiresChangeOrder(
-        item.designId!,
-      )
-      if (requiresChangeOrder) {
-        const designName = await getDesignName(item.designId!)
-        return suggestChangeOrder(item.itemNumber || 'item', designName)
-      }
+    if (requiresChangeOrder && !input.changeOrderId) {
+      const designName = await getDesignName(item.designId!)
+      return suggestChangeOrder(item.itemNumber || 'item', designName)
     }
 
     // Step 3: Without a redeemed confirmation token, return the preview
+    const waiting = await awaitingApproval(input, context)
+    if (waiting) return waiting
     if (!(await consumeConfirmation('update_item', input, context))) {
       const changes: Array<string> = []
       if (input.name) changes.push(`Name: "${input.name}"`)
@@ -658,12 +715,12 @@ async function updateItemHandlerImpl(
     if (input.dueDate !== undefined) (updateData as any).dueDate = input.dueDate
 
     // Step 5: Execute update
-    // If ECO provided and item is Released, checkout first. The checkout
-    // acquires the edit lock and yields the branch working copy — the update
-    // must target that copy, not the released original (which branch
-    // protection rightly rejects).
+    // If an ECO is provided and main refuses the edit, checkout first. The
+    // checkout acquires the edit lock and yields the branch working copy — the
+    // update must target that copy, not main's row (which branch protection
+    // rightly rejects).
     let targetItemId = input.itemId
-    if (input.changeOrderId && isReleased && hasDesign) {
+    if (input.changeOrderId && requiresChangeOrder) {
       // Routing an edit through an ECO mutates that ECO's scope (design
       // association, branch, working copy, affected item). The tool's own
       // parts:update grant does not cover that.
@@ -777,6 +834,8 @@ async function createRelationshipHandlerImpl(
     }
 
     // Step 3: Without a redeemed confirmation token, return the preview
+    const waiting = await awaitingApproval(input, context)
+    if (waiting) return waiting
     if (!(await consumeConfirmation('create_relationship', input, context))) {
       const relationshipInfo = [
         `${sourceItem.itemNumber} → ${targetItem.itemNumber}`,
@@ -890,6 +949,8 @@ async function transitionItemStateHandlerImpl(
     const currentState = item.state
 
     // Step 2: Without a redeemed confirmation token, return the preview
+    const waiting = await awaitingApproval(input, context)
+    if (waiting) return waiting
     if (!(await consumeConfirmation('transition_item_state', input, context))) {
       return withConfirmationToken(
         confirmationRequired(
@@ -1019,6 +1080,8 @@ async function createChangeOrderHandlerImpl(
     }
 
     // Step 2: Without a redeemed confirmation token, return the preview
+    const waiting = await awaitingApproval(input, context)
+    if (waiting) return waiting
     if (!(await consumeConfirmation('create_change_order', input, context))) {
       const additionalInfo: Array<string> = [
         `Type: ${input.changeType}`,
@@ -1202,6 +1265,10 @@ async function createProgramHandlerImpl(
       ? input.code.toUpperCase()
       : await findAvailableProgramCode(input.name)
 
+    const waiting = await awaitingApproval(input, context)
+
+    if (waiting) return waiting
+
     if (!(await consumeConfirmation('create_program', input, context))) {
       return withConfirmationToken(
         confirmationRequired(
@@ -1331,6 +1398,10 @@ async function affirmLinkHandlerImpl(
       await ItemRelationshipService.suspectStatesFor([edge.id])
     ).get(edge.id)
     const claim = `${sourceItem.itemNumber} ${catalogEntry(edge.relationshipType)?.label.toLowerCase() ?? edge.relationshipType} ${targetItem.itemNumber}`
+
+    const waiting = await awaitingApproval(input, context)
+
+    if (waiting) return waiting
 
     if (!(await consumeConfirmation('affirm_link', input, context))) {
       const info = [claim]

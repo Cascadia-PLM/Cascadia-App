@@ -183,6 +183,7 @@
                       "provider": {
                         "enum": [
                           "openai",
+                          "deepseek",
                           "anthropic",
                           "gemini",
                           "ollama"
@@ -202,6 +203,7 @@
                   "provider": {
                     "enum": [
                       "openai",
+                      "deepseek",
                       "anthropic",
                       "gemini",
                       "ollama"
@@ -260,6 +262,7 @@
                   "provider": {
                     "enum": [
                       "openai",
+                      "deepseek",
                       "anthropic",
                       "gemini",
                       "ollama"
@@ -281,11 +284,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "models": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "id": {
                                 "type": "string"
@@ -364,6 +370,7 @@
                   "provider": {
                     "enum": [
                       "openai",
+                      "deepseek",
                       "anthropic",
                       "gemini",
                       "ollama"
@@ -700,6 +707,107 @@
             }
           }
         ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cad-settings": {
+      "get": {
+        "operationId": "getApiV1AdminCadSettings",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "postApiV1AdminCadSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "maxIterations": {
+                    "maximum": 12,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "scriptTimeoutSeconds": {
+                    "maximum": 300,
+                    "minimum": 15,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "enabled"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/cad-settings/test": {
+      "post": {
+        "operationId": "postApiV1AdminCadSettingsTest",
         "responses": {
           "400": {
             "$ref": "#/components/responses/ValidationError"
@@ -2240,6 +2348,7 @@
           "content": {
             "application/json": {
               "schema": {
+                "additionalProperties": {},
                 "properties": {
                   "data": {
                     "properties": {
@@ -2255,6 +2364,26 @@
                         ],
                         "type": "string"
                       },
+                      "page": {
+                        "properties": {
+                          "designId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "itemId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "programId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
                       "programId": {
                         "format": "uuid",
                         "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -2268,32 +2397,86 @@
                     },
                     "type": "object"
                   },
+                  "forwardedProps": {
+                    "additionalProperties": {},
+                    "properties": {
+                      "data": {
+                        "properties": {
+                          "designId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "mode": {
+                            "enum": [
+                              "chat",
+                              "search"
+                            ],
+                            "type": "string"
+                          },
+                          "page": {
+                            "properties": {
+                              "designId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "itemId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "programId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "programId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "sessionId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "messages": {
                     "items": {
+                      "additionalProperties": {},
                       "properties": {
-                        "content": {
-                          "anyOf": [
-                            {
-                              "maxLength": 100000,
-                              "type": "string"
+                        "content": {},
+                        "parts": {
+                          "items": {
+                            "additionalProperties": {},
+                            "properties": {
+                              "type": {
+                                "type": "string"
+                              }
                             },
-                            {
-                              "type": "null"
-                            }
-                          ]
+                            "required": [
+                              "type"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "role": {
-                          "enum": [
-                            "system",
-                            "user",
-                            "assistant"
-                          ],
+                          "maxLength": 32,
                           "type": "string"
                         }
                       },
                       "required": [
-                        "role",
-                        "content"
+                        "role"
                       ],
                       "type": "object"
                     },
@@ -2327,6 +2510,88 @@
             "$ref": "#/components/responses/ServerError"
           }
         },
+        "tags": [
+          "AI"
+        ]
+      }
+    },
+    "/api/v1/ai/confirmations/respond": {
+      "post": {
+        "operationId": "postApiV1AiConfirmationsRespond",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "approved": {
+                    "type": "boolean"
+                  },
+                  "confirmationToken": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "confirmationToken",
+                  "approved"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "status": {
+                          "enum": [
+                            "approved",
+                            "cancelled"
+                          ],
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "status"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Approve or cancel a write the assistant previewed",
         "tags": [
           "AI"
         ]
@@ -2403,6 +2668,26 @@
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                     "type": "string"
+                  },
+                  "page": {
+                    "properties": {
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "itemId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "programId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   "programId": {
                     "format": "uuid",
@@ -2595,6 +2880,7 @@
                       "provider": {
                         "enum": [
                           "openai",
+                          "deepseek",
                           "anthropic",
                           "gemini",
                           "ollama"
@@ -2619,6 +2905,7 @@
                   "provider": {
                     "enum": [
                       "openai",
+                      "deepseek",
                       "anthropic",
                       "gemini",
                       "ollama"
@@ -2687,6 +2974,7 @@
                       "provider": {
                         "enum": [
                           "openai",
+                          "deepseek",
                           "anthropic",
                           "gemini",
                           "ollama"
@@ -2711,6 +2999,7 @@
                   "provider": {
                     "enum": [
                       "openai",
+                      "deepseek",
                       "anthropic",
                       "gemini",
                       "ollama"
@@ -3370,8 +3659,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "github": {
                           "type": "boolean"
@@ -4121,8 +4412,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -6800,6 +7093,625 @@
         ]
       }
     },
+    "/api/v1/design-engine/sessions": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessions",
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      },
+      "post": {
+        "operationId": "postApiV1DesignEngineSessions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "aiChatSessionId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "description": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "designId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "programId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "description",
+                  "programId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      },
+      "patch": {
+        "operationId": "patchApiV1DesignEngineSessionsById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "artifacts": {
+                    "additionalProperties": {},
+                    "type": "object"
+                  },
+                  "description": {
+                    "maxLength": 20000,
+                    "type": "string"
+                  },
+                  "stage": {
+                    "enum": [
+                      "idle",
+                      "toolset_establishment",
+                      "toolset_review",
+                      "requirements_drafting",
+                      "requirements_review",
+                      "bom_drafting",
+                      "bom_review",
+                      "electronics_drafting",
+                      "electronics_review",
+                      "cad_generation",
+                      "cad_review",
+                      "assembly_composition",
+                      "assembly_review",
+                      "firmware_drafting",
+                      "firmware_review",
+                      "simulation",
+                      "simulation_review",
+                      "work_instructions_drafting",
+                      "work_instructions_review",
+                      "materialization",
+                      "complete",
+                      "error"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/files": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdFiles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/files/{fileId}": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdFilesByFileId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/fork": {
+      "post": {
+        "operationId": "postApiV1DesignEngineSessionsByIdFork",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "includeLlmHistory": {
+                    "type": "boolean"
+                  },
+                  "title": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/materialize": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdMaterialize",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      },
+      "post": {
+        "operationId": "postApiV1DesignEngineSessionsByIdMaterialize",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/snapshots": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdSnapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/snapshots/{snapshotId}": {
+      "get": {
+        "operationId": "getApiV1DesignEngineSessionsByIdSnapshotsBySnapshotId",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshotId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/stream": {
+      "post": {
+        "operationId": "postApiV1DesignEngineSessionsByIdStream",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "action": {
+                    "enum": [
+                      "start_toolset",
+                      "start_requirements",
+                      "start_bom",
+                      "start_cad_generation",
+                      "start_assembly_composition",
+                      "start_electronics",
+                      "start_firmware",
+                      "start_work_instructions",
+                      "plan_simulation",
+                      "run_simulation",
+                      "select_checks",
+                      "run_correction",
+                      "decide_changes",
+                      "revise_board",
+                      "revise_firmware",
+                      "revise_work_instruction",
+                      "regenerate_part",
+                      "resume",
+                      "confirm_toolset",
+                      "confirm_requirements",
+                      "confirm_bom",
+                      "confirm_cad",
+                      "confirm_assembly",
+                      "confirm_electronics",
+                      "confirm_firmware",
+                      "confirm_simulation",
+                      "confirm_work_instructions",
+                      "answer_clarification",
+                      "send_message",
+                      "revise",
+                      "reopen_stage"
+                    ],
+                    "type": "string"
+                  },
+                  "answer": {
+                    "type": "string"
+                  },
+                  "decisions": {
+                    "items": {
+                      "properties": {
+                        "approved": {
+                          "type": "boolean"
+                        },
+                        "changeId": {
+                          "type": "string"
+                        },
+                        "note": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "changeId",
+                        "approved"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "feedback": {
+                    "type": "string"
+                  },
+                  "force": {
+                    "type": "boolean"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "questionId": {
+                    "type": "string"
+                  },
+                  "queue": {
+                    "type": "boolean"
+                  },
+                  "selection": {
+                    "additionalProperties": {
+                      "type": "boolean"
+                    },
+                    "type": "object"
+                  },
+                  "targetStage": {
+                    "enum": [
+                      "toolset_review",
+                      "requirements_review",
+                      "bom_review"
+                    ],
+                    "type": "string"
+                  },
+                  "tempId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "action"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
     "/api/v1/designs": {
       "get": {
         "operationId": "getApiV1Designs",
@@ -6926,8 +7838,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "design": {
                           "additionalProperties": {},
@@ -7078,10 +7992,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "context": {
+                          "additionalProperties": false,
                           "properties": {
                             "id": {
                               "anyOf": [
@@ -7124,9 +8041,11 @@
                         },
                         "interfaces": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "ends": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "elementItemId": {
                                       "format": "uuid",
@@ -7212,6 +8131,7 @@
                         },
                         "layout": {
                           "additionalProperties": {
+                            "additionalProperties": false,
                             "properties": {
                               "x": {
                                 "maximum": 1000000,
@@ -7239,9 +8159,11 @@
                         },
                         "roots": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "allocatedRequirements": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "itemId": {
                                       "format": "uuid",
@@ -7343,6 +8265,7 @@
                               },
                               "ports": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "description": {
                                       "maxLength": 500,
@@ -7378,6 +8301,7 @@
                               },
                               "realizedBy": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "itemId": {
                                       "format": "uuid",
@@ -7473,6 +8397,7 @@
                           "type": "array"
                         },
                         "totals": {
+                          "additionalProperties": false,
                           "properties": {
                             "allocated": {
                               "maximum": 9007199254740991,
@@ -7579,8 +8504,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -7757,8 +8684,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "interfaceId": {
                           "format": "uuid",
@@ -7917,8 +8846,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "relationshipId": {
                           "format": "uuid",
@@ -7984,8 +8915,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -8084,11 +9017,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "layout": {
                           "additionalProperties": {
+                            "additionalProperties": false,
                             "properties": {
                               "x": {
                                 "maximum": 1000000,
@@ -8392,10 +9328,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "context": {
+                          "additionalProperties": false,
                           "properties": {
                             "id": {
                               "anyOf": [
@@ -8438,9 +9377,11 @@
                         },
                         "rows": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "allocatedTo": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "itemId": {
                                       "format": "uuid",
@@ -8466,6 +9407,7 @@
                                     },
                                     "realizedBy": {
                                       "items": {
+                                        "additionalProperties": false,
                                         "properties": {
                                           "itemId": {
                                             "format": "uuid",
@@ -8583,6 +9525,7 @@
                                 "type": "array"
                               },
                               "requirement": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "id": {
                                     "format": "uuid",
@@ -8650,6 +9593,7 @@
                               },
                               "satisfiedBy": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "itemId": {
                                       "format": "uuid",
@@ -8724,6 +9668,7 @@
                               },
                               "verifiedBy": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "executionStatus": {
                                       "type": [
@@ -8817,6 +9762,7 @@
                           "type": "array"
                         },
                         "totals": {
+                          "additionalProperties": false,
                           "properties": {
                             "allocated": {
                               "maximum": 9007199254740991,
@@ -8824,6 +9770,7 @@
                               "type": "integer"
                             },
                             "gaps": {
+                              "additionalProperties": false,
                               "properties": {
                                 "not_allocated": {
                                   "maximum": 9007199254740991,
@@ -9760,11 +10707,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "availableItemTypes": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "count": {
                                 "type": "number"
@@ -9783,6 +10733,7 @@
                         },
                         "edges": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "data": {
                                 "additionalProperties": {},
@@ -9817,6 +10768,7 @@
                         },
                         "nodes": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "data": {
                                 "additionalProperties": {},
@@ -9829,6 +10781,7 @@
                                 "type": "string"
                               },
                               "position": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -10540,6 +11493,18 @@
                       }
                     ]
                   },
+                  "fileSize": {
+                    "anyOf": [
+                      {
+                        "maximum": 9007199254740991,
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "mimeType": {
                     "anyOf": [
                       {
@@ -10565,6 +11530,12 @@
                   "state": {
                     "maxLength": 50,
                     "type": "string"
+                  },
+                  "storagePath": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "type": "object"
@@ -10689,11 +11660,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "items": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "createdAt": {
                                 "type": [
@@ -10882,11 +11856,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "events": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "actorId": {
                                 "anyOf": [
@@ -11083,11 +12060,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "consumers": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "abandonedAt": {
                                 "type": [
@@ -11223,8 +12203,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "forgotten": {
                           "type": "boolean"
@@ -11286,8 +12268,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "abandonedAt": {
                           "type": [
@@ -11403,8 +12387,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "abandonedAt": {
                           "type": [
@@ -11509,11 +12495,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "types": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "description": {
                                 "type": "string"
@@ -11598,11 +12587,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "extensions": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "description": {
                                 "type": [
@@ -11675,6 +12667,7 @@
                         },
                         "operations": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "description": {
                                 "type": "string"
@@ -12882,10 +13875,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "file": {
+                          "additionalProperties": false,
                           "properties": {
                             "categorySource": {
                               "enum": [
@@ -13072,7 +14068,7 @@
     },
     "/api/v1/files/{fileId}/convert": {
       "post": {
-        "description": "STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the STL and GLB appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.",
+        "description": "STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the requested meshes (GLB and/or STL) appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.",
         "operationId": "postApiV1FilesByFileIdConvert",
         "parameters": [
           {
@@ -13105,6 +14101,18 @@
                     ],
                     "type": "string"
                   },
+                  "outputFormats": {
+                    "description": "Derivative formats to store: `glb` (the web viewer format) and/or `stl` (3D printing, CAM, import into other tools). Omitted, the server uses its configured default, `CAD_DEFAULT_OUTPUT_FORMATS` — both unless the deployment changes it. STL is stored regardless when `decompose` is true, and as a fallback when none of the requested formats could be produced (an IGES source has no GLB).",
+                    "items": {
+                      "enum": [
+                        "glb",
+                        "stl"
+                      ],
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  },
                   "targetItemId": {
                     "description": "Attach the converted mesh to this item instead of the source file’s own — e.g. a STEP held on a Document producing an STL on the Part.",
                     "format": "uuid",
@@ -13123,8 +14131,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -13641,8 +14651,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -13785,8 +14797,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -13985,8 +14999,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -14155,8 +15171,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -14761,8 +15779,342 @@
     },
     "/api/v1/items": {
       "get": {
+        "description": "Lists one design’s items at a version context (`designId`, with `branch`, `commit` or `tag`), or, without `designId`, searches one item type across the designs the caller can read (narrowed by `programId`). `includeFileSummary=true` adds `fileSummary`, keyed by item id: how many files each listed item has, by category and by extension — counted exactly as `GET /api/v1/items/{itemId}/files` would list them in the same version context, so a file uploaded on an open change-order branch is counted on that branch and nowhere else.",
         "operationId": "getApiV1Items",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "designId",
+            "required": false,
+            "schema": {
+              "description": "List one design's items, resolved at a version context: main unless `branch`, `commit` or `tag` names another.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "programId",
+            "required": false,
+            "schema": {
+              "description": "List the items of every design in a program. Ignored with `designId`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branch",
+            "required": false,
+            "schema": {
+              "description": "A branch of `designId`, by name (`main`, `eco/ECO-0001`). Ignored with `commit` or `tag`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "commit",
+            "required": false,
+            "schema": {
+              "description": "A commit of `designId`, by id. Wins over `tag` and `branch`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tag",
+            "required": false,
+            "schema": {
+              "description": "A tag of `designId`, by id. Wins over `branch`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "itemType",
+            "required": false,
+            "schema": {
+              "description": "Item type to list. Without `designId`, defaults to `Part`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "description": "Lifecycle state to filter on.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "globalSearch",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeDeleted",
+            "required": false,
+            "schema": {
+              "description": "`true` to include soft-deleted items. With `designId` only.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "Page size. Defaults to 100.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "description": "Rows to skip. Defaults to 0.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortField",
+            "required": false,
+            "schema": {
+              "description": "Without `designId` only.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sortDirection",
+            "required": false,
+            "schema": {
+              "description": "`asc` or `desc`. Without `designId` only.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "columnFilters",
+            "required": false,
+            "schema": {
+              "description": "A JSON object of grid column filters. Without `designId` only.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeCounts",
+            "required": false,
+            "schema": {
+              "description": "`true`, with `countStates`, to add `counts`.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "countStates",
+            "required": false,
+            "schema": {
+              "description": "Comma-separated states to count across every page.",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "includeFileSummary",
+            "required": false,
+            "schema": {
+              "description": "`true` to add `fileSummary`: a count of each listed item’s files, by category and by extension. Requires `documents:read`.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "context": {
+                          "description": "The version context the items were resolved at. With `designId` only.",
+                          "type": "string"
+                        },
+                        "counts": {
+                          "additionalProperties": {
+                            "maximum": 9007199254740991,
+                            "minimum": -9007199254740991,
+                            "type": "integer"
+                          },
+                          "description": "Items per state named in `countStates`, with `includeCounts=true`.",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "fileSummary": {
+                          "additionalProperties": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "byCategory": {
+                                "additionalProperties": false,
+                                "description": "Files per category; every category is present, zero when absent. A file with no category counts toward `total` only.",
+                                "properties": {
+                                  "analysis": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "cad_model": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "drawing": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "other": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "reference": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  },
+                                  "specification": {
+                                    "maximum": 9007199254740991,
+                                    "minimum": 0,
+                                    "type": "integer"
+                                  }
+                                },
+                                "required": [
+                                  "cad_model",
+                                  "drawing",
+                                  "specification",
+                                  "analysis",
+                                  "reference",
+                                  "other"
+                                ],
+                                "type": "object"
+                              },
+                              "byExtension": {
+                                "additionalProperties": {
+                                  "maximum": 9007199254740991,
+                                  "minimum": 0,
+                                  "type": "integer"
+                                },
+                                "description": "Files per extension, lowercased and without the dot (`pdf`, `step`, `stp`); only extensions present appear. A file with no extension counts toward `total` only.",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "type": "object"
+                              },
+                              "total": {
+                                "description": "Files `GET /api/v1/items/{itemId}/files` lists for this item in the same version context, each counted once at its latest version.",
+                                "maximum": 9007199254740991,
+                                "minimum": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "total",
+                              "byCategory",
+                              "byExtension"
+                            ],
+                            "type": "object"
+                          },
+                          "description": "With `includeFileSummary=true`: one entry per listed item, keyed by item id.",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "items": {
+                          "items": {
+                            "additionalProperties": {},
+                            "properties": {
+                              "id": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "itemNumber": {
+                                "type": "string"
+                              },
+                              "itemType": {
+                                "type": "string"
+                              },
+                              "masterId": {
+                                "format": "uuid",
+                                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                "type": "string"
+                              },
+                              "revision": {
+                                "type": "string"
+                              },
+                              "state": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "masterId",
+                              "itemNumber",
+                              "itemType",
+                              "revision",
+                              "state"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "total": {
+                          "maximum": 9007199254740991,
+                          "minimum": -9007199254740991,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "total"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
           "400": {
             "$ref": "#/components/responses/ValidationError"
           },
@@ -14779,6 +16131,7 @@
             "$ref": "#/components/responses/ServerError"
           }
         },
+        "summary": "List items",
         "tags": [
           "Items"
         ]
@@ -16582,8 +17935,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "commit": {
                           "additionalProperties": {},
@@ -16842,8 +18197,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "jobId": {
                           "format": "uuid",
@@ -18183,8 +19540,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -18675,8 +20034,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "fileId": {
                           "format": "uuid",
@@ -18837,8 +20198,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "fileId": {
                           "format": "uuid",
@@ -18964,8 +20327,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "count": {
                           "maximum": 9007199254740991,
@@ -18979,12 +20344,15 @@
                               "applicability": {
                                 "anyOf": [
                                   {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "any": {
                                         "items": {
+                                          "additionalProperties": false,
                                           "properties": {
                                             "all": {
                                               "items": {
+                                                "additionalProperties": false,
                                                 "properties": {
                                                   "family": {
                                                     "maxLength": 50,
@@ -19164,15 +20532,19 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "versions": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "branch": {
                                 "anyOf": [
                                   {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "branchType": {
                                         "type": "string"
@@ -19221,6 +20593,7 @@
                               "file": {
                                 "anyOf": [
                                   {
+                                    "additionalProperties": false,
                                     "properties": {
                                       "fileName": {
                                         "type": "string"
@@ -19285,6 +20658,7 @@
                               },
                               "files": {
                                 "items": {
+                                  "additionalProperties": false,
                                   "properties": {
                                     "fileName": {
                                       "type": "string"
@@ -22326,88 +23700,6 @@
         ]
       }
     },
-    "/api/v1/packages": {
-      "get": {
-        "operationId": "getApiV1Packages",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "data": {
-                      "properties": {
-                        "packages": {
-                          "items": {
-                            "properties": {
-                              "description": {
-                                "type": "string"
-                              },
-                              "enabled": {
-                                "type": "boolean"
-                              },
-                              "features": {
-                                "items": {
-                                  "type": "string"
-                                },
-                                "type": "array"
-                              },
-                              "id": {
-                                "type": "string"
-                              },
-                              "name": {
-                                "type": "string"
-                              }
-                            },
-                            "required": [
-                              "id",
-                              "name",
-                              "description",
-                              "features",
-                              "enabled"
-                            ],
-                            "type": "object"
-                          },
-                          "type": "array"
-                        }
-                      },
-                      "required": [
-                        "packages"
-                      ],
-                      "type": "object"
-                    }
-                  },
-                  "required": [
-                    "data"
-                  ],
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Success"
-          },
-          "400": {
-            "$ref": "#/components/responses/ValidationError"
-          },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
-          "403": {
-            "$ref": "#/components/responses/Forbidden"
-          },
-          "404": {
-            "$ref": "#/components/responses/NotFound"
-          },
-          "500": {
-            "$ref": "#/components/responses/ServerError"
-          }
-        },
-        "summary": "List optional packages and whether they are enabled",
-        "tags": [
-          "Packages"
-        ]
-      }
-    },
     "/api/v1/parts/{id}": {
       "delete": {
         "operationId": "deleteApiV1PartsById",
@@ -22428,8 +23720,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -22490,8 +23784,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "part": {
                           "additionalProperties": {},
@@ -22930,8 +24226,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "part": {
                           "additionalProperties": {},
@@ -22994,6 +24292,203 @@
           }
         },
         "summary": "Update a part",
+        "tags": [
+          "Parts"
+        ]
+      }
+    },
+    "/api/v1/parts/{id}/generate-cad": {
+      "post": {
+        "operationId": "postApiV1PartsByIdGenerateCad",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "properties": {
+                      "method": {
+                        "const": "parametric",
+                        "type": "string"
+                      },
+                      "parameters": {
+                        "additionalProperties": {
+                          "type": "number"
+                        },
+                        "type": "object"
+                      },
+                      "template": {
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "units": {
+                        "enum": [
+                          "mm",
+                          "in"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "method",
+                      "template",
+                      "parameters"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "method": {
+                        "const": "freecad",
+                        "type": "string"
+                      },
+                      "parameters": {
+                        "additionalProperties": {
+                          "type": "number"
+                        },
+                        "type": "object"
+                      },
+                      "template": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "units": {
+                        "enum": [
+                          "mm",
+                          "in"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "method"
+                    ],
+                    "type": "object"
+                  }
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Parts"
+        ]
+      }
+    },
+    "/api/v1/parts/{id}/generate-cad/assess": {
+      "post": {
+        "operationId": "postApiV1PartsByIdGenerateCadAssess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Parts"
+        ]
+      }
+    },
+    "/api/v1/parts/{id}/generate-cad/convert": {
+      "post": {
+        "operationId": "postApiV1PartsByIdGenerateCadConvert",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "vaultFileId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "vaultFileId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
         "tags": [
           "Parts"
         ]
@@ -23191,11 +24686,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "findings": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "code": {
                                 "type": "string"
@@ -23324,8 +24822,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "children": {
                           "items": {},
@@ -23338,6 +24838,7 @@
                         },
                         "findings": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "itemNumber": {
                                 "type": "string"
@@ -23355,6 +24856,7 @@
                           "type": "array"
                         },
                         "root": {
+                          "additionalProperties": false,
                           "properties": {
                             "designation": {
                               "type": "string"
@@ -23401,9 +24903,11 @@
                           "type": "object"
                         },
                         "validation": {
+                          "additionalProperties": false,
                           "properties": {
                             "errors": {
                               "items": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "family": {
                                     "type": "string"
@@ -23432,6 +24936,7 @@
                             },
                             "warnings": {
                               "items": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "family": {
                                     "type": "string"
@@ -23548,11 +25053,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "errors": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "family": {
                                 "type": "string"
@@ -23581,6 +25089,7 @@
                         },
                         "warnings": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "family": {
                                 "type": "string"
@@ -24165,7 +25674,7 @@
         ]
       },
       "post": {
-        "description": "Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide.",
+        "description": "Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide. A `settings.branchProtectionScope` other than `design` also requires `system:manage`, as does changing it later through PUT.",
         "operationId": "postApiV1Programs",
         "requestBody": {
           "content": {
@@ -24197,6 +25706,33 @@
                     "maxLength": 200,
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "settings": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "approvalWorkflow": {
+                        "items": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      "branchProtectionScope": {
+                        "enum": [
+                          "design",
+                          "released-items"
+                        ],
+                        "type": "string"
+                      },
+                      "changeOrderNumberFormat": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
                   },
                   "startDate": {
                     "anyOf": [
@@ -24245,8 +25781,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "program": {
                           "additionalProperties": {},
@@ -24418,6 +25956,33 @@
                     "minLength": 1,
                     "type": "string"
                   },
+                  "settings": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "approvalWorkflow": {
+                        "items": {
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 50,
+                        "type": "array"
+                      },
+                      "branchProtectionScope": {
+                        "enum": [
+                          "design",
+                          "released-items"
+                        ],
+                        "type": "string"
+                      },
+                      "changeOrderNumberFormat": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
                   "startDate": {
                     "anyOf": [
                       {
@@ -24499,11 +26064,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "availableItemTypes": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "count": {
                                 "type": "number"
@@ -24522,6 +26090,7 @@
                         },
                         "edges": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "data": {
                                 "additionalProperties": {},
@@ -24556,6 +26125,7 @@
                         },
                         "nodes": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "data": {
                                 "additionalProperties": {},
@@ -24568,6 +26138,7 @@
                                 "type": "string"
                               },
                               "position": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "x": {
                                     "type": "number"
@@ -24906,11 +26477,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "designs": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "allocated": {
                                 "maximum": 9007199254740991,
@@ -24932,6 +26506,7 @@
                                 "type": "string"
                               },
                               "gaps": {
+                                "additionalProperties": false,
                                 "properties": {
                                   "not_allocated": {
                                     "maximum": 9007199254740991,
@@ -24995,6 +26570,7 @@
                         },
                         "openGaps": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "designCode": {
                                 "type": "string"
@@ -25057,6 +26633,7 @@
                           "type": "string"
                         },
                         "totals": {
+                          "additionalProperties": false,
                           "properties": {
                             "allocated": {
                               "maximum": 9007199254740991,
@@ -25064,6 +26641,7 @@
                               "type": "integer"
                             },
                             "gaps": {
+                              "additionalProperties": false,
                               "properties": {
                                 "not_allocated": {
                                   "maximum": 9007199254740991,
@@ -25220,8 +26798,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "affirmed": {
                           "maximum": 9007199254740991,
@@ -25230,6 +26810,7 @@
                         },
                         "results": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "outcome": {
                                 "enum": [
@@ -25438,8 +27019,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "created": {
                           "maximum": 9007199254740991,
@@ -25448,6 +27031,7 @@
                         },
                         "errors": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "error": {
                                 "type": "string"
@@ -25495,8 +27079,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "created": {
                           "maximum": 9007199254740991,
@@ -25505,6 +27091,7 @@
                         },
                         "errors": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "error": {
                                 "type": "string"
@@ -25784,8 +27371,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "reasons": {
                           "items": {
@@ -27009,8 +28598,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -27071,11 +28662,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "items": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "id": {
                                 "format": "uuid",
@@ -27204,8 +28798,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -27727,8 +29323,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "verificationStatus": {
                           "type": "string"
@@ -27810,14 +29408,17 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "verificationStatus": {
                           "const": "Waived",
                           "type": "string"
                         },
                         "verificationWaiver": {
+                          "additionalProperties": false,
                           "properties": {
                             "note": {
                               "type": "string"
@@ -28874,8 +30475,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "draftManifestId": {
                           "type": [
@@ -28885,6 +30488,7 @@
                         },
                         "entries": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "hash": {
                                 "type": "string"
@@ -29444,11 +31048,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "items": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "id": {
                                 "format": "uuid",
@@ -29590,8 +31197,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -29652,11 +31261,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "items": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "elementKind": {
                                 "type": [
@@ -29795,8 +31407,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -29859,12 +31473,15 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "item": {
                           "anyOf": [
                             {
+                              "additionalProperties": false,
                               "properties": {
                                 "elementKind": {
                                   "type": [
@@ -30017,10 +31634,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "port": {
+                          "additionalProperties": false,
                           "properties": {
                             "description": {
                               "maxLength": 500,
@@ -30131,8 +31751,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -30237,10 +31859,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "port": {
+                          "additionalProperties": false,
                           "properties": {
                             "description": {
                               "maxLength": 500,
@@ -30355,8 +31980,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -30417,11 +32044,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "items": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "id": {
                                 "format": "uuid",
@@ -30566,8 +32196,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "success": {
                           "type": "boolean"
@@ -30962,10 +32594,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "execution": {
+                          "additionalProperties": false,
                           "properties": {
                             "actualResults": {
                               "type": [
@@ -31100,11 +32735,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "executions": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "actualResults": {
                                 "type": [
@@ -31230,11 +32868,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "testCases": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "executionStatus": {
                                 "type": [
@@ -32423,11 +34064,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "subscriptions": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "consecutiveFailures": {
                                 "type": "number"
@@ -32626,8 +34270,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "secret": {
                           "type": [
@@ -32636,6 +34282,7 @@
                           ]
                         },
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -32798,8 +34445,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "deleted": {
                           "type": "boolean"
@@ -32860,10 +34509,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -33065,10 +34717,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -33230,11 +34885,14 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "deliveries": {
                           "items": {
+                            "additionalProperties": false,
                             "properties": {
                               "attemptCount": {
                                 "type": "number"
@@ -33376,10 +35034,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -33541,10 +35202,13 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -33706,13 +35370,16 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "secret": {
                           "type": "string"
                         },
                         "subscription": {
+                          "additionalProperties": false,
                           "properties": {
                             "consecutiveFailures": {
                               "type": "number"
@@ -34689,6 +36356,105 @@
         ]
       }
     },
+    "/api/v1/work-instructions/{id}/resolve-models": {
+      "get": {
+        "description": "For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.",
+        "operationId": "getApiV1WorkInstructionsByIdResolveModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "models": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fileId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "fileName": {
+                                    "type": "string"
+                                  },
+                                  "fileType": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "fileId",
+                                  "fileName",
+                                  "fileType"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "models"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Resolve the parts in this template's assembly steps to their current 3D models",
+        "tags": [
+          "Work Instructions"
+        ]
+      }
+    },
     "/api/v1/work-instructions/{id}/resolve-parametric": {
       "get": {
         "operationId": "getApiV1WorkInstructionsByIdResolveParametric",
@@ -34784,6 +36550,122 @@
                             "alt": {
                               "type": "string"
                             },
+                            "assembly": {
+                              "properties": {
+                                "parts": {
+                                  "items": {
+                                    "properties": {
+                                      "approach": {
+                                        "properties": {
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          },
+                                          "z": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "x",
+                                          "y",
+                                          "z"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "distance": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "key": {
+                                        "maxLength": 200,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "partId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "enum": [
+                                          "installed",
+                                          "adding"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "transform": {
+                                        "properties": {
+                                          "rotation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "translation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        },
+                                        "required": [
+                                          "translation",
+                                          "rotation"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "partId",
+                                      "name",
+                                      "transform",
+                                      "role"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 500,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "parts"
+                              ],
+                              "type": "object"
+                            },
                             "attributePath": {
                               "type": "string"
                             },
@@ -34846,7 +36728,8 @@
                                 "text",
                                 "image",
                                 "parametric",
-                                "dataField"
+                                "dataField",
+                                "assembly"
                               ],
                               "type": "string"
                             },
@@ -35110,6 +36993,122 @@
                             "alt": {
                               "type": "string"
                             },
+                            "assembly": {
+                              "properties": {
+                                "parts": {
+                                  "items": {
+                                    "properties": {
+                                      "approach": {
+                                        "properties": {
+                                          "x": {
+                                            "type": "number"
+                                          },
+                                          "y": {
+                                            "type": "number"
+                                          },
+                                          "z": {
+                                            "type": "number"
+                                          }
+                                        },
+                                        "required": [
+                                          "x",
+                                          "y",
+                                          "z"
+                                        ],
+                                        "type": "object"
+                                      },
+                                      "distance": {
+                                        "maximum": 100000,
+                                        "minimum": 0,
+                                        "type": "number"
+                                      },
+                                      "key": {
+                                        "maxLength": 200,
+                                        "minLength": 1,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "partId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      },
+                                      "role": {
+                                        "enum": [
+                                          "installed",
+                                          "adding"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "transform": {
+                                        "properties": {
+                                          "rotation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          },
+                                          "translation": {
+                                            "properties": {
+                                              "x": {
+                                                "type": "number"
+                                              },
+                                              "y": {
+                                                "type": "number"
+                                              },
+                                              "z": {
+                                                "type": "number"
+                                              }
+                                            },
+                                            "required": [
+                                              "x",
+                                              "y",
+                                              "z"
+                                            ],
+                                            "type": "object"
+                                          }
+                                        },
+                                        "required": [
+                                          "translation",
+                                          "rotation"
+                                        ],
+                                        "type": "object"
+                                      }
+                                    },
+                                    "required": [
+                                      "key",
+                                      "partId",
+                                      "name",
+                                      "transform",
+                                      "role"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 500,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "parts"
+                              ],
+                              "type": "object"
+                            },
                             "attributePath": {
                               "type": "string"
                             },
@@ -35172,7 +37171,8 @@
                                 "text",
                                 "image",
                                 "parametric",
-                                "dataField"
+                                "dataField",
+                                "assembly"
                               ],
                               "type": "string"
                             },
@@ -36543,6 +38543,115 @@
           }
         },
         "summary": "Re-freeze a traveler line from its template (only while unexecuted)",
+        "tags": [
+          "Work Orders"
+        ]
+      }
+    },
+    "/api/v1/work-orders/{id}/instructions/{instructionId}/resolve-models": {
+      "get": {
+        "description": "The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.",
+        "operationId": "getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "instructionId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "models": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fileId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "fileName": {
+                                    "type": "string"
+                                  },
+                                  "fileType": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "fileId",
+                                  "fileName",
+                                  "fileType"
+                                ],
+                                "type": "object"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "models"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Resolve the parts in the snapshot's assembly steps to their current 3D models",
         "tags": [
           "Work Orders"
         ]
@@ -39203,8 +41312,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "additionalProperties": false,
                   "properties": {
                     "data": {
+                      "additionalProperties": false,
                       "properties": {
                         "baseCommitId": {
                           "anyOf": [

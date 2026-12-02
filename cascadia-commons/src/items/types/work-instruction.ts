@@ -5,13 +5,23 @@ import { z } from 'zod'
 import { baseItemSchema } from './base'
 import type { BaseItem } from './base'
 import type {
+  AssemblyStepPart,
+  AssemblyStepVec3,
+  AssemblyStepView,
   StepBlockType,
   StepContent,
   StepContentBlock,
 } from './work-instruction-content'
 
 // Re-export step types for use in components
-export type { StepContent, StepContentBlock, StepBlockType }
+export type {
+  AssemblyStepPart,
+  AssemblyStepVec3,
+  AssemblyStepView,
+  StepContent,
+  StepContentBlock,
+  StepBlockType,
+}
 
 // WorkInstruction-specific interface
 export interface WorkInstruction extends BaseItem {
@@ -151,10 +161,52 @@ export const workInstructionOperationSchema = z.object({
   estimatedTime: z.number().int().positive().optional(),
 })
 
+const assemblyStepVec3Schema = z.object({
+  x: z.number().finite(),
+  y: z.number().finite(),
+  z: z.number().finite(),
+})
+
+export const assemblyStepPartSchema = z.object({
+  key: z.string().min(1).max(200),
+  partId: z.string().uuid(),
+  name: z.string().max(500),
+  transform: z.object({
+    translation: assemblyStepVec3Schema,
+    rotation: assemblyStepVec3Schema,
+  }),
+  role: z.enum(['installed', 'adding']),
+  approach: assemblyStepVec3Schema.optional(),
+  distance: z.number().finite().min(0).max(100_000).optional(),
+})
+
+export const assemblyStepViewSchema = z.object({
+  // A view of a few hundred instances is a whole product; more is a mistake.
+  parts: z.array(assemblyStepPartSchema).max(500),
+})
+
+/**
+ * What the resolve-models endpoints answer: each part an assembly block names,
+ * by the id the block stores, with the model it currently shows — or null when
+ * it has none the caller can be shown. `ResolvedAssemblyModels` is the type.
+ */
+export const resolvedAssemblyModelsResponseSchema = z.object({
+  models: z.record(
+    z.string(),
+    z
+      .object({
+        fileId: z.string().uuid(),
+        fileName: z.string(),
+        fileType: z.string(),
+      })
+      .nullable(),
+  ),
+})
+
 // Step content block schema
 export const stepContentBlockSchema = z.object({
   id: z.string(),
-  type: z.enum(['text', 'image', 'parametric', 'dataField']),
+  type: z.enum(['text', 'image', 'parametric', 'dataField', 'assembly']),
   content: z.string().optional(), // For text blocks
   fileId: z.string().uuid().optional(), // For image blocks
   alt: z.string().optional(),
@@ -176,6 +228,8 @@ export const stepContentBlockSchema = z.object({
       pattern: z.string().optional(),
     })
     .optional(),
+  // For assembly blocks
+  assembly: assemblyStepViewSchema.optional(),
 })
 
 // Step content schema

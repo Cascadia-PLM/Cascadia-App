@@ -1,0 +1,132 @@
+==============================================================================
+THIRD-PARTY SOFTWARE NOTICES - Cascadia KiCad Worker
+==============================================================================
+
+This image turns a circuit description into KiCad output: a schematic, an
+electrical rules check, a netlist, a draft board, an autoroute attempt, a
+design rules check and a STEP model. It is built on the official KiCad image
+and includes the third-party software listed below, redistributed under the
+licences named.
+
+Nothing in this file changes the licence of any component it lists, and
+nothing in it grants rights in Cascadia itself.
+
+------------------------------------------------------------------------------
+SEPARATE PROGRAMS UNDER THE GNU GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  KiCad                     GPL-3.0-or-later
+  (kicad-cli, pcbnew)       https://gitlab.com/kicad/code/kicad
+                            Provided by the base image (kicad/kicad:9.0-full),
+                            unmodified.
+
+  Freerouting               GPL-3.0-only
+                            https://github.com/freerouting/freerouting
+                            The release jar, unmodified, at
+                            /opt/freerouting/freerouting.jar.
+
+How this worker uses them, which is what decides what their licences ask:
+
+  - `kicad-cli` and Freerouting are run as child processes. The worker hands
+    them files (a .kicad_sch, a .kicad_pcb, a Specctra .dsn) and reads the
+    files they write back (JSON reports, netlists, PDF/SVG/STEP, a Specctra
+    .ses). No Cascadia code is linked into either program and neither is
+    linked into Cascadia.
+
+  - The `pcbnew` Python module is KiCad's own scripting interface. It is
+    imported only by `kicad_worker/board_builder.py`, which the worker starts
+    as a separate interpreter process per board and talks to through a JSON
+    file. The long-running worker process never imports it. That script is,
+    like the rest of this worker, licensed AGPL-3.0-or-later, which is
+    compatible with GPL-3.0 (GPL-3.0 section 13 / AGPL-3.0 section 13).
+
+  - Neither program is modified. You may replace either: they are ordinary
+    installed files in this image (`KICAD_CLI`, `FREEROUTING_JAR` and
+    `JAVA_BIN` select them), and you are entitled under their licences to
+    modify them and to run this image against your modified version.
+
+Source code for the exact versions shipped is published by their authors at
+the addresses above (KiCad 9.0.x tags; Freerouting tag v2.5.0). The licence
+texts ship with the base image under /usr/share/doc/kicad* and are published
+at https://www.gnu.org/licenses/gpl-3.0.html.
+
+Files this worker produces with those programs — schematics, boards, plots,
+STEP models — are output of the programs, not derivative works of them, and
+carry no licence obligation from KiCad or Freerouting.
+
+------------------------------------------------------------------------------
+KICAD LIBRARIES
+------------------------------------------------------------------------------
+
+  KiCad symbol, footprint   CC-BY-SA-4.0, with the KiCad Libraries exception
+  and 3D model libraries    https://gitlab.com/kicad/libraries
+                            https://www.kicad.org/libraries/license/
+                            Provided by the base image under /usr/share/kicad.
+
+The exception matters here: a design that *uses* library parts — a schematic
+with symbols embedded in it, a board with footprints, a STEP assembled from 3D
+models — is not required to be licensed CC-BY-SA, and the worker's output
+files are exactly that.
+
+The library index this image builds at /app/index/library.sqlite is a
+different thing: it is a re-arrangement of the libraries' own content (names,
+descriptions, keywords, pins, and each symbol's text) and is therefore an
+adaptation of them, offered under CC-BY-SA-4.0 with the same exception.
+Attribution: the KiCad Librarians and library contributors.
+
+------------------------------------------------------------------------------
+JAVA RUNTIME
+------------------------------------------------------------------------------
+
+  Eclipse Temurin JRE 25    GPL-2.0-only with the Classpath Exception
+                            https://adoptium.net/
+                            Unpacked unmodified at /opt/jre; its own notices
+                            and licence texts are under /opt/jre/legal and
+                            /opt/jre/NOTICE. Runs Freerouting and nothing else.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU LESSER GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  psycopg (psycopg 3)       LGPL-3.0-only
+                            https://github.com/psycopg/psycopg
+                            Installed unmodified by pip and loaded through
+                            the ordinary Python import mechanism. You may
+                            replace it.
+
+  Open CASCADE Technology,  LGPL-2.1 (OCCT with the Open CASCADE exception),
+  wxWidgets, and KiCad's    wxWindows Library Licence, and others
+  other dependencies        Part of the base image, used by KiCad, not by
+                            Cascadia's code. Their notices ship with the base
+                            image under /usr/share/doc.
+
+------------------------------------------------------------------------------
+PERMISSIVELY LICENSED PYTHON PACKAGES
+------------------------------------------------------------------------------
+
+  pika                      BSD-3-Clause   https://github.com/pika/pika
+  pydantic, pydantic-core   MIT            https://github.com/pydantic/pydantic
+  pydantic-settings         MIT            https://github.com/pydantic/pydantic-settings
+  typing-extensions         PSF-2.0        https://github.com/python/typing_extensions
+  pytest (and its           MIT            https://github.com/pytest-dev/pytest
+  dependencies)
+  numpy                     BSD-3-Clause   https://numpy.org/ (from the base image)
+
+Each is installed unmodified by pip; its licence text is in its
+`*.dist-info` directory under /usr/local/lib/python3.11/dist-packages.
+
+------------------------------------------------------------------------------
+BASE IMAGE
+------------------------------------------------------------------------------
+
+  kicad/kicad:9.0-full      Debian 12 (bookworm) userland; each package's
+                            copyright file is under /usr/share/doc/<package>.
+                            https://gitlab.com/kicad/packaging/kicad-cli-docker
+
+------------------------------------------------------------------------------
+CASCADIA'S OWN CODE
+------------------------------------------------------------------------------
+
+The worker source under /app/src and the shared worker package under
+/app/common/src are Copyright (c) 2026 Cascadia PLM LLC and licensed
+AGPL-3.0-or-later; see LICENSING.md in the Cascadia repository.

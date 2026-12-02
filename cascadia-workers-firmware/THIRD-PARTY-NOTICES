@@ -1,0 +1,201 @@
+==============================================================================
+THIRD-PARTY SOFTWARE NOTICES - Cascadia Firmware Worker
+==============================================================================
+
+This image builds, unit-tests, statically analyses and emulates firmware
+projects. It includes the third-party software listed below, redistributed
+under the licences named.
+
+Nothing in this file changes the licence of any component it lists, and
+nothing in it grants rights in Cascadia itself.
+
+Two kinds of component are listed, and the difference matters:
+
+  - Tools the worker RUNS as separate programs (compilers, PlatformIO,
+    cppcheck). Their licences govern the tools, not the worker and not the
+    firmware they compile.
+  - Libraries that are LINKED INTO THE FIRMWARE a job builds (the Arduino
+    cores, the vendor SDKs, the C libraries). A firmware binary produced by
+    this image contains them, and whoever distributes that binary takes on
+    their terms - see "FIRMWARE THIS IMAGE PRODUCES" below.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  simavr                    GPL-3.0-or-later
+  (libsimavr 1.6, Debian)   https://github.com/buserror/simavr
+                            The AVR emulator. /usr/local/bin/avr-sim-harness
+                            is a small program of Cascadia's own
+                            (src/firmware_worker/native/avr_sim.c,
+                            AGPL-3.0-or-later) dynamically linked against
+                            libsimavr. GPL-3.0 section 13 and AGPL-3.0
+                            section 13 permit that combination; the harness
+                            source ships in this image and in the repository.
+
+  cppcheck                  GPL-3.0-or-later
+                            https://github.com/danmar/cppcheck
+                            Run as a separate program; its output is parsed.
+
+  GCC, the GNU Compiler     GPL-3.0-or-later, with the GCC Runtime Library
+  Collection                Exception for libgcc and libstdc++
+                            https://gcc.gnu.org
+                            Four builds: the host g++ (Debian, native unit
+                            tests), avr-gcc (toolchain-atmelavr),
+                            xtensa-esp32-elf-gcc (toolchain-xtensa-esp32) and
+                            arm-none-eabi-gcc (toolchain-gccarmnoneeabi).
+
+  GNU Binutils              GPL-3.0-or-later
+                            https://www.gnu.org/software/binutils/
+                            Assemblers and linkers in each toolchain.
+
+  esptool                   GPL-2.0-or-later
+  (tool-esptoolpy)          https://github.com/espressif/esptool
+                            Produces the ESP32 firmware image; run as a
+                            separate program.
+
+  AVRDUDE (tool-avrdude)    GPL-2.0-or-later
+                            https://github.com/avrdudes/avrdude
+                            Installed with the atmelavr platform when present;
+                            never invoked (the worker does not upload).
+
+  OpenOCD, picotool/        GPL-2.0-or-later / BSD-3-Clause
+  rp2040tools               Installed with the raspberrypi platform when
+                            present; never invoked (the worker does not
+                            upload or debug).
+
+  git                       GPL-2.0-only
+                            https://git-scm.com
+                            Used by PlatformIO when a job's lib_deps names a
+                            repository.
+
+  GNU Make                  GPL-3.0-or-later
+
+Each of these is installed unmodified from its upstream or Debian package and
+is executed as a separate program (or, for libsimavr, loaded as a shared
+library by a program whose source is provided). None is modified by Cascadia.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU LESSER GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  Arduino AVR core          LGPL-2.1-or-later
+  (framework-arduino-avr)   https://github.com/arduino/ArduinoCore-avr
+
+  Arduino core for ESP32    LGPL-2.1-or-later
+  (framework-               https://github.com/espressif/arduino-esp32
+  arduinoespressif32)       The SDKs for ESP32-S2, -S3 and -C3 are removed
+                            from this image (see the Dockerfile); only the
+                            ESP32 SDK remains.
+
+  Arduino Mbed OS core      LGPL-2.1-or-later
+  (framework-arduino-mbed)  https://github.com/arduino/ArduinoCore-mbed
+                            Every variant but RASPBERRY_PI_PICO is removed
+                            from this image.
+
+  elfutils libelf           LGPL-3.0-or-later OR GPL-2.0-or-later
+                            https://sourceware.org/elfutils/
+
+  GNU C Library (glibc)     LGPL-2.1-or-later
+
+  psycopg (psycopg 3)       LGPL-3.0-only
+                            https://github.com/psycopg/psycopg
+
+You may replace any of them. They are ordinary installed packages inside this
+image, and you are entitled under their licences to modify them and to run
+this image against your modified version. Nothing in the image prevents that.
+
+Canonical licence texts:
+
+  GPL-2.0     https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+  GPL-3.0     https://www.gnu.org/licenses/gpl-3.0.html
+  LGPL-2.1    https://www.gnu.org/licenses/lgpl-2.1.html
+  LGPL-3.0    https://www.gnu.org/licenses/lgpl-3.0.html
+  GCC Runtime Library Exception
+              https://www.gnu.org/licenses/gcc-exception-3.1.html
+
+Debian packages keep their own copyright files under /usr/share/doc/*/copyright.
+
+------------------------------------------------------------------------------
+FIRMWARE THIS IMAGE PRODUCES
+------------------------------------------------------------------------------
+
+A firmware binary built by a job statically links the Arduino core for its
+board (LGPL-2.1-or-later), the vendor SDK beneath it (ESP-IDF, Apache-2.0;
+Mbed OS, Apache-2.0; Raspberry Pi Pico SDK, BSD-3-Clause), a C library
+(avr-libc, a BSD-style licence; newlib, BSD-style and others) and the
+compiler's runtime (covered by the GCC Runtime Library Exception), plus any
+library the project names in lib_deps under that library's own licence.
+
+Those terms attach to the firmware and to whoever distributes it, not to this
+image. In particular LGPL-2.1 section 6 requires that a recipient of a
+statically linked binary be able to relink it against a modified core. The
+worker stores a zip of the complete project beside each binary it keeps
+('firmware_source'), which is what makes that possible.
+
+------------------------------------------------------------------------------
+SOURCE AVAILABILITY
+------------------------------------------------------------------------------
+
+Source for each copyleft component above is available at the URL given with
+it. You may also obtain the corresponding source, on a medium customarily used
+for software interchange, by written request to:
+
+  info@cascadiaplm.com
+
+------------------------------------------------------------------------------
+PERMISSIVELY LICENSED COMPONENTS
+------------------------------------------------------------------------------
+
+  PlatformIO Core           Apache-2.0
+  platform-espressif32      Apache-2.0
+  platform-raspberrypi      Apache-2.0
+  platform-atmelavr         Apache-2.0
+  platform-native           Apache-2.0
+  ESP-IDF (in the ESP32     Apache-2.0
+    Arduino core's SDK)
+  Mbed OS                   Apache-2.0
+  Raspberry Pi Pico SDK     BSD-3-Clause
+  SCons (tool-scons)        MIT
+  Unity test framework      MIT
+  avr-libc                  BSD-style (modified BSD)
+  newlib                    BSD-style and others (see its COPYING.NEWLIB)
+  mkspiffs, mklittlefs      MIT (installed when present; never invoked)
+  CPython                   PSF-2.0
+  pika                      BSD-3-Clause
+  pydantic                  MIT
+  pydantic-settings         MIT
+  pytest                    MIT
+
+Apache-2.0 requires that a copy of the licence accompany the work. Each
+PlatformIO package carries its own licence file under /opt/pio/packages/<name>
+or /opt/pio/platforms/<name>; the text is also published at
+https://www.apache.org/licenses/LICENSE-2.0.
+
+------------------------------------------------------------------------------
+NOT INCLUDED
+------------------------------------------------------------------------------
+
+  Renode                    MIT
+                            https://renode.io
+
+Considered for emulating ESP32 and RP2040 targets and left out: it has no
+model that boots an Arduino-framework binary for either board, so it would
+add several hundred megabytes without making one more job answerable. Those
+boards report `supported: false` from firmware.emulate.
+
+------------------------------------------------------------------------------
+COMPLETE INVENTORY
+------------------------------------------------------------------------------
+
+The components named above are those this image installs directly, together
+with the copyleft-bearing software they pull in. They are not the whole
+dependency tree.
+
+For a complete inventory of everything actually resolved into this image, with
+exact versions, run inside a container:
+
+  dpkg -l
+  pip list
+  PLATFORMIO_CORE_DIR=/opt/pio python -m platformio pkg list -g
+  ls /opt/pio/packages /opt/pio/platforms

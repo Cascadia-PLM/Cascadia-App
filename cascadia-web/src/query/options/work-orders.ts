@@ -9,6 +9,7 @@ import type {
   WorkOrder,
   WorkOrderInstruction,
 } from '@cascadia/commons/items/types/work-order'
+import type { ResolvedAssemblyModels } from '@cascadia/commons/items/work-instruction-assembly'
 import { apiFetch } from '@/api/client'
 
 export interface WorkOrderList {
@@ -61,6 +62,35 @@ export function workOrderInstructionQuery(
       }>(`/api/v1/work-orders/${workOrderId}/instructions/${instructionId}`)
       return result.data.instruction
     },
+  })
+}
+
+/**
+ * The model each part in a traveler line's assembly steps currently shows.
+ * The snapshot freezes which parts a step names; the geometry is read live,
+ * like the line's parametric values.
+ */
+export function workOrderInstructionResolvedModelsQuery(
+  workOrderId: string,
+  instructionId: string,
+  enabled = true,
+) {
+  return queryOptions({
+    queryKey: qk.sub(
+      'work-orders',
+      workOrderId,
+      'instruction-models',
+      instructionId,
+    ),
+    queryFn: async (): Promise<ResolvedAssemblyModels> => {
+      const result = await apiFetch<{
+        data: { models?: ResolvedAssemblyModels }
+      }>(
+        `/api/v1/work-orders/${workOrderId}/instructions/${instructionId}/resolve-models`,
+      )
+      return result.data.models ?? {}
+    },
+    enabled,
   })
 }
 

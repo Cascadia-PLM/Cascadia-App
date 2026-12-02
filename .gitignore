@@ -8,7 +8,7 @@ count.txt
 .nitro
 .tanstack
 .output
-cascadia-app*/src/routeTree.gen.ts
+cascadia-app/src/routeTree.gen.ts
 .vinxi
 todos.json
 .vscode/
@@ -71,3 +71,9 @@ cascadia-workers-job/occt/occt-convert.wasm
 # objects to, since build output is ordinary text with nothing sensitive in
 # it. Ignored so a stray redirect cannot repeat that.
 .build_*.log
+
+# Design-engine lab output
+lab-runs/
+
+# Sample outputs from running the KiCad worker by hand
+cascadia-workers-kicad/out/

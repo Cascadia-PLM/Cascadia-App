@@ -12,6 +12,7 @@ AI-powered chatbot that can search PLM data, answer questions, create items, and
 | `/api/v1/ai/sessions/:id`          | GET    | Auth required       | Get session details                   |
 | `/api/v1/ai/sessions/:id`          | DELETE | Auth required       | Delete a session                      |
 | `/api/v1/ai/sessions/:id/messages` | GET    | Auth required       | Get message history                   |
+| `/api/v1/ai/confirmations/respond` | POST   | Auth required       | Approve or cancel a previewed write   |
 | `/api/v1/ai/settings`              | GET    | Auth required       | Get AI provider settings              |
 | `/api/v1/ai/settings`              | POST   | Permission required | Create AI settings                    |
 | `/api/v1/ai/settings`              | PUT    | Permission required | Update AI settings                    |
@@ -49,6 +50,7 @@ Uses the TanStack AI client format:
 | `data.programId`     | UUID   | No       | Scope chat to a specific program                                   |
 | `data.designId`      | UUID   | No       | Scope chat to a specific design                                    |
 | `data.mode`          | string | No       | `chat` (default) for full tool set, `search` for search-only tools |
+| `data.page`          | object | No       | The page the client is showing — see [Page context](#page-context) |
 
 ### Response
 
@@ -72,6 +74,24 @@ The stream contains TanStack AI chunks including:
 | -------- | ----------------------------------------------------------------------------------------------- | ----------------------------------------------- |
 | `chat`   | Full (read + write + design engine)                                                             | General-purpose assistant with all capabilities |
 | `search` | Search-only (search_items, get_item_details, offer_navigation, search_programs, search_designs) | Lightweight mode for quickly finding items      |
+
+### Page context
+
+`data.page` tells the assistant what the user is looking at, so "this part" resolves without a search:
+
+```json
+{
+  "page": {
+    "itemId": "item-uuid",
+    "designId": "design-uuid",
+    "programId": "program-uuid"
+  }
+}
+```
+
+All three fields are optional UUIDs; send whichever the page names. The server checks each against what the caller can reach and reads the names itself, deriving downwards — an item names its design, a design its program — so a `programId` that disagrees with the item or design beside it is ignored. Anything unknown, unreachable or malformed is dropped silently and the turn proceeds without it; page context never fails a request.
+
+The resolved page is given to the model on every turn, and it does one more thing on the first: a **new** session with no explicit `programId` / `designId` is scoped to the page's, which decides whose AI settings and token budget the conversation spends. An existing session keeps the scope it was created with, whatever page it is continued from.
 
 ### Session auto-creation
 
@@ -138,6 +158,35 @@ Write tools use a two-step confirmation flow:
 
 ---
 
+## POST /api/v1/ai/confirmations/respond
+
+Record the user's answer to a write the assistant previewed. When a write tool returns `{ "requiresConfirmation": true, "confirmationToken": "…" }` in a chat stream, the token will not execute anything until this endpoint has approved it — which is what makes the confirmation a person's and not the model's. A client that renders the chat must call this from its Confirm and Cancel controls; sending "yes" as a chat message is not enough.
+
+### Request Body
+
+```json
+{ "confirmationToken": "token-from-the-preview", "approved": true }
+```
+
+| Field               | Type    | Required | Description                                            |
+| ------------------- | ------- | -------- | ------------------------------------------------------ |
+| `confirmationToken` | string  | Yes      | The `confirmationToken` from the tool's preview result |
+| `approved`          | boolean | Yes      | `true` to approve, `false` to cancel                   |
+
+### Response
+
+```json
+{ "data": { "status": "approved" } }
+```
+
+`status` is `approved` or `cancelled`. Approving gives the model five minutes to repeat the call with the token; cancelling spends the token.
+
+Returns `404` when the token is not the caller's live token — unknown, expired, already answered, or another user's, all alike. A preview can be answered for 15 minutes.
+
+Tokens issued over [MCP](../features/mcp.md) are not approval-gated and are not answered here.
+
+---
+
 ## GET /api/v1/ai/sessions
 
 List all chat sessions for the authenticated user.
@@ -177,10 +226,11 @@ Create a new chat session explicitly (instead of relying on auto-creation via `/
 }
 ```
 
-| Field       | Type | Required | Description                      |
-| ----------- | ---- | -------- | -------------------------------- |
-| `programId` | UUID | No       | Associate session with a program |
-| `designId`  | UUID | No       | Associate session with a design  |
+| Field       | Type   | Required | Description                                                                                                                      |
+| ----------- | ------ | -------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `programId` | UUID   | No       | Associate session with a program                                                                                                 |
+| `designId`  | UUID   | No       | Associate session with a design                                                                                                  |
+| `page`      | object | No       | The page the client is showing; supplies the scope when `programId` / `designId` are omitted — see [Page context](#page-context) |
 
 ### Response (201 Created)
 

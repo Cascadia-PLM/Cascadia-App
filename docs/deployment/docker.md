@@ -1,14 +1,14 @@
 # Docker Overview
 
-Cascadia PLM ships as a set of Docker images built from a single monorepo. Each image's Dockerfile lives in the workspace it builds: the app image in `cascadia-app/`, the jobs worker in `cascadia-workers-job/`, the legacy CAD converter in `cascadia-workers-cad/`. Every build uses the repo root as its context. STEP/IGES conversation is part of the jobs worker image (the OCCT WebAssembly converter); the Python converter image is optional and no longer started by the default stack.
+Cascadia PLM ships as a set of Docker images built from a single monorepo. Each image's Dockerfile lives in the workspace it builds: the app image in `cascadia-app/`, the jobs worker in `cascadia-workers-job/`, the CAD converter in `cascadia-workers-cad/`. Every build uses the repo root as its context.
 
 ## Docker Images
 
-| Image                                         | Dockerfile                        | Base Image                                                       | Purpose                                           | Port |
-| --------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---- |
-| `ghcr.io/cascadia-plm/cascadia-app`           | `cascadia-app/Dockerfile`         | `node:22-alpine`                                                 | Core web application (UI + API)                   | 3000 |
-| `ghcr.io/cascadia-plm/cascadia-jobs-worker`   | `cascadia-workers-job/Dockerfile` | `node:22-alpine`                                                 | Background job workers + OCCT wasm CAD conversion | 3002 |
-| `ghcr.io/cascadia-plm/cascadia-cad-converter` | `cascadia-workers-cad/Dockerfile` | `condaforge/miniforge3` + `debian:bookworm-slim` (digest-pinned) | Legacy Python STEP/IGES conversion (opt-in)       | 3003 |
+| Image                                         | Dockerfile                        | Base Image                                                       | Purpose                         | Port |
+| --------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- | ------------------------------- | ---- |
+| `ghcr.io/cascadia-plm/cascadia-app`           | `cascadia-app/Dockerfile`         | `node:22-alpine`                                                 | Core web application (UI + API) | 3000 |
+| `ghcr.io/cascadia-plm/cascadia-jobs-worker`   | `cascadia-workers-job/Dockerfile` | `node:22-alpine`                                                 | Background job workers          | 3002 |
+| `ghcr.io/cascadia-plm/cascadia-cad-converter` | `cascadia-workers-cad/Dockerfile` | `condaforge/miniforge3` + `debian:bookworm-slim` (digest-pinned) | STEP/IGES to STL/GLB conversion | 3003 |
 
 File storage (the vault) is part of the core app process — there is no
 standalone vault image. Point the app at local disk or S3 with
@@ -23,7 +23,7 @@ docker build -t ghcr.io/cascadia-plm/cascadia-app -f cascadia-app/Dockerfile .
 # Jobs server
 docker build -t ghcr.io/cascadia-plm/cascadia-jobs-worker -f cascadia-workers-job/Dockerfile .
 
-# CAD converter (legacy, opt-in — the default stack converts in the jobs worker)
+# CAD converter
 docker build -t ghcr.io/cascadia-plm/cascadia-cad-converter -f cascadia-workers-cad/Dockerfile .
 ```
 
@@ -33,11 +33,11 @@ All Node.js images use a four-stage build pattern to minimize image size and sep
 
 ### Core App (`cascadia-app/Dockerfile`)
 
-**Stage 1 -- manifests**: Copies the build context and keeps only the root `package.json` and `package-lock.json` plus every top-level `cascadia-*/package.json` it finds — the workspace list is discovered, not written, so it is right for whichever edition the tree composes. Nothing else runs in it; the two install stages copy `/manifests` out of it, and BuildKit keys that copy on the files' checksum, so `npm ci` stays cached until a manifest changes.
+**Stage 1 -- manifests**: Copies the build context and keeps only the root `package.json` and `package-lock.json` plus every top-level `cascadia-*/package.json` it finds — the workspace list is discovered, not written, so adding a workspace needs no Dockerfile change. Nothing else runs in it; the two install stages copy `/manifests` out of it, and BuildKit keys that copy on the files' checksum, so `npm ci` stays cached until a manifest changes.
 
 **Stage 2 -- deps**: Takes that list with `COPY --from=manifests /manifests/ ./` and installs all npm dependencies (including devDependencies needed for the build).
 
-**Stage 3 -- builder**: Copies dependencies and source, runs `npm run build:app -- $APP` — the `APP` build arg names the app to build, and left empty (the default) the build resolves the edition the tree composes, exactly as `npm run build` does. The builder also records that name in `.edition` and assembles the runtime tree (`scripts/`, the tsconfigs and every workspace, whole) that the production stage copies in one piece. Uses `NODE_OPTIONS="--max-old-space-size=4096"` because the Vite + Hono builds can be memory-intensive.
+**Stage 3 -- builder**: Copies dependencies and source, runs `npm run build`, and assembles the runtime tree (`scripts/`, the tsconfigs and every workspace, whole) that the production stage copies in one piece. Uses `NODE_OPTIONS="--max-old-space-size=4096"` because the Vite + Hono builds can be memory-intensive.
 
 **Stage 4 -- production**: Reuses the same manifests stage for its production-only install, then installs `dumb-init` for proper signal handling, copies the built `.output/` directory, Drizzle config, database schema, seed scripts, and auth modules. Creates a non-root `nodejs` user (UID 1001). Runs as that user.
 
@@ -47,7 +47,7 @@ Key details:
 - The workspace sources (`cascadia-*/`, `scripts/`) are copied so those tsx-run admin scripts — including `npm run db:migrate` (and the one-time `npm run db:baseline` stamp for a pre-v0.5 database) — work inside the container.
 - Storage directories `/app/storage/files` and `/app/vault` are created with correct ownership.
 - Health check hits `GET /api/v1/health` on port 3000.
-- Entrypoint is `scripts/docker-entrypoint.sh`, which exports `APP` from the builder's `.edition` marker unless the caller set it and then hands off to `dumb-init` for signal forwarding; the default command is `node .output/${APP}/server/index.mjs`. A compose `command:` override runs through the same entrypoint, so it sees the same `APP`.
+- Entrypoint is `scripts/docker-entrypoint.sh`, which hands off to `dumb-init` for signal forwarding; the default command is `node .output/cascadia/server/index.mjs`.
 
 ### Jobs Server (`cascadia-workers-job/Dockerfile`)
 
@@ -55,11 +55,10 @@ Same four-stage pattern. Differences:
 
 - Production stage installs additional system packages: `imagemagick` (image processing), `ghostscript` (PDF operations). LibreOffice is available as a commented-out option for office document conversions.
 - Installs only production npm dependencies (`npm ci --omit=dev --ignore-scripts`), the same policy as the app image.
-- Carries the OCCT 8.0.2 WebAssembly converter assets (`occt-convert.js`/`.wasm`) and its child-process entry point under `/app/occt`; `OCCT_WASM_DIR` points the conversion handler at them. Each conversion runs in a SIGKILL-able child process (~1.1 GB RSS); the handler serialises conversions across the fleet (PostgreSQL advisory lock) and within the worker (one lane), so `WORKER_CONCURRENCY` only governs other job types. `OCCT_CONVERT_TIMEOUT_MS` (default 10 min), `OCCT_MAX_RSS_MB` (default 4096) and `OCCT_MIN_AVAILABLE_MB` (default 1536) bound a conversion.
 - Creates a `/app/tmp` directory for conversion scratch space.
 - Default environment: `WORKER_CONCURRENCY=5`, `JOB_TYPES=*`, `JOB_TIMEOUT=300000`.
 - Health check hits `GET /health` on port 3002.
-- Default command runs `node .output/${APP}/server/jobs-worker.mjs`.
+- Default command runs `node .output/cascadia/server/jobs-worker.mjs`.
 
 ### CAD conversion limits (jobs worker)
 
@@ -132,16 +131,13 @@ Key details:
 The root `docker-compose.yml` provides the full development stack:
 
 ```bash
-# Default services (PostgreSQL + app + RabbitMQ + jobs-worker, which also
-# performs STEP/IGES -> GLB conversion through the OCCT wasm converter)
+# Core services (PostgreSQL + app + RabbitMQ)
 docker compose up -d
 
-# Dev jobs worker with a source mount (replaces the built jobs-worker for
-# live reload)
+# Add dev workers (jobs + CAD converter)
 docker compose --profile dev up -d
 
-# Legacy Python CAD converter only — opt-in, and must not run alongside the
-# Node conversion handler
+# Add CAD services only
 docker compose --profile cad up -d
 
 # Add pgAdmin
@@ -150,15 +146,14 @@ docker compose --profile tools up -d
 
 ### Development Services
 
-| Service             | Profile | Description                                             |
-| ------------------- | ------- | ------------------------------------------------------- |
-| `postgres`          | default | PostgreSQL 18 database                                  |
-| `app`               | default | Core app (builds from local source)                     |
-| `rabbitmq`          | default | RabbitMQ with management UI                             |
-| `jobs-worker`       | default | Jobs worker built from source; runs wasm CAD conversion |
-| `jobs-worker-dev`   | `dev`   | Jobs worker with source mount and `tsx watch`           |
-| `cad-converter-dev` | `cad`   | Legacy Python CAD converter (opt-in)                    |
-| `pgadmin`           | `tools` | pgAdmin 4 for database management                       |
+| Service             | Profile      | Description                                      |
+| ------------------- | ------------ | ------------------------------------------------ |
+| `postgres`          | default      | PostgreSQL 18 database                           |
+| `app`               | default      | Core app (builds from local source)              |
+| `rabbitmq`          | default      | RabbitMQ with management UI                      |
+| `jobs-worker-dev`   | `dev`        | Jobs worker with source mount and `tsx watch`    |
+| `cad-converter-dev` | `dev`, `cad` | CAD converter built from `cascadia-workers-cad/` |
+| `pgadmin`           | `tools`      | pgAdmin 4 for database management                |
 
 ### Development Worker Notes
 
@@ -169,18 +164,11 @@ The `jobs-worker-dev` service:
 - Uses `host.docker.internal` to reach PostgreSQL running on the Windows host. Set `POSTGRES_HOST=postgres` if PostgreSQL also runs in Docker.
 - **Must run inside Docker on Windows** due to Docker Desktop networking limitations with AMQP authentication.
 
-The `jobs-worker` service (default profile) is the built image; it is what
-converts uploaded STEP/IGES files on a fresh stack. Its vault volume is the
-app's `app_vault`, so it reads the upload the app stored and writes the GLB the
-app serves.
+The `cad-converter-dev` service:
 
-The `cad-converter-dev` service is the legacy Python path and is opt-in:
-
-- Builds from the `cascadia-workers-cad/` Dockerfile (conda + pythonocc).
+- Builds directly from the `cascadia-workers-cad/` Dockerfile.
 - Mounts the local `./vault` directory so it can read/write the same files as the host app.
 - Health check endpoint on port 3003.
-- **Do not run it together with the default `jobs-worker`**: both consume
-  `conversion.cad.step-to-stl` jobs, so every file would be converted twice.
 
 ### Environment Variables
 

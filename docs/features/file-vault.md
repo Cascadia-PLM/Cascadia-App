@@ -17,6 +17,7 @@ The file vault is Cascadia's enterprise file management system. It provides PDM-
 - [Check-Out for Edit](#check-out-for-edit)
 - [Check-In with Versioning](#check-in-with-versioning)
 - [Discard Checkout](#discard-checkout)
+- [Native CAD File Naming](#native-cad-file-naming)
 - [Lock Status](#lock-status)
 - [Lock Hierarchy](#lock-hierarchy)
 - [Primary File Designation](#primary-file-designation)
@@ -357,7 +358,7 @@ cannot parse must not stop the other forty being marked.
 
 Stamping uses [`@cantoo/pdf-lib`](https://www.npmjs.com/package/@cantoo/pdf-lib)
 — the maintained MIT fork of `pdf-lib`, which has had no release since 2022. MIT
-matters: Cascadia is dual licensed, and its proprietary edition cannot take an
+matters: Cascadia is dual licensed, and the commercial licence cannot carry an
 AGPL dependency such as MuPDF without a commercial licence from Artifex.
 
 ### Batch Uploads
@@ -457,6 +458,58 @@ POST /api/v1/files/{fileId}/checkin
 With no file body attached, this simply clears the checkout state. The file returns to its previous state with no version history entry for the discard.
 
 Note that this is distinct from item-level checkout cancellation (see [Lock Hierarchy](#lock-hierarchy)), which operates at the `branchItems` level and may remove the item from the branch entirely if no changes were made.
+
+---
+
+## Native CAD File Naming
+
+By default the vault stores every file under the name it was uploaded or
+checked in with. A PDM-style deployment can instead have native CAD files named
+after their item, so that whatever a local working copy happened to be called
+cannot rename the attachment, and an assembly or drawing that refers to its
+parts by filename finds them:
+
+```bash
+VAULT_NATIVE_CAD_NAMING=itemNumber   # default: preserve
+```
+
+**What is renamed.** Only native CAD authoring formats — SolidWorks, Inventor,
+AutoCAD/BricsCAD DWG and DXF, Creo/NX, CATIA, Solid Edge, FreeCAD, Fusion and
+Rhino. The list lives in `cascadia-commons/src/vault/native-cad-formats.ts`.
+Neutral exchange formats (STEP, IGES, Parasolid, ACIS, JT), mesh and
+visualization formats (STL, OBJ, glTF/GLB, 3MF, PLY, FBX), PDFs, images and
+everything else keep their names.
+
+**The name.** The whole item number followed by the uploaded file's extension,
+lowercased: `bracket.SLDPRT` on item `100.200.300` is stored as
+`100.200.300.sldprt`. Dots in an item number are kept. Characters that Windows,
+macOS or Linux refuse in a filename (`/ \ : * ? " < > |` and control
+characters) become `_`, so `DWG-001/A` gives `DWG-001_A.dwg`. Leading and
+trailing spaces and trailing dots are dropped, and a Windows device name such
+as `CON` gets a trailing `_`. When a file is renamed, the name it was submitted
+with is kept as `sourceFileName` in the file's `metadata`.
+
+**Check-in.** A check-in follows the same rule as an upload. A new version of
+`100.200.300.sldprt` keeps that name whatever the local file was called, and its
+local name is recorded as `sourceFileName`. A file the rule does not rename,
+such as a PDF, takes the name it is checked in with, just as under `preserve`.
+
+**Name clashes.** The item-number name is only used while it is free. If
+another current file on the same item already has it (compared
+case-insensitively), the new file keeps its submitted name. Only files that
+some branch context would list together count: a file on an ECO branch does not
+clash with one on a different ECO branch, but files on main or on no branch are
+listed on every branch and so clash with all of them. A new version of the
+canonical file is not a clash with itself.
+
+**Filename lookup.** `GET /api/v1/items/by-filename/{filename}` matches
+`sourceFileName` as well as the stored names, so a CAD client asking which item
+`bracket.sldprt` belongs to still finds it after the file has been stored as
+`100.200.300.sldprt`. Each entry in `matchingFiles` includes `sourceFileName`,
+or `null` when the file was stored under its submitted name.
+
+Changing the setting does not rename files already in the vault. It applies to
+the next upload or check-in.
 
 ---
 
@@ -600,6 +653,11 @@ GET /api/v1/items/{itemId}/cad-files
 
 This endpoint traverses "CAD Doc" relationships to find viewable models attached to related Document items, returning both direct and related files.
 
+To learn what a whole page of items has attached without one request per item,
+list them with `GET /api/v1/items?includeFileSummary=true`: each item's files
+counted by category and by extension, under the same branch visibility as the
+listing above (see [the Items API](../api/items.md#file-summary)).
+
 ---
 
 ## Product Configuration Applicability
@@ -668,16 +726,17 @@ Every upload and check-in writes a small set of derived keys into the `metadata`
 JSONB column, alongside whatever the caller supplied (the caller's values win on
 a collision):
 
-| Key                | When                       | Value                                        |
-| ------------------ | -------------------------- | -------------------------------------------- |
-| `extension`        | always                     | Lowercased file extension, e.g. `.pdf`       |
-| `category`         | always                     | Broad MIME class, e.g. `pdf`, `image`, `cad` |
-| `detectedCategory` | always                     | The detected file category (see below)       |
-| `cadFormat`        | CAD extensions             | Format name, e.g. `STEP`, `SolidWorks`       |
-| `isViewable`       | CAD extensions             | Whether the in-app 3D viewer can render it   |
-| `pageCount`        | `.pdf` under 32 MB         | Number of pages                              |
-| `title` / `author` | `.pdf` under 32 MB, if set | PDF document properties                      |
-| `pdfProducer`      | `.pdf` under 32 MB, if set | Producing application                        |
+| Key                | When                       | Value                                                                         |
+| ------------------ | -------------------------- | ----------------------------------------------------------------------------- |
+| `extension`        | always                     | Lowercased file extension, e.g. `.pdf`                                        |
+| `category`         | always                     | Broad MIME class, e.g. `pdf`, `image`, `cad`                                  |
+| `detectedCategory` | always                     | The detected file category (see below)                                        |
+| `cadFormat`        | CAD extensions             | Format name, e.g. `STEP`, `SolidWorks`                                        |
+| `isViewable`       | CAD extensions             | Whether the in-app 3D viewer can render it                                    |
+| `pageCount`        | `.pdf` under 32 MB         | Number of pages                                                               |
+| `title` / `author` | `.pdf` under 32 MB, if set | PDF document properties                                                       |
+| `pdfProducer`      | `.pdf` under 32 MB, if set | Producing application                                                         |
+| `sourceFileName`   | renamed on store           | The submitted filename; see [Native CAD File Naming](#native-cad-file-naming) |
 
 PDF extraction is gated on the **file extension**, never the caller-supplied
 `mimeType`, and is bounded: files over 32 MB are not opened, and any parse
@@ -686,8 +745,8 @@ rest of its metadata intact. Extraction is not retroactive — files uploaded
 before this existed keep the keys they were given.
 
 Image EXIF and native CAD property parsing are deliberately out of scope. EXIF
-would mean a native binary dependency (`sharp`, `exif-parser`) in the published
-AGPL core package for fields nothing reads; CAD properties for converted models
+would mean a native binary dependency (`sharp`, `exif-parser`) in the core
+package for fields nothing reads; CAD properties for converted models
 already arrive in the typed `cadMetadata` column from the converter worker (see
 [CAD Metadata](#cad-metadata)), and the vendor formats that are never converted
 would need a vendor SDK.
@@ -820,18 +879,17 @@ CAD model files carry additional structured metadata in the `cadMetadata` JSONB 
 
 Every significant file action is logged to the `vault_file_history` table:
 
-| Action        | When Logged                                    |
-| ------------- | ---------------------------------------------- |
-| `upload`      | File first uploaded                            |
-| `download`    | File downloaded (including version downloads)  |
-| `view`        | File rendered in the in-app viewer             |
-| `watermark`   | A mark was stamped onto a PDF (new version)    |
-| `sign`        | A digital signature was embedded (new version) |
-| `checkout`    | File checked out                               |
-| `checkin`     | File checked in (with or without new version)  |
-| `delete`      | File soft-deleted                              |
-| `restore`     | Soft-deleted file restored                     |
-| `set_primary` | File designated as primary model               |
+| Action        | When Logged                                   |
+| ------------- | --------------------------------------------- |
+| `upload`      | File first uploaded                           |
+| `download`    | File downloaded (including version downloads) |
+| `view`        | File rendered in the in-app viewer            |
+| `watermark`   | A mark was stamped onto a PDF (new version)   |
+| `checkout`    | File checked out                              |
+| `checkin`     | File checked in (with or without new version) |
+| `delete`      | File soft-deleted                             |
+| `restore`     | Soft-deleted file restored                    |
+| `set_primary` | File designated as primary model              |
 
 Each history record includes the performing user, timestamp, and a JSONB `details` field with action-specific data (file size, version number, original filename, etc.).
 
@@ -1041,7 +1099,6 @@ The factory caches the storage instance and reuses it across requests. Call `Sto
 | PATCH  | `/api/v1/files/{fileId}/annotations/{id}`            | `documents:update` | Revise markup (author only)                            |
 | DELETE | `/api/v1/files/{fileId}/annotations/{id}`            | `documents:update` | Remove markup                                          |
 | POST   | `/api/v1/files/{fileId}/watermark`                   | `documents:update` | Queue a watermark stamp (202, returns a job id)        |
-| POST   | `/api/v1/files/{fileId}/sign`                        | `documents:update` | Embed a signature (Advanced Auditing)                  |
 | GET    | `/api/v1/files/{fileId}/metadata`                    | `documents:read`   | Get file metadata                                      |
 | GET    | `/api/v1/files/{fileId}/versions`                    | `documents:read`   | List all versions                                      |
 | GET    | `/api/v1/files/{fileId}/versions/{version}/download` | `documents:read`   | Download specific version                              |

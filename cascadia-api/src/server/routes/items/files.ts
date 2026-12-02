@@ -5,9 +5,11 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import {
   makeCodeSchema,
-  optionApplicabilitySchema,
+  optionApplicabilityResponseSchema,
 } from '@cascadia/commons/types/variants'
+import { isViewableCadFile } from '@cascadia/commons/vault/cad-model-choice'
 import { tagged } from '../../adapter'
+import type { optionApplicabilitySchema } from '@cascadia/commons/types/variants'
 import { requirePermission } from '@/auth/server'
 import { ValidationError } from '@/errors'
 import { getResourceType } from '@/items/item-type-resources'
@@ -27,12 +29,7 @@ const adapt = tagged('Items')
 
 const app = new Hono()
 
-const VIEWABLE_CAD_EXTENSIONS = new Set(['stl', 'obj', 'glb', 'gltf'])
-
-function isViewableCAD(fileName: string): boolean {
-  const ext = fileName.toLowerCase().split('.').pop()
-  return ext !== undefined && VIEWABLE_CAD_EXTENSIONS.has(ext)
-}
+const isViewableCAD = isViewableCadFile
 
 function makeCodeFromUrl(url: URL): string | undefined {
   const raw = url.searchParams.get('makeCode')
@@ -82,7 +79,7 @@ const vaultFileResponseSchema = z
     fileVersion: z.number().int(),
     isPrimaryModel: z.boolean().nullable(),
     isItemThumbnail: z.boolean(),
-    applicability: optionApplicabilitySchema.nullable(),
+    applicability: optionApplicabilityResponseSchema.nullable(),
   })
   .passthrough()
 

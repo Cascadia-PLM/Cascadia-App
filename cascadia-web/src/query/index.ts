@@ -145,16 +145,20 @@ export {
   partWorkInstructionsQuery,
   workInstructionAlertCountQuery,
   workInstructionAlertsQuery,
+  workInstructionAttachedPartsQuery,
   workInstructionDetailQuery,
   workInstructionOperationsQuery,
+  workInstructionResolvedModelsQuery,
   workInstructionResolvedParametricsQuery,
   workInstructionUsageQuery,
 } from './options/work-instructions'
+export type { WorkInstructionAttachedPart } from './options/work-instructions'
 export {
   workOrderDetailQuery,
   workOrderExecutionQuery,
   workOrderExecutionsQuery,
   workOrderInstructionQuery,
+  workOrderInstructionResolvedModelsQuery,
   workOrderInstructionsQuery,
   workOrderListQuery,
   workOrderMaterialsQuery,
@@ -292,7 +296,6 @@ export type {
   JobStatusSnapshot,
   JobSummary,
 } from './options/jobs'
-export { packageListQuery } from './options/packages'
 export { itemCheckoutQuery } from './options/checkout'
 export {
   itemBomTreeQuery,
@@ -317,7 +320,11 @@ export type {
   ItemRelationshipContext,
   ItemThreadParams,
 } from './options/relationships'
-export { branchDetailQuery, designStatusQuery } from './options/branches'
+export {
+  branchDetailQuery,
+  createRequiresBranch,
+  designStatusQuery,
+} from './options/branches'
 export type { BranchDetail, DesignStatus } from './options/branches'
 export {
   enterpriseSearchQuery,

@@ -16,7 +16,9 @@ import remarkGfm from 'remark-gfm'
 import { ConfirmationCard } from './ConfirmationCard'
 import { DIALOG_KIND_META } from './dialogs/dialog-kinds'
 import { extractMessageParts } from './message-parts'
-import type { MessagePart } from './message-parts'
+import type { ConfirmationResponse } from './ConfirmationCard'
+import type { ConfirmationRequest, MessagePart } from './message-parts'
+import type { UIMessage } from '@tanstack/ai-react'
 import type { ChatDialogDescriptor } from '@cascadia/commons/ai/dialogs'
 import { Button } from '@/components/ui/Button'
 import { toAppRelativeUrl } from '@/markdown/url-transform'
@@ -25,14 +27,16 @@ import { cn } from '@/utils'
 export type { MessagePart } from './message-parts'
 
 interface ChatMessageProps {
-  role: 'user' | 'assistant' | 'system'
+  role: UIMessage['role']
   parts: Array<MessagePart>
   isStreaming?: boolean
   onNavigate?: (url: string) => void
-  onConfirm?: (toolCallId: string, toolName: string, toolArgs: string) => void
-  onCancel?: (toolCallId: string) => void
+  onConfirm?: (confirmation: ConfirmationRequest) => void
+  onCancel?: (confirmation: ConfirmationRequest) => void
+  /** True while a response is streaming: an answer sent now would collide with it. */
+  confirmationsDisabled?: boolean
   onOpenDialog?: (dialog: ChatDialogDescriptor) => void
-  respondedConfirmations?: Map<string, 'confirmed' | 'cancelled'>
+  respondedConfirmations?: Map<string, ConfirmationResponse>
 }
 
 export function ChatMessage({
@@ -43,6 +47,7 @@ export function ChatMessage({
   onConfirm,
   onCancel,
   onOpenDialog,
+  confirmationsDisabled,
   respondedConfirmations,
 }: ChatMessageProps) {
   const isUser = role === 'user'
@@ -57,8 +62,10 @@ export function ChatMessage({
     dialogOffers,
   } = extractMessageParts(parts)
 
-  if (role === 'system') {
-    return null // Don't display system messages
+  // System prompts are not shown, and an `activity` message is frontend-only
+  // AG-UI state this panel has no renderer for.
+  if (role === 'system' || role === 'activity') {
+    return null
   }
 
   return (
@@ -229,7 +236,11 @@ export function ChatMessage({
                 )}
               >
                 <span className="font-mono">{tool.name}</span>
-                {tool.state && tool.state !== 'input-complete' && (
+                {/* Only while the call's arguments are still arriving: every
+                    later state (complete, error, the approval pair) is a
+                    call that has been made. */}
+                {(tool.state === 'awaiting-input' ||
+                  tool.state === 'input-streaming') && (
                   <span className="ml-2 text-yellow-500">Running...</span>
                 )}
               </div>
@@ -246,10 +257,9 @@ export function ChatMessage({
                 key={conf.toolCallId}
                 message={conf.message}
                 details={conf.details}
-                onConfirm={() =>
-                  onConfirm?.(conf.toolCallId, conf.toolName, conf.toolArgs)
-                }
-                onCancel={() => onCancel?.(conf.toolCallId)}
+                onConfirm={() => onConfirm?.(conf)}
+                onCancel={() => onCancel?.(conf)}
+                disabled={confirmationsDisabled}
                 responded={!!response}
                 response={response}
               />

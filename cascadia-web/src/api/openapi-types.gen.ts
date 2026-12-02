@@ -164,6 +164,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/cad-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1AdminCadSettings"];
+        put?: never;
+        post: operations["postApiV1AdminCadSettings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/cad-settings/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1AdminCadSettingsTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/component-catalog": {
         parameters: {
             query?: never;
@@ -462,6 +494,23 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["postApiV1AiChat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/confirmations/respond": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or cancel a write the assistant previewed */
+        post: operations["postApiV1AiConfirmationsRespond"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1457,6 +1506,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/design-engine/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessions"];
+        put?: never;
+        post: operations["postApiV1DesignEngineSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsById"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["patchApiV1DesignEngineSessionsById"];
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/files/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdFilesByFileId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/fork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdFork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/materialize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdMaterialize"];
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdMaterialize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdSnapshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/snapshots/{snapshotId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getApiV1DesignEngineSessionsByIdSnapshotsBySnapshotId"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/design-engine/sessions/{id}/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1DesignEngineSessionsByIdStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/designs": {
         parameters: {
             query?: never;
@@ -2386,7 +2579,7 @@ export interface paths {
         put?: never;
         /**
          * Queue a CAD file for mesh conversion
-         * @description STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the STL and GLB appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.
+         * @description STEP (.step/.stp) and IGES (.iges/.igs) only. Returns 202 with the id of a background job — poll GET /api/v1/jobs/:id for its result; the requested meshes (GLB and/or STL) appear as new files on the target item when it completes. The body is optional: an absent or unparseable one runs on the defaults below.
          */
         post: operations["postApiV1FilesByFileIdConvert"];
         delete?: never;
@@ -2727,6 +2920,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * List items
+         * @description Lists one design’s items at a version context (`designId`, with `branch`, `commit` or `tag`), or, without `designId`, searches one item type across the designs the caller can read (narrowed by `programId`). `includeFileSummary=true` adds `fileSummary`, keyed by item id: how many files each listed item has, by category and by extension — counted exactly as `GET /api/v1/items/{itemId}/files` would list them in the same version context, so a file uploaded on an open change-order branch is counted on that branch and nowhere else.
+         */
         get: operations["getApiV1Items"];
         put?: never;
         /**
@@ -3606,23 +3803,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/packages": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List optional packages and whether they are enabled */
-        get: operations["getApiV1Packages"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/parts/{id}": {
         parameters: {
             query?: never;
@@ -3637,6 +3817,54 @@ export interface paths {
         post?: never;
         /** Delete a part */
         delete: operations["deleteApiV1PartsById"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCad"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCadAssess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/parts/{id}/generate-cad/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1PartsByIdGenerateCadConvert"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3907,7 +4135,7 @@ export interface paths {
         put?: never;
         /**
          * Create a program
-         * @description Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide.
+         * @description Programs are the permission boundary: the creator is not made a member, so add members with POST /api/v1/programs/:id/members. `code` is unique system-wide. A `settings.branchProtectionScope` other than `design` also requires `system:manage`, as does changing it later through PUT.
          */
         post: operations["postApiV1Programs"];
         delete?: never;
@@ -5269,6 +5497,26 @@ export interface paths {
         patch: operations["patchApiV1WorkInstructionsByIdParts"];
         trace?: never;
     };
+    "/api/v1/work-instructions/{id}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in this template's assembly steps to their current 3D models
+         * @description For every part named by an assembly block in any step, the viewable CAD file the part currently shows (the one its own page defaults to), keyed by the part id the block stores. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null. Fetch a model from `/api/v1/files/{fileId}/download`.
+         */
+        get: operations["getApiV1WorkInstructionsByIdResolveModels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/work-instructions/{id}/resolve-parametric": {
         parameters: {
             query?: never;
@@ -5544,6 +5792,26 @@ export interface paths {
         put?: never;
         /** Re-freeze a traveler line from its template (only while unexecuted) */
         post: operations["postApiV1WorkOrdersByIdInstructionsByInstructionIdRefresh"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/work-orders/{id}/instructions/{instructionId}/resolve-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the parts in the snapshot's assembly steps to their current 3D models
+         * @description The traveler counterpart of the template's resolve-models: the frozen snapshot names the parts, and each resolves to the model it shows now. A part with no viewable model, a deleted part, or a part the caller may not read resolves to null.
+         */
+        get: operations["getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6092,11 +6360,11 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled: boolean;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -6121,7 +6389,7 @@ export interface operations {
                     apiKey?: string;
                     baseURL?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -6164,7 +6432,7 @@ export interface operations {
                     baseURL?: string;
                     model: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -6321,6 +6589,62 @@ export interface operations {
             path: {
                 keyId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1AdminCadSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AdminCadSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    enabled: boolean;
+                    maxIterations?: number;
+                    scriptTimeoutSeconds?: number;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AdminCadSettingsTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -7024,20 +7348,95 @@ export interface operations {
                         designId?: string;
                         /** @enum {string} */
                         mode?: "chat" | "search";
+                        page?: {
+                            /** Format: uuid */
+                            designId?: string;
+                            /** Format: uuid */
+                            itemId?: string;
+                            /** Format: uuid */
+                            programId?: string;
+                        };
                         /** Format: uuid */
                         programId?: string;
                         /** Format: uuid */
                         sessionId?: string;
                     };
-                    messages: {
-                        content: string | null;
-                        /** @enum {string} */
-                        role: "system" | "user" | "assistant";
-                    }[];
+                    forwardedProps?: {
+                        data?: {
+                            /** Format: uuid */
+                            designId?: string;
+                            /** @enum {string} */
+                            mode?: "chat" | "search";
+                            page?: {
+                                /** Format: uuid */
+                                designId?: string;
+                                /** Format: uuid */
+                                itemId?: string;
+                                /** Format: uuid */
+                                programId?: string;
+                            };
+                            /** Format: uuid */
+                            programId?: string;
+                            /** Format: uuid */
+                            sessionId?: string;
+                        };
+                    } & {
+                        [key: string]: unknown;
+                    };
+                    messages: ({
+                        content?: unknown;
+                        parts?: ({
+                            type: string;
+                        } & {
+                            [key: string]: unknown;
+                        })[];
+                        role: string;
+                    } & {
+                        [key: string]: unknown;
+                    })[];
+                } & {
+                    [key: string]: unknown;
                 };
             };
         };
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1AiConfirmationsRespond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approved: boolean;
+                    confirmationToken: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @enum {string} */
+                            status: "approved" | "cancelled";
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -7091,6 +7490,14 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     designId?: string;
+                    page?: {
+                        /** Format: uuid */
+                        designId?: string;
+                        /** Format: uuid */
+                        itemId?: string;
+                        /** Format: uuid */
+                        programId?: string;
+                    };
                     /** Format: uuid */
                     programId?: string;
                 };
@@ -7190,13 +7597,13 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled?: boolean;
                     /** Format: uuid */
                     programId?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -7224,13 +7631,13 @@ export interface operations {
                         model: string;
                         monthlyTokenBudget?: number;
                         /** @enum {string} */
-                        provider: "openai" | "anthropic" | "gemini" | "ollama";
+                        provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                     };
                     enabled?: boolean;
                     /** Format: uuid */
                     programId?: string;
                     /** @enum {string} */
-                    provider: "openai" | "anthropic" | "gemini" | "ollama";
+                    provider: "openai" | "deepseek" | "anthropic" | "gemini" | "ollama";
                 };
             };
         };
@@ -8956,6 +9363,274 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1DesignEngineSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    aiChatSessionId?: string;
+                    description: string;
+                    /** Format: uuid */
+                    designId?: string;
+                    /** Format: uuid */
+                    programId: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    patchApiV1DesignEngineSessionsById: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    artifacts?: {
+                        [key: string]: unknown;
+                    };
+                    description?: string;
+                    /** @enum {string} */
+                    stage?: "idle" | "toolset_establishment" | "toolset_review" | "requirements_drafting" | "requirements_review" | "bom_drafting" | "bom_review" | "electronics_drafting" | "electronics_review" | "cad_generation" | "cad_review" | "assembly_composition" | "assembly_review" | "firmware_drafting" | "firmware_review" | "simulation" | "simulation_review" | "work_instructions_drafting" | "work_instructions_review" | "materialization" | "complete" | "error";
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdFilesByFileId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdFork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    includeLlmHistory?: boolean;
+                    title?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdMaterialize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdMaterialize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1DesignEngineSessionsByIdSnapshotsBySnapshotId: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                snapshotId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdStream: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    action: "start_toolset" | "start_requirements" | "start_bom" | "start_cad_generation" | "start_assembly_composition" | "start_electronics" | "start_firmware" | "start_work_instructions" | "plan_simulation" | "run_simulation" | "select_checks" | "run_correction" | "decide_changes" | "revise_board" | "revise_firmware" | "revise_work_instruction" | "regenerate_part" | "resume" | "confirm_toolset" | "confirm_requirements" | "confirm_bom" | "confirm_cad" | "confirm_assembly" | "confirm_electronics" | "confirm_firmware" | "confirm_simulation" | "confirm_work_instructions" | "answer_clarification" | "send_message" | "revise" | "reopen_stage";
+                    answer?: string;
+                    decisions?: {
+                        approved: boolean;
+                        changeId: string;
+                        note?: string;
+                    }[];
+                    feedback?: string;
+                    force?: boolean;
+                    message?: string;
+                    questionId?: string;
+                    queue?: boolean;
+                    selection?: {
+                        [key: string]: boolean;
+                    };
+                    /** @enum {string} */
+                    targetStage?: "toolset_review" | "requirements_review" | "bom_review";
+                    tempId?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1Designs: {
         parameters: {
             query?: never;
@@ -10294,9 +10969,11 @@ export interface operations {
                     description?: string | null;
                     fileId?: string | null;
                     fileName?: string | null;
+                    fileSize?: number | null;
                     mimeType?: string | null;
                     name?: string | null;
                     state?: string;
+                    storagePath?: string | null;
                 };
             };
         };
@@ -11162,6 +11839,8 @@ export interface operations {
                      * @enum {string}
                      */
                     meshQuality?: "preview" | "standard" | "high";
+                    /** @description Derivative formats to store: `glb` (the web viewer format) and/or `stl` (3D printing, CAM, import into other tools). Omitted, the server uses its configured default, `CAD_DEFAULT_OUTPUT_FORMATS` — both unless the deployment changes it. STL is stored regardless when `decompose` is true, and as a fallback when none of the requested formats could be produced (an IGES source has no GLB). */
+                    outputFormats?: ("glb" | "stl")[];
                     /**
                      * Format: uuid
                      * @description Attach the converted mesh to this item instead of the source file’s own — e.g. a STEP held on a Document producing an STL on the Part.
@@ -11828,13 +12507,83 @@ export interface operations {
     };
     getApiV1Items: {
         parameters: {
-            query?: never;
+            query?: {
+                designId?: string;
+                programId?: string;
+                branch?: string;
+                commit?: string;
+                tag?: string;
+                itemType?: string;
+                state?: string;
+                search?: string;
+                globalSearch?: string;
+                includeDeleted?: string;
+                limit?: string;
+                offset?: string;
+                sortField?: string;
+                sortDirection?: string;
+                columnFilters?: string;
+                includeCounts?: string;
+                countStates?: string;
+                includeFileSummary?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** @description The version context the items were resolved at. With `designId` only. */
+                            context?: string;
+                            /** @description Items per state named in `countStates`, with `includeCounts=true`. */
+                            counts?: {
+                                [key: string]: number;
+                            };
+                            /** @description With `includeFileSummary=true`: one entry per listed item, keyed by item id. */
+                            fileSummary?: {
+                                [key: string]: {
+                                    /** @description Files per category; every category is present, zero when absent. A file with no category counts toward `total` only. */
+                                    byCategory: {
+                                        analysis: number;
+                                        cad_model: number;
+                                        drawing: number;
+                                        other: number;
+                                        reference: number;
+                                        specification: number;
+                                    };
+                                    /** @description Files per extension, lowercased and without the dot (`pdf`, `step`, `stp`); only extensions present appear. A file with no extension counts toward `total` only. */
+                                    byExtension: {
+                                        [key: string]: number;
+                                    };
+                                    /** @description Files `GET /api/v1/items/{itemId}/files` lists for this item in the same version context, each counted once at its latest version. */
+                                    total: number;
+                                };
+                            };
+                            items: ({
+                                /** Format: uuid */
+                                id: string;
+                                itemNumber: string;
+                                itemType: string;
+                                /** Format: uuid */
+                                masterId: string;
+                                revision: string;
+                                state: string;
+                            } & {
+                                [key: string]: unknown;
+                            })[];
+                            total: number;
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -14489,41 +15238,6 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
-    getApiV1Packages: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        data: {
-                            packages: {
-                                description: string;
-                                enabled: boolean;
-                                features: string[];
-                                id: string;
-                                name: string;
-                            }[];
-                        };
-                    };
-                };
-            };
-            400: components["responses"]["ValidationError"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            500: components["responses"]["ServerError"];
-        };
-    };
     getApiV1PartsById: {
         parameters: {
             query?: never;
@@ -14686,6 +15400,89 @@ export interface operations {
                     };
                 };
             };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCad: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    method: "parametric";
+                    parameters: {
+                        [key: string]: number;
+                    };
+                    template: string;
+                    /** @enum {string} */
+                    units?: "mm" | "in";
+                } | {
+                    /** @constant */
+                    method: "freecad";
+                    parameters?: {
+                        [key: string]: number;
+                    };
+                    template?: string;
+                    /** @enum {string} */
+                    units?: "mm" | "in";
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCadAssess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1PartsByIdGenerateCadConvert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: uuid */
+                    vaultFileId: string;
+                };
+            };
+        };
+        responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
@@ -15198,6 +15995,12 @@ export interface operations {
                     customer?: string;
                     description?: string;
                     name: string;
+                    settings?: {
+                        approvalWorkflow?: string[];
+                        /** @enum {string} */
+                        branchProtectionScope?: "design" | "released-items";
+                        changeOrderNumberFormat?: string;
+                    };
                     startDate?: string | null;
                     /** @enum {string} */
                     status?: "Active" | "On Hold" | "Completed" | "Cancelled";
@@ -15271,6 +16074,12 @@ export interface operations {
                     customer?: string;
                     description?: string;
                     name?: string;
+                    settings?: {
+                        approvalWorkflow?: string[];
+                        /** @enum {string} */
+                        branchProtectionScope?: "design" | "released-items";
+                        changeOrderNumberFormat?: string;
+                    };
                     startDate?: string | null;
                     /** @enum {string} */
                     status?: "Active" | "On Hold" | "Completed" | "Cancelled";
@@ -19063,6 +19872,44 @@ export interface operations {
             500: components["responses"]["ServerError"];
         };
     };
+    getApiV1WorkInstructionsByIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
     getApiV1WorkInstructionsByIdResolveParametric: {
         parameters: {
             query?: never;
@@ -19143,6 +19990,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -19163,7 +20038,7 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
@@ -19217,6 +20092,34 @@ export interface operations {
                         /** @default [] */
                         blocks?: {
                             alt?: string;
+                            assembly?: {
+                                parts: {
+                                    approach?: {
+                                        x: number;
+                                        y: number;
+                                        z: number;
+                                    };
+                                    distance?: number;
+                                    key: string;
+                                    name: string;
+                                    /** Format: uuid */
+                                    partId: string;
+                                    /** @enum {string} */
+                                    role: "installed" | "adding";
+                                    transform: {
+                                        rotation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                        translation: {
+                                            x: number;
+                                            y: number;
+                                            z: number;
+                                        };
+                                    };
+                                }[];
+                            };
                             attributePath?: string;
                             caption?: string;
                             content?: string;
@@ -19237,7 +20140,7 @@ export interface operations {
                             /** Format: uuid */
                             partId?: string;
                             /** @enum {string} */
-                            type: "text" | "image" | "parametric" | "dataField";
+                            type: "text" | "image" | "parametric" | "dataField" | "assembly";
                             unit?: string;
                         }[];
                     };
@@ -19807,6 +20710,45 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1WorkOrdersByIdInstructionsByInstructionIdResolveModels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                instructionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            models: {
+                                [key: string]: {
+                                    /** Format: uuid */
+                                    fileId: string;
+                                    fileName: string;
+                                    fileType: string;
+                                } | null;
+                            };
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

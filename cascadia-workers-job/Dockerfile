@@ -5,15 +5,15 @@
 # Stage 1: Workspace manifests
 # =============================================================================
 # The single copy of the manifest list, discovered rather than written: every
-# top-level `cascadia-*/package.json` the build context carries, whichever
-# edition this tree composes. Two stages below install from it. The list used
-# to be transcribed by hand, once per stage and then once per edition, and a
-# workspace that was renamed or deleted had to be fixed in every copy; the
+# top-level `cascadia-*/package.json` the build context carries. Two stages
+# below install from it. The list used to be transcribed by hand, once per
+# stage, and a workspace that was renamed or deleted had to be fixed in every
+# copy; the
 # deleted `cad-generation` outlived its package that way. Nothing here runs:
 # this stage is a file list the other stages read, not a layer either of them
 # inherits. See cascadia-app/Dockerfile for the caching note; the two files
 # keep this stage instruction-identical so the builds share its layers.
-FROM docker.io/library/node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS manifests
+FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS manifests
 
 WORKDIR /src
 COPY . .
@@ -32,7 +32,7 @@ RUN mkdir /manifests && cp package.json package-lock.json /manifests/ && \
 # =============================================================================
 # Stage 2: Dependencies
 # =============================================================================
-FROM docker.io/library/node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS deps
+FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS deps
 
 WORKDIR /app
 
@@ -47,7 +47,7 @@ RUN npm ci
 # =============================================================================
 # Stage 3: Builder
 # =============================================================================
-FROM docker.io/library/node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS builder
+FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS builder
 
 WORKDIR /app
 
@@ -57,17 +57,7 @@ COPY . .
 
 # Build application (increase heap for large TanStack Start builds)
 ENV NODE_OPTIONS="--max-old-space-size=4096"
-# Which edition's job handlers this worker carries. Empty by default: given no
-# name, scripts/build-app.mjs resolves the edition this tree composes, so one
-# Dockerfile builds whichever edition the context carries. See
-# cascadia-app/Dockerfile. Unquoted on purpose: an empty value must expand to
-# no argument at all, not to an empty one.
-ARG APP=
-RUN npm run build:app -- $APP
-
-# Record which app was built, for the runtime command: an ARG does not cross
-# stages (scripts/docker-entrypoint.sh exports it from this file).
-RUN echo "${APP:-$(node --input-type=module -e "import { resolveApp } from './scripts/edition.mjs'; console.log(resolveApp())")}" > .edition
+RUN npm run build
 
 # =============================================================================
 # Stage 4: Runtime dependencies
@@ -75,7 +65,7 @@ RUN echo "${APP:-$(node --input-type=module -e "import { resolveApp } from './sc
 # Split out of the production stage below so it can be built, and therefore
 # smoke-tested, without the builder stage — the same seam, for the same reason,
 # as cascadia-app/Dockerfile. The first `COPY --from=builder` begins stage 5.
-FROM docker.io/library/node:22-alpine@sha256:c610fcdfb1d5b4740dd70c284ed3cb16bb857e0f7166196e36a5501df7a3aa32 AS runtime-deps
+FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runtime-deps
 
 WORKDIR /app
 
@@ -138,8 +128,7 @@ COPY --from=builder /app/cascadia-workers-job/occt/occt-convert-child.js ./occt/
 COPY --from=builder /app/cascadia-workers-job/occt/package.json ./occt/package.json
 ENV OCCT_WASM_DIR=/app/occt
 
-# The edition marker and the entrypoint that reads it
-COPY --from=builder /app/.edition ./.edition
+# The entrypoint
 COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 
 # Create non-root user
@@ -148,7 +137,7 @@ RUN addgroup -g 1001 -S nodejs && \
 
 # Create temp directory for conversions
 RUN mkdir -p /app/tmp && \
-    chown nodejs:nodejs /app/tmp
+    chown -R nodejs:nodejs /app
 
 # Switch to non-root user
 USER nodejs
@@ -167,8 +156,6 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=20s --retries=3 \
 LABEL org.opencontainers.image.title="Cascadia PLM - Jobs Server"
 LABEL org.opencontainers.image.description="Background job workers for Cascadia PLM"
 
-# The entrypoint exports APP from the builder's `.edition` marker unless the
-# caller set it, then hands off to dumb-init. Shell form for the command so
-# ${APP} expands — the exec form would pass it literally.
+# The entrypoint hands off to dumb-init so signals are forwarded.
 ENTRYPOINT ["sh", "/app/scripts/docker-entrypoint.sh"]
-CMD node ".output/${APP}/server/jobs-worker.mjs"
+CMD ["node", ".output/cascadia/server/jobs-worker.mjs"]

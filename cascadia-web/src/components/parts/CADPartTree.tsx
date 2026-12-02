@@ -7,6 +7,8 @@ import {
   ChevronRight,
   ChevronsDownUp,
   ChevronsUpDown,
+  Eye,
+  EyeOff,
   Link2,
   Search,
   X,
@@ -29,11 +31,22 @@ import { Button } from '@/components/ui'
  * selectable. Selection can arrive from the canvas too, so the panel expands
  * the selected leaf's ancestors and scrolls it into view.
  */
+/** What the tree can do to the model's per-part visibility. */
+export interface CADPartTreeVisibility {
+  hiddenNodeKeys: Array<string>
+  soloNodeKey: string | null
+  onHide: (nodeKey: string) => void
+  onShowOnly: (nodeKey: string) => void
+  onShowAll: () => void
+}
+
 export function CADPartTree({
   selection,
+  visibility,
   onClose,
 }: {
   selection: CADSelectionState
+  visibility: CADPartTreeVisibility
   onClose: () => void
 }) {
   const nodes = selection.nodes
@@ -41,6 +54,54 @@ export function CADPartTree({
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [query, setQuery] = useState('')
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
+  const [menu, setMenu] = useState<{
+    nodeKey: string
+    x: number
+    y: number
+  } | null>(null)
+
+  const hiddenPaths = useMemo(
+    () =>
+      visibility.hiddenNodeKeys.map(
+        (key) => tree.byKey.get(key)?.node?.path ?? key.split('/'),
+      ),
+    [visibility.hiddenNodeKeys, tree],
+  )
+  const soloPath = useMemo(
+    () =>
+      visibility.soloNodeKey
+        ? (tree.byKey.get(visibility.soloNodeKey)?.node?.path ??
+          visibility.soloNodeKey.split('/'))
+        : null,
+    [visibility.soloNodeKey, tree],
+  )
+  const hasHiddenOrSolo =
+    visibility.hiddenNodeKeys.length > 0 || visibility.soloNodeKey !== null
+
+  // A fixed-position menu needs an outside dismissal; the pointer-down is
+  // ignored when it starts inside the menu so the item's own click still runs.
+  useEffect(() => {
+    if (!menu) return
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('[data-cad-part-tree-menu]')
+      ) {
+        return
+      }
+      setMenu(null)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenu(null)
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menu])
 
   // Initial expansion: the root assemblies and their immediate children. The
   // leaf parts of a converted assembly sit one level below that.
@@ -223,6 +284,19 @@ export function CADPartTree({
                   <ChevronsDownUp className="h-3 w-3" />
                   Collapse
                 </Button>
+                {hasHiddenOrSolo && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 gap-1 px-1.5 text-[11px]"
+                    onClick={visibility.onShowAll}
+                    title="Show all parts"
+                    data-testid="cad-part-tree-show-all"
+                  >
+                    <Eye className="h-3 w-3" />
+                    Show all
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -242,6 +316,15 @@ export function CADPartTree({
                 const node = item.node
                 const isSelected =
                   node !== null && node.nodeKey === selectedNodeKey
+                const nodePath = node?.path ?? null
+                const hiddenRow =
+                  nodePath !== null &&
+                  (hiddenPaths.some((hidden) =>
+                    isTreePathPrefix(hidden, nodePath),
+                  ) ||
+                    (soloPath !== null &&
+                      !isTreePathPrefix(nodePath, soloPath) &&
+                      !isTreePathPrefix(soloPath, nodePath)))
                 return (
                   <div
                     key={item.id}
@@ -253,7 +336,7 @@ export function CADPartTree({
                       isSelected
                         ? 'bg-cyan-600/20 text-slate-900 dark:bg-cyan-500/25 dark:text-white'
                         : 'hover:bg-slate-100 dark:hover:bg-slate-800/70'
-                    }`}
+                    }${hiddenRow ? ' opacity-40' : ''}`}
                     style={{ paddingLeft: `${4 + item.depth * 12}px` }}
                   >
                     {node === null ? (
@@ -284,6 +367,16 @@ export function CADPartTree({
                         aria-level={item.depth + 1}
                         aria-selected={isSelected}
                         onClick={() => selection.select(node.nodeKey)}
+                        onContextMenu={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          selection.select(node.nodeKey)
+                          setMenu({
+                            nodeKey: node.nodeKey,
+                            x: event.clientX,
+                            y: event.clientY,
+                          })
+                        }}
                         className="flex min-w-0 flex-1 items-center gap-1.5 text-left"
                         title={[
                           ...(node.path.length ? node.path : []),
@@ -306,6 +399,12 @@ export function CADPartTree({
                           <span className="truncate">{node.name}</span>
                         )}
                         <ResolutionBadge node={node} />
+                        {hiddenRow && (
+                          <EyeOff
+                            className="h-3 w-3 shrink-0 text-slate-400"
+                            aria-label="Hidden part"
+                          />
+                        )}
                         {node.polygonCount !== undefined &&
                           node.polygonCount > 0 && (
                             <span className="ml-auto shrink-0 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
@@ -321,8 +420,74 @@ export function CADPartTree({
           </div>
         </>
       )}
+
+      {menu && (
+        <div
+          role="menu"
+          data-cad-part-tree-menu
+          data-testid="cad-part-tree-menu"
+          className="fixed z-50 min-w-[11rem] overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-xs shadow-lg dark:border-slate-700 dark:bg-slate-900"
+          style={{
+            left: Math.min(
+              menu.x,
+              (typeof window === 'undefined' ? 1024 : window.innerWidth) - 200,
+            ),
+            top: Math.min(
+              menu.y,
+              (typeof window === 'undefined' ? 768 : window.innerHeight) - 120,
+            ),
+          }}
+        >
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="cad-part-tree-show-only"
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={() => {
+              visibility.onShowOnly(menu.nodeKey)
+              setMenu(null)
+            }}
+          >
+            <Eye className="h-3 w-3 text-slate-400" />
+            Show only this part
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="cad-part-tree-hide"
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+            onClick={() => {
+              visibility.onHide(menu.nodeKey)
+              setMenu(null)
+            }}
+          >
+            <EyeOff className="h-3 w-3 text-slate-400" />
+            Hide this part
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            data-testid="cad-part-tree-show-all-menu"
+            disabled={!hasHiddenOrSolo}
+            className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-slate-100 disabled:opacity-40 dark:hover:bg-slate-800"
+            onClick={() => {
+              visibility.onShowAll()
+              setMenu(null)
+            }}
+          >
+            <Eye className="h-3 w-3 text-slate-400" />
+            Show all parts
+          </button>
+        </div>
+      )}
     </aside>
   )
+}
+
+/** True when the first instance path is the second or one of its ancestors. */
+function isTreePathPrefix(prefix: Array<string>, path: Array<string>): boolean {
+  if (prefix.length > path.length) return false
+  return prefix.every((segment, index) => segment === path[index])
 }
 
 /** Small badge describing how a node's PLM part was resolved. */

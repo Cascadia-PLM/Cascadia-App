@@ -148,6 +148,10 @@ interface CADViewerProps {
   comparison?: CADComparison | null
   /** Two-point distance measurement mode; camera controls are paused while on. */
   measureEnabled?: boolean
+  /** Instance paths hidden in the model; ancestors and subtrees follow. */
+  hiddenPaths?: Array<Array<string>>
+  /** Instance path of the only visible part; its ancestors stay visible too. */
+  soloPath?: Array<string> | null
   /**
    * The part of the assembly drawn as selected, by glTF node key.
    *
@@ -231,6 +235,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       hasEmbeddedColors = false,
       comparison = null,
       measureEnabled = false,
+      hiddenPaths,
+      soloPath = null,
       selectedNodeKey = null,
       onNodeSelect,
       onLoad,
@@ -689,6 +695,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                   hasEmbeddedColors={layer.hasEmbeddedColors}
                   tint={layer.tint}
                   visible={layer.visible}
+                  hiddenPaths={hiddenPaths}
+                  soloPath={soloPath}
                   renderOrder={layer.slot === 'A' ? 0 : 1}
                   selectedNodeKey={selectable ? selectedNodeKey : null}
                   hoveredNodeKey={hoverEnabled ? hoveredNodeKey : null}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CADViewer } from './CADViewer'
 import { CADViewerToolbar } from './CADViewerToolbar'
 import { CADPartTree } from './CADPartTree'
@@ -56,6 +56,23 @@ export function CADViewerSurface({
   const [isPartTreeOpen, setPartTreeOpen] = useState(false)
   const canShowPartTree = selection?.selectable ?? false
 
+  // Visibility is stored by node key; the model works on instance paths, so
+  // resolve the keys through the same nodes the tree and picking use.
+  const nodeByKey = useMemo(
+    () => new Map((selection?.nodes ?? []).map((node) => [node.nodeKey, node])),
+    [selection?.nodes],
+  )
+  const hiddenPaths = useMemo(
+    () =>
+      viewer.hiddenNodeKeys.map(
+        (key) => nodeByKey.get(key)?.path ?? key.split('/'),
+      ),
+    [viewer.hiddenNodeKeys, nodeByKey],
+  )
+  const soloPath = viewer.soloNodeKey
+    ? (nodeByKey.get(viewer.soloNodeKey)?.path ?? viewer.soloNodeKey.split('/'))
+    : null
+
   const body = (
     <div
       ref={viewer.containerRef}
@@ -99,6 +116,8 @@ export function CADViewerSurface({
         hasEmbeddedColors={file.hasColors && file.fileType === 'glb'}
         comparison={comparison}
         measureEnabled={viewer.measureMode}
+        hiddenPaths={hiddenPaths}
+        soloPath={soloPath}
         selectedNodeKey={selection?.selectedNodeKey ?? null}
         onNodeSelect={selection?.selectable ? selection.select : undefined}
         onLoad={viewer.onModelLoad}
@@ -113,6 +132,13 @@ export function CADViewerSurface({
       {isPartTreeOpen && selection?.selectable && (
         <CADPartTree
           selection={selection}
+          visibility={{
+            hiddenNodeKeys: viewer.hiddenNodeKeys,
+            soloNodeKey: viewer.soloNodeKey,
+            onHide: viewer.hideNode,
+            onShowOnly: viewer.showOnlyNode,
+            onShowAll: viewer.showAllNodes,
+          }}
           onClose={() => setPartTreeOpen(false)}
         />
       )}

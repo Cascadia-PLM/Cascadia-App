@@ -62,6 +62,13 @@ export interface CADViewerState {
   /** Two-point distance measurement mode. */
   measureMode: boolean
   toggleMeasure: () => void
+  /** Part subtrees hidden in the viewer, by glTF node key. */
+  hiddenNodeKeys: Array<string>
+  /** When set, only this part's subtree (and its ancestors) is visible. */
+  soloNodeKey: string | null
+  hideNode: (nodeKey: string) => void
+  showOnlyNode: (nodeKey: string) => void
+  showAllNodes: () => void
   fullscreen: boolean
   toggleFullscreen: () => void
   background: BackgroundPreset
@@ -119,6 +126,8 @@ export function useCADViewerState({
   const [projection, setProjection] = useState<ProjectionMode>('perspective')
   const [showGrid, setShowGrid] = useState(false)
   const [measureMode, setMeasureMode] = useState(false)
+  const [hiddenNodeKeys, setHiddenNodeKeys] = useState<Array<string>>([])
+  const [soloNodeKey, setSoloNodeKey] = useState<string | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [background, setBackground] = useState<BackgroundPreset>('dark')
   const [material, setMaterial] = useState<MaterialPreset>('default')
@@ -187,6 +196,25 @@ export function useCADViewerState({
   const toggleGrid = useCallback(() => {
     setShowGrid((prev) => !prev)
   }, [])
+  const hideNode = useCallback((nodeKey: string) => {
+    setSoloNodeKey(null)
+    setHiddenNodeKeys((previous) =>
+      previous.includes(nodeKey) ? previous : [...previous, nodeKey],
+    )
+  }, [])
+  const showOnlyNode = useCallback((nodeKey: string) => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(nodeKey)
+  }, [])
+  const showAllNodes = useCallback(() => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(null)
+  }, [])
+  // Visibility belongs to the model on screen; a different file starts whole.
+  useEffect(() => {
+    setHiddenNodeKeys([])
+    setSoloNodeKey(null)
+  }, [selectedFile?.id])
 
   const keyboardActions = useMemo(
     () => ({
@@ -233,6 +261,11 @@ export function useCADViewerState({
     toggleMeasure: () => {
       setMeasureMode((mode) => !mode)
     },
+    hiddenNodeKeys,
+    soloNodeKey,
+    hideNode,
+    showOnlyNode,
+    showAllNodes,
     fullscreen,
     toggleFullscreen,
     background,

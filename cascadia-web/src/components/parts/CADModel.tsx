@@ -58,6 +58,9 @@ const NODE_KEY_EXTRA = 'cascadiaNodeKey'
 /** Where the tag is cached on every mesh, so a raycast hit resolves in O(1). */
 const NODE_KEY_USERDATA = 'cascadiaPartKey'
 
+/** Stable empty default, so a viewer without visibility state does not re-run the effect. */
+const NO_HIDDEN_PATHS: Array<Array<string>> = []
+
 /** Emissive tints for the two highlight states, and how hard to drive them. */
 const HIGHLIGHT = {
   selected: { color: 0x2563eb, intensity: 0.9 },
@@ -86,6 +89,34 @@ function tagPartNodes(scene: THREE.Object3D): number {
     })
   })
   return count
+}
+
+/** Instance path the converter wrote onto a part node, if present. */
+function nodePathOf(object: THREE.Object3D): Array<string> | null {
+  const path: unknown = object.userData.cascadiaPath
+  if (
+    Array.isArray(path) &&
+    path.length > 0 &&
+    path.every((segment) => typeof segment === 'string')
+  ) {
+    return path
+  }
+  return null
+}
+
+function isPathPrefix(prefix: Array<string>, path: Array<string>): boolean {
+  if (prefix.length > path.length) return false
+  return prefix.every((segment, index) => segment === path[index])
+}
+
+/** True when the object or any ancestor is currently invisible. */
+function isHiddenByAncestor(object: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object
+  while (current) {
+    if (!current.visible) return true
+    current = current.parent
+  }
+  return false
 }
 
 /** The part a pointer event landed on, or null if it landed on a flat model. */
@@ -190,6 +221,8 @@ export function CADModel({
   tint = null,
   visible = true,
   renderOrder = 0,
+  hiddenPaths = NO_HIDDEN_PATHS,
+  soloPath = null,
   selectedNodeKey = null,
   hoveredNodeKey = null,
   onNodePointerMove,
@@ -208,6 +241,10 @@ export function CADModel({
   tint?: { color: string; opacity: number } | null
   visible?: boolean
   renderOrder?: number
+  /** Instance paths hidden in the model; their subtrees are hidden too. */
+  hiddenPaths?: Array<Array<string>>
+  /** Only this instance path (its ancestors and subtree) stays visible. */
+  soloPath?: Array<string> | null
   /** Part drawn as selected, by node key. */
   selectedNodeKey?: string | null
   /** Part drawn as hovered, by node key. */
@@ -226,6 +263,7 @@ export function CADModel({
 }) {
   const meshRef = useRef<THREE.Mesh>(null)
   const groupRef = useRef<THREE.Group>(null)
+  const baseVisibilityRef = useRef(new WeakMap<THREE.Object3D, boolean>())
   const [geometry, setGeometry] = useState<THREE.BufferGeometry | null>(null)
   const [gltfScene, setGltfScene] = useState<THREE.Group | null>(null)
   const originalMaterialsRef = useRef<
@@ -654,6 +692,33 @@ export function CADModel({
     tintOpacity,
   ])
 
+  // Tree visibility: hidden subtrees and solo mode combine with each object's
+  // original visibility, so clearing them restores the model exactly.
+  useEffect(() => {
+    if (!gltfScene) return
+    const base = baseVisibilityRef.current
+    const apply = (object: THREE.Object3D, parentVisible: boolean): void => {
+      if (!base.has(object)) base.set(object, object.visible)
+      let visibleHere = base.get(object) === true && parentVisible
+      if (visibleHere) {
+        const path = nodePathOf(object)
+        if (path) {
+          const hidden = hiddenPaths.some((hiddenPath) =>
+            isPathPrefix(hiddenPath, path),
+          )
+          const outsideSolo =
+            soloPath !== null &&
+            !isPathPrefix(path, soloPath) &&
+            !isPathPrefix(soloPath, path)
+          if (hidden || outsideSolo) visibleHere = false
+        }
+      }
+      object.visible = visibleHere
+      for (const child of object.children) apply(child, visibleHere)
+    }
+    for (const child of gltfScene.children) apply(child, true)
+  }, [gltfScene, hiddenPaths, soloPath])
+
   const mat = MATERIAL_PRESETS[materialPreset]
   // Translucent tints don't write depth or cast shadows — overlapping
   // version shells must blend rather than occlude or double-shadow
@@ -668,6 +733,9 @@ export function CADModel({
       (report: ((nodeKey: string) => void) | undefined) =>
       (event: ThreeEvent<PointerEvent | MouseEvent>) => {
         if (!report) return
+        // A hidden part is still raycastable (three does not skip invisible
+        // objects), so the ancestor chain decides whether it can be picked.
+        if (isHiddenByAncestor(event.object)) return
         const key = pickedNodeKey(event)
         if (!key) return
         event.stopPropagation()

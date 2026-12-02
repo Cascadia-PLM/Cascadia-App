@@ -751,7 +751,6 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               key={projection}
               ref={controlsRef}
               makeDefault
-              enabled={!measureEnabled}
               rotateSpeed={2.5}
               zoomSpeed={1.0}
               panSpeed={0.5}
@@ -862,20 +861,20 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                 disabled={!hasMeasurements && !pendingPick}
                 className="rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700"
               >
-                clear
+                clear dimensions
               </button>
             </div>
             {pendingPick ? (
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Now click the second{' '}
                 {measureKind === 'points' ? 'point' : 'face'} on the model (Esc
-                clears).
+                clear dimensionss).
               </p>
             ) : measurePairs.length === 0 ? (
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Click two {measureKind === 'points' ? 'points' : 'faces'} on the
-                model; each pair stays as its own line. Units: m (mm, glTF
-                metres).
+                Rotate freely; click two{' '}
+                {measureKind === 'points' ? 'points' : 'faces'} on the model;
+                each pair stays as its own line. Units: m (mm, glTF metres).
               </p>
             ) : (
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs tabular-nums">
@@ -1485,8 +1484,20 @@ function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
 
   useEffect(() => {
     const canvas = gl.domElement
+    // A click adds a point; a drag orbits. TrackballControls stays enabled
+    // while measuring so the model can be rotated to verify a pick, and the
+    // measurements stay in the scene.
+    let pressed: { x: number; y: number } | null = null
     const onPointerDown = (event: PointerEvent) => {
-      if (event.button !== 0) return
+      if (event.button === 0) pressed = { x: event.clientX, y: event.clientY }
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      const start = pressed
+      pressed = null
+      if (!start || event.button !== 0) return
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+        return
+      }
       const rect = canvas.getBoundingClientRect()
       const ndc = new THREE.Vector2(
         ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -1516,12 +1527,15 @@ function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
       onPick({ point: hit.point.clone(), normal })
     }
     canvas.addEventListener('pointerdown', onPointerDown)
-    return () => canvas.removeEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointerup', onPointerUp)
+    return () => {
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerup', onPointerUp)
+    }
   }, [gl, scene, camera, raycaster, onPick])
 
   return null
 }
-
 /** Coloured spheres and segments for every measurement pair. */
 function MeasureMarkers({
   pairs,

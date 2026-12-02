@@ -185,6 +185,17 @@ const LOADING_SLOT: SlotState = {
   message: null,
 }
 
+/**
+ * Polygon count above which pointer-move hover picking is turned off.
+ *
+ * R3F raycasts the whole model on every pointer move for objects that carry a
+ * handler, and that cost is paid while TrackballControls is processing the
+ * same event — on a million-triangle assembly it makes orbiting feel heavy.
+ * Selection still works through click/context-menu raycasts (one per click);
+ * only the continuous hover highlight is dropped on models this large.
+ */
+const HOVER_MAX_POLYGONS = 400_000
+
 /** A model to draw, resolved from either the single-model or compare props. */
 interface RenderLayer {
   slot: CADCompareSlot
@@ -227,6 +238,10 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     const [slotA, setSlotA] = useState<SlotState>(LOADING_SLOT)
     const [slotB, setSlotB] = useState<SlotState>(IDLE_SLOT)
     const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null)
+    // True while a pointer button is down on the canvas: TrackballControls is
+    // orbiting, and the hover raycast is suppressed for the duration.
+    const [isNavigating, setIsNavigating] = useState(false)
+    const [isLargeModel, setIsLargeModel] = useState(false)
     const controlsRef = useRef<any>(null)
     // Either camera type may be the default, so the active one is held as the
     // base class; `setCamera` is handed to both drei camera components.
@@ -244,6 +259,13 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     // answers and the highlight would light both — and neither side is the
     // assembly whose BOM the node keys were resolved against.
     const selectable = onNodeSelect !== undefined && !isComparing
+
+    // Hover stays off while dragging and on models too large to raycast every
+    // pointer move; selection by click is unaffected.
+    const hoverEnabled = selectable && !isNavigating && !isLargeModel
+    useEffect(() => {
+      if (!hoverEnabled) setHoveredNodeKey(null)
+    }, [hoverEnabled])
 
     // Both sides of a comparison are ordinary layers; outside one, the single
     // model occupies side A. Keeping it on the same slot is what lets the
@@ -362,7 +384,10 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         message: null,
       })
       // Side A is the model the toolbar reports on, comparing or not
-      if (slot === 'A') onLoad?.(stats)
+      if (slot === 'A') {
+        setIsLargeModel(stats.polygonCount > HOVER_MAX_POLYGONS)
+        onLoad?.(stats)
+      }
     }
 
     const handleLayerError = (
@@ -481,6 +506,11 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         >
           <Canvas
             shadows
+            // Cap the drawing-buffer resolution: the default is the browser's
+            // device pixel ratio, which on a 150-200% Windows display costs
+            // 2.25-4x the fragments for no visible gain on a 3D viewport.
+            dpr={[1, 1.5]}
+            gl={{ powerPreference: 'high-performance' }}
             // A click or right-click that hit no geometry. R3F reports these
             // here rather than on any object, which is the only place the
             // "clicked the background" case can be caught — and it has to be
@@ -510,6 +540,9 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
             {/* Capture target for the PNG snapshot button */}
             <RenderCapture target={captureRef} />
+
+            {/* Drag state for the hover raycast suppression. */}
+            <NavigationTracker onChange={setIsNavigating} />
 
             {/* Scene Background */}
             <SceneBackground
@@ -544,12 +577,12 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                   visible={layer.visible}
                   renderOrder={layer.slot === 'A' ? 0 : 1}
                   selectedNodeKey={selectable ? selectedNodeKey : null}
-                  hoveredNodeKey={selectable ? hoveredNodeKey : null}
+                  hoveredNodeKey={hoverEnabled ? hoveredNodeKey : null}
                   onNodePointerMove={
-                    selectable ? (key) => setHoveredNodeKey(key) : undefined
+                    hoverEnabled ? (key) => setHoveredNodeKey(key) : undefined
                   }
                   onNodePointerOut={
-                    selectable ? () => setHoveredNodeKey(null) : undefined
+                    hoverEnabled ? () => setHoveredNodeKey(null) : undefined
                   }
                   onNodeClick={selectable ? onNodeSelect : undefined}
                   onNodeContextMenu={selectable ? onNodeSelect : undefined}
@@ -929,7 +962,18 @@ const KEY_LIGHT_DIRECTION = new THREE.Vector3(10, 10, 5).normalize()
  */
 function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
   const lightRef = useRef<THREE.DirectionalLight>(null)
-  const { scene } = useThree()
+  const { scene, gl } = useThree()
+
+  // The key light never moves relative to the model and its frustum is refitted
+  // once per load, so the 2048^2 shadow map does not need to be re-rendered on
+  // every camera move — that pass rasterised a million triangles a second time
+  // per frame. A static map costs one render per model instead.
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false
+    return () => {
+      gl.shadowMap.autoUpdate = true
+    }
+  }, [gl])
 
   useEffect(() => {
     const light = lightRef.current
@@ -964,10 +1008,13 @@ function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
     // where parts touch.
     light.shadow.normalBias = radius * 0.01
 
+    // Re-bake the static shadow map for the new model.
+    gl.shadowMap.needsUpdate = true
+
     return () => {
       scene.remove(light.target)
     }
-  }, [bounds, scene])
+  }, [bounds, scene, gl])
 
   return (
     <directionalLight
@@ -1015,6 +1062,41 @@ function RenderCapture({
   useEffect(() => {
     target.current = { gl, scene, camera }
   }, [target, gl, scene, camera])
+
+  return null
+}
+
+/**
+ * Reports when a pointer button is down on the canvas.
+ *
+ * TrackballControls orbits for the whole drag, and the model's pointer-move
+ * handlers would otherwise raycast the entire assembly for every move event
+ * delivered during it. The canvas is the listener target rather than the
+ * controls because the controls object is created inside this tree and this
+ * flag only needs to know "a drag is in progress".
+ */
+function NavigationTracker({
+  onChange,
+}: {
+  onChange: (navigating: boolean) => void
+}) {
+  const { gl } = useThree()
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const down = (event: PointerEvent) => {
+      if (event.button === 0 || event.button === 2) onChange(true)
+    }
+    const up = () => onChange(false)
+    canvas.addEventListener('pointerdown', down, { passive: true })
+    window.addEventListener('pointerup', up, { passive: true })
+    window.addEventListener('pointercancel', up, { passive: true })
+    return () => {
+      canvas.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [gl, onChange])
 
   return null
 }

@@ -868,7 +868,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Now click the second{' '}
                 {measureKind === 'points' ? 'point' : 'face'} on the model (Esc
-                clear dimensionss).
+                clears).
               </p>
             ) : measurePairs.length === 0 ? (
               <p className="text-xs text-slate-600 dark:text-slate-400">

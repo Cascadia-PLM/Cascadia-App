@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   ContactShadows,
   Environment,
@@ -36,6 +36,7 @@ import type {
   StandardView,
 } from './CADViewerTypes'
 import type { CADModelStats } from './CADModel'
+import type { ThreeEvent } from '@react-three/fiber'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 export type { CADModelStats }
@@ -251,6 +252,50 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     }, [])
     /** Renderer/scene/camera from the R3F root, captured for PNG snapshots. */
     const captureRef = useRef<RenderCaptureTarget | null>(null)
+
+    /**
+     * Orient the camera from a click on the view cube.
+     *
+     * drei's `GizmoHelper` tween derives its orbit radius from the *world
+     * origin* (`mainCamera.position.distanceTo(target)` with an internal
+     * target of (0,0,0)), while it orbits around the control's real target.
+     * CAD models render in their native coordinates, far from the origin, so
+     * every click re-measured a distance that the previous click had enlarged
+     * — the view crept outwards a little per press. This does the same job
+     * around the target the controls actually orbit.
+     */
+    const handleViewCubeClick = useCallback(
+      (event: ThreeEvent<MouseEvent>): null => {
+        event.stopPropagation()
+        const camera = cameraRef.current
+        const controls = controlsRef.current
+        if (!camera || !controls) return null
+
+        const direction = new THREE.Vector3()
+        if (event.object.position.lengthSq() > 0) {
+          // Edge/corner cubes sit away from the centre; their position is the
+          // direction. Face cubes sit at the centre, where the face normal is.
+          direction
+            .copy(event.object.position)
+            .transformDirection(event.object.matrixWorld)
+        } else if (event.face) {
+          direction
+            .copy(event.face.normal)
+            .transformDirection(event.object.matrixWorld)
+        }
+        if (direction.lengthSq() === 0) return null
+        direction.normalize()
+
+        const target = controls.target as THREE.Vector3
+        const distance = camera.position.distanceTo(target)
+        camera.position.copy(target).addScaledVector(direction, distance)
+        camera.up.set(0, 1, 0)
+        camera.lookAt(target)
+        controls.update()
+        return null
+      },
+      [],
+    )
 
     const isComparing = comparison !== null
 
@@ -543,6 +588,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
             {/* Drag state for the hover raycast suppression. */}
             <NavigationTracker onChange={setIsNavigating} />
+            <CameraOrbitGuard />
 
             {/* Scene Background */}
             <SceneBackground
@@ -628,6 +674,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                 hoverColor="#06b6d4"
                 textColor="white"
                 strokeColor="#475569"
+                onClick={handleViewCubeClick}
               />
             </GizmoHelper>
 
@@ -1066,6 +1113,8 @@ function CameraAutoFit({
     if (lastFitRef.current === fitKey) return
     lastFitRef.current = fitKey
     applyStandardView(camera, controlsRef.current, bounds, 'iso', size)
+    // Tell the orbit-distance guard this change was intentional.
+    window.dispatchEvent(new Event('cascadia-cad-refit'))
   }, [bounds, camera, controlsRef, projection, size, fitKey])
 
   return null
@@ -1117,6 +1166,65 @@ function NavigationTracker({
       window.removeEventListener('pointercancel', up)
     }
   }, [gl, onChange])
+
+  return null
+}
+
+/**
+ * Keeps the orbit radius stable unless something deliberately changed it.
+ *
+ * drei's `GizmoHelper` computes its tween radius from the world origin while
+ * orbiting around the controls target, so on a CAD model (native coordinates,
+ * far from the origin) every cube click multiplied the camera distance — the
+ * view crept outwards a little per press. Doing the click ourselves fixes the
+ * tween; this guard makes the invariant hold whichever code path moves the
+ * camera: rotation must not change the distance to the target. Wheel zoom and
+ * refits are intentional and are allowed to change it.
+ */
+function CameraOrbitGuard() {
+  const { camera, controls, gl } = useThree()
+  const expected = useRef<number | null>(null)
+  const zooming = useRef(false)
+  const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const onWheel = () => {
+      zooming.current = true
+      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
+      zoomTimer.current = setTimeout(() => {
+        zooming.current = false
+      }, 250)
+    }
+    const onRefit = () => {
+      expected.current = null
+    }
+    canvas.addEventListener('wheel', onWheel, { passive: true })
+    window.addEventListener('cascadia-cad-refit', onRefit)
+    return () => {
+      canvas.removeEventListener('wheel', onWheel)
+      window.removeEventListener('cascadia-cad-refit', onRefit)
+      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
+    }
+  }, [gl])
+
+  useFrame(() => {
+    const target = (controls as { target?: THREE.Vector3 } | null)?.target
+    if (!target) return
+    const distance = camera.position.distanceTo(target)
+    if (zooming.current || expected.current === null || expected.current <= 0) {
+      expected.current = distance
+      return
+    }
+    // 0.5% tolerance keeps sub-pixel damping drift from jittering the camera.
+    if (Math.abs(distance - expected.current) / expected.current > 0.005) {
+      const direction = camera.position.clone().sub(target).normalize()
+      camera.position.copy(target).addScaledVector(direction, expected.current)
+      camera.updateMatrixWorld()
+    } else {
+      expected.current = distance
+    }
+  })
 
   return null
 }

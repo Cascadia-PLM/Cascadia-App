@@ -253,6 +253,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     const measureKindRef = useRef<MeasureKind>('points')
     pendingPickRef.current = pendingPick
     measureKindRef.current = measureKind
+    const [hoverPick, setHoverPick] = useState<MeasurePick | null>(null)
     const controlsRef = useRef<any>(null)
     // Either camera type may be the default, so the active one is held as the
     // base class; `setCamera` is handed to both drei camera components.
@@ -317,6 +318,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       pendingPickRef.current = null
       setPendingPick(null)
       setMeasurePairs([])
+      setHoverPick(null)
     }, [])
 
     const handleMeasurePick = useCallback((pick: MeasurePick) => {
@@ -769,7 +771,23 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               />
             )}
 
-            {measureEnabled && <MeasurePicker onPick={handleMeasurePick} />}
+            {measureEnabled && (
+              <MeasurePicker
+                onPick={handleMeasurePick}
+                onHover={setHoverPick}
+                hoverFaces={measureKind === 'faces'}
+              />
+            )}
+            {measureEnabled && measureKind === 'faces' && (
+              <>
+                {pendingPick && (
+                  <MeasureFaceHighlight pick={pendingPick} color="#22d3ee" />
+                )}
+                {hoverPick && (
+                  <MeasureFaceHighlight pick={hoverPick} color="#f59e0b" />
+                )}
+              </>
+            )}
             <MeasureMarkers
               pairs={measurePairs}
               pending={pendingPick}
@@ -872,7 +890,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               </p>
             ) : measurePairs.length === 0 ? (
               <p className="text-xs text-slate-600 dark:text-slate-400">
-                Rotate freely; click two{' '}
+                Rotate freely; hover a face to preview it, then click two{' '}
                 {measureKind === 'points' ? 'points' : 'faces'} on the model;
                 each pair stays as its own line. Units: m (mm, glTF metres).
               </p>
@@ -1392,6 +1410,8 @@ type MeasureKind = 'points' | 'faces'
 interface MeasurePick {
   point: THREE.Vector3
   normal: THREE.Vector3
+  /** World-space corners of the picked triangle, for the face highlight. */
+  triangle?: Array<THREE.Vector3>
 }
 
 interface MeasurePair {
@@ -1479,29 +1499,28 @@ function summarizeMeasurement(
  * surface at an arbitrary point, not just a named part, and the mesh's own
  * click handler answers with a node key only.
  */
-function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
+function MeasurePicker({
+  onPick,
+  onHover,
+  hoverFaces,
+}: {
+  onPick: (pick: MeasurePick) => void
+  onHover: (pick: MeasurePick | null) => void
+  hoverFaces: boolean
+}) {
   const { gl, scene, camera, raycaster } = useThree()
 
   useEffect(() => {
     const canvas = gl.domElement
-    // A click adds a point; a drag orbits. TrackballControls stays enabled
-    // while measuring so the model can be rotated to verify a pick, and the
-    // measurements stay in the scene.
     let pressed: { x: number; y: number } | null = null
-    const onPointerDown = (event: PointerEvent) => {
-      if (event.button === 0) pressed = { x: event.clientX, y: event.clientY }
-    }
-    const onPointerUp = (event: PointerEvent) => {
-      const start = pressed
-      pressed = null
-      if (!start || event.button !== 0) return
-      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
-        return
-      }
+    let hoverFrame = 0
+    let lastHover: { x: number; y: number } | null = null
+
+    const probe = (clientX: number, clientY: number): MeasurePick | null => {
       const rect = canvas.getBoundingClientRect()
       const ndc = new THREE.Vector2(
-        ((event.clientX - rect.left) / rect.width) * 2 - 1,
-        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
       )
       raycaster.setFromCamera(ndc, camera)
       const hit = raycaster
@@ -1512,7 +1531,7 @@ function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
             candidate.object.visible &&
             candidate.object.userData.cadMeasureMarker !== true,
         )
-      if (!hit) return
+      if (!hit) return null
       // Face normals are local; the plane measurement needs them in world
       // space, where the positions already are.
       const normal = new THREE.Vector3(0, 1, 0)
@@ -1524,17 +1543,120 @@ function MeasurePicker({ onPick }: { onPick: (pick: MeasurePick) => void }) {
           )
           .normalize()
       }
-      onPick({ point: hit.point.clone(), normal })
+      return { point: hit.point.clone(), normal, triangle: hitTriangle(hit) }
     }
+
+    // A click adds a point; a drag orbits. TrackballControls stays enabled
+    // while measuring so the model can be rotated to verify a pick, and the
+    // measurements stay in the scene.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0) pressed = { x: event.clientX, y: event.clientY }
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      const start = pressed
+      pressed = null
+      if (!start || event.button !== 0) return
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+        return
+      }
+      const pick = probe(event.clientX, event.clientY)
+      if (pick) onPick(pick)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      // No hover work while dragging: that is an orbit, and a raycast per
+      // move on a million-triangle assembly is exactly what this viewer avoids.
+      if (!hoverFaces || pressed) return
+      lastHover = { x: event.clientX, y: event.clientY }
+      if (hoverFrame !== 0) return
+      hoverFrame = requestAnimationFrame(() => {
+        hoverFrame = 0
+        if (!lastHover) return
+        onHover(probe(lastHover.x, lastHover.y))
+      })
+    }
+    const onPointerLeave = () => {
+      lastHover = null
+      onHover(null)
+    }
+
     canvas.addEventListener('pointerdown', onPointerDown)
     canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerleave', onPointerLeave)
     return () => {
+      if (hoverFrame !== 0) cancelAnimationFrame(hoverFrame)
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerleave', onPointerLeave)
     }
-  }, [gl, scene, camera, raycaster, onPick])
+  }, [gl, scene, camera, raycaster, onPick, onHover, hoverFaces])
 
   return null
+}
+
+/** World-space corners of the triangle a raycast hit. */
+function hitTriangle(
+  hit: THREE.Intersection,
+): Array<THREE.Vector3> | undefined {
+  if (!hit.face) return undefined
+  const mesh = hit.object as THREE.Mesh
+  const position = mesh.geometry.getAttribute('position')
+  return [hit.face.a, hit.face.b, hit.face.c].map((index) =>
+    new THREE.Vector3()
+      .fromBufferAttribute(position, index)
+      .applyMatrix4(mesh.matrixWorld),
+  )
+}
+
+/**
+ * Translucent overlay on the triangle under the cursor (and on the first
+ * locked face in face mode), so a face-to-face measurement shows which face
+ * is being picked before the click lands.
+ */
+function MeasureFaceHighlight({
+  pick,
+  color,
+}: {
+  pick: MeasurePick
+  color: string
+}) {
+  const geometry = useMemo(() => {
+    if (!pick.triangle) return null
+    const surface = new THREE.BufferGeometry()
+    surface.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        pick.triangle.flatMap((corner) => [corner.x, corner.y, corner.z]),
+        3,
+      ),
+    )
+    surface.computeVertexNormals()
+    return surface
+  }, [pick])
+  useEffect(
+    () => () => {
+      geometry?.dispose()
+    },
+    [geometry],
+  )
+  if (!geometry) return null
+  return (
+    <mesh
+      geometry={geometry}
+      userData={{ cadMeasureMarker: true }}
+      renderOrder={998}
+    >
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={0.35}
+        side={THREE.DoubleSide}
+        depthWrite={false}
+        polygonOffset
+      />
+    </mesh>
+  )
 }
 /** Coloured spheres and segments for every measurement pair. */
 function MeasureMarkers({

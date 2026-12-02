@@ -12,6 +12,7 @@ import {
   Minimize2,
   Paintbrush,
   RotateCcw,
+  Ruler,
   Sun,
 } from 'lucide-react'
 import {
@@ -61,6 +62,9 @@ interface CADViewerToolbarProps {
   onTogglePartTree: () => void
   onToggleGrid: () => void
   onToggleFullscreen: () => void
+  /** Two-point measurement mode. */
+  measureMode: boolean
+  onToggleMeasure: () => void
   onBackgroundChange: (preset: BackgroundPreset) => void
   onMaterialChange: (preset: MaterialPreset) => void
   onDownload?: () => void
@@ -137,6 +141,8 @@ export function CADViewerToolbar({
   onTogglePartTree,
   onToggleGrid,
   onToggleFullscreen,
+  measureMode,
+  onToggleMeasure,
   onBackgroundChange,
   onMaterialChange,
   onDownload,
@@ -173,6 +179,19 @@ export function CADViewerToolbar({
           onClick={onToggleGrid}
         >
           <Box className="h-3.5 w-3.5" />
+        </ToolbarButton>
+        <ToolbarDivider />
+        <ToolbarButton
+          tooltip={
+            measureMode
+              ? 'Exit measurement (Esc)'
+              : 'Measure between two points'
+          }
+          active={measureMode}
+          onClick={onToggleMeasure}
+          control="measure"
+        >
+          <Ruler className="h-3.5 w-3.5" />
         </ToolbarButton>
 
         <ToolbarDivider />

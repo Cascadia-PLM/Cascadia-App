@@ -79,6 +79,8 @@ export function CADViewerSurface({
         onTogglePartTree={() => setPartTreeOpen((open) => !open)}
         onToggleGrid={viewer.toggleGrid}
         onToggleFullscreen={viewer.toggleFullscreen}
+        measureMode={viewer.measureMode}
+        onToggleMeasure={viewer.toggleMeasure}
         onBackgroundChange={viewer.setBackground}
         onMaterialChange={viewer.setMaterial}
         onDownload={viewer.download}
@@ -96,6 +98,7 @@ export function CADViewerSurface({
         materialPreset={viewer.material}
         hasEmbeddedColors={file.hasColors && file.fileType === 'glb'}
         comparison={comparison}
+        measureEnabled={viewer.measureMode}
         selectedNodeKey={selection?.selectedNodeKey ?? null}
         onNodeSelect={selection?.selectable ? selection.select : undefined}
         onLoad={viewer.onModelLoad}

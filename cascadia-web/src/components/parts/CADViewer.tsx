@@ -146,6 +146,8 @@ interface CADViewerProps {
    * read as distinct colors.
    */
   comparison?: CADComparison | null
+  /** Two-point distance measurement mode; camera controls are paused while on. */
+  measureEnabled?: boolean
   /**
    * The part of the assembly drawn as selected, by glTF node key.
    *
@@ -228,6 +230,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       materialPreset = 'default',
       hasEmbeddedColors = false,
       comparison = null,
+      measureEnabled = false,
       selectedNodeKey = null,
       onNodeSelect,
       onLoad,
@@ -243,6 +246,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     // orbiting, and the hover raycast is suppressed for the duration.
     const [isNavigating, setIsNavigating] = useState(false)
     const [isLargeModel, setIsLargeModel] = useState(false)
+    const [measurePoints, setMeasurePoints] = useState<Array<THREE.Vector3>>([])
     const controlsRef = useRef<any>(null)
     // Either camera type may be the default, so the active one is held as the
     // base class; `setCamera` is handed to both drei camera components.
@@ -297,13 +301,34 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       [],
     )
 
+    const handleMeasurePoint = useCallback((point: THREE.Vector3) => {
+      // A third click starts a new pair rather than accumulating points.
+      setMeasurePoints((previous) =>
+        previous.length >= 2 ? [point] : [...previous, point],
+      )
+    }, [])
+
+    useEffect(() => {
+      if (!measureEnabled) setMeasurePoints([])
+    }, [measureEnabled])
+
+    useEffect(() => {
+      if (!measureEnabled) return
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setMeasurePoints([])
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }, [measureEnabled])
+
     const isComparing = comparison !== null
 
     // Picking is off while comparing. Two translucent shells of two different
     // revisions overlap everywhere, so "the part under the pointer" has two
     // answers and the highlight would light both — and neither side is the
     // assembly whose BOM the node keys were resolved against.
-    const selectable = onNodeSelect !== undefined && !isComparing
+    const selectable =
+      onNodeSelect !== undefined && !isComparing && !measureEnabled
 
     // Hover stays off while dragging and on models too large to raycast every
     // pointer move; selection by click is unaffected.
@@ -517,6 +542,12 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       (l) => slotState(l.slot).status === 'failed',
     )
 
+    // Metres are the glTF convention and what the wasm converter writes; the
+    // readout states that explicitly and gives millimetres alongside.
+    const [measureA, measureB] = measurePoints
+    const measuredMetres =
+      measureA && measureB ? measureA.distanceTo(measureB) : null
+
     return (
       <div className="relative w-full h-full rounded-lg overflow-hidden">
         {showBlockingSpinner && (
@@ -685,6 +716,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               key={projection}
               ref={controlsRef}
               makeDefault
+              enabled={!measureEnabled}
               rotateSpeed={2.5}
               zoomSpeed={1.0}
               panSpeed={0.5}
@@ -702,6 +734,9 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                 projection={projection}
               />
             )}
+
+            {measureEnabled && <MeasurePicker onPoint={handleMeasurePoint} />}
+            <MeasureMarkers points={measurePoints} maxDim={maxDim} />
           </Canvas>
         </ErrorBoundary>
 
@@ -745,6 +780,22 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               </p>
             </div>
           )
+        )}
+
+        {measureEnabled && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 max-w-[calc(100%-2rem)] flex items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 shadow-lg">
+            {measuredMetres === null ? (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Measure: click {measureA ? 'the second' : 'two'} point
+                {measureA ? '' : 's'} on the model
+                {measureA ? ' (Esc to start over)' : ''}
+              </p>
+            ) : (
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300 tabular-nums">
+                Distance: {formatMeasuredDistance(measuredMetres, fileType)}
+              </p>
+            )}
+          </div>
         )}
 
         {/* Per-layer load status — bottom center, clear of the legend
@@ -1227,4 +1278,121 @@ function CameraOrbitGuard() {
   })
 
   return null
+}
+
+/** Formats a measured distance with explicit units (glTF models are metres). */
+function formatMeasuredDistance(metres: number, fileType: string): string {
+  if (fileType !== 'glb') {
+    return `${metres.toFixed(3)} model units`
+  }
+  return `${metres.toFixed(3)} m (${(metres * 1000).toFixed(1)} mm)`
+}
+
+/**
+ * Two-click point picking for the measure tool.
+ *
+ * The canvas listener is attached to the renderer's own element rather than
+ * going through the model's pointer handlers: measurement has to hit any
+ * surface at an arbitrary point, not just a named part, and the mesh's own
+ * click handler answers with a node key only.
+ */
+function MeasurePicker({
+  onPoint,
+}: {
+  onPoint: (point: THREE.Vector3) => void
+}) {
+  const { gl, scene, camera, raycaster } = useThree()
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button !== 0) return
+      const rect = canvas.getBoundingClientRect()
+      const ndc = new THREE.Vector2(
+        ((event.clientX - rect.left) / rect.width) * 2 - 1,
+        -((event.clientY - rect.top) / rect.height) * 2 + 1,
+      )
+      raycaster.setFromCamera(ndc, camera)
+      const hit = raycaster
+        .intersectObjects(scene.children, true)
+        .find(
+          (candidate) =>
+            candidate.object.type === 'Mesh' &&
+            candidate.object.visible &&
+            candidate.object.userData.cadMeasureMarker !== true,
+        )
+      if (hit) onPoint(hit.point.clone())
+    }
+    canvas.addEventListener('pointerdown', onPointerDown)
+    return () => canvas.removeEventListener('pointerdown', onPointerDown)
+  }, [gl, scene, camera, raycaster, onPoint])
+
+  return null
+}
+
+/** Orange spheres at the picked points, and the line between the pair. */
+function MeasureMarkers({
+  points,
+  maxDim,
+}: {
+  points: Array<THREE.Vector3>
+  maxDim: number
+}) {
+  const [start, end] = points
+  const line = useMemo(() => {
+    if (!start || !end) return null
+    const geometry = new THREE.BufferGeometry().setFromPoints([start, end])
+    const material = new THREE.LineBasicMaterial({
+      color: '#f97316',
+      depthTest: false,
+      depthWrite: false,
+    })
+    const object = new THREE.Line(geometry, material)
+    object.userData.cadMeasureMarker = true
+    object.renderOrder = 999
+    return object
+  }, [start, end])
+  useEffect(
+    () => () => {
+      if (!line) return
+      line.geometry.dispose()
+      ;(line.material as THREE.Material).dispose()
+    },
+    [line],
+  )
+  if (!start) return null
+  const radius = Math.max(maxDim * 0.004, 0.001)
+  return (
+    <>
+      <mesh
+        position={start}
+        userData={{ cadMeasureMarker: true }}
+        renderOrder={999}
+      >
+        <sphereGeometry args={[radius, 16, 16]} />
+        <meshBasicMaterial
+          color="#f97316"
+          depthTest={false}
+          depthWrite={false}
+        />
+      </mesh>
+      {end && (
+        <>
+          <mesh
+            position={end}
+            userData={{ cadMeasureMarker: true }}
+            renderOrder={999}
+          >
+            <sphereGeometry args={[radius, 16, 16]} />
+            <meshBasicMaterial
+              color="#f97316"
+              depthTest={false}
+              depthWrite={false}
+            />
+          </mesh>
+          {line && <primitive object={line} />}
+        </>
+      )}
+    </>
+  )
 }

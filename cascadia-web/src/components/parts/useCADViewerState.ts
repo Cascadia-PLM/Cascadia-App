@@ -58,6 +58,9 @@ export interface CADViewerState {
   snapshot: () => void
   showGrid: boolean
   toggleGrid: () => void
+  /** Two-point distance measurement mode. */
+  measureMode: boolean
+  toggleMeasure: () => void
   fullscreen: boolean
   toggleFullscreen: () => void
   background: BackgroundPreset
@@ -114,6 +117,7 @@ export function useCADViewerState({
   const [renderMode, setRenderMode] = useState<RenderMode>('shaded')
   const [projection, setProjection] = useState<ProjectionMode>('perspective')
   const [showGrid, setShowGrid] = useState(false)
+  const [measureMode, setMeasureMode] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const [background, setBackground] = useState<BackgroundPreset>('dark')
   const [material, setMaterial] = useState<MaterialPreset>('default')
@@ -231,6 +235,10 @@ export function useCADViewerState({
     snapshot,
     showGrid,
     toggleGrid,
+    measureMode,
+    toggleMeasure: () => {
+      setMeasureMode((mode) => !mode)
+    },
     fullscreen,
     toggleFullscreen,
     background,

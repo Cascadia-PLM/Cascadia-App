@@ -148,22 +148,31 @@ At least one of `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` is required for AI featu
 
 AI settings can also be configured per-program via the Admin UI at `/admin/ai`. The `ai_settings` database table stores provider configuration that can override environment variables.
 
-### CAD converter (optional)
+### CAD conversion
 
-The CAD converter is a Python microservice that converts STEP/IGES files to STL and GLB formats. It runs in Docker.
+CAD conversion runs in the Node.js jobs worker: STEP/IGES files are tessellated
+into GLB by the OCCT 8.0.2 WebAssembly converter, with no Python environment and
+no separate converter image. Start the jobs worker (or the default Docker stack,
+which includes it):
 
 ```bash
-# Start the CAD converter
-npm run cad:worker:dev
+# Host dev: RabbitMQ + Node.js jobs worker
+npm run jobs:worker:dev
 
-# View logs
-npm run cad:worker:logs
-
-# Stop
-npm run cad:worker:stop
+# Or the full container stack (postgres, app, rabbitmq, jobs-worker)
+docker compose up -d
 ```
 
-No additional environment variables are needed -- the converter connects to the same RabbitMQ and PostgreSQL instances.
+The historical Python converter (pythonocc-core) is retained as an opt-in
+legacy service:
+
+```bash
+npm run cad:worker:dev   # legacy Python converter, --profile cad
+```
+
+Do not run the Python converter and the Node conversion handler against the same
+RabbitMQ instance — both consume `conversion.cad.step-to-stl` jobs, so each file
+would be converted twice.
 
 ---
 

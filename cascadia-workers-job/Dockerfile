@@ -104,6 +104,30 @@ COPY --from=builder /app/.output ./.output
 # Copy job-related code
 COPY --from=builder /app/cascadia-api/src/db ./cascadia-api/src/db
 
+# OCCT WebAssembly CAD converter: the STEP/IGES -> GLB assets the conversion
+# handler loads at runtime, plus its child-process entry point. They sit beside
+# each other because the Emscripten factory locates its own `.wasm` relative to
+# its JS file, and esbuild cannot bundle either of them.
+#
+# The converter's JS/.wasm artifacts are release assets of the separate build
+# repository (https://github.com/nelinnemann/cascadia-occt-wasm), pinned by
+# version and SHA-256 so a fresh checkout builds without carrying binaries in
+# the tree. Bump the version and both digests together with the OCCT upgrade.
+ARG OCCT_WASM_VERSION=v8.0.2-wasm.2
+ARG OCCT_WASM_BASE_URL=https://github.com/nelinnemann/cascadia-occt-wasm/releases/download
+ARG OCCT_CONVERT_JS_SHA256=dec5afb50f715a37862bae6f22ad1829cb407d0ad48c88b8faf65e77aaf4ebe6
+ARG OCCT_CONVERT_WASM_SHA256=b74104192f4bc65025458c172e4ac7445776a67ba81209667ff26c45cad62da3
+
+RUN apk add --no-cache curl && \
+    mkdir -p /app/occt && \
+    curl -fsSL -o /app/occt/occt-convert.js "${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}/occt-convert.js" && \
+    curl -fsSL -o /app/occt/occt-convert.wasm "${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}/occt-convert.wasm" && \
+    echo "${OCCT_CONVERT_JS_SHA256}  /app/occt/occt-convert.js" | sha256sum -c - && \
+    echo "${OCCT_CONVERT_WASM_SHA256}  /app/occt/occt-convert.wasm" | sha256sum -c -
+COPY --from=builder /app/cascadia-workers-job/occt/occt-convert-child.js ./occt/occt-convert-child.js
+COPY --from=builder /app/cascadia-workers-job/occt/package.json ./occt/package.json
+ENV OCCT_WASM_DIR=/app/occt
+
 # The entrypoint
 COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 

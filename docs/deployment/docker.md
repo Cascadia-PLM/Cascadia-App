@@ -60,6 +60,58 @@ Same four-stage pattern. Differences:
 - Health check hits `GET /health` on port 3002.
 - Default command runs `node .output/cascadia/server/jobs-worker.mjs`.
 
+### CAD conversion limits (jobs worker)
+
+STEP/IGES conversion runs in a **child process** of the jobs worker (OCCT
+WebAssembly), and its wasm32 address space is capped at 4 GB. Measured peak RSS
+is roughly **50x STEP file size** (53 MB -> 2.5 GB, 58 s) and **35x IGES file
+size** (92 MB -> 2.9 GB, 131 s), so a file above ~60 MB cannot be converted in
+this process at all. The handler refuses such a file before it waits for the
+conversion lane or starts a child process, logs the projection on the job, and
+fails it with a user-facing message:
+
+> CAD file too large for server conversion: … exceeds the … MB limit (projected
+> peak memory … MB). Upload a GLB/STL export or split the assembly before
+> converting.
+
+The limits live in one module (`cascadia-workers-job/src/handlers/conversion-limits.ts`)
+and are tunable per deployment:
+
+| Variable                         | Default | Meaning                                                          |
+| -------------------------------- | ------- | ---------------------------------------------------------------- |
+| `CAD_CONVERT_MAX_STEP_MB`        | `60`    | Refuse STEP files larger than this.                              |
+| `CAD_CONVERT_MAX_IGES_MB`        | `100`   | Refuse IGES files larger than this.                              |
+| `CAD_CONVERT_STEP_MEMORY_FACTOR` | `50`    | Projected peak RSS = file size x factor.                         |
+| `CAD_CONVERT_IGES_MEMORY_FACTOR` | `35`    | Projected peak RSS = file size x factor.                         |
+| `CAD_CONVERT_MEMORY_SAFETY_MB`   | `512`   | Headroom added to the projection before comparing with free RAM. |
+| `CAD_CONVERT_MIN_AVAILABLE_MB`   | `1536`  | Floor for free RAM required, regardless of projection.           |
+| `CAD_CONVERT_STEP_MS_PER_MB`     | `1100`  | Projected duration (used against the conversion timeout).        |
+| `CAD_CONVERT_IGES_MS_PER_MB`     | `1430`  | Projected duration (used against the conversion timeout).        |
+
+The child process itself additionally has `OCCT_CONVERT_TIMEOUT_MS` (default
+10 min) and `OCCT_MAX_RSS_MB` (default 4096) as hard SIGKILL bounds. A future
+"large model" worker class can raise these numbers in one place rather than
+changing the handler.
+
+`meshQuality` maps to the converter's single linear deflection: `preview`
+1.0 mm, `standard` 0.5 mm (the viewer default), `high` 0.25 mm. The projection
+above is scaled accordingly (0.7x / 1x / 1.5x).
+
+### CAD conversion output contract
+
+One job produces the same shape the Python worker produced:
+
+- `cadMetadata` on the GLB row: `software`, `polygonCount`, `hasColors`, and —
+  after the handler's GLB post-processor — `nodes: [{ nodeKey, name, path,
+polygonCount }]`, one entry per leaf part. The GLB's leaf nodes also carry
+  `extras.cascadiaNodeKey`, which the viewer uses for picking. Node keys are
+  the instance path joined by `/`, with `#2`, `#3`… on repeated paths.
+- A `thumbnail.png` vault row (`thumbnail` category) linked from the source,
+  GLB and STL rows through `thumbnail_file_id`; the converter renders it
+  in-process, so no Xvfb/browser is needed.
+- A binary STL vault row, exposed as `outputFileIds` (Python-parity field), and
+  the GLB as `glbFileIds`. Both are `cad_model` files; the GLB is made primary.
+
 ### CAD Converter (`cascadia-workers-cad/Dockerfile`)
 
 Uses a two-stage build with conda-pack:

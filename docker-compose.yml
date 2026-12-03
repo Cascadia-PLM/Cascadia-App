@@ -123,6 +123,73 @@ services:
     networks:
       - cascadia-network
 
+  # Jobs Worker (the Node.js jobs worker built from source).
+  #
+  # This service is what makes background jobs — including STEP/IGES -> GLB
+  # CAD conversion — work on a fresh stack, and it does so without the Python
+  # `cad-converter` image: conversion runs in the OCCT 8.0.2 WebAssembly
+  # converter inside this worker (see cascadia-workers-job/src/handlers/
+  # conversion.ts and the Dockerfile's `occt/` COPY). The Python converter
+  # remains available as the opt-in `cad` profile for users who still want it.
+  #
+  # `app_vault` is mounted at the same path the app uses: the handler reads the
+  # STEP the app wrote and writes the GLB back for the app to serve.
+  jobs-worker:
+    build:
+      context: .
+      dockerfile: cascadia-workers-job/Dockerfile
+      target: production
+    container_name: cascadia-jobs-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      # The bundled postgres image does not advertise TLS; see the app service.
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
+      # Shared with the app so conversion reads uploaded CAD and writes the
+      # GLB/STL the viewer serves.
+      VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
+      VAULT_TYPE: ${VAULT_TYPE:-local}
+      # Baked into the image by cascadia-workers-job/Dockerfile.
+      OCCT_WASM_DIR: /app/occt
+      # A wasm conversion runs in a child process at ~1.1 GB RSS. The handler
+      # serialises conversions across the whole fleet (PostgreSQL advisory lock)
+      # and within this worker (one lane), so this is the concurrency for *all
+      # other* job types — conversions never overlap either way.
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      JOB_TYPES: ${JOB_TYPES:-*}
+      JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
+      # Conversion child process limits; the handler SIGKILLs the child when
+      # either is hit, and refuses to start one with less free memory than the
+      # minimum. 1536 MB required / 4096 MB ceiling (the wasm32 compile is a
+      # 4 GB process; the measured 91.6 MB IGES peaks at ~2.9 GB).
+      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-600000}
+      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-4096}
+      # Large-file policy (also enforced by the handler's pre-flight gate):
+      # wasm32 caps the converter at 4 GB, peak RSS is ~50x STEP / ~35x IGES.
+      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-60}
+      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-100}
+      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-512}
+      # Declared, not inherited: this service enumerates its environment rather
+      # than using env_file, so a variable absent here never reaches the
+      # container at all. The same list as jobs-worker-dev below.
+      EVENT_POLL_INTERVAL_MS: ${EVENT_POLL_INTERVAL_MS:-2000}
+      EVENT_CONSUMER_PARK_AFTER: ${EVENT_CONSUMER_PARK_AFTER:-10}
+      EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-90}
+      WEBHOOK_PUMP_INTERVAL_MS: ${WEBHOOK_PUMP_INTERVAL_MS:-5000}
+      WEBHOOK_DELIVERY_RETENTION_DAYS: ${WEBHOOK_DELIVERY_RETENTION_DAYS:-30}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    volumes:
+      - app_vault:/app/vault
+    networks:
+      - cascadia-network
+
   # Jobs Worker (development mode - mounts source for live reload)
   # NOTE: Uses host.docker.internal for database when postgres runs on host machine
   jobs-worker-dev:
@@ -170,6 +237,12 @@ services:
     command: sh -c "npm install --no-save && npm run jobs:worker:dev"
 
   # CAD Converter Worker (Python - pythonocc-core for STEP/IGES → STL)
+  #
+  # Legacy, opt-in only. The default stack converts CAD through the OCCT
+  # WebAssembly converter inside `jobs-worker` above and needs no Python
+  # environment at all. Run this profile only if you want the Python converter
+  # specifically — and do not run it together with the Node handler in the same
+  # deployment: both consume the same `conversion.cad.step-to-stl` jobs.
   cad-converter-dev:
     build:
       # Context is the repo root so the image can carry the shared
@@ -180,7 +253,6 @@ services:
     container_name: cascadia-cad-converter-dev
     restart: unless-stopped
     profiles:
-      - dev
       - cad
     depends_on:
       rabbitmq:

@@ -45,7 +45,7 @@ Related repositories:
 - **Validation**: TanStack Form + Zod
 - **Graph Visualization**: React Flow (@xyflow/react) + Dagre for layout
 - **AI Integration**: TanStack AI with Anthropic and OpenAI adapters
-- **CAD Conversion**: Python worker with pythonocc-core (STEP/IGES → STL/GLB)
+- **CAD Conversion**: OCCT 8.0.2 WebAssembly converter in the Node.js jobs worker (STEP/IGES → GLB); the legacy Python/pythonocc worker remains under `cascadia-workers-cad/` as an opt-in profile
 - **Testing**: Vitest (unit) + Playwright (E2E)
 - **Message Queue**: RabbitMQ
 - **Containerization**: Docker, Docker Compose
@@ -166,7 +166,7 @@ cascadia-design-engine/  Module: collaborative AI design + generative CAD
     ├── design-engine/      The engine: stages/, tools/, prompts/, materialize
     ├── cad-generation/     FreeCAD agent, assembly planner/renderer, DFM rules
     └── components/, routes/, server/routes/, jobs/, db/schema/, …
-cascadia-workers-cad/  Python worker: STEP/IGES → STL/GLB (pythonocc)
+cascadia-workers-cad/  Legacy Python worker: STEP/IGES → STL/GLB (pythonocc), opt-in profile
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-cad-converter
 cascadia-workers-cad-generator/   Python worker: parametric CAD + assemblies (CadQuery)
 cascadia-workers-freecad-runner/  Python worker: headless FreeCAD running AI-written scripts
@@ -839,6 +839,12 @@ from `modules.schema.ts`.
 Every worker that writes to the shared vault runs as uid 999 (pinned in each Dockerfile), because one worker creates the directories the next writes into.
 
 CI runs none of these workers' suites (only `cascadia-workers-commons`); they run locally — see `docs/development/python-worker-tests.md`.
+
+## CAD Conversion
+
+**CAD conversion** runs in the Node.js jobs worker: `cascadia-workers-job/src/handlers/conversion.ts` handles the `conversion.cad.step-to-stl` job type with the OCCT 8.0.2 WebAssembly converter (`occt/occt-convert-child.js`, one SIGKILL-able child process per job), writing the GLB to the vault and making it the item's primary CAD model. Conversions are single-flight across the fleet (PostgreSQL advisory lock) and per worker (one lane); the child has a 10-minute hard timeout, a ~3 GB RSS ceiling and a free-memory pre-flight. The default Docker stack therefore needs no Python environment.
+
+**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): retained as an opt-in service (`--profile cad`) with STL output, assembly decomposition and Xvfb-rendered thumbnails. It must not run alongside the Node handler — both consume the same conversion jobs.
 
 ## Windows-Specific Notes
 

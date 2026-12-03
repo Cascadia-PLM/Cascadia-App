@@ -4,6 +4,7 @@
 import 'dotenv/config'
 import { serve } from '@hono/node-server'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
+import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
 import { registerModules } from '../modules.server'
 
 // Before the app import, not after. Route contributions mount while the routers
@@ -11,6 +12,10 @@ import { registerModules } from '../modules.server'
 // line however far up the file it sits — would yield an app with the module's
 // endpoints missing.
 registerModules()
+
+// A misspelt CASCADIA_DISABLED_MODULES stops the boot here, rather than
+// leaving a module on that the operator asked to be off.
+assertModuleConfiguration()
 
 const { default: app } = await import('@cascadia/api/server')
 

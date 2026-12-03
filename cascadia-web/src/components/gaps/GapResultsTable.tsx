@@ -17,6 +17,7 @@ import type {
   GapType,
 } from '@cascadia/commons/services/types/gap-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import { DataGrid } from '@/components/ui/DataGrid'
 import { Badge, Checkbox } from '@/components/ui'
 import { cn } from '@/utils'
@@ -74,6 +75,24 @@ const gapTypeLabels: Record<GapType, string> = {
  * Table showing detailed gap analysis results.
  * Supports filtering by gap type, domain, and severity, and row selection.
  */
+const DOMAIN_FILTER_OPTIONS = [
+  { label: 'Requirements', value: 'requirements' },
+  { label: 'Engineering', value: 'engineering' },
+  { label: 'Manufacturing', value: 'manufacturing' },
+  { label: 'Validation', value: 'validation' },
+]
+
+const GAP_TYPE_FILTER_OPTIONS = [
+  { label: 'Not Allocated', value: 'unallocated_requirement' },
+  { label: 'Not Satisfied', value: 'unsatisfied_requirement' },
+  { label: 'Not Verified', value: 'unverified_requirement' },
+  { label: 'Suspect Link', value: 'suspect_requirement' },
+  { label: 'Not Tested', value: 'untested_part' },
+  { label: 'Not Mapped to MBOM', value: 'unmapped_ebom_item' },
+  { label: 'Orphan MBOM', value: 'orphan_mbom_item' },
+  { label: 'Missing Docs', value: 'missing_documentation' },
+]
+
 export function GapResultsTable({
   gaps,
   onSelectionChange,
@@ -106,6 +125,10 @@ export function GapResultsTable({
   }
 
   // Define columns
+  // Filters offer only the domains and gap types this deployment runs.
+  const domainEnabled = useThreadDomainEnabled()
+  const mesEnabled = domainEnabled('manufacturing')
+
   const columns = useMemo<Array<DataGridColumn<Gap>>>(
     () => [
       // Selection column
@@ -207,12 +230,9 @@ export function GapResultsTable({
         enableSorting: true,
         enableFiltering: true,
         filterType: 'multiSelect',
-        filterOptions: [
-          { label: 'Requirements', value: 'requirements' },
-          { label: 'Engineering', value: 'engineering' },
-          { label: 'Manufacturing', value: 'manufacturing' },
-          { label: 'Validation', value: 'validation' },
-        ],
+        filterOptions: DOMAIN_FILTER_OPTIONS.filter((option) =>
+          domainEnabled(option.value),
+        ),
       },
       // Gap Type
       {
@@ -227,16 +247,9 @@ export function GapResultsTable({
         enableSorting: true,
         enableFiltering: true,
         filterType: 'multiSelect',
-        filterOptions: [
-          { label: 'Not Allocated', value: 'unallocated_requirement' },
-          { label: 'Not Satisfied', value: 'unsatisfied_requirement' },
-          { label: 'Not Verified', value: 'unverified_requirement' },
-          { label: 'Suspect Link', value: 'suspect_requirement' },
-          { label: 'Not Tested', value: 'untested_part' },
-          { label: 'Not Mapped to MBOM', value: 'unmapped_ebom_item' },
-          { label: 'Orphan MBOM', value: 'orphan_mbom_item' },
-          { label: 'Missing Docs', value: 'missing_documentation' },
-        ],
+        filterOptions: GAP_TYPE_FILTER_OPTIONS.filter(
+          (option) => mesEnabled || !option.value.includes('bom'),
+        ),
       },
       // Severity
       {
@@ -301,7 +314,7 @@ export function GapResultsTable({
         enableFiltering: false,
       },
     ],
-    [selectedIds],
+    [selectedIds, domainEnabled, mesEnabled],
   )
 
   return (

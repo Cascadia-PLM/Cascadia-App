@@ -21,6 +21,7 @@ import { readableItemTypes } from './shared'
 import type { FileCategory } from '@cascadia/commons/vault/file-categories'
 import type { ItemFileSummary } from '@/vault/services/FileService'
 import type { Equal, Expect } from '@cascadia/commons/types/assert'
+import { assertItemTypeEnabled } from '@/modules/enablement'
 import { requirePermission } from '@/auth/server'
 import { likeContains } from '@/db/like-pattern'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
@@ -422,6 +423,7 @@ app.get(
           throw new ValidationError('itemType or q parameter is required')
         }
 
+        assertItemTypeEnabled(itemType)
         await requirePermission(request, getResourceType(itemType), 'read')
 
         const designIds = await resolveDesignScope(
@@ -677,6 +679,7 @@ app.get(
       // path below (the no-design fallback defaults to Part and is gated
       // in place).
       if (itemType) {
+        assertItemTypeEnabled(itemType)
         await requirePermission(request, getResourceType(itemType), 'read')
       }
       // The summary describes files, which `GET /items/:id/files` serves

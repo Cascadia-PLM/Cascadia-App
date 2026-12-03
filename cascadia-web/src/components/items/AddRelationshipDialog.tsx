@@ -40,6 +40,10 @@ import { useListSelection } from '@/hooks/useListSelection'
 import { apiFetch } from '@/api/client'
 import { entityQuery, useInvalidateResources } from '@/query'
 import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import {
+  useEnabledItemTypeOptions,
+  useItemTypeEnabled,
+} from '@/hooks/useFeatureModules'
 import { StateBadge } from '@/components/items/StateBadge'
 import { cn } from '@/utils'
 
@@ -101,11 +105,13 @@ export function AddRelationshipDialog({
   const [itemType, setItemType] = useState(
     catalogedType?.targetTypes[0] ?? 'Part',
   )
+  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeEnabled = useItemTypeEnabled()
   const targetTypeOptions = catalogedType
-    ? ITEM_TYPE_OPTIONS.filter((option) =>
+    ? itemTypeOptions.filter((option) =>
         catalogedType.targetTypes.includes(option.value),
       )
-    : ITEM_TYPE_OPTIONS
+    : itemTypeOptions
   const [details, setDetails] = useState<Record<string, LineDetails>>({})
   const [loading, setLoading] = useState(false)
 
@@ -264,8 +270,10 @@ export function AddRelationshipDialog({
               {catalogedType && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {catalogedType.description}. Runs{' '}
-                  {catalogedType.sourceTypes.join(', ')} →{' '}
-                  {catalogedType.targetTypes.join(', ')}.
+                  {catalogedType.sourceTypes.filter(itemTypeEnabled).join(', ')}{' '}
+                  →{' '}
+                  {catalogedType.targetTypes.filter(itemTypeEnabled).join(', ')}
+                  .
                 </p>
               )}
             </div>

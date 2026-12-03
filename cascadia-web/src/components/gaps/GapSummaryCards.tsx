@@ -15,6 +15,7 @@ import type {
   GapSeverity,
 } from '@cascadia/commons/services/types/gap-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui'
 import { cn } from '@/utils'
 
@@ -57,6 +58,13 @@ const severityColors: Record<GapSeverity, string> = {
   minor: 'bg-blue-400',
 }
 
+const ALL_DOMAINS: Array<ThreadDomain> = [
+  'requirements',
+  'engineering',
+  'manufacturing',
+  'validation',
+]
+
 const severityLabels: Record<GapSeverity, string> = {
   critical: 'Critical',
   major: 'Major',
@@ -69,12 +77,8 @@ const severityLabels: Record<GapSeverity, string> = {
  */
 export function GapSummaryCards({ result, className }: GapSummaryCardsProps) {
   const { summary, coverage } = result
-  const domains: Array<ThreadDomain> = [
-    'requirements',
-    'engineering',
-    'manufacturing',
-    'validation',
-  ]
+  const domainEnabled = useThreadDomainEnabled()
+  const domains = ALL_DOMAINS.filter(domainEnabled)
   const severities: Array<GapSeverity> = ['critical', 'major', 'minor']
 
   // Calculate total bar width for severity distribution

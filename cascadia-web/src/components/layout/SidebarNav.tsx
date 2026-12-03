@@ -4,42 +4,112 @@
 import { useEffect, useState } from 'react'
 import {
   Activity,
-  AlertTriangle,
   BarChart3,
   Bot,
   Box,
   Briefcase,
-  Cable,
-  CheckSquare,
-  ClipboardCheck,
-  ClipboardList,
-  Cpu,
-  FileText,
-  FlaskConical,
-  GitBranch,
+  ChevronDown,
+  ChevronRight,
   GitFork,
-  Hammer,
-  HardDrive,
   Home,
   KeyRound,
   Layers,
-  ListChecks,
-  Network,
-  Package,
   Radio,
   RotateCcw,
   Settings,
   Shield,
   Users,
   Webhook,
-  Wrench,
 } from 'lucide-react'
 import { SidebarNavItem } from './SidebarNavItem'
 import { SidebarSection } from './SidebarSection'
 import { NavSubItem } from './NavSubItem'
+import './core-nav'
 import type { SidebarNavProps } from './types'
+import type { NavGroupDef } from '@/ui/nav-registry'
 import { useSystemAccess } from '@/hooks/usePermissions'
+import { useFeatureModules } from '@/hooks/useFeatureModules'
+import { getNavGroups } from '@/ui/nav-registry'
 import { Slot } from '@/ui/slot-registry'
+
+const COLLAPSED_GROUPS_KEY = 'nav-groups-collapsed'
+
+function readCollapsedGroups(): Set<string> {
+  try {
+    const stored: unknown = JSON.parse(
+      localStorage.getItem(COLLAPSED_GROUPS_KEY) ?? '[]',
+    )
+    return new Set(
+      Array.isArray(stored)
+        ? stored.filter((id): id is string => typeof id === 'string')
+        : [],
+    )
+  } catch {
+    // Unreadable storage or a hand-edited value: everything expanded.
+    return new Set()
+  }
+}
+
+function groupHoldsPath(group: NavGroupDef, currentPath: string): boolean {
+  return group.items.some(
+    (item) => currentPath === item.to || currentPath.startsWith(`${item.to}/`),
+  )
+}
+
+/**
+ * One collapsible block of item links.
+ *
+ * With the sidebar narrowed to icons there is no room for a header to click,
+ * so the header becomes the divider it always was and a collapsed group's
+ * icons simply stay away until the sidebar is opened.
+ */
+function NavGroup({
+  group,
+  isOpen,
+  iconSize,
+  onNavClick,
+  collapsed,
+  onToggle,
+}: {
+  group: NavGroupDef
+  isOpen: boolean
+  iconSize: number
+  onNavClick: () => void
+  collapsed: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div data-testid={`nav-group-${group.id}`}>
+      {isOpen ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={!collapsed}
+          className="mt-6 mb-2 w-full flex items-center justify-between px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-300"
+          data-testid={`nav-group-toggle-${group.id}`}
+        >
+          <span>{group.label}</span>
+          {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+        </button>
+      ) : (
+        <div className="my-2 border-t border-gray-300 dark:border-gray-700" />
+      )}
+      {!collapsed &&
+        group.items.map((item) => (
+          <SidebarNavItem
+            key={item.to}
+            to={item.to}
+            icon={item.icon}
+            label={item.label}
+            isOpen={isOpen}
+            iconSize={iconSize}
+            onClick={onNavClick}
+            testId={item.testId}
+          />
+        ))}
+    </div>
+  )
+}
 
 function SectionHeader({ label, isOpen }: { label: string; isOpen: boolean }) {
   if (isOpen) {
@@ -62,6 +132,26 @@ export function SidebarNav({
     useSystemAccess()
   const [adminExpanded, setAdminExpanded] = useState(false)
   const [designsExpanded, setDesignsExpanded] = useState(false)
+  const enabledModules = useFeatureModules()
+  const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups)
+
+  const groups = getNavGroups().filter(
+    (group) => !group.module || enabledModules.has(group.module),
+  )
+
+  const toggleGroup = (id: string) => {
+    setCollapsedGroups((previous) => {
+      const next = new Set(previous)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      try {
+        localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify([...next]))
+      } catch {
+        // Remembering the choice is a nicety; the toggle still works.
+      }
+      return next
+    })
+  }
 
   // Auto-expand admin section when on admin routes
   useEffect(() => {
@@ -133,164 +223,22 @@ export function SidebarNav({
         <Slot name="designs-nav-items" props={{ onNavClick }} />
       </SidebarSection>
 
-      {/* Items Section */}
-      <SectionHeader label="Items" isOpen={isOpen} />
-
-      <SidebarNavItem
-        to="/change-orders"
-        icon={GitBranch}
-        label="Change Orders"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-change-orders"
-      />
-
-      <SidebarNavItem
-        to="/parts"
-        icon={Package}
-        label="Parts"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-parts"
-      />
-
-      <SidebarNavItem
-        to="/software"
-        icon={Cpu}
-        label="Software"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-software"
-      />
-
-      <SidebarNavItem
-        to="/documents"
-        icon={FileText}
-        label="Documents"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-documents"
-      />
-
-      <SidebarNavItem
-        to="/requirements"
-        icon={ListChecks}
-        label="Requirements"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-      />
-
-      <SidebarNavItem
-        to="/system-elements"
-        icon={Network}
-        label="System Elements"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-      />
-
-      <SidebarNavItem
-        to="/interfaces"
-        icon={Cable}
-        label="Interfaces"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-      />
-
-      <SidebarNavItem
-        to="/test-plans"
-        icon={ClipboardList}
-        label="Test Plans"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-test-plans"
-      />
-
-      <SidebarNavItem
-        to="/test-cases"
-        icon={FlaskConical}
-        label="Test Cases"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-test-cases"
-      />
-
-      <SidebarNavItem
-        to="/issues"
-        icon={AlertTriangle}
-        label="Issues"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-issues"
-      />
-
-      <SidebarNavItem
-        to="/tasks"
-        icon={CheckSquare}
-        label="Tasks"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-      />
-
-      <SidebarNavItem
-        to="/work-orders"
-        icon={Wrench}
-        label="Work Orders"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-work-orders"
-      />
-
-      <SidebarNavItem
-        to="/physical-parts"
-        icon={Package}
-        label="Physical Parts"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-physical-parts"
-      />
-
-      <SidebarNavItem
-        to="/work-instructions"
-        icon={ClipboardCheck}
-        label="Work Instructions"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-work-instructions"
-      />
-
-      <SidebarNavItem
-        to="/tools"
-        icon={Hammer}
-        label="Tools"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-tools"
-      />
-
-      <SidebarNavItem
-        to="/files"
-        icon={HardDrive}
-        label="Files"
-        isOpen={isOpen}
-        iconSize={iconSize}
-        onClick={onNavClick}
-        testId="nav-files"
-      />
+      {/* Item groups — PLM, Requirements, System Architecture, MES — from the nav
+          registry. A group whose feature module the deployment switched off
+          is not rendered at all. */}
+      {groups.map((group) => (
+        <NavGroup
+          key={group.id}
+          group={group}
+          isOpen={isOpen}
+          iconSize={iconSize}
+          onNavClick={onNavClick}
+          collapsed={
+            collapsedGroups.has(group.id) && !groupHoldsPath(group, currentPath)
+          }
+          onToggle={() => toggleGroup(group.id)}
+        />
+      ))}
 
       {/* Analytics Section */}
       <SectionHeader label="Analytics" isOpen={isOpen} />

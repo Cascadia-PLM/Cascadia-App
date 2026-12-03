@@ -6,6 +6,7 @@ import { tagged } from '../adapter'
 import { CommitService } from '@/services/CommitService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { NotFoundError } from '@/errors'
+import { disabledItemTypes } from '@/modules/enablement'
 import { requireDesignAccess } from '@/auth/access'
 import { apiHandler, parseQuery } from '@/api/handler'
 import { itemListSchema } from '@/api/schemas'
@@ -66,6 +67,7 @@ app.get(
 
       const result = await VersionResolver.getItemsAtCommit(id, {
         itemType: query.itemType,
+        excludeItemTypes: disabledItemTypes(),
         state: query.state,
         search: query.search,
         includeDeleted: query.includeDeleted,

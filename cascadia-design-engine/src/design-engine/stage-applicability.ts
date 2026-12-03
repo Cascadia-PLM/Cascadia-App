@@ -12,7 +12,20 @@ import { findBoardNodes, findSoftwareNodes } from './electronics/board-brief'
 import { registerStageApplicability } from './stage-flow'
 import { instructionTargets } from './work-instructions/sequence'
 
-export function registerMultidomainStages(): void {
+export interface MultidomainStageOptions {
+  /**
+   * Whether this deployment runs the MES module, which owns work instructions.
+   * A function because the two entry points learn it differently — the server
+   * from its configuration, the browser from the session — and the browser
+   * does not know it yet when it registers. Absent means yes.
+   */
+  mesEnabled?: () => boolean
+}
+
+export function registerMultidomainStages(
+  options: MultidomainStageOptions = {},
+): void {
+  const mesEnabled = options.mesEnabled ?? (() => true)
   registerStageApplicability(
     'electronics_drafting',
     (artifacts) =>
@@ -27,9 +40,10 @@ export function registerMultidomainStages(): void {
   // Every design is offered simulation: the checks are chosen per design and
   // each can be unticked, so the stage is where that choice is made.
   registerStageApplicability('simulation', (artifacts) => !!artifacts.bom)
-  // Something composed to put together, or firmware that builds to load.
+  // Something composed to put together, or firmware that builds to load —
+  // on a deployment that has somewhere to put the result.
   registerStageApplicability(
     'work_instructions_drafting',
-    (artifacts) => instructionTargets(artifacts).length > 0,
+    (artifacts) => mesEnabled() && instructionTargets(artifacts).length > 0,
   )
 }

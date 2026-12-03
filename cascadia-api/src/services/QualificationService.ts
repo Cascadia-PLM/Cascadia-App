@@ -9,6 +9,7 @@ import { db } from '@/db'
 import { itemRelationships, items, vaultFiles, workOrders } from '@/db/schema'
 import { NotFoundError, ValidationError } from '@/errors'
 import { serviceLogger } from '@/logging/logger'
+import { isModuleEnabled } from '@/modules/enablement'
 import { SATISFIES_RELATIONSHIP } from '@/services/RequirementService'
 
 /**
@@ -264,34 +265,39 @@ export class QualificationService {
     }
     if (scopeVersionRows.length === 0) return { rows: [], gaps: [] }
 
-    // Requirements linked from any in-scope part version
-    const satisfiesEdges = await db
-      .select({
-        sourceId: itemRelationships.sourceId,
-        requirementItemId: items.id,
-        requirementMasterId: items.masterId,
-        requirementNumber: items.itemNumber,
-        requirementName: items.name,
-      })
-      .from(itemRelationships)
-      .innerJoin(items, eq(itemRelationships.targetId, items.id))
-      .where(
-        and(
-          inArray(
-            itemRelationships.sourceId,
-            scopeVersionRows.map((v) => v.id),
-          ),
-          eq(itemRelationships.relationshipType, SATISFIES_RELATIONSHIP),
-          eq(items.itemType, 'Requirement'),
-        ),
-      )
+    // Requirements linked from any in-scope part version. Without the Requirements
+    // module there are no requirements to report on: the rollup
+    // is then only the gap list, and a gap means "no documents".
+    const requirementsEnabled = isModuleEnabled('requirements')
+    const satisfiesEdges = !requirementsEnabled
+      ? []
+      : await db
+          .select({
+            sourceId: itemRelationships.sourceId,
+            requirementItemId: items.id,
+            requirementMasterId: items.masterId,
+            requirementNumber: items.itemNumber,
+            requirementName: items.name,
+          })
+          .from(itemRelationships)
+          .innerJoin(items, eq(itemRelationships.targetId, items.id))
+          .where(
+            and(
+              inArray(
+                itemRelationships.sourceId,
+                scopeVersionRows.map((v) => v.id),
+              ),
+              eq(itemRelationships.relationshipType, SATISFIES_RELATIONSHIP),
+              eq(items.itemType, 'Requirement'),
+            ),
+          )
 
     // Evidence from this WO's consumed physical instances
     const consumedPhysicalIds = materials
       .filter((m) => m.kind !== 'bulk')
       .map((m) => m.targetItemId)
     const evidenceEdges =
-      consumedPhysicalIds.length > 0
+      requirementsEnabled && consumedPhysicalIds.length > 0
         ? await db
             .select({
               sourceId: itemRelationships.sourceId,

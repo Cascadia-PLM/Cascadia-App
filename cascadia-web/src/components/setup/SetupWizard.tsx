@@ -25,6 +25,7 @@ import { strings } from './strings'
 import type { SetupProgressState } from './hooks/useSetupStatus'
 import type { WizardStep } from './strings'
 import { Button } from '@/components/ui'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 
 interface SetupWizardProps {
   step: WizardStep
@@ -35,6 +36,20 @@ export function SetupWizard({ step }: SetupWizardProps) {
   const statusQuery = useSetupStatus()
   const setProgress = useSetProgress()
   const completeSetup = useCompleteSetup()
+  const mesEnabled = useModuleEnabled('mes')
+
+  // The Tools step belongs to the MES module; a deployment without it steps
+  // straight over, in either direction.
+  const stepAfter = (current: WizardStep): WizardStep => {
+    const next = computeNextStep(current)
+    return next === 'tools' && !mesEnabled ? computeNextStep(next) : next
+  }
+  const stepBefore = (current: WizardStep): WizardStep => {
+    const previous = computePreviousStep(current)
+    return previous === 'tools' && !mesEnabled
+      ? computePreviousStep(previous)
+      : previous
+  }
 
   const progress: SetupProgressState = useMemo(
     () =>
@@ -90,15 +105,15 @@ export function SetupWizard({ step }: SetupWizardProps) {
     }
     const key = map[current]
     if (key) await markStepCompleted(key)
-    goTo(computeNextStep(current))
+    goTo(stepAfter(current))
   }
 
   const handleSkipStep = () => {
-    goTo(computeNextStep(step))
+    goTo(stepAfter(step))
   }
 
   const handleBack = () => {
-    goTo(computePreviousStep(step))
+    goTo(stepBefore(step))
   }
 
   const handleNext = () => {
@@ -176,10 +191,10 @@ export function SetupWizard({ step }: SetupWizardProps) {
           {step === 'programs' && (
             <ProgramsStep onCompleted={() => void advanceFrom('programs')} />
           )}
-          {step === 'tools' && (
+          {step === 'tools' && mesEnabled && (
             <ToolsStep onCompleted={() => void advanceFrom('tools')} />
           )}
-          {step === 'summary' && (
+          {(step === 'summary' || (step === 'tools' && !mesEnabled)) && (
             <SummaryStep
               progress={progress}
               onFinish={() => void handleFinish()}

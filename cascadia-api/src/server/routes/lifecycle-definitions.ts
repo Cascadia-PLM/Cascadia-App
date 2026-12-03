@@ -4,6 +4,8 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { tagged } from '../adapter'
+import { ItemTypeRegistry } from '@/items/registry'
+import { isItemTypeEnabled } from '@/modules/enablement'
 import { LifecycleDefinitionService } from '@/lifecycles/LifecycleDefinitionService'
 import { ApprovalService } from '@/lifecycles/ApprovalService'
 import { NotFoundError } from '@/errors'
@@ -64,7 +66,7 @@ export function lifecycleDefinitionRoutes(options: {
             }),
           )
 
-          const allWorkflows = await LifecycleDefinitionService.list({
+          const everyWorkflow = await LifecycleDefinitionService.list({
             isActive:
               isActive === 'true'
                 ? true
@@ -73,6 +75,16 @@ export function lifecycleDefinitionRoutes(options: {
                   : undefined,
             kind: kind || undefined,
             lifecycleType,
+          })
+          // A definition assigned only to item types of a switched-off
+          // feature module governs nothing this deployment shows, so it is
+          // left out of the list. One assigned to no type at all stays: it is
+          // an administrator's draft, not a module's.
+          const allWorkflows = everyWorkflow.filter((workflow) => {
+            const usedBy = ItemTypeRegistry.getItemTypesUsingLifecycle(
+              workflow.id,
+            )
+            return usedBy.length === 0 || usedBy.some(isItemTypeEnabled)
           })
 
           // Apply pagination (service doesn't support it natively)

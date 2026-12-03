@@ -37,6 +37,54 @@ hashed in the database, so no signing key exists to configure or rotate.
 | `BASE_URL`  | `http://localhost:3000` | Public URL of the application. Read only to build the OAuth callback URL (GitHub); everything else is origin-relative |
 | `LOG_LEVEL` | `info`                  | Logging verbosity (`debug`, `info`, `warn`, `error`)                                                                  |
 
+### Feature Modules
+
+Core PLM — programs, designs, parts, documents, files, software, change orders,
+issues and tasks — is always on. Three groups of functionality can be switched
+off for a deployment:
+
+| Module id             | What it covers                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `mes`                 | Work instructions, work orders, physical parts, tools, manufacturing designs (MBOM)   |
+| `requirements`        | Requirements, test plans, test cases, the traceability matrix, coverage, gap analysis |
+| `system-architecture` | System elements, interfaces, the architecture diagram, SysML exchange                 |
+
+| Variable                    | Default | Description                                          |
+| --------------------------- | ------- | ---------------------------------------------------- |
+| `CASCADIA_DISABLED_MODULES` | (none)  | Comma-separated module ids to switch off, e.g. `mes` |
+
+Everything is on unless named. Set the same value on every process of the
+deployment — each app replica and the jobs worker — and restart; it is read once
+at start, and an unknown id stops the boot rather than being ignored.
+
+`system-architecture` needs `requirements`: it allocates requirements to system
+elements. Requirements run without it, but not the reverse — switching
+`requirements` off while leaving `system-architecture` on stops the boot, so
+name both (`requirements,system-architecture`).
+
+**Off means hidden, not removed.** The module's API endpoints answer
+`FEATURE_DISABLED`, its item types cannot be created, and its navigation, pages
+and tabs on core screens are not offered. The tables stay in the schema and are
+migrated as usual, and any data created while the module was on is kept:
+switching the module back on returns it.
+
+Items of a switched-off module that already exist are left out of design item
+lists, the design graph, the digital thread and relationship lists, and
+manufacturing designs are left out of the design list when `mes` is off.
+Reports follow the same rule for links: with `system-architecture` off, a
+requirement allocated only to a system element reads as not allocated in the
+traceability matrix and gap analysis, because the allocation is not shown.
+Releases, clones and branch protection still see every item.
+
+History is the exception, on purpose. Commit history (a design's, a program's,
+an item's) and the admin event log are audit records, so entries that name a
+switched-off module's items — "Requirement REQ-000001 created", say — stay as
+they were written. The items they name cannot be opened while the module is off.
+
+The design engine follows the switch: without `mes` it skips the work
+instructions stage, and without `requirements` it keeps a session's
+requirements as the design brief and creates no Requirement items.
+
 ### Security Headers
 
 The application sets baseline security headers on all API responses (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). CSP and HSTS should be configured at the reverse proxy / ingress layer since they require environment-specific tuning.

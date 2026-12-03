@@ -6,6 +6,8 @@ import { DesignSessionsNavItem } from '@/components/design-engine/DesignSessions
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { PartCadActions } from '@/components/parts/PartCadActions'
 import { registerDesignEngineResources } from '@/query/design-engine-resources'
+import { authSessionQuery } from '@/query'
+import { queryClient } from '@/query/client'
 import { registerSlot } from '@/ui/slot-registry'
 
 let done = false
@@ -24,7 +26,14 @@ export function registerDesignEngineClient(): void {
   done = true
 
   registerDesignEngineResources()
-  registerMultidomainStages()
+  // Read from the session the root route caches. Until that has loaded the
+  // answer is "on", which is what a deployment that says nothing means too.
+  registerMultidomainStages({
+    mesEnabled: () =>
+      queryClient
+        .getQueryData(authSessionQuery().queryKey)
+        ?.modules?.includes('mes') ?? true,
+  })
   registerSlot('designs-nav-items', DesignSessionsNavItem)
 }
 

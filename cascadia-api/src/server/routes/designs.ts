@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Hono } from 'hono'
-import { and, asc, eq, ilike, inArray, or, sql } from 'drizzle-orm'
+import { and, asc, eq, ilike, inArray, notInArray, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { interfaceKindSchema } from '@cascadia/commons/items/types/interface'
@@ -52,6 +52,7 @@ import {
 } from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import { disabledItemTypes, isItemTypeEnabled } from '@/modules/enablement'
 import { apiHandler, created, jsonResponse, parseQuery } from '@/api/handler'
 import {
   designNodeId,
@@ -445,7 +446,6 @@ app.get(
       if (designType) {
         mergedFilters.designType = [designType]
       }
-
       const result = await DesignService.search({
         programIds,
         limit,
@@ -641,6 +641,10 @@ app.get(
 
         nodes.push(makeDesignNode(design, 0))
 
+        // Types of a switched-off feature module are neither drawn nor
+        // offered as a filter.
+        const hiddenTypes = disabledItemTypes()
+
         // Parent program (upstream)
         if (direction !== 'down' && design.programId) {
           const program = await ProgramService.getById(design.programId)
@@ -670,6 +674,9 @@ app.get(
                 eq(items.designId, designId),
                 eq(items.isCurrent, true),
                 notDeleted(),
+                hiddenTypes.length > 0
+                  ? notInArray(items.itemType, hiddenTypes)
+                  : undefined,
                 itemTypeFilter.length > 0
                   ? inArray(items.itemType, itemTypeFilter)
                   : undefined,
@@ -734,6 +741,9 @@ app.get(
               eq(items.designId, designId),
               eq(items.isCurrent, true),
               notDeleted(),
+              hiddenTypes.length > 0
+                ? notInArray(items.itemType, hiddenTypes)
+                : undefined,
             ),
           )
           .groupBy(items.itemType)
@@ -1618,6 +1628,10 @@ app.get(
       // Check if this is a historical view (tag or commit)
       const isHistoricalView = tagId || commitId
 
+      // Types of a feature module the deployment switched off stay out of
+      // the listing in both views below.
+      const hiddenTypes = disabledItemTypes()
+
       let result: Array<Item> = []
       let total = 0
 
@@ -1632,6 +1646,7 @@ app.get(
           context,
           {
             itemType: type || undefined,
+            excludeItemTypes: hiddenTypes,
             state: stateFilter || undefined,
             search: search || undefined,
             limit,
@@ -1656,6 +1671,10 @@ app.get(
           eq(items.designId, designId),
           eq(items.isCurrent, true),
         ]
+
+        if (hiddenTypes.length > 0) {
+          conditions.push(notInArray(items.itemType, hiddenTypes))
+        }
 
         if (type) {
           conditions.push(eq(items.itemType, type))
@@ -2902,6 +2921,8 @@ app.get(
       // the parent check is what keeps children out of this list.
       const orphans: Array<OrphanItem> = allItems
         .filter((item) => {
+          // An item of a switched-off feature module has no page to open.
+          if (!isItemTypeEnabled(item.itemType)) return false
           if (item.itemType !== 'Part') return true
           return !hasParent.has(item.id) && item.inDesignStructure !== true
         })

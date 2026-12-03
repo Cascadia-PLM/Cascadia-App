@@ -8,6 +8,7 @@ import { BranchService } from '@/services/BranchService'
 import { CommitService } from '@/services/CommitService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { NotFoundError } from '@/errors'
+import { disabledItemTypes } from '@/modules/enablement'
 import {
   requireBranchAccess,
   requireDesignManageAuthority,
@@ -126,6 +127,7 @@ app.get(
 
       const result = await VersionResolver.getBranchItems(id, {
         itemType: query.itemType,
+        excludeItemTypes: disabledItemTypes(),
         state: query.state,
         search: query.search,
         includeDeleted: query.includeDeleted,

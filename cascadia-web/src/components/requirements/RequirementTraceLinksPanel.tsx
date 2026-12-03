@@ -18,6 +18,7 @@ import {
 } from '@/query'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { useItemTypeEnabled } from '@/hooks/useFeatureModules'
 import { getItemTypeLabel } from '@/items/item-type-ui'
 import { ItemLink } from '@/components/items/ItemLink'
 import { StateBadge } from '@/components/items/StateBadge'
@@ -138,12 +139,16 @@ export function RequirementTraceLinksPanel({
   isEditable = false,
 }: RequirementTraceLinksPanelProps) {
   const config = KINDS[kind]
+  // Only the types this deployment runs: a system element is an allocation
+  // target only with System Architecture.
+  const itemTypeEnabled = useItemTypeEnabled()
+  const candidateTypes = config.candidateTypes.filter(itemTypeEnabled)
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const [showSearch, setShowSearch] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [candidateType, setCandidateType] = useState<string>(
-    config.candidateTypes[0] ?? 'Part',
+    candidateTypes[0] ?? 'Part',
   )
   const [busy, setBusy] = useState<string | null>(null)
   // Affirming is a review record, not an edit of the link, so it is offered
@@ -251,13 +256,13 @@ export function RequirementTraceLinksPanel({
         {showSearch && isEditable && (
           <div className="space-y-2">
             <div className="flex gap-2">
-              {config.candidateTypes.length > 1 && (
+              {candidateTypes.length > 1 && (
                 <Select value={candidateType} onValueChange={setCandidateType}>
                   <SelectTrigger className="w-40">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {config.candidateTypes.map((type) => (
+                    {candidateTypes.map((type) => (
                       <SelectItem key={type} value={type}>
                         {getItemTypeLabel(type)}
                       </SelectItem>

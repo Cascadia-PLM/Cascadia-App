@@ -35,6 +35,7 @@ import {
   useItemPreviewableFiles,
 } from '@/components/vault'
 import { WorkInstructionsForPartPanel } from '@/components/work-instructions'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
 import {
@@ -214,6 +215,7 @@ export function PartDetail({
       initialPart || { ...createEmptyPart(), designId: defaultDesignId ?? '' },
   )
   const [isEditing, setIsEditing] = useState(isCreateMode)
+  const mesEnabled = useModuleEnabled('mes')
   const [isCheckoutDialogOpen, setIsCheckoutDialogOpen] = useState(false)
   const [isImpactDialogOpen, setIsImpactDialogOpen] = useState(false)
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
@@ -826,7 +828,7 @@ export function PartDetail({
             {!isCreateMode && (
               <TabsTrigger value="sources">Sources</TabsTrigger>
             )}
-            {!isCreateMode && (
+            {!isCreateMode && mesEnabled && (
               <TabsTrigger value="work-instructions">
                 Work Instructions
               </TabsTrigger>
@@ -1040,7 +1042,7 @@ export function PartDetail({
           )}
 
           {/* Work Instructions Tab (only for existing parts) */}
-          {!isCreateMode && currentPart.id && (
+          {!isCreateMode && mesEnabled && currentPart.id && (
             <TabsContent value="work-instructions" className="mt-6">
               <WorkInstructionsForPartPanel
                 partId={currentPart.id}

@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-router'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { moduleOfWebPath } from '@cascadia/commons/modules/feature-modules'
 import { queryClient } from '../query/client'
 import { authSessionQuery } from '../query/options/auth'
 
@@ -58,6 +59,19 @@ export const Route = createRootRouteWithContext<RouterContext>()({
           redirect: location.href,
         },
       })
+    }
+
+    // A page that belongs to a feature module this deployment switched off
+    // goes home rather than rendering against an API that will refuse it.
+    // The sidebar already offers no way here; this is for a bookmark or a
+    // link in an old notification.
+    const owningModule = moduleOfWebPath(location.pathname)
+    if (
+      owningModule &&
+      session.modules &&
+      !session.modules.includes(owningModule)
+    ) {
+      throw redirect({ to: '/' })
     }
 
     // First-time setup wizard redirect: an administrator landing on any

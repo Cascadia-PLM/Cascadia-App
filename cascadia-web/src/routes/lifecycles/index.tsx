@@ -204,8 +204,8 @@ function LifecyclesListPage() {
               </Badge>
             </div>
             <CardDescription>
-              Lifecycles for Parts, Documents, and Requirements. Items can only
-              transition through ECO actions.
+              Lifecycles for released items such as Parts and Documents. Items
+              can only transition through ECO actions.
             </CardDescription>
           </CardHeader>
           <CardContent>

@@ -40,6 +40,7 @@ import { Button } from '@/components/ui/Button'
 import { FullscreenGraphWrapper } from '@/components/ui/FullscreenGraphWrapper'
 import { itemThreadQuery } from '@/query'
 import { useTheme } from '@/theme'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 
 interface DigitalThreadNavigatorProps {
   itemId: string
@@ -66,6 +67,15 @@ export function DigitalThreadNavigator({
   defaultExpanded = false,
 }: DigitalThreadNavigatorProps) {
   const { theme } = useTheme()
+  // Lanes that only hold a switched-off module's items are neither asked for
+  // nor drawn.
+  const domainEnabled = useThreadDomainEnabled()
+  const threadDomains = useMemo(
+    () => THREAD_DOMAINS.filter(domainEnabled),
+    [domainEnabled],
+  )
+  const mesEnabled = domainEnabled('manufacturing')
+  const requirementsEnabled = domainEnabled('requirements')
   const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const [upstreamDepth, setUpstreamDepth] = useState(3)
   const [downstreamDepth, setDownstreamDepth] = useState(3)
@@ -97,7 +107,7 @@ export function DigitalThreadNavigator({
   const threadQuery = useQuery(
     itemThreadQuery<ThreadResponse>(
       itemId,
-      { upstreamDepth, downstreamDepth, bomDepth, domains: THREAD_DOMAINS },
+      { upstreamDepth, downstreamDepth, bomDepth, domains: threadDomains },
       isExpanded,
     ),
   )
@@ -390,30 +400,34 @@ export function DigitalThreadNavigator({
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-amber-100 dark:bg-amber-900 border border-amber-300 dark:border-amber-700" />
-              <Factory className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              <span className="text-sm text-slate-600 dark:text-slate-400">
-                Manufacturing (MBOM)
-              </span>
-              {manufacturingCount > 0 && (
-                <span className="text-xs text-slate-500">
-                  ({manufacturingCount})
+            {mesEnabled && (
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 rounded bg-amber-100 dark:bg-amber-900 border border-amber-300 dark:border-amber-700" />
+                <Factory className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                <span className="text-sm text-slate-600 dark:text-slate-400">
+                  Manufacturing (MBOM)
                 </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-emerald-100 dark:bg-emerald-900 border border-emerald-300 dark:border-emerald-700" />
-              <Package className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              <span className="text-sm text-slate-600 dark:text-slate-400">
-                Physical (As-Built)
-              </span>
-              {physicalCount > 0 && (
-                <span className="text-xs text-slate-500">
-                  ({physicalCount})
+                {manufacturingCount > 0 && (
+                  <span className="text-xs text-slate-500">
+                    ({manufacturingCount})
+                  </span>
+                )}
+              </div>
+            )}
+            {mesEnabled && (
+              <div className="flex items-center gap-2">
+                <div className="w-4 h-4 rounded bg-emerald-100 dark:bg-emerald-900 border border-emerald-300 dark:border-emerald-700" />
+                <Package className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span className="text-sm text-slate-600 dark:text-slate-400">
+                  Physical (As-Built)
                 </span>
-              )}
-            </div>
+                {physicalCount > 0 && (
+                  <span className="text-xs text-slate-500">
+                    ({physicalCount})
+                  </span>
+                )}
+              </div>
+            )}
             {stats &&
               (stats.mbomCoverage > 0 ||
                 stats.requirementsCoverage > 0 ||
@@ -447,9 +461,7 @@ export function DigitalThreadNavigator({
 
           {!loading && !error && nodes.length === 0 && (
             <div className="text-center py-8 text-slate-500">
-              No thread relationships found. This item is not linked to any
-              requirements, Engineering or Manufacturing designs, tests, work
-              orders, or physical parts.
+              No thread relationships found for this item.
             </div>
           )}
 
@@ -506,10 +518,14 @@ export function DigitalThreadNavigator({
               footer={
                 <div className="text-sm text-slate-600 dark:text-slate-400">
                   <p>
-                    Showing {engineeringCount} engineering, {manufacturingCount}{' '}
-                    manufacturing, {physicalCount} physical, {requirementsCount}{' '}
-                    requirement, and {validationCount} test items. Dashed lines
-                    indicate cross-domain links.
+                    Showing {engineeringCount} engineering
+                    {mesEnabled
+                      ? `, ${manufacturingCount} manufacturing, ${physicalCount} physical`
+                      : ''}
+                    {requirementsEnabled
+                      ? `, ${requirementsCount} requirement, ${validationCount} test`
+                      : ''}{' '}
+                    items. Dashed lines indicate cross-domain links.
                   </p>
                   <p className="mt-1 text-xs">
                     Use mouse wheel to zoom, drag to pan. Click item numbers to

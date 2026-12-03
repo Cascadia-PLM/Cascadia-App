@@ -14,6 +14,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm'
+import { moduleVisibleItemsCondition } from '../../modules/visibility'
 import { db } from '../../db'
 import { likeContains } from '../../db/like-pattern'
 import {
@@ -159,6 +160,10 @@ export class ItemSearchService {
       eq(items.itemType, type),
       notDeleted(),
     ]
+    // Every search in this file is a listing for someone to read, so each
+    // leaves out what a switched-off feature module owns.
+    const moduleVisible = moduleVisibleItemsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
 
     // Only return current revisions by default (avoid duplicates from working copies)
     if (criteria.currentOnly !== false) {
@@ -431,7 +436,11 @@ export class ItemSearchService {
       )
     }
 
-    const conditions = [searchCondition, notDeleted()]
+    const conditions = [
+      searchCondition,
+      notDeleted(),
+      moduleVisibleItemsCondition(),
+    ]
 
     // Only return current revisions by default
     if (options?.currentOnly !== false) {
@@ -501,6 +510,8 @@ export class ItemSearchService {
       // Definitions only: usages would show the same item once per structure
       isNull(items.usageOf),
     ]
+    const moduleVisible = moduleVisibleItemsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
 
     // An empty readable-type set matches nothing — see GlobalSearchCriteria.
     conditions.push(

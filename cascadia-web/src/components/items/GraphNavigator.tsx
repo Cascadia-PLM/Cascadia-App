@@ -454,7 +454,7 @@ export function GraphNavigator({
                       </div>
                     )}
                   <div className="mt-2">
-                    <EdgeDirectionLegend example="a Part that Satisfies a Requirement points at the Requirement" />
+                    <EdgeDirectionLegend example="a BOM line on an assembly points at the part it uses" />
                   </div>
                   <p className="mt-1 text-xs">
                     Use mouse wheel to zoom, drag to pan. Click item numbers to

@@ -852,14 +852,14 @@ export function ScopeGraphView({
                 </div>
               </div>
               <div className="mt-2">
-                <EdgeDirectionLegend example="a Part that Satisfies a Requirement points at the Requirement" />
+                <EdgeDirectionLegend example="a BOM line on an assembly points at the part it uses" />
               </div>
               <p className="mt-2 text-xs">
                 Click +/− buttons to drill down step by step: program → designs
-                → items → related items (work instructions, work orders,
-                physical parts, …). Designs show their top-level items; expand
-                an item to reveal what sits beneath it. The type filter applies
-                when expanding designs. Click a code to open its page.
+                → items → related items (documents, change orders, …). Designs
+                show their top-level items; expand an item to reveal what sits
+                beneath it. The type filter applies when expanding designs.
+                Click a code to open its page.
               </p>
             </div>
           }

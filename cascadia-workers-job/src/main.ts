@@ -78,6 +78,7 @@ import { startWebhookDeliveryPump } from '@cascadia/api/webhooks/pump'
 import { RabbitMQClient } from '@cascadia/api/jobs/rabbitmq/client'
 import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
+import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import { redactUrlCredentials } from '@cascadia/api/logging/redact-url'
 import {
@@ -208,6 +209,11 @@ export async function runJobsWorker(): Promise<void> {
   // during startup, when a misconfigured worker is at its most likely to die
   // in a way nothing reports.
   installProcessBackstops()
+
+  // A misspelt CASCADIA_DISABLED_MODULES stops this process the way it stops
+  // the app: the worker creates items too, and must agree with the app about
+  // which modules exist.
+  assertModuleConfiguration()
 
   // The database half of item-type registration, awaited for the same reason
   // the HTTP server awaits it: a job that resolves a lifecycle must see the

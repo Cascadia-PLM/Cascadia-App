@@ -23,6 +23,7 @@ import type {
   ImpactDirection,
 } from '@cascadia/commons/services/types/impact-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import { apiFetch } from '@/api/client'
 import { cn } from '@/utils'
 import {
@@ -118,6 +119,7 @@ export function ImpactAnalysisDialog({
   itemName,
 }: ImpactAnalysisDialogProps) {
   const navigate = useNavigate()
+  const domainEnabled = useThreadDomainEnabled()
 
   // Wizard state
   const [step, setStep] = useState<WizardStep>('configure')
@@ -162,7 +164,7 @@ export function ImpactAnalysisDialog({
             changeType,
             direction,
             maxDepth,
-            includeDomains,
+            includeDomains: includeDomains.filter(domainEnabled),
           }),
         },
       )
@@ -173,7 +175,7 @@ export function ImpactAnalysisDialog({
       setError(err instanceof Error ? err.message : 'Analysis failed')
       setStep('configure')
     }
-  }, [itemId, changeType, direction, maxDepth, includeDomains])
+  }, [itemId, changeType, direction, maxDepth, includeDomains, domainEnabled])
 
   // Create ECO from selection
   const createChangeOrderFromSelection = useCallback(async () => {
@@ -327,26 +329,28 @@ export function ImpactAnalysisDialog({
             <div className="space-y-3">
               <Label className="text-sm font-medium">Include Domains</Label>
               <div className="flex flex-wrap gap-3">
-                {domainOptions.map(({ value, label, Icon }) => (
-                  <label
-                    key={value}
-                    className={cn(
-                      'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
-                      includeDomains.includes(value)
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
-                    )}
-                  >
-                    <Checkbox
-                      checked={includeDomains.includes(value)}
-                      onCheckedChange={() => toggleDomain(value)}
-                    />
-                    <Icon className="h-4 w-4 text-slate-700 dark:text-slate-100" />
-                    <span className="text-sm text-slate-900 dark:text-slate-100">
-                      {label}
-                    </span>
-                  </label>
-                ))}
+                {domainOptions
+                  .filter(({ value }) => domainEnabled(value))
+                  .map(({ value, label, Icon }) => (
+                    <label
+                      key={value}
+                      className={cn(
+                        'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
+                        includeDomains.includes(value)
+                          ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
+                          : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                      )}
+                    >
+                      <Checkbox
+                        checked={includeDomains.includes(value)}
+                        onCheckedChange={() => toggleDomain(value)}
+                      />
+                      <Icon className="h-4 w-4 text-slate-700 dark:text-slate-100" />
+                      <span className="text-sm text-slate-900 dark:text-slate-100">
+                        {label}
+                      </span>
+                    </label>
+                  ))}
               </div>
               {includeDomains.length === 0 && (
                 <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">

@@ -22,7 +22,7 @@ const lifecycleTypeInfo: Record<
   Driven: {
     label: 'Driven',
     description: 'Controlled by change orders (states only, no transitions)',
-    examples: 'Parts, Documents, Requirements',
+    examples: 'Parts, Documents',
   },
   Driving: {
     label: 'Driving',

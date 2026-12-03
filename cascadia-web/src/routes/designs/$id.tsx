@@ -12,6 +12,7 @@ import { DesignPageHeader } from '@/components/designs/DesignPageHeader'
 import { DesignDetailsSection } from '@/components/designs/DesignDetailsSection'
 import { CloneDesignDialog } from '@/components/designs/CloneDesignDialog'
 import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import { GapAnalysisDialog } from '@/components/gaps/GapAnalysisDialog'
 import { UpstreamChangesBanner } from '@/components/mbom/UpstreamChangesBanner'
 import { HistoricalViewBanner } from '@/components/designs/HistoricalViewBanner'
@@ -105,6 +106,9 @@ function DesignDetailPage() {
   const [isCloneDialogOpen, setIsCloneDialogOpen] = useState(false)
   const [isMbomDialogOpen, setIsMbomDialogOpen] = useState(false)
   const [isGapAnalysisOpen, setIsGapAnalysisOpen] = useState(false)
+  const mesEnabled = useModuleEnabled('mes')
+  const requirementsEnabled = useModuleEnabled('requirements')
+  const architectureEnabled = useModuleEnabled('system-architecture')
 
   const { data: design } = useQuery(designDetailQuery(id))
   const { data: branches = [] } = useQuery(designBranchesQuery<Branch>(id))
@@ -158,19 +162,27 @@ function DesignDetailPage() {
   if (!design) return null
 
   // Check if this is an Engineering design that can be released to manufacturing
-  const canReleaseToManufacturing = design.designType === 'Engineering'
+  const canReleaseToManufacturing =
+    mesEnabled && design.designType === 'Engineering'
 
   // Check if this is a Manufacturing design that should show upstream changes
-  const isManufacturingDesign = design.designType === 'Manufacturing'
+  const isManufacturingDesign =
+    mesEnabled && design.designType === 'Manufacturing'
 
   // Determine if this is a family or library design
   const isFamily = design.designType === 'Family'
   const isLibrary = design.designType === 'Library'
 
   // Active tab from URL (default varies by design type)
-  const activeTab =
-    searchParams.tab ||
-    (isFamily ? 'members' : isLibrary ? 'items' : 'structure')
+  const defaultTab = isFamily ? 'members' : isLibrary ? 'items' : 'structure'
+  // A link to a tab whose feature module is switched off lands on the default
+  // tab rather than on an empty panel.
+  const requestedTab =
+    (searchParams.tab === 'requirements' && !requirementsEnabled) ||
+    (searchParams.tab === 'architecture' && !architectureEnabled)
+      ? undefined
+      : searchParams.tab
+  const activeTab = requestedTab || defaultTab
 
   // Handle tab change
   const handleTabChange = (tab: DesignDetailTab) => {
@@ -229,7 +241,9 @@ function DesignDetailPage() {
             ? () => setIsMbomDialogOpen(true)
             : undefined
         }
-        onGapAnalysis={() => setIsGapAnalysisOpen(true)}
+        onGapAnalysis={
+          requirementsEnabled ? () => setIsGapAnalysisOpen(true) : undefined
+        }
       />
 
       {/* Clone Design Dialog */}
@@ -253,13 +267,15 @@ function DesignDetailPage() {
       )}
 
       {/* Gap Analysis Dialog */}
-      <GapAnalysisDialog
-        open={isGapAnalysisOpen}
-        onOpenChange={setIsGapAnalysisOpen}
-        designId={design.id}
-        designCode={design.code}
-        designName={design.name}
-      />
+      {requirementsEnabled && (
+        <GapAnalysisDialog
+          open={isGapAnalysisOpen}
+          onOpenChange={setIsGapAnalysisOpen}
+          designId={design.id}
+          designCode={design.code}
+          designName={design.name}
+        />
+      )}
 
       {/* Upstream Changes Banner for Manufacturing Designs */}
       {isManufacturingDesign && !isHistoricalView && (
@@ -375,8 +391,12 @@ function DesignDetailPage() {
         >
           <TabsList className="grid w-full grid-cols-7">
             <TabsTrigger value="structure">Structure</TabsTrigger>
-            <TabsTrigger value="requirements">Requirements</TabsTrigger>
-            <TabsTrigger value="architecture">Architecture</TabsTrigger>
+            {requirementsEnabled && (
+              <TabsTrigger value="requirements">Requirements</TabsTrigger>
+            )}
+            {architectureEnabled && (
+              <TabsTrigger value="architecture">Architecture</TabsTrigger>
+            )}
             <TabsTrigger value="graph">Graph</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
             <TabsTrigger value="ecos">Change Orders</TabsTrigger>
@@ -401,24 +421,28 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="requirements" className="mt-6">
-            <RequirementsTab
-              designId={design.id}
-              designCode={design.code}
-              programId={design.programId}
-              versionContext={context}
-              isHistoricalView={isHistoricalView}
-            />
-          </TabsContent>
+          {requirementsEnabled && (
+            <TabsContent value="requirements" className="mt-6">
+              <RequirementsTab
+                designId={design.id}
+                designCode={design.code}
+                programId={design.programId}
+                versionContext={context}
+                isHistoricalView={isHistoricalView}
+              />
+            </TabsContent>
+          )}
 
-          <TabsContent value="architecture" className="mt-6">
-            <ArchitectureTab
-              designId={design.id}
-              designCode={design.code}
-              versionContext={context}
-              isHistoricalView={isHistoricalView}
-            />
-          </TabsContent>
+          {architectureEnabled && (
+            <TabsContent value="architecture" className="mt-6">
+              <ArchitectureTab
+                designId={design.id}
+                designCode={design.code}
+                versionContext={context}
+                isHistoricalView={isHistoricalView}
+              />
+            </TabsContent>
+          )}
 
           <TabsContent value="graph" className="mt-6">
             <Card>

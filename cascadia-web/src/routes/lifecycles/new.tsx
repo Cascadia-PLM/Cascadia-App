@@ -360,7 +360,7 @@ function NewLifecyclePage() {
                       <strong>Driven:</strong> ECO-controlled lifecycles that
                       define valid states. Items transition only through ECOs.
                     </p>
-                    <p>Use for: Parts, Documents, Requirements</p>
+                    <p>Use for: Parts, Documents and other released items</p>
                     <p>
                       <strong>Note:</strong> Define states only - transitions
                       are handled by the Driving lifecycle (ECO workflow).

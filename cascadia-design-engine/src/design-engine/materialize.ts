@@ -41,6 +41,7 @@ import type {
   MaterializationPreview,
   MaterializationResult,
 } from './types'
+import { isItemTypeEnabled } from '@/modules/enablement'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
@@ -255,7 +256,12 @@ export class MaterializationService {
     walkNode(bom.rootAssembly)
 
     // Count requirements to create (rejected requirements never materialize)
-    const requirementsToCreate = activeRequirements(artifacts.requirements)
+    // A deployment without the System Architecture module keeps the session's
+    // requirements as the design brief they already are, and creates no
+    // Requirement items; one without MES creates no work instructions.
+    const requirementsToCreate = isItemTypeEnabled('Requirement')
+      ? activeRequirements(artifacts.requirements)
+      : []
     const newRequirementsCount = requirementsToCreate.length
 
     // Add requirements to items list
@@ -269,7 +275,9 @@ export class MaterializationService {
     }
 
     const instructions = (
-      artifacts.workInstructions?.instructions ?? []
+      isItemTypeEnabled('WorkInstruction')
+        ? (artifacts.workInstructions?.instructions ?? [])
+        : []
     ).filter((draft) => draft.steps.length > 0)
     for (const draft of instructions) {
       items.push({
@@ -614,7 +622,11 @@ export class MaterializationService {
       Other: 'Business',
     }
 
-    for (const req of activeRequirements(artifacts.requirements)) {
+    // Skipped with the System Architecture module off — see the plan above.
+    const requirementsToCreate = isItemTypeEnabled('Requirement')
+      ? activeRequirements(artifacts.requirements)
+      : []
+    for (const req of requirementsToCreate) {
       const { itemId, itemNumber } = await createItem(
         req.tempId,
         'Requirement',
@@ -852,7 +864,11 @@ export class MaterializationService {
       created: 0,
       failed: [] as Array<{ name: string; reason: string }>,
     }
-    for (const draft of artifacts.workInstructions?.instructions ?? []) {
+    // None with the MES module off — see the plan above.
+    const instructionDrafts = isItemTypeEnabled('WorkInstruction')
+      ? (artifacts.workInstructions?.instructions ?? [])
+      : []
+    for (const draft of instructionDrafts) {
       if (draft.steps.length === 0) continue
       const outputPartId = tempIdToItemId.get(draft.outputTempId)
       if (!outputPartId) {

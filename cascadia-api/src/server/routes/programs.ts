@@ -8,6 +8,10 @@ import { tagged } from '../adapter'
 import { rtmGapSchema, rtmTotalsSchema } from './designs'
 import type { ScopeGraphEdge, ScopeGraphNode } from '@/api/scope-graph'
 import {
+  moduleHiddenDesignIds,
+  moduleVisibleItemsCondition,
+} from '@/modules/visibility'
+import {
   ProgramService,
   memberAddSchema,
   memberUpdateSchema,
@@ -249,7 +253,15 @@ app.get(
         const nodes: Array<ScopeGraphNode> = [makeProgramNode(program, 0)]
         const edges: Array<ScopeGraphEdge> = []
 
-        const programDesigns = await DesignService.listByProgram(params.id)
+        // Designs and item types a switched-off feature module owns are
+        // neither drawn nor counted.
+        const everyDesign = await DesignService.listByProgram(params.id)
+        const hiddenDesigns = await moduleHiddenDesignIds(
+          everyDesign.map((d) => d.id),
+        )
+        const programDesigns = everyDesign.filter(
+          (d) => !hiddenDesigns.has(d.id),
+        )
         for (const design of programDesigns) {
           nodes.push(makeDesignNode(design, 1))
           edges.push(
@@ -273,6 +285,7 @@ app.get(
                     inArray(items.designId, designIds),
                     eq(items.isCurrent, true),
                     notDeleted(),
+                    moduleVisibleItemsCondition(),
                   ),
                 )
                 .groupBy(items.itemType)

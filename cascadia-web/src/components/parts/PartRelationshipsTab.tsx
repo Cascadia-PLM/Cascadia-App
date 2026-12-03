@@ -6,6 +6,7 @@ import { DigitalThreadNavigator } from '@/components/thread'
 import { PartRelationshipsPanel } from '@/components/items/PartRelationshipsPanel'
 import { RequirementLinkingPanel } from '@/components/requirements/RequirementLinkingPanel'
 import { PartValidationPanel } from '@/components/parts/PartValidationPanel'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import { Card, CardContent } from '@/components/ui'
 
 /**
@@ -25,6 +26,8 @@ export function PartRelationshipsTab({
   branchId?: string
   isEditing: boolean
 }) {
+  const requirementsEnabled = useModuleEnabled('requirements')
+
   if (!part.id) {
     return (
       <Card>
@@ -51,16 +54,20 @@ export function PartRelationshipsTab({
         branchId={branchId}
         readOnly={!isEditing}
       />
-      <RequirementLinkingPanel
-        itemId={part.id}
-        designId={part.designId}
-        readOnly={!isEditing}
-      />
-      <PartValidationPanel
-        partId={part.id}
-        designId={part.designId}
-        isEditable={isEditing}
-      />
+      {requirementsEnabled && (
+        <RequirementLinkingPanel
+          itemId={part.id}
+          designId={part.designId}
+          readOnly={!isEditing}
+        />
+      )}
+      {requirementsEnabled && (
+        <PartValidationPanel
+          partId={part.id}
+          designId={part.designId}
+          isEditable={isEditing}
+        />
+      )}
     </>
   )
 }

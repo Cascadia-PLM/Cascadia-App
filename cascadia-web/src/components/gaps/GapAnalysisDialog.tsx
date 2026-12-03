@@ -21,6 +21,7 @@ import type {
   GapType,
 } from '@cascadia/commons/services/types/gap-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import { apiFetch } from '@/api/client'
 import { cn } from '@/utils'
 import {
@@ -88,6 +89,9 @@ const gapTypeOptions: Array<{
   },
 ]
 
+/** Gap types that only exist with a manufacturing BOM. */
+const MES_GAP_TYPES: Array<GapType> = ['unmapped_ebom_item', 'orphan_mbom_item']
+
 const severityOptions: Array<{
   value: GapSeverity
   label: string
@@ -119,6 +123,17 @@ export function GapAnalysisDialog({
   designCode,
   designName,
 }: GapAnalysisDialogProps) {
+  // The MBOM gap types and the Manufacturing domain are MES's: without it
+  // they are neither offered nor sent.
+  const domainEnabled = useThreadDomainEnabled()
+  const mesEnabled = domainEnabled('manufacturing')
+  const offeredGapTypes = gapTypeOptions.filter(
+    (option) => mesEnabled || !MES_GAP_TYPES.includes(option.value),
+  )
+  const offeredDomains = domainOptions.filter(({ value }) =>
+    domainEnabled(value),
+  )
+
   // Wizard state
   const [step, setStep] = useState<WizardStep>('configure')
 
@@ -185,8 +200,10 @@ export function GapAnalysisDialog({
         {
           method: 'POST',
           body: JSON.stringify({
-            includeTypes,
-            includeDomains,
+            includeTypes: includeTypes.filter(
+              (type) => mesEnabled || !MES_GAP_TYPES.includes(type),
+            ),
+            includeDomains: includeDomains.filter(domainEnabled),
             includeSeverities,
           }),
         },
@@ -198,7 +215,14 @@ export function GapAnalysisDialog({
       setError(err instanceof Error ? err.message : 'Analysis failed')
       setStep('configure')
     }
-  }, [designId, includeTypes, includeDomains, includeSeverities])
+  }, [
+    designId,
+    includeTypes,
+    includeDomains,
+    includeSeverities,
+    mesEnabled,
+    domainEnabled,
+  ])
 
   // Reset dialog state when closed
   const handleOpenChange = (nextOpen: boolean) => {
@@ -212,7 +236,7 @@ export function GapAnalysisDialog({
 
   // Select all types
   const selectAllTypes = () => {
-    setIncludeTypes(gapTypeOptions.map((o) => o.value))
+    setIncludeTypes(offeredGapTypes.map((o) => o.value))
   }
 
   // Clear all types
@@ -272,7 +296,7 @@ export function GapAnalysisDialog({
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                {gapTypeOptions.map((option) => (
+                {offeredGapTypes.map((option) => (
                   <label
                     key={option.value}
                     className={cn(
@@ -303,7 +327,7 @@ export function GapAnalysisDialog({
             <div className="space-y-3">
               <Label className="text-sm font-medium">Include Domains</Label>
               <div className="flex flex-wrap gap-3">
-                {domainOptions.map(({ value, label, Icon }) => (
+                {offeredDomains.map(({ value, label, Icon }) => (
                   <label
                     key={value}
                     className={cn(

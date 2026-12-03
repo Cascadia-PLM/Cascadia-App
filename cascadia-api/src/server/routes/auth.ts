@@ -6,6 +6,7 @@ import { decodeIdToken, generateCodeVerifier, generateState } from 'arctic'
 import { z } from 'zod'
 import { SettingKeys } from '@cascadia/commons/config/SettingKeys'
 import { tagged } from '../adapter'
+import { enabledModules } from '@/modules/enablement'
 import { apiHandler } from '@/api/handler'
 import { AuthService } from '@/auth/AuthService'
 import { UserService } from '@/auth/UserService'
@@ -240,6 +241,10 @@ app.get(
             name: sessionData.user.name,
           },
           setupStatus,
+          // Which feature modules this deployment runs, so the client can
+          // decide what to offer without a request of its own. Presentation
+          // only: the API gate answers for itself.
+          modules: enabledModules(),
         }
       } catch {
         return { authenticated: false }

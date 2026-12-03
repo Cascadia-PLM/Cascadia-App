@@ -4,6 +4,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Shield, Users } from 'lucide-react'
+import { useResourceEnabled } from '@/hooks/useFeatureModules'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
 import { roleListQuery } from '@/query'
@@ -15,6 +16,7 @@ export const Route = createFileRoute('/admin/roles')({
 })
 
 function RolesPage() {
+  const resourceEnabled = useResourceEnabled()
   const { data: roles = [], isPending, error } = useQuery(roleListQuery())
 
   if (isPending) {
@@ -81,8 +83,9 @@ function RolesPage() {
                 </h4>
                 <div className="space-y-2">
                   {role.permissions ? (
-                    Object.entries(role.permissions).map(
-                      ([resource, actions]) => (
+                    Object.entries(role.permissions)
+                      .filter(([resource]) => resourceEnabled(resource))
+                      .map(([resource, actions]) => (
                         <div key={resource} className="text-sm">
                           <span className="font-medium text-foreground capitalize">
                             {resource.replace('_', ' ')}:
@@ -99,8 +102,7 @@ function RolesPage() {
                             ))}
                           </div>
                         </div>
-                      ),
-                    )
+                      ))
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       No permissions defined

@@ -30,6 +30,8 @@ import type {
   GapSeverity,
   GapType,
 } from '@cascadia/commons/services/types/gap-analysis'
+import { isModuleEnabled } from '@/modules/enablement'
+import { withoutLinksToHiddenItems } from '@/modules/visibility'
 // Wire types live in commons so the web can name them; re-exported so
 // server callers keep importing them from here.
 export type {
@@ -244,9 +246,11 @@ export class GapAnalysisService {
     // at the other end, so a release leaves them naming the row it superseded.
     // Allocation is the requirement's own outgoing edge and rides the
     // revision. See ItemRelationshipService.find{Incoming,Outgoing}Links.
-    const allocatedLinks = await ItemRelationshipService.findOutgoingLinks(
-      requirementIds,
-      ALLOCATED_TO_RELATIONSHIP,
+    const allocatedLinks = await withoutLinksToHiddenItems(
+      await ItemRelationshipService.findOutgoingLinks(
+        requirementIds,
+        ALLOCATED_TO_RELATIONSHIP,
+      ),
     )
     const satisfiedLinks = await ItemRelationshipService.findIncomingLinks(
       requirementIds,
@@ -425,7 +429,10 @@ export class GapAnalysisService {
       )
       .limit(1)
 
-    const hasMbom = derivedMboms.length > 0
+    // Without MES there is no manufacturing BOM to map to, whatever rows a
+    // derived design left behind: an unmapped-EBOM gap would point the
+    // user at a screen this deployment does not have.
+    const hasMbom = isModuleEnabled('mes') && derivedMboms.length > 0
 
     // Process each part
     for (const part of allParts) {
@@ -559,9 +566,11 @@ export class GapAnalysisService {
     if (requirementIds.length > 0) {
       // Same reads as findRequirementGaps, so the summary and the gap list
       // cannot disagree about what a revised requirement still covers.
-      const allocatedLinks = await ItemRelationshipService.findOutgoingLinks(
-        requirementIds,
-        ALLOCATED_TO_RELATIONSHIP,
+      const allocatedLinks = await withoutLinksToHiddenItems(
+        await ItemRelationshipService.findOutgoingLinks(
+          requirementIds,
+          ALLOCATED_TO_RELATIONSHIP,
+        ),
       )
       const satisfiedLinks = await ItemRelationshipService.findIncomingLinks(
         requirementIds,

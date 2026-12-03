@@ -76,6 +76,8 @@ import type {
   RtmTotals,
   RtmVerifyingTest,
 } from '@cascadia/commons/services/types/requirements-matrix'
+import { isItemTypeEnabled } from '@/modules/enablement'
+import { moduleHiddenDesignIds } from '@/modules/visibility'
 
 // Wire types live in commons so the web can name them; re-exported so server
 // callers keep importing them from here.
@@ -224,10 +226,14 @@ export class RequirementsMatrixService {
         resolved.id === edge.sourceId
       )
     })
+    // An allocation to an item of a switched-off feature module — a system
+    // element without System Architecture — is left out with the item.
     const keptOutgoing = outgoing.filter((edge) => {
       const named = namedById.get(edge.targetId)
       return (
-        named !== undefined && Boolean(resolvedByMaster.get(named.masterId))
+        named !== undefined &&
+        isItemTypeEnabled(named.itemType) &&
+        Boolean(resolvedByMaster.get(named.masterId))
       )
     })
 
@@ -399,7 +405,11 @@ export class RequirementsMatrixService {
    * open gaps across the program — the most important first.
    */
   static async forProgram(programId: string): Promise<RequirementsRollup> {
-    const programDesigns = await DesignService.listByProgram(programId)
+    const everyDesign = await DesignService.listByProgram(programId)
+    // A report, so it lists what the deployment shows: a design a switched-off
+    // feature module owns (a Manufacturing design without MES) has no line.
+    const hidden = await moduleHiddenDesignIds(everyDesign.map((d) => d.id))
+    const programDesigns = everyDesign.filter((d) => !hidden.has(d.id))
     const designs: Array<RequirementsRollupDesign> = []
     const openGaps: Array<RequirementsRollupGap> = []
     const totals = emptyTotals()

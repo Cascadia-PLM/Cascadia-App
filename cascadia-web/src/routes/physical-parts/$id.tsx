@@ -31,6 +31,7 @@ import { FileList, FileUploadZone } from '@/components/vault'
 import { apiFetch } from '@/api/client'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import {
   itemTextSearchQuery,
   physicalPartAsBuiltQuery,
@@ -53,6 +54,8 @@ function PhysicalPartDetailPage() {
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const { data: physicalPart } = useQuery(physicalPartDetailQuery(id))
+  // Requirement evidence needs the Requirements module.
+  const requirementsEnabled = useModuleEnabled('requirements')
 
   if (!physicalPart) return null
 
@@ -183,7 +186,7 @@ function PhysicalPartDetailPage() {
         </Card>
       </div>
 
-      <EvidenceCard physicalPartId={physicalPart.id} />
+      {requirementsEnabled && <EvidenceCard physicalPartId={physicalPart.id} />}
 
       <GenealogyCard physicalPartId={physicalPart.id} />
 

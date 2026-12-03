@@ -40,6 +40,10 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiFetch } from '@/api/client'
 import { useInvalidateResources } from '@/query'
 import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import {
+  useEnabledItemTypeOptions,
+  useItemTypeEnabled,
+} from '@/hooks/useFeatureModules'
 import { StateBadge } from '@/components/items/StateBadge'
 import { cn } from '@/utils'
 
@@ -84,9 +88,13 @@ export function NewRelationshipTypeDialog({
   const [customType, setCustomType] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [itemType, setItemType] = useState('Part')
-  const catalogSuggestions = sourceItemType
-    ? catalogEntriesFrom(sourceItemType)
-    : []
+  const itemTypeEnabled = useItemTypeEnabled()
+  // A cataloged type is offered only if it can point at something this
+  // deployment has: "Satisfies" runs Part → Requirement, and without the
+  // Requirements module there is no requirement to pick.
+  const catalogSuggestions = (
+    sourceItemType ? catalogEntriesFrom(sourceItemType) : []
+  ).filter((entry) => entry.targetTypes.some(itemTypeEnabled))
   const genericSuggestions = RELATIONSHIP_TYPE_SUGGESTIONS.filter(
     (type) => !catalogSuggestions.some((entry) => entry.value === type),
   )
@@ -139,11 +147,12 @@ export function NewRelationshipTypeDialog({
 
   const isBom = finalType === BOM_RELATIONSHIP_TYPE
   const catalogedType = catalogEntry(finalType)
+  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
   const targetTypeOptions = catalogedType
-    ? ITEM_TYPE_OPTIONS.filter((option) =>
+    ? itemTypeOptions.filter((option) =>
         catalogedType.targetTypes.includes(option.value),
       )
-    : ITEM_TYPE_OPTIONS
+    : itemTypeOptions
   const quantityInvalid = isBom
     ? !isValidQuantity(quantity)
     : quantity.trim() !== '' && !isValidQuantity(quantity)
@@ -229,8 +238,8 @@ export function NewRelationshipTypeDialog({
             {catalogedType && (
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 {catalogedType.description}. Runs{' '}
-                {catalogedType.sourceTypes.join(', ')} →{' '}
-                {catalogedType.targetTypes.join(', ')}.
+                {catalogedType.sourceTypes.filter(itemTypeEnabled).join(', ')} →{' '}
+                {catalogedType.targetTypes.filter(itemTypeEnabled).join(', ')}.
               </p>
             )}
           </div>

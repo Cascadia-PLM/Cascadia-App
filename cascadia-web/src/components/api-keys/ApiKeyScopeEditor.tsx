@@ -9,6 +9,7 @@ import type {
   PermissionAction,
   ResourceType,
 } from '@cascadia/commons/auth/permissions'
+import { useResourceEnabled } from '@/hooks/useFeatureModules'
 import { Checkbox, Label, Switch } from '@/components/ui'
 
 export interface ScopeState {
@@ -68,6 +69,7 @@ export function ApiKeyScopeEditor({
   onChange,
   scopableRoles,
 }: ApiKeyScopeEditorProps) {
+  const resourceEnabled = useResourceEnabled()
   const toggleAction = (resource: ResourceType, action: PermissionAction) => {
     const current = value.permissions[resource] ?? []
     const nextActions = current.includes(action)
@@ -183,7 +185,7 @@ export function ApiKeyScopeEditor({
                 </tr>
               </thead>
               <tbody>
-                {RESOURCE_TYPES.map((resource) => {
+                {RESOURCE_TYPES.filter(resourceEnabled).map((resource) => {
                   const actions = value.permissions[resource] ?? []
                   return (
                     <tr

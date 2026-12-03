@@ -28,6 +28,7 @@ import { db } from '@cascadia/api/db'
 import { users } from '@cascadia/api/db/schema/users'
 import { items, tools } from '@cascadia/api/db/schema/items'
 import { numberSequences } from '@cascadia/api/db/schema/numbering'
+import { isModuleEnabled } from '@cascadia/api/modules/enablement'
 
 // ============================================================================
 // Config
@@ -54,6 +55,15 @@ interface ToolSeedRow {
 }
 
 console.log('=== Tool Seed ===\n')
+
+// Tools are an MES item type. A deployment that switched the module off has
+// nowhere to show them, so seeding them would only plant rows nobody can open.
+if (!isModuleEnabled('mes')) {
+  console.log(
+    'MES module is disabled (CASCADIA_DISABLED_MODULES) — skipping the tool seed.',
+  )
+  process.exit(0)
+}
 
 const seedRows = JSON.parse(
   readFileSync(DATA_FILE, 'utf8'),

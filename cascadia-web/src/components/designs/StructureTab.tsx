@@ -818,7 +818,7 @@ export function StructureTab({
               </CollapsibleTrigger>
               <CardDescription>
                 Items in this design but not in the BOM hierarchy (documents,
-                requirements, and removed parts)
+                other items, and removed parts)
               </CardDescription>
             </CardHeader>
             <CollapsibleContent>

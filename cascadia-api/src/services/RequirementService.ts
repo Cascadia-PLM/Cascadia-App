@@ -32,6 +32,7 @@ import type {
   Requirement,
   VerificationWaiver,
 } from '@cascadia/commons/items/types/requirement'
+import { assertItemTypeEnabled, isItemTypeEnabled } from '@/modules/enablement'
 
 /**
  * The suspect flag a trace reader attaches to each link it lists — see
@@ -431,6 +432,9 @@ export class RequirementService {
         operation: 'allocateToDesign',
       })
     }
+    // A system element is an allocation target only where the deployment
+    // runs System Architecture.
+    assertItemTypeEnabled(targetItem.itemType)
 
     const ends = await resolveLinkEnds(
       requirement,
@@ -517,7 +521,7 @@ export class RequirementService {
     }
 
     const targetIds = relationships.map((r) => r.targetId)
-    const targetItems = await db
+    const everyTarget = await db
       .select({
         id: items.id,
         itemNumber: items.itemNumber,
@@ -528,6 +532,10 @@ export class RequirementService {
       })
       .from(items)
       .where(and(inArray(items.id, targetIds), notDeleted()))
+    // An allocation to an item of a switched-off feature module is not listed.
+    const targetItems = everyTarget.filter((item) =>
+      isItemTypeEnabled(item.itemType),
+    )
     const states = await ItemRelationshipService.suspectStatesFor(
       relationships.map((r) => r.id),
     )

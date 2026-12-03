@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm'
 import { z } from 'zod'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { moduleVisibleDesignsCondition } from '../modules/visibility'
 import { db } from '../db'
 import { DESIGN_CREATED, publishDomainEvent } from '../events'
 import { likeContains } from '../db/like-pattern'
@@ -578,6 +579,11 @@ export class DesignService {
     criteria: DesignSearchCriteria,
   ): Promise<DesignSearchResult> {
     const conditions: Array<SQL<unknown>> = []
+
+    // A listing for someone to read: designs a switched-off feature module
+    // owns (Manufacturing, without MES) are kept and left out.
+    const moduleVisible = moduleVisibleDesignsCondition()
+    if (moduleVisible) conditions.push(moduleVisible)
 
     // Archived filter (default: exclude archived)
     if (!criteria.includeArchived) {
@@ -1223,11 +1229,11 @@ export class DesignService {
       conditions.push(eq(designs.isArchived, false))
     }
 
-    // Get all designs
+    // Get all designs — less those a switched-off feature module owns.
     const allDesigns = await db
       .select()
       .from(designs)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .where(and(...conditions, moduleVisibleDesignsCondition()))
       .orderBy(designs.code)
 
     // Build hierarchy

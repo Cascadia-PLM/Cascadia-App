@@ -12,6 +12,7 @@ import type { Part } from '@cascadia/commons/items/types/part'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
 import type { MbomConfigurationInput } from '@/components/mbom/CreateMbomDialog'
 import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import {
   Badge,
   Button,
@@ -49,6 +50,7 @@ export function PartVariantsTab({
   isEditing: boolean
 }) {
   const { alert } = useAlertDialog()
+  const mesEnabled = useModuleEnabled('mes')
   const partId = part.id!
 
   const [model, setModel] = useState<OptionModel>(
@@ -188,8 +190,9 @@ export function PartVariantsTab({
             <CardTitle>Configure</CardTitle>
             <CardDescription>
               Pick a value per family to see the BOM a configuration resolves
-              to. Save the selections as a make, or derive a Manufacturing
-              design from them.
+              to. Save the selections as a make
+              {mesEnabled ? ', or derive a Manufacturing design from them' : ''}
+              .
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -209,7 +212,7 @@ export function PartVariantsTab({
                   : undefined
               }
               onCreateMbom={
-                design
+                design && mesEnabled
                   ? (chosen) => {
                       const matching = makes.find(
                         (m) =>

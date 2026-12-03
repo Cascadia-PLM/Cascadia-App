@@ -7,6 +7,7 @@ import { useMemo } from 'react'
 import { z } from 'zod'
 import type { DataGridColumn } from '@/components/ui'
 import type { SearchResultRow } from '@/query'
+import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -73,6 +74,7 @@ function SearchResultsPage() {
   // From the lifecycle definitions, so the filter offers exactly the states
   // an item can hold
   const stateOptions = useItemStateOptions()
+  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
 
   const {
     items: results,
@@ -90,7 +92,7 @@ function SearchResultsPage() {
         accessorKey: 'itemType',
         enableFiltering: true,
         filterType: 'multiSelect',
-        filterOptions: ITEM_TYPE_OPTIONS,
+        filterOptions: itemTypeOptions,
         meta: { width: '160px' },
         cell: ({ row }) => {
           const Icon = getItemTypeIcon(row.original.itemType)
@@ -202,7 +204,7 @@ function SearchResultsPage() {
         },
       },
     ],
-    [programs, designs, stateOptions],
+    [programs, designs, stateOptions, itemTypeOptions],
   )
 
   const term = searchParams.search?.trim()

@@ -7,6 +7,7 @@ import partsCad from '@/server/routes/parts-cad'
 import { initiateCollaborativeDesignTool } from '@/ai/tools/design-engine-tool'
 import { registerTool } from '@/ai/tools/registry'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
+import { isModuleEnabled } from '@/modules/enablement'
 import { aiGenerationConfig } from '@/jobs/definitions/ai-generation/config'
 import { assemblyComposeConfig } from '@/jobs/definitions/assembly-composition/config'
 import {
@@ -40,7 +41,7 @@ export function registerDesignEngine(): void {
   done = true
 
   registerTool(initiateCollaborativeDesignTool)
-  registerMultidomainStages()
+  registerMultidomainStages({ mesEnabled: () => isModuleEnabled('mes') })
   registerRoutes('api-root', '/api/v1/design-engine', designEngine)
 }
 

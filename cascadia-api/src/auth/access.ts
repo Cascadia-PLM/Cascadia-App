@@ -3,6 +3,11 @@
 
 import { eq, inArray } from 'drizzle-orm'
 import { AccessControlService } from './AccessControlService'
+import {
+  assertItemTypeEnabled,
+  assertModuleEnabled,
+} from '@/modules/enablement'
+import { isModuleHiddenDesign } from '@/modules/visibility'
 import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
@@ -30,6 +35,12 @@ export async function requireDesignAccess(
   if (!canAccess) {
     throw new PermissionDeniedError('design', 'read')
   }
+  // A Manufacturing design is the MES module's. With the module switched off
+  // it is kept but not served, by id any more than in a list — and the same
+  // goes for every item in it, which reaches this gate through
+  // `requireItemAccess`. Asked after the access check, so a caller who could
+  // not have read the design learns nothing new from the refusal.
+  if (await isModuleHiddenDesign(designId)) assertModuleEnabled('mes')
 }
 
 /**
@@ -265,6 +276,12 @@ export async function requireItemAccess(
       typeof itemOrId === 'string' ? itemOrId : '',
     )
   }
+
+  // An item of a feature module the deployment switched off is kept and not
+  // served. This is the by-id half of the rule the listings apply: without it
+  // the generic `/items/:id` router, the AI tools and anything else that
+  // takes an item id would answer for a row no list will show.
+  assertItemTypeEnabled(item.itemType)
 
   if (item.itemType === 'ChangeOrder') {
     await requireChangeOrderAccess(userId, item.id)

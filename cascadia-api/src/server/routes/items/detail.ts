@@ -12,6 +12,7 @@ import { relationshipMetadataSchema } from '@cascadia/commons/items/relationship
 import { tagged } from '../../adapter'
 import { requirePermission } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
+import { moduleHiddenItemIds } from '@/modules/visibility'
 import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -630,12 +631,20 @@ app.get(
           .map((rel) => rel.id),
       )
 
+      const hiddenTargets = await moduleHiddenItemIds(
+        relationships.map((rel) => rel.targetId),
+      )
+
       return {
-        relationships: relationships.map((rel) =>
-          isSuspectable(rel.relationshipType)
-            ? { ...rel, ...suspectFields(states, rel.id) }
-            : rel,
-        ),
+        relationships: relationships
+          // An edge to an item of a switched-off feature module is kept in
+          // the database and left out here: its far end has no page.
+          .filter((rel) => !hiddenTargets.has(rel.targetId))
+          .map((rel) =>
+            isSuspectable(rel.relationshipType)
+              ? { ...rel, ...suspectFields(states, rel.id) }
+              : rel,
+          ),
       }
     }),
   ),

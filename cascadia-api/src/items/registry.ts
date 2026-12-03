@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
+import { isItemTypeEnabled } from '../modules/enablement'
 import type { ItemTypeConfig } from '@cascadia/commons/items/types/base'
 import type { RuntimeItemTypeConfig } from './types/runtime-config'
 import type { LifecycleDefinition } from '@cascadia/commons/lifecycles/types'
@@ -286,9 +287,16 @@ class ItemTypeRegistry {
   static getAllTypes(): Array<ItemTypeConfig> {
     // Every key came from `codeDefinitions`, so `getType` answers for all of
     // them. (It used to assert non-null and then filter for null.)
-    return Array.from(this.codeDefinitions.keys()).map(
-      (name) => this.getType(name) as ItemTypeConfig,
-    )
+    //
+    // Types owned by a feature module the deployment switched off are left
+    // out: this is the list cross-type surfaces enumerate — enterprise
+    // search, the admin item-type page, the AI's knowledge of what exists —
+    // and none of them should offer a type that cannot be opened. `getType`
+    // and `hasType` still answer for them, so data created while the module
+    // was on keeps resolving.
+    return Array.from(this.codeDefinitions.keys())
+      .filter(isItemTypeEnabled)
+      .map((name) => this.getType(name) as ItemTypeConfig)
   }
 
   /**

@@ -29,6 +29,12 @@ export type { VersionContext } from '@cascadia/commons/versioning/version-contex
 
 export interface ItemFilters {
   itemType?: string
+  /**
+   * Item types to leave out. Set by listing routes to hide the types of a
+   * feature module the deployment switched off (`disabledItemTypes()`), and
+   * by nothing else: callers that compute over the items must see them all.
+   */
+  excludeItemTypes?: ReadonlyArray<string>
   state?: string
   search?: string
   includeDeleted?: boolean
@@ -745,6 +751,9 @@ export class VersionResolver {
     if (filters?.itemType) {
       conditions.push(sql`${col('item_type')} = ${filters.itemType}`)
     }
+    for (const excluded of filters?.excludeItemTypes ?? []) {
+      conditions.push(sql`${col('item_type')} <> ${excluded}`)
+    }
     if (filters?.state) {
       conditions.push(sql`${col('state')} = ${filters.state}`)
     }
@@ -1131,6 +1140,11 @@ export class VersionResolver {
 
     if (filters?.itemType) {
       result = result.filter((i) => i.itemType === filters.itemType)
+    }
+
+    const excluded = filters?.excludeItemTypes
+    if (excluded && excluded.length > 0) {
+      result = result.filter((i) => !excluded.includes(i.itemType))
     }
 
     if (filters?.state) {

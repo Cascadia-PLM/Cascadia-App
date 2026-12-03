@@ -24,6 +24,7 @@ import { ProgramHistoryGraphView } from '@/components/programs/ProgramHistoryGra
 import { ProgramModelViewer } from '@/components/programs/ProgramModelViewer'
 import { ProgramTeamCard } from '@/components/programs/ProgramTeamCard'
 import { ProgramRequirementsCard } from '@/components/programs/ProgramRequirementsCard'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
 import { ScopeGraphView } from '@/components/graph/ScopeGraphView'
 import {
   Badge,
@@ -118,6 +119,7 @@ function ProgramDetail({
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
 
+  const requirementsEnabled = useModuleEnabled('requirements')
   const [isEditing, setIsEditing] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [editProgram, setEditProgram] = useState<Program>(program)
@@ -376,7 +378,9 @@ function ProgramDetail({
               </Card>
 
               {/* 3D Model — pick a design, then a top-level part of it */}
-              <ProgramRequirementsCard programId={program.id} />
+              {requirementsEnabled && (
+                <ProgramRequirementsCard programId={program.id} />
+              )}
 
               <ProgramModelViewer designs={designs} />
 

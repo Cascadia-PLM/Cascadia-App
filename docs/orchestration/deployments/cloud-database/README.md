@@ -132,19 +132,27 @@ database needs.
 
 ### Step 3: Deploy Application
 
+This deployment is the [single-server stack](../single-server/) without its
+`postgres` profile — one compose file serves both, so there is none here.
+
 ```bash
 # On application server
-cd deployments/cloud-database
+cd deployments/single-server
 cp .env.example .env
-# Edit .env with your cloud DATABASE_URL
+# Apply the lines from ../cloud-database/.env.example: no `postgres` profile,
+# your DATABASE_URL, DATABASE_SSL=require
 
-docker-compose up -d
+docker compose up -d
+docker compose run --rm seed     # first administrator
 ```
+
+Or let the installer write the `.env`: `npm run deploy:install`, then choose
+**Cloud Database**.
 
 ## Files
 
-- `docker-compose.yml` - Application only (no database)
-- `.env.example` - Configuration template
+- `../single-server/docker-compose.yml` - The stack; the database is a profile
+- `.env.example` - The lines that differ for a managed database
 
 ## Cost Optimization
 

@@ -8,6 +8,8 @@ import {
 } from '@cascadia/commons/modules/feature-modules'
 import { CadGenerationSection } from '@/components/admin/CadGenerationSection'
 import { DesignSessionsNavItem } from '@/components/design-engine/DesignSessionsNavItem'
+import { whenDesignEngineEnabled } from '@/components/design-engine/when-design-engine-enabled'
+import { defineDesignEngine } from '@/design-engine/definitions'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { PartCadActions } from '@/components/parts/PartCadActions'
 import { registerDesignEngineResources } from '@/query/design-engine-resources'
@@ -31,6 +33,7 @@ export function registerDesignEngineClient(): void {
   if (done) return
   done = true
 
+  defineDesignEngine()
   registerDesignEngineResources()
   // Read from the session the root route caches. Until that has loaded the
   // answer is "on", which is what a deployment that says nothing means too.
@@ -48,7 +51,10 @@ export function registerDesignEngineClient(): void {
       )
     },
   })
-  registerSlot('designs-nav-items', DesignSessionsNavItem)
+  registerSlot(
+    'designs-nav-items',
+    whenDesignEngineEnabled(DesignSessionsNavItem),
+  )
 }
 
 let cadDone = false
@@ -58,8 +64,12 @@ export function registerCadGenerationClient(): void {
   if (cadDone) return
   cadDone = true
 
-  registerSlot('admin-ai-settings-sections', CadGenerationSection)
-  registerSlot('part-detail-actions', PartCadActions)
+  defineDesignEngine()
+  registerSlot(
+    'admin-ai-settings-sections',
+    whenDesignEngineEnabled(CadGenerationSection),
+  )
+  registerSlot('part-detail-actions', whenDesignEngineEnabled(PartCadActions))
 }
 
 /** Reset the once-guard. Tests only. */

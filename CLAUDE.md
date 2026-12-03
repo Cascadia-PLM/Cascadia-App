@@ -259,6 +259,7 @@ npm run db:baseline   # One-time stamp for pre-v0.5 push-created databases so db
 npm run db:studio     # Open Drizzle Studio GUI
 npm run db:seed       # Minimal seed (admin, roles, program, standard library)
 npm run db:seed:catalog  # Generic component catalog (fasteners, raw stock)
+npm run seed -- admin catalog demo:robot-arm   # Several datasets in one call (what a deployment's `seed` service runs)
 npm run demo:fetch    # Fetch the demo datasets (required before seed:demo)
 npm run seed:demo     # All three demo datasets: TDJ-25 robot arm, FreeCAD/KiCad PUC cart + USV catamaran, and standard-library components
 npm run seed:demo -- --only robot-arm   # ...or just one of them (robot-arm | freecad | standard-library)
@@ -413,7 +414,8 @@ a module's _surface_ — its routes are not mounted, its nav and tabs are not
 shown. Its definitions and data layer still register, because rows created
 while it was on are still there and a release has to carry them. Every
 switchable module is a package — Manufacturing, Requirements, System
-Architecture; core declares none of its own (`CORE_FEATURE_MODULES` in
+Architecture and the Design Engine (which adds no item type: its switch exists
+because it is useless without its five workers); core declares none of its own (`CORE_FEATURE_MODULES` in
 `cascadia-commons/src/modules/feature-modules.ts` is empty), so core's own
 typecheck cannot name a module id at all.
 
@@ -1254,6 +1256,26 @@ Cascadia supports flexible deployment from single-server to distributed Kubernet
 - **Jobs Server** (`cascadia-jobs`) - Background processing (optional standalone)
 - **CAD Converter** (`cascadia-cad-converter`) - Python STEP/IGES → STL/GLB conversion
 - **CAD Generator** and **FreeCAD Runner** - Python workers for the design engine's generative CAD (built locally from their Dockerfiles; no published images yet)
+
+### Choosing what a deployment runs
+
+Three independent choices, each one line of a deployment's `.env`:
+
+| Choice     | Variable                    | Values                                                                  |
+| ---------- | --------------------------- | ----------------------------------------------------------------------- |
+| Features   | `CASCADIA_DISABLED_MODULES` | `manufacturing`, `requirements`, `system-architecture`, `design-engine` |
+| Containers | `COMPOSE_PROFILES`          | `postgres`, `jobs`, `cad-python`, `design-engine`, `tools`, `demo-data` |
+| Data       | `CASCADIA_SEED`             | `admin`, `catalog`, `tools`, `demo`, `demo:<set>`                       |
+
+`npm run deploy:install` asks for them, refuses a combination the server would
+(the rules are in `scripts/deploy/lib/stack.ts`, and nowhere else), and writes
+the `.env`. **It copies the compose templates under
+`docs/orchestration/deployments/`, it does not generate them** — a second copy
+in code is how the installer once named images that were never published and
+set variables nothing read. A new service or variable goes in the template; a
+new rule goes in `stack.ts`. Compose services list their environment
+explicitly, so a variable a service does not name never reaches it: a new
+setting the app reads must be added to every template that runs the app.
 
 ### Key Files
 

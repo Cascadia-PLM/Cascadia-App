@@ -5,11 +5,17 @@
 /**
  * Cascadia PLM Deployment Installer
  *
- * Interactive CLI tool for generating deployment configurations.
+ * Asks what a deployment should offer and run, checks that the combination
+ * is one the software accepts, and writes it down: a `.env` beside the
+ * committed compose file (or a set of Kubernetes manifests).
  *
- * Usage:
- *   npx tsx scripts/deploy/install.ts
- *   npm run deploy:install
+ *   npm run deploy:install                       # interactive
+ *   npm run deploy:install -- --config my.json   # from a file, no prompts
+ *   npm run deploy:install -- --print-example    # a config file to start from
+ *
+ * Run under the app's tsconfig (`scripts/app-tsx.mjs`) because it reads the
+ * list of optional modules from the application's own definitions, so a
+ * module added there is offered here without an edit.
  */
 
 import fs from 'node:fs'
@@ -18,7 +24,9 @@ import { spawn } from 'node:child_process'
 import ora from 'ora'
 import chalk from 'chalk'
 import { confirm } from '@inquirer/prompts'
+import { featureModules } from '@cascadia/commons/modules/feature-modules'
 
+import { APP_DIR } from '../app.mjs'
 import {
   promptCloudDatabaseConfig,
   promptCommonConfig,
@@ -27,6 +35,7 @@ import {
   promptKubernetesConfig,
   promptOutputOptions,
   promptSingleServerConfig,
+  promptStackChoices,
 } from './lib/prompts.js'
 
 import { validateConfig } from './lib/validators/config.js'
@@ -35,6 +44,7 @@ import {
   validateDatabaseConnection,
 } from './lib/validators/database.js'
 import { maskSecret } from './lib/secrets.js'
+import { defaultCadConverter, resolveStack } from './lib/stack.js'
 
 import {
   generateCloudDatabaseEnv,
@@ -44,22 +54,62 @@ import {
 } from './lib/generators/env.js'
 
 import {
-  generateCloudDatabaseCompose,
   generateDistributedCompose,
-  generateSingleServerCompose,
+  generateStackCompose,
 } from './lib/generators/docker-compose.js'
 
 import { generateKubernetesManifests } from './lib/generators/kubernetes.js'
+import type { ResolvedStack, StackContext } from './lib/stack.js'
 import type {
   DeploymentType,
   GeneratedFile,
   InstallerConfig,
+  InstallerContext,
   PreFlightCheck,
 } from './lib/types.js'
 
+const SOURCE_ROOT = path.resolve(import.meta.dirname, '..', '..')
+
 /**
- * Print welcome banner
+ * What this tree can deploy: its optional modules, read from the
+ * application's definitions, and whether its jobs worker converts CAD itself.
  */
+async function loadContext(): Promise<InstallerContext> {
+  await import(`../../${APP_DIR}/src/modules.definitions`)
+  return {
+    sourceRoot: SOURCE_ROOT,
+    modules: featureModules().map((mod) => ({
+      id: mod.id,
+      label: mod.label,
+      description: mod.description,
+      requires: [...mod.requires],
+    })),
+    // The OCCT WebAssembly converter is a handler of the jobs worker. Where
+    // the tree has none, only the Python converter can convert anything.
+    nodeConverterAvailable: fs.existsSync(
+      path.join(SOURCE_ROOT, 'cascadia-workers-job/src/handlers/conversion.ts'),
+    ),
+  }
+}
+
+/** The topology facts `resolveStack` needs, per deployment type. */
+function stackContext(
+  config: InstallerConfig,
+  context: InstallerContext,
+): StackContext {
+  return {
+    modules: context.modules,
+    nodeConverterAvailable: context.nodeConverterAvailable,
+    bundledDatabase: config.deploymentType === 'single-server',
+    pgAdmin: config.deploymentType === 'single-server' && config.includePgAdmin,
+  }
+}
+
+/** One machine, one compose file: the installer can start and seed it. */
+function isStack(type: DeploymentType): boolean {
+  return type === 'single-server' || type === 'cloud-database'
+}
+
 function printBanner(): void {
   console.log('')
   console.log(chalk.bold.blue('  Cascadia PLM Deployment Installer'))
@@ -72,11 +122,9 @@ function printBanner(): void {
   console.log('')
 }
 
-/**
- * Gather configuration based on deployment type
- */
 async function gatherConfig(
   deploymentType: DeploymentType,
+  context: InstallerContext,
 ): Promise<InstallerConfig> {
   const commonConfig = await promptCommonConfig()
 
@@ -96,6 +144,16 @@ async function gatherConfig(
       break
   }
 
+  const stack = await promptStackChoices(
+    {
+      modules: context.modules,
+      nodeConverterAvailable: context.nodeConverterAvailable,
+      bundledDatabase: deploymentType === 'single-server',
+      pgAdmin: false,
+    },
+    { seedable: isStack(deploymentType) },
+  )
+
   const outputOptions = await promptOutputOptions(deploymentType)
 
   return {
@@ -103,19 +161,42 @@ async function gatherConfig(
     ...commonConfig,
     ...specificConfig,
     ...outputOptions,
+    stack,
   } as InstallerConfig
 }
 
-/**
- * Run pre-flight checks
- */
-async function runPreFlightChecks(config: InstallerConfig): Promise<{
-  pass: boolean
-  checks: Array<PreFlightCheck>
-}> {
+/** A config file to start from, for `--config`. */
+function exampleConfig(context: InstallerContext): InstallerConfig {
+  return {
+    deploymentType: 'single-server',
+    baseUrl: 'http://localhost:3000',
+    appPort: 3000,
+    nodeEnv: 'production',
+    outputDir: './deploy/single-server',
+    validateDb: false,
+    runDeploy: false,
+    postgresDb: 'cascadia',
+    postgresUser: 'postgres',
+    postgresPort: 5432,
+    includePgAdmin: false,
+    pgAdminPort: 5050,
+    stack: {
+      disabledModules: ['design-engine'],
+      jobs: true,
+      cadConverter: defaultCadConverter(context),
+      datasets: ['admin'],
+      imageVersion: 'latest',
+    },
+  }
+}
+
+async function runPreFlightChecks(
+  config: InstallerConfig,
+  stack: ResolvedStack,
+): Promise<{ pass: boolean; checks: Array<PreFlightCheck> }> {
   const checks: Array<PreFlightCheck> = []
 
-  // 1. Validate configuration schema
+  // 1. Configuration schema
   const validationResult = validateConfig(config)
   checks.push({
     name: 'Configuration',
@@ -125,70 +206,57 @@ async function runPreFlightChecks(config: InstallerConfig): Promise<{
       : validationResult.errors?.join(', ') || 'Invalid configuration',
   })
 
-  // 2. Check output directory
-  try {
-    const outputPath = path.resolve(config.outputDir)
-    const parentDir = path.dirname(outputPath)
+  // 2. Features, containers and data fit together
+  checks.push({
+    name: 'Features and services',
+    passed: stack.problems.length === 0,
+    message:
+      stack.problems.length === 0
+        ? `Off: ${stack.disabledModules.join(', ') || 'nothing'}`
+        : stack.problems.join(' '),
+  })
 
-    if (fs.existsSync(parentDir)) {
-      checks.push({
-        name: 'Output Directory',
-        passed: true,
-        message: `Will write to ${outputPath}`,
-      })
-    } else {
-      checks.push({
-        name: 'Output Directory',
-        passed: true,
-        message: `Will create ${outputPath}`,
-      })
-    }
-  } catch (error) {
-    checks.push({
-      name: 'Output Directory',
-      passed: false,
-      message: `Cannot access output directory: ${error}`,
-    })
-  }
+  // 3. Output directory
+  const outputPath = path.resolve(config.outputDir)
+  checks.push({
+    name: 'Output Directory',
+    passed: true,
+    message: fs.existsSync(outputPath)
+      ? `Will write to ${outputPath}`
+      : `Will create ${outputPath}`,
+  })
 
-  // 3. Database connection (if requested)
+  // 4. Database connection (if requested)
   if (config.validateDb) {
     let connectionString: string
-
     if (config.deploymentType === 'single-server') {
-      const sc = config
       connectionString = buildConnectionString({
         host: 'localhost',
-        port: sc.postgresPort,
-        database: sc.postgresDb,
-        user: sc.postgresUser,
-        password: sc.postgresPassword || 'test',
+        port: config.postgresPort,
+        database: config.postgresDb,
+        user: config.postgresUser,
+        password: config.postgresPassword || 'test',
       })
-    } else if (config.deploymentType === 'cloud-database') {
-      connectionString = config.databaseUrl
-    } else if (config.deploymentType === 'kubernetes') {
-      connectionString = config.databaseUrl
-    } else {
-      const dc = config
+    } else if (config.deploymentType === 'distributed') {
       connectionString = buildConnectionString({
-        host: dc.infraHost,
-        port: dc.postgresPort,
-        database: dc.postgresDb,
-        user: dc.postgresUser,
-        password: dc.postgresPassword,
+        host: config.infraHost,
+        port: config.postgresPort,
+        database: config.postgresDb,
+        user: config.postgresUser,
+        password: config.postgresPassword,
       })
+    } else {
+      connectionString = config.databaseUrl
     }
 
-    if (connectionString) {
-      const dbResult = await validateDatabaseConnection(connectionString)
-      checks.push({
-        name: 'Database Connection',
-        passed: dbResult.success,
-        message: dbResult.success
-          ? 'Connected successfully'
-          : dbResult.error || 'Connection failed',
-      })
-    }
+    const dbResult = await validateDatabaseConnection(connectionString)
+    checks.push({
+      name: 'Database Connection',
+      passed: dbResult.success,
+      message: dbResult.success
+        ? 'Connected successfully'
+        : dbResult.error || 'Connection failed',
+    })
   } else {
     checks.push({
       name: 'Database Connection',
@@ -197,7 +265,7 @@ async function runPreFlightChecks(config: InstallerConfig): Promise<{
     })
   }
 
-  // 4. Docker availability (if runDeploy requested)
+  // 5. Docker (if the installer is to start the stack)
   if (config.runDeploy) {
     const dockerAvailable = await checkDockerAvailable()
     checks.push({
@@ -213,9 +281,6 @@ async function runPreFlightChecks(config: InstallerConfig): Promise<{
   }
 }
 
-/**
- * Check if Docker is available
- */
 async function checkDockerAvailable(): Promise<boolean> {
   return new Promise((resolve) => {
     const proc = spawn('docker', ['--version'], { stdio: 'pipe', shell: true })
@@ -224,184 +289,227 @@ async function checkDockerAvailable(): Promise<boolean> {
   })
 }
 
-/**
- * Generate deployment files based on configuration
- */
-function generateFiles(config: InstallerConfig): {
-  files: Array<GeneratedFile>
-  credentials: Record<string, string>
-} {
+function generateFiles(
+  config: InstallerConfig,
+  context: InstallerContext,
+): { files: Array<GeneratedFile>; credentials: Record<string, string> } {
   let envResult
-  let composeFiles: Array<GeneratedFile> = []
+  let manifests: Array<GeneratedFile>
 
   switch (config.deploymentType) {
     case 'single-server':
-      envResult = generateSingleServerEnv(config)
-      composeFiles = [generateSingleServerCompose(config)]
-      break
-    case 'distributed':
-      envResult = generateDistributedEnv(config)
-      composeFiles = generateDistributedCompose(config)
+      envResult = generateSingleServerEnv(config, context)
+      manifests = [generateStackCompose(context)]
       break
     case 'cloud-database':
-      envResult = generateCloudDatabaseEnv(config)
-      composeFiles = [generateCloudDatabaseCompose(config)]
+      envResult = generateCloudDatabaseEnv(config, context)
+      manifests = [generateStackCompose(context)]
+      break
+    case 'distributed':
+      envResult = generateDistributedEnv(config, context)
+      manifests = generateDistributedCompose(config, context)
       break
     case 'kubernetes':
       envResult = generateKubernetesEnv(config)
-      composeFiles = generateKubernetesManifests(config)
+      manifests = generateKubernetesManifests(config)
       break
   }
 
   return {
-    files: [...envResult.files, ...composeFiles],
+    files: [...envResult.files, ...manifests],
     credentials: envResult.credentials,
   }
 }
 
-/**
- * Write generated files to disk
- */
 function writeFiles(outputDir: string, files: Array<GeneratedFile>): void {
   const baseDir = path.resolve(outputDir)
-
   for (const file of files) {
     const filePath = path.join(baseDir, file.path)
-    const fileDir = path.dirname(filePath)
-
-    // Create directory if needed
-    if (!fs.existsSync(fileDir)) {
-      fs.mkdirSync(fileDir, { recursive: true })
-    }
-
-    // Write file
+    fs.mkdirSync(path.dirname(filePath), { recursive: true })
     fs.writeFileSync(filePath, file.content, 'utf-8')
   }
 }
 
-/**
- * Run docker compose up
- */
-async function runDockerCompose(outputDir: string): Promise<void> {
+/** Run one `docker compose …` in the output directory, inheriting the terminal. */
+async function dockerCompose(
+  outputDir: string,
+  args: Array<string>,
+): Promise<void> {
   return new Promise((resolve, reject) => {
     console.log('')
-    console.log(chalk.gray('  Running docker compose up -d...'))
+    console.log(chalk.gray(`  Running docker compose ${args.join(' ')}...`))
     console.log('')
-
-    const proc = spawn('docker', ['compose', 'up', '-d'], {
+    const proc = spawn('docker', ['compose', ...args], {
       cwd: path.resolve(outputDir),
       stdio: 'inherit',
       shell: true,
     })
-
-    proc.on('close', (code) => {
-      if (code === 0) {
-        resolve()
-      } else {
-        reject(new Error(`docker compose exited with code ${code}`))
-      }
-    })
-
-    proc.on('error', (error) => {
-      reject(error)
-    })
+    proc.on('close', (code) =>
+      code === 0
+        ? resolve()
+        : reject(
+            new Error(
+              `docker compose ${args.join(' ')} exited with code ${code}`,
+            ),
+          ),
+    )
+    proc.on('error', reject)
   })
 }
 
-/**
- * Print summary and next steps
- */
 function printSummary(
   config: InstallerConfig,
+  stack: ResolvedStack,
   files: Array<GeneratedFile>,
   credentials: Record<string, string>,
+  started: boolean,
 ): void {
   console.log('')
   console.log(chalk.bold.green('  Done!'))
   console.log('')
-  console.log(chalk.gray('  Files generated:'))
+  console.log(chalk.gray('  Files written:'))
   for (const file of files) {
     const icon = file.isSecret ? chalk.yellow('!') : chalk.green('✓')
     const suffix = file.isSecret ? chalk.yellow(' (contains secrets)') : ''
     console.log(`    ${icon} ${file.path}${suffix}`)
   }
 
+  console.log('')
+  console.log(chalk.gray('  This deployment:'))
+  console.log(
+    `    Features off: ${chalk.cyan(stack.disabledModules.join(', ') || 'none')}`,
+  )
+  if (isStack(config.deploymentType)) {
+    console.log(
+      `    Services:     ${chalk.cyan(['app', ...stack.profiles].join(', '))}`,
+    )
+    console.log(
+      `    Data:         ${chalk.cyan(stack.datasets.join(', ') || 'none')}`,
+    )
+  }
+  console.log(`    CAD converter: ${chalk.cyan(config.stack.cadConverter)}`)
+
+  const notes = [...stack.notes]
+  if (!isStack(config.deploymentType)) {
+    if (
+      config.stack.cadConverter === 'python' ||
+      config.stack.cadConverter === 'multi'
+    ) {
+      notes.push(
+        'This topology does not include the Python CAD converter: run cascadia-cad-converter yourself against the same database, queue and vault.',
+      )
+    }
+    if (!stack.disabledModules.includes('design-engine')) {
+      notes.push(
+        'This topology does not include the design-engine workers. Run them yourself, or switch design-engine off.',
+      )
+    }
+    notes.push(
+      'Seed the first administrator once the app is up: `node scripts/seed-datasets.mjs admin` in an app container.',
+    )
+  }
+  if (notes.length > 0) {
+    console.log('')
+    for (const note of notes) console.log(chalk.yellow(`  ! ${note}`))
+  }
+
   if (Object.keys(credentials).length > 0) {
     console.log('')
-    console.log(chalk.gray('  Auto-generated credentials:'))
+    console.log(chalk.gray('  Generated secrets (in full in the .env):'))
     for (const [key, value] of Object.entries(credentials)) {
       console.log(`    ${chalk.cyan(key)}: ${maskSecret(value)}`)
     }
     console.log('')
     console.log(
-      chalk.yellow(
-        '  Save these credentials securely - they cannot be recovered!',
-      ),
+      chalk.yellow('  Back the .env up — these cannot be recovered from it.'),
     )
   }
 
   console.log('')
   console.log(chalk.gray('  Next steps:'))
-
+  const steps: Array<string> = []
   if (config.deploymentType === 'kubernetes') {
-    console.log(
-      `    1. Review ${chalk.cyan('secrets.yaml')} and update with your actual secrets`,
+    steps.push(
+      `Review ${chalk.cyan('secrets.yaml')} and put your real secrets in it`,
+      `Apply: ${chalk.cyan(`kubectl apply -k ${config.outputDir}`)}`,
+      `Check: ${chalk.cyan(`kubectl get pods -n ${config.namespace}`)}`,
     )
-    console.log(
-      `    2. Apply manifests: ${chalk.cyan(`kubectl apply -k ${config.outputDir}`)}`,
-    )
-    console.log(
-      `    3. Check status: ${chalk.cyan(`kubectl get pods -n ${config.namespace}`)}`,
+  } else if (config.deploymentType === 'distributed') {
+    steps.push(
+      `On each host, in its directory under ${chalk.cyan(config.outputDir)}: ${chalk.cyan('docker compose up -d')} — infrastructure first`,
+      `Open ${chalk.cyan(config.baseUrl)}`,
     )
   } else {
-    console.log(`    1. ${chalk.cyan(`cd ${config.outputDir}`)}`)
-    if (!config.runDeploy) {
-      console.log(`    2. ${chalk.cyan('docker compose up -d')}`)
+    if (!started) {
+      steps.push(
+        chalk.cyan(`cd ${config.outputDir}`),
+        chalk.cyan('docker compose up -d'),
+        `${chalk.cyan('docker compose run --rm seed')}  (first administrator and data; waits for the app)`,
+      )
     }
-    console.log(
-      `    ${config.runDeploy ? '2' : '3'}. Access the application at ${chalk.cyan(config.baseUrl)}`,
-    )
-    console.log(
-      `    ${config.runDeploy ? '3' : '4'}. Default login: ${chalk.cyan('admin')} / ${chalk.cyan('Cascadia')}`,
+    steps.push(
+      `Open ${chalk.cyan(config.baseUrl)} and sign in as the administrator the seed printed`,
+      'Change that password',
     )
   }
-
+  steps.forEach((step, index) => console.log(`    ${index + 1}. ${step}`))
   console.log('')
 }
 
-/**
- * Main installer function
- */
+function argument(name: string): string | undefined {
+  const index = process.argv.indexOf(name)
+  return index === -1 ? undefined : process.argv[index + 1]
+}
+
 async function main(): Promise<void> {
-  printBanner()
+  const context = await loadContext()
+
+  if (process.argv.includes('--print-example')) {
+    console.log(JSON.stringify(exampleConfig(context), null, 2))
+    return
+  }
+
+  const configPath = argument('--config')
+  const interactive = configPath === undefined
+  if (interactive) printBanner()
 
   try {
-    // Step 1: Select deployment type
-    const deploymentType = await promptDeploymentType()
+    const config: InstallerConfig = configPath
+      ? (JSON.parse(fs.readFileSync(configPath, 'utf-8')) as InstallerConfig)
+      : await gatherConfig(await promptDeploymentType(), context)
 
-    // Step 2: Gather configuration
-    const config = await gatherConfig(deploymentType)
+    const stack = resolveStack(config.stack, stackContext(config, context))
 
-    // Step 3: Run pre-flight checks
     console.log('')
     console.log(chalk.bold('  Pre-flight checks:'))
     console.log('')
-
-    const preFlightResult = await runPreFlightChecks(config)
-
+    const preFlightResult = await runPreFlightChecks(config, stack)
     for (const check of preFlightResult.checks) {
       const icon = check.passed ? chalk.green('✓') : chalk.red('✗')
       const color = check.passed ? chalk.gray : chalk.red
       console.log(`    ${icon} ${check.name}: ${color(check.message)}`)
     }
 
-    if (!preFlightResult.pass) {
+    // A combination the server would refuse at start is never written, and
+    // neither is a config that does not parse: there is nothing to continue to.
+    const blocking = preFlightResult.checks.some(
+      (c) =>
+        !c.passed &&
+        (c.name === 'Features and services' || c.name === 'Configuration'),
+    )
+    if (blocking) {
       console.log('')
-      const continueAnyway = await confirm({
-        message: 'Some checks failed. Continue anyway?',
-        default: false,
-      })
-
+      console.log(chalk.red('  Nothing written.'))
+      console.log('')
+      process.exit(1)
+    }
+    if (!preFlightResult.pass) {
+      const continueAnyway =
+        interactive &&
+        (await confirm({
+          message: 'Some checks failed. Continue anyway?',
+          default: false,
+        }))
       if (!continueAnyway) {
         console.log('')
         console.log(chalk.yellow('  Aborted.'))
@@ -410,27 +518,37 @@ async function main(): Promise<void> {
       }
     }
 
-    // Step 4: Generate files
     console.log('')
-    const spinner = ora('Generating configuration files...').start()
+    const spinner = ora('Writing configuration...').start()
+    const { files, credentials } = generateFiles(config, context)
+    writeFiles(config.outputDir, files)
+    spinner.succeed(chalk.green('Configuration written'))
 
-    const { files, credentials } = generateFiles(config)
-    await writeFiles(config.outputDir, files)
-
-    spinner.succeed(chalk.green('Configuration files generated'))
-
-    // Step 5: Optionally run deployment
+    // Start it, then seed it: the seed waits for the app to be healthy, which
+    // is also when the migrations have been applied.
+    let started = false
     if (config.runDeploy && config.deploymentType !== 'kubernetes') {
       try {
-        await runDockerCompose(config.outputDir)
-        console.log(chalk.green('  Deployment started successfully'))
+        if (config.deploymentType === 'distributed') {
+          console.log(
+            chalk.yellow(
+              '  Distributed: start each host from its own directory. Nothing started here.',
+            ),
+          )
+        } else {
+          await dockerCompose(config.outputDir, ['up', '-d'])
+          if (stack.datasets.length > 0) {
+            await dockerCompose(config.outputDir, ['run', '--rm', 'seed'])
+          }
+          started = true
+          console.log(chalk.green('  Deployment started'))
+        }
       } catch (error) {
         console.log(chalk.red(`  Deployment failed: ${error}`))
       }
     }
 
-    // Step 6: Print summary
-    printSummary(config, files, credentials)
+    printSummary(config, stack, files, credentials, started)
   } catch (error) {
     if (error instanceof Error && error.name === 'ExitPromptError') {
       console.log('')
@@ -438,7 +556,6 @@ async function main(): Promise<void> {
       console.log('')
       process.exit(0)
     }
-
     console.error('')
     console.error(chalk.red('  Error:'), error)
     console.error('')
@@ -446,5 +563,4 @@ async function main(): Promise<void> {
   }
 }
 
-// Run the installer
 main()

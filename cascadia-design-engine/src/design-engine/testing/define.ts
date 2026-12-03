@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+// A side-effect import, so it can be the first one in a file: the module has
+// to be declared before anything asks whether it is enabled.
+import { defineDesignEngine } from '@/design-engine/definitions'
+
+defineDesignEngine()

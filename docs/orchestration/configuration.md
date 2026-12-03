@@ -40,7 +40,7 @@ hashed in the database, so no signing key exists to configure or rotate.
 ### Feature Modules
 
 Core PLM — programs, designs, parts, documents, files, software, change orders,
-issues and tasks — is always on. Three groups of functionality can be switched
+issues and tasks — is always on. Four groups of functionality can be switched
 off for a deployment:
 
 | Module id             | What it covers                                                                        |
@@ -48,6 +48,7 @@ off for a deployment:
 | `manufacturing`       | Work instructions, work orders, physical parts, tools, manufacturing designs (MBOM)   |
 | `requirements`        | Requirements, test plans, test cases, the traceability matrix, coverage, gap analysis |
 | `system-architecture` | System elements, interfaces, the architecture diagram, SysML exchange                 |
+| `design-engine`       | Collaborative AI design sessions and generative CAD on the part page                  |
 
 | Variable                    | Default | Description                                                    |
 | --------------------------- | ------- | -------------------------------------------------------------- |
@@ -61,6 +62,13 @@ at start, and an unknown id stops the boot rather than being ignored.
 elements. Requirements run without it, but not the reverse — switching
 `requirements` off while leaving `system-architecture` on stops the boot, so
 name both (`requirements,system-architecture`).
+
+`design-engine` is the one module that needs services of its own: the CAD
+generator, FreeCAD, KiCad, firmware and simulation workers, plus an AI provider
+key. A deployment that runs none of them should switch it off — otherwise its
+screens are offered and the work they queue is never picked up. It requires no
+other module: with `requirements` or `manufacturing` off it simply writes no
+requirements or work instructions.
 
 **Off means hidden, not removed.** Each module is a package of its own whose
 routes are never mounted when it is off, so its API endpoints answer a plain

@@ -2,110 +2,212 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * Environment file generators for each deployment type
+ * Environment file generators for each deployment type.
+ *
+ * The `.env` is the whole of what the installer decides for a compose
+ * deployment: the compose files themselves are copied from
+ * `docs/orchestration/deployments/` unchanged (see ./docker-compose.ts), so
+ * every variable written here must be one those files name — a container is
+ * handed only the variables its service lists.
  */
 
-import { generatePassword } from '../secrets.js'
+import { generatePassword, generateSecureSecret } from '../secrets.js'
+import { resolveStack } from '../stack.js'
+import type { ResolvedStack } from '../stack.js'
 import type {
   CloudDatabaseConfig,
   DistributedConfig,
   GenerationResult,
+  InstallerContext,
   KubernetesConfig,
   SingleServerConfig,
 } from '../types.js'
 
-/**
- * Emitted into every app-serving .env so the operator sees the variable before
- * they need it. Every generated compose app service lists it too
- * (`TRUSTED_PROXY_ENV` in ./docker-compose.ts): compose hands a container only
- * the variables its `environment:` names, so without that entry this value
- * never reached the app, whatever it was set to.
- *
- * The app believes two forwarded headers only as far as this declares, because
- * a caller can write both. `X-Forwarded-For` keys rate-limit buckets and audit
- * rows on the caller's address; `X-Forwarded-Proto` tells the cross-origin
- * check that the browser is on https when a proxy terminated TLS. Zero is the
- * safe default (no header is trusted at all), but behind a proxy it collapses
- * everyone into one bucket, and behind one that terminates TLS the app refuses
- * every browser write as cross-origin. The generator cannot know how many
- * proxies a deployment will have, so the comment below says what 0 costs.
- *
- * Not emitted into the jobs worker's .env: it consumes queue messages and
- * serves no HTTP, so there is no caller to resolve.
- */
-const TRUSTED_PROXY_BLOCK = `
-# Number of reverse proxies in front of this app (0 = none: forwarded headers
-# are ignored, and the peer address and the connection's own scheme are used).
-# Set this to your real hop depth. Left at 0 behind a proxy, every user shares
-# one rate-limit bucket, and if that proxy terminates TLS the app refuses every
-# browser write as cross-origin: X-Forwarded-Proto is believed only when this
-# is set. See docs/orchestration/configuration.md.
-TRUSTED_PROXY_COUNT=0
-`
+const RULE = `# ${'='.repeat(77)}`
+
+function section(title: string, lines: Array<string | null | false>): string {
+  const body = lines.filter((line): line is string => typeof line === 'string')
+  return [RULE, `# ${title}`, RULE, '', ...body, '', ''].join('\n')
+}
+
+function header(title: string): string {
+  return [
+    `# Cascadia PLM - ${title}`,
+    `# Generated: ${new Date().toISOString()}`,
+    '# WARNING: This file contains secrets. Do not commit to version control!',
+    '',
+    '',
+  ].join('\n')
+}
 
 /**
- * Generate .env file for single-server deployment
+ * The app believes `X-Forwarded-For` and `X-Forwarded-Proto` only as far as
+ * this declares, because a caller can write both. Zero is the safe default,
+ * but behind a proxy it collapses everyone into one rate-limit bucket, and
+ * behind one that terminates TLS the app refuses every browser write as
+ * cross-origin. The installer cannot know the hop depth, so it says what 0
+ * costs. Not written for a jobs worker: it serves no HTTP.
  */
-export function generateSingleServerEnv(
-  config: SingleServerConfig,
+const TRUSTED_PROXY_LINES = [
+  '# Number of reverse proxies in front of this app (0 = none: forwarded headers',
+  '# are ignored). Set it to your real hop depth. Left at 0 behind a proxy that',
+  '# terminates TLS, the app refuses every browser write as cross-origin.',
+  '# See docs/orchestration/configuration.md.',
+  'TRUSTED_PROXY_COUNT=0',
+]
+
+/** The three choices, as the lines every app-serving `.env` carries. */
+function featureLines(stack: ResolvedStack): Array<string> {
+  return [
+    '# Optional features that are OFF. Read by the app and the jobs worker,',
+    '# which must agree; a name neither knows stops both at start.',
+    `CASCADIA_DISABLED_MODULES=${stack.disabledModules.join(',')}`,
+  ]
+}
+
+function encryptionKeyLines(key: string): Array<string> {
+  return [
+    '# Encrypts admin-entered provider keys at rest and signs webhook',
+    '# deliveries. Keep it: stored keys cannot be read back without it.',
+    `ENCRYPTION_KEY=${key}`,
+  ]
+}
+
+function contextFor(
+  context: InstallerContext,
+  topology: { bundledDatabase: boolean; pgAdmin: boolean },
+) {
+  return {
+    modules: context.modules,
+    nodeConverterAvailable: context.nodeConverterAvailable,
+    ...topology,
+  }
+}
+
+/**
+ * The `.env` of the one-machine compose stack
+ * (`deployments/single-server/docker-compose.yml`), with its own database or
+ * a managed one.
+ */
+function generateStackEnv(
+  config: SingleServerConfig | CloudDatabaseConfig,
+  context: InstallerContext,
 ): GenerationResult {
-  const postgresPassword = config.postgresPassword || generatePassword(16)
-  const pgAdminPassword = config.pgAdminPassword || generatePassword(12)
+  const bundled = config.deploymentType === 'single-server'
+  const pgAdmin = bundled && config.includePgAdmin
+  const stack = resolveStack(
+    config.stack,
+    contextFor(context, { bundledDatabase: bundled, pgAdmin }),
+  )
+  const credentials: Record<string, string> = {}
 
-  const credentials: Record<string, string> = {
-    POSTGRES_PASSWORD: postgresPassword,
+  const encryptionKey = generateSecureSecret(32)
+  credentials.ENCRYPTION_KEY = encryptionKey
+
+  const database: Array<string | false> = []
+  if (bundled) {
+    const password = config.postgresPassword || generatePassword(24)
+    credentials.POSTGRES_PASSWORD = password
+    database.push(
+      `POSTGRES_DB=${config.postgresDb}`,
+      `POSTGRES_USER=${config.postgresUser}`,
+      `POSTGRES_PASSWORD=${password}`,
+      '# Host-side port, bound to loopback. Containers always use 5432.',
+      `POSTGRES_PORT=${config.postgresPort}`,
+      `DATABASE_URL=postgresql://${config.postgresUser}:${password}@postgres:5432/${config.postgresDb}`,
+      'DATABASE_SSL=disable',
+    )
+  } else {
+    database.push(
+      `# Managed database (${config.cloudProvider}).`,
+      `DATABASE_URL=${config.databaseUrl}`,
+      'DATABASE_SSL=require',
+    )
   }
 
-  if (config.includePgAdmin) {
-    credentials.PGADMIN_PASSWORD = pgAdminPassword
+  const jobs: Array<string> = []
+  if (config.stack.jobs) {
+    const password = generatePassword(24)
+    credentials.RABBITMQ_PASSWORD = password
+    jobs.push(
+      'RABBITMQ_USER=cascadia',
+      `RABBITMQ_PASSWORD=${password}`,
+      `RABBITMQ_URL=amqp://cascadia:${password}@rabbitmq:5672`,
+      '',
+      '# Which converter turns STEP/IGES into a 3D preview: node | python | multi | off.',
+      '# python and multi need the cad-python profile above.',
+      `CAD_CONVERTER=${config.stack.cadConverter}`,
+    )
+  } else {
+    jobs.push(
+      '# No background jobs. Add the `jobs` profile and a RABBITMQ_URL to turn',
+      '# them on.',
+      'RABBITMQ_URL=',
+      'CAD_CONVERTER=off',
+    )
   }
 
-  let content = `# Cascadia PLM - Single Server Deployment
-# Generated: ${new Date().toISOString()}
-# WARNING: This file contains secrets. Do not commit to version control!
-
-# =============================================================================
-# APPLICATION
-# =============================================================================
-
-NODE_ENV=${config.nodeEnv}
-APP_PORT=${config.appPort}
-BASE_URL=${config.baseUrl}
-${TRUSTED_PROXY_BLOCK}
-# =============================================================================
-# DATABASE
-# =============================================================================
-
-POSTGRES_DB=${config.postgresDb}
-POSTGRES_USER=${config.postgresUser}
-POSTGRES_PASSWORD=${postgresPassword}
-POSTGRES_PORT=${config.postgresPort}
-
-# Connection URL for the application (uses docker service name)
-DATABASE_URL=postgresql://${config.postgresUser}:${postgresPassword}@postgres:${config.postgresPort}/${config.postgresDb}
-
-# =============================================================================
-# VAULT & JOBS (embedded mode for single server)
-# =============================================================================
-
-VAULT_MODE=embedded
-VAULT_TYPE=local
-VAULT_ROOT=/app/vault
-
-JOBS_MODE=embedded
-`
-
-  if (config.includePgAdmin) {
-    content += `
-# =============================================================================
-# pgAdmin
-# =============================================================================
-
-PGADMIN_EMAIL=${config.pgAdminEmail || 'admin@cascadia.local'}
-PGADMIN_PASSWORD=${pgAdminPassword}
-PGADMIN_PORT=${config.pgAdminPort}
-`
+  const vault: Array<string | false> = ['VAULT_TYPE=local']
+  if (!bundled && config.vaultType === 's3') {
+    vault.length = 0
+    vault.push(
+      'VAULT_TYPE=s3',
+      `S3_BUCKET=${config.s3Bucket ?? ''}`,
+      `S3_REGION=${config.s3Region ?? ''}`,
+      !!config.s3Endpoint && `S3_ENDPOINT=${config.s3Endpoint}`,
+      !!config.s3Endpoint && 'S3_FORCE_PATH_STYLE=true',
+      `S3_ACCESS_KEY_ID=${config.s3AccessKey ?? ''}`,
+      `S3_SECRET_ACCESS_KEY=${config.s3SecretKey ?? ''}`,
+    )
+    if (config.s3SecretKey) {
+      credentials.S3_SECRET_ACCESS_KEY = config.s3SecretKey
+    }
   }
+
+  const tools: Array<string> = []
+  if (pgAdmin) {
+    const password = config.pgAdminPassword || generatePassword(16)
+    credentials.PGADMIN_PASSWORD = password
+    tools.push(
+      `PGADMIN_EMAIL=${config.pgAdminEmail || 'admin@cascadia.local'}`,
+      `PGADMIN_PASSWORD=${password}`,
+      `PGADMIN_PORT=${config.pgAdminPort}`,
+    )
+  }
+
+  const content =
+    header(bundled ? 'Single Server' : 'Single Server, managed database') +
+    section('FEATURES — what the application offers', featureLines(stack)) +
+    section('CONTAINERS — what runs', [
+      '# Compose profiles: postgres, jobs, cad-python, design-engine, tools,',
+      '# demo-data. See the head of docker-compose.yml for what each starts.',
+      `COMPOSE_PROFILES=${stack.profiles.join(',')}`,
+      '',
+      '# Image tag of the app, jobs worker and Python converter.',
+      `CASCADIA_VERSION=${config.stack.imageVersion}`,
+      stack.profiles.includes('design-engine') && '',
+      stack.profiles.includes('design-engine') &&
+        '# The design-engine workers have no published images: they build from here.',
+      stack.profiles.includes('design-engine') &&
+        `CASCADIA_SOURCE=${context.sourceRoot.replaceAll('\\', '/')}`,
+    ]) +
+    section('DATA — what `docker compose run --rm seed` loads', [
+      '# admin, catalog, tools, demo, demo:robot-arm, demo:freecad,',
+      '# demo:standard-library. Idempotent: running it again is safe.',
+      `CASCADIA_SEED=${stack.datasets.join(',')}`,
+    ]) +
+    section('APPLICATION', [
+      `APP_PORT=${config.appPort}`,
+      `BASE_URL=${config.baseUrl}`,
+      '',
+      ...TRUSTED_PROXY_LINES,
+      '',
+      ...encryptionKeyLines(encryptionKey),
+    ]) +
+    section('DATABASE', database) +
+    section('BACKGROUND JOBS', jobs) +
+    section('FILE VAULT', vault) +
+    (tools.length > 0 ? section('pgAdmin', tools) : '')
 
   return {
     files: [{ path: '.env', content, isSecret: true }],
@@ -113,252 +215,148 @@ PGADMIN_PORT=${config.pgAdminPort}
   }
 }
 
+export function generateSingleServerEnv(
+  config: SingleServerConfig,
+  context: InstallerContext,
+): GenerationResult {
+  return generateStackEnv(config, context)
+}
+
+export function generateCloudDatabaseEnv(
+  config: CloudDatabaseConfig,
+  context: InstallerContext,
+): GenerationResult {
+  return generateStackEnv(config, context)
+}
+
 /**
- * Generate .env files for distributed deployment
+ * Generate .env files for the distributed deployment: one per host role,
+ * beside the compose file copied for it.
  */
 export function generateDistributedEnv(
   config: DistributedConfig,
+  context: InstallerContext,
 ): GenerationResult {
-  const pgAdminPassword = config.pgAdminPassword || generatePassword(12)
+  const stack = resolveStack(
+    config.stack,
+    contextFor(context, { bundledDatabase: true, pgAdmin: false }),
+  )
+  const pgAdminPassword = config.pgAdminPassword || generatePassword(16)
+  const encryptionKey = generateSecureSecret(32)
 
   const credentials: Record<string, string> = {
     POSTGRES_PASSWORD: config.postgresPassword,
     RABBITMQ_PASSWORD: config.rabbitmqPassword,
     MINIO_PASSWORD: config.minioPassword,
+    ENCRYPTION_KEY: encryptionKey,
   }
+  if (config.includePgAdmin) credentials.PGADMIN_PASSWORD = pgAdminPassword
 
-  if (config.includePgAdmin) {
-    credentials.PGADMIN_PASSWORD = pgAdminPassword
-  }
+  const databaseUrl = `postgresql://${config.postgresUser}:${config.postgresPassword}@${config.infraHost}:${config.postgresPort}/${config.postgresDb}`
+  const rabbitmqUrl = `amqp://${config.rabbitmqUser}:${config.rabbitmqPassword}@${config.infraHost}:5672/${config.rabbitmqVhost}`
+  const connections =
+    section('DATABASE (on the infrastructure server)', [
+      `DATABASE_URL=${databaseUrl}`,
+    ]) +
+    section('RABBITMQ (on the infrastructure server)', [
+      `RABBITMQ_URL=${rabbitmqUrl}`,
+    ]) +
+    section('S3/MINIO (on the infrastructure server)', [
+      `S3_ENDPOINT=http://${config.infraHost}:9000`,
+      `S3_ACCESS_KEY_ID=${config.minioUser}`,
+      `S3_SECRET_ACCESS_KEY=${config.minioPassword}`,
+      `S3_BUCKET=${config.s3Bucket}`,
+    ])
 
   const files = []
-
-  // Infrastructure .env
-  if (
+  const wants = (component: 'infrastructure' | 'app' | 'jobs') =>
     config.distributedComponent === 'all' ||
-    config.distributedComponent === 'infrastructure'
-  ) {
-    const infraContent = `# Cascadia PLM - Distributed Deployment (Infrastructure)
-# Generated: ${new Date().toISOString()}
-# Deploy this on your infrastructure server
+    config.distributedComponent === component
 
-# =============================================================================
-# POSTGRESQL
-# =============================================================================
-
-POSTGRES_DB=${config.postgresDb}
-POSTGRES_USER=${config.postgresUser}
-POSTGRES_PASSWORD=${config.postgresPassword}
-POSTGRES_PORT=${config.postgresPort}
-
-# =============================================================================
-# RABBITMQ
-# =============================================================================
-
-RABBITMQ_USER=${config.rabbitmqUser}
-RABBITMQ_PASSWORD=${config.rabbitmqPassword}
-RABBITMQ_VHOST=${config.rabbitmqVhost}
-
-# =============================================================================
-# MINIO (S3-compatible storage)
-# =============================================================================
-
-MINIO_ROOT_USER=${config.minioUser}
-MINIO_ROOT_PASSWORD=${config.minioPassword}
-${
-  config.includePgAdmin
-    ? `
-# =============================================================================
-# pgAdmin
-# =============================================================================
-
-PGADMIN_EMAIL=${config.pgAdminEmail || 'admin@cascadia.local'}
-PGADMIN_PASSWORD=${pgAdminPassword}
-`
-    : ''
-}
-`
+  if (wants('infrastructure')) {
     files.push({
       path: 'infrastructure/.env',
-      content: infraContent,
       isSecret: true,
+      content:
+        header('Distributed Deployment (Infrastructure)') +
+        section('POSTGRESQL', [
+          `POSTGRES_DB=${config.postgresDb}`,
+          `POSTGRES_USER=${config.postgresUser}`,
+          `POSTGRES_PASSWORD=${config.postgresPassword}`,
+          `POSTGRES_PORT=${config.postgresPort}`,
+        ]) +
+        section('RABBITMQ', [
+          `RABBITMQ_USER=${config.rabbitmqUser}`,
+          `RABBITMQ_PASSWORD=${config.rabbitmqPassword}`,
+          `RABBITMQ_VHOST=${config.rabbitmqVhost}`,
+        ]) +
+        section('MINIO (S3-compatible storage)', [
+          `MINIO_USER=${config.minioUser}`,
+          `MINIO_PASSWORD=${config.minioPassword}`,
+        ]) +
+        (config.includePgAdmin
+          ? section('pgAdmin', [
+              `PGADMIN_EMAIL=${config.pgAdminEmail || 'admin@cascadia.local'}`,
+              `PGADMIN_PASSWORD=${pgAdminPassword}`,
+            ])
+          : ''),
     })
   }
 
-  // App .env
-  if (
-    config.distributedComponent === 'all' ||
-    config.distributedComponent === 'app'
-  ) {
-    const appContent = `# Cascadia PLM - Distributed Deployment (App Server)
-# Generated: ${new Date().toISOString()}
-# Deploy this on your app servers
-
-# =============================================================================
-# APPLICATION
-# =============================================================================
-
-NODE_ENV=${config.nodeEnv}
-APP_PORT=${config.appPort}
-BASE_URL=${config.baseUrl}
-APP_VERSION=latest
-${TRUSTED_PROXY_BLOCK}
-# =============================================================================
-# DATABASE (connect to infrastructure server)
-# =============================================================================
-
-DATABASE_URL=postgresql://${config.postgresUser}:${config.postgresPassword}@${config.infraHost}:${config.postgresPort}/${config.postgresDb}
-
-# =============================================================================
-# RABBITMQ (connect to infrastructure server)
-# =============================================================================
-
-RABBITMQ_URL=amqp://${config.rabbitmqUser}:${config.rabbitmqPassword}@${config.infraHost}:5672/${config.rabbitmqVhost}
-
-# =============================================================================
-# S3/MINIO (connect to infrastructure server)
-# =============================================================================
-
-VAULT_MODE=embedded
-VAULT_TYPE=s3
-S3_ENDPOINT=http://${config.infraHost}:9000
-S3_ACCESS_KEY=${config.minioUser}
-S3_SECRET_KEY=${config.minioPassword}
-S3_BUCKET=${config.s3Bucket}
-
-# =============================================================================
-# JOBS (use service mode - jobs processed by workers)
-# =============================================================================
-
-JOBS_MODE=service
-`
-    files.push({ path: 'app/.env', content: appContent, isSecret: true })
+  if (wants('app')) {
+    files.push({
+      path: 'app/.env',
+      isSecret: true,
+      content:
+        header('Distributed Deployment (App Server)') +
+        section('FEATURES — must match the jobs servers', featureLines(stack)) +
+        section('APPLICATION', [
+          `NODE_ENV=${config.nodeEnv}`,
+          `APP_PORT=${config.appPort}`,
+          `BASE_URL=${config.baseUrl}`,
+          `APP_VERSION=${config.stack.imageVersion}`,
+          '',
+          ...TRUSTED_PROXY_LINES,
+          '',
+          ...encryptionKeyLines(encryptionKey),
+        ]) +
+        connections,
+    })
   }
 
-  // Jobs .env
-  if (
-    config.distributedComponent === 'all' ||
-    config.distributedComponent === 'jobs'
-  ) {
-    const jobsContent = `# Cascadia PLM - Distributed Deployment (Jobs Server)
-# Generated: ${new Date().toISOString()}
-# Deploy this on your jobs worker servers
-
-# =============================================================================
-# WORKER CONFIGURATION
-# =============================================================================
-
-NODE_ENV=${config.nodeEnv}
-WORKER_CONCURRENCY=${config.workerConcurrency}
-WORKER_REPLICAS=${config.workerReplicas}
-JOB_TYPES=*
-JOB_TIMEOUT=300000
-JOBS_VERSION=latest
-
-# =============================================================================
-# DATABASE (connect to infrastructure server)
-# =============================================================================
-
-DATABASE_URL=postgresql://${config.postgresUser}:${config.postgresPassword}@${config.infraHost}:${config.postgresPort}/${config.postgresDb}
-
-# =============================================================================
-# RABBITMQ (connect to infrastructure server)
-# =============================================================================
-
-RABBITMQ_URL=amqp://${config.rabbitmqUser}:${config.rabbitmqPassword}@${config.infraHost}:5672/${config.rabbitmqVhost}
-
-# =============================================================================
-# S3/MINIO (connect to infrastructure server)
-# =============================================================================
-
-S3_ENDPOINT=http://${config.infraHost}:9000
-S3_ACCESS_KEY=${config.minioUser}
-S3_SECRET_KEY=${config.minioPassword}
-S3_BUCKET=${config.s3Bucket}
-`
-    files.push({ path: 'jobs/.env', content: jobsContent, isSecret: true })
+  if (wants('jobs')) {
+    files.push({
+      path: 'jobs/.env',
+      isSecret: true,
+      content:
+        header('Distributed Deployment (Jobs Server)') +
+        section('FEATURES — must match the app servers', featureLines(stack)) +
+        section('WORKERS', [
+          `NODE_ENV=${config.nodeEnv}`,
+          `WORKER_CONCURRENCY=${config.workerConcurrency}`,
+          `WORKER_REPLICAS=${config.workerReplicas}`,
+          'JOB_TYPES=*',
+          'JOB_TIMEOUT=300000',
+          `JOBS_VERSION=${config.stack.imageVersion}`,
+          `CAD_CONVERTER=${config.stack.cadConverter}`,
+          '',
+          ...encryptionKeyLines(encryptionKey),
+        ]) +
+        connections,
+    })
   }
 
   return { files, credentials }
 }
 
 /**
- * Generate .env file for cloud database deployment
- */
-export function generateCloudDatabaseEnv(
-  config: CloudDatabaseConfig,
-): GenerationResult {
-  const credentials: Record<string, string> = {}
-
-  let content = `# Cascadia PLM - Cloud Database Deployment
-# Generated: ${new Date().toISOString()}
-# Provider: ${config.cloudProvider}
-# WARNING: This file contains secrets. Do not commit to version control!
-
-# =============================================================================
-# APPLICATION
-# =============================================================================
-
-NODE_ENV=${config.nodeEnv}
-APP_PORT=${config.appPort}
-BASE_URL=${config.baseUrl}
-APP_VERSION=latest
-${TRUSTED_PROXY_BLOCK}
-# =============================================================================
-# DATABASE (managed cloud database)
-# =============================================================================
-
-DATABASE_URL=${config.databaseUrl}
-
-# =============================================================================
-# VAULT & JOBS (embedded mode)
-# =============================================================================
-
-VAULT_MODE=embedded
-JOBS_MODE=embedded
-`
-
-  if (config.vaultType === 'local') {
-    content += `
-# Local file storage
-VAULT_TYPE=local
-VAULT_ROOT=/app/vault
-`
-  } else {
-    content += `
-# S3 file storage
-VAULT_TYPE=s3
-S3_BUCKET=${config.s3Bucket}
-S3_REGION=${config.s3Region}
-${config.s3Endpoint ? `S3_ENDPOINT=${config.s3Endpoint}` : ''}
-S3_ACCESS_KEY=${config.s3AccessKey}
-S3_SECRET_KEY=${config.s3SecretKey}
-`
-    if (config.s3AccessKey) credentials.S3_ACCESS_KEY = config.s3AccessKey
-    if (config.s3SecretKey) credentials.S3_SECRET_KEY = config.s3SecretKey
-  }
-
-  return {
-    files: [{ path: '.env', content, isSecret: true }],
-    credentials,
-  }
-}
-
-/**
- * Generate environment variables for Kubernetes (used in secrets.yaml)
+ * Kubernetes writes no `.env` — configuration goes in `configmap.yaml` and
+ * secrets in `secrets.yaml` — but the credentials are returned for display.
  */
 export function generateKubernetesEnv(
   config: KubernetesConfig,
 ): GenerationResult {
   const credentials: Record<string, string> = {}
-
-  if (config.s3AccessKey) credentials.S3_ACCESS_KEY = config.s3AccessKey
-  if (config.s3SecretKey) credentials.S3_SECRET_KEY = config.s3SecretKey
-
-  // For K8s, we don't generate a .env file - secrets go in secrets.yaml
-  // But we return the credentials for display
-  return {
-    files: [],
-    credentials,
-  }
+  if (config.s3SecretKey) credentials.S3_SECRET_ACCESS_KEY = config.s3SecretKey
+  return { files: [], credentials }
 }

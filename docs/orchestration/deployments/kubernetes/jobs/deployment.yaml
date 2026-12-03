@@ -81,6 +81,12 @@ spec:
                   optional: true
 
             # From Secrets
+            # The same list the app runs with.
+            - name: CASCADIA_DISABLED_MODULES
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: CASCADIA_DISABLED_MODULES
             - name: DATABASE_URL
               valueFrom:
                 secretKeyRef:

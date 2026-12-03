@@ -51,11 +51,6 @@ spec:
                 configMapKeyRef:
                   name: cascadia-config
                   key: TRUSTED_PROXY_COUNT
-            - name: VAULT_MODE
-              valueFrom:
-                configMapKeyRef:
-                  name: cascadia-config
-                  key: VAULT_MODE
             - name: VAULT_TYPE
               valueFrom:
                 configMapKeyRef:
@@ -91,11 +86,11 @@ spec:
                   name: cascadia-config
                   key: CAD_CONVERTER
                   optional: true
-            - name: JOBS_MODE
+            - name: CASCADIA_DISABLED_MODULES
               valueFrom:
                 configMapKeyRef:
                   name: cascadia-config
-                  key: JOBS_MODE
+                  key: CASCADIA_DISABLED_MODULES
 
             # From Secrets
             - name: DATABASE_URL

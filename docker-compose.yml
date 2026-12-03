@@ -70,6 +70,10 @@ services:
       # the Python converter read the same value, and all three must agree.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
+      # Optional features that are OFF, comma-separated (manufacturing,
+      # requirements, system-architecture, design-engine). The jobs worker
+      # below reads the same value; a name neither knows stops both.
+      CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
       # AES-256-GCM key (64 hex chars) for encrypting admin-entered provider
       # API keys at rest. Unset, those keys are stored in plaintext in the
       # database. Generate with:
@@ -213,6 +217,8 @@ services:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
       JOB_TYPES: ${JOB_TYPES:-*}
       JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
+      # The same list the app runs with.
+      CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
       # Declared, not inherited: this service enumerates its environment rather
       # than using env_file, so a variable absent here never reaches the
       # container at all.

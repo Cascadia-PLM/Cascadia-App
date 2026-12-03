@@ -49,6 +49,8 @@ const REQUIREMENTS_DEFINE =
   './cascadia-requirements/src/requirements/testing/define.ts'
 const REQUIREMENTS_SETUP =
   './cascadia-requirements/src/requirements/testing/setup.ts'
+const DESIGN_ENGINE_DEFINE =
+  './cascadia-design-engine/src/design-engine/testing/define.ts'
 const MODULE_SUITES = [
   { dir: 'cascadia-manufacturing', setupFiles: [MANUFACTURING_SETUP] },
   { dir: 'cascadia-requirements', setupFiles: [REQUIREMENTS_SETUP] },
@@ -67,6 +69,7 @@ const MODULE_SUITES = [
   {
     dir: 'cascadia-design-engine',
     setupFiles: [
+      DESIGN_ENGINE_DEFINE,
       MANUFACTURING_DEFINE,
       REQUIREMENTS_DEFINE,
       MANUFACTURING_SETUP,

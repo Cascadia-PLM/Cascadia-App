@@ -13,6 +13,10 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
 
+      # Optional features that are OFF, comma-separated. Must be identical on
+      # every app and jobs server; a name neither knows stops both at start.
+      CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+
       # Database (on infrastructure server)
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
 
@@ -30,8 +34,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-cascadia-vault}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID is required}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
       S3_FORCE_PATH_STYLE: 'true'
 
       # Which CAD converter this deployment runs: node (the one built into
@@ -51,6 +55,10 @@ services:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
       JOB_TYPES: ${JOB_TYPES:-*}
       JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
+      # Which converter turns STEP/IGES into a 3D preview: node (this worker),
+      # python (a cad-converter you run yourself), multi, or off. A worker
+      # image without the built-in converter ignores it.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
 
       # Domain event consumers. Declared explicitly: this service enumerates
       # its environment rather than using env_file, so a variable that is not
@@ -102,8 +110,8 @@ services:
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
   #     VAULT_TYPE: s3
-  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
-  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 2
   #     JOB_TYPES: conversion.cad
@@ -123,8 +131,8 @@ services:
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
   #     VAULT_TYPE: s3
-  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
-  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 3
   #     JOB_TYPES: reports

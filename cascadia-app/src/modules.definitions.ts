@@ -18,6 +18,7 @@
  * database or a component.
  */
 
+import { defineDesignEngine } from '@cascadia/design-engine/design-engine/definitions'
 import { defineManufacturing } from '@cascadia/manufacturing/manufacturing/definitions'
 import { defineRequirements } from '@cascadia/requirements/requirements/definitions'
 import { defineSystemArchitecture } from '@cascadia/system-architecture/system-architecture/definitions'
@@ -28,3 +29,5 @@ import { defineSystemArchitecture } from '@cascadia/system-architecture/system-a
 defineManufacturing()
 defineRequirements()
 defineSystemArchitecture()
+// Last: it adds no item type, only the switch for its own surface.
+defineDesignEngine()

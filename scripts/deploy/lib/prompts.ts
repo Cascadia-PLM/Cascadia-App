@@ -5,7 +5,15 @@
  * Interactive prompt definitions for the deployment installer
  */
 
-import { confirm, input, password, select } from '@inquirer/prompts'
+import { checkbox, confirm, input, password, select } from '@inquirer/prompts'
+import {
+  CAD_CONVERTERS,
+  DATASETS,
+  defaultCadConverter,
+  presets,
+  resolveStack,
+} from './stack.js'
+import type { CadConverter, StackChoices, StackContext } from './stack.js'
 import type {
   CloudProvider,
   DeploymentType,
@@ -21,7 +29,7 @@ export async function promptDeploymentType(): Promise<DeploymentType> {
     choices: [
       {
         value: 'single-server' as const,
-        name: 'Single Server - All services on one machine (dev/small teams)',
+        name: 'Single Server - Everything on one machine, with its own database',
       },
       {
         value: 'distributed' as const,
@@ -29,7 +37,7 @@ export async function promptDeploymentType(): Promise<DeploymentType> {
       },
       {
         value: 'cloud-database' as const,
-        name: 'Cloud Database - App containers with managed PostgreSQL',
+        name: 'Cloud Database - One machine, with a managed PostgreSQL',
       },
       {
         value: 'kubernetes' as const,
@@ -426,12 +434,7 @@ export async function promptKubernetesConfig() {
 
   const imageRepository = await input({
     message: 'Container image repository:',
-    default: 'cascadia/app',
-  })
-
-  const imageTag = await input({
-    message: 'Container image tag:',
-    default: 'latest',
+    default: 'ghcr.io/cascadia-plm/cascadia-app',
   })
 
   const replicas = await input({
@@ -449,31 +452,11 @@ export async function promptKubernetesConfig() {
     },
   })
 
-  const vaultMode = await select({
-    message: 'Vault mode:',
-    choices: [
-      { value: 'embedded' as const, name: 'Embedded - Vault runs in app pod' },
-      {
-        value: 'service' as const,
-        name: 'Service - Separate vault deployment',
-      },
-    ],
-  })
-
   const vaultType = await select({
     message: 'Vault storage type:',
     choices: [
       { value: 'local' as const, name: 'Local - PersistentVolumeClaim' },
       { value: 's3' as const, name: 'S3 - Object storage' },
-    ],
-  })
-
-  const jobsMode = await select({
-    message: 'Jobs processing mode:',
-    choices: [
-      { value: 'embedded' as const, name: 'Embedded - Jobs run in app pod' },
-      { value: 'service' as const, name: 'Service - Separate job workers' },
-      { value: 'disabled' as const, name: 'Disabled - No job processing' },
     ],
   })
 
@@ -521,12 +504,9 @@ export async function promptKubernetesConfig() {
     enableTls,
     tlsSecretName,
     imageRepository,
-    imageTag,
     replicas: parseInt(replicas, 10),
     databaseUrl,
-    vaultMode,
     vaultType,
-    jobsMode,
     s3Bucket,
     s3Region,
     s3AccessKey,
@@ -567,5 +547,101 @@ export async function promptOutputOptions(
     outputDir,
     validateDb,
     runDeploy,
+  }
+}
+
+const CONVERTER_LABELS: Record<CadConverter, string> = {
+  node: 'Node — in the jobs worker (OCCT WebAssembly). No extra container.',
+  python: 'Python — the separate cad-converter container (pythonocc).',
+  multi: 'Both — the Node converter first, Python for what it refuses.',
+  off: 'Off — uploaded CAD gets no 3D preview.',
+}
+
+/**
+ * Prompt for what the deployment offers and runs: a preset, or each choice in
+ * turn. Asks again until `resolveStack` has no objection, so nothing the
+ * server would refuse at boot is ever written to disk.
+ */
+export async function promptStackChoices(
+  context: StackContext,
+  options: { seedable: boolean },
+): Promise<StackChoices> {
+  for (;;) {
+    const starting = presets(context)
+    const preset = await select({
+      message: 'What should this deployment include?',
+      choices: [
+        ...starting.map((p) => ({ value: p.id, name: p.label })),
+        { value: 'custom', name: 'Custom — choose each feature yourself' },
+      ],
+      default: 'standard',
+    })
+
+    let choices: Omit<StackChoices, 'imageVersion'>
+    const picked = starting.find((p) => p.id === preset)
+    if (picked) {
+      choices = picked.choices
+    } else {
+      const enabled = await checkbox({
+        message: 'Optional features to switch ON:',
+        choices: context.modules.map((mod) => ({
+          value: mod.id,
+          name: `${mod.label} — ${mod.description}`,
+          checked: mod.id !== 'design-engine',
+        })),
+      })
+      const jobs = await confirm({
+        message:
+          'Run background jobs (RabbitMQ + jobs worker)? Needed for imports, notifications, CAD previews and the design engine.',
+        default: true,
+      })
+      const converters = CAD_CONVERTERS.filter(
+        (c) =>
+          context.nodeConverterAvailable || (c !== 'node' && c !== 'multi'),
+      )
+      const cadConverter = jobs
+        ? await select<CadConverter>({
+            message: 'CAD converter (STEP/IGES → 3D preview):',
+            choices: converters.map((c) => ({
+              value: c,
+              name: CONVERTER_LABELS[c],
+            })),
+            default: defaultCadConverter(context),
+          })
+        : 'off'
+      choices = {
+        disabledModules: context.modules
+          .map((mod) => mod.id)
+          .filter((id) => !enabled.includes(id)),
+        jobs,
+        cadConverter,
+        datasets: ['admin'],
+      }
+      if (options.seedable) {
+        const off = new Set(choices.disabledModules)
+        choices.datasets = await checkbox({
+          message: 'Data to load on first start:',
+          choices: DATASETS.filter(
+            (d) => !d.needsModule || !off.has(d.needsModule),
+          ).map((d) => ({
+            value: d.id,
+            name: d.label,
+            checked: d.id === 'admin',
+          })),
+        })
+      }
+    }
+
+    const imageVersion = await input({
+      message: 'Image version (a release tag such as v0.6.0, or latest):',
+      default: 'latest',
+    })
+
+    const result = { ...choices, imageVersion }
+    const { problems } = resolveStack(result, context)
+    if (problems.length === 0) return result
+    console.log('')
+    for (const problem of problems) console.log(`  ✗ ${problem}`)
+    console.log('')
   }
 }

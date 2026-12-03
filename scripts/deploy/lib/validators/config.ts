@@ -7,6 +7,14 @@
 
 import { z } from 'zod'
 
+const stackSchema = z.object({
+  disabledModules: z.array(z.string()),
+  jobs: z.boolean(),
+  cadConverter: z.enum(['node', 'python', 'multi', 'off']),
+  datasets: z.array(z.string()),
+  imageVersion: z.string().min(1),
+})
+
 const baseConfigSchema = z.object({
   baseUrl: z.string().url('Must be a valid URL'),
   appPort: z.coerce.number().int().min(1).max(65535),
@@ -14,6 +22,7 @@ const baseConfigSchema = z.object({
   outputDir: z.string().min(1),
   validateDb: z.boolean(),
   runDeploy: z.boolean(),
+  stack: stackSchema,
 })
 
 export const singleServerConfigSchema = baseConfigSchema.extend({
@@ -77,15 +86,12 @@ export const kubernetesConfigSchema = baseConfigSchema.extend({
   ingressHost: z.string().min(1, 'Ingress hostname is required'),
   enableTls: z.boolean().default(true),
   tlsSecretName: z.string().optional(),
-  imageRepository: z.string().default('cascadia/app'),
-  imageTag: z.string().default('latest'),
+  imageRepository: z.string().default('ghcr.io/cascadia-plm/cascadia-app'),
   replicas: z.coerce.number().int().min(1).default(2),
   databaseUrl: z
     .string()
     .regex(/^postgresql:\/\//, 'Must be a PostgreSQL connection string'),
-  vaultMode: z.enum(['embedded', 'service']).default('embedded'),
   vaultType: z.enum(['local', 's3']).default('local'),
-  jobsMode: z.enum(['embedded', 'service', 'disabled']).default('embedded'),
   s3Bucket: z.string().optional(),
   s3Region: z.string().optional(),
   s3AccessKey: z.string().optional(),

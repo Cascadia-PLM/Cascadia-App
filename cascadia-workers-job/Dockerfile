@@ -110,23 +110,43 @@ COPY --from=builder /app/cascadia-api/src/db ./cascadia-api/src/db
 # its JS file, and esbuild cannot bundle either of them.
 #
 # The converter's JS/.wasm artifacts are release assets of the separate build
-# repository (https://github.com/nelinnemann/cascadia-occt-wasm), pinned by
+# repository (https://github.com/Cascadia-PLM/cascadia-occt-wasm), pinned by
 # version and SHA-256 so a fresh checkout builds without carrying binaries in
-# the tree. Bump the version and both digests together with the OCCT upgrade.
-ARG OCCT_WASM_VERSION=v8.0.2-wasm.2
-ARG OCCT_WASM_BASE_URL=https://github.com/nelinnemann/cascadia-occt-wasm/releases/download
-ARG OCCT_CONVERT_JS_SHA256=dec5afb50f715a37862bae6f22ad1829cb407d0ad48c88b8faf65e77aaf4ebe6
-ARG OCCT_CONVERT_WASM_SHA256=b74104192f4bc65025458c172e4ac7445776a67ba81209667ff26c45cad62da3
+# the tree. Bump the version and every digest together with the OCCT upgrade.
+#
+# The licence texts come from the same release and are pinned the same way:
+# the .wasm is LGPL-2.1 code, and a copy of the licence has to travel with it.
+# THIRD-PARTY-NOTICES names where they land.
+ARG OCCT_WASM_VERSION=v8.0.2-wasm.2-cascadia.3
+ARG OCCT_WASM_BASE_URL=https://github.com/Cascadia-PLM/cascadia-occt-wasm/releases/download
+ARG OCCT_CONVERT_JS_SHA256=d294e5dece37a0d2601f9cbf1179494475d2596e4fb3ef88c736ef1b2d7e42d1
+ARG OCCT_CONVERT_WASM_SHA256=bc6b68cf8688cf21a7c83b4781b2e094efb69154e0665e0206cbadb95975d9e9
+ARG OCCT_LICENSE_LGPL_SHA256=e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c
+ARG OCCT_LGPL_EXCEPTION_SHA256=04580a884ea6cea294402649ff7b5cbb167d47462d1340a4ed33e550db10a81b
+ARG OCCT_RAPIDJSON_LICENSE_SHA256=a140e5d46fe734a1c78f1a3c3ef207871dd75648be71fdda8e309b23ab8b1f32
+ARG OCCT_NOTICES_SHA256=1ae970c867316b85cd035718890e26e6a25f8eb53c43546a875018d3888730a1
 
 RUN apk add --no-cache curl && \
-    mkdir -p /app/occt && \
-    curl -fsSL -o /app/occt/occt-convert.js "${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}/occt-convert.js" && \
-    curl -fsSL -o /app/occt/occt-convert.wasm "${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}/occt-convert.wasm" && \
+    mkdir -p /app/occt /app/licenses/occt && \
+    release="${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}" && \
+    curl -fsSL -o /app/occt/occt-convert.js "${release}/occt-convert.js" && \
+    curl -fsSL -o /app/occt/occt-convert.wasm "${release}/occt-convert.wasm" && \
+    for f in OCCT_LICENSE_LGPL_21.txt OCCT_LGPL_EXCEPTION.txt RAPIDJSON_LICENSE.txt THIRD-PARTY-NOTICES.md; do \
+      curl -fsSL -o "/app/licenses/occt/${f}" "${release}/${f}"; \
+    done && \
     echo "${OCCT_CONVERT_JS_SHA256}  /app/occt/occt-convert.js" | sha256sum -c - && \
-    echo "${OCCT_CONVERT_WASM_SHA256}  /app/occt/occt-convert.wasm" | sha256sum -c -
+    echo "${OCCT_CONVERT_WASM_SHA256}  /app/occt/occt-convert.wasm" | sha256sum -c - && \
+    echo "${OCCT_LICENSE_LGPL_SHA256}  /app/licenses/occt/OCCT_LICENSE_LGPL_21.txt" | sha256sum -c - && \
+    echo "${OCCT_LGPL_EXCEPTION_SHA256}  /app/licenses/occt/OCCT_LGPL_EXCEPTION.txt" | sha256sum -c - && \
+    echo "${OCCT_RAPIDJSON_LICENSE_SHA256}  /app/licenses/occt/RAPIDJSON_LICENSE.txt" | sha256sum -c - && \
+    echo "${OCCT_NOTICES_SHA256}  /app/licenses/occt/THIRD-PARTY-NOTICES.md" | sha256sum -c -
 COPY --from=builder /app/cascadia-workers-job/occt/occt-convert-child.js ./occt/occt-convert-child.js
 COPY --from=builder /app/cascadia-workers-job/occt/package.json ./occt/package.json
 ENV OCCT_WASM_DIR=/app/occt
+
+# Attribution for what this image redistributes. Hand-written; it names the
+# files fetched above.
+COPY --from=builder /app/cascadia-workers-job/THIRD-PARTY-NOTICES ./THIRD-PARTY-NOTICES
 
 # The entrypoint
 COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh

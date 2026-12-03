@@ -1,0 +1,124 @@
+==============================================================================
+THIRD-PARTY SOFTWARE NOTICES - Cascadia Jobs Worker
+==============================================================================
+
+This image runs Cascadia's background jobs, including the conversion of STEP
+and IGES files to glTF. It includes the third-party software listed below,
+redistributed under the licences named.
+
+Nothing in this file changes the licence of any component it lists, and
+nothing in it grants rights in Cascadia itself.
+
+------------------------------------------------------------------------------
+COMPONENTS UNDER THE GNU LESSER GENERAL PUBLIC LICENCE
+------------------------------------------------------------------------------
+
+  Open CASCADE Technology   LGPL-2.1, with the Open CASCADE exception
+  (OCCT) 8.0.2              https://github.com/Open-Cascade-SAS/OCCT
+                            tag V8_0_2,
+                            commit 83f9abe9477af36e4ca218e1468068aed052779f
+                            Included compiled to WebAssembly, as
+                            /app/occt/occt-convert.wasm.
+
+  occt-import-js            LGPL-2.1
+                            https://github.com/kovacsv/occt-import-js
+                            The binding that exposes OCCT to JavaScript,
+                            compiled into the same file. Modified: the build
+                            repository below holds the modified source.
+
+That file is built by Cascadia PLM from the unmodified OCCT sources at the
+commit above and the binding, by the public build at:
+
+  https://github.com/Cascadia-PLM/cascadia-occt-wasm
+
+The release this image carries, and the SHA-256 of each file taken from it,
+are pinned in cascadia-workers-job/Dockerfile in the Cascadia repository. The
+tag of that release names the commit of the build repository that produced
+it, and the build repository pins the OCCT commit, so the two together are the
+corresponding source and the scripts that control its compilation.
+
+It is a separate file, not linked into Cascadia's own code. The jobs worker
+loads it at run time, in a child process, through the WebAssembly API, and
+reaches it only through the functions it exports.
+
+You may replace it. Build the repository above against your own modified OCCT
+and put the resulting occt-convert.js and occt-convert.wasm in /app/occt, or
+set OCCT_WASM_DIR to the directory that holds them. Nothing in the image
+verifies those files or prevents the substitution, and you are entitled under
+the licence to make it.
+
+The licence texts as published by Open Cascade SAS are in this image at:
+
+  /app/licenses/occt/OCCT_LICENSE_LGPL_21.txt
+  /app/licenses/occt/OCCT_LGPL_EXCEPTION.txt
+
+The first is the text of LGPL-2.1 and is the licence of the binding as well.
+The exception in the second applies to Open CASCADE Technology only.
+
+The canonical text of LGPL-2.1 is also published at:
+
+  https://www.gnu.org/licenses/lgpl-2.1.html
+
+------------------------------------------------------------------------------
+OPEN CASCADE TECHNOLOGY NOTICE
+------------------------------------------------------------------------------
+
+This software uses the facilities of Open CASCADE Technology.
+
+Open CASCADE Technology is distributed under LGPL-2.1 together with an
+additional exception granted by Open Cascade SAS. That exception is the
+permission this image relies on, and the notice above is the condition it is
+granted in exchange for.
+
+------------------------------------------------------------------------------
+SOURCE AVAILABILITY
+------------------------------------------------------------------------------
+
+Source for each copyleft component above is available at the URL given with
+it. You may also obtain the corresponding source, on a medium customarily used
+for software interchange, by written request to:
+
+  info@cascadiaplm.com
+
+------------------------------------------------------------------------------
+PERMISSIVELY LICENSED COMPONENTS OF THE CONVERTER
+------------------------------------------------------------------------------
+
+These are compiled into, or shipped beside, occt-convert.wasm.
+
+  RapidJSON 1.1.0           MIT
+                            https://github.com/Tencent/rapidjson
+                            Used by OCCT's glTF writer. Licence text at
+                            /app/licenses/occt/RAPIDJSON_LICENSE.txt.
+
+  Emscripten runtime        MIT, or University of Illinois/NCSA
+                            https://github.com/emscripten-core/emscripten
+                            The loader in /app/occt/occt-convert.js and the
+                            C and C++ runtime inside the .wasm.
+
+The build repository's own inventory of what it redistributes, with its
+changes from upstream, is at /app/licenses/occt/THIRD-PARTY-NOTICES.md.
+
+------------------------------------------------------------------------------
+NPM PACKAGES
+------------------------------------------------------------------------------
+
+The worker's JavaScript dependencies are installed under /app/node_modules,
+each with the licence file its authors publish. Every one of them is checked
+against Cascadia's licences before an image is published
+(`npm run license:thirdparty` in the Cascadia repository).
+
+------------------------------------------------------------------------------
+COMPLETE INVENTORY
+------------------------------------------------------------------------------
+
+The components named above are those this image adds to its base. They are
+not everything in it: the image is built on Alpine Linux and Node.js, and
+installs further system packages with apk.
+
+For a complete inventory of everything actually resolved into this image, with
+exact versions and declared licences, run inside a container:
+
+  apk list --installed
+  apk info --license <package>
+  npm ls --all --omit=dev

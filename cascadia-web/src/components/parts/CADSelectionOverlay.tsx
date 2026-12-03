@@ -5,6 +5,8 @@ import { useNavigate } from '@tanstack/react-router'
 import {
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   HelpCircle,
   Link2,
   MousePointerClick,
@@ -45,6 +47,12 @@ export function CADSelectionCaption({
 }) {
   const node = selection.selectedNode
   if (!node) return null
+  // An unmatched node is not a finding about the part the user clicked — it is
+  // the normal state for models whose CAD names never appear in a BOM (every
+  // IGES import, for example). Showing an amber "no matching part" bar on every
+  // click is noise; the part tree already marks those rows. Deliberate
+  // exclusions still say so, because someone recorded that decision.
+  if (!node.part && node.resolution === 'unmatched') return null
 
   return (
     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 max-w-[min(32rem,calc(100%-2rem))] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">
@@ -90,10 +98,19 @@ export function CADSelectionCaption({
 export function CADSelectionMenu({
   selection,
   onRelink,
+  visibility,
 }: {
   selection: CADSelectionState
   /** Open the dialog that says what this node actually is. */
   onRelink: () => void
+  /** Show/hide controls for the selected part, when the viewer offers them. */
+  visibility?: {
+    hiddenNodeKeys: Array<string>
+    soloNodeKey: string | null
+    onHide: (nodeKey: string) => void
+    onShowOnly: (nodeKey: string) => void
+    onShowAll: () => void
+  }
 }) {
   const navigate = useNavigate()
   const node = selection.selectedNode
@@ -155,6 +172,36 @@ export function CADSelectionMenu({
         <Copy className="mr-1.5 h-3.5 w-3.5" />
         Copy {node.part ? 'part number' : 'CAD name'}
       </ContextMenuItem>
+      {visibility && (
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem
+            data-testid="cad-selection-show-only"
+            onClick={() => visibility.onShowOnly(node.nodeKey)}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            Show only this part
+          </ContextMenuItem>
+          <ContextMenuItem
+            data-testid="cad-selection-hide"
+            onClick={() => visibility.onHide(node.nodeKey)}
+          >
+            <EyeOff className="mr-1.5 h-3.5 w-3.5" />
+            Hide this part
+          </ContextMenuItem>
+          <ContextMenuItem
+            data-testid="cad-selection-show-all"
+            disabled={
+              visibility.hiddenNodeKeys.length === 0 &&
+              visibility.soloNodeKey === null
+            }
+            onClick={visibility.onShowAll}
+          >
+            <Eye className="mr-1.5 h-3.5 w-3.5" />
+            Show all parts
+          </ContextMenuItem>
+        </>
+      )}
     </ContextMenuContent>
   )
 }

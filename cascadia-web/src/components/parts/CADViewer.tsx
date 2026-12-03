@@ -4,13 +4,14 @@
 import {
   Suspense,
   forwardRef,
+  useCallback,
   useEffect,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react'
-import { Canvas, useThree } from '@react-three/fiber'
+import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import {
   ContactShadows,
   Environment,
@@ -18,6 +19,7 @@ import {
   GizmoViewcube,
   Grid,
   Lightformer,
+  OrthographicCamera,
   PerspectiveCamera,
   TrackballControls,
 } from '@react-three/drei'
@@ -29,9 +31,12 @@ import type {
   BackgroundPreset,
   EnvironmentConfig,
   MaterialPreset,
+  ProjectionMode,
+  RenderMode,
   StandardView,
 } from './CADViewerTypes'
 import type { CADModelStats } from './CADModel'
+import type { ThreeEvent } from '@react-three/fiber'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 
 export type { CADModelStats }
@@ -41,12 +46,27 @@ export interface CADViewerHandle {
   resetView: () => void
   /** Snap camera to a standard view */
   setView: (view: StandardView) => void
+  /** Render the current view to a PNG download */
+  snapshot: () => void
 }
 
 /** The volume the camera frames: a model's extents and where they sit. */
 interface ModelBounds {
   size: THREE.Vector3
   center: THREE.Vector3
+}
+
+/** What the PNG snapshot needs from the R3F root. */
+interface RenderCaptureTarget {
+  gl: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.Camera
+}
+
+/** Canvas pixels the orthographic camera has to fit its frustum to. */
+interface ViewportSize {
+  width: number
+  height: number
 }
 
 /** Which side of a comparison a model occupies. */
@@ -106,8 +126,10 @@ interface CADViewerProps {
   fileType: string
   /** Optional file name for display */
   fileName?: string
-  /** Whether to show wireframe mode */
-  wireframe?: boolean
+  /** How the model is drawn: shaded, shaded + feature edges, or wireframe */
+  renderMode?: RenderMode
+  /** Camera projection */
+  projection?: ProjectionMode
   /** Whether to show grid */
   showGrid?: boolean
   /** Background preset */
@@ -124,6 +146,12 @@ interface CADViewerProps {
    * read as distinct colors.
    */
   comparison?: CADComparison | null
+  /** Two-point distance measurement mode; camera controls are paused while on. */
+  measureEnabled?: boolean
+  /** Instance paths hidden in the model; ancestors and subtrees follow. */
+  hiddenPaths?: Array<Array<string>>
+  /** Instance path of the only visible part; its ancestors stay visible too. */
+  soloPath?: Array<string> | null
   /**
    * The part of the assembly drawn as selected, by glTF node key.
    *
@@ -164,6 +192,17 @@ const LOADING_SLOT: SlotState = {
   message: null,
 }
 
+/**
+ * Polygon count above which pointer-move hover picking is turned off.
+ *
+ * R3F raycasts the whole model on every pointer move for objects that carry a
+ * handler, and that cost is paid while TrackballControls is processing the
+ * same event — on a million-triangle assembly it makes orbiting feel heavy.
+ * Selection still works through click/context-menu raycasts (one per click);
+ * only the continuous hover highlight is dropped on models this large.
+ */
+const HOVER_MAX_POLYGONS = 400_000
+
 /** A model to draw, resolved from either the single-model or compare props. */
 interface RenderLayer {
   slot: CADCompareSlot
@@ -188,12 +227,16 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       fileUrl,
       fileType,
       fileName,
-      wireframe = false,
+      renderMode = 'shaded',
+      projection = 'perspective',
       showGrid = false,
       backgroundPreset = 'dark',
       materialPreset = 'default',
       hasEmbeddedColors = false,
       comparison = null,
+      measureEnabled = false,
+      hiddenPaths,
+      soloPath = null,
       selectedNodeKey = null,
       onNodeSelect,
       onLoad,
@@ -205,8 +248,123 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     const [slotA, setSlotA] = useState<SlotState>(LOADING_SLOT)
     const [slotB, setSlotB] = useState<SlotState>(IDLE_SLOT)
     const [hoveredNodeKey, setHoveredNodeKey] = useState<string | null>(null)
+    // True while a pointer button is down on the canvas: TrackballControls is
+    // orbiting, and the hover raycast is suppressed for the duration.
+    const [isNavigating, setIsNavigating] = useState(false)
+    const [isLargeModel, setIsLargeModel] = useState(false)
+    const [measurePairs, setMeasurePairs] = useState<Array<MeasurePair>>([])
+    const [pendingPick, setPendingPick] = useState<MeasurePick | null>(null)
+    const [measureKind, setMeasureKind] = useState<MeasureKind>('points')
+    const pendingPickRef = useRef<MeasurePick | null>(null)
+    const measureKindRef = useRef<MeasureKind>('points')
+    pendingPickRef.current = pendingPick
+    measureKindRef.current = measureKind
+    const [hoverPick, setHoverPick] = useState<MeasurePick | null>(null)
     const controlsRef = useRef<any>(null)
-    const cameraRef = useRef<THREE.PerspectiveCamera>(null)
+    // Either camera type may be the default, so the active one is held as the
+    // base class; `setCamera` is handed to both drei camera components.
+    const cameraRef = useRef<THREE.Camera | null>(null)
+    const setCamera = useCallback((camera: THREE.Camera | null) => {
+      cameraRef.current = camera
+    }, [])
+    /** Renderer/scene/camera from the R3F root, captured for PNG snapshots. */
+    const captureRef = useRef<RenderCaptureTarget | null>(null)
+
+    /**
+     * Orient the camera from a click on the view cube.
+     *
+     * drei's `GizmoHelper` tween derives its orbit radius from the *world
+     * origin* (`mainCamera.position.distanceTo(target)` with an internal
+     * target of (0,0,0)), while it orbits around the control's real target.
+     * CAD models render in their native coordinates, far from the origin, so
+     * every click re-measured a distance that the previous click had enlarged
+     * — the view crept outwards a little per press. This does the same job
+     * around the target the controls actually orbit.
+     */
+    const handleViewCubeClick = useCallback(
+      (event: ThreeEvent<MouseEvent>): null => {
+        event.stopPropagation()
+        const camera = cameraRef.current
+        const controls = controlsRef.current
+        if (!camera || !controls) return null
+
+        // The cube's local axes ARE the model's world axes: its rotation is
+        // display-only (set from the inverse camera), so the clicked face
+        // normal — or the edge/corner cube's local position — is the world
+        // direction to look from. Transforming it by the cube's matrix would
+        // apply that display rotation and give a reflected, non-idempotent
+        // view (each press landed somewhere different).
+        const direction = new THREE.Vector3()
+        if (event.object.position.lengthSq() > 0) {
+          direction.copy(event.object.position)
+        } else if (event.face) {
+          direction.copy(event.face.normal)
+        }
+        if (direction.lengthSq() === 0) return null
+        direction.normalize()
+
+        const target = controls.target as THREE.Vector3
+        const distance = camera.position.distanceTo(target)
+        camera.position.copy(target).addScaledVector(direction, distance)
+        // Looking straight down/up needs a horizontal up vector, or lookAt is
+        // degenerate and the view rolls.
+        if (Math.abs(direction.y) > 0.99) {
+          camera.up.set(0, 0, direction.y > 0 ? -1 : 1)
+        } else {
+          camera.up.set(0, 1, 0)
+        }
+        camera.lookAt(target)
+        controls.update()
+        return null
+      },
+      [],
+    )
+
+    const clearMeasurements = useCallback(() => {
+      pendingPickRef.current = null
+      setPendingPick(null)
+      setMeasurePairs([])
+      setHoverPick(null)
+    }, [])
+
+    const handleMeasurePick = useCallback((pick: MeasurePick) => {
+      const pending = pendingPickRef.current
+      if (!pending) {
+        pendingPickRef.current = pick
+        setPendingPick(pick)
+        return
+      }
+      // A second pick completes a pair; the next click starts a new line.
+      pendingPickRef.current = null
+      setPendingPick(null)
+      const kind = measureKindRef.current
+      setMeasurePairs((previous) => [
+        ...previous,
+        { start: pending, end: pick, kind },
+      ])
+    }, [])
+
+    const changeMeasureKind = useCallback(
+      (kind: MeasureKind) => {
+        setMeasureKind(kind)
+        measureKindRef.current = kind
+        clearMeasurements()
+      },
+      [clearMeasurements],
+    )
+
+    useEffect(() => {
+      if (!measureEnabled) clearMeasurements()
+    }, [measureEnabled, clearMeasurements])
+
+    useEffect(() => {
+      if (!measureEnabled) return
+      const onKeyDown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') clearMeasurements()
+      }
+      window.addEventListener('keydown', onKeyDown)
+      return () => window.removeEventListener('keydown', onKeyDown)
+    }, [measureEnabled, clearMeasurements])
 
     const isComparing = comparison !== null
 
@@ -214,7 +372,15 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
     // revisions overlap everywhere, so "the part under the pointer" has two
     // answers and the highlight would light both — and neither side is the
     // assembly whose BOM the node keys were resolved against.
-    const selectable = onNodeSelect !== undefined && !isComparing
+    const selectable =
+      onNodeSelect !== undefined && !isComparing && !measureEnabled
+
+    // Hover stays off while dragging and on models too large to raycast every
+    // pointer move; selection by click is unaffected.
+    const hoverEnabled = selectable && !isNavigating && !isLargeModel
+    useEffect(() => {
+      if (!hoverEnabled) setHoveredNodeKey(null)
+    }, [hoverEnabled])
 
     // Both sides of a comparison are ordinary layers; outside one, the single
     // model occupies side A. Keeping it on the same slot is what lets the
@@ -293,14 +459,32 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       setView('iso')
     }
 
+    // Render the current view to a PNG download.
+    const snapshot = useCallback(() => {
+      const capture = captureRef.current
+      if (!capture) return
+      // Draw and read in the same task: the canvas is not created with
+      // `preserveDrawingBuffer`, so the framebuffer copy must follow the draw
+      // before the browser clears it at the end of the frame.
+      capture.gl.render(capture.scene, capture.camera)
+      const dataUrl = capture.gl.domElement.toDataURL('image/png')
+      const link = document.createElement('a')
+      link.href = dataUrl
+      link.download = 'cad-model.png'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+    }, [])
+
     // Expose resetView and setView via ref
     useImperativeHandle(
       ref,
       () => ({
         resetView,
         setView,
+        snapshot,
       }),
-      [modelBounds],
+      [modelBounds, snapshot],
     )
 
     const setSlot = (slot: CADCompareSlot, state: SlotState) => {
@@ -315,7 +499,10 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         message: null,
       })
       // Side A is the model the toolbar reports on, comparing or not
-      if (slot === 'A') onLoad?.(stats)
+      if (slot === 'A') {
+        setIsLargeModel(stats.polygonCount > HOVER_MAX_POLYGONS)
+        onLoad?.(stats)
+      }
     }
 
     const handleLayerError = (
@@ -400,6 +587,10 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       (l) => slotState(l.slot).status === 'failed',
     )
 
+    // Metres are the glTF convention and what the wasm converter writes; the
+    // readout states that explicitly and gives millimetres alongside.
+    const hasMeasurements = measurePairs.length > 0
+
     return (
       <div className="relative w-full h-full rounded-lg overflow-hidden">
         {showBlockingSpinner && (
@@ -434,6 +625,11 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
         >
           <Canvas
             shadows
+            // Cap the drawing-buffer resolution: the default is the browser's
+            // device pixel ratio, which on a 150-200% Windows display costs
+            // 2.25-4x the fragments for no visible gain on a 3D viewport.
+            dpr={[1, 1.5]}
+            gl={{ powerPreference: 'high-performance' }}
             // A click or right-click that hit no geometry. R3F reports these
             // here rather than on any object, which is the only place the
             // "clicked the background" case can be caught — and it has to be
@@ -441,14 +637,32 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
             // menu still pointing at whatever was selected before it.
             onPointerMissed={selectable ? () => onNodeSelect(null) : undefined}
           >
-            <PerspectiveCamera
-              ref={cameraRef}
-              makeDefault
-              position={[0, 0, initialCameraDistance]}
-              fov={50}
-              near={cameraNear}
-              far={cameraFar}
-            />
+            {projection === 'orthographic' ? (
+              <OrthographicCamera
+                ref={setCamera}
+                makeDefault
+                position={[0, 0, initialCameraDistance]}
+                near={cameraNear}
+                far={cameraFar}
+                zoom={1}
+              />
+            ) : (
+              <PerspectiveCamera
+                ref={setCamera}
+                makeDefault
+                position={[0, 0, initialCameraDistance]}
+                fov={50}
+                near={cameraNear}
+                far={cameraFar}
+              />
+            )}
+
+            {/* Capture target for the PNG snapshot button */}
+            <RenderCapture target={captureRef} />
+
+            {/* Drag state for the hover raycast suppression. */}
+            <NavigationTracker onChange={setIsNavigating} />
+            <CameraOrbitGuard />
 
             {/* Scene Background */}
             <SceneBackground
@@ -476,19 +690,21 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                   key={layer.slot}
                   fileUrl={layer.fileUrl}
                   fileType={layer.fileType}
-                  wireframe={wireframe}
+                  renderMode={renderMode}
                   materialPreset={materialPreset}
                   hasEmbeddedColors={layer.hasEmbeddedColors}
                   tint={layer.tint}
                   visible={layer.visible}
+                  hiddenPaths={hiddenPaths}
+                  soloPath={soloPath}
                   renderOrder={layer.slot === 'A' ? 0 : 1}
                   selectedNodeKey={selectable ? selectedNodeKey : null}
-                  hoveredNodeKey={selectable ? hoveredNodeKey : null}
+                  hoveredNodeKey={hoverEnabled ? hoveredNodeKey : null}
                   onNodePointerMove={
-                    selectable ? (key) => setHoveredNodeKey(key) : undefined
+                    hoverEnabled ? (key) => setHoveredNodeKey(key) : undefined
                   }
                   onNodePointerOut={
-                    selectable ? () => setHoveredNodeKey(null) : undefined
+                    hoverEnabled ? () => setHoveredNodeKey(null) : undefined
                   }
                   onNodeClick={selectable ? onNodeSelect : undefined}
                   onNodeContextMenu={selectable ? onNodeSelect : undefined}
@@ -534,6 +750,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                 hoverColor="#06b6d4"
                 textColor="white"
                 strokeColor="#475569"
+                onClick={handleViewCubeClick}
               />
             </GizmoHelper>
 
@@ -541,6 +758,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               like OrbitControls), so models can be rotated freely for
               inspection from any direction. Dynamic zoom limits. */}
             <TrackballControls
+              key={projection}
               ref={controlsRef}
               makeDefault
               rotateSpeed={2.5}
@@ -554,8 +772,32 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
             {/* Auto-fit camera when model loads */}
             {modelBounds && (
-              <CameraAutoFit bounds={modelBounds} controlsRef={controlsRef} />
+              <CameraAutoFit
+                bounds={modelBounds}
+                controlsRef={controlsRef}
+                projection={projection}
+              />
             )}
+
+            {measureEnabled && (
+              <MeasurePicker
+                onPick={handleMeasurePick}
+                onHover={setHoverPick}
+                hoverFaces={measureKind === 'faces'}
+              />
+            )}
+            {measureEnabled && measureKind === 'faces' && (
+              <MeasureFaceHighlights
+                pairs={measurePairs}
+                pending={pendingPick}
+                hover={hoverPick}
+              />
+            )}
+            <MeasureMarkers
+              pairs={measurePairs}
+              pending={pendingPick}
+              maxDim={maxDim}
+            />
           </Canvas>
         </ErrorBoundary>
 
@@ -599,6 +841,91 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               </p>
             </div>
           )
+        )}
+
+        {measureEnabled && (
+          <div className="absolute top-16 left-1/2 -translate-x-1/2 z-20 w-[min(34rem,calc(100%-2rem))] space-y-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 shadow-lg">
+            <div className="flex items-center gap-1.5 text-[11px]">
+              <span className="font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Measure
+              </span>
+              <button
+                type="button"
+                data-cad-control="measure-points"
+                onClick={() => changeMeasureKind('points')}
+                className={
+                  measureKind === 'points'
+                    ? 'rounded bg-slate-900 px-1.5 py-0.5 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700'
+                }
+              >
+                point ↔ point
+              </button>
+              <button
+                type="button"
+                data-cad-control="measure-faces"
+                onClick={() => changeMeasureKind('faces')}
+                className={
+                  measureKind === 'faces'
+                    ? 'rounded bg-slate-900 px-1.5 py-0.5 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-slate-700'
+                }
+              >
+                face ↔ face
+              </button>
+              <span className="ml-auto tabular-nums text-slate-500 dark:text-slate-400">
+                {measurePairs.length} line
+                {measurePairs.length === 1 ? '' : 's'}
+              </span>
+              <button
+                type="button"
+                data-cad-control="measure-clear"
+                onClick={clearMeasurements}
+                disabled={!hasMeasurements && !pendingPick}
+                className="rounded px-1.5 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-700"
+              >
+                clear dimensions
+              </button>
+            </div>
+            {pendingPick ? (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Now click the second{' '}
+                {measureKind === 'points' ? 'point' : 'face'} on the model (Esc
+                clears).
+              </p>
+            ) : measurePairs.length === 0 ? (
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Rotate freely; hover a face to preview it, then click two{' '}
+                {measureKind === 'points' ? 'points' : 'faces'} on the model;
+                each pair stays as its own line. Units: m (mm, glTF metres).
+              </p>
+            ) : (
+              <ul className="max-h-40 space-y-1 overflow-y-auto text-xs tabular-nums">
+                {measurePairs.map((pair, index) => {
+                  const summary = summarizeMeasurement(pair, fileType)
+                  const color =
+                    MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+                  return (
+                    <li key={index} className="flex items-start gap-2">
+                      <span
+                        className="mt-1 inline-block h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="shrink-0 text-slate-400">
+                        #{index + 1}
+                      </span>
+                      <span className="min-w-0 text-slate-700 dark:text-slate-300">
+                        {summary.primary}
+                      </span>
+                      <span className="ml-auto shrink-0 text-[11px] text-slate-500 dark:text-slate-400">
+                        {summary.secondary}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </div>
         )}
 
         {/* Per-layer load status — bottom center, clear of the legend
@@ -820,6 +1147,7 @@ function applyStandardView(
   controls: { target: THREE.Vector3; update: () => void } | null,
   bounds: ModelBounds,
   view: StandardView,
+  viewport?: ViewportSize,
 ) {
   const distance = getOptimalCameraDistance(bounds.size)
   const { offset, up } = getViewPlacement(view, distance)
@@ -827,6 +1155,15 @@ function applyStandardView(
   camera.up.copy(up)
   camera.position.copy(bounds.center).add(offset)
   camera.lookAt(bounds.center)
+
+  // An orthographic camera's fit lives in `zoom`, not distance: its frustum is
+  // sized in pixels, so derive zoom from the viewport and the model extent.
+  if (camera instanceof THREE.OrthographicCamera && viewport) {
+    const maxDimension = Math.max(bounds.size.x, bounds.size.y, bounds.size.z)
+    const visibleExtent = Math.max(1e-3, maxDimension * 1.5)
+    camera.zoom = Math.min(viewport.width, viewport.height) / visibleExtent
+    camera.updateProjectionMatrix()
+  }
 
   if (controls) {
     controls.target.copy(bounds.center)
@@ -853,7 +1190,18 @@ const KEY_LIGHT_DIRECTION = new THREE.Vector3(10, 10, 5).normalize()
  */
 function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
   const lightRef = useRef<THREE.DirectionalLight>(null)
-  const { scene } = useThree()
+  const { scene, gl } = useThree()
+
+  // The key light never moves relative to the model and its frustum is refitted
+  // once per load, so the 2048^2 shadow map does not need to be re-rendered on
+  // every camera move — that pass rasterised a million triangles a second time
+  // per frame. A static map costs one render per model instead.
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false
+    return () => {
+      gl.shadowMap.autoUpdate = true
+    }
+  }, [gl])
 
   useEffect(() => {
     const light = lightRef.current
@@ -888,10 +1236,13 @@ function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
     // where parts touch.
     light.shadow.normalBias = radius * 0.01
 
+    // Re-bake the static shadow map for the new model.
+    gl.shadowMap.needsUpdate = true
+
     return () => {
       scene.remove(light.target)
     }
-  }, [bounds, scene])
+  }, [bounds, scene, gl])
 
   return (
     <directionalLight
@@ -912,15 +1263,524 @@ function ModelShadowLight({ bounds }: { bounds: ModelBounds | null }) {
 function CameraAutoFit({
   bounds,
   controlsRef,
+  projection,
 }: {
   bounds: ModelBounds
   controlsRef: React.RefObject<any>
+  /** Re-fit when the default camera swaps between projections. */
+  projection: ProjectionMode
 }) {
-  const { camera } = useThree()
+  const { camera, size } = useThree()
+
+  // Re-fit only when what the fit depends on actually changes. The effect's
+  // dependencies include object identities (`bounds`, `size`) that can change
+  // on unrelated re-renders — e.g. the drag-state update on pointer-up — and
+  // re-fitting then yanks the camera back to the ISO view while the user is
+  // rotating. Numeric signature in, object churn out.
+  const fitKey = [
+    projection,
+    size.width,
+    size.height,
+    bounds.center.x,
+    bounds.center.y,
+    bounds.center.z,
+    bounds.size.x,
+    bounds.size.y,
+    bounds.size.z,
+  ].join(':')
+  const lastFitRef = useRef<string | null>(null)
 
   useEffect(() => {
-    applyStandardView(camera, controlsRef.current, bounds, 'iso')
-  }, [bounds, camera, controlsRef])
+    if (lastFitRef.current === fitKey) return
+    lastFitRef.current = fitKey
+    applyStandardView(camera, controlsRef.current, bounds, 'iso', size)
+    // Tell the orbit-distance guard this change was intentional.
+    window.dispatchEvent(new Event('cascadia-cad-refit'))
+  }, [bounds, camera, controlsRef, projection, size, fitKey])
 
   return null
+}
+
+/** Keeps the renderer/scene/camera reachable for the PNG snapshot action. */
+function RenderCapture({
+  target,
+}: {
+  target: { current: RenderCaptureTarget | null }
+}) {
+  const { gl, scene, camera } = useThree()
+
+  useEffect(() => {
+    target.current = { gl, scene, camera }
+  }, [target, gl, scene, camera])
+
+  return null
+}
+
+/**
+ * Reports when a pointer button is down on the canvas.
+ *
+ * TrackballControls orbits for the whole drag, and the model's pointer-move
+ * handlers would otherwise raycast the entire assembly for every move event
+ * delivered during it. The canvas is the listener target rather than the
+ * controls because the controls object is created inside this tree and this
+ * flag only needs to know "a drag is in progress".
+ */
+function NavigationTracker({
+  onChange,
+}: {
+  onChange: (navigating: boolean) => void
+}) {
+  const { gl } = useThree()
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const down = (event: PointerEvent) => {
+      if (event.button === 0 || event.button === 2) onChange(true)
+    }
+    const up = () => onChange(false)
+    canvas.addEventListener('pointerdown', down, { passive: true })
+    window.addEventListener('pointerup', up, { passive: true })
+    window.addEventListener('pointercancel', up, { passive: true })
+    return () => {
+      canvas.removeEventListener('pointerdown', down)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+    }
+  }, [gl, onChange])
+
+  return null
+}
+
+/**
+ * Keeps the orbit radius stable unless something deliberately changed it.
+ *
+ * drei's `GizmoHelper` computes its tween radius from the world origin while
+ * orbiting around the controls target, so on a CAD model (native coordinates,
+ * far from the origin) every cube click multiplied the camera distance — the
+ * view crept outwards a little per press. Doing the click ourselves fixes the
+ * tween; this guard makes the invariant hold whichever code path moves the
+ * camera: rotation must not change the distance to the target. Wheel zoom and
+ * refits are intentional and are allowed to change it.
+ */
+function CameraOrbitGuard() {
+  const { camera, controls, gl } = useThree()
+  const expected = useRef<number | null>(null)
+  const zooming = useRef(false)
+  const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    const onWheel = () => {
+      zooming.current = true
+      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
+      zoomTimer.current = setTimeout(() => {
+        zooming.current = false
+      }, 250)
+    }
+    const onRefit = () => {
+      expected.current = null
+    }
+    canvas.addEventListener('wheel', onWheel, { passive: true })
+    window.addEventListener('cascadia-cad-refit', onRefit)
+    return () => {
+      canvas.removeEventListener('wheel', onWheel)
+      window.removeEventListener('cascadia-cad-refit', onRefit)
+      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
+    }
+  }, [gl])
+
+  useFrame(() => {
+    const target = (controls as { target?: THREE.Vector3 } | null)?.target
+    if (!target) return
+    const distance = camera.position.distanceTo(target)
+    if (zooming.current || expected.current === null || expected.current <= 0) {
+      expected.current = distance
+      return
+    }
+    // 0.5% tolerance keeps sub-pixel damping drift from jittering the camera.
+    if (Math.abs(distance - expected.current) / expected.current > 0.005) {
+      const direction = camera.position.clone().sub(target).normalize()
+      camera.position.copy(target).addScaledVector(direction, expected.current)
+      camera.updateMatrixWorld()
+    } else {
+      expected.current = distance
+    }
+  })
+
+  return null
+}
+
+type MeasureKind = 'points' | 'faces'
+
+interface MeasurePick {
+  point: THREE.Vector3
+  normal: THREE.Vector3
+  /** World-space corners of the picked triangle, for the face highlight. */
+  triangle?: Array<THREE.Vector3>
+}
+
+interface MeasurePair {
+  start: MeasurePick
+  end: MeasurePick
+  kind: MeasureKind
+}
+
+/** The colour of measurement pair `index`, shared by its line and its faces. */
+function measureColor(index: number): string {
+  return MEASURE_COLORS[index % MEASURE_COLORS.length] ?? '#f97316'
+}
+
+/** Distinct line colours, so several measurements stay tellable apart. */
+const MEASURE_COLORS = [
+  '#f97316',
+  '#22d3ee',
+  '#a3e635',
+  '#f472b6',
+  '#facc15',
+  '#818cf8',
+]
+
+/** Formats a measured distance with explicit units (glTF models are metres). */
+function formatMeasuredDistance(metres: number, fileType: string): string {
+  if (fileType !== 'glb') {
+    return `${metres.toFixed(3)} model units`
+  }
+  return `${metres.toFixed(3)} m (${(metres * 1000).toFixed(1)} mm)`
+}
+
+function formatMillimetres(metres: number): string {
+  return `${(metres * 1000).toFixed(1)} mm`
+}
+
+/**
+ * One line for the measurement list: the primary quantity (direct distance,
+ * or face separation / face angle) plus its X/Y/Z components.
+ */
+function summarizeMeasurement(
+  pair: MeasurePair,
+  fileType: string,
+): { primary: string; secondary: string } {
+  const dx = Math.abs(pair.end.point.x - pair.start.point.x)
+  const dy = Math.abs(pair.end.point.y - pair.start.point.y)
+  const dz = Math.abs(pair.end.point.z - pair.start.point.z)
+  const deltas = `ΔX ${formatMillimetres(dx)} · ΔY ${formatMillimetres(
+    dy,
+  )} · ΔZ ${formatMillimetres(dz)}`
+
+  if (pair.kind === 'points') {
+    const distance = pair.start.point.distanceTo(pair.end.point)
+    return {
+      primary: `distance ${formatMeasuredDistance(distance, fileType)}`,
+      secondary: deltas,
+    }
+  }
+
+  const dot = THREE.MathUtils.clamp(
+    Math.abs(pair.start.normal.dot(pair.end.normal)),
+    0,
+    1,
+  )
+  const angle = THREE.MathUtils.radToDeg(Math.acos(dot))
+  if (angle > 0.5) {
+    return {
+      primary: `faces not parallel (${angle.toFixed(1)}° angle)`,
+      secondary: deltas,
+    }
+  }
+  const separation = Math.abs(
+    pair.start.normal.dot(
+      new THREE.Vector3().subVectors(pair.end.point, pair.start.point),
+    ),
+  )
+  return {
+    primary: `face distance ${formatMeasuredDistance(
+      separation,
+      fileType,
+    )} (±${angle.toFixed(2)}°)`,
+    secondary: deltas,
+  }
+}
+
+/**
+ * Two-click point/face picking for the measure tool.
+ *
+ * The canvas listener is attached to the renderer's own element rather than
+ * going through the model's pointer handlers: measurement has to hit any
+ * surface at an arbitrary point, not just a named part, and the mesh's own
+ * click handler answers with a node key only.
+ */
+function MeasurePicker({
+  onPick,
+  onHover,
+  hoverFaces,
+}: {
+  onPick: (pick: MeasurePick) => void
+  onHover: (pick: MeasurePick | null) => void
+  hoverFaces: boolean
+}) {
+  const { gl, scene, camera, raycaster } = useThree()
+
+  useEffect(() => {
+    const canvas = gl.domElement
+    let pressed: { x: number; y: number } | null = null
+    let hoverFrame = 0
+    let lastHover: { x: number; y: number } | null = null
+
+    const probe = (clientX: number, clientY: number): MeasurePick | null => {
+      const rect = canvas.getBoundingClientRect()
+      const ndc = new THREE.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -((clientY - rect.top) / rect.height) * 2 + 1,
+      )
+      raycaster.setFromCamera(ndc, camera)
+      const hit = raycaster
+        .intersectObjects(scene.children, true)
+        .find(
+          (candidate) =>
+            candidate.object.type === 'Mesh' &&
+            candidate.object.visible &&
+            candidate.object.userData.cadMeasureMarker !== true,
+        )
+      if (!hit) return null
+      // Face normals are local; the plane measurement needs them in world
+      // space, where the positions already are.
+      const normal = new THREE.Vector3(0, 1, 0)
+      if (hit.face) {
+        normal
+          .copy(hit.face.normal)
+          .applyNormalMatrix(
+            new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld),
+          )
+          .normalize()
+      }
+      return { point: hit.point.clone(), normal, triangle: hitTriangle(hit) }
+    }
+
+    // A click adds a point; a drag orbits. TrackballControls stays enabled
+    // while measuring so the model can be rotated to verify a pick, and the
+    // measurements stay in the scene.
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.button === 0) pressed = { x: event.clientX, y: event.clientY }
+    }
+    const onPointerUp = (event: PointerEvent) => {
+      const start = pressed
+      pressed = null
+      if (!start || event.button !== 0) return
+      if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 4) {
+        return
+      }
+      const pick = probe(event.clientX, event.clientY)
+      if (pick) onPick(pick)
+    }
+    const onPointerMove = (event: PointerEvent) => {
+      // No hover work while dragging: that is an orbit, and a raycast per
+      // move on a million-triangle assembly is exactly what this viewer avoids.
+      if (!hoverFaces || pressed) return
+      lastHover = { x: event.clientX, y: event.clientY }
+      if (hoverFrame !== 0) return
+      hoverFrame = requestAnimationFrame(() => {
+        hoverFrame = 0
+        if (!lastHover) return
+        onHover(probe(lastHover.x, lastHover.y))
+      })
+    }
+    const onPointerLeave = () => {
+      lastHover = null
+      onHover(null)
+    }
+
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerleave', onPointerLeave)
+    return () => {
+      if (hoverFrame !== 0) cancelAnimationFrame(hoverFrame)
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerleave', onPointerLeave)
+    }
+  }, [gl, scene, camera, raycaster, onPick, onHover, hoverFaces])
+
+  return null
+}
+
+/** World-space corners of the triangle a raycast hit. */
+function hitTriangle(
+  hit: THREE.Intersection,
+): Array<THREE.Vector3> | undefined {
+  if (!hit.face) return undefined
+  const mesh = hit.object as THREE.Mesh
+  const position = mesh.geometry.getAttribute('position')
+  return [hit.face.a, hit.face.b, hit.face.c].map((index) =>
+    new THREE.Vector3()
+      .fromBufferAttribute(position, index)
+      .applyMatrix4(mesh.matrixWorld),
+  )
+}
+
+/**
+ * Face overlays for face-mode measurements: both the from and to face of every
+ * completed pair stay tinted in that pair's line colour, the pending first
+ * face takes the colour of the line it will become, and the face under the
+ * cursor previews amber.
+ */
+function MeasureFaceHighlights({
+  pairs,
+  pending,
+  hover,
+}: {
+  pairs: Array<MeasurePair>
+  pending: MeasurePick | null
+  hover: MeasurePick | null
+}) {
+  return (
+    <>
+      {pairs.map((pair, index) =>
+        pair.kind === 'faces' ? (
+          <group key={index}>
+            <MeasureFaceHighlight
+              pick={pair.start}
+              color={measureColor(index)}
+              opacity={0.28}
+            />
+            <MeasureFaceHighlight
+              pick={pair.end}
+              color={measureColor(index)}
+              opacity={0.28}
+            />
+          </group>
+        ) : null,
+      )}
+      {pending && (
+        <MeasureFaceHighlight
+          pick={pending}
+          color={measureColor(pairs.length)}
+          opacity={0.22}
+        />
+      )}
+      {hover && (
+        <MeasureFaceHighlight pick={hover} color="#f59e0b" opacity={0.35} />
+      )}
+    </>
+  )
+}
+/**
+ * Translucent overlay on the triangle under the cursor (and on the first
+ * locked face in face mode), so a face-to-face measurement shows which face
+ * is being picked before the click lands.
+ */
+function MeasureFaceHighlight({
+  pick,
+  color,
+  opacity = 0.35,
+}: {
+  pick: MeasurePick
+  color: string
+  opacity?: number
+}) {
+  const geometry = useMemo(() => {
+    if (!pick.triangle) return null
+    const surface = new THREE.BufferGeometry()
+    surface.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(
+        pick.triangle.flatMap((corner) => [corner.x, corner.y, corner.z]),
+        3,
+      ),
+    )
+    surface.computeVertexNormals()
+    return surface
+  }, [pick])
+  useEffect(
+    () => () => {
+      geometry?.dispose()
+    },
+    [geometry],
+  )
+  if (!geometry) return null
+  return (
+    <mesh
+      geometry={geometry}
+      userData={{ cadMeasureMarker: true }}
+      renderOrder={998}
+    >
+      <meshBasicMaterial
+        color={color}
+        transparent
+        opacity={opacity}
+        side={THREE.DoubleSide}
+        depthWrite={false}
+        polygonOffset
+      />
+    </mesh>
+  )
+}
+/** Coloured spheres and segments for every measurement pair. */
+function MeasureMarkers({
+  pairs,
+  pending,
+  maxDim,
+}: {
+  pairs: Array<MeasurePair>
+  pending: MeasurePick | null
+  maxDim: number
+}) {
+  const lines = useMemo(
+    () =>
+      pairs.map((pair, index) => {
+        const geometry = new THREE.BufferGeometry().setFromPoints([
+          pair.start.point,
+          pair.end.point,
+        ])
+        const material = new THREE.LineBasicMaterial({
+          color: measureColor(index),
+          depthTest: false,
+          depthWrite: false,
+        })
+        const object = new THREE.Line(geometry, material)
+        object.userData.cadMeasureMarker = true
+        object.renderOrder = 999
+        return object
+      }),
+    [pairs],
+  )
+  useEffect(
+    () => () => {
+      for (const line of lines) {
+        line.geometry.dispose()
+        ;(line.material as THREE.Material).dispose()
+      }
+    },
+    [lines],
+  )
+
+  const radius = Math.max(maxDim * 0.004, 0.001)
+  const marker = (point: THREE.Vector3, color: string) => (
+    <mesh
+      position={point}
+      userData={{ cadMeasureMarker: true }}
+      renderOrder={999}
+    >
+      <sphereGeometry args={[radius, 16, 16]} />
+      <meshBasicMaterial color={color} depthTest={false} depthWrite={false} />
+    </mesh>
+  )
+
+  return (
+    <>
+      {pairs.map((pair, index) => {
+        const color = measureColor(index)
+        const line = lines[index]
+        return (
+          <group key={index}>
+            {marker(pair.start.point, color)}
+            {marker(pair.end.point, color)}
+            {line && <primitive object={line} />}
+          </group>
+        )
+      })}
+      {pending && marker(pending.point, '#f97316')}
+    </>
+  )
 }

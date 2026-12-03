@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CADViewer } from './CADViewer'
 import { CADViewerToolbar } from './CADViewerToolbar'
+import { CADPartTree } from './CADPartTree'
 import { CADSelectionCaption, CADSelectionMenu } from './CADSelectionOverlay'
 import { CADNodeLinkDialog } from './CADNodeLinkDialog'
 import type { CADComparison } from './CADViewer'
@@ -50,6 +51,27 @@ export function CADViewerSurface({
   children?: React.ReactNode
 }) {
   const [isLinkDialogOpen, setLinkDialogOpen] = useState(false)
+  // The part tree is an overlay, not a layout column: opening it must not
+  // resize the canvas (the tree is navigated while the model stays in frame).
+  const [isPartTreeOpen, setPartTreeOpen] = useState(false)
+  const canShowPartTree = selection?.selectable ?? false
+
+  // Visibility is stored by node key; the model works on instance paths, so
+  // resolve the keys through the same nodes the tree and picking use.
+  const nodeByKey = useMemo(
+    () => new Map((selection?.nodes ?? []).map((node) => [node.nodeKey, node])),
+    [selection?.nodes],
+  )
+  const hiddenPaths = useMemo(
+    () =>
+      viewer.hiddenNodeKeys.map(
+        (key) => nodeByKey.get(key)?.path ?? key.split('/'),
+      ),
+    [viewer.hiddenNodeKeys, nodeByKey],
+  )
+  const soloPath = viewer.soloNodeKey
+    ? (nodeByKey.get(viewer.soloNodeKey)?.path ?? viewer.soloNodeKey.split('/'))
+    : null
 
   const body = (
     <div
@@ -58,32 +80,44 @@ export function CADViewerSurface({
       tabIndex={0}
     >
       <CADViewerToolbar
-        wireframe={viewer.wireframe}
+        renderMode={viewer.renderMode}
+        projection={viewer.projection}
         showGrid={viewer.showGrid}
         isFullscreen={viewer.fullscreen}
+        partTreeOpen={isPartTreeOpen}
+        canShowPartTree={canShowPartTree}
         backgroundPreset={viewer.background}
         materialPreset={viewer.material}
         polygonCount={viewer.modelStats.polygonCount}
         hasEmbeddedColors={file.hasColors && file.fileType === 'glb'}
         onResetView={viewer.resetView}
-        onToggleWireframe={viewer.toggleWireframe}
+        onRenderModeChange={viewer.setRenderMode}
+        onToggleProjection={viewer.toggleProjection}
+        onTogglePartTree={() => setPartTreeOpen((open) => !open)}
         onToggleGrid={viewer.toggleGrid}
         onToggleFullscreen={viewer.toggleFullscreen}
+        measureMode={viewer.measureMode}
+        onToggleMeasure={viewer.toggleMeasure}
         onBackgroundChange={viewer.setBackground}
         onMaterialChange={viewer.setMaterial}
         onDownload={viewer.download}
+        onSnapshot={viewer.snapshot}
       />
       <CADViewer
         ref={viewer.viewerRef}
         fileUrl={`/api/v1/files/${file.id}/download`}
         fileType={file.fileType}
         fileName={file.fileName}
-        wireframe={viewer.wireframe}
+        renderMode={viewer.renderMode}
+        projection={viewer.projection}
         showGrid={viewer.showGrid}
         backgroundPreset={viewer.background}
         materialPreset={viewer.material}
         hasEmbeddedColors={file.hasColors && file.fileType === 'glb'}
         comparison={comparison}
+        measureEnabled={viewer.measureMode}
+        hiddenPaths={hiddenPaths}
+        soloPath={soloPath}
         selectedNodeKey={selection?.selectedNodeKey ?? null}
         onNodeSelect={selection?.selectable ? selection.select : undefined}
         onLoad={viewer.onModelLoad}
@@ -95,6 +129,19 @@ export function CADViewerSurface({
         }
       />
       {selection?.selectable && <CADSelectionCaption selection={selection} />}
+      {isPartTreeOpen && selection?.selectable && (
+        <CADPartTree
+          selection={selection}
+          visibility={{
+            hiddenNodeKeys: viewer.hiddenNodeKeys,
+            soloNodeKey: viewer.soloNodeKey,
+            onHide: viewer.hideNode,
+            onShowOnly: viewer.showOnlyNode,
+            onShowAll: viewer.showAllNodes,
+          }}
+          onClose={() => setPartTreeOpen(false)}
+        />
+      )}
       {children}
     </div>
   )
@@ -111,6 +158,13 @@ export function CADViewerSurface({
         <CADSelectionMenu
           selection={selection}
           onRelink={() => setLinkDialogOpen(true)}
+          visibility={{
+            hiddenNodeKeys: viewer.hiddenNodeKeys,
+            soloNodeKey: viewer.soloNodeKey,
+            onHide: viewer.hideNode,
+            onShowOnly: viewer.showOnlyNode,
+            onShowAll: viewer.showAllNodes,
+          }}
         />
       </ContextMenu>
       <CADNodeLinkDialog

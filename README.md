@@ -190,7 +190,7 @@ Cascadia is **open source and dual-licensed**.
 
 Everything in this repository — parts, BOMs, ECO-as-Branch change management, documents, workflows, vault, search, APIs and the AI design engine — is licensed under the [GNU Affero General Public License v3.0 or later](./LICENSE), with unlimited users. There is no separate paid edition. The AGPL's network-use clause means that if you run a modified version of Cascadia as a service, you must make the source available to users of that service.
 
-If the AGPL doesn't work for your organization, a commercial license to the same code is available, as are support agreements — see [LICENSING.md](./LICENSING.md) or contact [kai@cascadiaplm.com](mailto:kai@cascadiaplm.com).
+If the AGPL doesn't work for your organization, a commercial license to the same code is available, as are support agreements. Third-party copyleft components keep their upstream licenses either way: under a commercial agreement they are provided on those terms or left out — see [LICENSING.md](./LICENSING.md) or contact [kai@cascadiaplm.com](mailto:kai@cascadiaplm.com).
 
 Contributions require signing the [CLA](./CLA.md); see [CONTRIBUTING.md](./CONTRIBUTING.md).
 

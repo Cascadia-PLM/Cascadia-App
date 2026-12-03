@@ -25,6 +25,10 @@
  * events and their own seqs — never the log's head at some later moment, and
  * never "everything submitted".
  *
+ * The delivery guarantees themselves — every arm, in order, retried, parked
+ * visibly — are exercised with a second extension over the same event in the
+ * manufacturing package's `release-extensions.manufacturing.race.test.ts`.
+ *
  * Each extension is built through its injectable `submit`, so the assertions
  * are about what was submitted rather than about a spy's call shape.
  */
@@ -32,7 +36,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { eq, inArray, max } from 'drizzle-orm'
-import { createWiChangeAlertExtension } from './wi-change-alerts'
 import { createSupersededWatermarkExtension } from './superseded-watermarks'
 import type { DesignReleasedPayload } from '@/events'
 import type { ConsumedExtension } from '@/extensions'
@@ -155,186 +158,6 @@ describe('core release extensions', () => {
       .then((rows) => rows.at(0))
     return { id: pending.id, seq: row?.seq ?? 0 }
   }
-
-  /* ---------------------------------------------------------------- *
-   * Parity — the invariant that would have caught the original hole
-   * ---------------------------------------------------------------- */
-
-  it('a branchless release produces the same invocations as a branch release', async () => {
-    const submissions: Array<{ branch: string; changedPartIds: number }> = []
-
-    const run = async (branchId: string | null, label: string) => {
-      const release = releasePayload(branchId, [
-        { changeType: 'modified' },
-        { changeType: 'added' },
-        { changeType: 'deleted' },
-      ])
-      const extension = createWiChangeAlertExtension({
-        submit: async (payload) => {
-          // Another suite's release can land while this drains.
-          if (payload.changeOrderId !== release.changeOrderId) return
-          submissions.push({
-            branch: label,
-            changedPartIds: payload.changedPartIds.length,
-          })
-          await Promise.resolve()
-        },
-      })
-      const consumer = await consumerFor(extension, label)
-      await publishRelease(release)
-      await drainEventConsumer(consumer)
-    }
-
-    // The branch-merge arm, then the branchless arm, over the same shape of
-    // affected items. The old dispatch lived inside `mergeBranchToMain`, so
-    // the second of these alerted nobody and nothing recorded that it was owed.
-    await run(randomUUID(), 'branch')
-    await run(null, 'branchless')
-
-    expect(submissions).toEqual([
-      { branch: 'branch', changedPartIds: 2 },
-      { branch: 'branchless', changedPartIds: 2 },
-    ])
-  })
-
-  /* ---------------------------------------------------------------- *
-   * Catch-up
-   * ---------------------------------------------------------------- */
-
-  it('catches up in seq order on releases committed while it was not running', async () => {
-    const seen: Array<string> = []
-    const extension = createWiChangeAlertExtension({
-      submit: async (payload) => {
-        seen.push(payload.changeOrderId)
-        await Promise.resolve()
-      },
-    })
-    const consumer = await consumerFor(extension, 'catchup')
-
-    // Three releases, three transactions, nothing draining them.
-    const expected: Array<string> = []
-    let lastPublishedSeq = 0
-    for (let i = 0; i < 3; i++) {
-      const payload = releasePayload(randomUUID(), [{ changeType: 'modified' }])
-      expected.push(payload.changeOrderId)
-      lastPublishedSeq = (await publishRelease(payload)).seq
-    }
-    expect(seen).toEqual([])
-
-    await drainEventConsumer(consumer)
-
-    // In seq order, among whatever else committed meanwhile.
-    expect(seen.filter((id) => expected.includes(id))).toEqual(expected)
-    const cursor = await concurrent.db
-      .select()
-      .from(eventConsumers)
-      .where(eq(eventConsumers.id, consumer.id))
-      .then((rows) => rows.at(0))
-    expect(cursor?.lastSeq).toBeGreaterThanOrEqual(lastPublishedSeq)
-  })
-
-  /* ---------------------------------------------------------------- *
-   * Isolation — what separate cursors are bought for
-   * ---------------------------------------------------------------- */
-
-  it('a failing extension stops at its own event and leaves the other alone', async () => {
-    const first = releasePayload(randomUUID(), [{ changeType: 'modified' }])
-    const second = releasePayload(randomUUID(), [{ changeType: 'modified' }])
-    const alerted: Array<string> = []
-    const failing = createWiChangeAlertExtension({
-      submit: async (payload) => {
-        // Refuses this test's second release by identity rather than by call
-        // count: another suite's release can land between the two.
-        if (payload.changeOrderId === second.changeOrderId) {
-          throw new Error('submission refused')
-        }
-        alerted.push(payload.changeOrderId)
-        await Promise.resolve()
-      },
-    })
-    const stamped: Array<string> = []
-    const healthy = createSupersededWatermarkExtension({
-      submit: async (payload) => {
-        stamped.push(payload.itemId)
-        await Promise.resolve()
-      },
-    })
-
-    const failingConsumer = await consumerFor(failing, 'isolation-fail')
-    const healthyConsumer = await consumerFor(healthy, 'isolation-ok')
-
-    const firstEvent = await publishRelease(first)
-    const secondEvent = await publishRelease(second)
-
-    await drainEventConsumer(failingConsumer)
-    await drainEventConsumer(healthyConsumer)
-
-    // The first event was handled; the cursor stopped below the failure.
-    expect(alerted).toContain(first.changeOrderId)
-    expect(alerted).not.toContain(second.changeOrderId)
-    const failedRow = await concurrent.db
-      .select()
-      .from(eventConsumers)
-      .where(eq(eventConsumers.id, failingConsumer.id))
-      .then((rows) => rows.at(0))
-    expect(failedRow?.lastSeq).toBeGreaterThanOrEqual(firstEvent.seq)
-    expect(failedRow?.lastSeq).toBeLessThan(secondEvent.seq)
-    expect(failedRow?.failureCount).toBe(1)
-    expect(failedRow?.lastError).toContain('submission refused')
-    // The error names the extension rather than arriving anonymously.
-    expect(failedRow?.lastError).toContain(failing.id)
-
-    // The other extension is entirely unaffected — which is the property two
-    // cursors are bought for. Two files each: no PDFs are found for these
-    // synthetic ids, so it submits nothing but still advances.
-    const healthyRow = await concurrent.db
-      .select()
-      .from(eventConsumers)
-      .where(eq(eventConsumers.id, healthyConsumer.id))
-      .then((rows) => rows.at(0))
-    expect(healthyRow?.failureCount).toBe(0)
-    expect(healthyRow?.lastSeq).toBeGreaterThanOrEqual(secondEvent.seq)
-    expect(stamped).toEqual([])
-  })
-
-  /* ---------------------------------------------------------------- *
-   * Redelivery
-   * ---------------------------------------------------------------- */
-
-  it('draining twice submits once; rewinding the cursor redelivers', async () => {
-    const seen: Array<string> = []
-    const extension = createWiChangeAlertExtension({
-      submit: async (payload) => {
-        seen.push(payload.changeOrderId)
-        await Promise.resolve()
-      },
-    })
-    const consumer = await consumerFor(extension, 'redelivery')
-
-    const payload = releasePayload(randomUUID(), [{ changeType: 'modified' }])
-    const { seq } = await publishRelease(payload)
-
-    await drainEventConsumer(consumer)
-    await drainEventConsumer(consumer)
-
-    // Draining again is a no-op: the cursor advanced past it. Counted over this
-    // release alone, since another suite's can land meanwhile.
-    const ours = () => seen.filter((id) => id === payload.changeOrderId)
-    expect(ours()).toEqual([payload.changeOrderId])
-
-    // Rewinding it does redeliver, and that is the contract rather than a
-    // defect: delivery is at-least-once, so a handler must be idempotent in
-    // its *effect*. For these two that idempotency lives downstream — the
-    // watermark job skips a file that already carries the mark, and re-alerting
-    // a work instruction is harmless.
-    await concurrent.db
-      .update(eventConsumers)
-      .set({ lastSeq: seq - 1 })
-      .where(eq(eventConsumers.id, consumer.id))
-    await drainEventConsumer(consumer)
-
-    expect(ours()).toEqual([payload.changeOrderId, payload.changeOrderId])
-  })
 
   /* ---------------------------------------------------------------- *
    * The watermark's own filtering

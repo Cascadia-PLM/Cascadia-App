@@ -28,7 +28,7 @@ import './core-nav'
 import type { SidebarNavProps } from './types'
 import type { NavGroupDef } from '@/ui/nav-registry'
 import { useSystemAccess } from '@/hooks/usePermissions'
-import { useFeatureModules } from '@/hooks/useFeatureModules'
+import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
 import { getNavGroups } from '@/ui/nav-registry'
 import { Slot } from '@/ui/slot-registry'
 
@@ -135,8 +135,8 @@ export function SidebarNav({
   const enabledModules = useFeatureModules()
   const [collapsedGroups, setCollapsedGroups] = useState(readCollapsedGroups)
 
-  const groups = getNavGroups().filter(
-    (group) => !group.module || enabledModules.has(group.module),
+  const groups = getNavGroups().filter((group) =>
+    isModuleOn(enabledModules, group.module),
   )
 
   const toggleGroup = (id: string) => {

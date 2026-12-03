@@ -6,10 +6,13 @@ import {
   featureModule,
   featureModuleIds,
   moduleDependencyViolations,
+  moduleOfDesignType,
+  moduleOfEventType,
   moduleOfItemType,
   modulesOfApiPath,
   parseDisabledModules,
 } from '@cascadia/commons/modules/feature-modules'
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
 import { AppError, ErrorCode } from '@/errors'
 
@@ -89,8 +92,34 @@ export function enabledModules(): Array<FeatureModuleId> {
 
 /** False only for a type owned by a module that is switched off. */
 export function isItemTypeEnabled(itemType: string): boolean {
-  const owner = moduleOfItemType(itemType)
-  return owner === null || isModuleEnabled(owner)
+  return ownerError(moduleOfItemType(itemType)) === null
+}
+
+/** False only for an event type a switched-off module emits. */
+export function isEventTypeEnabled(eventType: string): boolean {
+  return ownerError(moduleOfEventType(eventType)) === null
+}
+
+/**
+ * Whether items of this type can be created here: the type is defined at all
+ * (a module package may simply not be part of this app) and its module, if it
+ * has one, is on. For a caller that writes a type it does not own.
+ */
+export function isItemTypeAvailable(itemType: string): boolean {
+  return itemType in ITEM_TYPE_DEFINITIONS && isItemTypeEnabled(itemType)
+}
+
+/** Every design type a switched-off module owns. */
+export function disabledDesignTypes(): Array<string> {
+  return disabledModules().flatMap((id) => [
+    ...(featureModule(id).designTypes ?? []),
+  ])
+}
+
+/** Refuse, with `FEATURE_DISABLED`, a design type a switched-off module owns. */
+export function assertDesignTypeEnabled(designType: string): void {
+  const error = ownerError(moduleOfDesignType(designType))
+  if (error) throw error
 }
 
 /**
@@ -114,6 +143,19 @@ function disabledError(id: FeatureModuleId): AppError {
   )
 }
 
+/**
+ * The error for something `owner` owns, or null when it is on offer: core's
+ * (no owner) always is, a module's when the module is enabled. The one place
+ * this is decided, because in core's own program no module is declared and
+ * `FeatureModuleId` is `never` there — each caller's own test of an owner
+ * would read as dead code.
+ */
+function ownerError(
+  owner: FeatureModuleId | null | undefined,
+): AppError | null {
+  return owner == null || isModuleEnabled(owner) ? null : disabledError(owner)
+}
+
 /** Throw `FEATURE_DISABLED` unless the module is on. */
 export function assertModuleEnabled(id: FeatureModuleId): void {
   if (!isModuleEnabled(id)) throw disabledError(id)
@@ -121,8 +163,8 @@ export function assertModuleEnabled(id: FeatureModuleId): void {
 
 /** Throw `FEATURE_DISABLED` when `itemType` belongs to a module that is off. */
 export function assertItemTypeEnabled(itemType: string): void {
-  const owner = moduleOfItemType(itemType)
-  if (owner !== null && !isModuleEnabled(owner)) throw disabledError(owner)
+  const error = ownerError(moduleOfItemType(itemType))
+  if (error) throw error
 }
 
 /**
@@ -130,10 +172,9 @@ export function assertItemTypeEnabled(itemType: string): void {
  * its module is on.
  */
 export function disabledModuleErrorForPath(pathname: string): AppError | null {
-  const missing = modulesOfApiPath(pathname).find(
-    (owner) => !isModuleEnabled(owner),
+  return ownerError(
+    modulesOfApiPath(pathname).find((owner) => !isModuleEnabled(owner)),
   )
-  return missing ? disabledError(missing) : null
 }
 
 /** Replace the disabled set, or pass null to re-read the environment. Tests only. */

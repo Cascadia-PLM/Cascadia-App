@@ -3,24 +3,16 @@
 
 import { Hono } from 'hono'
 import { z } from 'zod'
-import { eq } from 'drizzle-orm'
 import { tagged } from '../adapter'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartUpdate } from '@/api/schemas'
 import { ItemService } from '@/items/services/ItemService'
-import { ParametricResolutionService } from '@/services/ParametricResolutionService'
 import { NotFoundError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { requireItemAccess } from '@/auth/access'
 import { mountRoutes } from '@/api/route-registry'
 import { partUpdateSchema } from '@/api/schemas'
-import { db } from '@/db'
-import {
-  items,
-  workInstructionPartAttachments,
-  workInstructions,
-} from '@/db/schema'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -130,99 +122,5 @@ app.delete(
 // mount here. Nothing is registered on a core-only build. Placed ahead of the
 // remaining /:id/* routes for readability; the paths do not overlap.
 mountRoutes(app, 'parts')
-
-// GET /api/parts/:id/resolvable-attributes
-app.get(
-  '/:id/resolvable-attributes',
-  adapt(
-    apiHandler<{ id: string }>(
-      { permission: ['parts', 'read'] },
-      async ({ params, user }) => {
-        const { id } = params
-        await requireItemAccess(user.id, id)
-        const attributes =
-          await ParametricResolutionService.getResolvableAttributes(id)
-
-        return { attributes }
-      },
-    ),
-  ),
-)
-
-// GET /api/parts/:id/work-instructions
-app.get(
-  '/:id/work-instructions',
-  adapt(
-    apiHandler<{ id: string }>(
-      { permission: ['parts', 'read'] },
-      async ({ params, user }) => {
-        const { id } = params
-        // Verify part exists
-        const [part] = await db
-          .select()
-          .from(items)
-          .where(eq(items.id, id))
-          .limit(1)
-
-        if (!part || part.itemType !== 'Part') {
-          throw new NotFoundError('Part', id)
-        }
-
-        // The row is already in hand, so this costs no second read.
-        await requireItemAccess(user.id, part)
-
-        // Get work instructions attached to this part
-        const attachedWIs = await db
-          .select({
-            attachmentId: workInstructionPartAttachments.id,
-            inheritToMBOM: workInstructionPartAttachments.inheritToMBOM,
-            createdAt: workInstructionPartAttachments.createdAt,
-            workInstruction: {
-              id: items.id,
-              itemNumber: items.itemNumber,
-              name: items.name,
-              revision: items.revision,
-              state: items.state,
-            },
-            workInstructionDetails: {
-              description: workInstructions.description,
-              estimatedTime: workInstructions.estimatedTime,
-              difficulty: workInstructions.difficulty,
-            },
-          })
-          .from(workInstructionPartAttachments)
-          .innerJoin(
-            items,
-            eq(workInstructionPartAttachments.workInstructionId, items.id),
-          )
-          .innerJoin(
-            workInstructions,
-            eq(
-              workInstructionPartAttachments.workInstructionId,
-              workInstructions.itemId,
-            ),
-          )
-          .where(eq(workInstructionPartAttachments.partId, id))
-
-        // Flatten the response
-        const workInstructionsList = attachedWIs.map((row) => ({
-          attachmentId: row.attachmentId,
-          inheritToMBOM: row.inheritToMBOM,
-          attachedAt: row.createdAt,
-          id: row.workInstruction.id,
-          itemNumber: row.workInstruction.itemNumber,
-          name: row.workInstruction.name,
-          revision: row.workInstruction.revision,
-          state: row.workInstruction.state,
-          description: row.workInstructionDetails.description,
-          estimatedTime: row.workInstructionDetails.estimatedTime,
-          difficulty: row.workInstructionDetails.difficulty,
-        }))
-
-        return { workInstructions: workInstructionsList }
-      },
-    ),
-  ),
-)
 
 export default app

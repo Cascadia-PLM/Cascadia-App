@@ -9,32 +9,22 @@
  * sets and unknown keys still produce undefined at runtime. Remove this directive
  * when the project enables `noUncheckedIndexedAccess`.
  */
-import { and, eq, inArray, or } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
-import {
-  designs,
-  itemRelationships,
-  items,
-  physicalParts,
-  workOrders,
-} from '../db/schema'
+import { designs, itemRelationships, items } from '../db/schema'
 import { NotFoundError } from '../errors'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
-import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
 import { ThreadCacheService } from './ThreadCacheService'
 import {
-  physicalReachHandlersOf,
   threadCoverage,
+  threadDerivationTypes,
+  threadDesignTypeLane,
   threadItemType,
   threadLaneContributors,
 } from './thread-lanes'
 import { VersionResolver } from './VersionResolver'
-import {
-  RELATIONSHIP_CONSUMES,
-  RELATIONSHIP_PRODUCES,
-} from './WorkOrderMaterialService'
 import type { VersionContext } from './VersionResolver'
 import type { ThreadItemRow, ThreadLaneWalk, ThreadLanes } from './thread-lanes'
 import type {
@@ -53,14 +43,6 @@ export type {
   ThreadNode,
   ThreadResponse,
 } from '@cascadia/commons/thread/types'
-
-/**
- * Synthetic thread edge types (derived from columns, not stored edges):
- * INSTANCE_OF links a PhysicalPart to the Part lineage it instantiates;
- * BUILDS links a WorkOrder to the exact part version it builds.
- */
-export const INSTANCE_OF_RELATIONSHIP = 'INSTANCE_OF'
-export const BUILDS_RELATIONSHIP = 'BUILDS'
 
 /**
  * Request parameters for getting a thread
@@ -90,26 +72,11 @@ export const threadRequestSchema = z.object({
   bomDepth: z.number().int().min(0).max(10).optional().default(3),
   requirementsDepth: z.number().int().min(0).max(10).optional().default(3),
   validationDepth: z.number().int().min(0).max(10).optional().default(3),
-  /** WO↔PhysicalPart hops beyond the focal item's first physical ring */
+  /** Hops through the physical lane beyond the focal item's first ring */
   physicalDepth: z.number().int().min(0).max(10).optional().default(4),
 })
 
 export type ThreadRequest = z.input<typeof threadRequestSchema>
-
-/**
- * Shared state for one physical-domain walk (WO ↔ PhysicalPart web).
- */
-interface PhysicalWalkContext {
-  focalId: string
-  focalMasterId: string
-  physicalNodes: Array<ThreadNode>
-  engineeringNodes: Array<ThreadNode>
-  manufacturingNodes: Array<ThreadNode>
-  relationships: Array<ThreadEdge>
-  visitedIds: Set<string>
-  /** Instances reached in this walk, for evidence collection */
-  physicalPartIds: Set<string>
-}
 
 /** Full item row as stored — what traversals fetch and resolvers return. */
 type ItemRow = ThreadItemRow
@@ -141,8 +108,8 @@ const CURRENT_ITEMS: ItemResolutionStrategy = {
 }
 
 /**
- * At-context strategy. Design-less rows (WorkOrder, PhysicalPart) pass
- * through unchanged — they are non-versioned.
+ * At-context strategy. Design-less rows pass through unchanged — they are
+ * non-versioned.
  */
 function itemsAtContext(context: VersionContext): ItemResolutionStrategy {
   return {
@@ -212,7 +179,7 @@ export class ThreadService {
     }
 
     return this.buildThread(validated, focalItemData, CURRENT_ITEMS, {
-      includePhysical: true,
+      live: true,
     })
   }
 
@@ -295,14 +262,14 @@ export class ThreadService {
       })
     }
 
-    // Physical reality does not time-travel: WOs and physical parts are
-    // non-versioned, so a context thread has no physical lane. The live
-    // thread (computeThread) carries it.
+    // What is not versioned does not time-travel, so a context thread skips
+    // the walks registered `liveOnly`. The live thread (computeThread)
+    // carries them.
     return this.buildThread(
       validated,
       resolvedFocalItem,
       itemsAtContext(context),
-      { includePhysical: false },
+      { live: false },
     )
   }
 
@@ -315,7 +282,7 @@ export class ThreadService {
     validated: z.output<typeof threadRequestSchema>,
     focalItemData: ItemRow,
     resolver: ItemResolutionStrategy,
-    options: { includePhysical: boolean },
+    options: { live: boolean },
   ): Promise<ThreadResponse> {
     // Get the design for the focal item
     const focalDesign = await this.getDesign(focalItemData.designId)
@@ -366,7 +333,7 @@ export class ThreadService {
       manufacturingNodes.push(focalNode)
     }
 
-    // Traverse upstream (toward source)
+    // Traverse upstream (toward the source a derivation edge names)
     if (
       validated.upstreamDepth > 0 &&
       validated.domains.includes('engineering')
@@ -411,8 +378,9 @@ export class ThreadService {
       )
     }
 
-    // The lanes module packages fill — requirements, validation — each from
-    // the focal item, in registration order.
+    // The lanes module packages fill, each from the focal item, in
+    // registration order — the versioned lanes first, then the walks over
+    // what is not versioned, on the live thread only.
     const lanes: ThreadLanes = {
       requirements: requirementsNodes,
       engineering: engineeringNodes,
@@ -429,14 +397,28 @@ export class ThreadService {
       validation: validated.validationDepth,
       physical: validated.physicalDepth,
     }
-    for (const contributor of threadLaneContributors()) {
+    const focal = {
+      id: focalItemData.id,
+      masterId: focalItemData.masterId,
+      itemType: focalItemData.itemType,
+    }
+    const contributors = threadLaneContributors()
+    const passes = [
+      contributors.filter((contributor) => !contributor.liveOnly),
+      options.live
+        ? contributors.filter((contributor) => contributor.liveOnly)
+        : [],
+    ]
+    for (const contributor of passes.flat()) {
       const depth = laneDepths[contributor.domain]
       if (depth <= 0 || !validated.domains.includes(contributor.domain)) {
         continue
       }
       await contributor.walk({
         itemId: focalItemData.id,
+        focal,
         depth,
+        requestedDomains: validated.domains,
         lanes,
         relationships: allRelationships,
         visitedIds,
@@ -450,33 +432,8 @@ export class ThreadService {
       })
     }
 
-    // Traverse the physical domain (Consumes/Produces edges) — live only
-    if (
-      options.includePhysical &&
-      validated.physicalDepth > 0 &&
-      validated.domains.includes('physical')
-    ) {
-      await this.traversePhysical(
-        {
-          id: focalItemData.id,
-          masterId: focalItemData.masterId,
-          itemType: focalItemData.itemType,
-        },
-        validated.physicalDepth,
-        validated.domains,
-        lanes,
-        allRelationships,
-        visitedIds,
-      )
-    }
-
     // Calculate coverage metrics
-    const mbomCoverage = this.calculateMbomCoverage(
-      engineeringNodes,
-      manufacturingNodes,
-      allRelationships,
-    )
-
+    const mbomCoverage = threadCoverage('mbomCoverage', lanes, allRelationships)
     const requirementsCoverage = threadCoverage(
       'requirementsCoverage',
       lanes,
@@ -614,19 +571,13 @@ export class ThreadService {
     if (registered && !registered.focalOnly) {
       return registered.domain
     }
-    // Design-less operational items belong to the physical domain
-    if (itemType === 'WorkOrder' || itemType === 'PhysicalPart') {
-      return 'physical'
-    }
-    if (designType === 'Manufacturing') {
-      return 'manufacturing'
-    }
-    // Engineering, design, or any other type is considered engineering
-    return 'engineering'
+    // The lane a module package gave the design type, else engineering
+    return threadDesignTypeLane(designType) ?? 'engineering'
   }
 
   /**
-   * Traverse upstream (toward EBOM source from MBOM)
+   * Traverse upstream: toward the source of each derivation edge a module
+   * package registered (`registerThreadDerivation`).
    */
   private static async traverseUpstream(
     itemId: string,
@@ -637,23 +588,24 @@ export class ThreadService {
     visitedIds: Set<string>,
     resolver: ItemResolutionStrategy,
   ): Promise<void> {
-    if (depth <= 0) return
+    const derivations = threadDerivationTypes()
+    if (depth <= 0 || derivations.length === 0) return
 
-    // Find EBOM_SOURCE relationships where this item is the target (MBOM item)
+    // Derivation edges where this item is the target (the derived item)
     const upstreamRels = await db
       .select()
       .from(itemRelationships)
       .where(
         and(
           eq(itemRelationships.targetId, itemId),
-          eq(itemRelationships.relationshipType, EBOM_SOURCE_RELATIONSHIP),
+          inArray(itemRelationships.relationshipType, [...derivations]),
         ),
       )
 
     for (const rel of upstreamRels) {
       if (resolver.preservesIdentity && visitedIds.has(rel.sourceId)) continue
 
-      // Get the source item (EBOM item) at the resolver's context
+      // Get the source item at the resolver's context
       const resolvedItem = await this.fetchResolved(rel.sourceId, resolver)
       if (!resolvedItem || visitedIds.has(resolvedItem.id)) continue
 
@@ -687,7 +639,8 @@ export class ThreadService {
   }
 
   /**
-   * Traverse downstream (toward MBOM derived from EBOM)
+   * Traverse downstream: toward what was derived over each registered
+   * derivation edge.
    */
   private static async traverseDownstream(
     itemId: string,
@@ -698,23 +651,24 @@ export class ThreadService {
     visitedIds: Set<string>,
     resolver: ItemResolutionStrategy,
   ): Promise<void> {
-    if (depth <= 0) return
+    const derivations = threadDerivationTypes()
+    if (depth <= 0 || derivations.length === 0) return
 
-    // Find EBOM_SOURCE relationships where this item is the source (EBOM item)
+    // Derivation edges where this item is the source (the original)
     const downstreamRels = await db
       .select()
       .from(itemRelationships)
       .where(
         and(
           eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, EBOM_SOURCE_RELATIONSHIP),
+          inArray(itemRelationships.relationshipType, [...derivations]),
         ),
       )
 
     for (const rel of downstreamRels) {
       if (resolver.preservesIdentity && visitedIds.has(rel.targetId)) continue
 
-      // Get the target item (MBOM item) at the resolver's context
+      // Get the derived item at the resolver's context
       const resolvedItem = await this.fetchResolved(rel.targetId, resolver)
       if (!resolvedItem || visitedIds.has(resolvedItem.id)) continue
 
@@ -844,395 +798,6 @@ export class ThreadService {
   }
 
   /**
-   * Calculate the MBOM coverage percentage
-   * (% of engineering items that have a corresponding manufacturing item)
-   */
-  private static calculateMbomCoverage(
-    engineeringNodes: Array<ThreadNode>,
-    _manufacturingNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-  ): number {
-    if (engineeringNodes.length === 0) return 0
-
-    // Find engineering items that have EBOM_SOURCE relationships
-    const engineeringIdsWithMbom = new Set<string>()
-
-    for (const rel of relationships) {
-      if (rel.relationshipType === EBOM_SOURCE_RELATIONSHIP) {
-        engineeringIdsWithMbom.add(rel.sourceId)
-      }
-    }
-
-    const coverage =
-      (engineeringIdsWithMbom.size / engineeringNodes.length) * 100
-    return Math.round(coverage * 10) / 10 // Round to 1 decimal place
-  }
-
-  /**
-   * Traverse the physical domain (live thread only — physical reality does
-   * not time-travel, so context threads skip it).
-   *
-   * From a Part focal item: Consumes edges targeting any version row of its
-   * lineage (bulk consumption, re-pointed to the focal node so the edge
-   * lands on the lineage's representative in this graph) and the lineage's
-   * PhysicalParts (linked with synthetic INSTANCE_OF edges), then each
-   * instance's producing/consuming work orders. From a WorkOrder or
-   * PhysicalPart focal item: both directions, plus a bridge node into the
-   * design domains (the built part / the instantiated part version).
-   * What a module package keeps on the reached instances follows on from
-   * here (`registerPhysicalReach`) — the customer's requirement → lot walk.
-   *
-   * Depth counts WO↔PhysicalPart hops beyond the focal item's first ring.
-   */
-  private static async traversePhysical(
-    focal: { id: string; masterId: string; itemType: string },
-    depth: number,
-    requestedDomains: ReadonlyArray<ThreadDomain>,
-    lanes: ThreadLanes,
-    relationships: Array<ThreadEdge>,
-    visitedIds: Set<string>,
-  ): Promise<void> {
-    const ctx: PhysicalWalkContext = {
-      focalId: focal.id,
-      focalMasterId: focal.masterId,
-      physicalNodes: lanes.physical,
-      engineeringNodes: lanes.engineering,
-      manufacturingNodes: lanes.manufacturing,
-      relationships,
-      visitedIds,
-      physicalPartIds: new Set(),
-    }
-
-    if (focal.itemType === 'WorkOrder') {
-      await this.addBuiltPartBridge(focal.id, ctx)
-      await this.walkWorkOrder(focal.id, depth, ctx)
-    } else if (focal.itemType === 'PhysicalPart') {
-      ctx.physicalPartIds.add(focal.id)
-      await this.addInstancePartBridge(focal.id, ctx)
-      await this.walkPhysicalPart(focal.id, depth, ctx)
-    } else {
-      // Versioned focal item (Part et al.): find its physical footprint.
-      const versionRows = await db
-        .select({ id: items.id })
-        .from(items)
-        .where(and(eq(items.masterId, focal.masterId), notDeleted()))
-      const versionIds = versionRows.map((v) => v.id)
-
-      // Bulk consumption pins exact part version rows as edge targets.
-      if (versionIds.length > 0) {
-        const bulkEdges = await db
-          .select()
-          .from(itemRelationships)
-          .where(
-            and(
-              inArray(itemRelationships.targetId, versionIds),
-              eq(itemRelationships.relationshipType, RELATIONSHIP_CONSUMES),
-            ),
-          )
-        for (const rel of bulkEdges) {
-          const added = await this.addPhysicalNode(rel.sourceId, ctx)
-          this.pushEdge(ctx, {
-            id: rel.id,
-            sourceId: rel.sourceId,
-            targetId: focal.id,
-            relationshipType: rel.relationshipType,
-            domain: 'cross',
-            quantity: rel.quantity,
-            option: rel.option ?? null,
-            derivationMethod: null,
-          })
-          if (added) await this.walkWorkOrder(rel.sourceId, depth, ctx)
-        }
-      }
-
-      // The lineage's physical instances (units and lots)
-      const instances = await db
-        .select({ itemId: physicalParts.itemId })
-        .from(physicalParts)
-        .innerJoin(items, eq(items.id, physicalParts.itemId))
-        .where(
-          and(eq(physicalParts.partMasterId, focal.masterId), notDeleted()),
-        )
-      for (const instance of instances) {
-        const added = await this.addPhysicalNode(instance.itemId, ctx)
-        this.pushEdge(ctx, {
-          id: `instance-${instance.itemId}-${focal.id}`,
-          sourceId: instance.itemId,
-          targetId: focal.id,
-          relationshipType: INSTANCE_OF_RELATIONSHIP,
-          domain: 'cross',
-          quantity: null,
-          derivationMethod: null,
-        })
-        if (added) await this.walkPhysicalPart(instance.itemId, depth, ctx)
-      }
-    }
-
-    // What a module package keeps on the reached instances — qualification
-    // evidence, say.
-    if (ctx.physicalPartIds.size > 0) {
-      for (const handler of physicalReachHandlersOf()) {
-        await handler({
-          physicalPartIds: ctx.physicalPartIds,
-          requestedDomains,
-          lanes,
-          visitedIds,
-          toNode: (item, domain) => this.toNode(item, domain),
-          pushEdgeUnique: (edge) => this.pushEdge(ctx, edge),
-        })
-      }
-    }
-  }
-
-  /** Everything a work order consumed and produced, recursing outward. */
-  private static async walkWorkOrder(
-    workOrderId: string,
-    depth: number,
-    ctx: PhysicalWalkContext,
-  ): Promise<void> {
-    if (depth <= 0) return
-
-    const materialEdges = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, workOrderId),
-          inArray(itemRelationships.relationshipType, [
-            RELATIONSHIP_CONSUMES,
-            RELATIONSHIP_PRODUCES,
-          ]),
-        ),
-      )
-
-    for (const rel of materialEdges) {
-      if (ctx.relationships.some((r) => r.id === rel.id)) continue
-
-      const [target] = await db
-        .select()
-        .from(items)
-        .where(and(eq(items.id, rel.targetId), notDeleted()))
-        .limit(1)
-      if (!target) continue
-
-      if (target.itemType === 'PhysicalPart') {
-        const added = await this.addPhysicalNode(target.id, ctx)
-        this.pushEdge(ctx, {
-          id: rel.id,
-          sourceId: workOrderId,
-          targetId: target.id,
-          relationshipType: rel.relationshipType,
-          domain: 'same',
-          quantity: rel.quantity,
-          option: rel.option ?? null,
-          derivationMethod: null,
-        })
-        if (added) await this.walkPhysicalPart(target.id, depth - 1, ctx)
-      } else {
-        // Bulk line: the target is a pinned part version row. Targets in
-        // the focal lineage map onto the focal node; others enter their
-        // design domain as pinned-version nodes.
-        const isFocalLineage = target.masterId === ctx.focalMasterId
-        if (!isFocalLineage) {
-          await this.addDesignNode(target, ctx)
-        }
-        this.pushEdge(ctx, {
-          id: rel.id,
-          sourceId: workOrderId,
-          targetId: isFocalLineage ? ctx.focalId : target.id,
-          relationshipType: rel.relationshipType,
-          domain: 'cross',
-          quantity: rel.quantity,
-          option: rel.option ?? null,
-          derivationMethod: null,
-        })
-      }
-    }
-  }
-
-  /** Producing and consuming work orders of a physical instance. */
-  private static async walkPhysicalPart(
-    physicalPartId: string,
-    depth: number,
-    ctx: PhysicalWalkContext,
-  ): Promise<void> {
-    if (depth <= 0) return
-
-    const woEdges = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.targetId, physicalPartId),
-          inArray(itemRelationships.relationshipType, [
-            RELATIONSHIP_CONSUMES,
-            RELATIONSHIP_PRODUCES,
-          ]),
-        ),
-      )
-
-    for (const rel of woEdges) {
-      const alreadyRecorded = ctx.relationships.some((r) => r.id === rel.id)
-      const added = await this.addPhysicalNode(rel.sourceId, ctx)
-      if (!alreadyRecorded) {
-        this.pushEdge(ctx, {
-          id: rel.id,
-          sourceId: rel.sourceId,
-          targetId: physicalPartId,
-          relationshipType: rel.relationshipType,
-          domain: 'same',
-          quantity: rel.quantity,
-          option: rel.option ?? null,
-          derivationMethod: null,
-        })
-      }
-      if (added) await this.walkWorkOrder(rel.sourceId, depth - 1, ctx)
-    }
-  }
-
-  /**
-   * Add a WorkOrder/PhysicalPart node to the physical lane.
-   * Returns true when the node is new (caller may recurse from it).
-   */
-  private static async addPhysicalNode(
-    itemId: string,
-    ctx: PhysicalWalkContext,
-  ): Promise<boolean> {
-    const [item] = await db
-      .select()
-      .from(items)
-      .where(and(eq(items.id, itemId), notDeleted()))
-      .limit(1)
-    if (!item) return false
-    if (item.itemType !== 'WorkOrder' && item.itemType !== 'PhysicalPart') {
-      return false
-    }
-    // Track instances for evidence collection even when already visited
-    // (the focal instance is pre-visited but still carries evidence).
-    if (item.itemType === 'PhysicalPart') ctx.physicalPartIds.add(item.id)
-
-    if (ctx.visitedIds.has(item.id)) return false
-    ctx.visitedIds.add(item.id)
-
-    ctx.physicalNodes.push({
-      id: item.id,
-      masterId: item.masterId,
-      itemNumber: item.itemNumber,
-      name: item.name,
-      itemType: item.itemType,
-      revision: item.revision,
-      state: item.state,
-      domain: 'physical',
-      designId: null,
-      designCode: null,
-      designName: null,
-      isFocalItem: false,
-    })
-    return true
-  }
-
-  /** Add a pinned part version row to its design domain (bulk consumption). */
-  private static async addDesignNode(
-    item: typeof items.$inferSelect,
-    ctx: PhysicalWalkContext,
-  ): Promise<void> {
-    if (ctx.visitedIds.has(item.id)) return
-    ctx.visitedIds.add(item.id)
-
-    const node = await this.toNode(item)
-    this.pushDesignDomainNode(
-      node,
-      ctx.engineeringNodes,
-      ctx.manufacturingNodes,
-    )
-  }
-
-  /** WorkOrder focal: bridge to the exact part version it builds. */
-  private static async addBuiltPartBridge(
-    workOrderId: string,
-    ctx: PhysicalWalkContext,
-  ): Promise<void> {
-    const [wo] = await db
-      .select({ partId: workOrders.partId })
-      .from(workOrders)
-      .where(eq(workOrders.itemId, workOrderId))
-      .limit(1)
-    if (!wo?.partId) return
-
-    const [part] = await db
-      .select()
-      .from(items)
-      .where(and(eq(items.id, wo.partId), notDeleted()))
-      .limit(1)
-    if (!part) return
-
-    await this.addDesignNode(part, ctx)
-    this.pushEdge(ctx, {
-      id: `builds-${workOrderId}-${part.id}`,
-      sourceId: workOrderId,
-      targetId: part.id,
-      relationshipType: BUILDS_RELATIONSHIP,
-      domain: 'cross',
-      quantity: null,
-      derivationMethod: null,
-    })
-  }
-
-  /** PhysicalPart focal: bridge to the part version it instantiates. */
-  private static async addInstancePartBridge(
-    physicalPartId: string,
-    ctx: PhysicalWalkContext,
-  ): Promise<void> {
-    const [pp] = await db
-      .select({
-        partMasterId: physicalParts.partMasterId,
-        asBuiltItemId: physicalParts.asBuiltItemId,
-      })
-      .from(physicalParts)
-      .where(eq(physicalParts.itemId, physicalPartId))
-      .limit(1)
-    if (!pp) return
-
-    // Prefer the as-built pin (exact version); fall back to the lineage's
-    // current version for registered-not-yet-produced instances.
-    const [part] = pp.asBuiltItemId
-      ? await db
-          .select()
-          .from(items)
-          .where(and(eq(items.id, pp.asBuiltItemId), notDeleted()))
-          .limit(1)
-      : await db
-          .select()
-          .from(items)
-          .where(
-            and(
-              eq(items.masterId, pp.partMasterId),
-              eq(items.itemType, 'Part'),
-              eq(items.isCurrent, true),
-              notDeleted(),
-            ),
-          )
-          .limit(1)
-    if (!part) return
-
-    await this.addDesignNode(part, ctx)
-    this.pushEdge(ctx, {
-      id: `instance-${physicalPartId}-${part.id}`,
-      sourceId: physicalPartId,
-      targetId: part.id,
-      relationshipType: INSTANCE_OF_RELATIONSHIP,
-      domain: 'cross',
-      quantity: null,
-      derivationMethod: null,
-    })
-  }
-
-  /** Push an edge unless one with the same id is already recorded. */
-  private static pushEdge(ctx: PhysicalWalkContext, edge: ThreadEdge): void {
-    this.pushEdgeUnique(ctx.relationships, edge)
-  }
-
-  /**
    * Get a simplified thread summary for an item
    */
   static async getThreadSummary(itemId: string): Promise<{
@@ -1248,29 +813,24 @@ export class ThreadService {
     physicalCount: number
     domains: Array<ThreadDomain>
   }> {
-    // Count upstream relationships
-    const upstreamCount = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.targetId, itemId),
-          eq(itemRelationships.relationshipType, EBOM_SOURCE_RELATIONSHIP),
-        ),
-      )
-      .then((r) => r.length)
-
-    // Count downstream relationships
-    const downstreamCount = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, EBOM_SOURCE_RELATIONSHIP),
-        ),
-      )
-      .then((r) => r.length)
+    // Derivation edges naming this item, as the derived end and as the
+    // original — none, and no query, when no module registered a derivation.
+    const derivations = [...threadDerivationTypes()]
+    const derivationCount = (end: 'sourceId' | 'targetId'): Promise<number> =>
+      derivations.length === 0
+        ? Promise.resolve(0)
+        : db
+            .select()
+            .from(itemRelationships)
+            .where(
+              and(
+                eq(itemRelationships[end], itemId),
+                inArray(itemRelationships.relationshipType, derivations),
+              ),
+            )
+            .then((r) => r.length)
+    const upstreamCount = await derivationCount('targetId')
+    const downstreamCount = await derivationCount('sourceId')
 
     // The lanes module packages fill, counted the way their walks read them
     const incomingLinks: ThreadLaneWalk['incomingLinks'] = (id, type) =>
@@ -1311,33 +871,7 @@ export class ThreadService {
       .where(and(eq(items.id, itemId), notDeleted()))
       .limit(1)
 
-    // Physical relationships: Consumes/Produces edges touching this item,
-    // plus — for versioned items — instances of its lineage.
-    const physicalEdgeCount = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          or(
-            eq(itemRelationships.sourceId, itemId),
-            eq(itemRelationships.targetId, itemId),
-          ),
-          inArray(itemRelationships.relationshipType, [
-            RELATIONSHIP_CONSUMES,
-            RELATIONSHIP_PRODUCES,
-          ]),
-        ),
-      )
-      .then((r) => r.length)
-    const instanceCount =
-      item && item.itemType !== 'WorkOrder' && item.itemType !== 'PhysicalPart'
-        ? await db
-            .select({ itemId: physicalParts.itemId })
-            .from(physicalParts)
-            .where(eq(physicalParts.partMasterId, item.masterId))
-            .then((r) => r.length)
-        : 0
-    const physicalCount = physicalEdgeCount + instanceCount
+    const physicalCount = laneCounts.physical ?? 0
     if (physicalCount > 0) {
       domains.push('physical')
     }
@@ -1347,13 +881,6 @@ export class ThreadService {
     if (ownLane) {
       if (!domains.includes(ownLane)) {
         domains.push(ownLane)
-      }
-    } else if (
-      item?.itemType === 'WorkOrder' ||
-      item?.itemType === 'PhysicalPart'
-    ) {
-      if (!domains.includes('physical')) {
-        domains.push('physical')
       }
     } else if (item?.designId) {
       const [design] = await db

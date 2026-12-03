@@ -18,10 +18,13 @@
  * database or a component.
  */
 
+import { defineManufacturing } from '@cascadia/manufacturing/manufacturing/definitions'
 import { defineRequirements } from '@cascadia/requirements/requirements/definitions'
 import { defineSystemArchitecture } from '@cascadia/system-architecture/system-architecture/definitions'
 
-// In dependency order: system architecture extends an edge type that
-// requirements declares.
+// Manufacturing first, as core had it: permission resources and item types
+// keep the order they were listed in. Then in dependency order: system
+// architecture extends an edge type that requirements declares.
+defineManufacturing()
 defineRequirements()
 defineSystemArchitecture()

@@ -26,8 +26,8 @@ Every change lands here by pull request. See
 [CONTRIBUTING.md](./CONTRIBUTING.md) for how to contribute.
 
 Each module package keeps a short guide of its own beside its `package.json`
-(`cascadia-design-engine/CLAUDE.md`, `cascadia-requirements/CLAUDE.md`,
-`cascadia-system-architecture/CLAUDE.md`).
+(`cascadia-design-engine/CLAUDE.md`, `cascadia-manufacturing/CLAUDE.md`,
+`cascadia-requirements/CLAUDE.md`, `cascadia-system-architecture/CLAUDE.md`).
 Read it before working in that package.
 
 Related repositories:
@@ -59,8 +59,9 @@ Related repositories:
 An npm workspace. Every workspace is a top-level `cascadia-<id>/` directory
 whose npm name is `@cascadia/<id>` — `scripts/workspaces.mjs` spells
 that convention out once. The application is four Node packages with a
-one-way dependency graph, three module packages (`cascadia-design-engine`,
-`cascadia-requirements`, `cascadia-system-architecture`) that plug into them, four Python packages that are not npm workspaces, and an app
+one-way dependency graph, four module packages (`cascadia-design-engine`,
+`cascadia-manufacturing`, `cascadia-requirements`,
+`cascadia-system-architecture`) that plug into them, four Python packages that are not npm workspaces, and an app
 (`cascadia-app`), which is a composition root plus a build config, choosing
 which modules exist. A module registers into core's extension points,
 described under "The extension boundary" below; core never imports one.
@@ -88,6 +89,11 @@ described under "The extension boundary" below; core never imports one.
   collaborative AI design engine and the generative CAD it drives. Depends on
   api, web and commons; nothing depends on it except the app's composition
   roots. See "Collaborative Design Engine" below.
+- **`@cascadia/manufacturing`** (`cascadia-manufacturing`) — a module: the
+  WorkInstruction, WorkOrder, PhysicalPart and Tool item types, the work-order
+  traveler, genealogy, the qualification rollup and the manufacturing BOM. It
+  meets Requirements and the design engine through registries the app joins;
+  none of the three imports another.
 - **`@cascadia/requirements`** (`cascadia-requirements`) — a module: the
   Requirement, TestPlan and TestCase item types, the traceability matrix,
   coverage, gap analysis and requirement evidence. It fills core's digital
@@ -180,6 +186,11 @@ cascadia-design-engine/  Module: collaborative AI design + generative CAD
     ├── design-engine/      The engine: stages/, tools/, prompts/, materialize
     ├── cad-generation/     FreeCAD agent, assembly planner/renderer, DFM rules
     └── components/, routes/, server/routes/, jobs/, db/schema/, …
+cascadia-manufacturing/  Module: work instructions, work orders, physical parts, tools, MBOM
+└── src/
+    ├── manufacturing/  definitions.ts (loaded first), lifecycles, api-schemas, testing/
+    ├── register.{server,client}.ts
+    └── components/, routes/, server/routes/, services/, jobs/, db/schema/, …
 cascadia-requirements/  Module: requirements, test plans and cases, traceability
 └── src/
     ├── requirements/  definitions.ts (loaded first), relationships, lifecycles, testing/
@@ -346,29 +357,37 @@ AGPL and ships in this tree, and core still never imports it.
 A module is a package that registers; it is never imported by core. The
 registries core provides:
 
-| Extend                        | Registry                                                                                                                                                                        |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Approval voting (server)      | `ApprovalRegistry` — `beforeVote` / `afterVote` / `buildExtras`                                                                                                                 |
-| Change-order release (server) | A `consumed` extension on `design.released` (`ReleaseHookRegistry` is deprecated, zero registrants)                                                                             |
-| Approval dialog (client)      | `useApprovalFormSlots` — renders, gates submit, adds request fields                                                                                                             |
-| Any other UI                  | `registerSlot()` — core declares the named slots and their props                                                                                                                |
-| API routes                    | `registerRoutes(mount, path, app)` — mount points: `api-root`, `admin`, `parts`, `files`, `designs`, `programs`, `items`, `import`, `physical-parts`                            |
-| AI tools                      | `registerTool()`                                                                                                                                                                |
-| Jobs                          | `JobTypeRegistry.register()` / `.registerHandler()`                                                                                                                             |
-| Recurring maintenance         | `registerMaintenanceJobType()` — the jobs worker's sweep submits it on the module's own period                                                                                  |
-| Cache resources               | `registerResourceDependents()` + declaration merging on `ModuleResources`                                                                                                       |
-| Schema                        | `cascadia-app/src/modules.schema.ts` — a re-export, because drizzle-kit reads it statically                                                                                     |
-| Item types and their data     | `registerItemTypeDefinition()`, `registerNumberingScheme()`, `registerTypeHandler()`, `registerDefaultLifecycle()`, `registerItemUpdateSchema()`                                |
-| Relationship types            | `registerRelationshipType()` / `extendRelationshipEnds()` in the commons catalog                                                                                                |
-| Permission resources          | `registerPermissionResource()` + declaration merging on `PackageResourceTypes`                                                                                                  |
-| Feature modules (the switch)  | `defineFeatureModule()` + declaration merging on `PackageFeatureModules`                                                                                                        |
-| Tabs on the design page       | `registerDesignTab()` — `cascadia-web/src/ui/design-tabs.ts`                                                                                                                    |
-| Digital thread and impact     | `registerThreadItemType()`, `registerThreadLane()`, `registerThreadCoverage()`, `registerPhysicalReach()`, `registerImpactRule()` — `cascadia-api/src/services/thread-lanes.ts` |
-| Effects of a relationship     | `registerRelationshipEffect()` — runs in the writing transaction when an edge of a type is linked or unlinked                                                                   |
-| Work-order qualification      | `registerQualificationSource()` — the rows of the rollup; core keeps the uncertified-material gaps                                                                              |
-| Search, reports, SysML, clone | Optional `TypeHandler` members: `filterColumns`, `reportTableNames`, `sysml`, `usageFields`, `repointClone`                                                                     |
-| Sheet imports                 | `registerImportType()` in commons — row schema, sheet validation and the request body, per item type                                                                            |
-| Per-type facts core lists     | `SharedItemTypeDef.batchCreatable`, `.dashboardStat`, `.createToolFields` — the batch-create enum, the dashboard counts, the AI create tool                                     |
+| Extend                        | Registry                                                                                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Approval voting (server)      | `ApprovalRegistry` — `beforeVote` / `afterVote` / `buildExtras`                                                                                                                                                                             |
+| Change-order release (server) | A `consumed` extension on `design.released` (`ReleaseHookRegistry` is deprecated, zero registrants)                                                                                                                                         |
+| Approval dialog (client)      | `useApprovalFormSlots` — renders, gates submit, adds request fields                                                                                                                                                                         |
+| Any other UI                  | `registerSlot()` — core declares the named slots and their props                                                                                                                                                                            |
+| API routes                    | `registerRoutes(mount, path, app)` — mount points: `api-root`, `admin`, `parts`, `files`, `designs`, `programs`, `items`, `import`; a module adds its own by merging `PackageRouteMountPoints`                                              |
+| AI tools                      | `registerTool()`                                                                                                                                                                                                                            |
+| Jobs                          | `JobTypeRegistry.register()` / `.registerHandler()`                                                                                                                                                                                         |
+| Recurring maintenance         | `registerMaintenanceJobType()` — the jobs worker's sweep submits it on the module's own period                                                                                                                                              |
+| Cache resources               | `registerResourceDependents()` + declaration merging on `ModuleResources`                                                                                                                                                                   |
+| Schema                        | `cascadia-app/src/modules.schema.ts` — a re-export, because drizzle-kit reads it statically                                                                                                                                                 |
+| Item types and their data     | `registerItemTypeDefinition()`, `registerNumberingScheme()`, `registerTypeHandler()`, `registerDefaultLifecycle()`, `registerItemUpdateSchema()`                                                                                            |
+| Relationship types            | `registerRelationshipType()` / `extendRelationshipEnds()` in the commons catalog                                                                                                                                                            |
+| Permission resources          | `registerPermissionResource()` + declaration merging on `PackageResourceTypes`                                                                                                                                                              |
+| Feature modules (the switch)  | `defineFeatureModule()` + declaration merging on `PackageFeatureModules`; `designTypes` names the design types a module owns                                                                                                                |
+| Tabs on the design page       | `registerDesignTab()` — `cascadia-web/src/ui/design-tabs.ts`                                                                                                                                                                                |
+| Tabs on the part page         | `registerPartTab()` — `cascadia-web/src/ui/part-tabs.ts`                                                                                                                                                                                    |
+| Steps of the setup wizard     | `registerSetupStep()` — `cascadia-web/src/ui/setup-steps.ts`                                                                                                                                                                                |
+| Access to design-less items   | `registerItemAccessRule()` — the by-id gate and the list predicate, as one rule (`cascadia-api/src/auth/item-access-rules.ts`)                                                                                                              |
+| Item creation                 | `registerItemCreatePreparer()` — what a type's create request needs resolved before it is written                                                                                                                                           |
+| Free-lifecycle transitions    | `registerFreeTransitionHook()` — `before` gates the move, `settled` follows it                                                                                                                                                              |
+| A change order's merge        | `registerMergedDesignObserver()` — told which design a merge landed in and what changed                                                                                                                                                     |
+| The item graph                | `registerGraphEdgeSource()`, `registerGraphPinnedSourceEdgeTypes()` — `cascadia-api/src/services/graph-contributions.ts`                                                                                                                    |
+| AI item enrichment            | `registerEnrichableItemType()` — the prompt and field picker for a type                                                                                                                                                                     |
+| Computed keys of an item read | `registerComputedReadKeys()` — keys a type's read carries that its update must not echo                                                                                                                                                     |
+| Digital thread and impact     | `registerThreadItemType()`, `registerThreadLane()`, `registerThreadDesignType()`, `registerThreadDerivation()`, `registerThreadCoverage()`, `registerPhysicalReach()`, `registerImpactRule()` — `cascadia-api/src/services/thread-lanes.ts` |
+| Effects of a relationship     | `registerRelationshipEffect()` — runs in the writing transaction when an edge of a type is linked or unlinked                                                                                                                               |
+| Search, reports, SysML, clone | Optional `TypeHandler` members: `filterColumns`, `reportTableNames`, `sysml`, `usageFields`, `repointClone`                                                                                                                                 |
+| Sheet imports                 | `registerImportType()` in commons — row schema, sheet validation and the request body, per item type                                                                                                                                        |
+| Per-type facts core lists     | `SharedItemTypeDef.batchCreatable`, `.dashboardStat`, `.createToolFields` — the batch-create enum, the dashboard counts, the AI create tool                                                                                                 |
 
 **Registration happens in a composition root**, never in core:
 `cascadia-app/src/modules.{server,client,schema}.ts`. Order is load-bearing — route
@@ -392,18 +411,24 @@ core's. Core's own suite runs with no module at all.
 **Switched off is not the same as absent.** `CASCADIA_DISABLED_MODULES` removes
 a module's _surface_ — its routes are not mounted, its nav and tabs are not
 shown. Its definitions and data layer still register, because rows created
-while it was on are still there and a release has to carry them. MES is
-still a flag inside core (`CORE_FEATURE_MODULES` in
-`cascadia-commons/src/modules/feature-modules.ts`); Requirements and System
-Architecture are packages.
+while it was on are still there and a release has to carry them. Every
+switchable module is a package — Manufacturing, Requirements, System
+Architecture; core declares none of its own (`CORE_FEATURE_MODULES` in
+`cascadia-commons/src/modules/feature-modules.ts` is empty), so core's own
+typecheck cannot name a module id at all.
 
 **Two modules meet through a registry, not an import.** Where one optional
 feature needs a fact another owns, the side that asks declares a small
 registry and the composition root joins it: gap analysis asks for a design's
 EBOM→MBOM mapping through `registerMbomMapping()`
 (`cascadia-requirements/src/services/mbom-mapping.ts`), and
-`cascadia-app/src/modules.server.ts` hands it `MbomService.mappingFor`. Either
-side runs without the other. A module that genuinely _builds on_ another —
+`cascadia-app/src/modules.server.ts` hands it `MbomService.mappingFor`. A work
+order's qualification rollup asks Requirements the same way
+(`registerQualificationSource()` in `cascadia-manufacturing`), and the design
+engine asks Manufacturing for the shop's tools (`registerToolLibrary()`).
+Either side runs without the other, and a suite that needs both lives in
+`cascadia-app/src/integration/`, whose Vitest project registers and joins
+every module. A module that genuinely _builds on_ another —
 System Architecture on Requirements — declares `requires` and imports it.
 
 **Verification:**
@@ -520,7 +545,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 
 **Lifecycle states are configuration, never literals**: no state name appears in application logic. A state carries `isInitial`, `isFinal` (+ `finalKind`), and the roles it plays in change-action mappings; everything else is the configuring user's choice. Every item type has a lifecycle (defaults in `cascadia-api/src/items/default-lifecycles.ts`). Ask `LifecycleService` — `isReleasedFamilyState`, `isInitialState`, `getFinalStateIds`, `getFinalKind`, `resolveActionStates` — never compare `state === 'Released'`; render with `StateBadge`. See `docs/features/workflow-engine.md`.
 
-**Item types** (15): Part, Document, ChangeOrder, Requirement, SystemElement, Interface, Task, TestPlan, TestCase, WorkInstruction, Issue, Tool, Software, WorkOrder, PhysicalPart. All extend `BaseItem` and register via `ItemTypeRegistry` (definitions in `cascadia-commons/src/items/item-type-definitions.ts`, DB handlers in `cascadia-api/src/items/type-handlers/`). Requirement, TestPlan and TestCase are the `cascadia-requirements` module's and SystemElement and Interface the `cascadia-system-architecture` module's: core's own tables hold the other ten.
+**Item types** (15): Part, Document, ChangeOrder, Requirement, SystemElement, Interface, Task, TestPlan, TestCase, WorkInstruction, Issue, Tool, Software, WorkOrder, PhysicalPart. All extend `BaseItem` and register via `ItemTypeRegistry` (definitions in `cascadia-commons/src/items/item-type-definitions.ts`, DB handlers in `cascadia-api/src/items/type-handlers/`). Core's own are six — Part, Document, ChangeOrder, Task, Issue, Software. WorkInstruction, WorkOrder, PhysicalPart and Tool are the `cascadia-manufacturing` module's, Requirement, TestPlan and TestCase the `cascadia-requirements` module's, and SystemElement and Interface the `cascadia-system-architecture` module's.
 
 **Physical traceability**: PhysicalPart (serialized units and lots, non-versioned, Tool pattern) + WorkOrder consumption/production recorded as `Consumes`/`Produces`/`Evidences` edges in `item_relationships` (WO/PhysicalPart always the edge source). Genealogy is derived, never stored; the qualification rollup (`GET /api/v1/work-orders/:id/qualification`) reports requirement satisfaction and uncertified-material gaps. Parts carry `trackingMode` (`none | lot | serial`); the AML lives in `manufacturer_parts`/`part_manufacturer_parts` bound to the part masterId. See `docs/features/physical-parts-and-traceability.md`.
 

@@ -77,14 +77,6 @@ export {
   type RelationshipUpdatedPayload,
 } from './definitions/relationships'
 export {
-  WORK_ORDER_RUN_COMPLETED,
-  WORK_ORDER_SIGN_OFF_SUBMITTED,
-  workOrderRunCompletedPayloadSchema,
-  workOrderSignOffSubmittedPayloadSchema,
-  type WorkOrderRunCompletedPayload,
-  type WorkOrderSignOffSubmittedPayload,
-} from './definitions/work-orders'
-export {
   DESIGN_CREATED,
   PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED,
   PROGRAM_CREATED,

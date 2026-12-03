@@ -136,7 +136,7 @@ Content written by something other than the editor — the API, an import, a gen
 }
 ```
 
-Markup is never handed to the browser. `StepText` (`cascadia-web/src/components/work-instructions/step-text.tsx`) parses it into an inert document and rebuilds it from an allowlist of formatting elements — `p`, `div`, `br`, `strong`/`b`, `em`/`i`, `u`, `s`, `sub`, `sup`, `code`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote` — with **no attributes**: no `href`, `src`, `style` or event handler survives. Any other element keeps its text and loses its tag; `script`, `style`, `iframe`, `svg` and the like are dropped whole. Text that merely contains an angle bracket ("torque < 25 Nm") is not treated as markup.
+Markup is never handed to the browser. `StepText` (`cascadia-manufacturing/src/components/work-instructions/step-text.tsx`) parses it into an inert document and rebuilds it from an allowlist of formatting elements — `p`, `div`, `br`, `strong`/`b`, `em`/`i`, `u`, `s`, `sub`, `sup`, `code`, `ul`, `ol`, `li`, `h1`–`h6`, `blockquote` — with **no attributes**: no `href`, `src`, `style` or event handler survives. Any other element keeps its text and loses its tag; `script`, `style`, `iframe`, `svg` and the like are dropped whole. Text that merely contains an angle bracket ("torque < 25 Nm") is not treated as markup.
 
 ### Image Blocks
 
@@ -254,7 +254,7 @@ The stored shape is `AssemblyStepView` in `cascadia-commons/src/items/types/work
 
 **Models are resolved, not stored.** A block names parts by item id, the way a parametric block does, so a step authored against revision A draws revision B's geometry once B is released. The resolve-models endpoints (see [API Endpoints](#api-endpoints)) answer, for every part an instruction's assembly blocks name, the file the part's own page would show by default — `pickDefaultCadFile` in `cascadia-commons/src/vault/cad-model-choice.ts`, the one rule both surfaces apply — from the `cad_model` files listed on the part on its design's main branch, following a superseded revision to the one that replaced it. A part resolves to `null` when it has no viewable model (`.glb`, `.gltf`, `.stl`, `.obj`), when it has been deleted, or when the caller may not read it; a model inherited through a CAD Doc relationship is not followed. A traveler line resolves the same way from its frozen snapshot: the snapshot freezes which parts a step names, not their geometry.
 
-**The viewer** is `AssemblyStepViewer` (`cascadia-web/src/components/work-instructions/`):
+**The viewer** is `AssemblyStepViewer` (`cascadia-manufacturing/src/components/work-instructions/`):
 
 - Each distinct model file is downloaded once and shared by every viewer on the page; every instance of a model is drawn through an `InstancedMesh` (one for its installed instances, one for its arriving ones), so a hundred fasteners are two draw calls. The canvas renders on demand, so a paused step costs nothing per frame.
 - Play/pause, replay, a scrub slider, a loop toggle, orbit controls and fit-to-view. The camera frames the parts' start positions as well as their final ones, so an arriving part is in view from the first frame.
@@ -610,27 +610,27 @@ Note: running executions requires only `work_instructions:read`, since manufactu
 
 ## Key Source Files
 
-| Area                        | Path                                                                   |
-| --------------------------- | ---------------------------------------------------------------------- |
-| Database schema             | `cascadia-api/src/db/schema/items.ts` (search for `workInstructions`)  |
-| Type definitions            | `cascadia-commons/src/items/types/work-instruction.ts`                 |
-| Branch-protection exemption | `cascadia-api/src/items/branch-protection.ts`                          |
-| Output part picker (UI)     | `cascadia-web/src/components/work-instructions/OutputPartField.tsx`    |
-| Output part invariants      | `cascadia-api/src/server/routes/work-instructions.output-part.test.ts` |
-| Item type registration      | `cascadia-api/src/items/registerItemTypes.server.ts`                   |
-| Numbering scheme            | `cascadia-commons/src/items/numbering/schemes.ts`                      |
-| Inheritance service         | `cascadia-api/src/services/WorkInstructionInheritanceService.ts`       |
-| Change alert service        | `cascadia-api/src/services/WorkInstructionChangeAlertService.ts`       |
-| Traveler service            | `cascadia-api/src/services/WorkOrderInstructionService.ts`             |
-| Execution service           | `cascadia-api/src/services/InstructionExecutionService.ts`             |
-| Traveler/execution schema   | `cascadia-api/src/db/schema/work-orders.ts`                            |
-| Parametric resolution       | `cascadia-api/src/services/ParametricResolutionService.ts`             |
-| Assembly model resolution   | `cascadia-api/src/services/AssemblyModelResolutionService.ts`          |
-| Assembly block arithmetic   | `cascadia-commons/src/items/work-instruction-assembly.ts`              |
-| Default CAD file rule       | `cascadia-commons/src/vault/cad-model-choice.ts`                       |
-| Step block rendering (UI)   | `cascadia-web/src/components/work-instructions/StepBlockView.tsx`      |
-| 3D assembly viewer (UI)     | `cascadia-web/src/components/work-instructions/AssemblyStepViewer.tsx` |
-| Background job definitions  | `cascadia-api/src/jobs/definitions/workinstruction/`                   |
-| API routes                  | `cascadia-api/src/server/routes/work-instructions.ts`                  |
-| Parts reverse-lookup        | `cascadia-api/src/server/routes/parts.ts`                              |
-| UI components               | `cascadia-web/src/components/work-instructions/`                       |
+| Area                        | Path                                                                             |
+| --------------------------- | -------------------------------------------------------------------------------- |
+| Database schema             | `cascadia-api/src/db/schema/items.ts` (search for `workInstructions`)            |
+| Type definitions            | `cascadia-manufacturing/src/items/types/work-instruction.ts`                     |
+| Branch-protection exemption | `cascadia-api/src/items/branch-protection.ts`                                    |
+| Output part picker (UI)     | `cascadia-manufacturing/src/components/work-instructions/OutputPartField.tsx`    |
+| Output part invariants      | `cascadia-manufacturing/src/server/routes/work-instructions.output-part.test.ts` |
+| Item type registration      | `cascadia-api/src/items/registerItemTypes.server.ts`                             |
+| Numbering scheme            | `cascadia-commons/src/items/numbering/schemes.ts`                                |
+| Inheritance service         | `cascadia-manufacturing/src/services/WorkInstructionInheritanceService.ts`       |
+| Change alert service        | `cascadia-manufacturing/src/services/WorkInstructionChangeAlertService.ts`       |
+| Traveler service            | `cascadia-manufacturing/src/services/WorkOrderInstructionService.ts`             |
+| Execution service           | `cascadia-manufacturing/src/services/InstructionExecutionService.ts`             |
+| Traveler/execution schema   | `cascadia-manufacturing/src/db/schema/work-orders.ts`                            |
+| Parametric resolution       | `cascadia-manufacturing/src/services/ParametricResolutionService.ts`             |
+| Assembly model resolution   | `cascadia-manufacturing/src/services/AssemblyModelResolutionService.ts`          |
+| Assembly block arithmetic   | `cascadia-commons/src/items/work-instruction-assembly.ts`                        |
+| Default CAD file rule       | `cascadia-commons/src/vault/cad-model-choice.ts`                                 |
+| Step block rendering (UI)   | `cascadia-manufacturing/src/components/work-instructions/StepBlockView.tsx`      |
+| 3D assembly viewer (UI)     | `cascadia-manufacturing/src/components/work-instructions/AssemblyStepViewer.tsx` |
+| Background job definitions  | `cascadia-api/src/jobs/definitions/workinstruction/`                             |
+| API routes                  | `cascadia-manufacturing/src/server/routes/work-instructions.ts`                  |
+| Parts reverse-lookup        | `cascadia-api/src/server/routes/parts.ts`                                        |
+| UI components               | `cascadia-manufacturing/src/components/work-instructions/`                       |

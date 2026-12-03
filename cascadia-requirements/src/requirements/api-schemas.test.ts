@@ -18,16 +18,13 @@
 
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { featureModules } from '@cascadia/commons/modules/feature-modules'
+import { featureModule } from '@cascadia/commons/modules/feature-modules'
 import { requirementUpdateSchema } from './api-schemas'
 import { REQUIREMENTS_MODULE } from './definitions'
 import { baseItemUpdateSchema, itemUpdateSchemaFor } from '@/api/schemas'
 
 /** The module's own item types, as it declared them to core. */
-const ITEM_TYPES = [
-  ...(featureModules().find((mod) => mod.id === REQUIREMENTS_MODULE)
-    ?.itemTypes ?? []),
-]
+const ITEM_TYPES = [...featureModule(REQUIREMENTS_MODULE).itemTypes]
 
 /** One known field per type carrying a type-invalid value. */
 const TYPE_INVALID_FIELD: Record<string, Record<string, unknown>> = {

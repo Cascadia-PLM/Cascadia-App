@@ -5,7 +5,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
 
 /**
- * The sidebar's item groups — PLM, Requirements, System Architecture, MES — as data.
+ * The sidebar's item groups — PLM, and each module package's — as data.
  *
  * The sidebar used to be one flat list of sixteen hand-written links under a
  * single "Items" heading. It is a registry now for the same reason the slots

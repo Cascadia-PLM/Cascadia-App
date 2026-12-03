@@ -386,7 +386,7 @@ describe('extension dispatch', () => {
         id: 'test.one-of',
         on: SPEC,
         phase: 'in-transaction',
-        when: { itemType: ['Part', 'Tool'] },
+        when: { itemType: ['Part', 'Task'] },
         handler: ({ event }) => {
           ran.push(event.payload.itemType)
           return Promise.resolve()
@@ -395,8 +395,8 @@ describe('extension dispatch', () => {
 
       await publish('m', 'Part')
       await publish('m', 'Document')
-      await publish('m', 'Tool')
-      expect(ran).toEqual(['Part', 'Tool'])
+      await publish('m', 'Task')
+      expect(ran).toEqual(['Part', 'Task'])
     })
   })
 

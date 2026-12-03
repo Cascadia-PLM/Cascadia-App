@@ -209,9 +209,9 @@ describe('MCP endpoint — authentication and scoping gates', () => {
     const allTypeNames = Object.values(ITEM_TYPE_DEFINITIONS).map(
       (def) => def.name,
     )
-    // Core's own ten; a module package's types join the same table when it
+    // Core's own six; a module package's types join the same table when one
     // is registered, and core's suite runs without any.
-    expect(allTypeNames.length).toBeGreaterThanOrEqual(10)
+    expect(allTypeNames.length).toBeGreaterThanOrEqual(6)
 
     // search_items covers every registered item type
     const searchEnum =

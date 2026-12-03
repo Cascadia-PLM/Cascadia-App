@@ -7,8 +7,8 @@
  * Data-integrity gate. The (itemNumber, revision, designId, itemType) unique
  * constraint is the identity of an item version — and under SQL's default
  * rule two NULLs compare distinct, so for every design-less item type
- * (WorkOrder, Tool, PhysicalPart, Task, Issue, ChangeOrder) the constraint
- * never fired at all. Two rows could carry the same WO-000123 identity and
+ * (Task, Issue, ChangeOrder, and a module's own) the constraint
+ * never fired at all. Two rows could carry the same TSK-000123 identity and
  * every lookup by number silently picked one.
  *
  * These tests pin the tightened constraint from both sides: NULL design
@@ -63,8 +63,8 @@ describe('items identity constraint (NULLS NOT DISTINCT)', () => {
 
   function itemRow(overrides: Partial<typeof items.$inferInsert> = {}) {
     return {
-      itemNumber: `WO-${unique}`,
-      itemType: 'WorkOrder',
+      itemNumber: `TSK-${unique}`,
+      itemType: 'Task',
       revision: '-',
       name: 'Identity fixture',
       state: 'Draft',
@@ -131,7 +131,7 @@ describe('items identity constraint (NULLS NOT DISTINCT)', () => {
       .values(itemRow({ itemType: 'Part', designId: designB!.id }))
 
     const rows = await testDb.db.select().from(items)
-    expect(rows.filter((r) => r.itemNumber === `WO-${unique}`).length).toBe(2)
+    expect(rows.filter((r) => r.itemNumber === `TSK-${unique}`).length).toBe(2)
   })
 
   it('still allows a new revision of the same design-less master', async () => {
@@ -142,6 +142,6 @@ describe('items identity constraint (NULLS NOT DISTINCT)', () => {
       .values(itemRow({ masterId, revision: 'B', isCurrent: true }))
 
     const rows = await testDb.db.select().from(items)
-    expect(rows.filter((r) => r.itemNumber === `WO-${unique}`).length).toBe(2)
+    expect(rows.filter((r) => r.itemNumber === `TSK-${unique}`).length).toBe(2)
   })
 })

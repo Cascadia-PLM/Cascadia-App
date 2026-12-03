@@ -45,13 +45,13 @@ off for a deployment:
 
 | Module id             | What it covers                                                                        |
 | --------------------- | ------------------------------------------------------------------------------------- |
-| `mes`                 | Work instructions, work orders, physical parts, tools, manufacturing designs (MBOM)   |
+| `manufacturing`       | Work instructions, work orders, physical parts, tools, manufacturing designs (MBOM)   |
 | `requirements`        | Requirements, test plans, test cases, the traceability matrix, coverage, gap analysis |
 | `system-architecture` | System elements, interfaces, the architecture diagram, SysML exchange                 |
 
-| Variable                    | Default | Description                                          |
-| --------------------------- | ------- | ---------------------------------------------------- |
-| `CASCADIA_DISABLED_MODULES` | (none)  | Comma-separated module ids to switch off, e.g. `mes` |
+| Variable                    | Default | Description                                                    |
+| --------------------------- | ------- | -------------------------------------------------------------- |
+| `CASCADIA_DISABLED_MODULES` | (none)  | Comma-separated module ids to switch off, e.g. `manufacturing` |
 
 Everything is on unless named. Set the same value on every process of the
 deployment — each app replica and the jobs worker — and restart; it is read once
@@ -62,17 +62,18 @@ elements. Requirements run without it, but not the reverse — switching
 `requirements` off while leaving `system-architecture` on stops the boot, so
 name both (`requirements,system-architecture`).
 
-**Off means hidden, not removed.** The module's API endpoints answer
-`FEATURE_DISABLED` — or, for `requirements` and `system-architecture`, which
-are packages of their own whose routes are never mounted when they are off, a
-plain 404 — its item types cannot be created, and its navigation, pages and
-tabs and cards on core screens are not offered. The tables stay in the schema and are
+**Off means hidden, not removed.** Each module is a package of its own whose
+routes are never mounted when it is off, so its API endpoints answer a plain
+404; its item types cannot be created (`FEATURE_DISABLED` from the shared
+item endpoints), and its navigation, pages and tabs and cards on core
+screens are not offered. The tables stay in the schema and are
 migrated as usual, and any data created while the module was on is kept:
 switching the module back on returns it.
 
 Items of a switched-off module that already exist are left out of design item
 lists, the design graph, the digital thread and relationship lists, and
-manufacturing designs are left out of the design list when `mes` is off.
+manufacturing designs are left out of the design list when `manufacturing` is
+off.
 Reports follow the same rule for links: with `system-architecture` off, a
 requirement allocated only to a system element reads as not allocated in the
 traceability matrix and gap analysis, because the allocation is not shown.
@@ -83,8 +84,9 @@ an item's) and the admin event log are audit records, so entries that name a
 switched-off module's items — "Requirement REQ-000001 created", say — stay as
 they were written. The items they name cannot be opened while the module is off.
 
-The design engine follows the switch: without `mes` it skips the work
-instructions stage, and without `requirements` it keeps a session's
+The design engine follows the switch: without `manufacturing` it skips the
+work instructions stage and asks the user what equipment they have rather
+than searching the tool library, and without `requirements` it keeps a session's
 requirements as the design brief and creates no Requirement items.
 
 ### Security Headers

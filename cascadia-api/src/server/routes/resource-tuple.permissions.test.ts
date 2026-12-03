@@ -36,22 +36,20 @@
  *
  * Scope is deliberately the **core by-id verbs only** — the handlers that read,
  * update and delete the item the path names. Sub-resource routes legitimately
- * declare a foreign resource (the traveler-execution routes under
- * `/work-orders/:id` charge `work_instructions:read`, by design and with a
- * comment saying so), and folding them in would need an allowlist that this
- * ratchet is better off without.
+ * declare a foreign resource, and folding them in would need an allowlist
+ * that this ratchet is better off without.
  *
  * A mount that registers no core by-id verb at all — one exposing only
  * sub-resources — has its type driven through `/api/v1/items/:id`, which
  * resolves the resource with `getResourceType` and is the surface such a type
  * actually has. The verb list per mount is
- * read from what the router registered rather than assumed, so
- * `/physical-parts` (GET and PATCH, no DELETE) is covered for what it has.
+ * read from what the router registered rather than assumed, so a mount with
+ * no DELETE is covered for what it has.
  *
  * The type map is asserted exhaustive against `ITEM_TYPE_RESOURCES`, so a
  * new core item type fails here until it is covered. A module package's item
  * types are not in that table when core runs alone; its twin of this suite
- * covers them (`resource-tuple.requirements.permissions.test.ts`).
+ * covers them (`resource-tuple.<module>.permissions.test.ts`).
  *
  * Run: npx vitest run cascadia-api/src/server/routes/resource-tuple.permissions.test.ts
  */
@@ -73,12 +71,8 @@ import partsRoutes from './parts'
 import documentsRoutes from './documents'
 import changeOrdersRoutes from './change-orders'
 import tasksRoutes from './tasks'
-import workInstructionsRoutes from './work-instructions'
 import issuesRoutes from './issues'
-import toolsRoutes from './tools'
 import softwareRoutes from './software'
-import workOrdersRoutes from './work-orders'
-import physicalPartsRoutes from './physical-parts'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import type { ResourceType } from '@cascadia/commons/auth/permissions'
@@ -93,8 +87,6 @@ import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
-import { WorkOrderService } from '@/services/WorkOrderService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { ITEM_TYPE_RESOURCES } from '@/items/item-type-resources'
@@ -133,18 +125,8 @@ describe('typed by-id routes declare their own RBAC resource', () => {
     Document: { mount: '/api/v1/documents', router: documentsRoutes },
     ChangeOrder: { mount: '/api/v1/change-orders', router: changeOrdersRoutes },
     Task: { mount: '/api/v1/tasks', router: tasksRoutes },
-    WorkInstruction: {
-      mount: '/api/v1/work-instructions',
-      router: workInstructionsRoutes,
-    },
     Issue: { mount: '/api/v1/issues', router: issuesRoutes },
-    Tool: { mount: '/api/v1/tools', router: toolsRoutes },
     Software: { mount: '/api/v1/software', router: softwareRoutes },
-    WorkOrder: { mount: '/api/v1/work-orders', router: workOrdersRoutes },
-    PhysicalPart: {
-      mount: '/api/v1/physical-parts',
-      router: physicalPartsRoutes,
-    },
   }
 
   const ITEMS_MOUNT = '/api/v1/items'
@@ -243,22 +225,14 @@ describe('typed by-id routes declare their own RBAC resource', () => {
 
     const partId = await make<Part>('Part', {
       partType: 'Manufacture',
-      trackingMode: 'serial',
     })
-    const part = await ItemService.findById(partId)
-    if (!part?.masterId) throw new Error('part fixture has no masterId')
 
     idForType = {
       Part: partId,
       Document: await make('Document'),
       Task: await make('Task'),
       Issue: await make('Issue'),
-      Tool: await make('Tool', {
-        toolType: 'manufacturing',
-        toolSubtype: 'fixture',
-      }),
       Software: await make('Software'),
-      WorkInstruction: await make('WorkInstruction', { outputPartId: partId }),
       ChangeOrder: (
         await ChangeOrderService.create(
           { revision: 'A', changeType: 'ECO', name: 'Tuple ECO' },
@@ -266,26 +240,6 @@ describe('typed by-id routes declare their own RBAC resource', () => {
           owner.id,
         )
       ).id!,
-      WorkOrder: (
-        await WorkOrderService.create(
-          {
-            partId,
-            quantity: 1,
-            programId: program.id,
-            assignedTo: [],
-          } as never,
-          owner.id,
-        )
-      ).id,
-      PhysicalPart: (
-        await PhysicalPartService.register(
-          {
-            partMasterId: part.masterId,
-            serialNumber: `SN-${Date.now()}`,
-          },
-          owner.id,
-        )
-      ).physicalPart.id,
     }
 
     // A new item type has to be given a fixture and a mount here before
@@ -394,7 +348,7 @@ describe('typed by-id routes declare their own RBAC resource', () => {
     expect(
       found.length,
       `enumerated ${found.length} core by-id routes`,
-    ).toBeGreaterThan(25)
+    ).toBeGreaterThan(15)
     for (const itemType of Object.keys(ITEM_TYPE_RESOURCES)) {
       expect(
         found.filter((p) => p.itemType === itemType).length,
@@ -426,8 +380,8 @@ describe('typed by-id routes declare their own RBAC resource', () => {
   it('refuses none of them to a caller holding only the type’s own resource', async () => {
     const refused: Array<string> = []
 
-    // Deletes land, so they go last and Part goes last of those: the physical
-    // lane and the work instruction are keyed on it.
+    // Deletes land, so they go last and Part goes last of those: other
+    // fixtures may be keyed on it.
     const all = probes()
     const ordered = [
       ...all.filter((p) => p.method !== 'DELETE'),

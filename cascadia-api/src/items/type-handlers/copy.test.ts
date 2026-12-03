@@ -28,15 +28,7 @@ import { copyTypeSpecificData } from './copy'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
-import {
-  items,
-  parts,
-  software,
-  softwareManifests,
-  workInstructionOperations,
-  workInstructionSteps,
-  workInstructions,
-} from '@/db/schema'
+import { items, parts, software, softwareManifests } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 
 import '@/items/registerItemTypes.server'
@@ -158,82 +150,6 @@ describe('copyTypeSpecificData', () => {
     expect(copied.manifestId).toBe(committed.id)
     expect(copied.draftManifestId).toBeNull()
     expect(copied.version).toBe('2.1.0')
-  })
-
-  it('copies work instruction children and remaps steps onto the new operations', async () => {
-    const source = await createItemRow('WorkInstruction', 'SRC')
-    const target = await createItemRow('WorkInstruction', 'TGT')
-
-    await testDb.db
-      .insert(workInstructions)
-      .values({ itemId: source.id, description: 'Assemble the gearbox' })
-
-    const opOne = takeFirst(
-      await testDb.db
-        .insert(workInstructionOperations)
-        .values({
-          workInstructionId: source.id,
-          orderIndex: 1,
-          title: 'Press the bearings',
-        })
-        .returning(),
-    )
-    const opTwo = takeFirst(
-      await testDb.db
-        .insert(workInstructionOperations)
-        .values({
-          workInstructionId: source.id,
-          orderIndex: 2,
-          title: 'Torque the housing',
-        })
-        .returning(),
-    )
-
-    await testDb.db.insert(workInstructionSteps).values([
-      {
-        workInstructionId: source.id,
-        operationId: opOne.id,
-        orderIndex: 1,
-        title: 'Chill the bearing',
-      },
-      {
-        workInstructionId: source.id,
-        operationId: opTwo.id,
-        orderIndex: 2,
-        title: 'Torque to 40 Nm',
-      },
-    ])
-
-    await copyTypeSpecificData('WorkInstruction', source.id, target.id)
-
-    const copiedOps = await testDb.db
-      .select()
-      .from(workInstructionOperations)
-      .where(eq(workInstructionOperations.workInstructionId, target.id))
-    const copiedSteps = await testDb.db
-      .select()
-      .from(workInstructionSteps)
-      .where(eq(workInstructionSteps.workInstructionId, target.id))
-
-    expect(copiedOps.map((o) => o.title).sort()).toEqual(
-      ['Press the bearings', 'Torque the housing'].sort(),
-    )
-    expect(copiedSteps).toHaveLength(2)
-
-    // The point of the remap: a copied step must point at the *copy* of its
-    // operation. Pointing back at the source version's operation would tie the
-    // new revision's content to the old one.
-    const sourceOpIds = new Set([opOne.id, opTwo.id])
-    const newOpIds = new Set(copiedOps.map((o) => o.id))
-    for (const step of copiedSteps) {
-      expect(step.operationId).not.toBeNull()
-      expect(sourceOpIds.has(step.operationId!)).toBe(false)
-      expect(newOpIds.has(step.operationId!)).toBe(true)
-    }
-
-    const chill = copiedSteps.find((s) => s.title === 'Chill the bearing')
-    const press = copiedOps.find((o) => o.title === 'Press the bearings')
-    expect(chill?.operationId).toBe(press?.id)
   })
 
   it('is a no-op for an unregistered item type', async () => {

@@ -11,10 +11,9 @@ import type { Branch, TagItem } from '@/components/designs/DesignPageHeader'
 import { DesignPageHeader } from '@/components/designs/DesignPageHeader'
 import { DesignDetailsSection } from '@/components/designs/DesignDetailsSection'
 import { CloneDesignDialog } from '@/components/designs/CloneDesignDialog'
-import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
-import { useFeatureModules, useModuleEnabled } from '@/hooks/useFeatureModules'
+import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
 import { getDesignTabs } from '@/ui/design-tabs'
-import { UpstreamChangesBanner } from '@/components/mbom/UpstreamChangesBanner'
+import { Slot } from '@/ui/slot-registry'
 import { HistoricalViewBanner } from '@/components/designs/HistoricalViewBanner'
 import { InitialReleaseHelper } from '@/components/versioning/InitialReleaseHelper'
 import { StructureTab } from '@/components/designs/StructureTab'
@@ -103,13 +102,11 @@ function DesignDetailPage() {
   const [isEditingDetails, setIsEditingDetails] = useState(false)
   const [isSavingDetails, setIsSavingDetails] = useState(false)
   const [isCloneDialogOpen, setIsCloneDialogOpen] = useState(false)
-  const [isMbomDialogOpen, setIsMbomDialogOpen] = useState(false)
-  const mesEnabled = useModuleEnabled('mes')
   const enabledModules = useFeatureModules()
   // Tabs module packages add to the standard layout, minus those of a module
   // this deployment has switched off.
-  const moduleTabs = getDesignTabs().filter(
-    (tab) => tab.module === undefined || enabledModules.has(tab.module),
+  const moduleTabs = getDesignTabs().filter((tab) =>
+    isModuleOn(enabledModules, tab.module),
   )
 
   const { data: design } = useQuery(designDetailQuery(id))
@@ -162,14 +159,6 @@ function DesignDetailPage() {
   }
 
   if (!design) return null
-
-  // Check if this is an Engineering design that can be released to manufacturing
-  const canReleaseToManufacturing =
-    mesEnabled && design.designType === 'Engineering'
-
-  // Check if this is a Manufacturing design that should show upstream changes
-  const isManufacturingDesign =
-    mesEnabled && design.designType === 'Manufacturing'
 
   // Determine if this is a family or library design
   const isFamily = design.designType === 'Family'
@@ -238,11 +227,6 @@ function DesignDetailPage() {
         onCancelEdit={handleCancelEdit}
         onArchive={handleArchive}
         onClone={() => setIsCloneDialogOpen(true)}
-        onReleaseToManufacturing={
-          canReleaseToManufacturing
-            ? () => setIsMbomDialogOpen(true)
-            : undefined
-        }
       />
 
       {/* Clone Design Dialog */}
@@ -254,21 +238,14 @@ function DesignDetailPage() {
         sourceDesignName={design.name}
       />
 
-      {/* Create MBOM Dialog */}
-      {canReleaseToManufacturing && (
-        <CreateMbomDialog
-          open={isMbomDialogOpen}
-          onOpenChange={setIsMbomDialogOpen}
-          sourceDesignId={design.id}
-          sourceDesignCode={design.code}
-          sourceDesignName={design.name}
-        />
-      )}
-
-      {/* Upstream Changes Banner for Manufacturing Designs */}
-      {isManufacturingDesign && !isHistoricalView && (
-        <UpstreamChangesBanner designId={design.id} />
-      )}
+      {/* Banners module packages add — an MBOM's upstream changes, say */}
+      <Slot
+        name="design-page-banners"
+        props={{
+          design: { id: design.id, designType: design.designType },
+          isHistoricalView,
+        }}
+      />
 
       {/* Design Details Section */}
       <DesignDetailsSection

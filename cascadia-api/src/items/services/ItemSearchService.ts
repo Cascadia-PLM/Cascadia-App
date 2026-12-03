@@ -24,13 +24,9 @@ import {
   issues,
   items,
   parts,
-  physicalParts,
   programs,
   software,
   tasks,
-  tools,
-  workInstructions,
-  workOrders,
 } from '../../db/schema'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
 import { getTypeHandler } from '../type-handlers'
@@ -694,10 +690,10 @@ export class ItemSearchService {
    *
    * Read from the type handler, which is where every other service reads it
    * (CheckoutService, UsageService, the generic row copy). This was a switch
-   * listing ten of the thirteen types, and it had already fallen behind: Tool,
-   * PhysicalPart and WorkOrder were missing, so `GET /api/v1/items` returned
-   * them with no type-specific fields at all and the Tools list page rendered
-   * an empty column for every one of them.
+   * listing ten of the thirteen types, and it had already fallen behind: three
+   * were missing, so `GET /api/v1/items` returned them with no type-specific
+   * fields at all and their list pages rendered an empty column for every one
+   * of them.
    */
   private static getTypeTable(type: string) {
     return getTypeHandler(type)?.table ?? null
@@ -733,13 +729,6 @@ export class ItemSearchService {
         'resolution',
         'rootCause',
       ],
-      WorkInstruction: [
-        'description',
-        'estimatedTime',
-        'difficulty',
-        'safetyNotes',
-        'requiredTools',
-      ],
       Software: [
         'description',
         'softwareType',
@@ -747,15 +736,6 @@ export class ItemSearchService {
         'version',
         'targetHardware',
         'toolchain',
-      ],
-      Tool: ['toolType', 'toolSubtype', 'manufacturer', 'model', 'location'],
-      PhysicalPart: ['instanceKind', 'serialNumber', 'lotNumber', 'erpRef'],
-      WorkOrder: [
-        'quantity',
-        'quantityCompleted',
-        'priority',
-        'dueDate',
-        'customerOrder',
       ],
     }
 
@@ -823,13 +803,6 @@ export class ItemSearchService {
         resolution: issues.resolution,
         rootCause: issues.rootCause,
       },
-      WorkInstruction: {
-        description: workInstructions.description,
-        estimatedTime: workInstructions.estimatedTime,
-        difficulty: workInstructions.difficulty,
-        safetyNotes: workInstructions.safetyNotes,
-        requiredTools: workInstructions.requiredTools,
-      },
       Software: {
         description: software.description,
         softwareType: software.softwareType,
@@ -837,26 +810,6 @@ export class ItemSearchService {
         version: software.version,
         targetHardware: software.targetHardware,
         toolchain: software.toolchain,
-      },
-      Tool: {
-        toolType: tools.toolType,
-        toolSubtype: tools.toolSubtype,
-        manufacturer: tools.manufacturer,
-        model: tools.model,
-        location: tools.location,
-      },
-      PhysicalPart: {
-        instanceKind: physicalParts.instanceKind,
-        serialNumber: physicalParts.serialNumber,
-        lotNumber: physicalParts.lotNumber,
-        erpRef: physicalParts.erpRef,
-      },
-      WorkOrder: {
-        quantity: workOrders.quantity,
-        quantityCompleted: workOrders.quantityCompleted,
-        priority: workOrders.priority,
-        dueDate: workOrders.dueDate,
-        customerOrder: workOrders.customerOrder,
       },
     }
 
@@ -982,13 +935,6 @@ export class ItemSearchService {
         resolution: issues.resolution,
         rootCause: issues.rootCause,
       },
-      WorkInstruction: {
-        description: workInstructions.description,
-        estimatedTime: workInstructions.estimatedTime,
-        difficulty: workInstructions.difficulty,
-        safetyNotes: workInstructions.safetyNotes,
-        requiredTools: workInstructions.requiredTools,
-      },
       Software: {
         description: software.description,
         softwareType: software.softwareType,
@@ -996,26 +942,6 @@ export class ItemSearchService {
         version: software.version,
         targetHardware: software.targetHardware,
         toolchain: software.toolchain,
-      },
-      Tool: {
-        toolType: tools.toolType,
-        toolSubtype: tools.toolSubtype,
-        manufacturer: tools.manufacturer,
-        model: tools.model,
-        location: tools.location,
-      },
-      PhysicalPart: {
-        instanceKind: physicalParts.instanceKind,
-        serialNumber: physicalParts.serialNumber,
-        lotNumber: physicalParts.lotNumber,
-        erpRef: physicalParts.erpRef,
-      },
-      WorkOrder: {
-        quantity: workOrders.quantity,
-        quantityCompleted: workOrders.quantityCompleted,
-        priority: workOrders.priority,
-        dueDate: workOrders.dueDate,
-        customerOrder: workOrders.customerOrder,
       },
     }
 
@@ -1046,9 +972,8 @@ export class ItemSearchService {
    * already have it from a join.
    *
    * The handler's own reader, for the same reason as `getTypeTable`: this was
-   * a second switch, one type further behind than that one (it was also
-   * missing WorkInstruction), and the two could drift from each other as well
-   * as from the registry.
+   * a second switch, one type further behind than that one, and the two could
+   * drift from each other as well as from the registry.
    */
   private static async getTypeSpecificData(
     type: string,

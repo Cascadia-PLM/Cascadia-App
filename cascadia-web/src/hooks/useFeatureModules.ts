@@ -32,6 +32,19 @@ export function useFeatureModules(): ReadonlySet<FeatureModuleId> {
   return useMemo(() => new Set(modules ?? featureModuleIds()), [modules])
 }
 
+/**
+ * Whether what `owner` owns is on offer: core's (no owner) always is, a
+ * module's when the module is enabled. The one place this is decided, because
+ * in core's own program no module is declared and `FeatureModuleId` is
+ * `never` there — every caller's own test would read as dead code.
+ */
+export function isModuleOn(
+  enabled: { has: (id: FeatureModuleId) => boolean },
+  owner: FeatureModuleId | null | undefined,
+): boolean {
+  return owner == null || enabled.has(owner)
+}
+
 /** Whether one feature module is on. See `useFeatureModules`. */
 export function useModuleEnabled(id: FeatureModuleId): boolean {
   const { data } = useQuery(authSessionQuery())
@@ -50,10 +63,9 @@ export function useEnabledItemTypeOptions<T extends { value: string }>(
   const enabled = useFeatureModules()
   return useMemo(
     () =>
-      options.filter((option) => {
-        const owner = moduleOfItemType(option.value)
-        return owner === null || enabled.has(owner)
-      }),
+      options.filter((option) =>
+        isModuleOn(enabled, moduleOfItemType(option.value)),
+      ),
     [options, enabled],
   )
 }
@@ -65,7 +77,8 @@ export function useEnabledItemTypeOptions<T extends { value: string }>(
 const RESOURCE_MODULE = new Map<string, FeatureModuleId>()
 for (const def of Object.values(ITEM_TYPE_DEFINITIONS)) {
   const owner = moduleOfItemType(def.name)
-  if (owner) RESOURCE_MODULE.set(def.resource, owner)
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- FeatureModuleId is `never` until a module package declares one
+  if (owner !== null) RESOURCE_MODULE.set(def.resource, owner)
 }
 
 /**
@@ -78,10 +91,8 @@ for (const def of Object.values(ITEM_TYPE_DEFINITIONS)) {
 export function useResourceEnabled(): (resource: string) => boolean {
   const enabled = useFeatureModules()
   return useMemo(
-    () => (resource: string) => {
-      const owner = RESOURCE_MODULE.get(resource)
-      return owner === undefined || enabled.has(owner)
-    },
+    () => (resource: string) =>
+      isModuleOn(enabled, RESOURCE_MODULE.get(resource)),
     [enabled],
   )
 }
@@ -94,10 +105,7 @@ export function useResourceEnabled(): (resource: string) => boolean {
 export function useItemTypeEnabled(): (itemType: string) => boolean {
   const enabled = useFeatureModules()
   return useMemo(
-    () => (itemType: string) => {
-      const owner = moduleOfItemType(itemType)
-      return owner === null || enabled.has(owner)
-    },
+    () => (itemType: string) => isModuleOn(enabled, moduleOfItemType(itemType)),
     [enabled],
   )
 }
@@ -110,10 +118,7 @@ export function useItemTypeEnabled(): (itemType: string) => boolean {
 export function useThreadDomainEnabled(): (domain: string) => boolean {
   const enabled = useFeatureModules()
   return useMemo(
-    () => (domain: string) => {
-      const owner = moduleOfThreadDomain(domain)
-      return owner === null || enabled.has(owner)
-    },
+    () => (domain: string) => isModuleOn(enabled, moduleOfThreadDomain(domain)),
     [enabled],
   )
 }

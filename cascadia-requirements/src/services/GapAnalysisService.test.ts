@@ -42,7 +42,6 @@ import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { GapAnalysisService } from '@/services/GapAnalysisService'
-import { MbomService } from '@/services/MbomService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { permissionService } from '@/auth/permission-service'
@@ -326,79 +325,6 @@ describe('gap analysis', () => {
 
     expect(gapsOfType(result, 'untested_part')).toEqual([untested.itemNumber])
     expect(result.coverage.engineering).toMatchObject({ total: 2, tested: 1 })
-  })
-
-  // ==========================================================================
-  // Manufacturing — the EBOM/MBOM mapping
-  // ==========================================================================
-
-  it('finds no orphans in an MBOM whose every item was linked on derivation', async () => {
-    // Derivation copies the root Part's reachable subtree, so both parts hang
-    // off one root.
-    const p1 = await create('Part', 'P1')
-    const p2 = await create('Part', 'P2')
-    await link(p1.id, p2.id, 'BOM')
-
-    const mbom = await MbomService.createFromEbom(
-      {
-        sourceDesignId: designId,
-        name: 'Derived MBOM',
-        code: `GAM-${unique}`,
-        copyBomStructure: true,
-        linkToSource: true,
-        renumberItems: true,
-      },
-      user.id,
-    )
-
-    const mbomResult = await GapAnalysisService.analyze({
-      designId: mbom.design.id,
-    })
-
-    expect(
-      mbomResult.gaps.filter((g) => g.type === 'orphan_mbom_item'),
-    ).toHaveLength(0)
-    expect(mbomResult.coverage.manufacturing).toMatchObject({
-      total: 2,
-      linkedToEbom: 2,
-    })
-  })
-
-  it('reports an MBOM part that nothing derived as an orphan', async () => {
-    await create('Part', 'P1')
-    const mbom = await MbomService.createFromEbom(
-      {
-        sourceDesignId: designId,
-        name: 'Derived MBOM',
-        code: `GAM-${unique}`,
-        copyBomStructure: true,
-        linkToSource: true,
-        renumberItems: true,
-      },
-      user.id,
-    )
-
-    // A part added to the MBOM by hand — manufacturing-only, no EBOM twin.
-    const handAdded = (await ItemService.create(
-      'Part',
-      {
-        itemNumber: `PRT-${unique}-MFGONLY`,
-        revision: 'A',
-        name: 'Manufacturing-only fixture',
-        designId: mbom.design.id,
-      } as never,
-      user.id,
-    )) as Created
-
-    const mbomResult = await GapAnalysisService.analyze({
-      designId: mbom.design.id,
-    })
-
-    expect(
-      mbomResult.gaps
-        .filter((g) => g.type === 'orphan_mbom_item')
-        .map((g) => g.itemNumber),
-    ).toEqual([handAdded.itemNumber])
   })
 
   // ==========================================================================

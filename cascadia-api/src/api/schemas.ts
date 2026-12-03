@@ -27,7 +27,6 @@ import {
   issuePriorities,
   issueSeverities,
 } from '@cascadia/commons/items/types/issue'
-import { workOrderUpdateSchema } from '@cascadia/commons/items/types/work-order'
 import { softwareSourceUpdateFields } from '@cascadia/commons/items/types/software'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { clearableDate } from '@/api/wire-date'
@@ -327,15 +326,6 @@ export type ChangeOrderUpdate = z.infer<typeof changeOrderUpdateSchema>
  */
 export const baseItemUpdateSchema = z.object({ ...itemUpdateBaseFields })
 
-export const workInstructionUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  description: z.string().max(10000).nullable().optional(),
-  estimatedTime: z.number().int().min(0).nullable().optional(),
-  difficulty: z.enum(['Easy', 'Medium', 'Hard']).nullable().optional(),
-  safetyNotes: z.string().max(10000).nullable().optional(),
-  requiredTools: z.string().max(5000).nullable().optional(),
-})
-
 export const issueUpdateSchema = z.object({
   ...itemUpdateBaseFields,
   description: z.string().max(10000).nullable().optional(),
@@ -362,18 +352,6 @@ export const issueUpdateSchema = z.object({
   affectedItemIds: z.array(z.string().uuid()).optional(),
 })
 
-export const toolUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  toolType: z.string().max(50).nullable().optional(),
-  toolSubtype: z.string().max(50).nullable().optional(),
-  manufacturer: z.string().max(200).nullable().optional(),
-  model: z.string().max(200).nullable().optional(),
-  // Structured per-subtype capabilities; shape varies, validated on use.
-  capabilities: z.record(z.string(), z.unknown()).nullable().optional(),
-  location: z.string().max(500).nullable().optional(),
-  notes: z.string().max(5000).nullable().optional(),
-})
-
 export const softwareUpdateSchema = z.object({
   ...itemUpdateBaseFields,
   description: z.string().max(10000).nullable().optional(),
@@ -390,37 +368,13 @@ export const softwareUpdateSchema = z.object({
   // (checkout, draft, commit) is the only writer of those pointers.
 })
 
-/**
- * WorkOrder: the type-route's own schema plus the base-item fields. completedAt
- * is deliberately absent — completion is a flow, not a field edit.
- */
-export const workOrderItemUpdateSchema = workOrderUpdateSchema.extend({
-  ...itemUpdateBaseFields,
-})
-
-/**
- * PhysicalPart: mirrors the physical-parts route's update contract. Identity
- * (serial/lot/kind/part lineage) and the produce-flow pins (asBuiltItemId,
- * producingWorkOrderId) are deliberately absent.
- */
-export const physicalPartItemUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  manufacturerPartId: z.string().uuid().nullable().optional(),
-  erpRef: z.string().max(200).nullable().optional(),
-  notes: z.string().max(5000).nullable().optional(),
-})
-
 const ITEM_UPDATE_SCHEMAS: Record<string, z.ZodType> = {
   Part: partUpdateSchema,
   Document: documentUpdateSchema,
   Task: taskUpdateSchema,
   ChangeOrder: changeOrderUpdateSchema,
-  WorkInstruction: workInstructionUpdateSchema,
   Issue: issueUpdateSchema,
-  Tool: toolUpdateSchema,
   Software: softwareUpdateSchema,
-  WorkOrder: workOrderItemUpdateSchema,
-  PhysicalPart: physicalPartItemUpdateSchema,
 }
 
 /**

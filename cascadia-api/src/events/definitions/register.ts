@@ -17,7 +17,6 @@ import './item-edits'
 import './items'
 import './lifecycles'
 import './relationships'
-import './work-orders'
 import './hierarchy'
 
 /*

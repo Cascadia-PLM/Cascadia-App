@@ -22,18 +22,17 @@
  * to answer, the browser to decide what to offer. It names URL shapes rather
  * than importing routers because commons can import neither side.
  *
- * **Two kinds declare themselves here.** MES is still core code behind a
- * switch, so it is written out below. A *module package*
- * (`cascadia-requirements`, `cascadia-system-architecture`) calls
- * `defineFeatureModule()` from its own
- * definitions file instead, and core never names it: its id reaches
- * `FeatureModuleId` by declaration merging on `PackageFeatureModules`, which a
- * core package's type-check does not see. Each core-declared module that
- * moves into a package leaves this file the same way.
+ * **Core declares none.** A *module package* (`cascadia-manufacturing`,
+ * `cascadia-requirements`, `cascadia-system-architecture`) calls
+ * `defineFeatureModule()` from its own definitions file, and core never names
+ * it: its id reaches `FeatureModuleId` by declaration merging on
+ * `PackageFeatureModules`, which a core package's type-check does not see.
+ * The core list below is kept, empty, for a feature that is switchable
+ * before it has been carved out.
  */
 
 /** The modules core still declares itself. */
-const CORE_FEATURE_MODULE_IDS = ['mes'] as const
+const CORE_FEATURE_MODULE_IDS = [] as const
 
 /**
  * Ids of the feature modules that module packages define. Empty here; a
@@ -59,6 +58,12 @@ export interface FeatureModuleDef {
    * place that says what a module is.
    */
   itemTypes: ReadonlyArray<string>
+  /**
+   * Design types the module owns. An item of a core type that lives in such
+   * a design is the module's too — the Parts of a Manufacturing design are
+   * Manufacturing's, although each is a Part — and is hidden with it.
+   */
+  designTypes?: ReadonlyArray<string>
   /**
    * Whole API resources, as path prefixes under `/api/v1`. A prefix matches
    * itself and anything beneath it, on a segment boundary.
@@ -86,32 +91,7 @@ export interface FeatureModuleDef {
   requires: ReadonlyArray<FeatureModuleId>
 }
 
-const CORE_FEATURE_MODULES: Array<FeatureModuleDef> = [
-  {
-    id: 'mes',
-    label: 'MES',
-    description:
-      'Manufacturing execution: work instructions, work orders, physical parts, tools and manufacturing BOMs.',
-    itemTypes: ['WorkInstruction', 'WorkOrder', 'PhysicalPart', 'Tool'],
-    apiPrefixes: [
-      '/work-instructions',
-      '/work-orders',
-      '/physical-parts',
-      '/tools',
-      '/mbom',
-    ],
-    apiPatterns: [/^\/parts\/[^/]+\/work-instructions(\/|$)/],
-    webPrefixes: [
-      '/work-instructions',
-      '/work-orders',
-      '/physical-parts',
-      '/tools',
-    ],
-    eventTypePrefixes: ['work_order.'],
-    threadDomains: ['manufacturing', 'physical'],
-    requires: [],
-  },
-]
+const CORE_FEATURE_MODULES: Array<FeatureModuleDef> = []
 
 /** Every declared module, by id, in declaration order. */
 const MODULES = new Map<string, FeatureModuleDef>(
@@ -153,11 +133,24 @@ function underPrefix(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
 }
 
+/**
+ * A found module's id, or null when nothing was found. One helper rather than
+ * `?.id ?? null` at each lookup: in core's own program no module is declared,
+ * `FeatureModuleId` is `never` there, and each such fallback would read as
+ * dead code.
+ */
+function idOf(mod: FeatureModuleDef | undefined): FeatureModuleId | null {
+  return mod ? mod.id : null
+}
+
+/** The module that owns a design type, or null for a core one. */
+export function moduleOfDesignType(designType: string): FeatureModuleId | null {
+  return idOf(featureModules().find((m) => m.designTypes?.includes(designType)))
+}
+
 /** The module that owns an item type, or null for a core type. */
 export function moduleOfItemType(itemType: string): FeatureModuleId | null {
-  return (
-    featureModules().find((m) => m.itemTypes.includes(itemType))?.id ?? null
-  )
+  return idOf(featureModules().find((m) => m.itemTypes.includes(itemType)))
 }
 
 const API_ROOT = '/api/v1'
@@ -170,15 +163,17 @@ const API_ROOT = '/api/v1'
  * physical part — names both, and is refused unless both are on.
  */
 export function modulesOfApiPath(pathname: string): Array<FeatureModuleId> {
+  return ownersOfApiPath(pathname).map((mod) => mod.id)
+}
+
+function ownersOfApiPath(pathname: string): Array<FeatureModuleDef> {
   if (!underPrefix(pathname, API_ROOT)) return []
   const path = pathname.slice(API_ROOT.length)
-  return featureModules()
-    .filter(
-      (mod) =>
-        mod.apiPrefixes.some((prefix) => underPrefix(path, prefix)) ||
-        mod.apiPatterns.some((pattern) => pattern.test(path)),
-    )
-    .map((mod) => mod.id)
+  return featureModules().filter(
+    (mod) =>
+      mod.apiPrefixes.some((prefix) => underPrefix(path, prefix)) ||
+      mod.apiPatterns.some((pattern) => pattern.test(path)),
+  )
 }
 
 /**
@@ -186,31 +181,29 @@ export function modulesOfApiPath(pathname: string): Array<FeatureModuleId> {
  * two modules this is the first; a gate must ask `modulesOfApiPath`.
  */
 export function moduleOfApiPath(pathname: string): FeatureModuleId | null {
-  return modulesOfApiPath(pathname)[0] ?? null
+  return idOf(ownersOfApiPath(pathname)[0])
 }
 
 /** The module a digital-thread lane belongs to, or null for core's. */
 export function moduleOfThreadDomain(domain: string): FeatureModuleId | null {
-  return (
-    featureModules().find((m) => m.threadDomains.includes(domain))?.id ?? null
-  )
+  return idOf(featureModules().find((m) => m.threadDomains.includes(domain)))
 }
 
 /** The module that emits a domain event type, or null when core does. */
 export function moduleOfEventType(eventType: string): FeatureModuleId | null {
-  return (
+  return idOf(
     featureModules().find((m) =>
       m.eventTypePrefixes.some((prefix) => eventType.startsWith(prefix)),
-    )?.id ?? null
+    ),
   )
 }
 
 /** The module that owns a client route, or null when core does. */
 export function moduleOfWebPath(pathname: string): FeatureModuleId | null {
-  return (
+  return idOf(
     featureModules().find((m) =>
       m.webPrefixes.some((prefix) => underPrefix(pathname, prefix)),
-    )?.id ?? null
+    ),
   )
 }
 

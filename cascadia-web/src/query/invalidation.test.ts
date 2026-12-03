@@ -19,7 +19,7 @@ describe('expandResources', () => {
   })
 
   it('terminates on cyclic edges', () => {
-    // parts -> items -> ... and physical-parts <-> work-orders are genuine
+    // parts -> items -> ... and designs <-> programs are genuine
     // cycles; the traversal must not diverge on any starting point.
     for (const resource of RESOURCES) {
       const expanded = expandResources([resource])
@@ -45,11 +45,7 @@ describe('expandResources', () => {
       'documents',
       'tasks',
       'issues',
-      'tools',
       'software',
-      'work-instructions',
-      'work-orders',
-      'physical-parts',
       'change-orders',
     ]
 

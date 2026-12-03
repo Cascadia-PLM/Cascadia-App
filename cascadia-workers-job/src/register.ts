@@ -24,7 +24,6 @@ import { cloneDesignHandler } from './handlers/design-clone'
 import { cacheCleanupHandler } from './handlers/cache-cleanup'
 import { eventsPruneHandler } from './handlers/events-prune'
 import { sessionCleanupHandler } from './handlers/session-cleanup'
-import { wiPartChangedHandler } from './handlers/workinstruction'
 import { watermarkPdfHandler } from './handlers/watermark'
 import { cadConversionHandler } from './handlers/conversion'
 import {
@@ -39,7 +38,6 @@ JobTypeRegistry.registerHandler(cloneDesignHandler)
 JobTypeRegistry.registerHandler(cacheCleanupHandler)
 JobTypeRegistry.registerHandler(eventsPruneHandler)
 JobTypeRegistry.registerHandler(sessionCleanupHandler)
-JobTypeRegistry.registerHandler(wiPartChangedHandler)
 JobTypeRegistry.registerHandler(watermarkPdfHandler)
 // CAD conversion: the OCCT WebAssembly converter lives here, but only when
 // this deployment's CAD_CONVERTER setting actually asks for it. `python`

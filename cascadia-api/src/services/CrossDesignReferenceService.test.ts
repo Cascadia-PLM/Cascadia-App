@@ -213,7 +213,7 @@ describe('CrossDesignReferenceService', () => {
     })
 
     it('refuses a reference to an item that belongs to no design', async () => {
-      // Design-less item types (Task, Issue, WorkOrder) carry designId NULL.
+      // Design-less item types (Task, Issue) carry designId NULL.
       // There is no source design to denormalize, so the row cannot be written.
       const orphan = await insertItemRow(null, 'ORPHAN')
 

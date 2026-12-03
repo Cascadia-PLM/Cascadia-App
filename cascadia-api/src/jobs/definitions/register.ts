@@ -25,7 +25,6 @@ import { eventsPruneConfig } from './events-prune/config'
 import { sessionCleanupConfig } from './session-cleanup/config'
 
 // Work instruction jobs
-import { wiPartChangedConfig } from './workinstruction/config'
 
 // CAD conversion jobs (Node.js worker's wasm converter and/or the Python
 // worker, by CAD_CONVERTER — see ./conversion/mode)
@@ -52,7 +51,6 @@ JobTypeRegistry.register(cloneDesignConfig)
 JobTypeRegistry.register(cacheCleanupConfig)
 JobTypeRegistry.register(eventsPruneConfig)
 JobTypeRegistry.register(sessionCleanupConfig)
-JobTypeRegistry.register(wiPartChangedConfig)
 JobTypeRegistry.register(cadConversionConfig)
 JobTypeRegistry.register(cadConversionPythonFallbackConfig)
 JobTypeRegistry.register(watermarkPdfConfig)

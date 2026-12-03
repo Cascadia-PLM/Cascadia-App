@@ -730,9 +730,9 @@ Draft -> In Review -> Approved -> Released -> Obsolete
 ### Key Files
 
 - Schema: `cascadia-api/src/db/schema/items.ts` (work_instructions and related tables)
-- Types: `cascadia-commons/src/items/types/work-instruction.ts`
-- Form: `cascadia-web/src/components/work-instructions/WorkInstructionForm.tsx`
-- Components: `cascadia-web/src/components/work-instructions/` (StepEditor, ParametricBlock, etc.)
+- Types: `cascadia-manufacturing/src/items/types/work-instruction.ts`
+- Form: `cascadia-manufacturing/src/components/work-instructions/WorkInstructionForm.tsx`
+- Components: `cascadia-manufacturing/src/components/work-instructions/` (StepEditor, ParametricBlock, etc.)
 
 ---
 

@@ -8,12 +8,17 @@
  *  - returns just the link (when no AI provider is connected), or
  *  - gathers the sources (fetching a linked page or image), asks the connected
  *    AI to extract structured field values, custom attributes and — for a
- *    tool whose subtype has a capabilities shape — capabilities, validates
- *    them, and returns suggestions.
+ *    type that declares them — capabilities, validates them, and returns
+ *    suggestions.
  *
  * The client merges the suggestions into empty / still-default form fields,
  * stores a source URL as a `link` custom attribute, and attaches dropped
  * images to the item once it exists.
+ *
+ * What is extracted is per item type, and a type says how in
+ * `registerEnrichableItemType`: its system prompt, and how the model's answer
+ * becomes field suggestions. Core registers `Part`; a module package registers
+ * its own types from its composition root, before the routes are built.
  *
  * Modeled on `cascadia-design-engine/src/cad-generation/assessment.ts`
  * (prompt -> JSON -> parse).
@@ -26,22 +31,72 @@ import {
   MAX_ENRICHMENT_IMAGES,
   MAX_ENRICHMENT_IMAGE_BASE64_CHARS,
 } from '@cascadia/commons/items/enrichment/limits'
-import {
-  CAPABILITY_SCHEMAS,
-  TOOL_SUBTYPES,
-} from '@cascadia/commons/items/types/tool'
 import { assertSafeUrl } from './html-to-text'
 import { fetchSource } from './fetch-source'
 import type { FetchedPage } from './html-to-text'
 import type { EnrichmentImage } from '@cascadia/commons/items/enrichment/limits'
-import type { KnownToolSubtype } from '@cascadia/commons/items/types/tool'
 import type { ProviderType } from '@/ai/adapters'
 import { getAdapter, isAIEnabled, loadProviderConfig } from '@/ai/adapters'
 import { maxOutputTokens } from '@/ai/chat-options'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
 import { RateLimitedError, ValidationError } from '@/errors'
 
-export type EnrichableItemType = 'Part' | 'Tool'
+/** The name of an item type that registered an enrichment. */
+export type EnrichableItemType = string
+
+/** The model's answer, parsed: three objects, none of them trusted yet. */
+export interface ParsedEnrichment {
+  fields?: unknown
+  capabilities?: unknown
+  customAttributes?: unknown
+}
+
+/** How one item type is enriched. */
+export interface ItemEnrichmentType {
+  /**
+   * The system prompt for this type's extraction. A function when it is
+   * built from tables that are only complete once every module has loaded.
+   */
+  systemPrompt: string | (() => string)
+  /**
+   * Turn the model's parsed answer (null when it was not JSON) into validated
+   * suggestions. Custom attributes are normalized by the caller and are the
+   * same for every type; `capabilities` is omitted unless the type has some.
+   */
+  pick: (parsed: ParsedEnrichment | null) => {
+    fields: Record<string, unknown>
+    capabilities?: Record<string, unknown>
+  }
+}
+
+const enrichmentTypes = new Map<string, ItemEnrichmentType>()
+
+/**
+ * Make an item type enrichable. Called from a composition root before the
+ * routes are built: the endpoint's accepted `itemType` values are read from
+ * this registry as its router is first evaluated.
+ */
+export function registerEnrichableItemType(
+  itemType: string,
+  enrichment: ItemEnrichmentType,
+): void {
+  enrichmentTypes.set(itemType, enrichment)
+}
+
+/** The item types that can be enriched, in registration order. */
+export function enrichableItemTypes(): Array<string> {
+  return [...enrichmentTypes.keys()]
+}
+
+function enrichmentTypeFor(itemType: string): ItemEnrichmentType {
+  const enrichment = enrichmentTypes.get(itemType)
+  if (!enrichment) {
+    throw new ValidationError(
+      `Item type "${itemType}" cannot be auto-filled from a link or an image`,
+    )
+  }
+  return enrichment
+}
 
 export interface ItemEnrichmentResult {
   aiEnabled: boolean
@@ -52,8 +107,9 @@ export interface ItemEnrichmentResult {
   /** Extra metadata suggestions as string key/value pairs. */
   attributes: Record<string, string>
   /**
-   * Tool only: capabilities validated against the suggested subtype's schema.
-   * Present only when the subtype is known and at least one key survived.
+   * Structured capabilities, for a type that has them (a tool's, validated
+   * against its subtype's schema). Present only when at least one key
+   * survived validation.
    */
   capabilities?: Record<string, unknown>
   /**
@@ -112,7 +168,7 @@ const enrichmentImagesSchema = z
   })
 
 /** Coerce scalar values to a trimmed string (AI may emit numbers for text fields). */
-const scalarString = z.coerce.string().transform((value) => value.trim())
+export const scalarString = z.coerce.string().transform((value) => value.trim())
 
 /** Per-field schemas matching the Part form's field types (weight/cost are strings). */
 const partFieldSchemas = {
@@ -127,36 +183,15 @@ const partFieldSchemas = {
   leadTimeDays: z.coerce.number().int().min(0),
 } satisfies Record<string, z.ZodTypeAny>
 
-const TOOL_SUBTYPE_KEYS = Object.keys(TOOL_SUBTYPES) as [
-  KnownToolSubtype,
-  ...Array<KnownToolSubtype>,
-]
-
-function isKnownToolSubtype(value: string): value is KnownToolSubtype {
-  return Object.hasOwn(TOOL_SUBTYPES, value)
-}
-
-/**
- * Per-field schemas matching the Tool form's field types. `toolSubtype` is
- * held to the catalog: the form's selector offers exactly those keys, so a
- * value outside them would sit in state with nothing to show for it.
- */
-const toolFieldSchemas = {
-  name: z.string().min(1).max(200),
-  toolType: z.enum(['manufacturing', 'quality', 'utility']),
-  toolSubtype: z.enum(TOOL_SUBTYPE_KEYS),
-  manufacturer: scalarString.pipe(z.string().max(200)),
-  model: scalarString.pipe(z.string().max(200)),
-  location: scalarString.pipe(z.string().max(500)),
-  notes: scalarString.pipe(z.string().max(5000)),
-} satisfies Record<string, z.ZodTypeAny>
-
-const MAX_ATTRIBUTES = 20
+/** The most custom attributes one extraction may suggest. */
+export const MAX_ENRICHMENT_ATTRIBUTES = 20
+const MAX_ATTRIBUTES = MAX_ENRICHMENT_ATTRIBUTES
 
 export async function enrichItem(
   params: EnrichItemParams,
 ): Promise<ItemEnrichmentResult> {
   const { itemType, url, userId, signal } = params
+  const enrichment = enrichmentTypeFor(itemType)
 
   // Validate the inputs early (the URL check also blocks SSRF) so a bad drop
   // fails fast even when AI is off and we would otherwise echo the link back.
@@ -199,7 +234,10 @@ export async function enrichItem(
   if (!page && images.length === 0) return result
 
   const extraction = await runExtraction({
-    itemType,
+    systemPrompt:
+      typeof enrichment.systemPrompt === 'function'
+        ? enrichment.systemPrompt()
+        : enrichment.systemPrompt,
     url,
     page,
     images,
@@ -208,7 +246,7 @@ export async function enrichItem(
   })
   if (extraction.failed) return { ...result, extractionFailed: true }
 
-  return { ...result, ...pickSuggestions(itemType, extraction.response) }
+  return { ...result, ...pickSuggestions(enrichment, extraction.response) }
 }
 
 function validateImages(
@@ -224,7 +262,7 @@ function validateImages(
 }
 
 interface ExtractionInput {
-  itemType: EnrichableItemType
+  systemPrompt: string
   url?: string
   page?: FetchedPage
   images: Array<EnrichmentImage>
@@ -281,7 +319,7 @@ async function runExtraction(
       // to the provider's system slot (Anthropic `system`, OpenAI
       // `instructions`). A `system`-role entry in `messages` is folded into a
       // user turn by both instead.
-      systemPrompts: [buildSystemPrompt(input.itemType)],
+      systemPrompts: [input.systemPrompt],
       messages,
       // One request per enrichment, never a conversation to resume.
       threadId: `enrich-item-${crypto.randomUUID()}`,
@@ -381,9 +419,7 @@ function buildUserPrompt(input: ExtractionInput): string {
   return lines.join('\n')
 }
 
-function buildSystemPrompt(itemType: EnrichableItemType): string {
-  if (itemType === 'Part') {
-    return `You extract structured information about a single physical part or component from a source: the text of a web page (a supplier product page, datasheet, or catalog listing), one or more images (a product photo, a nameplate or label, a datasheet page, a screenshot of a listing, or a drawing), or both.
+const PART_SYSTEM_PROMPT = `You extract structured information about a single physical part or component from a source: the text of a web page (a supplier product page, datasheet, or catalog listing), one or more images (a product photo, a nameplate or label, a datasheet page, a screenshot of a listing, or a drawing), or both.
 
 Return ONLY valid JSON (no markdown fences) in exactly this shape:
 {
@@ -409,95 +445,9 @@ Rules:
 - Put manufacturer, part number / SKU / MPN, dimensions, tolerances, ratings, and other specs into customAttributes (short human labels).
 - Limit customAttributes to at most ${MAX_ATTRIBUTES} of the most useful entries.
 - If the source has no relevant part information, return {"fields":{},"customAttributes":{}}.`
-  }
-
-  return `You extract structured information about a single tool, machine, or piece of equipment from a source: the text of a web page (a manufacturer product page or spec sheet), one or more images (a photo of the machine, its nameplate or rating plate, a spec sheet page, or a listing screenshot), or both.
-
-Return ONLY valid JSON (no markdown fences) in exactly this shape:
-{
-  "fields": {
-    "name": "concise tool/machine name",
-    "toolSubtype": "one of the subtypes listed below",
-    "toolType": "manufacturing" | "quality" | "utility" (only when no listed subtype fits),
-    "manufacturer": "brand / maker",
-    "model": "model number or name",
-    "location": "only if the source states one — usually omit",
-    "notes": "brief free-form notes"
-  },
-  "capabilities": { "key": value },
-  "customAttributes": { "label": "value" }
-}
-
-Guidance:
-- toolSubtype MUST be one of: ${TOOL_SUBTYPE_KEYS.join(', ')}. Choose the closest; omit it if none fits.
-- capabilities: only for the subtypes below, using exactly these keys and value shapes. Omit keys the source does not state.
-${CAPABILITY_HINTS}
-- Units: lengths in mm, temperatures in °C, spindle and motor speeds in RPM, power in W; tuples are JSON arrays in the order given.
-- Only include a field when the source clearly supports it. OMIT anything you are unsure about.
-- Transcribe printed identifiers (model numbers, ratings) exactly as written.
-- Put work area, power, accuracy, weight, and other specs that have no capabilities key into customAttributes (short human labels).
-- Limit customAttributes to at most ${MAX_ATTRIBUTES} of the most useful entries.
-- If the source has no relevant tool information, return {"fields":{},"capabilities":{},"customAttributes":{}}.`
-}
-
-/**
- * One line per subtype with a capabilities schema, listing its keys and value
- * shapes — read off the schemas themselves, so the prompt cannot drift from
- * what `pickValidCapabilities` will accept.
- */
-const CAPABILITY_HINTS = Object.entries(CAPABILITY_SCHEMAS)
-  .flatMap(([subtype, schema]) => {
-    if (!(schema instanceof z.ZodObject)) return []
-    const shape = schema.shape as Record<string, z.ZodTypeAny>
-    const keys = Object.entries(shape).map(
-      ([key, field]) => `${key}: ${describeZodType(field)}`,
-    )
-    return [`  ${subtype}: ${keys.join('; ')}`]
-  })
-  .join('\n')
-
-/** A compact value-shape hint for one capability field. */
-function describeZodType(schema: z.ZodTypeAny): string {
-  let inner: z.ZodTypeAny = schema
-  while (
-    inner instanceof z.ZodOptional ||
-    inner instanceof z.ZodNullable ||
-    inner instanceof z.ZodDefault
-  ) {
-    inner = inner.unwrap() as z.ZodTypeAny
-  }
-  if (inner instanceof z.ZodTuple) {
-    const items = inner.def.items as ReadonlyArray<z.ZodTypeAny>
-    return `[${items.map(describeZodType).join(', ')}]`
-  }
-  if (inner instanceof z.ZodArray) {
-    return `${describeZodType(inner.def.element as z.ZodTypeAny)}[]`
-  }
-  if (inner instanceof z.ZodEnum) {
-    return (inner.options as ReadonlyArray<unknown>).map(String).join(' | ')
-  }
-  if (inner instanceof z.ZodUnion) {
-    return (inner.options as ReadonlyArray<z.ZodTypeAny>)
-      .map(describeZodType)
-      .join(' | ')
-  }
-  if (inner instanceof z.ZodLiteral) {
-    return Array.from(inner.values as Iterable<unknown>)
-      .map(String)
-      .join(' | ')
-  }
-  if (inner instanceof z.ZodBoolean) return 'true | false'
-  if (inner instanceof z.ZodNumber) return 'number'
-  if (inner instanceof z.ZodString) return 'string'
-  return 'value'
-}
 
 /** Strip markdown fences and isolate the JSON object; returns null on failure. */
-function parseJsonResponse(response: string): {
-  fields?: unknown
-  capabilities?: unknown
-  customAttributes?: unknown
-} | null {
+function parseJsonResponse(response: string): ParsedEnrichment | null {
   let cleaned = response.trim()
   if (!cleaned) return null
 
@@ -524,32 +474,14 @@ type Suggestions = Pick<
 >
 
 function pickSuggestions(
-  itemType: EnrichableItemType,
+  enrichment: ItemEnrichmentType,
   response: string,
 ): Suggestions {
   const parsed = parseJsonResponse(response)
   const { attributes, truncated } = normalizeAttributes(
     parsed?.customAttributes,
   )
-
-  if (itemType === 'Part') {
-    return {
-      fields: pickValidFields(partFieldSchemas, parsed?.fields),
-      attributes,
-      attributesTruncated: truncated,
-    }
-  }
-
-  const fields = pickValidFields(toolFieldSchemas, parsed?.fields)
-  const subtype = fields.toolSubtype
-  let capabilities: Record<string, unknown> | undefined
-  if (typeof subtype === 'string' && isKnownToolSubtype(subtype)) {
-    // The catalog decides which group a subtype belongs to — the form derives
-    // it the same way — so a model that files a cnc_mill under "quality" is
-    // overruled rather than left to disagree with its own subtype.
-    fields.toolType = TOOL_SUBTYPES[subtype].toolType
-    capabilities = pickValidCapabilities(subtype, parsed?.capabilities)
-  }
+  const { fields, capabilities } = enrichment.pick(parsed)
 
   return {
     fields,
@@ -565,7 +497,7 @@ function pickSuggestions(
  * Validate each candidate field independently so one malformed value does not
  * discard the whole set. Unknown keys and empty values are dropped.
  */
-function pickValidFields(
+export function pickValidFields(
   schemas: Record<string, z.ZodTypeAny>,
   raw: unknown,
 ): Record<string, unknown> {
@@ -585,21 +517,6 @@ function pickValidFields(
   }
 
   return out
-}
-
-/**
- * Capabilities for a known subtype, validated key by key against that
- * subtype's schema — the same schema the Tool item validates on save, so
- * nothing suggested here can fail there.
- */
-function pickValidCapabilities(
-  subtype: KnownToolSubtype,
-  raw: unknown,
-): Record<string, unknown> | undefined {
-  const schema = CAPABILITY_SCHEMAS[subtype]
-  if (!(schema instanceof z.ZodObject)) return undefined
-  const shape = schema.shape as Record<string, z.ZodTypeAny>
-  return pickValidFields(shape, raw)
 }
 
 /** Coerce AI custom attributes to a bounded string->string map. */
@@ -637,3 +554,12 @@ function normalizeAttributes(raw: unknown): {
 
   return { attributes: out, truncated }
 }
+
+// Core's own enrichable type. Registered as this module is first evaluated,
+// so it leads the list whatever a module package adds.
+registerEnrichableItemType('Part', {
+  systemPrompt: PART_SYSTEM_PROMPT,
+  pick: (parsed) => ({
+    fields: pickValidFields(partFieldSchemas, parsed?.fields),
+  }),
+})

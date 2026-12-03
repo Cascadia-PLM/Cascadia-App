@@ -37,6 +37,26 @@ from two entry points, called by the app's composition roots
   change here commits its migration under `cascadia-app/drizzle/` like any
   other.
 
+**What it asks of other modules — through registries it owns.** The engine
+works with two things the Manufacturing module holds, and imports neither
+that package nor any other module:
+
+- _The shop's equipment._ Toolset Establishment searches the tool library
+  through `registerToolLibrary()` (`src/design-engine/tools/tool-library.ts`).
+  With no library registered the assistant asks the user what they have and
+  records ad-hoc tools.
+- _Work instructions._ Materialization creates the items through
+  `ItemService` and hands their content to
+  `registerInstructionContentWriter()`
+  (`src/design-engine/work-instructions/content-writer.ts`). The Work
+  Instructions stage runs, and the items are created, only where the type is
+  available (`isItemTypeAvailable('WorkInstruction')`) and a writer is
+  registered.
+
+`cascadia-app/src/modules.server.ts` supplies both when Manufacturing is on.
+Requirements are the same story by item type alone: with the type
+unavailable the session's requirements stay the design brief.
+
 **Layout** mirrors the application's: `src/design-engine/` (the engine,
 `stages/`, `tools/`, `prompts/`, `validation/`, materialization,
 `session-service`), `src/cad-generation/` (the FreeCAD agent and its execute
@@ -60,5 +80,9 @@ stages and the correction loop are documented in
 `docs/features/design-engine-multidomain.md`. Their suites run
 locally only — see `docs/development/python-worker-tests.md`.
 
-**Tests** run with the shared suite against the test database:
+**Tests** run in their own Vitest project (`design-engine`), with the
+Manufacturing and Requirements definitions and data layers loaded first — the
+way a deployment that has them runs — but none of the composition-root joins:
+a test that needs the real tool library or the real instruction writer lives
+in `cascadia-app/src/integration/`, and one here registers a fake.
 `npx vitest run cascadia-design-engine`.

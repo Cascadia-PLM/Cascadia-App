@@ -57,7 +57,7 @@ describe('seedDefaultLifecycles', () => {
     await testDb.rollback()
   })
 
-  async function readTool() {
+  async function readIssue() {
     const [row] = await testDb.db
       .select({
         version: lifecycleDefinitions.version,
@@ -65,17 +65,17 @@ describe('seedDefaultLifecycles', () => {
         drivers: lifecycleDefinitions.drivers,
       })
       .from(lifecycleDefinitions)
-      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.tool))
-    if (!row) throw new Error('Tool lifecycle missing')
+      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.issue))
+    if (!row) throw new Error('Issue lifecycle missing')
     return { ...row, definition: row.definition as StoredDefinition }
   }
 
-  const shippedTool = DEFAULT_ITEM_LIFECYCLES.find(
-    (l) => l.id === LIFECYCLE_IDS.tool,
+  const shippedIssue = DEFAULT_ITEM_LIFECYCLES.find(
+    (l) => l.id === LIFECYCLE_IDS.issue,
   )
-  if (!shippedTool) throw new Error('no shipped Tool lifecycle')
-  const shippedToolStates = (
-    shippedTool.definition as unknown as StoredDefinition
+  if (!shippedIssue) throw new Error('no shipped Issue lifecycle')
+  const shippedIssueStates = (
+    shippedIssue.definition as unknown as StoredDefinition
   ).states
 
   it('links every registered item type to a shipped definition', () => {
@@ -130,14 +130,14 @@ describe('seedDefaultLifecycles', () => {
           lifecycleType: 'Free',
         },
       })
-      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.tool))
+      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.issue))
 
     await seedDefaultLifecycles(testDb.db)
 
-    const row = await readTool()
-    expect(row.version).toBe(shippedTool.version)
+    const row = await readIssue()
+    expect(row.version).toBe(shippedIssue.version)
     expect(row.definition.states.map((s) => s.id)).toEqual(
-      shippedToolStates.map((s) => s.id),
+      shippedIssueStates.map((s) => s.id),
     )
   })
 
@@ -151,14 +151,14 @@ describe('seedDefaultLifecycles', () => {
     }
     await testDb.db
       .update(lifecycleDefinitions)
-      .set({ version: shippedTool.version + 1, definition: edited })
-      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.tool))
+      .set({ version: shippedIssue.version + 1, definition: edited })
+      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.issue))
 
     await seedDefaultLifecycles(testDb.db)
     await seedDefaultLifecycles(testDb.db)
 
-    const row = await readTool()
-    expect(row.version).toBe(shippedTool.version + 1)
+    const row = await readIssue()
+    expect(row.version).toBe(shippedIssue.version + 1)
     expect(row.definition.states.map((s) => s.id)).toEqual(['Edited'])
   })
 
@@ -166,9 +166,9 @@ describe('seedDefaultLifecycles', () => {
     await testDb.db
       .update(lifecycleDefinitions)
       .set({ drivers: [LIFECYCLE_IDS.changeOrder] })
-      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.tool))
+      .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.issue))
     const richer = {
-      lifecycleDefinitionId: LIFECYCLE_IDS.tool,
+      lifecycleDefinitionId: LIFECYCLE_IDS.issue,
       permissions: {
         create: ['Administrator'],
         read: ['*'],
@@ -179,15 +179,15 @@ describe('seedDefaultLifecycles', () => {
     await testDb.db
       .update(itemTypeConfigs)
       .set({ config: richer })
-      .where(eq(itemTypeConfigs.itemType, 'Tool'))
+      .where(eq(itemTypeConfigs.itemType, 'Issue'))
 
     await seedDefaultLifecycles(testDb.db)
 
-    expect((await readTool()).drivers).toEqual([LIFECYCLE_IDS.changeOrder])
+    expect((await readIssue()).drivers).toEqual([LIFECYCLE_IDS.changeOrder])
     const [config] = await testDb.db
       .select({ config: itemTypeConfigs.config })
       .from(itemTypeConfigs)
-      .where(eq(itemTypeConfigs.itemType, 'Tool'))
+      .where(eq(itemTypeConfigs.itemType, 'Issue'))
     expect(config?.config).toEqual(richer)
   })
 })

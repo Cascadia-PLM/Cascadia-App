@@ -33,11 +33,7 @@ export type CoreResourceType =
   | 'change_orders'
   | 'designs'
   | 'tasks'
-  | 'tools'
   | 'software'
-  | 'work_instructions'
-  | 'work_orders'
-  | 'physical_parts'
   | 'issues'
   | 'lifecycles'
   | 'users'
@@ -65,11 +61,7 @@ const RESOURCE_TYPE_MAP: Record<CoreResourceType, true> = {
   change_orders: true,
   designs: true,
   tasks: true,
-  tools: true,
   software: true,
-  work_instructions: true,
-  work_orders: true,
-  physical_parts: true,
   issues: true,
   lifecycles: true,
   users: true,
@@ -153,22 +145,9 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       },
       { resource: 'designs', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'tasks', actions: ['create', 'read', 'update', 'delete'] },
-      { resource: 'tools', actions: ['create', 'read', 'update', 'delete'] },
       {
         resource: 'software',
         actions: ['create', 'read', 'update', 'delete', 'approve'],
-      },
-      {
-        resource: 'work_instructions',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'work_orders',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'physical_parts',
-        actions: ['create', 'read', 'update', 'delete'],
       },
       {
         resource: 'issues',
@@ -213,20 +192,7 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       },
       { resource: 'designs', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'tasks', actions: ['create', 'read', 'update', 'delete'] },
-      { resource: 'tools', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'software', actions: ['create', 'read', 'update', 'delete'] },
-      {
-        resource: 'work_instructions',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'work_orders',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'physical_parts',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
       { resource: 'issues', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'lifecycles', actions: ['read', 'manage'] },
       { resource: 'users', actions: ['read'] },
@@ -246,11 +212,7 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'change_orders', actions: ['read', 'update'] },
       { resource: 'designs', actions: ['read', 'update'] },
       { resource: 'tasks', actions: ['read', 'update'] },
-      { resource: 'tools', actions: ['read', 'update'] },
       { resource: 'software', actions: ['read', 'update', 'approve'] },
-      { resource: 'work_instructions', actions: ['read', 'update', 'approve'] },
-      { resource: 'work_orders', actions: ['read', 'update', 'approve'] },
-      { resource: 'physical_parts', actions: ['read', 'update', 'approve'] },
       { resource: 'issues', actions: ['read', 'update', 'approve'] },
       { resource: 'lifecycles', actions: ['read'] },
       { resource: 'users', actions: ['read'] },
@@ -268,11 +230,7 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'change_orders', actions: ['create', 'read'] },
       { resource: 'designs', actions: ['create', 'read', 'update'] },
       { resource: 'tasks', actions: ['create', 'read', 'update'] },
-      { resource: 'tools', actions: ['create', 'read', 'update'] },
       { resource: 'software', actions: ['create', 'read', 'update'] },
-      { resource: 'work_instructions', actions: ['create', 'read', 'update'] },
-      { resource: 'work_orders', actions: ['create', 'read', 'update'] },
-      { resource: 'physical_parts', actions: ['create', 'read', 'update'] },
       { resource: 'issues', actions: ['create', 'read', 'update'] },
       { resource: 'lifecycles', actions: ['read'] },
       { resource: 'users', actions: ['read'] },
@@ -290,11 +248,7 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'change_orders', actions: ['read'] },
       { resource: 'designs', actions: ['read'] },
       { resource: 'tasks', actions: ['read'] },
-      { resource: 'tools', actions: ['read'] },
       { resource: 'software', actions: ['read'] },
-      { resource: 'work_instructions', actions: ['read'] },
-      { resource: 'work_orders', actions: ['read'] },
-      { resource: 'physical_parts', actions: ['read'] },
       { resource: 'issues', actions: ['read'] },
       { resource: 'lifecycles', actions: ['read'] },
       { resource: 'users', actions: ['read'] },

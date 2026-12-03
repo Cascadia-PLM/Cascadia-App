@@ -65,7 +65,7 @@
     "db:seed": "node scripts/app-tsx.mjs scripts/with-modules.ts scripts/seed-minimal.ts",
     "db:sync-roles": "node scripts/app-tsx.mjs scripts/with-modules.ts scripts/sync-role-permissions.ts",
     "db:seed:catalog": "tsx scripts/seed-catalog.ts",
-    "db:seed:tools": "tsx scripts/seed-tools.ts",
+    "db:seed:tools": "node scripts/app-tsx.mjs scripts/with-modules.ts cascadia-manufacturing/src/scripts/seed-tools.ts",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "db:seed:demo": "tsx scripts/seed-demo.ts",
     "db:drop": "tsx scripts/drop-all-tables.ts",

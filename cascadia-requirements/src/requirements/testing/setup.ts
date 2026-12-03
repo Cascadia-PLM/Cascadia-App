@@ -8,18 +8,12 @@
  *
  * Core's suite runs without any module, as core must. This one needs what a
  * deployment has: the module's definitions in core's tables before a core
- * file is evaluated, then its data layer, then the one meeting point the
- * composition root joins — gap analysis asks manufacturing for a design's
- * EBOM-to-MBOM mapping. The order of the imports is the order `cascadia-app`
- * keeps in its entry points.
+ * file is evaluated, then its data layer. Where Requirements meets
+ * Manufacturing is not set up here — those suites live in `cascadia-app`,
+ * the one package that knows both.
  */
 
 import './define'
 import { registerRequirementsData } from '../../register.server'
-import { MbomService } from '@/services/MbomService'
-import { registerMbomMapping } from '@/services/mbom-mapping'
 
 registerRequirementsData()
-registerMbomMapping((designId, partIds) =>
-  MbomService.mappingFor(designId, partIds),
-)

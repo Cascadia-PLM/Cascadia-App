@@ -49,16 +49,10 @@ export {
   resetCoreExtensionRegistration,
 } from './core/register'
 export {
-  createWiChangeAlertExtension,
-  registerWiChangeAlertExtension,
-  WI_CHANGE_ALERT_EXTENSION_ID,
-} from './core/wi-change-alerts'
-export {
   createSupersededWatermarkExtension,
   registerSupersededWatermarkExtension,
   SUPERSEDED_WATERMARK_EXTENSION_ID,
 } from './core/superseded-watermarks'
-export type { WiChangeAlertOptions } from './core/wi-change-alerts'
 export type { SupersededWatermarkOptions } from './core/superseded-watermarks'
 export {
   asDomainEventConsumer,

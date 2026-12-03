@@ -20,17 +20,7 @@ import {
   changeOrderRelationships,
   changeOrderSchema,
 } from './types/change-order'
-import {
-  workInstructionRelationships,
-  workInstructionSchema,
-} from './types/work-instruction'
 import { issueRelationships, issueSchema } from './types/issue'
-import { toolRelationships, toolSchema } from './types/tool'
-import {
-  physicalPartRelationships,
-  physicalPartSchema,
-} from './types/physical-part'
-import { workOrderItemSchema, workOrderRelationships } from './types/work-order'
 import { softwareRelationships, softwareSchema } from './types/software'
 import type { RelationshipConfig } from './types/base'
 import type { ResourceType } from '../auth/permissions'
@@ -173,26 +163,6 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
     displayField: 'itemNumber',
   },
 
-  WorkInstruction: {
-    name: 'WorkInstruction',
-    resource: 'work_instructions',
-    detailPath: '/work-instructions',
-    label: 'Work Instruction',
-    pluralLabel: 'Work Instructions',
-    icon: 'ClipboardCheck',
-    schema: workInstructionSchema,
-    lifecycleDefinitionId: LIFECYCLE_IDS.workInstruction,
-    relationships: workInstructionRelationships,
-    searchableFields: [
-      'itemNumber',
-      'name',
-      'description',
-      'safetyNotes',
-      'requiredTools',
-    ],
-    displayField: 'itemNumber',
-  },
-
   Software: {
     name: 'Software',
     resource: 'software',
@@ -210,54 +180,6 @@ export const ITEM_TYPE_DEFINITIONS: Record<string, SharedItemTypeDef> = {
       'version',
       'targetHardware',
     ],
-    displayField: 'itemNumber',
-  },
-
-  Tool: {
-    name: 'Tool',
-    resource: 'tools',
-    detailPath: '/tools',
-    label: 'Tool',
-    pluralLabel: 'Tools',
-    icon: 'Wrench',
-    schema: toolSchema,
-    lifecycleDefinitionId: LIFECYCLE_IDS.tool,
-    relationships: toolRelationships,
-    searchableFields: [
-      'itemNumber',
-      'name',
-      'manufacturer',
-      'model',
-      'location',
-    ],
-    displayField: 'itemNumber',
-  },
-
-  PhysicalPart: {
-    name: 'PhysicalPart',
-    resource: 'physical_parts',
-    detailPath: '/physical-parts',
-    label: 'Physical Part',
-    pluralLabel: 'Physical Parts',
-    icon: 'Package',
-    schema: physicalPartSchema,
-    lifecycleDefinitionId: LIFECYCLE_IDS.physicalPart,
-    relationships: physicalPartRelationships,
-    searchableFields: ['itemNumber', 'name', 'serialNumber', 'lotNumber'],
-    displayField: 'itemNumber',
-  },
-
-  WorkOrder: {
-    name: 'WorkOrder',
-    resource: 'work_orders',
-    detailPath: '/work-orders',
-    label: 'Work Order',
-    pluralLabel: 'Work Orders',
-    icon: 'Factory',
-    schema: workOrderItemSchema,
-    lifecycleDefinitionId: LIFECYCLE_IDS.workOrder,
-    relationships: workOrderRelationships,
-    searchableFields: ['itemNumber', 'name', 'customerOrder'],
     displayField: 'itemNumber',
   },
 }

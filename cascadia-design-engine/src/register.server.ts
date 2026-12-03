@@ -7,7 +7,7 @@ import partsCad from '@/server/routes/parts-cad'
 import { initiateCollaborativeDesignTool } from '@/ai/tools/design-engine-tool'
 import { registerTool } from '@/ai/tools/registry'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
-import { isModuleEnabled } from '@/modules/enablement'
+import { isItemTypeAvailable } from '@/modules/enablement'
 import { aiGenerationConfig } from '@/jobs/definitions/ai-generation/config'
 import { assemblyComposeConfig } from '@/jobs/definitions/assembly-composition/config'
 import {
@@ -40,8 +40,12 @@ export function registerDesignEngine(): void {
   if (done) return
   done = true
 
+  // Asked by item type: this package writes work instructions without
+  // knowing which module owns them, or whether the app includes it.
+  registerMultidomainStages({
+    workInstructionsAvailable: () => isItemTypeAvailable('WorkInstruction'),
+  })
   registerTool(initiateCollaborativeDesignTool)
-  registerMultidomainStages({ mesEnabled: () => isModuleEnabled('mes') })
   registerRoutes('api-root', '/api/v1/design-engine', designEngine)
 }
 
@@ -58,10 +62,6 @@ let cadDone = false
 export function registerCadGeneration(): void {
   if (cadDone) return
   cadDone = true
-
-  // Both keep the URLs they already had.
-  registerRoutes('admin', '/cad-settings', cadSettings)
-  registerRoutes('parts', '/', partsCad)
 
   // Job *definitions* only — payload schemas, routing keys, retry policy. Both
   // the app and the worker need these: the app to dispatch and validate, the
@@ -84,6 +84,10 @@ export function registerCadGeneration(): void {
   JobTypeRegistry.register(simMotionConfig)
   JobTypeRegistry.register(simMassConfig)
   JobTypeRegistry.register(simScriptConfig)
+
+  // Both keep the URLs they already had.
+  registerRoutes('admin', '/cad-settings', cadSettings)
+  registerRoutes('parts', '/', partsCad)
 }
 
 /**

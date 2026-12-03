@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import {
   Badge,
@@ -18,23 +17,38 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui'
-import { workOrderQualificationQuery } from '@/query'
+
+/**
+ * One requirement in scope for a work order, as the qualification rollup
+ * reports it. Stated here rather than imported: the rollup is the
+ * manufacturing module's, this module's qualification source is what fills
+ * these rows, and neither package imports the other.
+ */
+export interface RequirementQualificationRow {
+  requirementMasterId: string
+  requirementItemId: string
+  requirementNumber: string
+  requirementName: string | null
+  viaPartNumber: string | null
+  satisfied: boolean
+  evidence: Array<{
+    physicalPartItemId: string
+    serialNumber: string | null
+    lotNumber: string | null
+    note: string | null
+  }>
+}
 
 /**
  * The answer to "were the requirements satisfied?": every requirement in
- * scope for a work order and the evidence linked to it. Reads core's
- * qualification rollup — whose rows this module's qualification source
- * supplies — and is registered into the `work-order-qualification-sections`
- * slot.
+ * scope for a work order and the evidence linked to it. Rendered into the
+ * work order page's qualification section, which hands it the rollup's rows.
  */
 export function RequirementQualificationCard({
-  workOrderId,
+  rows,
 }: {
-  workOrderId: string
+  rows: ReadonlyArray<RequirementQualificationRow>
 }) {
-  const { data } = useQuery(workOrderQualificationQuery(workOrderId))
-  const rows = data?.rows ?? []
-
   return (
     <Card>
       <CardHeader>

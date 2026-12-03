@@ -28,7 +28,7 @@ it.
 
 ## 1. Define the payload schema and the definition
 
-`cascadia-api/src/events/definitions/work-orders.ts`
+`cascadia-manufacturing/src/events/definitions/work-orders.ts`
 
 ```typescript
 import { z } from 'zod'
@@ -80,7 +80,7 @@ Missing the third leaves the type **silently absent** from the catalog API and
 from every wildcard consumer — including webhooks — with nothing failing.
 
 ```typescript
-// cascadia-api/src/events/definitions/work-orders.ts
+// cascadia-manufacturing/src/events/definitions/work-orders.ts
 // (1) `defineDomainEvent` self-registers. Done in step 1.
 
 // cascadia-api/src/events/definitions/register.ts
@@ -99,7 +99,7 @@ instead — never from core's `register.ts`.
 
 ## 3. Emit inside the caller's transaction
 
-`cascadia-api/src/services/WorkOrderService.ts`
+`cascadia-manufacturing/src/services/WorkOrderService.ts`
 
 ```typescript
 import { publishDomainEvent, WORK_ORDER_SCRAPPED } from '@/events'

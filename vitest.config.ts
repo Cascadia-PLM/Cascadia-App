@@ -21,8 +21,12 @@ const tsconfigProjects = [
   // Root: `scripts/` and its tests, which name the packages by import name.
   './tsconfig.json',
   './cascadia-design-engine/tsconfig.json',
+  './cascadia-manufacturing/tsconfig.json',
   './cascadia-requirements/tsconfig.json',
   './cascadia-system-architecture/tsconfig.json',
+  // The app's own suites: `@/` there reaches every package, which is what a
+  // test of two modules joined needs.
+  './cascadia-app/tsconfig.json',
 ].filter((project) => existsSync(project))
 
 const BASE_EXCLUDE = ['node_modules', 'dist', '.output']
@@ -34,12 +38,19 @@ const BASE_EXCLUDE = ['node_modules', 'dist', '.output']
  * A package that adds item types lists its own setup. One that builds on
  * another's lists that one's first: System Architecture requires
  * Requirements (an element is what a requirement is allocated to), and the
- * design engine materializes requirements when the deployment has them, so
- * its suite runs the way such a deployment does.
+ * design engine materializes requirements and work instructions when the
+ * deployment has them, so its suite runs the way such a deployment does.
  */
+const MANUFACTURING_DEFINE =
+  './cascadia-manufacturing/src/manufacturing/testing/define.ts'
+const MANUFACTURING_SETUP =
+  './cascadia-manufacturing/src/manufacturing/testing/setup.ts'
+const REQUIREMENTS_DEFINE =
+  './cascadia-requirements/src/requirements/testing/define.ts'
 const REQUIREMENTS_SETUP =
   './cascadia-requirements/src/requirements/testing/setup.ts'
 const MODULE_SUITES = [
+  { dir: 'cascadia-manufacturing', setupFiles: [MANUFACTURING_SETUP] },
   { dir: 'cascadia-requirements', setupFiles: [REQUIREMENTS_SETUP] },
   {
     dir: 'cascadia-system-architecture',
@@ -47,13 +58,24 @@ const MODULE_SUITES = [
     // data evaluates core, and a definition that arrives after that is
     // missing from the lists core derived — so both `define` files lead.
     setupFiles: [
-      './cascadia-requirements/src/requirements/testing/define.ts',
+      REQUIREMENTS_DEFINE,
       './cascadia-system-architecture/src/system-architecture/testing/define.ts',
       REQUIREMENTS_SETUP,
       './cascadia-system-architecture/src/system-architecture/testing/setup.ts',
     ],
   },
-  { dir: 'cascadia-design-engine', setupFiles: [REQUIREMENTS_SETUP] },
+  {
+    dir: 'cascadia-design-engine',
+    setupFiles: [
+      MANUFACTURING_DEFINE,
+      REQUIREMENTS_DEFINE,
+      MANUFACTURING_SETUP,
+      REQUIREMENTS_SETUP,
+    ],
+  },
+  // The app's own suites are the cross-module ones: every module registered
+  // and joined, as a deployment has them.
+  { dir: 'cascadia-app', setupFiles: ['./cascadia-app/src/testing/setup.ts'] },
 ]
   .filter(({ dir }) => existsSync(dir))
   .map((suite) => ({

@@ -24,6 +24,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { ImpactAnalysisService } from './ImpactAnalysisService'
 import { DesignService } from './DesignService'
+import { registerImpactRule } from './thread-lanes'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
@@ -32,6 +33,15 @@ import { ItemService } from '@/items/services/ItemService'
 import { NotFoundError } from '@/errors'
 import { takeFirst } from '@/db/take-first'
 import '@/items/registerItemTypes.server'
+
+// Impact analysis follows BOM edges by itself and any other edge type only
+// where a rule was registered for it — which, outside a test, a module does.
+// Core's suite runs with no module, so it registers a rule of its own for an
+// edge type nothing else uses.
+const DERIVATION_EDGE = 'TEST_DERIVED_FROM'
+registerImpactRule(DERIVATION_EDGE, {
+  reason: 'Derived from this item',
+})
 
 describe('ImpactAnalysisService', () => {
   const testDb = new TestDatabase()
@@ -466,7 +476,7 @@ describe('ImpactAnalysisService', () => {
     it('reads a link made against the revision its target superseded, and reports the current row', async () => {
       const part = await createPart('Source')
       const target = await createPart('Revised')
-      await createRelationship(part.id, target.id, 'EBOM_SOURCE')
+      await createRelationship(part.id, target.id, DERIVATION_EDGE)
       const revised = await revise(target)
 
       // Downstream from the source: the link names rev A, and rev B stands
@@ -490,7 +500,7 @@ describe('ImpactAnalysisService', () => {
     it('does not report the link a revision of the source left behind', async () => {
       const part = await createPart('Old source')
       const target = await createPart('Target')
-      await createRelationship(part.id, target.id, 'EBOM_SOURCE')
+      await createRelationship(part.id, target.id, DERIVATION_EDGE)
       // Rev B carries no link: the change order that revised the part
       // dropped it on purpose, and the old row's link is not followed.
       await revise(part)
@@ -656,7 +666,7 @@ describe('ImpactAnalysisService', () => {
         .where(eq(items.id, partB.id))
 
       // A cross-domain relationship (partA -> partB)
-      await createRelationship(partA.id, partB.id, 'EBOM_SOURCE')
+      await createRelationship(partA.id, partB.id, DERIVATION_EDGE)
 
       const result = await ImpactAnalysisService.analyze({
         itemId: partA.id,
@@ -686,7 +696,7 @@ describe('ImpactAnalysisService', () => {
       const partA = await createPart('Part A')
       const partB = await createPart('Part B', { designId: design2.id })
 
-      await createRelationship(partA.id, partB.id, 'EBOM_SOURCE')
+      await createRelationship(partA.id, partB.id, DERIVATION_EDGE)
 
       const result = await ImpactAnalysisService.analyze({
         itemId: partA.id,
@@ -701,23 +711,23 @@ describe('ImpactAnalysisService', () => {
   // ---- Cross-domain relationships ----
 
   describe('cross-domain relationships', () => {
-    it('finds EBOM_SOURCE relationships', async () => {
-      const ebomPart = await createPart('EBOM Part')
-      const mbomPart = await createPart('MBOM Part')
+    it('follows an edge type a rule was registered for', async () => {
+      const sourcePart = await createPart('Source Part')
+      const derivedPart = await createPart('Derived Part')
 
-      await createRelationship(ebomPart.id, mbomPart.id, 'EBOM_SOURCE')
+      await createRelationship(sourcePart.id, derivedPart.id, DERIVATION_EDGE)
 
       const result = await ImpactAnalysisService.analyze({
-        itemId: ebomPart.id,
+        itemId: sourcePart.id,
         changeType: 'revision',
         direction: 'downstream',
       })
 
-      const mbomImpact = result.impactedItems.find(
-        (i) => i.item.id === mbomPart.id,
+      const derivedImpact = result.impactedItems.find(
+        (i) => i.item.id === derivedPart.id,
       )
-      expect(mbomImpact).toBeDefined()
-      expect(mbomImpact!.relationshipType).toBe('EBOM_SOURCE')
+      expect(derivedImpact).toBeDefined()
+      expect(derivedImpact!.relationshipType).toBe(DERIVATION_EDGE)
     })
   })
 
@@ -823,7 +833,7 @@ describe('ImpactAnalysisService', () => {
       const partA = await createPart('Part A')
       const partB = await createPart('Part B', { designId: design2.id })
 
-      await createRelationship(partA.id, partB.id, 'EBOM_SOURCE')
+      await createRelationship(partA.id, partB.id, DERIVATION_EDGE)
 
       const result = await ImpactAnalysisService.analyze({
         itemId: partA.id,

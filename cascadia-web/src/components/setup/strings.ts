@@ -36,12 +36,6 @@ export const strings = {
       description:
         'Create your first program, design, and part — or load a sample standard catalog so you can see the system in action.',
     },
-    tools: {
-      label: 'Tools',
-      title: 'Add your shop equipment',
-      description:
-        'Record the machines you build with — 3D printers, CNC mills, saws, welders, measurement gear. Their capabilities constrain what the design engine proposes. You can always add more later from Tools → Create Tool.',
-    },
     summary: {
       label: 'Summary',
       title: "You're set up",
@@ -61,14 +55,19 @@ export const strings = {
   },
 } as const
 
-export type WizardStep =
-  'org' | 'users' | 'ai' | 'programs' | 'tools' | 'summary'
+/** The steps core ships. A module package adds its own between them. */
+export type CoreWizardStep = 'org' | 'users' | 'ai' | 'programs' | 'summary'
 
-export const STEP_ORDER: ReadonlyArray<WizardStep> = [
+/**
+ * A core step, or the id of a step a module package registered
+ * (`ui/setup-steps.ts`).
+ */
+export type WizardStep = string
+
+/** Core's steps ahead of the modules'; the summary always closes. */
+export const CORE_STEPS_BEFORE_MODULES: ReadonlyArray<CoreWizardStep> = [
   'org',
   'users',
   'ai',
   'programs',
-  'tools',
-  'summary',
 ]

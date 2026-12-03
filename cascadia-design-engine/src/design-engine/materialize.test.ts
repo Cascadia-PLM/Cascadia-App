@@ -31,6 +31,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { MaterializationService } from './materialize'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
+import { instructionContentWriter } from './work-instructions/content-writer'
 import type { DesignSession } from './session-service'
 import type {
   BomDraft,
@@ -38,6 +39,7 @@ import type {
   MaterializationJournal,
   MaterializationResult,
 } from './types'
+import type { WorkInstructionDraft } from './multidomain-types'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { BaseItem } from '@/items/types/base'
 import { TestDatabase } from '@/__tests__/helpers/db'
@@ -99,6 +101,29 @@ const changeOrderWorkflowDefinition = {
     },
   ],
   applicableItemTypes: ['ChangeOrder'],
+}
+
+/** A procedure for the root assembly, with one step: enough to be written. */
+const DRAFTED_INSTRUCTION: WorkInstructionDraft = {
+  id: 'wi-asm-1',
+  kind: 'assembly',
+  outputTempId: 'asm-1',
+  name: 'Assemble the bracket',
+  description: 'Fasten the base plate.',
+  instances: [],
+  steps: [
+    {
+      id: 's1',
+      operation: 'Fasten',
+      title: 'Drive the screws',
+      text: 'Drive the four screws.',
+      adds: [],
+      consumes: [{ tempId: 'part-2', name: 'M4 Screw', quantity: 4 }],
+      tools: [],
+      checks: [],
+    },
+  ],
+  status: 'drafted',
 }
 
 function buildArtifacts(): DesignArtifacts {
@@ -306,6 +331,42 @@ describe('MaterializationService', () => {
     const fresh = await DesignSessionService.getById(session.id)
     expect(fresh?.materializedDesignId).toBe(result.designId)
     expect(fresh?.status).toBe('completed')
+  })
+
+  it('creates no work instruction where the deployment has no writer for its content', async () => {
+    // The item type alone is not enough: a procedure's operations and steps
+    // live in the tables of the module that owns the type, written by the
+    // writer a composition root registers. This suite registers none, so a
+    // drafted procedure must leave nothing behind — not an item with no
+    // content, and not a failure either.
+    expect(instructionContentWriter()).toBeUndefined()
+
+    const session = await createSession()
+    const artifacts: DesignArtifacts = {
+      ...buildArtifacts(),
+      workInstructions: { instructions: [DRAFTED_INSTRUCTION] },
+    }
+    await DesignSessionService.updateArtifacts(session.id, artifacts)
+
+    const result = await MaterializationService.execute(
+      { ...session, artifacts },
+      user.id,
+    )
+
+    expect(result.workInstructions).toBeUndefined()
+    expect(
+      result.createdItems.filter((item) => item.itemType === 'WorkInstruction'),
+    ).toEqual([])
+    const rows = await testDb.db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.designId, result.designId),
+          eq(items.itemType, 'WorkInstruction'),
+        ),
+      )
+    expect(rows).toEqual([])
   })
 
   it('never materializes a rejected requirement', async () => {

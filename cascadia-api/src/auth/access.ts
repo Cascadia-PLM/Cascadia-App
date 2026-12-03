@@ -3,11 +3,9 @@
 
 import { eq, inArray } from 'drizzle-orm'
 import { AccessControlService } from './AccessControlService'
-import {
-  assertItemTypeEnabled,
-  assertModuleEnabled,
-} from '@/modules/enablement'
-import { isModuleHiddenDesign } from '@/modules/visibility'
+import { itemAccessRuleOf } from './item-access-rules'
+import { assertItemTypeEnabled } from '@/modules/enablement'
+import { assertDesignModuleVisible } from '@/modules/visibility'
 import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
@@ -18,9 +16,7 @@ import {
   issueDesigns,
   issues,
   items,
-  physicalParts,
 } from '@/db/schema/items'
-import { workOrders } from '@/db/schema/work-orders'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 
 /**
@@ -35,12 +31,13 @@ export async function requireDesignAccess(
   if (!canAccess) {
     throw new PermissionDeniedError('design', 'read')
   }
-  // A Manufacturing design is the MES module's. With the module switched off
-  // it is kept but not served, by id any more than in a list — and the same
-  // goes for every item in it, which reaches this gate through
-  // `requireItemAccess`. Asked after the access check, so a caller who could
-  // not have read the design learns nothing new from the refusal.
-  if (await isModuleHiddenDesign(designId)) assertModuleEnabled('mes')
+  // A design of a type a feature module owns (`FeatureModuleDef.designTypes`)
+  // is that module's. With the module switched off it is kept but not served,
+  // by id any more than in a list — and the same goes for every item in it,
+  // which reaches this gate through `requireItemAccess`. Asked after the
+  // access check, so a caller who could not have read the design learns
+  // nothing new from the refusal.
+  await assertDesignModuleVisible(designId)
 }
 
 /**
@@ -61,8 +58,8 @@ export async function requireDesignAccess(
  *
  * So the null arm here closes rather than opens, which is the rule this
  * codebase has already applied twice to the same shape: a work order naming no
- * program (`requireWorkOrderAccess` below) and a change order linking no
- * design are both reachable by cross-program authority alone.
+ * program (the Manufacturing package's registered rule) and a change order
+ * linking no design are both reachable by cross-program authority alone.
  *
  * Cross-program authority is checked first so it also covers the null arm — an
  * administrator can still reach an unassigned design in order to assign it.
@@ -194,7 +191,7 @@ export async function requireBranchAccess(
  * program could read, and in several places write, every item in every other
  * program by knowing an id.
  *
- * Four types are delegated rather than checked here, all for one reason: their
+ * Some types are delegated rather than checked here, all for one reason: their
  * `items.designId` is NULL, so the `item.designId` arm below passes vacuously
  * and gates nothing at all.
  *
@@ -203,33 +200,29 @@ export async function requireBranchAccess(
  *  - Issue → `requireIssueAccess`, for that reason and one more: an issue may
  *    carry a design, a program, a set of design links, or none of them, and
  *    the arm below sees only the first.
- *  - WorkOrder → `requireWorkOrderAccess`. A work order is not versioned and
- *    belongs to no design; it names `work_orders.program_id` directly.
- *  - PhysicalPart → `requirePhysicalPartAccess`. An instance is authorized as
- *    the part it is an instance of, through `physical_parts.part_master_id`.
+ *  - A type whose module registered a rule (`registerItemAccessRule` in
+ *    `./item-access-rules`) → that rule's `require`. A module package's type
+ *    may be unversioned and belong to no design, naming a program or a part
+ *    lineage on its own row instead.
  *
- * These are the same four types `SELF_SCOPED_ITEM_TYPES` names in
- * `@/db/filters`, and each arm here is the one-row twin of that type's arm
- * in `accessScopeCondition`. Both surfaces have to draw the boundary in the
- * same place: one admitting what the other refuses is the failure these arms
- * exist to fix. The last two arms landed after the first two, and until they
- * did, a work order or a physical instance was gated by authentication alone
- * on 31 generic-router surfaces plus the AI/MCP tool handlers, while the item
- * list and both typed routers refused the very same rows.
+ * These are the same types `accessScopeCondition` in `@/db/filters` treats as
+ * self-scoped, and each arm here is the one-row twin of that type's arm
+ * there — for a registered type, the two halves of one rule. Both surfaces
+ * have to draw the boundary in the same place: one admitting what the other
+ * refuses is the failure these arms exist to fix. Until registered types were
+ * dispatched here, such a row was gated by authentication alone on 31
+ * generic-router surfaces plus the AI/MCP tool handlers, while the item list
+ * and the typed routers refused the very same rows.
  *
- * Dispatching here rather than only from `routes/issues.ts`, `work-orders.ts`
- * and `physical-parts.ts` is what covers the generic `/items/:id` sub-routes —
- * transition, lock, relationships, files, checkout — and the AI tool handlers,
- * which all reach those types through this one function and no other.
+ * Dispatching here rather than only from each type's own router is what
+ * covers the generic `/items/:id` sub-routes — transition, lock,
+ * relationships, files, checkout — and the AI tool handlers, which all reach
+ * those types through this one function and no other.
  *
- * Two consequences of the last two arms, both intended. A work order whose
- * `program_id` is NULL fails closed to everyone without `programs:manage` here
- * as it already does on the typed routes and in every list — administrators
- * keep reach precisely so they can repair the row. And both helpers throw
- * `NotFoundError` when the child row is missing, so an `items` row of either
- * type with no `work_orders` / `physical_parts` row answers 404 rather than
- * passing; the two-table pattern makes that unreachable, but it is a status
- * change, not only a 403 change.
+ * One consequence worth knowing: a registered rule may throw `NotFoundError`
+ * when the type's own row is missing, so an `items` row with no extension row
+ * answers 404 rather than passing; the two-table pattern makes that
+ * unreachable, but it is a status change, not only a 403 change.
  *
  * A Task is deliberately *not* dispatched, and that silence is a ruling rather
  * than the oversight it resembles. A task carries no design of its own, so it
@@ -293,13 +286,10 @@ export async function requireItemAccess(
     return item
   }
 
-  if (item.itemType === 'WorkOrder') {
-    await requireWorkOrderAccess(userId, item.id)
-    return item
-  }
-
-  if (item.itemType === 'PhysicalPart') {
-    await requirePhysicalPartAccess(userId, item.id)
+  // A type a module package brought, whose reach is its own row's to say.
+  const rule = itemAccessRuleOf(item.itemType)
+  if (rule) {
+    await rule.require(userId, item.id)
     return item
   }
 
@@ -318,8 +308,8 @@ export async function requireItemAccess(
  * program boundary, and to learn from the response that the item exists.
  *
  * Each id goes through `requireItemAccess` rather than a `designId` comparison,
- * so the item types whose reach is not their design — ChangeOrder, Issue,
- * WorkOrder, PhysicalPart — keep the rules those arms encode. A `designId`-only
+ * so the item types whose reach is not their design — ChangeOrder, Issue and
+ * every type with a registered rule — keep the rules those arms encode. A `designId`-only
  * check would silently pass every ECO, whose `designId` is always null.
  *
  * Ids are de-duplicated and read in one query; the per-item checks then run on
@@ -363,7 +353,7 @@ export async function requireItemsAccess(
  *    reachable link is enough, the rule `requireChangeOrderAccess` applies to an ECO
  *
  * An issue carrying none of them is reachable by cross-program authority
- * alone, the rule `requireWorkOrderAccess` applies to a program-less order: a
+ * alone, the rule a program-less work order follows in its own package: a
  * row with no axis is a data gap someone has to open and repair, not a row
  * that sits outside every boundary. `programId` on `issueUpdateSchema` is what
  * makes that repair possible; without it this would strand the row forever.
@@ -407,75 +397,6 @@ export async function requireIssueAccess(
 }
 
 /**
- * Assert the caller may reach a work order.
- *
- * A work order carries no `designId` — it is not versioned and belongs to no
- * design — so `requireItemAccess` would pass it vacuously. It names its
- * program directly instead, which is the axis the work-order list already
- * scopes on, so this is that same rule for one row.
- *
- * A program-less work order is reachable by cross-program authority alone —
- * the rule `requireChangeOrderAccess` applies to a link-less ECO, for the same reason.
- * A row with no program is a data gap, not a row that sits outside every
- * boundary: this is the only instance-level gate the work-order routes have,
- * and it covers the traveler, sign-off, material consumption and production,
- * so "no program" must not mean "everyone may write it". Creation now derives
- * the program from the part being built (`WorkOrderService.create`), and
- * administrators keep reach precisely so they can open and repair the rows
- * that predate that.
- */
-export async function requireWorkOrderAccess(
-  userId: string,
-  workOrderItemId: string,
-): Promise<typeof workOrders.$inferSelect> {
-  const workOrder = await db.query.workOrders.findFirst({
-    where: eq(workOrders.itemId, workOrderItemId),
-  })
-  if (!workOrder) throw new NotFoundError('Work order', workOrderItemId)
-
-  const allowed = workOrder.programId
-    ? await AccessControlService.canAccessProgram(userId, workOrder.programId)
-    : await AccessControlService.hasCrossProgramAccess(userId)
-  if (!allowed) throw new PermissionDeniedError('work order', 'read')
-
-  return workOrder
-}
-
-/**
- * Assert the caller may reach a physical instance.
- *
- * Like a work order, a physical part carries no `designId` of its own. What it
- * does carry is `partMasterId`: the lineage of the part it is an instance of.
- * That part is in a design, and whoever may reach the part may reach its
- * units — the serial number is not a separate thing to be authorized, it is
- * this part, built.
- *
- * Any row of the lineage answers the question: every version of a part shares
- * its design. An instance whose part has no design, or whose lineage has no
- * rows left, is ungated for the same reason a design-less item is.
- */
-export async function requirePhysicalPartAccess(
-  userId: string,
-  physicalPartItemId: string,
-): Promise<typeof physicalParts.$inferSelect> {
-  const physicalPart = await db.query.physicalParts.findFirst({
-    where: eq(physicalParts.itemId, physicalPartItemId),
-  })
-  if (!physicalPart) {
-    throw new NotFoundError('Physical part', physicalPartItemId)
-  }
-
-  const partVersion = await db.query.items.findFirst({
-    where: eq(items.masterId, physicalPart.partMasterId),
-  })
-  if (partVersion?.designId) {
-    await requireDesignAccess(userId, partVersion.designId)
-  }
-
-  return physicalPart
-}
-
-/**
  * Assert the caller may reach the part lineage a masterId names.
  *
  * The AML is master-level data: an approved-manufacturer row is bound to a
@@ -486,8 +407,8 @@ export async function requirePhysicalPartAccess(
  *
  * Any row of the lineage answers the question: every version of a part shares
  * its design. A master with no rows left, or whose part has no design, is
- * ungated for the same reason a design-less item is — the same rule
- * `requirePhysicalPartAccess` applies to the other master-keyed surface.
+ * ungated for the same reason a design-less item is — the same rule a
+ * physical instance, the other master-keyed surface, is authorized by.
  */
 export async function requirePartMasterAccess(
   userId: string,
@@ -520,9 +441,9 @@ export async function requireFileAccess(fileId: string, userId: string) {
 
   // Delegated to `requireItemAccess` rather than re-derived. This used to read
   // the item and check `if (item?.designId)`, which is the vacuous arm that
-  // function's own docblock describes: ChangeOrder, Issue, WorkOrder and
-  // PhysicalPart all carry `items.designId = NULL`, so an attachment on any of
-  // them was gated by authentication alone across every file route. The
+  // function's own docblock describes: ChangeOrder, Issue and the operational
+  // types a module brings all carry `items.designId = NULL`, so an attachment
+  // on any of them was gated by authentication alone across every file route. The
   // dispatch existed one function above and was never applied here.
   //
   // One behaviour change: a file pointing at an item row that no longer exists

@@ -34,12 +34,8 @@ const TYPE_INVALID_FIELD: Record<string, Record<string, unknown>> = {
   Document: { name: 123 },
   Task: { assignee: 'not-a-uuid' },
   ChangeOrder: { riskLevel: 'extreme' },
-  WorkInstruction: { estimatedTime: -5 },
   Issue: { severity: 'Catastrophic' },
-  Tool: { capabilities: 'many' },
   Software: { softwareType: 'malware' },
-  WorkOrder: { quantity: -1 },
-  PhysicalPart: { manufacturerPartId: 'not-a-uuid' },
 }
 
 describe('itemUpdateSchemaFor', () => {
@@ -142,13 +138,6 @@ describe('update schemas accept null wherever a read can return one', () => {
         'junction-table association, replaced wholesale — not a column',
     },
     Software: { sourceMode: 'a mode selector on the request, not a column' },
-    WorkOrder: {
-      quantity: 'work_orders.quantity is NOT NULL',
-      quantityCompleted: 'work_orders.quantity_completed is NOT NULL',
-      priority: 'work_orders.priority is NOT NULL',
-      requiresSignOff: 'work_orders.requires_sign_off is NOT NULL',
-      assignedTo: 'jsonb defaulting to [], so a read returns [] not null',
-    },
   }
 
   function exemptFor(itemType: string): Record<string, string> {

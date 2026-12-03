@@ -61,7 +61,7 @@ export function EvidenceCard({ physicalPartId }: { physicalPartId: string }) {
       showSuccess('Evidence linked', `${requirement.itemNumber} evidenced`)
       setQuery('')
       setNote('')
-      await invalidate('physical-parts')
+      await invalidate('requirements')
     } catch (error) {
       handleError(error)
     }
@@ -73,7 +73,7 @@ export function EvidenceCard({ physicalPartId }: { physicalPartId: string }) {
         `/api/v1/physical-parts/${physicalPartId}/evidence/${link.edgeId}`,
         { method: 'DELETE' },
       )
-      await invalidate('physical-parts')
+      await invalidate('requirements')
     } catch (error) {
       handleError(error)
     }

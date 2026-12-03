@@ -14,7 +14,6 @@ import type {
   RequirementsRollup,
 } from '@/services/types/requirements-matrix'
 import type { DesignStructureContext } from '@/query/options/designs'
-import { entitySubQuery } from '@/query/options/entities'
 import { qk } from '@/query/keys'
 import { apiFetch } from '@/api/client'
 
@@ -88,10 +87,15 @@ export interface PhysicalPartEvidenceLink {
 
 /** Requirements this instance's certifications are asserted to satisfy. */
 export function physicalPartEvidenceQuery(id: string) {
-  return entitySubQuery<PhysicalPartEvidenceLink>(
-    'physical-parts',
-    id,
-    'evidence',
-    'evidence',
-  )
+  return queryOptions({
+    // Under this module's own resource: the physical part is the
+    // manufacturing module's, and this package cannot name its resource.
+    queryKey: qk.sub('requirements', id, 'physical-part-evidence'),
+    queryFn: async (): Promise<Array<PhysicalPartEvidenceLink>> => {
+      const result = await apiFetch<{
+        data: { evidence?: Array<PhysicalPartEvidenceLink> }
+      }>(`/api/v1/physical-parts/${id}/evidence`)
+      return result.data.evidence ?? []
+    },
+  })
 }

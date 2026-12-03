@@ -27,11 +27,9 @@ import items from './routes/items'
 import jobs from './routes/jobs'
 import lifecycles from './routes/lifecycles'
 import manufacturerPartsRoutes from './routes/manufacturer-parts'
-import mbom from './routes/mbom'
 import mcp from './routes/mcp'
 import parts from './routes/parts'
 import variants from './routes/variants'
-import physicalPartsRoutes from './routes/physical-parts'
 import programs from './routes/programs'
 import relationships from './routes/relationships'
 import reports from './routes/reports'
@@ -41,11 +39,8 @@ import software from './routes/software'
 import tags from './routes/tags'
 import tasks from './routes/tasks'
 import thread from './routes/thread'
-import tools from './routes/tools'
 import users from './routes/users'
 import webhooks from './routes/webhooks'
-import workInstructions from './routes/work-instructions'
-import workOrders from './routes/work-orders'
 import workflows from './routes/workflows'
 import workspaces from './routes/workspaces'
 import { ERROR_COMPONENTS } from '@/api/openapi-helpers'
@@ -118,13 +113,11 @@ app.route('/api/v1/items', items)
 app.route('/api/v1/jobs', jobs)
 app.route('/api/v1/lifecycles', lifecycles)
 app.route('/api/v1/manufacturer-parts', manufacturerPartsRoutes)
-app.route('/api/v1/mbom', mbom)
 // MCP endpoint speaks JSON-RPC (Streamable HTTP), not the REST envelope —
 // mounted outside the frozen /api/v1 contract. See docs/features/mcp.md.
 app.route('/api/mcp', mcp)
 app.route('/api/v1/parts', parts)
 app.route('/api/v1/parts', variants)
-app.route('/api/v1/physical-parts', physicalPartsRoutes)
 app.route('/api/v1/programs', programs)
 app.route('/api/v1/relationships', relationships)
 app.route('/api/v1/reports', reports)
@@ -134,11 +127,8 @@ app.route('/api/v1/software', software)
 app.route('/api/v1/tags', tags)
 app.route('/api/v1/tasks', tasks)
 app.route('/api/v1/thread', thread)
-app.route('/api/v1/tools', tools)
 app.route('/api/v1/users', users)
 app.route('/api/v1/webhooks', webhooks)
-app.route('/api/v1/work-instructions', workInstructions)
-app.route('/api/v1/work-orders', workOrders)
 app.route('/api/v1/workflows', workflows)
 app.route('/api/v1/workspaces', workspaces)
 

@@ -54,7 +54,7 @@
  *
  * Scope: core's routers. A module package's by-id routes are enumerated by
  * a twin of this suite in that package, where its item types exist — the
- * Requirements module's is `by-id-enumeration.requirements.permissions.test.ts`.
+ * module's own `by-id-enumeration.<module>.permissions.test.ts`.
  *
  * Companion suites, kept because enumeration cannot explain itself:
  * `item-access.permissions.test.ts` (one route per shape),
@@ -82,12 +82,8 @@ import partsRoutes from './parts'
 import documentsRoutes from './documents'
 import changeOrdersRoutes from './change-orders'
 import tasksRoutes from './tasks'
-import workInstructionsRoutes from './work-instructions'
 import issuesRoutes from './issues'
-import toolsRoutes from './tools'
 import softwareRoutes from './software'
-import workOrdersRoutes from './work-orders'
-import physicalPartsRoutes from './physical-parts'
 import filesRoutes from './files'
 import branchesRoutes from './branches'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -105,8 +101,6 @@ import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
-import { WorkOrderService } from '@/services/WorkOrderService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { ITEM_TYPE_RESOURCES } from '@/items/item-type-resources'
@@ -183,12 +177,8 @@ describe('by-id routes, enumerated — program isolation', () => {
     { mount: '/api/v1/documents', router: documentsRoutes },
     { mount: '/api/v1/change-orders', router: changeOrdersRoutes },
     { mount: '/api/v1/tasks', router: tasksRoutes },
-    { mount: '/api/v1/work-instructions', router: workInstructionsRoutes },
     { mount: '/api/v1/issues', router: issuesRoutes },
-    { mount: '/api/v1/tools', router: toolsRoutes },
     { mount: '/api/v1/software', router: softwareRoutes },
-    { mount: '/api/v1/work-orders', router: workOrdersRoutes },
-    { mount: '/api/v1/physical-parts', router: physicalPartsRoutes },
     { mount: '/api/v1/files', router: filesRoutes },
     // Not an item type: a branch is gated on the design behind it. All five
     // of its routes name the branch in the path, so enumeration drives them
@@ -294,11 +284,7 @@ describe('by-id routes, enumerated — program isolation', () => {
 
     const partId = await make<Part>('Part', {
       partType: 'Manufacture',
-      trackingMode: 'serial',
     })
-    // Re-read for its masterId, which the physical-part fixture is keyed on.
-    const part = await ItemService.findById(partId)
-    if (!part?.masterId) throw new Error('part fixture has no masterId')
 
     // Keyed by item type so the exhaustiveness assertion below is meaningful:
     // a type registered in ITEM_TYPE_RESOURCES with no fixture here fails.
@@ -307,15 +293,9 @@ describe('by-id routes, enumerated — program isolation', () => {
       Document: await make('Document'),
       Task: await make('Task'),
       Issue: await make('Issue'),
-      Tool: await make('Tool', {
-        toolType: 'manufacturing',
-        toolSubtype: 'fixture',
-      }),
       Software: await make('Software'),
-      WorkInstruction: await make('WorkInstruction', { outputPartId: partId }),
-      // The three whose creation is not a plain ItemService.create: an ECO
-      // needs its design links (which is what requireChangeOrderAccess reads), and the
-      // two physical-lane types carry no designId at all.
+      // Not a plain ItemService.create: an ECO needs its design links, which
+      // is what requireChangeOrderAccess reads.
       ChangeOrder: (
         await ChangeOrderService.create(
           { revision: 'A', changeType: 'ECO', name: 'Enumerated ECO' },
@@ -323,26 +303,6 @@ describe('by-id routes, enumerated — program isolation', () => {
           member.id,
         )
       ).id!,
-      WorkOrder: (
-        await WorkOrderService.create(
-          {
-            partId,
-            quantity: 1,
-            programId: program.id,
-            assignedTo: [],
-          } as never,
-          member.id,
-        )
-      ).id,
-      PhysicalPart: (
-        await PhysicalPartService.register(
-          {
-            partMasterId: part.masterId,
-            serialNumber: `SN-${Date.now()}`,
-          },
-          member.id,
-        )
-      ).physicalPart.id,
     }
 
     expect(Object.keys(byType).sort()).toEqual(
@@ -356,12 +316,8 @@ describe('by-id routes, enumerated — program isolation', () => {
       '/api/v1/documents': byType.Document!,
       '/api/v1/change-orders': byType.ChangeOrder!,
       '/api/v1/tasks': byType.Task!,
-      '/api/v1/work-instructions': byType.WorkInstruction!,
       '/api/v1/issues': byType.Issue!,
-      '/api/v1/tools': byType.Tool!,
       '/api/v1/software': byType.Software!,
-      '/api/v1/work-orders': byType.WorkOrder!,
-      '/api/v1/physical-parts': byType.PhysicalPart!,
       '/api/v1/branches': branch.id,
     }
 

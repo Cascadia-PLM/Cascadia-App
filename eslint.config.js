@@ -322,7 +322,7 @@ export default [
   {
     files: [
       'cascadia-web/src/components/vault/FilePreview.tsx',
-      'cascadia-web/src/components/work-orders/useInstructionRun.ts',
+      'cascadia-manufacturing/src/components/work-orders/useInstructionRun.ts',
     ],
     rules: {
       'no-restricted-syntax': ['error', ...likePatternRestrictions],
@@ -364,7 +364,7 @@ export default [
       'cascadia-web/src/components/designs/MembersTab.tsx',
       'cascadia-web/src/components/software/SourceDiffDialog.tsx',
       'cascadia-web/src/components/software/SourceViewer.tsx',
-      'cascadia-web/src/routes/work-instructions/$id/index.tsx',
+      'cascadia-manufacturing/src/routes/work-instructions/$id/index.tsx',
       'cascadia-design-engine/src/components/parts/GenerateCadDialog.tsx',
     ],
     rules: {

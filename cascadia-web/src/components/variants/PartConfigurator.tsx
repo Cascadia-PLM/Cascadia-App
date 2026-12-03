@@ -3,11 +3,12 @@
 
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, Factory, Save } from 'lucide-react'
+import { AlertTriangle, Save } from 'lucide-react'
 import { makeCodeSchema } from '@cascadia/commons/types/variants'
 import { OptionConditionChips } from './OptionConditionChips'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { BOMTreeNode } from '@/components/bom/types'
+import type { ReactNode } from 'react'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
 import type { ResolvedBomNode } from '@/query'
 import {
@@ -37,7 +38,7 @@ export function PartConfigurator({
   branchId,
   makes,
   onSaveAsMake,
-  onCreateMbom,
+  renderActions,
 }: {
   partId: string
   model: OptionModel
@@ -47,8 +48,11 @@ export function PartConfigurator({
   makes: Array<Make>
   /** Absent when the page is not in edit mode. */
   onSaveAsMake?: (make: Make) => void
-  /** Absent until the MBOM route accepts a configuration. */
-  onCreateMbom?: (selections: Record<string, string>) => void
+  /**
+   * More to do with the configuration picked, rendered after the built-in
+   * actions. `valid` is the server's verdict on the current selections.
+   */
+  renderActions?: (state: { valid: boolean }) => ReactNode
 }) {
   const hasSelection = Object.keys(selections).length > 0
   const resolved = useQuery(
@@ -305,17 +309,7 @@ export function PartConfigurator({
             </Button>
           </>
         )}
-        {onCreateMbom && (
-          <Button
-            type="button"
-            size="sm"
-            disabled={validation?.valid !== true}
-            onClick={() => onCreateMbom(selections)}
-          >
-            <Factory className="h-4 w-4 mr-1" />
-            Create MBOM
-          </Button>
-        )}
+        {renderActions?.({ valid: validation?.valid === true })}
       </div>
     </div>
   )

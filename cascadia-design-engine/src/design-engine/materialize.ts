@@ -24,12 +24,13 @@
  *   letters when the ECO is reviewed, approved, and merged to main.
  */
 
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, sql } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
 import { resolveSessionBranchId } from './session-branch'
 import { nextStageAfter } from './stage-flow'
 import { buildOperations, involvedTempIds } from './work-instructions/blocks'
+import { instructionContentWriter } from './work-instructions/content-writer'
 import { activeRequirements } from './types'
 import type { BaseItem } from '@/items/types/base'
 import type { DesignSession } from './session-service'
@@ -41,7 +42,7 @@ import type {
   MaterializationPreview,
   MaterializationResult,
 } from './types'
-import { isItemTypeEnabled } from '@/modules/enablement'
+import { isItemTypeAvailable } from '@/modules/enablement'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
@@ -56,12 +57,6 @@ import {
 import { cadConverterModeFromEnv } from '@/jobs/definitions/conversion/mode'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
-import { takeFirst } from '@/db/take-first'
-import {
-  workInstructionOperations,
-  workInstructionPartAttachments,
-  workInstructionSteps,
-} from '@/db/schema/items'
 // Aliased: `preview()` builds a local `items` array of its own.
 import { items as itemsTable } from '@/db/schema'
 import { notDeleted } from '@/db/filters'
@@ -258,8 +253,8 @@ export class MaterializationService {
     // Count requirements to create (rejected requirements never materialize)
     // A deployment without the System Architecture module keeps the session's
     // requirements as the design brief they already are, and creates no
-    // Requirement items; one without MES creates no work instructions.
-    const requirementsToCreate = isItemTypeEnabled('Requirement')
+    // Requirement items; one without Manufacturing creates no work instructions.
+    const requirementsToCreate = isItemTypeAvailable('Requirement')
       ? activeRequirements(artifacts.requirements)
       : []
     const newRequirementsCount = requirementsToCreate.length
@@ -275,7 +270,7 @@ export class MaterializationService {
     }
 
     const instructions = (
-      isItemTypeEnabled('WorkInstruction')
+      workInstructionsAvailable()
         ? (artifacts.workInstructions?.instructions ?? [])
         : []
     ).filter((draft) => draft.steps.length > 0)
@@ -623,7 +618,7 @@ export class MaterializationService {
     }
 
     // Skipped with the System Architecture module off — see the plan above.
-    const requirementsToCreate = isItemTypeEnabled('Requirement')
+    const requirementsToCreate = isItemTypeAvailable('Requirement')
       ? activeRequirements(artifacts.requirements)
       : []
     for (const req of requirementsToCreate) {
@@ -864,8 +859,8 @@ export class MaterializationService {
       created: 0,
       failed: [] as Array<{ name: string; reason: string }>,
     }
-    // None with the MES module off — see the plan above.
-    const instructionDrafts = isItemTypeEnabled('WorkInstruction')
+    // None where work instructions are unavailable — see the plan above.
+    const instructionDrafts = workInstructionsAvailable()
       ? (artifacts.workInstructions?.instructions ?? [])
       : []
     for (const draft of instructionDrafts) {
@@ -1033,6 +1028,14 @@ async function queueViewables(
   }
 }
 
+/** Whether this deployment can hold the procedures a session wrote. */
+function workInstructionsAvailable(): boolean {
+  return (
+    isItemTypeAvailable('WorkInstruction') &&
+    instructionContentWriter() !== undefined
+  )
+}
+
 /**
  * Write a drafted instruction's operations, steps and part attachments onto
  * its item. A no-op when the item already has steps: a resumed run that
@@ -1045,61 +1048,25 @@ async function writeInstructionContent(
   itemIdOf: (tempId: string) => string | undefined,
   userId: string,
 ): Promise<void> {
-  await db.transaction(async (tx) => {
-    const [existing] = await tx
-      .select({ id: workInstructionSteps.id })
-      .from(workInstructionSteps)
-      .where(eq(workInstructionSteps.workInstructionId, workInstructionId))
-      .limit(1)
-    if (existing) return
-
-    const operations = buildOperations(draft, itemIdOf, () =>
-      crypto.randomUUID(),
+  const write = instructionContentWriter()
+  if (!write) {
+    throw new Error(
+      'No work-instruction content writer is registered on this deployment',
     )
-    let stepIndex = 0
-    for (const [index, operation] of operations.entries()) {
-      const row = takeFirst(
-        await tx
-          .insert(workInstructionOperations)
-          .values({
-            workInstructionId,
-            orderIndex: index,
-            title: operation.title.slice(0, 500),
-          })
-          .returning({ id: workInstructionOperations.id }),
-      )
-      for (const step of operation.steps) {
-        await tx.insert(workInstructionSteps).values({
-          workInstructionId,
-          operationId: row.id,
-          orderIndex: stepIndex++,
-          title: step.title.slice(0, 500),
-          content: { blocks: step.blocks },
-        })
-      }
-    }
-
-    // The parts the procedure handles besides the one it builds, so a change
-    // to any of them raises a change alert on the instruction.
-    const partIds = [
-      ...new Set(
-        involvedTempIds(draft)
-          .map(itemIdOf)
-          .filter((id): id is string => !!id),
-      ),
-    ]
-    if (partIds.length > 0) {
-      await tx
-        .insert(workInstructionPartAttachments)
-        .values(
-          partIds.map((partId) => ({
-            workInstructionId,
-            partId,
-            isOutput: false,
-            createdBy: userId,
-          })),
-        )
-        .onConflictDoNothing()
-    }
-  })
+  }
+  await write(
+    workInstructionId,
+    {
+      operations: buildOperations(draft, itemIdOf, () => crypto.randomUUID()),
+      // So a change to any of them raises a change alert on the instruction.
+      handledPartIds: [
+        ...new Set(
+          involvedTempIds(draft)
+            .map(itemIdOf)
+            .filter((id): id is string => !!id),
+        ),
+      ],
+    },
+    userId,
+  )
 }

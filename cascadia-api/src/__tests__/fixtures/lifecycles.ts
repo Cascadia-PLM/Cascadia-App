@@ -20,10 +20,7 @@ import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type * as schema from '@/db/schema'
 import { itemTypeConfigs, lifecycleDefinitions, users } from '@/db/schema'
-import {
-  PART_LIFECYCLE_DEFINITION,
-  WORK_ORDER_LIFECYCLE_DEFINITION,
-} from '@/items/default-lifecycles'
+import { PART_LIFECYCLE_DEFINITION } from '@/items/default-lifecycles'
 import { ItemTypeRegistry } from '@/items/registry'
 
 type DbSchema = typeof schema
@@ -38,7 +35,7 @@ export const SYSTEM_USER_ID = '00000000-0000-4000-8000-000000000000'
 // The canonical definitions live in `@/items/default-lifecycles` — the
 // same data the app seed and the test global-setup use. Re-exported here so
 // suites keep their historical import path.
-export { PART_LIFECYCLE_DEFINITION, WORK_ORDER_LIFECYCLE_DEFINITION }
+export { PART_LIFECYCLE_DEFINITION }
 
 /**
  * Insert the fixed system user if not already present.
@@ -187,43 +184,4 @@ export async function seedStandardPartLifecycle(
   await seedSystemUser(db)
   await seedPartLifecycle(db)
   await seedPartItemTypeConfig(db)
-}
-
-/**
- * Seed the Work Order lifecycle + item-type link. beforeAll-safe like the
- * Part helpers (first-writer-wins on the definition, last-writer-wins on
- * the config link).
- */
-export async function seedWorkOrderLifecycle(
-  db: TestDbInstance,
-  systemUserId: string = SYSTEM_USER_ID,
-): Promise<void> {
-  await seedSystemUser(db)
-  await db
-    .insert(lifecycleDefinitions)
-    .values({
-      id: LIFECYCLE_IDS.workOrder,
-      name: 'Work Order - Test Lifecycle',
-      version: 1,
-      workflowType: 'strict',
-      definition: WORK_ORDER_LIFECYCLE_DEFINITION,
-      isActive: true,
-      lifecycleType: 'Free',
-    })
-    .onConflictDoNothing()
-  const config = { lifecycleDefinitionId: LIFECYCLE_IDS.workOrder }
-  await db
-    .insert(itemTypeConfigs)
-    .values({
-      itemType: 'WorkOrder',
-      config,
-      modifiedBy: systemUserId,
-    })
-    .onConflictDoUpdate({
-      target: itemTypeConfigs.itemType,
-      set: { config, modifiedBy: systemUserId },
-    })
-  // Definitions written straight to the table bypass LifecycleDefinitionService, which is
-  // where the lifecycle memo is normally dropped
-  ItemTypeRegistry.invalidateLifecycleCache()
 }

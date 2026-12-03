@@ -4,15 +4,11 @@
 import {
   AlertTriangle,
   CheckSquare,
-  ClipboardCheck,
   Cpu,
   FileText,
   GitBranch,
-  Hammer,
   HardDrive,
   Package,
-  PackageCheck,
-  Wrench,
 } from 'lucide-react'
 import { registerNavGroup } from '@/ui/nav-registry'
 
@@ -20,11 +16,9 @@ import { registerNavGroup } from '@/ui/nav-registry'
  * The item groups core ships. Imported once, for its side effect, by the
  * sidebar.
  *
- * Requirements and MES are declared here because their routes still
- * live in this package; each is tagged with its feature module so a deployment
- * that switches the module off loses the group with it. When one becomes a
- * package of its own, its block moves to that package's client registration
- * and nothing else here changes.
+ * A module package declares its own group from its client registration,
+ * tagged with its feature module so a deployment that switches the module
+ * off loses the group with it.
  */
 registerNavGroup({
   id: 'plm',
@@ -53,33 +47,5 @@ registerNavGroup({
       testId: 'nav-issues',
     },
     { to: '/tasks', label: 'Tasks', icon: CheckSquare },
-  ],
-})
-
-registerNavGroup({
-  id: 'mes',
-  label: 'MES',
-  order: 30,
-  module: 'mes',
-  items: [
-    {
-      to: '/work-orders',
-      label: 'Work Orders',
-      icon: Wrench,
-      testId: 'nav-work-orders',
-    },
-    {
-      to: '/work-instructions',
-      label: 'Work Instructions',
-      icon: ClipboardCheck,
-      testId: 'nav-work-instructions',
-    },
-    {
-      to: '/physical-parts',
-      label: 'Physical Parts',
-      icon: PackageCheck,
-      testId: 'nav-physical-parts',
-    },
-    { to: '/tools', label: 'Tools', icon: Hammer, testId: 'nav-tools' },
   ],
 })

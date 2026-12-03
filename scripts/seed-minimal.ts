@@ -42,9 +42,6 @@ const IDS = {
   changeOrderWorkflow: LIFECYCLE_IDS.changeOrder,
   flexibleChangeOrderWorkflow: LIFECYCLE_IDS.flexibleChangeOrder,
   issueLifecycle: LIFECYCLE_IDS.issue,
-  toolLifecycle: LIFECYCLE_IDS.tool,
-  physicalPartLifecycle: LIFECYCLE_IDS.physicalPart,
-  workOrderLifecycle: LIFECYCLE_IDS.workOrder,
 }
 
 try {
@@ -290,21 +287,9 @@ try {
       },
     },
     {
-      itemType: 'Tool',
-      config: {
-        lifecycleDefinitionId: IDS.toolLifecycle,
-      },
-    },
-    {
       itemType: 'Task',
       config: {
         lifecycleDefinitionId: LIFECYCLE_IDS.task,
-      },
-    },
-    {
-      itemType: 'WorkInstruction',
-      config: {
-        lifecycleDefinitionId: LIFECYCLE_IDS.workInstruction,
       },
     },
     {
@@ -312,18 +297,6 @@ try {
       itemType: 'Software',
       config: {
         lifecycleDefinitionId: LIFECYCLE_IDS.part,
-      },
-    },
-    {
-      itemType: 'PhysicalPart',
-      config: {
-        lifecycleDefinitionId: IDS.physicalPartLifecycle,
-      },
-    },
-    {
-      itemType: 'WorkOrder',
-      config: {
-        lifecycleDefinitionId: IDS.workOrderLifecycle,
       },
     },
   ]

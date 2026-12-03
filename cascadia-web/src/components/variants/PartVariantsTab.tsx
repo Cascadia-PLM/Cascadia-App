@@ -10,9 +10,7 @@ import { PartConfigurator } from './PartConfigurator'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
-import type { MbomConfigurationInput } from '@/components/mbom/CreateMbomDialog'
-import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
-import { useModuleEnabled } from '@/hooks/useFeatureModules'
+import { Slot } from '@/ui/slot-registry'
 import {
   Badge,
   Button,
@@ -50,7 +48,6 @@ export function PartVariantsTab({
   isEditing: boolean
 }) {
   const { alert } = useAlertDialog()
-  const mesEnabled = useModuleEnabled('mes')
   const partId = part.id!
 
   const [model, setModel] = useState<OptionModel>(
@@ -63,9 +60,6 @@ export function PartVariantsTab({
   const [variantCode, setVariantCode] = useState(part.variantCode ?? '')
   const [dirty, setDirty] = useState(false)
   const [selections, setSelections] = useState<Record<string, string>>({})
-  const [mbomConfig, setMbomConfig] = useState<MbomConfigurationInput | null>(
-    null,
-  )
   const { data: design } = useQuery(
     entityQuery<Design>(
       'designs',
@@ -190,9 +184,7 @@ export function PartVariantsTab({
             <CardTitle>Configure</CardTitle>
             <CardDescription>
               Pick a value per family to see the BOM a configuration resolves
-              to. Save the selections as a make
-              {mesEnabled ? ', or derive a Manufacturing design from them' : ''}
-              .
+              to, then save the selections as a make.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -211,27 +203,22 @@ export function PartVariantsTab({
                     }
                   : undefined
               }
-              onCreateMbom={
-                design && mesEnabled
-                  ? (chosen) => {
-                      const matching = makes.find(
-                        (m) =>
-                          m.active &&
-                          Object.keys(m.selections).length ===
-                            Object.keys(chosen).length &&
-                          Object.entries(m.selections).every(
-                            ([k, v]) => chosen[k] === v,
-                          ),
-                      )
-                      setMbomConfig({
-                        rootItemId: partId,
-                        rootItemNumber: part.itemNumber ?? '',
-                        makeCode: matching?.code,
-                        selections: chosen,
-                      })
-                    }
-                  : undefined
-              }
+              renderActions={({ valid }) => (
+                <Slot
+                  name="part-configuration-actions"
+                  props={{
+                    part: { id: partId, itemNumber: part.itemNumber ?? '' },
+                    design: design && {
+                      id: design.id,
+                      code: design.code,
+                      name: design.name,
+                    },
+                    selections,
+                    makes,
+                    valid,
+                  }}
+                />
+              )}
             />
           </CardContent>
         </Card>
@@ -347,19 +334,6 @@ export function PartVariantsTab({
           </CardContent>
         </Card>
       </div>
-
-      {design && mbomConfig && (
-        <CreateMbomDialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setMbomConfig(null)
-          }}
-          sourceDesignId={design.id}
-          sourceDesignCode={design.code}
-          sourceDesignName={design.name}
-          configuration={mbomConfig}
-        />
-      )}
     </div>
   )
 }

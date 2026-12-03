@@ -5,9 +5,9 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import type {
   QualificationContribution,
+  QualificationRow,
   QualificationScope,
-} from '@/services/qualification-sources'
-import type { QualificationRow } from '@/services/QualificationService'
+} from '@cascadia/commons/services/types/qualification'
 import { db } from '@/db'
 import { itemRelationships, items } from '@/db/schema'
 import { NotFoundError, ValidationError } from '@/errors'

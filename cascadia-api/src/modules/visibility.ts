@@ -3,10 +3,10 @@
 
 import { and, eq, inArray, isNull, not, notInArray, or } from 'drizzle-orm'
 import {
+  assertDesignTypeEnabled,
   assertItemTypeEnabled,
-  assertModuleEnabled,
+  disabledDesignTypes,
   disabledItemTypes,
-  isModuleEnabled,
 } from './enablement'
 import type { SQL } from 'drizzle-orm'
 import { db } from '@/db'
@@ -20,7 +20,9 @@ import { designs, items } from '@/db/schema'
  *
  *  - an item whose *type* the module owns (a Requirement, a Tool);
  *  - an item of a core type that lives in a design the module owns — the
- *    Parts of a Manufacturing design are MES's, although each is a Part.
+ *    Parts of a design whose *design type* a module declares
+ *    (`FeatureModuleDef.designTypes`) are that module's, although each is a
+ *    Part.
  *
  * **For presentation only.** Search, lists and graphs push this onto their
  * conditions. Nothing that computes over a design — release, clone, branch
@@ -28,15 +30,12 @@ import { designs, items } from '@/db/schema'
  * that skipped them would corrupt the design they belong to.
  */
 
-/** The design type the MES module owns. */
-export const MANUFACTURING_DESIGN_TYPE = 'Manufacturing'
-
 /** Ids of the designs a switched-off module owns, as a subquery. */
-function hiddenDesignIds() {
+function hiddenDesignIds(hiddenTypes: Array<string>) {
   return db
     .select({ id: designs.id })
     .from(designs)
-    .where(eq(designs.designType, MANUFACTURING_DESIGN_TYPE))
+    .where(inArray(designs.designType, hiddenTypes))
 }
 
 /**
@@ -52,9 +51,13 @@ export function moduleVisibleItemsCondition(): SQL<unknown> | undefined {
     parts.push(notInArray(items.itemType, hiddenTypes))
   }
 
-  if (!isModuleEnabled('mes')) {
+  const hiddenDesignTypes = disabledDesignTypes()
+  if (hiddenDesignTypes.length > 0) {
     parts.push(
-      or(isNull(items.designId), notInArray(items.designId, hiddenDesignIds())),
+      or(
+        isNull(items.designId),
+        notInArray(items.designId, hiddenDesignIds(hiddenDesignTypes)),
+      ),
     )
   }
 
@@ -66,9 +69,10 @@ export function moduleVisibleItemsCondition(): SQL<unknown> | undefined {
  * owns, or `undefined` when every module is on.
  */
 export function moduleVisibleDesignsCondition(): SQL<unknown> | undefined {
-  return isModuleEnabled('mes')
-    ? undefined
-    : notInArray(designs.designType, [MANUFACTURING_DESIGN_TYPE])
+  const hiddenTypes = disabledDesignTypes()
+  return hiddenTypes.length > 0
+    ? notInArray(designs.designType, hiddenTypes)
+    : undefined
 }
 
 /**
@@ -78,8 +82,9 @@ export function moduleVisibleDesignsCondition(): SQL<unknown> | undefined {
 export async function moduleHiddenDesignIds(
   designIds: ReadonlyArray<string>,
 ): Promise<Set<string>> {
-  if (isModuleEnabled('mes') || designIds.length === 0) return new Set()
-  const rows = await hiddenDesignIds()
+  const hiddenTypes = disabledDesignTypes()
+  if (hiddenTypes.length === 0 || designIds.length === 0) return new Set()
+  const rows = await hiddenDesignIds(hiddenTypes)
   const hidden = new Set(rows.map((row) => row.id))
   return new Set(designIds.filter((id) => hidden.has(id)))
 }
@@ -107,6 +112,22 @@ export async function isModuleHiddenDesign(designId: string): Promise<boolean> {
 }
 
 /**
+ * Refuse, with `FEATURE_DISABLED`, a request for a design a switched-off
+ * module owns. No query when every module is on.
+ */
+export async function assertDesignModuleVisible(
+  designId: string,
+): Promise<void> {
+  if (disabledDesignTypes().length === 0) return
+  const [row] = await db
+    .select({ designType: designs.designType })
+    .from(designs)
+    .where(eq(designs.id, designId))
+    .limit(1)
+  if (row) assertDesignTypeEnabled(row.designType)
+}
+
+/**
  * Refuse, with `FEATURE_DISABLED`, a request that names an item a switched-off
  * module owns. For items a request carries in its body — a change order's
  * affected items, say — which no path gate sees.
@@ -117,13 +138,16 @@ export async function assertItemsModuleVisible(
   const hidden = await moduleHiddenItemIds(itemIds)
   if (hidden.size === 0) return
   const rows = await db
-    .select({ itemType: items.itemType })
+    .select({ itemType: items.itemType, designType: designs.designType })
     .from(items)
+    .leftJoin(designs, eq(designs.id, items.designId))
     .where(inArray(items.id, [...hidden]))
   // By type first, for the message that names the right module; what is left
-  // is a core-typed item in a design MES owns.
+  // is a core-typed item in a design a switched-off module owns.
   for (const row of rows) assertItemTypeEnabled(row.itemType)
-  assertModuleEnabled('mes')
+  for (const row of rows) {
+    if (row.designType) assertDesignTypeEnabled(row.designType)
+  }
 }
 
 /**

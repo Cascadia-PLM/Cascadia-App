@@ -14,26 +14,30 @@ const adapt = tagged('Setup')
 
 const app = new Hono()
 
-// Step flags added after the wizard shipped default to false so progress
-// persisted by an older build still validates (and so a stale client that
-// omits the key doesn't get a 400).
-const setupProgressSchema = z.object({
-  orgInfo: z.boolean(),
-  users: z.boolean(),
-  ai: z.boolean(),
-  programs: z.boolean(),
-  tools: z.boolean().default(false),
-  dismissedAt: z.string().nullable(),
-})
+// Core's own steps are named; a step a module adds to the wizard
+// (`registerSetupStep` in the browser) keeps its flag under its own key, so
+// any other key is a boolean. Such a flag is simply absent until its step is
+// completed, which is also what progress persisted by an older build — or
+// sent by a stale client — looks like.
+const setupProgressSchema = z
+  .object({
+    orgInfo: z.boolean(),
+    users: z.boolean(),
+    ai: z.boolean(),
+    programs: z.boolean(),
+    dismissedAt: z.string().nullable(),
+  })
+  .catchall(z.boolean())
 
 type SetupProgress = z.infer<typeof setupProgressSchema>
 
-const DEFAULT_PROGRESS: SetupProgress = {
+// Core's own steps. Not typed as the whole progress: the catch-all for
+// module steps is boolean, and `dismissedAt` is not.
+const DEFAULT_PROGRESS = {
   orgInfo: false,
   users: false,
   ai: false,
   programs: false,
-  tools: false,
   dismissedAt: null,
 }
 

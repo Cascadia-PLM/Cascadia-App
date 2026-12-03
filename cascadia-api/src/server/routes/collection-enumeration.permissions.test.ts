@@ -14,7 +14,7 @@
  *
  * The list comes from the routers themselves, not from a hand-written table:
  * every GET whose composed path carries no `:` parameter — collection roots
- * plus static sub-paths like `/physical-parts/recall`. A collection route
+ * plus static sub-paths like `/designs/families`. A collection route
  * added later is therefore enumerated automatically, and an unscoped one
  * fails this suite the day it lands.
  *
@@ -23,8 +23,7 @@
  * **Leak leg.** As an *outsider* — a user holding every RBAC verb but
  * belonging to no program — no 2xx response may contain any of the member's
  * fixture UUIDs. Matching against the response *text* keeps it shape-agnostic:
- * the envelopes differ wildly (`{items}`, `{files, count}`, `{physicalParts}`,
- * SysML projects) and none of that matters to "is this id in there". Two
+ * the envelopes differ wildly (`{items}`, `{files, count}`, `{designs}`) and none of that matters to "is this id in there". Two
  * deliberate narrowings, both non-disclosure rather than leniency: a non-2xx
  * body is not read, because a refusal or a validation error that echoes the
  * id back tells the caller only what they already typed; and an id the caller
@@ -55,13 +54,12 @@
  * `registerRoutes` at composition time, and importing them here would break
  * `npm run boundary:check`. A module's collection routes, and the typed lists
  * of the item types it adds, are covered by a twin of this suite in the
- * module — Requirements has one
- * (`collection-enumeration.requirements.permissions.test.ts`); the design
- * engine does not yet, and that gap is real.
+ * module (`collection-enumeration.<module>.permissions.test.ts`); the design
+ * engine does not have one yet, and that gap is real.
  *
  * Companion suites, kept because enumeration cannot explain itself:
  * `program-isolation.permissions.test.ts` (the narrative version, on
- * items/change-orders/work-orders), `enterprise-search.permissions.test.ts`,
+ * items and change orders), `enterprise-search.permissions.test.ts`,
  * `manufacturer-parts.permissions.test.ts`.
  *
  * Run: npx vitest run cascadia-api/src/server/routes/collection-enumeration.permissions.test.ts
@@ -96,9 +94,7 @@ import itemsRoutes from './items'
 import jobsRoutes from './jobs'
 import lifecyclesRoutes from './lifecycles'
 import manufacturerPartsRoutes from './manufacturer-parts'
-import mbomRoutes from './mbom'
 import partsRoutes from './parts'
-import physicalPartsRoutes from './physical-parts'
 import programsRoutes from './programs'
 import relationshipsRoutes from './relationships'
 import reportsRoutes from './reports'
@@ -107,12 +103,9 @@ import softwareRoutes from './software'
 import tagsRoutes from './tags'
 import tasksRoutes from './tasks'
 import threadRoutes from './thread'
-import toolsRoutes from './tools'
 import usersRoutes from './users'
 import webhooksRoutes from './webhooks'
 import eventsRoutes from './events'
-import workInstructionsRoutes from './work-instructions'
-import workOrdersRoutes from './work-orders'
 import workflowsRoutes from './workflows'
 import workspacesRoutes from './workspaces'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -130,8 +123,6 @@ import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
-import { WorkOrderService } from '@/services/WorkOrderService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { ITEM_TYPE_RESOURCES } from '@/items/item-type-resources'
@@ -242,9 +233,7 @@ describe('collection routes, enumerated — outsider enumeration', () => {
     { mount: '/api/v1/jobs', router: jobsRoutes },
     { mount: '/api/v1/lifecycles', router: lifecyclesRoutes },
     { mount: '/api/v1/manufacturer-parts', router: manufacturerPartsRoutes },
-    { mount: '/api/v1/mbom', router: mbomRoutes },
     { mount: '/api/v1/parts', router: partsRoutes },
-    { mount: '/api/v1/physical-parts', router: physicalPartsRoutes },
     { mount: '/api/v1/programs', router: programsRoutes },
     { mount: '/api/v1/relationships', router: relationshipsRoutes },
     { mount: '/api/v1/reports', router: reportsRoutes },
@@ -253,11 +242,8 @@ describe('collection routes, enumerated — outsider enumeration', () => {
     { mount: '/api/v1/tags', router: tagsRoutes },
     { mount: '/api/v1/tasks', router: tasksRoutes },
     { mount: '/api/v1/thread', router: threadRoutes },
-    { mount: '/api/v1/tools', router: toolsRoutes },
     { mount: '/api/v1/users', router: usersRoutes },
     { mount: '/api/v1/webhooks', router: webhooksRoutes },
-    { mount: '/api/v1/work-instructions', router: workInstructionsRoutes },
-    { mount: '/api/v1/work-orders', router: workOrdersRoutes },
     { mount: '/api/v1/workflows', router: workflowsRoutes },
     { mount: '/api/v1/workspaces', router: workspacesRoutes },
   ]
@@ -375,11 +361,7 @@ describe('collection routes, enumerated — outsider enumeration', () => {
 
     const partId = await make<Part>('Part', {
       partType: 'Manufacture',
-      trackingMode: 'serial',
     })
-    // Re-read for its masterId, which the physical-part fixture is keyed on.
-    const part = await ItemService.findById(partId)
-    if (!part?.masterId) throw new Error('part fixture has no masterId')
 
     // A BOM child, so `GET /relationships?designId=` has an edge to disclose.
     // Without one it answers `{ relationships: [] }` to everybody and the
@@ -399,15 +381,8 @@ describe('collection routes, enumerated — outsider enumeration', () => {
       Document: await make('Document'),
       Task: await make('Task'),
       Issue: await make('Issue'),
-      Tool: await make('Tool', {
-        toolType: 'manufacturing',
-        toolSubtype: 'fixture',
-      }),
       Software: await make('Software'),
-      WorkInstruction: await make('WorkInstruction', { outputPartId: partId }),
-      // The three whose creation is not a plain ItemService.create: an ECO
-      // needs its design links, and the two physical-lane types carry no
-      // designId at all.
+      // Not a plain ItemService.create: an ECO needs its design links.
       ChangeOrder: (
         await ChangeOrderService.create(
           {
@@ -419,26 +394,6 @@ describe('collection routes, enumerated — outsider enumeration', () => {
           member.id,
         )
       ).id!,
-      WorkOrder: (
-        await WorkOrderService.create(
-          {
-            partId,
-            quantity: 1,
-            programId: program.id,
-            assignedTo: [],
-          } as never,
-          member.id,
-        )
-      ).id,
-      PhysicalPart: (
-        await PhysicalPartService.register(
-          {
-            partMasterId: part.masterId,
-            serialNumber: `SN-${nonce}`,
-          },
-          member.id,
-        )
-      ).physicalPart.id,
     }
 
     expect(Object.keys(byType).sort()).toEqual(
@@ -539,21 +494,6 @@ describe('collection routes, enumerated — outsider enumeration', () => {
         label: 'GET /api/v1/programs',
         url: '/api/v1/programs?limit=500',
         serves: program.id,
-      },
-      {
-        label: 'GET /api/v1/work-orders',
-        url: '/api/v1/work-orders?limit=500',
-        serves: byType.WorkOrder,
-      },
-      {
-        label: 'GET /api/v1/physical-parts',
-        url: '/api/v1/physical-parts?limit=500',
-        serves: byType.PhysicalPart,
-      },
-      {
-        label: 'GET /api/v1/physical-parts/recall',
-        url: `/api/v1/physical-parts/recall?serialNumber=SN-${nonce}`,
-        serves: byType.PhysicalPart,
       },
       {
         label: 'GET /api/v1/relationships',

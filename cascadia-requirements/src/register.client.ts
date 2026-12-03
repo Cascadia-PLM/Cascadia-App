@@ -6,9 +6,7 @@ import { RequirementsTab } from '@/components/designs/RequirementsTab'
 import { GapAnalysisAction } from '@/components/gaps/GapAnalysisAction'
 import {
   PartRequirementPanels,
-  PhysicalPartEvidenceSection,
   ProgramRequirementsSection,
-  WorkOrderRequirementsSection,
 } from '@/components/requirements/slot-contributions'
 import { registerRequirementsResources } from '@/query/requirements-resources'
 import {
@@ -23,8 +21,8 @@ let done = false
 
 /**
  * Attach this module's UI to core: its sidebar group, its tab on the design
- * page, its cache resources, and the cards it adds to the design, part,
- * program, physical-part and work-order pages. Its own pages are whole
+ * page, its cache resources, and the cards it adds to the design, part and
+ * program pages. Its own pages are whole
  * routes, composed by the app's Vite config.
  *
  * Everything here is registered whether or not the deployment runs the
@@ -72,11 +70,9 @@ export function registerRequirementsClient(): void {
   registerSlot('design-header-actions', GapAnalysisAction)
   registerSlot('part-relationship-panels', PartRequirementPanels)
   registerSlot('program-overview-sections', ProgramRequirementsSection)
-  registerSlot('physical-part-sections', PhysicalPartEvidenceSection)
-  registerSlot(
-    'work-order-qualification-sections',
-    WorkOrderRequirementsSection,
-  )
+  // The evidence card on a physical part and the requirement table on a work
+  // order go onto pages the manufacturing module owns: the app's composition
+  // root registers those, since neither package imports the other.
 }
 
 /** Reset the once-guard. Tests only. */

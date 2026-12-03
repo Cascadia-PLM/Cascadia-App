@@ -16,9 +16,8 @@
  *
  * Both users here hold the same item-level permissions. The only difference
  * between them is program membership, so a 403 (or an absent row) can only
- * come from the design gate. The role also carries `tools:update` because the
- * design-less force-unlock fixture owns its file through a Tool; vault writes
- * are charged against the owning item type.
+ * come from the design gate. Vault writes are charged against the owning item
+ * type, so the design-less force-unlock fixture rides the same grants.
  * The role used to carry `documents:manage` as well, which existed solely to
  * satisfy `POST /:fileId/force-unlock`'s old tuple; nothing charges that
  * action now, and keeping it made a reader think the route was covered.
@@ -46,7 +45,6 @@ import { ErrorCode } from '@cascadia/commons/errors/codes'
 import filesRoutes from './files'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
-import type { Tool } from '@cascadia/commons/items/types/tool'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import {
   assignRoleToUser,
@@ -154,7 +152,7 @@ describe('file vault routes — program isolation', () => {
   }
 
   /**
-   * A file on an item that belongs to no design at all — a Tool.
+   * A file on an item that belongs to no design at all.
    *
    * `accessScopeCondition` admits these to everyone, on the same reasoning
    * `canAccessDesign` uses: they sit outside every program, so there is no
@@ -162,22 +160,29 @@ describe('file vault routes — program isolation', () => {
    * deliberate rather than as a hole the scoping missed.
    */
   async function designLessFile(owner: TestUser) {
-    const tool = await ItemService.create<Tool>(
-      'Tool',
-      {
-        itemType: 'Tool',
-        revision: 'A',
-        name: 'Shared Calibration Jig',
-        toolType: 'manufacturing',
-        toolSubtype: 'fixture',
-      },
-      owner.id,
+    // Written as a bare row: the point is an owning item with no design,
+    // and no core type's own create path produces one for a document.
+    const jig = takeFirst(
+      await testDb.db
+        .insert(items)
+        .values({
+          masterId: randomUUID(),
+          itemNumber: `DOC-JIG-${randomUUID().slice(0, 8)}`,
+          revision: 'A',
+          itemType: 'Document',
+          name: 'Shared Calibration Jig Drawing',
+          state: 'Draft',
+          designId: null,
+          createdBy: owner.id,
+          modifiedBy: owner.id,
+        })
+        .returning(),
     )
     const file = takeFirst(
       await testDb.db
         .insert(vaultFiles)
         .values({
-          itemId: tool.id!,
+          itemId: jig.id,
           fileName: 'jig.pdf',
           originalFileName: 'jig.pdf',
           fileSize: 512,
@@ -196,7 +201,7 @@ describe('file vault routes — program isolation', () => {
     await testDb.beginTransaction()
     permissionService.clearCache()
 
-    // Item permissions needed by the Part, Document, and Tool fixtures, but
+    // Item permissions needed by the Part and Document fixtures, but
     // no programs:manage (the cross-program bypass) or system:manage (the
     // force-unlock eviction override). Unique name because `roles` is shared
     // and suites run in parallel.
@@ -205,7 +210,6 @@ describe('file vault routes — program isolation', () => {
       createCustomTestRole(`Documents All ${randomUUID().slice(0, 8)}`, {
         documents: ['create', 'read', 'update', 'delete'],
         parts: ['create', 'read', 'update'],
-        tools: ['create', 'read', 'update'],
         designs: ['create', 'read'],
       }),
     )
@@ -469,7 +473,7 @@ describe('file vault routes — program isolation', () => {
 
     it('refuses a caller holding no system:manage, and leaves the lock standing', async () => {
       // On a design-less item, deliberately: `requireFileAccess` admits it
-      // (see `designLessFile` above), and the shared role satisfies the Tool
+      // (see `designLessFile` above), and the shared role satisfies the item
       // owner's update permission. The only gate left standing on this route
       // is therefore the eviction override. A 403 here is attributable to
       // that charge and to nothing else.

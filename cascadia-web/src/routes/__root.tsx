@@ -25,6 +25,7 @@ import { ChatPanelProvider, useChatPanel } from '../ai/chat-context'
 import { ChatPanel, ChatPanelButton } from '../components/ai'
 import { TourProvider } from '../tour'
 import type { QueryClient } from '@tanstack/react-query'
+import { isModuleOn } from '@/hooks/useFeatureModules'
 
 export interface RouterContext {
   queryClient: QueryClient
@@ -65,11 +66,9 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // goes home rather than rendering against an API that will refuse it.
     // The sidebar already offers no way here; this is for a bookmark or a
     // link in an old notification.
-    const owningModule = moduleOfWebPath(location.pathname)
     if (
-      owningModule &&
       session.modules &&
-      !session.modules.includes(owningModule)
+      !isModuleOn(new Set(session.modules), moduleOfWebPath(location.pathname))
     ) {
       throw redirect({ to: '/' })
     }

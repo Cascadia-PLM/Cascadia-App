@@ -10,10 +10,10 @@
  * because two walks reached it by different paths, a walk that stops one level
  * early — and none of them throws.
  *
- * The physical lane has its own suite (ThreadService.physical.test.ts), and
- * the lanes a module package fills are covered in that package; this one
- * covers BOM and the upstream/downstream item links, plus one at-context read, because branch isolation is the product's
- * core promise and the lanes have to respect it.
+ * The lanes a module package fills, and the upstream/downstream links a
+ * module's derivation edge adds, are covered in that package; this one covers
+ * the BOM lane, plus one at-context read, because branch isolation is the
+ * product's core promise and the lanes have to respect it.
  *
  * Assertions are about lane membership and identity — "the grandchild appears
  * exactly once, in engineering" — never node-count snapshots, which pass for
@@ -30,7 +30,6 @@ import {
   it,
 } from 'vitest'
 import { DesignService } from './DesignService'
-import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
 import { ThreadService } from './ThreadService'
 import { BranchService } from './BranchService'
 import type { ThreadNode, ThreadResponse } from './ThreadService'
@@ -209,25 +208,6 @@ describe('ThreadService non-physical lanes', () => {
       // contents, not its where-used. Where-used has its own endpoint, and a
       // thread that silently included parents would double every assembly.
       expect(laneOf(thread, parent.id!)).toBeUndefined()
-    })
-  })
-
-  describe('upstream and downstream item links', () => {
-    it('reaches both ends of an EBOM_SOURCE chain around the focal item', async () => {
-      const source = await createPart('Source')
-      const focal = await createPart('Focal')
-      const derived = await createPart('Derived')
-      await addEdge(source.id!, focal.id!, EBOM_SOURCE_RELATIONSHIP)
-      await addEdge(focal.id!, derived.id!, EBOM_SOURCE_RELATIONSHIP)
-
-      const thread = await ThreadService.getThread({
-        itemId: focal.id!,
-        upstreamDepth: 2,
-        downstreamDepth: 2,
-      })
-
-      expect(laneOf(thread, source.id!)).toBeDefined()
-      expect(laneOf(thread, derived.id!)).toBeDefined()
     })
   })
 

@@ -15,8 +15,10 @@
  *
  *  - a plain by-id read (GET /parts/:id)
  *  - a sub-resource read that runs through a service (GET /software/:id/tree)
- *  - a sub-resource write that hits its own tables, so AUTH-1's service-level
- *    gate never sees it (POST /work-instructions/:id/steps)
+ *
+ * The third shape — a sub-resource write that hits its own tables, so AUTH-1's
+ * service-level gate never sees it — is pinned where such a route lives, in
+ * the manufacturing module's `item-access.manufacturing.permissions.test.ts`.
  *
  * Both users hold the same RBAC role. The only difference between them is
  * program membership, which is the whole point.
@@ -37,11 +39,9 @@ import { Hono } from 'hono'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import partsRoutes from './parts'
 import softwareRoutes from './software'
-import workInstructionsRoutes from './work-instructions'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Software } from '@cascadia/commons/items/types/software'
-import type { WorkInstruction } from '@cascadia/commons/items/types/work-instruction'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { ItemService } from '@/items/services/ItemService'
@@ -62,13 +62,11 @@ describe('by-id item routes — program isolation', () => {
   const app = new Hono()
     .route('/api/v1/parts', partsRoutes)
     .route('/api/v1/software', softwareRoutes)
-    .route('/api/v1/work-instructions', workInstructionsRoutes)
 
   let member: TestUser
   let outsider: TestUser
   let partId: string
   let softwareId: string
-  let workInstructionId: string
 
   const cookies = new Map<string, string>()
 
@@ -84,7 +82,7 @@ describe('by-id item routes — program isolation', () => {
     await testDb.beginTransaction()
     permissionService.clearCache()
 
-    // Same role for both: 'User' carries parts/software/work_instructions
+    // Same role for both: 'User' carries parts/software
     // read and update, and no programs:manage — so neither of them has the
     // cross-program bypass, and RBAC cannot be what separates them.
     member = (await insertTestUserWithRole(testDb.db, 'User')).user
@@ -138,21 +136,6 @@ describe('by-id item routes — program isolation', () => {
       )
     ).id!
 
-    // A work instruction names the part it builds.
-    workInstructionId = (
-      await ItemService.create<WorkInstruction>(
-        'WorkInstruction',
-        {
-          itemType: 'WorkInstruction',
-          designId: design.id,
-          revision: 'A',
-          name: 'Gated Instruction',
-          outputPartId: partId,
-        },
-        member.id,
-      )
-    ).id!
-
     cookies.clear()
     for (const u of [member, outsider]) {
       const { sessionToken } = await SessionManager.createSession(u.id)
@@ -201,37 +184,5 @@ describe('by-id item routes — program isolation', () => {
 
     const allowed = await as(member).get(`/api/v1/software/${softwareId}/tree`)
     expect(allowed.status).toBe(200)
-  })
-
-  it('denies a non-member a sub-resource write AUTH-1 never sees', async () => {
-    // The step write goes to work_instruction_steps directly, so
-    // ItemService.update's design check is not in this path at all — the
-    // route gate is the only one there is.
-    const body = { title: 'Smuggled step from outside' }
-
-    await expectDenied(
-      await as(outsider).post(
-        `/api/v1/work-instructions/${workInstructionId}/steps`,
-        body,
-      ),
-    )
-
-    const allowed = await as(member).post(
-      `/api/v1/work-instructions/${workInstructionId}/steps`,
-      body,
-    )
-    expect(allowed.status).toBeLessThan(400)
-  })
-
-  it('refuses the non-member before reading the body, not after', async () => {
-    // A body the route would reject as invalid: the answer must still be 403.
-    // Otherwise the shape of a 400 tells an outsider what the payload should
-    // have been, and confirms the id exists.
-    const response = await as(outsider).post(
-      `/api/v1/work-instructions/${workInstructionId}/steps`,
-      {},
-    )
-
-    await expectDenied(response)
   })
 })

@@ -9,8 +9,10 @@
  * `by-id-enumeration.permissions.test.ts`, which enumerates core's routers and
  * cannot name these: the three routers the module mounts at the API root
  * (`/requirements`, `/test-plans`, `/test-cases`) and the ones it adds beneath
- * core's — part validation, an item's satisfied requirements, a physical
- * part's evidence, a design's traceability reads and a program's rollup.
+ * core's — part validation, an item's satisfied requirements, a design's
+ * traceability reads and a program's rollup. The evidence routes it builds for
+ * a physical part hang under another module's resource and are enumerated
+ * where both run (`cascadia-app/src/integration`).
  *
  * Same two legs over the same list. As an **outsider** — every RBAC verb, no
  * program — every by-id route must answer 403. As a **member**, the same
@@ -49,7 +51,6 @@ import designRequirementsRoutes from './design-requirements'
 import programRequirementsRoutes from './program-requirements'
 import partValidationRoutes from './part-validation'
 import itemRequirementsRoutes from './item-requirements'
-import physicalPartEvidenceRoutes from './physical-part-evidence'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
@@ -63,7 +64,6 @@ import {
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 
@@ -115,11 +115,6 @@ describe('the module’s by-id routes, enumerated — program isolation', () => 
     { mount: '/api/v1/test-cases', router: testCasesRoutes, primary: ':id' },
     { mount: '/api/v1/parts', router: partValidationRoutes, primary: ':id' },
     { mount: '/api/v1/items', router: itemRequirementsRoutes, primary: ':id' },
-    {
-      mount: '/api/v1/physical-parts',
-      router: physicalPartEvidenceRoutes,
-      primary: ':id',
-    },
     {
       mount: '/api/v1/designs',
       router: designRequirementsRoutes,
@@ -218,11 +213,7 @@ describe('the module’s by-id routes, enumerated — program isolation', () => 
 
     const partId = await make<Part>('Part', {
       partType: 'Manufacture',
-      trackingMode: 'serial',
     })
-    // Re-read for its masterId, which the physical-part fixture is keyed on.
-    const part = await ItemService.findById(partId)
-    if (!part?.masterId) throw new Error('part fixture has no masterId')
 
     idForMount = {
       '/api/v1/requirements': await make('Requirement'),
@@ -230,15 +221,6 @@ describe('the module’s by-id routes, enumerated — program isolation', () => 
       '/api/v1/test-cases': await make('TestCase'),
       '/api/v1/parts': partId,
       '/api/v1/items': partId,
-      '/api/v1/physical-parts': (
-        await PhysicalPartService.register(
-          {
-            partMasterId: part.masterId,
-            serialNumber: `SN-${Date.now()}`,
-          },
-          member.id,
-        )
-      ).physicalPart.id,
       '/api/v1/designs': design.id,
       '/api/v1/programs': program.id,
     }

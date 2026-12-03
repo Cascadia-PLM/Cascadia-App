@@ -36,6 +36,7 @@ const PROJECTS = [
   ['cascadia-web', 'tsconfig.typecheck.json', null],
   ['cascadia-workers-job', 'tsconfig.json', null],
   ['cascadia-design-engine', 'tsconfig.typecheck.json', null],
+  ['cascadia-manufacturing', 'tsconfig.typecheck.json', null],
   ['cascadia-requirements', 'tsconfig.typecheck.json', null],
   ['cascadia-system-architecture', 'tsconfig.typecheck.json', null],
   ['cascadia-app', 'tsconfig.json', 'cascadia-app/src/routeTree.gen.ts'],

@@ -89,48 +89,12 @@ export const numberingSchemes: Record<string, NumberingScheme> = {
     allowManualEntry: true,
   },
 
-  WorkInstruction: {
-    segments: [
-      { type: 'literal', value: 'WI' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  Tool: {
-    segments: [
-      { type: 'literal', value: 'TOOL' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
   Software: {
     segments: [
       { type: 'literal', value: 'SW' },
       { type: 'sequence', scope: 'global', padding: 6 },
     ],
     allowManualEntry: true,
-  },
-
-  // Physical instances (serialized units and lots). The item number is a
-  // stable handle — the display identity is the serial/lot number itself.
-  PhysicalPart: {
-    segments: [
-      { type: 'literal', value: 'PP' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: false,
-  },
-
-  // Matches the pre-promotion WO-###### format, so migrated numbers and
-  // new ones are indistinguishable.
-  WorkOrder: {
-    segments: [
-      { type: 'literal', value: 'WO' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: false,
   },
 }
 
@@ -156,19 +120,7 @@ export const familyNumberingConfig: Record<string, FamilyNumberingConfig> = {
   Issue: {
     enabled: false,
   },
-  WorkInstruction: {
-    enabled: false,
-  },
-  Tool: {
-    enabled: false,
-  },
   Software: {
-    enabled: false,
-  },
-  PhysicalPart: {
-    enabled: false,
-  },
-  WorkOrder: {
     enabled: false,
   },
 }

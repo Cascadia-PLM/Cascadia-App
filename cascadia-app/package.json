@@ -11,6 +11,7 @@
     "@cascadia/web": "*",
     "@cascadia/workers-job": "*",
     "@cascadia/design-engine": "*",
+    "@cascadia/manufacturing": "*",
     "@cascadia/requirements": "*",
     "@cascadia/system-architecture": "*"
   }

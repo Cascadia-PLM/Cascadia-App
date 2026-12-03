@@ -2,16 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import {
-  Archive,
-  ArrowLeft,
-  Copy,
-  Edit,
-  Factory,
-  Save,
-  Settings,
-  X,
-} from 'lucide-react'
+import { Archive, ArrowLeft, Copy, Edit, Save, Settings, X } from 'lucide-react'
 import { QuickJumpPills } from './QuickJumpPills'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { Design } from '@cascadia/commons/types/design'
@@ -57,7 +48,6 @@ export interface DesignPageHeaderProps {
   onCancelEdit?: () => void
   onArchive?: () => void
   onClone?: () => void
-  onReleaseToManufacturing?: () => void
 }
 
 export function DesignPageHeader({
@@ -73,7 +63,6 @@ export function DesignPageHeader({
   onCancelEdit,
   onArchive,
   onClone,
-  onReleaseToManufacturing,
 }: DesignPageHeaderProps) {
   // Get context badge variant based on current view mode
   const getContextBadgeVariant = () => {
@@ -194,6 +183,7 @@ export function DesignPageHeader({
                     name: design.name,
                     designType: design.designType,
                   },
+                  isHistoricalView,
                 }}
               />
               {onEdit && (
@@ -216,17 +206,6 @@ export function DesignPageHeader({
                   Clone
                 </Button>
               )}
-              {onReleaseToManufacturing &&
-                design.designType === 'Engineering' && (
-                  <Button
-                    variant="default"
-                    onClick={onReleaseToManufacturing}
-                    disabled={isHistoricalView}
-                  >
-                    <Factory className="h-4 w-4 mr-2" />
-                    Release to Manufacturing
-                  </Button>
-                )}
               {onArchive && design.designType !== 'Library' && (
                 <Button
                   variant="outline"

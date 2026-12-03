@@ -31,7 +31,7 @@ import {
   isItemTypeEnabled,
   setDisabledModulesForTesting,
 } from '@/modules/enablement'
-import { AppError, ErrorCode } from '@/errors'
+import { AppError } from '@/errors'
 import { getTypeHandler } from '@/items/type-handlers'
 
 const OWN_TYPES = ['Requirement', 'TestPlan', 'TestCase']
@@ -81,29 +81,22 @@ describe('requirements as a module package', () => {
     expect(disabledModuleErrorForPath('/api/v1/designs/abc')).toBeNull()
   })
 
-  it('is refused when switched off, and survives MES being switched off', () => {
-    process.env[DISABLED_MODULES_ENV] = ' MES '
-    setDisabledModulesForTesting(null)
-    expect(() => assertModuleConfiguration()).not.toThrow()
+  it('is refused when switched off, and leaves core alone', () => {
+    // This suite runs with Requirements and nothing else, so it is the only
+    // module there is to switch. How it and Manufacturing behave together is
+    // the app's suite.
     expect(enabledModules()).toEqual([REQUIREMENTS_MODULE])
-    for (const type of OWN_TYPES) {
-      expect(() => assertItemTypeEnabled(type)).not.toThrow()
-    }
-    // The evidence endpoint hangs off a manufacturing resource: without MES
-    // there is no physical part to evidence.
-    expect(
-      disabledModuleErrorForPath('/api/v1/physical-parts/abc/evidence')?.code,
-    ).toBe(ErrorCode.FEATURE_DISABLED)
 
     process.env[DISABLED_MODULES_ENV] = REQUIREMENTS_MODULE
     setDisabledModulesForTesting(null)
     expect(() => assertModuleConfiguration()).not.toThrow()
-    expect(enabledModules()).toEqual(['mes'])
+    expect(enabledModules()).toEqual([])
     for (const type of OWN_TYPES) {
       expect(isItemTypeEnabled(type)).toBe(false)
       expect(() => assertItemTypeEnabled(type)).toThrow(AppError)
     }
     expect(isItemTypeEnabled('Part')).toBe(true)
+    expect(() => assertItemTypeEnabled('Part')).not.toThrow()
   })
 
   it('keeps its data layer when switched off', () => {

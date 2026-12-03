@@ -33,29 +33,35 @@ resource — those ids exist only through declaration merging here.
 **What it registers into core** (`src/register.server.ts`,
 `src/services/thread-contributions.ts`, the type handlers):
 
-| Core asks                                                                    | This module answers                                                                                           |
-| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| What sits in the thread's requirements and validation lanes                  | `registerThreadItemType`, `registerThreadLane`, `registerThreadCoverage`, `registerPhysicalReach`             |
-| What a change to a part puts at risk                                         | `registerImpactRule` for `SATISFIES`, `VERIFIED_BY`, `VALIDATED_BY`                                           |
-| What follows a `VERIFIED_BY` link or unlink                                  | `registerRelationshipEffect` — the verification rollup, in the same transaction                               |
-| Which rows a work order's qualification holds                                | `registerQualificationSource` — `EvidenceService.qualificationFor`                                            |
-| Search columns, report tables, SysML types, usage inheritance, clone fix-ups | `TypeHandler.filterColumns` / `reportTableNames` / `sysml` / `usageFields` / `repointClone`                   |
-| How a requirement sheet is validated and sent                                | `registerImportType` in `src/requirements/definitions.ts`                                                     |
-| Routes beneath core resources                                                | `registerRoutes` on `designs`, `programs`, `parts`, `items`, `import`, `physical-parts`                       |
-| Cards on core pages                                                          | `registerSlot` — design header, part relationships, program overview, physical part, work-order qualification |
+| Core asks                                                                    | This module answers                                                                               |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| What sits in the thread's requirements and validation lanes                  | `registerThreadItemType`, `registerThreadLane`, `registerThreadCoverage`, `registerPhysicalReach` |
+| What a change to a part puts at risk                                         | `registerImpactRule` for `SATISFIES`, `VERIFIED_BY`, `VALIDATED_BY`                               |
+| What follows a `VERIFIED_BY` link or unlink                                  | `registerRelationshipEffect` — the verification rollup, in the same transaction                   |
+| Search columns, report tables, SysML types, usage inheritance, clone fix-ups | `TypeHandler.filterColumns` / `reportTableNames` / `sysml` / `usageFields` / `repointClone`       |
+| How a requirement sheet is validated and sent                                | `registerImportType` in `src/requirements/definitions.ts`                                         |
+| Which stored edges the item graph re-points onto the row it draws            | `registerGraphPinnedSourceEdgeTypes(['Evidences'])`                                               |
+| Routes beneath core resources                                                | `registerRoutes` on `designs`, `programs`, `parts`, `items`, `import`                             |
+| Cards on core pages                                                          | `registerSlot` — design header, part relationships, program overview                              |
 
-The lane _names_ (`requirements`, `validation`) and the wire field names of a
-qualification row stay core vocabulary: the API response shapes did not change
+The lane _names_ (`requirements`, `validation`) stay core vocabulary, and the
+wire types of a qualification row live in commons: the API response shapes did not change
 when the code moved.
 
 **Where it meets other optional features.**
 
-- **MES — through a registry, with no import either way.** Gap analysis asks
-  for a design's EBOM→MBOM mapping via `mbomMappingFor()`
+- **Manufacturing — through registries, with no import either way.** Gap
+  analysis asks for a design's EBOM→MBOM mapping via `mbomMappingFor()`
   (`src/services/mbom-mapping.ts`); `cascadia-app/src/modules.server.ts`
   registers `MbomService.mappingFor` as the provider. With no provider, gap
-  analysis reports no mapping gaps. The other direction — requirement
-  satisfaction on a work order — is the qualification source above.
+  analysis reports no mapping gaps. In the other direction Manufacturing owns
+  the registries and this package supplies what fills them, joined by the
+  app: `EvidenceService.qualificationFor` is the qualification source of a
+  work order's rollup; the evidence routes are a factory
+  (`createPhysicalPartEvidenceRoutes`) the app mounts under
+  `/physical-parts` with Manufacturing's permission tuples, only where both
+  modules run; and the evidence card and requirement table are exported
+  components the app registers into Manufacturing's slots.
 - **System Architecture — it imports this package.** That module declares
   `requires: ['requirements']`, registers an allocation hop
   (`registerAllocationHop`, `src/services/allocation-hops.ts`) and extends the
@@ -78,9 +84,12 @@ when the code moved.
   minted no migration.
 
 **Tests** run in their own Vitest project (`requirements`), whose setup
-(`src/requirements/testing/setup.ts`) loads the definitions, the data layer
-and the MBOM mapping provider before core's setup. The System Architecture
-and design-engine projects list that setup ahead of their own. Core's suite
+(`src/requirements/testing/setup.ts`) loads the definitions and the data
+layer before core's setup. The System Architecture and design-engine
+projects list that setup ahead of their own. A test that needs Manufacturing
+as well — qualification, MBOM gaps, evidence on a physical part — lives in
+`cascadia-app/src/integration/`, whose project registers and joins every
+module. Core's suite
 runs without this package, so a core test cannot create a requirement — a
 test of core behaviour that needs one lives here, named
 `<Subject>.requirements.test.ts`. Fixtures: `testing/lifecycles.ts`

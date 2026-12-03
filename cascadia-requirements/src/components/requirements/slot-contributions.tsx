@@ -3,6 +3,7 @@
 
 import { RequirementLinkingPanel } from './RequirementLinkingPanel'
 import type { SlotProps } from '@/ui/slot-registry'
+import type { RequirementQualificationRow } from '@/components/work-orders/RequirementQualificationCard'
 import { PartValidationPanel } from '@/components/parts/PartValidationPanel'
 import { EvidenceCard } from '@/components/physical-parts/EvidenceCard'
 import { ProgramRequirementsCard } from '@/components/programs/ProgramRequirementsCard'
@@ -50,20 +51,29 @@ export function ProgramRequirementsSection({
   return enabled ? <ProgramRequirementsCard programId={programId} /> : null
 }
 
-/** The physical part page's requirement-evidence card. */
+/**
+ * The physical part page's requirement-evidence card.
+ *
+ * This and the next are for pages the manufacturing module owns, so the
+ * slots they fill are that module's to declare and this module cannot name
+ * them: the props are stated here, and the app's client composition root
+ * registers the two (`cascadia-app/src/modules.client.ts`).
+ */
 export function PhysicalPartEvidenceSection({
   physicalPartId,
-}: SlotProps['physical-part-sections']) {
+}: {
+  physicalPartId: string
+}) {
   const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
   return enabled ? <EvidenceCard physicalPartId={physicalPartId} /> : null
 }
 
 /** A work order's requirement-satisfaction table. */
 export function WorkOrderRequirementsSection({
-  workOrderId,
-}: SlotProps['work-order-qualification-sections']) {
+  rows,
+}: {
+  rows: ReadonlyArray<RequirementQualificationRow>
+}) {
   const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
-  return enabled ? (
-    <RequirementQualificationCard workOrderId={workOrderId} />
-  ) : null
+  return enabled ? <RequirementQualificationCard rows={rows} /> : null
 }

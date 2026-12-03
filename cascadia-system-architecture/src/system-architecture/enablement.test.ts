@@ -72,7 +72,7 @@ describe('system architecture as a module package', () => {
       `requirements,${SYSTEM_ARCHITECTURE_MODULE}`
     setDisabledModulesForTesting(null)
     expect(() => assertModuleConfiguration()).not.toThrow()
-    expect(enabledModules()).toEqual(['mes'])
+    expect(enabledModules()).toEqual([])
   })
 
   it('keeps its data layer when switched off', () => {

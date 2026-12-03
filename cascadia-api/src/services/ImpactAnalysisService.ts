@@ -9,10 +9,10 @@ import { designs, itemRelationships, items } from '../db/schema'
 import { NotFoundError } from '../errors'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { moduleHiddenItemIds } from '../modules/visibility'
-import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
 import {
   impactRelationshipTypes,
   impactRule,
+  threadDesignTypeLane,
   threadItemType,
 } from './thread-lanes'
 import { LifecycleService } from './LifecycleService'
@@ -432,8 +432,8 @@ export class ImpactAnalysisService {
   }
 
   /**
-   * Traverse cross-domain relationships: EBOM_SOURCE and the edge types
-   * module packages registered.
+   * Traverse cross-domain relationships: the edge types module packages
+   * registered.
    */
   private static async traverseCrossDomain(
     itemId: string,
@@ -447,12 +447,9 @@ export class ImpactAnalysisService {
   ): Promise<void> {
     if (currentDepth > maxDepth) return
 
-    // The MBOM derivation, then every edge type a module package registered
-    // (`registerImpactRule`).
-    const crossDomainTypes = [
-      EBOM_SOURCE_RELATIONSHIP,
-      ...impactRelationshipTypes(),
-    ]
+    // Every edge type a module package registered (`registerImpactRule`):
+    // a manufacturing derivation, a requirement's claims.
+    const crossDomainTypes = impactRelationshipTypes()
 
     // The claims naming this item, and the ones it names, read through the
     // version lineage rather than by exact id: a revision moves only the
@@ -680,15 +677,6 @@ export class ImpactAnalysisService {
         }
         break
 
-      case EBOM_SOURCE_RELATIONSHIP:
-        reason = 'Manufacturing BOM derived from this engineering item'
-        if (changeType === 'revision') {
-          requiredAction = 'Update MBOM derivation to new revision'
-        } else if (changeType === 'obsolescence') {
-          requiredAction = 'Re-derive MBOM from replacement item'
-        }
-        break
-
       default: {
         // An edge type a module package registered describes itself.
         const rule = impactRule(node.relationshipType)
@@ -886,10 +874,7 @@ export class ImpactAnalysisService {
       .where(eq(designs.id, designId))
       .limit(1)
 
-    if (design?.designType === 'Manufacturing') {
-      return 'manufacturing'
-    }
-
-    return 'engineering'
+    // A design type a module package gave a lane of its own
+    return threadDesignTypeLane(design?.designType) ?? 'engineering'
   }
 }

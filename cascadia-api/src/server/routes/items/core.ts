@@ -33,6 +33,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { itemCreateRequestSchema } from '@/items/item-create-request'
 import {
   enrichItem,
+  enrichableItemTypes,
   enrichmentImageSchema,
 } from '@/items/enrichment/enrich-item'
 import { BranchService } from '@/services/BranchService'
@@ -45,6 +46,7 @@ import { apiHandler, created, parseQuery } from '@/api/handler'
 import { itemUpdateSchemaFor } from '@/api/schemas'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { assertNoUnknownKeys, rejectUnknownKeys } from '@/api/strict-body'
+import { prepareItemCreate } from '@/items/create-preparers'
 import { ItemTypeRegistry } from '@/items/registry'
 import { requireDesignAccess, requireItemAccess } from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
@@ -995,28 +997,11 @@ app.post(
           assertNoUnknownKeys(typeConfig.schema, { ...rest, itemType })
         }
 
-        // A work instruction has no design of its own — it borrows the one its
-        // output part lives in, so parametric blocks, MBOM inheritance, and part
-        // lookups all resolve in the right design. Resolved before the access
-        // checks below so permission is evaluated against the design the work
-        // instruction will actually land in, not one the caller supplied.
-        if (itemType === 'WorkInstruction') {
-          if (!itemData.outputPartId) {
-            throw new ValidationError(
-              'outputPartId is required: a work instruction must name the part it builds',
-            )
-          }
-          const outputPart = await ItemService.findById(itemData.outputPartId)
-          if (!outputPart || outputPart.itemType !== 'Part') {
-            throw new NotFoundError('Part', itemData.outputPartId)
-          }
-          if (!outputPart.designId) {
-            throw new ValidationError(
-              `Part ${outputPart.itemNumber} is not in a design and cannot be a work instruction's output part`,
-            )
-          }
-          itemData.designId = outputPart.designId
-        }
+        // A type whose design is not the caller's to choose resolves it here
+        // (`registerItemCreatePreparer`) — before the access checks below, so
+        // permission is evaluated against the design the item will actually
+        // land in, not one the caller supplied.
+        await prepareItemCreate(itemType, itemData)
 
         // If branchId provided, create on that branch
         if (branchId) {
@@ -1034,12 +1019,12 @@ app.post(
           // Check user has access to this design
           await requireDesignAccess(user.id, design.id)
 
-          // createOnBranch takes the item's design from the branch, so an output
-          // part living somewhere else would silently produce a work instruction
-          // whose design and output part disagree.
+          // createOnBranch takes the item's design from the branch, so a
+          // request resolved to some other design would silently produce an
+          // item whose design and whatever fixed it disagree.
           if (itemData.designId && itemData.designId !== branch.designId) {
             throw new ValidationError(
-              'Output part belongs to a different design than the target branch',
+              'The item belongs in a different design than the target branch',
             )
           }
 
@@ -1088,14 +1073,17 @@ app.post(
  * stays a plain object the OpenAPI document can describe.
  */
 const enrichItemSchema = z.object({
-  itemType: z.enum(['Part', 'Tool']),
+  // Whatever registered an enrichment: core's Part, then each module's types.
+  // Read as this router is first evaluated, which is after every composition
+  // root has registered — the same ordering the mounted routes rely on.
+  itemType: z.enum(enrichableItemTypes() as [string, ...Array<string>]),
   url: z.string().url().optional(),
   images: z.array(enrichmentImageSchema).max(MAX_ENRICHMENT_IMAGES).optional(),
 })
 
 // POST /api/items/enrich
 // Parse a dropped web link and/or dropped images into suggested field values,
-// custom attributes and (for tools) capabilities. Returns
+// custom attributes and (for a type that has them) capabilities. Returns
 // { aiEnabled: false, link } when no AI provider is connected.
 //
 // `/enrich-from-url` is the path this shipped under when a link was the only

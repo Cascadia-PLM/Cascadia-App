@@ -4,22 +4,25 @@
 /**
  * What a module package adds to the digital thread and to impact analysis.
  *
- * Core owns the thread's five lanes and walks two of them itself — the
- * engineering and manufacturing structure — plus the physical lane. What
- * populates the `requirements` and `validation` lanes is a module's: the item
- * types that sit in them, the edges that reach them, the coverage figures
- * computed over them. A deployment without such a module serves the same
- * response shape with those lanes empty and those figures at zero.
+ * Core owns the thread's five lane *names* and walks one lane itself: the
+ * engineering structure, which is the BOM of whatever design the focal item
+ * is in. What populates the other four is a module's: the item types and
+ * design types that sit in them, the edges that reach them, the coverage
+ * figures computed over them. A deployment without such a module serves the
+ * same response shape with those lanes empty and those figures at zero.
  *
- * Four registries, all filled from a composition root:
+ * The registries, all filled from a composition root:
  *
  * - `registerThreadItemType` — which lane an item type sits in;
+ * - `registerThreadDesignType` — which lane a design type gives its items;
+ * - `registerThreadDerivation` — an edge type that derives one design's
+ *   structure from another's, which the structure walk follows both ways;
  * - `registerThreadLane` — a walk that fills a lane from a focal item, and
  *   the count behind the thread summary's badge;
  * - `registerThreadCoverage` — one of the response's coverage figures;
- * - `registerPhysicalReach` — what else to pull in once the physical walk has
- *   reached its instances (where manufacturing execution meets a module that
- *   keeps evidence on them);
+ * - `registerPhysicalReach` — what else to pull in once a walk of the
+ *   physical lane has reached its instances (where the module that walks it
+ *   meets one that keeps evidence on them);
  * - `registerImpactRule` — an edge type impact analysis follows across
  *   lanes, and how it describes what it found.
  */
@@ -72,6 +75,54 @@ export function threadItemType(
 }
 
 // ---------------------------------------------------------------------------
+// Design types
+// ---------------------------------------------------------------------------
+
+const designTypeLanes = new Map<string, ThreadDomain>()
+
+/**
+ * Say which lane the items of a design type sit in. A design type nothing
+ * registered is engineering.
+ */
+export function registerThreadDesignType(
+  designType: string,
+  domain: ThreadDomain,
+): void {
+  designTypeLanes.set(designType, domain)
+}
+
+/** The lane registered for a design type, when one is. */
+export function threadDesignTypeLane(
+  designType: string | null | undefined,
+): ThreadDomain | undefined {
+  return designType ? designTypeLanes.get(designType) : undefined
+}
+
+// ---------------------------------------------------------------------------
+// Derivation edges
+// ---------------------------------------------------------------------------
+
+const derivationTypes: Array<string> = []
+
+/**
+ * Have the structure walk follow an edge type that derives one design's item
+ * from another's — source the original, target what was derived from it.
+ * Upstream (toward the source) is governed by the request's engineering
+ * switch and `upstreamDepth`, downstream by the manufacturing switch and
+ * `downstreamDepth`; the thread summary counts both.
+ */
+export function registerThreadDerivation(relationshipType: string): void {
+  if (!derivationTypes.includes(relationshipType)) {
+    derivationTypes.push(relationshipType)
+  }
+}
+
+/** The derivation edge types modules registered. */
+export function threadDerivationTypes(): ReadonlyArray<string> {
+  return derivationTypes
+}
+
+// ---------------------------------------------------------------------------
 // Lane walks
 // ---------------------------------------------------------------------------
 
@@ -79,8 +130,12 @@ export function threadItemType(
 export interface ThreadLaneWalk {
   /** The item the thread is drawn around. */
   itemId: string
+  /** The same item's identity, for a walk that reads its lineage or type. */
+  focal: { id: string; masterId: string; itemType: string }
   /** How far the request lets this lane go. Always above zero. */
   depth: number
+  /** The lanes the request asked for. */
+  requestedDomains: ReadonlyArray<ThreadDomain>
   lanes: ThreadLanes
   relationships: Array<ThreadEdge>
   visitedIds: Set<string>
@@ -111,6 +166,13 @@ export interface ThreadLaneWalk {
 export interface ThreadLaneContributor {
   /** The lane whose request switch and depth govern this walk. */
   domain: ThreadDomain
+  /**
+   * True for a walk over what is not versioned — units, lots, the orders
+   * that built them. It is skipped on a thread drawn at a version context
+   * (physical reality does not time-travel) and runs after every other
+   * lane's walk, so what those reached is already in the thread.
+   */
+  liveOnly?: boolean
   walk: (walk: ThreadLaneWalk) => Promise<void>
   /** How many links the thread summary counts for the lane. */
   countLinks?: (
@@ -135,7 +197,8 @@ export function threadLaneContributors(): ReadonlyArray<ThreadLaneContributor> {
 // ---------------------------------------------------------------------------
 
 /** The coverage figures of the response a module computes. */
-export type ThreadCoverageKey = 'requirementsCoverage' | 'testCoverage'
+export type ThreadCoverageKey =
+  'mbomCoverage' | 'requirementsCoverage' | 'testCoverage'
 
 export type ThreadCoverage = (
   lanes: ThreadLanes,
@@ -162,6 +225,10 @@ export function threadCoverage(
 
 // ---------------------------------------------------------------------------
 // The physical walk's reach
+//
+// Kept here rather than with the module that walks the physical lane: the
+// module that walks it and the one that follows on from it may not import
+// each other, so they meet in core — one registers, the other drains.
 // ---------------------------------------------------------------------------
 
 /** What the physical walk reached, handed on once it is done. */
@@ -229,6 +296,8 @@ export function impactRelationshipTypes(): Array<string> {
 /** Drop every registration. Tests only. */
 export function clearThreadContributions(): void {
   itemTypes.clear()
+  designTypeLanes.clear()
+  derivationTypes.length = 0
   laneContributors.length = 0
   coverage.clear()
   physicalReachHandlers.length = 0

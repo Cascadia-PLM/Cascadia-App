@@ -53,7 +53,6 @@ import { ItemRelationshipService } from '@/items/services/ItemRelationshipServic
 import { resolveEdgeGuardEnd } from '@/items/traceability-relationships'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { takeFirst } from '@/db/take-first'
-import { seedWorkOrderLifecycle } from '@/__tests__/fixtures/lifecycles'
 import '@/items/registerItemTypes.server'
 
 describe('RequirementService', () => {
@@ -64,10 +63,6 @@ describe('RequirementService', () => {
 
   beforeAll(async () => {
     await testDb.setup()
-    // A Free lifecycle this suite can rely on for the exempt-source case: the
-    // shared default seed is first-writer-wins, and other suites re-link Task
-    // and Tool.
-    await seedWorkOrderLifecycle(testDb.db)
   })
 
   afterAll(async () => {
@@ -1461,13 +1456,10 @@ describe('RequirementService', () => {
       ).rejects.toThrow(ItemCheckoutRequiredError)
     })
 
-    it('sends the rule to the requirement end only for an exempt source', async () => {
-      // WorkOrder runs the Free lifecycle seeded above, which is what makes a
-      // source exempt. A type with no lifecycle assigned is not exempt: an
-      // unresolvable kind fails closed, so the rule stays on the source.
-      expect(await resolveEdgeGuardEnd('WorkOrder', 'VERIFIED_BY')).toBe(
-        'target',
-      )
+    it('keeps the rule on the source unless the source is exempt', async () => {
+      // A type with no lifecycle assigned is not exempt: an unresolvable kind
+      // fails closed, so the rule stays on the source. The exempt-source half
+      // — a Free-lifecycle type of another module's — is the app's suite.
       expect(await resolveEdgeGuardEnd('UnmappedType', 'VERIFIED_BY')).toBe(
         'source',
       )
@@ -1477,7 +1469,6 @@ describe('RequirementService', () => {
       // its source: requiring the affected item to be checked out before it
       // could be added to the ECO would never terminate.
       expect(await resolveEdgeGuardEnd('ChangeOrder', 'Affects')).toBe('source')
-      expect(await resolveEdgeGuardEnd('WorkOrder', 'BOM')).toBe('source')
     })
 
     it('records satisfaction against the ECO part row, never the released one', async () => {

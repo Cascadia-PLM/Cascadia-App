@@ -23,15 +23,11 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // Every one of these is also a row in `items`, and feeds the cross-item
     // aggregates. `items` fans out to the aggregates on its own, so these
     // only need to name `items`.
-    parts: ['items', 'relationships', 'mbom'],
+    parts: ['items', 'relationships'],
     documents: ['items'],
     tasks: ['items'],
     issues: ['items'],
-    tools: ['items'],
     software: ['items'],
-    'work-instructions': ['items'],
-    'work-orders': ['items', 'physical-parts'],
-    'physical-parts': ['items', 'work-orders'],
 
     // A change order owns a branch; releasing one rewrites revisions across
     // every item type, so it invalidates the whole versioning surface.
@@ -52,8 +48,7 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // ---- Structure & organisation ---------------------------------------
     designs: ['items', 'programs', 'workspaces'],
     programs: ['designs', 'dashboard'],
-    relationships: ['items', 'parts', 'designs', 'mbom'],
-    mbom: ['items', 'parts'],
+    relationships: ['items', 'parts', 'designs'],
 
     // ---- Versioning ------------------------------------------------------
     // Item resolution is per-branch, so moving a branch pointer changes what
@@ -80,7 +75,7 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     users: ['admin', 'roles', 'programs', 'designs', 'auth'],
     roles: ['admin', 'users', 'auth'],
     admin: ['items', 'lifecycles'],
-    setup: ['auth', 'programs', 'users', 'tools'],
+    setup: ['auth', 'programs', 'users'],
     auth: ['setup'],
 
     // ---- Async work ------------------------------------------------------

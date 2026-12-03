@@ -27,10 +27,14 @@ import type { Hono } from 'hono'
  *   two-segment paths only (`/:id/…`), so it cannot shadow `/search`.
  * - `import` mounts under `/api/v1/import`, for the sheet import of an item
  *   type a module owns (`/requirements`).
- * - `physical-parts` mounts under `/api/v1/physical-parts`, two-segment
- *   paths only: what a module keeps on a serialized unit or lot.
+ *
+ * A module package that owns a resource may open a mount point of its own
+ * beneath it, for what other modules keep there — manufacturing does, under
+ * `/api/v1/physical-parts`. It declares the name by declaration merging on
+ * `PackageRouteMountPoints` and calls `mountRoutes` in its own router; who
+ * mounts there is settled in the composition root, which knows both.
  */
-export type RouteMountPoint =
+export type CoreRouteMountPoint =
   | 'api-root'
   | 'admin'
   | 'parts'
@@ -39,12 +43,29 @@ export type RouteMountPoint =
   | 'programs'
   | 'items'
   | 'import'
-  | 'physical-parts'
+
+/**
+ * Mount points module packages open. Empty here; a package adds its own:
+ *
+ *   declare module '@cascadia/api/api/route-registry' {
+ *     interface PackageRouteMountPoints { 'physical-parts': true }
+ *   }
+ */
+export interface PackageRouteMountPoints {}
+
+export type RouteMountPoint =
+  CoreRouteMountPoint | keyof PackageRouteMountPoints
 
 export interface RouteContribution {
   /** Path relative to the mount point, e.g. `/cad-settings`. */
   path: string
-  app: Hono
+  /**
+   * The sub-router, or a function that returns it. The function form is for
+   * a router that is itself a mount point: it is called when the owner of
+   * *this* mount point builds its routes — after every composition root has
+   * registered — so what other modules mounted beneath it is all there.
+   */
+  app: Hono | (() => Hono)
 }
 
 const registry = new Map<RouteMountPoint, Array<RouteContribution>>()
@@ -62,7 +83,7 @@ const registry = new Map<RouteMountPoint, Array<RouteContribution>>()
 export function registerRoutes(
   mount: RouteMountPoint,
   path: string,
-  app: Hono,
+  app: Hono | (() => Hono),
 ): void {
   const existing = registry.get(mount)
   if (existing) {
@@ -86,7 +107,11 @@ export function routesFor(mount: RouteMountPoint): Array<RouteContribution> {
 /** Mount every contribution for `mount` onto `app`. */
 export function mountRoutes(app: Hono, mount: RouteMountPoint): void {
   for (const contribution of routesFor(mount)) {
-    app.route(contribution.path, contribution.app)
+    const sub =
+      typeof contribution.app === 'function'
+        ? contribution.app()
+        : contribution.app
+    app.route(contribution.path, sub)
   }
 }
 

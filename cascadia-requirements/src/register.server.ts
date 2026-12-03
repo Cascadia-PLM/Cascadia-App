@@ -5,7 +5,6 @@ import designRequirements from '@/server/routes/design-requirements'
 import importRequirements from '@/server/routes/import-requirements'
 import itemRequirements from '@/server/routes/item-requirements'
 import partValidation from '@/server/routes/part-validation'
-import physicalPartEvidence from '@/server/routes/physical-part-evidence'
 import programRequirements from '@/server/routes/program-requirements'
 import requirements from '@/server/routes/requirements'
 import testCases from '@/server/routes/test-cases'
@@ -29,9 +28,8 @@ import {
 import { REQUIREMENTS_LIFECYCLES } from '@/requirements/lifecycles'
 import { VERIFIED_BY_RELATIONSHIP } from '@/requirements/relationships'
 import { registerRelationshipEffect } from '@/items/relationship-effects'
-import { EvidenceService } from '@/services/EvidenceService'
-import { registerQualificationSource } from '@/services/qualification-sources'
 import { registerRequirementsThread } from '@/services/thread-contributions'
+import { registerGraphPinnedSourceEdgeTypes } from '@/services/graph-contributions'
 import { rollupVerificationForMasters } from '@/services/verification-rollup'
 // Side effects: each registers its type handler — the table an item of the
 // type keeps its own columns in — and the module's domain events.
@@ -61,6 +59,11 @@ export function registerRequirementsData(): void {
   }
   JobTypeRegistry.register(importRequirementsConfig)
 
+  // An evidence edge is written against the instance it was observed on and
+  // pins the requirement version it claims; the graph re-points it onto the
+  // row it is drawing, as it does a work order's own edges.
+  registerGraphPinnedSourceEdgeTypes(['Evidences'])
+
   // A verification link changes what a requirement's derived status is
   // computed from, whichever path wrote or removed the edge.
   registerRelationshipEffect(VERIFIED_BY_RELATIONSHIP, async (tx, change) => {
@@ -70,11 +73,6 @@ export function registerRequirementsData(): void {
       ...(change.sourceId ? { testCaseId: change.sourceId } : {}),
     })
   })
-  // Where this module meets manufacturing execution: what a work order's
-  // output is qualified against.
-  registerQualificationSource((scope) =>
-    EvidenceService.qualificationFor(scope),
-  )
   // The thread lanes and impact rules: reads over data that is still there
   // when the module is off, where core's own visibility filter hides them.
   registerRequirementsThread()
@@ -115,7 +113,6 @@ export function registerRequirements(): void {
   registerRoutes('parts', '/', partValidation)
   registerRoutes('items', '/', itemRequirements)
   registerRoutes('import', '/', importRequirements)
-  registerRoutes('physical-parts', '/', physicalPartEvidence)
 }
 
 /** Reset the once-guards. Tests only. */

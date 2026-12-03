@@ -6,9 +6,9 @@ import { z } from 'zod'
 import { SetupWizard } from '@/components/setup/SetupWizard'
 
 const searchSchema = z.object({
-  step: z
-    .enum(['org', 'users', 'ai', 'programs', 'tools', 'summary'])
-    .optional(),
+  // A core step, or the id of one a module package registered. One the
+  // wizard does not offer lands on the summary.
+  step: z.string().max(64).optional(),
 })
 
 export const Route = createFileRoute('/setup')({

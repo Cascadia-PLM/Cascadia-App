@@ -11,7 +11,6 @@ import { OrgInfoStep } from './steps/OrgInfoStep'
 import { UsersStep } from './steps/UsersStep'
 import { AiKeysStep } from './steps/AiKeysStep'
 import { ProgramsStep } from './steps/ProgramsStep'
-import { ToolsStep } from './steps/ToolsStep'
 import { SummaryStep } from './steps/SummaryStep'
 import { useSetupStatus } from './hooks/useSetupStatus'
 import {
@@ -20,12 +19,12 @@ import {
   firstIncompleteStep,
   useCompleteSetup,
   useSetProgress,
+  useWizardSteps,
 } from './hooks/useSetupProgress'
 import { strings } from './strings'
 import type { SetupProgressState } from './hooks/useSetupStatus'
 import type { WizardStep } from './strings'
 import { Button } from '@/components/ui'
-import { useModuleEnabled } from '@/hooks/useFeatureModules'
 
 interface SetupWizardProps {
   step: WizardStep
@@ -36,20 +35,19 @@ export function SetupWizard({ step }: SetupWizardProps) {
   const statusQuery = useSetupStatus()
   const setProgress = useSetProgress()
   const completeSetup = useCompleteSetup()
-  const mesEnabled = useModuleEnabled('mes')
-
-  // The Tools step belongs to the MES module; a deployment without it steps
-  // straight over, in either direction.
-  const stepAfter = (current: WizardStep): WizardStep => {
-    const next = computeNextStep(current)
-    return next === 'tools' && !mesEnabled ? computeNextStep(next) : next
-  }
-  const stepBefore = (current: WizardStep): WizardStep => {
-    const previous = computePreviousStep(current)
-    return previous === 'tools' && !mesEnabled
-      ? computePreviousStep(previous)
-      : previous
-  }
+  // Core's steps and whatever module packages registered, minus the steps
+  // of a module this deployment has switched off — so the wizard never has
+  // to step over one.
+  const steps = useWizardSteps()
+  const stepAfter = (current: WizardStep) => computeNextStep(current, steps)
+  const stepBefore = (current: WizardStep) =>
+    computePreviousStep(current, steps)
+  // A step the URL names that is not offered here — unknown, or its module
+  // is off — shows the summary.
+  const moduleStep = steps.find(
+    (candidate) => candidate.id === step && candidate.component,
+  )
+  const isCoreStep = ['org', 'users', 'ai', 'programs'].includes(step)
 
   const progress: SetupProgressState = useMemo(
     () =>
@@ -58,7 +56,6 @@ export function SetupWizard({ step }: SetupWizardProps) {
         users: false,
         ai: false,
         programs: false,
-        tools: false,
         dismissedAt: null,
       },
     [statusQuery.data?.progress],
@@ -82,7 +79,7 @@ export function SetupWizard({ step }: SetupWizardProps) {
     })
   }
 
-  const markStepCompleted = async (key: keyof SetupProgressState) => {
+  const markStepCompleted = async (key: string) => {
     if (key === 'dismissedAt') return
     if (progress[key]) return
     const updated: SetupProgressState = { ...progress, [key]: true }
@@ -95,15 +92,7 @@ export function SetupWizard({ step }: SetupWizardProps) {
   }
 
   const advanceFrom = async (current: WizardStep) => {
-    const map: Record<WizardStep, keyof SetupProgressState | null> = {
-      org: 'orgInfo',
-      users: 'users',
-      ai: 'ai',
-      programs: 'programs',
-      tools: 'tools',
-      summary: null,
-    }
-    const key = map[current]
+    const key = steps.find((candidate) => candidate.id === current)?.progressKey
     if (key) await markStepCompleted(key)
     goTo(stepAfter(current))
   }
@@ -173,6 +162,7 @@ export function SetupWizard({ step }: SetupWizardProps) {
 
       <div className="flex flex-col md:flex-row flex-1">
         <SetupSidebar
+          steps={steps}
           current={step}
           progress={progress}
           onSelect={(s) => goTo(s)}
@@ -191,11 +181,14 @@ export function SetupWizard({ step }: SetupWizardProps) {
           {step === 'programs' && (
             <ProgramsStep onCompleted={() => void advanceFrom('programs')} />
           )}
-          {step === 'tools' && mesEnabled && (
-            <ToolsStep onCompleted={() => void advanceFrom('tools')} />
+          {moduleStep?.component && (
+            <moduleStep.component
+              onCompleted={() => void advanceFrom(moduleStep.id)}
+            />
           )}
-          {(step === 'summary' || (step === 'tools' && !mesEnabled)) && (
+          {!isCoreStep && !moduleStep && (
             <SummaryStep
+              steps={steps}
               progress={progress}
               onFinish={() => void handleFinish()}
               finishing={completeSetup.isPending}
@@ -203,12 +196,12 @@ export function SetupWizard({ step }: SetupWizardProps) {
           )}
 
           <SetupNav
-            current={step}
+            current={!isCoreStep && !moduleStep ? 'summary' : step}
             onBack={handleBack}
             onNext={handleNext}
             onSkipStep={handleSkipStep}
             canBack={step !== 'org'}
-            canNext={step !== 'summary'}
+            canNext={isCoreStep || moduleStep !== undefined}
           />
         </main>
       </div>

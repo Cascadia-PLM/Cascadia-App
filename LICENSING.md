@@ -40,6 +40,38 @@ no copyleft obligations. Support agreements, SLAs and hosting are available as w
 
 Contact: **kai@cascadiaplm.com**
 
+## Third-party components
+
+The AGPL and the commercial license both cover Cascadia's own code. The software
+Cascadia is built on and ships alongside keeps its own license, and neither of
+ours changes it.
+
+- **npm dependencies.** Every package that reaches a published image is checked
+  by `npm run license:thirdparty`, which fails on a license that is incompatible
+  with either of ours or that is missing altogether. `npm run notices` generates
+  the attribution file for them.
+- **Worker images.** Each Python worker image carries a `THIRD-PARTY-NOTICES`
+  file at `/app/THIRD-PARTY-NOTICES` naming what it redistributes; the same file
+  sits beside that worker's `Dockerfile` in this repository. Images built from a
+  conda environment also carry the upstream license texts under `/app/licenses`.
+
+Some of those components are copyleft. The one most deployments run is
+[Open CASCADE Technology](https://github.com/Open-Cascade-SAS/OCCT), the geometry
+kernel behind CAD conversion, licensed under LGPL-2.1 with the Open CASCADE
+exception. Others are named in the notices of the worker that uses them.
+
+What that means in practice:
+
+- **They stay under their own licenses for everyone, commercial licensees
+  included.** A commercial license removes the AGPL's obligations from
+  Cascadia's code. It cannot, and does not, relicense someone else's.
+- **They are separate, replaceable components.** Each is installed or loaded at
+  run time as its upstream publishes it, not compiled into Cascadia's code, and
+  you may substitute your own build.
+- **Their source is available.** Each notice gives the upstream location, and
+  you can request the corresponding source for any copyleft component we
+  distribute by writing to **info@cascadiaplm.com**.
+
 ## Contributions
 
 External contributions require signing our [Contributor License Agreement](./CLA.md).

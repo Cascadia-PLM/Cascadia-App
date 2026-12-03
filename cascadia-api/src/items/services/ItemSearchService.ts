@@ -21,18 +21,13 @@ import {
   changeOrders,
   designs,
   documents,
-  interfaces,
   issues,
   items,
   parts,
   physicalParts,
   programs,
-  requirements,
   software,
-  systemElements,
   tasks,
-  testCases,
-  testPlans,
   tools,
   workInstructions,
   workOrders,
@@ -727,13 +722,8 @@ export class ItemSearchService {
         'leadTimeDays',
       ],
       Document: ['description', 'fileName', 'mimeType'],
-      Requirement: ['description', 'type', 'priority', 'category'],
-      SystemElement: ['description', 'elementKind'],
-      Interface: ['description', 'interfaceKind'],
       Task: ['description', 'assignee', 'priority', 'dueDate'],
       ChangeOrder: ['changeType', 'priority', 'reasonForChange'],
-      TestPlan: ['scope', 'environment'],
-      TestCase: ['testType', 'executionStatus'],
       Issue: [
         'description',
         'severity',
@@ -769,7 +759,9 @@ export class ItemSearchService {
       ],
     }
 
-    const columns = typeSpecificColumns[type] || []
+    const columns =
+      typeSpecificColumns[type] ??
+      Object.keys(getTypeHandler(type)?.filterColumns ?? {})
     return Object.keys(columnFilters).some((col) => columns.includes(col))
   }
 
@@ -807,22 +799,6 @@ export class ItemSearchService {
         mimeType: documents.mimeType,
         fileSize: documents.fileSize,
       },
-      Requirement: {
-        description: requirements.description,
-        type: requirements.type,
-        priority: requirements.priority,
-        category: requirements.category,
-        verificationMethod: requirements.verificationMethod,
-        verificationStatus: requirements.verificationStatus,
-      },
-      SystemElement: {
-        description: systemElements.description,
-        elementKind: systemElements.elementKind,
-      },
-      Interface: {
-        description: interfaces.description,
-        interfaceKind: interfaces.interfaceKind,
-      },
       Task: {
         description: tasks.description,
         assignee: tasks.assignee,
@@ -837,15 +813,6 @@ export class ItemSearchService {
         reasonForChange: changeOrders.reasonForChange,
         riskLevel: changeOrders.riskLevel,
         impactAssessmentStatus: changeOrders.impactAssessmentStatus,
-      },
-      TestPlan: {
-        scope: testPlans.scope,
-        environment: testPlans.environment,
-      },
-      TestCase: {
-        testType: testCases.testType,
-        executionStatus: testCases.executionStatus,
-        environment: testCases.environment,
       },
       Issue: {
         description: issues.description,
@@ -900,7 +867,8 @@ export class ItemSearchService {
     }
 
     // Check type-specific columns
-    const typeColumns = typeColumnMaps[type]
+    const typeColumns =
+      typeColumnMaps[type] ?? getTypeHandler(type)?.filterColumns
     if (typeColumns?.[columnId]) {
       return this.buildFilterForColumn(typeColumns[columnId], filterValue)
     }
@@ -990,22 +958,6 @@ export class ItemSearchService {
         mimeType: documents.mimeType,
         fileSize: documents.fileSize,
       },
-      Requirement: {
-        description: requirements.description,
-        type: requirements.type,
-        priority: requirements.priority,
-        category: requirements.category,
-        verificationMethod: requirements.verificationMethod,
-        verificationStatus: requirements.verificationStatus,
-      },
-      SystemElement: {
-        description: systemElements.description,
-        elementKind: systemElements.elementKind,
-      },
-      Interface: {
-        description: interfaces.description,
-        interfaceKind: interfaces.interfaceKind,
-      },
       Task: {
         description: tasks.description,
         assignee: tasks.assignee,
@@ -1020,15 +972,6 @@ export class ItemSearchService {
         reasonForChange: changeOrders.reasonForChange,
         riskLevel: changeOrders.riskLevel,
         impactAssessmentStatus: changeOrders.impactAssessmentStatus,
-      },
-      TestPlan: {
-        scope: testPlans.scope,
-        environment: testPlans.environment,
-      },
-      TestCase: {
-        testType: testCases.testType,
-        executionStatus: testCases.executionStatus,
-        environment: testCases.environment,
       },
       Issue: {
         description: issues.description,
@@ -1085,7 +1028,8 @@ export class ItemSearchService {
     }
 
     // Check type-specific columns
-    const typeColumns = typeColumnMaps[type]
+    const typeColumns =
+      typeColumnMaps[type] ?? getTypeHandler(type)?.filterColumns
     if (typeColumns?.[criteria.sortField]) {
       return paginatedOrderBy(
         direction(typeColumns[criteria.sortField]),

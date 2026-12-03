@@ -28,3 +28,8 @@ export * from '@cascadia/api/db/schema'
 
 // design-engine
 export * from '@cascadia/design-engine/db/schema/design-engine'
+
+// system-architecture
+export * from '@cascadia/requirements/db/schema/requirements'
+
+export * from '@cascadia/system-architecture/db/schema/system-architecture'

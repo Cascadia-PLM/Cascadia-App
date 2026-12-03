@@ -8,12 +8,13 @@ import { notDeleted } from '../db/filters'
 import { designs, itemRelationships, items } from '../db/schema'
 import { NotFoundError } from '../errors'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
+import { moduleHiddenItemIds } from '../modules/visibility'
 import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
 import {
-  SATISFIES_RELATIONSHIP,
-  VERIFIED_BY_RELATIONSHIP,
-} from './RequirementService'
-import { VALIDATES_RELATIONSHIP } from './VerificationService'
+  impactRelationshipTypes,
+  impactRule,
+  threadItemType,
+} from './thread-lanes'
 import { LifecycleService } from './LifecycleService'
 import type { ThreadDomain } from './ThreadService'
 
@@ -177,9 +178,21 @@ export class ImpactAnalysisService {
       direction,
     )
 
+    // Items of a switched-off feature module are not reported: the deployment
+    // has no screen to act on them from, and naming them here would be the
+    // one read that still showed them. Pruned before the summary and the
+    // recommendations, so the counts describe the list that is returned.
+    const hidden = await moduleHiddenItemIds(
+      impactedNodes.map((node) => node.itemId),
+    )
+    const reportedNodes =
+      hidden.size === 0
+        ? impactedNodes
+        : impactedNodes.filter((node) => !hidden.has(node.itemId))
+
     // Convert nodes to ImpactedItem with severity and actions
     const impactedItems = await Promise.all(
-      impactedNodes.map((node) =>
+      reportedNodes.map((node) =>
         this.buildImpactedItem(node, changeType, sourceItem.designId),
       ),
     )
@@ -419,7 +432,8 @@ export class ImpactAnalysisService {
   }
 
   /**
-   * Traverse cross-domain relationships (EBOM_SOURCE, SATISFIES, VERIFIED_BY, VALIDATES).
+   * Traverse cross-domain relationships: EBOM_SOURCE and the edge types
+   * module packages registered.
    */
   private static async traverseCrossDomain(
     itemId: string,
@@ -433,11 +447,11 @@ export class ImpactAnalysisService {
   ): Promise<void> {
     if (currentDepth > maxDepth) return
 
+    // The MBOM derivation, then every edge type a module package registered
+    // (`registerImpactRule`).
     const crossDomainTypes = [
       EBOM_SOURCE_RELATIONSHIP,
-      SATISFIES_RELATIONSHIP,
-      VERIFIED_BY_RELATIONSHIP,
-      VALIDATES_RELATIONSHIP,
+      ...impactRelationshipTypes(),
     ]
 
     // The claims naming this item, and the ones it names, read through the
@@ -450,9 +464,6 @@ export class ImpactAnalysisService {
     // behind; downstream — what I name — follows a stale reference to the
     // row that replaced it.
     //   EBOM_SOURCE: source = EBOM (engineering), target = MBOM (manufacturing)
-    //   SATISFIES: source = Part, target = Requirement
-    //   VERIFIED_BY: source = TestCase, target = Requirement
-    //   VALIDATES: source = TestCase, target = Part
     const found: Array<{ relatedItemId: string; relationshipType: string }> = []
     for (const relationshipType of crossDomainTypes) {
       if (direction !== 'downstream') {
@@ -615,11 +626,6 @@ export class ImpactAnalysisService {
       return 'high'
     }
 
-    // Critical: Requirements with test cases, manufacturing items
-    if (node.itemType === 'Requirement' && node.domain === 'validation') {
-      return 'critical'
-    }
-
     if (node.domain === 'manufacturing') {
       return changeType === 'obsolescence' ? 'critical' : 'high'
     }
@@ -683,33 +689,16 @@ export class ImpactAnalysisService {
         }
         break
 
-      case SATISFIES_RELATIONSHIP:
-        reason = 'Satisfies this requirement'
-        if (changeType === 'specification_change') {
-          requiredAction = 'Verify requirement satisfaction still valid'
-        } else if (changeType === 'obsolescence') {
-          requiredAction = 'Identify alternative item to satisfy requirement'
+      default: {
+        // An edge type a module package registered describes itself.
+        const rule = impactRule(node.relationshipType)
+        if (rule) {
+          reason = rule.reason
+          requiredAction = rule.requiredAction?.[changeType]
+        } else {
+          reason = `Related through ${node.relationshipType} relationship`
         }
-        break
-
-      case VERIFIED_BY_RELATIONSHIP:
-        reason = 'Test case verifies this requirement'
-        if (changeType === 'specification_change') {
-          requiredAction = 'Update test case to verify new specification'
-        }
-        break
-
-      case VALIDATES_RELATIONSHIP:
-        reason = 'Test case validates this part'
-        if (changeType === 'revision') {
-          requiredAction = 'Re-run validation test on new revision'
-        } else if (changeType === 'obsolescence') {
-          requiredAction = 'Archive test case or redirect to replacement'
-        }
-        break
-
-      default:
-        reason = `Related through ${node.relationshipType} relationship`
+      }
     }
 
     // Add severity-specific context
@@ -882,15 +871,9 @@ export class ImpactAnalysisService {
     designId: string | null,
     itemType: string,
   ): Promise<ThreadDomain> {
-    // Test cases belong to validation domain
-    if (itemType === 'TestCase' || itemType === 'TestPlan') {
-      return 'validation'
-    }
-
-    // Requirements belong to requirements domain
-    if (itemType === 'Requirement') {
-      return 'requirements'
-    }
+    // A type a module package placed in a lane of its own
+    const registered = threadItemType(itemType)
+    if (registered) return registered.domain
 
     if (!designId) {
       return 'engineering'

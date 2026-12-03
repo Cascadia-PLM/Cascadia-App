@@ -69,6 +69,43 @@ export interface SlotProps {
       isLatestVersion: boolean
     }
   }
+  /**
+   * Extra actions in the design page header, left of Edit. Shown while the
+   * page is not being edited. Declared structurally, as the file slot is. A
+   * contribution owns its trigger and whatever it opens, and decides for
+   * itself which kinds of design it applies to.
+   */
+  'design-header-actions': {
+    design: { id: string; code: string; name: string; designType: string }
+  }
+  /**
+   * Extra panels at the foot of the part page's Relationships tab, below the
+   * relationships panel. `isEditing` is the page's edit mode — the one that
+   * holds the checkout lock — so a contribution that writes structure follows
+   * the same click-Edit policy the built-in panel does.
+   */
+  'part-relationship-panels': {
+    part: Part
+    branchId?: string
+    isEditing: boolean
+  }
+  /**
+   * Extra cards on the program page's overview, between the details card and
+   * the 3D viewer.
+   */
+  'program-overview-sections': { programId: string }
+  /**
+   * Extra cards on the physical part page, between the documents card and
+   * the genealogy.
+   */
+  'physical-part-sections': { physicalPartId: string }
+  /**
+   * Extra cards in a work order's qualification section, below the
+   * uncertified-materials list. The rollup itself is core's
+   * (`workOrderQualificationQuery`); what fills its rows is whichever module
+   * registered a qualification source, and that module renders them here.
+   */
+  'work-order-qualification-sections': { workOrderId: string }
 }
 
 export type SlotName = keyof SlotProps

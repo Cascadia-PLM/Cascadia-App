@@ -57,139 +57,81 @@ export interface RelationshipCatalogEntry {
   composite: boolean
   /** The SysML v2 relationship this serializes as, when it has one. */
   sysmlName?: string
+  /**
+   * The edges of this type form a tree: the relationship service refuses one
+   * that would close a loop. For a composite type whose readers walk it.
+   */
+  acyclic?: boolean
+  /**
+   * A named family the graph draws alike — one colour and line style for
+   * every edge type that carries it. Unset draws as a plain relationship.
+   */
+  family?: string
 }
 
-const SATISFYING_TYPES = ['Part', 'Software', 'Document'] as const
+/**
+ * Core catalogs no edge type of its own today: `BOM` and the other structural
+ * edges predate the catalog and are handled by name where they are read.
+ * Every entry is a module package's, added with `registerRelationshipType`.
+ */
+const CATALOG: Array<RelationshipCatalogEntry> = []
 
 /**
- * What a requirement may be allocated to: the items that can satisfy it, a
- * system element — the logical home a requirement has before any part
- * exists — and an interface, where an interface requirement lands. The element's own `REALIZED_BY` edge is the second hop to the part,
- * and the requirements matrix shows both.
+ * Every cataloged edge type: core's, then each module package's in the order
+ * they registered. Read it when it is needed rather than copying it — the
+ * array is the live one.
  */
-const ALLOCATION_TARGET_TYPES = [
-  ...SATISFYING_TYPES,
-  'SystemElement',
-  'Interface',
-] as const
+export const RELATIONSHIP_CATALOG: ReadonlyArray<RelationshipCatalogEntry> =
+  CATALOG
 
-/** What a system element is realized by: the physical and software items. */
-const REALIZING_TYPES = ['Part', 'Software'] as const
-
-export const RELATIONSHIP_CATALOG: ReadonlyArray<RelationshipCatalogEntry> = [
-  {
-    value: 'SATISFIES',
-    label: 'Satisfies',
-    description: 'This item satisfies the requirement',
-    sourceTypes: SATISFYING_TYPES,
-    targetTypes: ['Requirement'],
-    guardEnd: 'target-when-source-exempt',
-    suspectable: true,
-    composite: false,
-    sysmlName: 'Satisfy',
-  },
-  {
-    value: 'ALLOCATED_TO',
-    label: 'Allocated to',
-    description: 'This requirement is allocated to the item that will meet it',
-    sourceTypes: ['Requirement'],
-    targetTypes: ALLOCATION_TARGET_TYPES,
-    guardEnd: 'target-when-source-exempt',
-    suspectable: true,
-    composite: false,
-    sysmlName: 'Allocate',
-  },
-  {
-    value: 'VERIFIED_BY',
-    label: 'Verifies',
-    description: 'This test case verifies the requirement',
-    sourceTypes: ['TestCase'],
-    targetTypes: ['Requirement'],
-    guardEnd: 'target-when-source-exempt',
-    suspectable: true,
-    composite: false,
-    sysmlName: 'Verify',
-  },
-  {
-    value: 'VALIDATES',
-    label: 'Validates',
-    description: 'This test case validates the part',
-    sourceTypes: ['TestCase'],
-    targetTypes: ['Part'],
-    guardEnd: 'target-when-source-exempt',
-    suspectable: true,
-    composite: false,
-  },
-  {
-    value: 'DERIVES_FROM',
-    label: 'Derives from',
-    description: 'This requirement is derived from the parent requirement',
-    sourceTypes: ['Requirement'],
-    targetTypes: ['Requirement'],
-    guardEnd: 'target-when-source-exempt',
-    suspectable: false,
-    composite: false,
-    sysmlName: 'Derive',
-  },
-  {
-    value: 'DECOMPOSES',
-    label: 'Decomposes into',
-    description:
-      'This system element decomposes into the child element — the architecture tree, which is not the BOM',
-    sourceTypes: ['SystemElement'],
-    targetTypes: ['SystemElement'],
-    guardEnd: 'source',
-    suspectable: false,
-    // The architecture tree: a structural edge like `BOM`, so it joins the
-    // conflict signatures, and the relationship service refuses a cycle.
-    composite: true,
-    // Serialized as a composite PartUsage owned by the parent's definition.
-    sysmlName: 'PartUsage',
-  },
-  {
-    value: 'REALIZED_BY',
-    label: 'Realized by',
-    description:
-      'This system element is realized by the item that implements it',
-    sourceTypes: ['SystemElement'],
-    targetTypes: REALIZING_TYPES,
-    guardEnd: 'source',
-    suspectable: true,
-    composite: false,
-    sysmlName: 'Allocate',
-  },
-  {
-    value: 'CONNECTS',
-    label: 'Connects',
-    description:
-      'This interface attaches to the system element, at the port the link names — one end of a line in the block diagram',
-    sourceTypes: ['Interface'],
-    targetTypes: ['SystemElement'],
-    // What an interface joins is the interface's own content: changing it
-    // inside an ECO needs the interface checked out, not the elements.
-    guardEnd: 'source',
-    // Not judged for staleness: an attachment whose port has gone is
-    // reported as such by the architecture read instead.
-    suspectable: false,
-    composite: false,
-    sysmlName: 'ConnectionUsage',
-  },
-  {
-    value: 'Evidences',
-    label: 'Evidences',
-    description:
-      'This physical instance carries evidence that the requirement was met',
-    sourceTypes: ['PhysicalPart'],
-    targetTypes: ['Requirement'],
-    guardEnd: 'source',
-    suspectable: false,
-    composite: false,
-  },
-]
-
-const BY_VALUE: ReadonlyMap<string, RelationshipCatalogEntry> = new Map(
-  RELATIONSHIP_CATALOG.map((entry) => [entry.value, entry]),
+const BY_VALUE = new Map<string, RelationshipCatalogEntry>(
+  CATALOG.map((entry) => [entry.value, entry]),
 )
+
+/**
+ * Add an edge type a module package owns. Called from the package's
+ * definitions file, before anything derives a set from the catalog.
+ */
+export function registerRelationshipType(
+  entry: RelationshipCatalogEntry,
+): void {
+  if (BY_VALUE.has(entry.value)) {
+    throw new Error(`Relationship type "${entry.value}" is already cataloged`)
+  }
+  CATALOG.push(entry)
+  BY_VALUE.set(entry.value, entry)
+}
+
+/**
+ * Let an existing edge type run from or to more item types — a module's own,
+ * as when system elements become something a requirement is allocated to.
+ * The entry is replaced, not mutated, so a reader holding the old one keeps a
+ * consistent value.
+ */
+export function extendRelationshipEnds(
+  value: string,
+  ends: {
+    sourceTypes?: ReadonlyArray<string>
+    targetTypes?: ReadonlyArray<string>
+  },
+): void {
+  const index = CATALOG.findIndex((entry) => entry.value === value)
+  const current = CATALOG[index]
+  if (!current) {
+    throw new Error(`Relationship type "${value}" is not cataloged`)
+  }
+  const next: RelationshipCatalogEntry = {
+    ...current,
+    sourceTypes: [
+      ...new Set([...current.sourceTypes, ...(ends.sourceTypes ?? [])]),
+    ],
+    targetTypes: [
+      ...new Set([...current.targetTypes, ...(ends.targetTypes ?? [])]),
+    ],
+  }
+  CATALOG[index] = next
+  BY_VALUE.set(value, next)
+}
 
 /** The catalog entry for a stored string, or undefined for a user-defined type. */
 export function catalogEntry(

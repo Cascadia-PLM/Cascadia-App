@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { MarkerType } from '@xyflow/react'
-import { catalogValues } from '@cascadia/commons/items/relationships/catalog'
+import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
 import type { Edge, Node } from '@xyflow/react'
 
 /**
@@ -51,14 +51,15 @@ const GRAPH_EDGE_DASH: Partial<Record<GraphEdgeKind, string>> = {
 }
 
 /**
- * The architecture edges — the ones a system element is the source of
- * (`DECOMPOSES`, `REALIZED_BY`) — read from the catalog so the family follows
- * it. They carry no flag of their own: the graph endpoints put the stored
- * type on `edge.data.relationshipType`, which is enough to tell them apart.
+ * Whether an edge type's catalog entry puts it in the `architecture` family
+ * — a module's structural edges, drawn in their own colour. Such edges carry
+ * no flag of their own: the graph endpoints put the stored type on
+ * `edge.data.relationshipType`, which is enough to tell them apart. Asked of
+ * the catalog each time, since a module's entries join it at start-up.
  */
-const ARCHITECTURE_RELATIONSHIP_TYPES: ReadonlySet<string> = catalogValues(
-  (entry) => entry.sourceTypes.includes('SystemElement'),
-)
+function isArchitectureEdge(relationshipType: string): boolean {
+  return catalogEntry(relationshipType)?.family === 'architecture'
+}
 
 /**
  * Classify an edge from the flags the graph endpoints put on `edge.data`
@@ -73,7 +74,7 @@ export function graphEdgeKind(data: Record<string, unknown>): GraphEdgeKind {
   if (data.isScopeRelationship === true) return 'scope'
   if (
     typeof data.relationshipType === 'string' &&
-    ARCHITECTURE_RELATIONSHIP_TYPES.has(data.relationshipType)
+    isArchitectureEdge(data.relationshipType)
   ) {
     return 'architecture'
   }

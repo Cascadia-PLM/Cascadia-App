@@ -3,7 +3,7 @@
 
 import { queryOptions } from '@tanstack/react-query'
 import { qk } from '../keys'
-import { entityQuery, entitySubQuery } from './entities'
+import { entityQuery } from './entities'
 import { apiFetch } from '@/api/client'
 
 export interface PhysicalPartRow {
@@ -59,24 +59,6 @@ export function physicalPartListQuery(search: PhysicalPartSearch = {}) {
 
 export function physicalPartDetailQuery(id: string) {
   return entityQuery<PhysicalPartDetail>('physical-parts', id, 'physicalPart')
-}
-
-export interface PhysicalPartEvidenceLink {
-  edgeId: string
-  requirementItemId: string
-  requirementNumber: string
-  requirementName: string | null
-  note: string | null
-}
-
-/** Requirements this instance's certifications are asserted to satisfy. */
-export function physicalPartEvidenceQuery(id: string) {
-  return entitySubQuery<PhysicalPartEvidenceLink>(
-    'physical-parts',
-    id,
-    'evidence',
-    'evidence',
-  )
 }
 
 export interface GenealogyNode {

@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+import { RequirementLinkingPanel } from './RequirementLinkingPanel'
+import type { SlotProps } from '@/ui/slot-registry'
+import { PartValidationPanel } from '@/components/parts/PartValidationPanel'
+import { EvidenceCard } from '@/components/physical-parts/EvidenceCard'
+import { ProgramRequirementsCard } from '@/components/programs/ProgramRequirementsCard'
+import { RequirementQualificationCard } from '@/components/work-orders/RequirementQualificationCard'
+import { useModuleEnabled } from '@/hooks/useFeatureModules'
+import { REQUIREMENTS_MODULE } from '@/requirements/definitions'
+
+/**
+ * What this module renders into core's slots.
+ *
+ * A slot is not tagged with a feature module the way a nav group or a design
+ * tab is, so each contribution asks for itself whether the deployment runs
+ * Requirements — the client registers everything before the session says
+ * which modules are on.
+ */
+
+/** The part page's Relationships tab: requirement links, then validation. */
+export function PartRequirementPanels({
+  part,
+  isEditing,
+}: SlotProps['part-relationship-panels']) {
+  const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
+  if (!enabled || !part.id) return null
+  return (
+    <>
+      <RequirementLinkingPanel
+        itemId={part.id}
+        designId={part.designId}
+        readOnly={!isEditing}
+      />
+      <PartValidationPanel
+        partId={part.id}
+        designId={part.designId}
+        isEditable={isEditing}
+      />
+    </>
+  )
+}
+
+/** The program page's requirements rollup card. */
+export function ProgramRequirementsSection({
+  programId,
+}: SlotProps['program-overview-sections']) {
+  const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
+  return enabled ? <ProgramRequirementsCard programId={programId} /> : null
+}
+
+/** The physical part page's requirement-evidence card. */
+export function PhysicalPartEvidenceSection({
+  physicalPartId,
+}: SlotProps['physical-part-sections']) {
+  const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
+  return enabled ? <EvidenceCard physicalPartId={physicalPartId} /> : null
+}
+
+/** A work order's requirement-satisfaction table. */
+export function WorkOrderRequirementsSection({
+  workOrderId,
+}: SlotProps['work-order-qualification-sections']) {
+  const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
+  return enabled ? (
+    <RequirementQualificationCard workOrderId={workOrderId} />
+  ) : null
+}

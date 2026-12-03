@@ -15,7 +15,7 @@
  *
  * Invariants: every focal type (Part, WorkOrder, PhysicalPart) reaches the
  * web with correct lane placement and null design fields; bulk consumption
- * lands on the focal lineage node; evidence pulls requirements; a cached
+ * lands on the focal lineage node; a cached
  * thread never survives a consumption (invalidation); the as-built
  * comparison classifies designed/consumed lineages.
  *
@@ -33,7 +33,6 @@ import {
 } from 'vitest'
 import { ItemService } from '../items/services/ItemService'
 import { DesignService } from './DesignService'
-import { QualificationService } from './QualificationService'
 import { ThreadCacheService } from './ThreadCacheService'
 import { ThreadComparisonService } from './ThreadComparisonService'
 import { ThreadService } from './ThreadService'
@@ -306,35 +305,6 @@ describe('ThreadService physical domain', () => {
         r.sourceId === chain.c1.unitItemId,
     )
     expect(instanceEdge?.targetId).toBe(chain.component.id)
-  })
-
-  it('evidence on a reached instance pulls its requirement into the thread', async () => {
-    const chain = await buildChain()
-
-    const requirement = (await ItemService.create(
-      'Requirement',
-      { designId, revision: 'A', name: 'Material certification' } as any,
-      user.id,
-    )) as { id?: string }
-    await QualificationService.addEvidence(
-      chain.lotItemId,
-      requirement.id!,
-      user.id,
-      'mill cert §1.2.3',
-    )
-
-    const thread = await ThreadService.getThread({
-      itemId: chain.feedstock.id!,
-    })
-
-    expect(thread.domains.requirements.map((n) => n.id)).toContain(
-      requirement.id,
-    )
-    const evidenceEdge = thread.relationships.find(
-      (r) =>
-        r.relationshipType === 'Evidences' && r.sourceId === chain.lotItemId,
-    )
-    expect(evidenceEdge?.targetId).toBe(requirement.id)
   })
 
   it('a cached thread never survives a consumption', async () => {

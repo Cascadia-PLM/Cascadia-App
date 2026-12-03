@@ -20,8 +20,26 @@ import type { Hono } from 'hono'
  *   Contributions here declare their own full sub-path including `:id`, so
  *   nothing depends on path params propagating across a nested mount.
  * - `files` mounts under `/api/v1/files`, same convention as `parts`.
+ * - `designs` mounts under `/api/v1/designs`, same convention again: what a
+ *   module reads or writes within one design (`/:designId/architecture`).
+ * - `programs` mounts under `/api/v1/programs` and `items` under
+ *   `/api/v1/items`, same convention. Under `items` a contribution takes
+ *   two-segment paths only (`/:id/…`), so it cannot shadow `/search`.
+ * - `import` mounts under `/api/v1/import`, for the sheet import of an item
+ *   type a module owns (`/requirements`).
+ * - `physical-parts` mounts under `/api/v1/physical-parts`, two-segment
+ *   paths only: what a module keeps on a serialized unit or lot.
  */
-export type RouteMountPoint = 'api-root' | 'admin' | 'parts' | 'files'
+export type RouteMountPoint =
+  | 'api-root'
+  | 'admin'
+  | 'parts'
+  | 'files'
+  | 'designs'
+  | 'programs'
+  | 'items'
+  | 'import'
+  | 'physical-parts'
 
 export interface RouteContribution {
   /** Path relative to the mount point, e.g. `/cad-settings`. */

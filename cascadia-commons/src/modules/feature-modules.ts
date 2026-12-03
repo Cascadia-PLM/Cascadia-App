@@ -22,18 +22,32 @@
  * to answer, the browser to decide what to offer. It names URL shapes rather
  * than importing routers because commons can import neither side.
  *
- * Not to be confused with a *module package* (`cascadia-design-engine`), which
- * is a build-time composition concern — see the root CLAUDE.md, "The extension
- * boundary". A feature module today is core code behind a switch.
+ * **Two kinds declare themselves here.** MES is still core code behind a
+ * switch, so it is written out below. A *module package*
+ * (`cascadia-requirements`, `cascadia-system-architecture`) calls
+ * `defineFeatureModule()` from its own
+ * definitions file instead, and core never names it: its id reaches
+ * `FeatureModuleId` by declaration merging on `PackageFeatureModules`, which a
+ * core package's type-check does not see. Each core-declared module that
+ * moves into a package leaves this file the same way.
  */
 
-export const FEATURE_MODULE_IDS = [
-  'mes',
-  'requirements',
-  'system-architecture',
-] as const
+/** The modules core still declares itself. */
+const CORE_FEATURE_MODULE_IDS = ['mes'] as const
 
-export type FeatureModuleId = (typeof FEATURE_MODULE_IDS)[number]
+/**
+ * Ids of the feature modules that module packages define. Empty here; a
+ * package adds its own:
+ *
+ *   declare module '@cascadia/commons/modules/feature-modules' {
+ *     interface PackageFeatureModules { 'system-architecture': true }
+ *   }
+ */
+
+export interface PackageFeatureModules {}
+
+export type FeatureModuleId =
+  (typeof CORE_FEATURE_MODULE_IDS)[number] | keyof PackageFeatureModules
 
 export interface FeatureModuleDef {
   id: FeatureModuleId
@@ -72,8 +86,8 @@ export interface FeatureModuleDef {
   requires: ReadonlyArray<FeatureModuleId>
 }
 
-export const FEATURE_MODULES: Record<FeatureModuleId, FeatureModuleDef> = {
-  mes: {
+const CORE_FEATURE_MODULES: Array<FeatureModuleDef> = [
+  {
     id: 'mes',
     label: 'MES',
     description:
@@ -97,46 +111,42 @@ export const FEATURE_MODULES: Record<FeatureModuleId, FeatureModuleDef> = {
     threadDomains: ['manufacturing', 'physical'],
     requires: [],
   },
-  requirements: {
-    id: 'requirements',
-    label: 'Requirements',
-    description:
-      'Requirements and their verification: requirements, test plans, test cases, the traceability matrix and gap analysis.',
-    itemTypes: ['Requirement', 'TestPlan', 'TestCase'],
-    apiPrefixes: ['/requirements', '/test-plans', '/test-cases'],
-    apiPatterns: [
-      /^\/designs\/[^/]+\/(gap-analysis|requirements-coverage|rtm|requirements-export|test-coverage|verification-gaps)(\/|$)/,
-      /^\/programs\/[^/]+\/requirements-rollup(\/|$)/,
-      /^\/items\/[^/]+\/satisfied-requirements(\/|$)/,
-      /^\/parts\/[^/]+\/(validate|validating-tests)(\/|$)/,
-      // Requirement evidence on a physical part: an MES resource by prefix,
-      // and useless without requirements — it needs both modules.
-      /^\/physical-parts\/[^/]+\/evidence(\/|$)/,
-    ],
-    webPrefixes: ['/requirements', '/test-plans', '/test-cases'],
-    eventTypePrefixes: ['requirement.', 'test.'],
-    threadDomains: ['requirements', 'validation'],
-    requires: [],
-  },
-  'system-architecture': {
-    id: 'system-architecture',
-    label: 'System Architecture',
-    description:
-      'Systems engineering: system elements, interfaces, the architecture diagram and SysML exchange.',
-    itemTypes: ['SystemElement', 'Interface'],
-    apiPrefixes: ['/system-elements', '/interfaces', '/sysml'],
-    apiPatterns: [/^\/designs\/[^/]+\/architecture(\/|$)/],
-    webPrefixes: ['/system-elements', '/interfaces'],
-    eventTypePrefixes: [],
-    threadDomains: [],
-    requires: ['requirements'],
-  },
+]
+
+/** Every declared module, by id, in declaration order. */
+const MODULES = new Map<string, FeatureModuleDef>(
+  CORE_FEATURE_MODULES.map((mod) => [mod.id, mod]),
+)
+
+/**
+ * Declare a module package's feature module. Called from the package's
+ * definitions file, which every entry point loads before anything else, so
+ * the module is known before the disabled-list is read against it.
+ * Declaring the same id again replaces the entry.
+ */
+export function defineFeatureModule(def: FeatureModuleDef): void {
+  MODULES.set(def.id, def)
 }
 
-const MODULE_LIST = FEATURE_MODULE_IDS.map((id) => FEATURE_MODULES[id])
+/** Every declared module, in declaration order. */
+export function featureModules(): Array<FeatureModuleDef> {
+  return [...MODULES.values()]
+}
+
+/** A declared module's definition. Throws on an id nothing declared. */
+export function featureModule(id: FeatureModuleId): FeatureModuleDef {
+  const def = MODULES.get(id)
+  if (!def) throw new Error(`Feature module "${id}" is not declared.`)
+  return def
+}
+
+/** The ids of every declared module, in declaration order. */
+export function featureModuleIds(): Array<FeatureModuleId> {
+  return featureModules().map((mod) => mod.id)
+}
 
 export function isFeatureModuleId(value: string): value is FeatureModuleId {
-  return (FEATURE_MODULE_IDS as ReadonlyArray<string>).includes(value)
+  return MODULES.has(value)
 }
 
 function underPrefix(path: string, prefix: string): boolean {
@@ -145,7 +155,9 @@ function underPrefix(path: string, prefix: string): boolean {
 
 /** The module that owns an item type, or null for a core type. */
 export function moduleOfItemType(itemType: string): FeatureModuleId | null {
-  return MODULE_LIST.find((m) => m.itemTypes.includes(itemType))?.id ?? null
+  return (
+    featureModules().find((m) => m.itemTypes.includes(itemType))?.id ?? null
+  )
 }
 
 const API_ROOT = '/api/v1'
@@ -160,11 +172,13 @@ const API_ROOT = '/api/v1'
 export function modulesOfApiPath(pathname: string): Array<FeatureModuleId> {
   if (!underPrefix(pathname, API_ROOT)) return []
   const path = pathname.slice(API_ROOT.length)
-  return MODULE_LIST.filter(
-    (mod) =>
-      mod.apiPrefixes.some((prefix) => underPrefix(path, prefix)) ||
-      mod.apiPatterns.some((pattern) => pattern.test(path)),
-  ).map((mod) => mod.id)
+  return featureModules()
+    .filter(
+      (mod) =>
+        mod.apiPrefixes.some((prefix) => underPrefix(path, prefix)) ||
+        mod.apiPatterns.some((pattern) => pattern.test(path)),
+    )
+    .map((mod) => mod.id)
 }
 
 /**
@@ -177,13 +191,15 @@ export function moduleOfApiPath(pathname: string): FeatureModuleId | null {
 
 /** The module a digital-thread lane belongs to, or null for core's. */
 export function moduleOfThreadDomain(domain: string): FeatureModuleId | null {
-  return MODULE_LIST.find((m) => m.threadDomains.includes(domain))?.id ?? null
+  return (
+    featureModules().find((m) => m.threadDomains.includes(domain))?.id ?? null
+  )
 }
 
 /** The module that emits a domain event type, or null when core does. */
 export function moduleOfEventType(eventType: string): FeatureModuleId | null {
   return (
-    MODULE_LIST.find((m) =>
+    featureModules().find((m) =>
       m.eventTypePrefixes.some((prefix) => eventType.startsWith(prefix)),
     )?.id ?? null
   )
@@ -192,7 +208,7 @@ export function moduleOfEventType(eventType: string): FeatureModuleId | null {
 /** The module that owns a client route, or null when core does. */
 export function moduleOfWebPath(pathname: string): FeatureModuleId | null {
   return (
-    MODULE_LIST.find((m) =>
+    featureModules().find((m) =>
       m.webPrefixes.some((prefix) => underPrefix(pathname, prefix)),
     )?.id ?? null
   )
@@ -233,7 +249,7 @@ export function moduleDependencyViolations(
     module: FeatureModuleId
     requires: FeatureModuleId
   }> = []
-  for (const mod of MODULE_LIST) {
+  for (const mod of featureModules()) {
     if (disabled.includes(mod.id)) continue
     for (const required of mod.requires) {
       if (disabled.includes(required)) {
@@ -248,5 +264,5 @@ export function moduleDependencyViolations(
 export function enabledModulesFrom(
   disabled: ReadonlyArray<FeatureModuleId>,
 ): Array<FeatureModuleId> {
-  return FEATURE_MODULE_IDS.filter((id) => !disabled.includes(id))
+  return featureModuleIds().filter((id) => !disabled.includes(id))
 }

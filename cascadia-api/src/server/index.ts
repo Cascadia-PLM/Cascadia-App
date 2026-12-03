@@ -35,17 +35,11 @@ import physicalPartsRoutes from './routes/physical-parts'
 import programs from './routes/programs'
 import relationships from './routes/relationships'
 import reports from './routes/reports'
-import requirements from './routes/requirements'
 import roles from './routes/roles'
 import setup from './routes/setup'
 import software from './routes/software'
-import sysml from './routes/sysml'
-import systemElements from './routes/system-elements'
-import interfaces from './routes/interfaces'
 import tags from './routes/tags'
 import tasks from './routes/tasks'
-import testCases from './routes/test-cases'
-import testPlans from './routes/test-plans'
 import thread from './routes/thread'
 import tools from './routes/tools'
 import users from './routes/users'
@@ -134,17 +128,11 @@ app.route('/api/v1/physical-parts', physicalPartsRoutes)
 app.route('/api/v1/programs', programs)
 app.route('/api/v1/relationships', relationships)
 app.route('/api/v1/reports', reports)
-app.route('/api/v1/requirements', requirements)
 app.route('/api/v1/roles', roles)
 app.route('/api/v1/setup', setup)
 app.route('/api/v1/software', software)
-app.route('/api/v1/sysml', sysml)
-app.route('/api/v1/system-elements', systemElements)
-app.route('/api/v1/interfaces', interfaces)
 app.route('/api/v1/tags', tags)
 app.route('/api/v1/tasks', tasks)
-app.route('/api/v1/test-cases', testCases)
-app.route('/api/v1/test-plans', testPlans)
 app.route('/api/v1/thread', thread)
 app.route('/api/v1/tools', tools)
 app.route('/api/v1/users', users)

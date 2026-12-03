@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, or } from 'drizzle-orm'
 import { z } from 'zod'
 import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
 import {
@@ -31,6 +31,7 @@ import type { UpstreamChangeItem } from '../db/schema'
 import type { DesignConfiguration } from '../db/schema/designs'
 import { takeFirst } from '@/db/take-first'
 import { serviceLogger } from '@/logging/logger'
+import { isModuleEnabled } from '@/modules/enablement'
 
 /**
  * Relationship type for linking MBOM items back to their EBOM source
@@ -128,6 +129,69 @@ export interface UpstreamChangeResult {
  * Service for managing Manufacturing BOMs (MBOMs) and their derivation from Engineering BOMs (EBOMs)
  */
 export class MbomService {
+  /**
+   * How a design's parts stand in the EBOM→MBOM mapping: whether the design
+   * has a manufacturing BOM derived from it at all, which of the given parts
+   * a manufacturing item was derived from, and which of them name an
+   * engineering source of their own. Plain facts about `EBOM_SOURCE` edges,
+   * for whoever reports on them — gap analysis, through the composition root.
+   */
+  static async mappingFor(
+    designId: string,
+    partIds: Array<string>,
+  ): Promise<{
+    hasMbom: boolean
+    mappedPartIds: Set<string>
+    linkedToSourceIds: Set<string>
+  }> {
+    const [derived] = await db
+      .select({ id: designs.id })
+      .from(designs)
+      .where(
+        and(
+          eq(designs.sourceDesignId, designId),
+          eq(designs.designType, 'Manufacturing'),
+          eq(designs.isArchived, false),
+        ),
+      )
+      .limit(1)
+
+    const edges =
+      partIds.length === 0
+        ? []
+        : await db
+            .select({
+              sourceId: itemRelationships.sourceId,
+              targetId: itemRelationships.targetId,
+            })
+            .from(itemRelationships)
+            .where(
+              and(
+                eq(
+                  itemRelationships.relationshipType,
+                  EBOM_SOURCE_RELATIONSHIP,
+                ),
+                or(
+                  inArray(itemRelationships.sourceId, partIds),
+                  inArray(itemRelationships.targetId, partIds),
+                ),
+              ),
+            )
+    const asked = new Set(partIds)
+    return {
+      // Without MES there is no manufacturing BOM to map to, whatever rows a
+      // derived design left behind: an unmapped-EBOM gap would point the
+      // user at a screen this deployment does not have.
+      hasMbom: isModuleEnabled('mes') && derived !== undefined,
+      mappedPartIds: new Set(
+        edges.map((e) => e.sourceId).filter((id) => asked.has(id)),
+      ),
+      linkedToSourceIds: new Set(
+        edges.map((e) => e.targetId).filter((id) => asked.has(id)),
+      ),
+    }
+  }
+
   /**
    * Create a Manufacturing design from an Engineering design.
    * Copies the BOM structure and creates EBOM_SOURCE relationships for traceability.

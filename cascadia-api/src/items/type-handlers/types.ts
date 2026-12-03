@@ -31,6 +31,29 @@ export interface TypeHandlerContext {
 export interface TypeHandler {
   /** The type's extension table, for column-driven operations. */
   table: ExtensionTable
+  /**
+   * The extension columns a list may filter and sort on, by the field name a
+   * request uses. Item search reads these for a type it has no entry of its
+   * own for — which is every type a module package brings.
+   */
+  filterColumns?: Record<string, PgColumn>
+  /**
+   * The names a report's field path may call this type's table by
+   * (`requirements.priority`). A type that declares them can be reported on;
+   * core's own are listed in the report service.
+   */
+  reportTableNames?: Array<string>
+  /** The SysML v2 types an item of this type is, as a definition and a usage. */
+  sysml?: { definition: string; usage: string }
+  /**
+   * How each of the type's own fields behaves on a usage of a definition:
+   * read from the definition, copied at creation, or the usage's alone. A
+   * field not listed is copied.
+   */
+  usageFields?: Array<{
+    fieldName: string
+    mode: 'inherit' | 'copy' | 'usage-only'
+  }>
   insert: (
     itemId: string,
     data: any,
@@ -47,5 +70,17 @@ export interface TypeHandler {
     sourceItemId: string,
     targetItemId: string,
     tx?: TransactionClient,
+  ) => Promise<void>
+  /**
+   * Re-point the columns of this type that name another item, after a design
+   * has been cloned row for row. `itemIds` are the clone's rows (of every
+   * type); the maps lead from a source row or master to its clone. A pointer
+   * whose target was cloned follows it; one that was not is cleared. Only
+   * types with such columns declare it.
+   */
+  repointClone?: (
+    itemIds: Array<string>,
+    maps: { itemIds: Map<string, string>; masterIds: Map<string, string> },
+    tx: TransactionClient,
   ) => Promise<void>
 }

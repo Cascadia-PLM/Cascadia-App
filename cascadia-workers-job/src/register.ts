@@ -32,7 +32,6 @@ import {
   importDocumentsHandler,
   importIssuesHandler,
   importPartsHandler,
-  importRequirementsHandler,
 } from './handlers/bulk-create'
 
 JobTypeRegistry.registerHandler(workflowTransitionHandler)
@@ -60,6 +59,5 @@ if (cadConverterMode === 'node') {
 }
 JobTypeRegistry.registerHandler(importPartsHandler)
 JobTypeRegistry.registerHandler(importDocumentsHandler)
-JobTypeRegistry.registerHandler(importRequirementsHandler)
 JobTypeRegistry.registerHandler(importIssuesHandler)
 JobTypeRegistry.registerHandler(batchCreateHandler)

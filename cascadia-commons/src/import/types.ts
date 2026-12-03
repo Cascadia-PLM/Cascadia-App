@@ -5,10 +5,24 @@ import { z } from 'zod'
 import { jsonValueSchema } from '../items/types/base'
 import { makeCodeSchema } from '../types/variants'
 
+/** The item types core can import from a sheet. */
+export type CoreImportItemType = 'Part' | 'Document' | 'Issue'
+
+/**
+ * Import types module packages add. Empty here; a package names its own by
+ * declaration merging and registers the config with `registerImportType`:
+ *
+ *   declare module '@cascadia/commons/import/types' {
+ *     interface PackageImportItemTypes { Requirement: true }
+ *   }
+ */
+
+export interface PackageImportItemTypes {}
+
 /**
  * Supported item types for import
  */
-export type ImportItemType = 'Part' | 'Document' | 'Issue' | 'Requirement'
+export type ImportItemType = CoreImportItemType | keyof PackageImportItemTypes
 
 /**
  * Context for import operations

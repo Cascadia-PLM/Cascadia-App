@@ -21,7 +21,46 @@ const tsconfigProjects = [
   // Root: `scripts/` and its tests, which name the packages by import name.
   './tsconfig.json',
   './cascadia-design-engine/tsconfig.json',
+  './cascadia-requirements/tsconfig.json',
+  './cascadia-system-architecture/tsconfig.json',
 ].filter((project) => existsSync(project))
+
+const BASE_EXCLUDE = ['node_modules', 'dist', '.output']
+
+/**
+ * Module packages whose suites need module definitions loaded first, and the
+ * setup files that load them — in order, ahead of core's.
+ *
+ * A package that adds item types lists its own setup. One that builds on
+ * another's lists that one's first: System Architecture requires
+ * Requirements (an element is what a requirement is allocated to), and the
+ * design engine materializes requirements when the deployment has them, so
+ * its suite runs the way such a deployment does.
+ */
+const REQUIREMENTS_SETUP =
+  './cascadia-requirements/src/requirements/testing/setup.ts'
+const MODULE_SUITES = [
+  { dir: 'cascadia-requirements', setupFiles: [REQUIREMENTS_SETUP] },
+  {
+    dir: 'cascadia-system-architecture',
+    // Every definition before any data layer: registering Requirements'
+    // data evaluates core, and a definition that arrives after that is
+    // missing from the lists core derived — so both `define` files lead.
+    setupFiles: [
+      './cascadia-requirements/src/requirements/testing/define.ts',
+      './cascadia-system-architecture/src/system-architecture/testing/define.ts',
+      REQUIREMENTS_SETUP,
+      './cascadia-system-architecture/src/system-architecture/testing/setup.ts',
+    ],
+  },
+  { dir: 'cascadia-design-engine', setupFiles: [REQUIREMENTS_SETUP] },
+]
+  .filter(({ dir }) => existsSync(dir))
+  .map((suite) => ({
+    ...suite,
+    setupFiles: suite.setupFiles.filter((file) => existsSync(file)),
+  }))
+const suiteGlob = (dir: string) => `${dir}/src/**/*.{test,spec}.ts`
 
 export default defineConfig({
   plugins: [viteTsConfigPaths({ projects: tsconfigProjects }), viteReact()],
@@ -40,6 +79,12 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           setupFiles: ['./cascadia-api/src/__tests__/setup.node.ts'],
+          // Not the module packages listed above: each runs in its own
+          // project below, with the definitions it needs loaded first.
+          exclude: [
+            ...BASE_EXCLUDE,
+            ...MODULE_SUITES.map(({ dir }) => suiteGlob(dir)),
+          ],
           include: [
             'cascadia-*/src/**/*.{test,spec}.ts',
             // Recursive, and `.mjs` as well as `.ts`, so the two hand-written
@@ -55,6 +100,23 @@ export default defineConfig({
           ],
         },
       },
+      // One project per module package that needs module definitions. Core's
+      // suite runs without any module — core has to work that way — while a
+      // module's own suite needs what a deployment has: its definitions in
+      // core's tables before a core file is evaluated. Setup files run in
+      // order, so the module's comes before core's.
+      ...MODULE_SUITES.map(({ dir, setupFiles }) => ({
+        extends: true as const,
+        test: {
+          name: dir.replace('cascadia-', ''),
+          environment: 'node' as const,
+          setupFiles: [
+            ...setupFiles,
+            './cascadia-api/src/__tests__/setup.node.ts',
+          ],
+          include: [suiteGlob(dir)],
+        },
+      })),
       {
         extends: true,
         test: {
@@ -69,7 +131,7 @@ export default defineConfig({
     // Global setup/teardown (root-level: runs once, before any project)
     globalSetup: './cascadia-api/src/__tests__/global-setup.ts',
 
-    exclude: ['node_modules', 'dist', '.output'],
+    exclude: BASE_EXCLUDE,
 
     // Coverage configuration
     coverage: {

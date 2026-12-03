@@ -88,13 +88,6 @@ export {
   type DocumentUpdate,
 
   // Requirement schemas
-  requirementCreateSchema,
-  requirementUpdateSchema,
-  requirementPrioritySchema,
-  verificationMethodSchema,
-  verificationStatusSchema,
-  type RequirementCreate,
-  type RequirementUpdate,
 
   // Task schemas
   taskCreateSchema,

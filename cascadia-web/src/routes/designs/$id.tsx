@@ -12,14 +12,12 @@ import { DesignPageHeader } from '@/components/designs/DesignPageHeader'
 import { DesignDetailsSection } from '@/components/designs/DesignDetailsSection'
 import { CloneDesignDialog } from '@/components/designs/CloneDesignDialog'
 import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
-import { useModuleEnabled } from '@/hooks/useFeatureModules'
-import { GapAnalysisDialog } from '@/components/gaps/GapAnalysisDialog'
+import { useFeatureModules, useModuleEnabled } from '@/hooks/useFeatureModules'
+import { getDesignTabs } from '@/ui/design-tabs'
 import { UpstreamChangesBanner } from '@/components/mbom/UpstreamChangesBanner'
 import { HistoricalViewBanner } from '@/components/designs/HistoricalViewBanner'
 import { InitialReleaseHelper } from '@/components/versioning/InitialReleaseHelper'
 import { StructureTab } from '@/components/designs/StructureTab'
-import { RequirementsTab } from '@/components/designs/RequirementsTab'
-import { ArchitectureTab } from '@/components/designs/ArchitectureTab'
 import { DesignModelViewer } from '@/components/designs/DesignModelViewer'
 import { LibraryItemsTab } from '@/components/designs/LibraryItemsTab'
 import { HistoryTab } from '@/components/designs/HistoryTab'
@@ -51,8 +49,6 @@ import { apiFetch } from '@/api/client'
 /** The tabs the design page renders; the search schema derives from this list. */
 const DESIGN_DETAIL_TABS = [
   'structure',
-  'requirements',
-  'architecture',
   'items',
   'graph',
   'history',
@@ -60,11 +56,14 @@ const DESIGN_DETAIL_TABS = [
   'baselines',
   'members',
 ] as const
-type DesignDetailTab = (typeof DESIGN_DETAIL_TABS)[number]
+/** One of the above, or the value of a tab a module package registered. */
+type DesignDetailTab = string
 
 // Search schema for URL validation
 const designSearchSchema = z.object({
-  tab: z.enum(DESIGN_DETAIL_TABS).optional(),
+  // A string, not the enum: a module's tab is not in core's list. One that
+  // names nothing lands on the default tab — see `requestedTab`.
+  tab: z.string().optional(),
   branch: z.string().uuid().optional(),
   tag: z.string().uuid().optional(),
   commit: z.string().uuid().optional(),
@@ -105,10 +104,13 @@ function DesignDetailPage() {
   const [isSavingDetails, setIsSavingDetails] = useState(false)
   const [isCloneDialogOpen, setIsCloneDialogOpen] = useState(false)
   const [isMbomDialogOpen, setIsMbomDialogOpen] = useState(false)
-  const [isGapAnalysisOpen, setIsGapAnalysisOpen] = useState(false)
   const mesEnabled = useModuleEnabled('mes')
-  const requirementsEnabled = useModuleEnabled('requirements')
-  const architectureEnabled = useModuleEnabled('system-architecture')
+  const enabledModules = useFeatureModules()
+  // Tabs module packages add to the standard layout, minus those of a module
+  // this deployment has switched off.
+  const moduleTabs = getDesignTabs().filter(
+    (tab) => tab.module === undefined || enabledModules.has(tab.module),
+  )
 
   const { data: design } = useQuery(designDetailQuery(id))
   const { data: branches = [] } = useQuery(designBranchesQuery<Branch>(id))
@@ -177,11 +179,11 @@ function DesignDetailPage() {
   const defaultTab = isFamily ? 'members' : isLibrary ? 'items' : 'structure'
   // A link to a tab whose feature module is switched off lands on the default
   // tab rather than on an empty panel.
-  const requestedTab =
-    (searchParams.tab === 'requirements' && !requirementsEnabled) ||
-    (searchParams.tab === 'architecture' && !architectureEnabled)
-      ? undefined
-      : searchParams.tab
+  const isKnownTab =
+    searchParams.tab !== undefined &&
+    ((DESIGN_DETAIL_TABS as ReadonlyArray<string>).includes(searchParams.tab) ||
+      moduleTabs.some((tab) => tab.value === searchParams.tab))
+  const requestedTab = isKnownTab ? searchParams.tab : undefined
   const activeTab = requestedTab || defaultTab
 
   // Handle tab change
@@ -241,9 +243,6 @@ function DesignDetailPage() {
             ? () => setIsMbomDialogOpen(true)
             : undefined
         }
-        onGapAnalysis={
-          requirementsEnabled ? () => setIsGapAnalysisOpen(true) : undefined
-        }
       />
 
       {/* Clone Design Dialog */}
@@ -263,17 +262,6 @@ function DesignDetailPage() {
           sourceDesignId={design.id}
           sourceDesignCode={design.code}
           sourceDesignName={design.name}
-        />
-      )}
-
-      {/* Gap Analysis Dialog */}
-      {requirementsEnabled && (
-        <GapAnalysisDialog
-          open={isGapAnalysisOpen}
-          onOpenChange={setIsGapAnalysisOpen}
-          designId={design.id}
-          designCode={design.code}
-          designName={design.name}
         />
       )}
 
@@ -310,7 +298,7 @@ function DesignDetailPage() {
         /* Family Design Tabs - Only Members */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
           <TabsList className="w-fit">
@@ -329,7 +317,7 @@ function DesignDetailPage() {
         /* Library Design Tabs - Items, History, ECOs, Baselines */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
           <TabsList className="grid w-full grid-cols-5">
@@ -386,17 +374,25 @@ function DesignDetailPage() {
         /* Regular Design Tabs - Structure, History, ECOs, Baselines */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-7">
+          <TabsList
+            className="grid w-full"
+            style={{
+              // One column per tab shown: five of core's and whatever module
+              // packages added.
+              gridTemplateColumns: `repeat(${
+                5 + moduleTabs.length
+              }, minmax(0, 1fr))`,
+            }}
+          >
             <TabsTrigger value="structure">Structure</TabsTrigger>
-            {requirementsEnabled && (
-              <TabsTrigger value="requirements">Requirements</TabsTrigger>
-            )}
-            {architectureEnabled && (
-              <TabsTrigger value="architecture">Architecture</TabsTrigger>
-            )}
+            {moduleTabs.map((tab) => (
+              <TabsTrigger key={tab.value} value={tab.value}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
             <TabsTrigger value="graph">Graph</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
             <TabsTrigger value="ecos">Change Orders</TabsTrigger>
@@ -421,9 +417,9 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          {requirementsEnabled && (
-            <TabsContent value="requirements" className="mt-6">
-              <RequirementsTab
+          {moduleTabs.map((tab) => (
+            <TabsContent key={tab.value} value={tab.value} className="mt-6">
+              <tab.component
                 designId={design.id}
                 designCode={design.code}
                 programId={design.programId}
@@ -431,18 +427,7 @@ function DesignDetailPage() {
                 isHistoricalView={isHistoricalView}
               />
             </TabsContent>
-          )}
-
-          {architectureEnabled && (
-            <TabsContent value="architecture" className="mt-6">
-              <ArchitectureTab
-                designId={design.id}
-                designCode={design.code}
-                versionContext={context}
-                isHistoricalView={isHistoricalView}
-              />
-            </TabsContent>
-          )}
+          ))}
 
           <TabsContent value="graph" className="mt-6">
             <Card>

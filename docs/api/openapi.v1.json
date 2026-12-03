@@ -16555,289 +16555,6 @@
                   },
                   {
                     "properties": {
-                      "acceptanceCriteria": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "attributes": {
-                        "additionalProperties": {},
-                        "type": "object"
-                      },
-                      "branchId": {
-                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "category": {
-                        "maxLength": 100,
-                        "type": "string"
-                      },
-                      "commitMessage": {
-                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "description": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "designId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "itemNumber": {
-                        "maxLength": 100,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "itemType": {
-                        "const": "Requirement",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "parentRequirementId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "priority": {
-                        "enum": [
-                          "MustHave",
-                          "ShouldHave",
-                          "CouldHave",
-                          "WontHave"
-                        ],
-                        "type": "string"
-                      },
-                      "revision": {
-                        "maxLength": 10,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "source": {
-                        "maxLength": 200,
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 50,
-                        "type": "string"
-                      },
-                      "type": {
-                        "enum": [
-                          "Functional",
-                          "Non-Functional",
-                          "Performance",
-                          "Security",
-                          "Usability",
-                          "Business"
-                        ],
-                        "type": "string"
-                      },
-                      "usageOf": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "verificationMethod": {
-                        "enum": [
-                          "Analysis",
-                          "Inspection",
-                          "Demonstration",
-                          "Test",
-                          "Documentation"
-                        ],
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "designId",
-                      "itemType"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "properties": {
-                      "attributes": {
-                        "additionalProperties": {},
-                        "type": "object"
-                      },
-                      "branchId": {
-                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "commitMessage": {
-                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "description": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "designId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "elementKind": {
-                        "enum": [
-                          "system",
-                          "segment",
-                          "subsystem",
-                          "module"
-                        ],
-                        "type": "string"
-                      },
-                      "itemNumber": {
-                        "maxLength": 100,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "itemType": {
-                        "const": "SystemElement",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "ports": {
-                        "items": {
-                          "properties": {
-                            "description": {
-                              "maxLength": 500,
-                              "type": "string"
-                            },
-                            "direction": {
-                              "enum": [
-                                "in",
-                                "out",
-                                "inout"
-                              ],
-                              "type": "string"
-                            },
-                            "id": {
-                              "format": "uuid",
-                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                              "type": "string"
-                            },
-                            "name": {
-                              "maxLength": 60,
-                              "minLength": 1,
-                              "type": "string"
-                            }
-                          },
-                          "required": [
-                            "id",
-                            "name",
-                            "direction"
-                          ],
-                          "type": "object"
-                        },
-                        "maxItems": 100,
-                        "type": "array"
-                      },
-                      "revision": {
-                        "maxLength": 10,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 50,
-                        "type": "string"
-                      },
-                      "usageOf": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "designId",
-                      "itemType"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "properties": {
-                      "attributes": {
-                        "additionalProperties": {},
-                        "type": "object"
-                      },
-                      "branchId": {
-                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "commitMessage": {
-                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "description": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "designId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "interfaceKind": {
-                        "enum": [
-                          "power",
-                          "data",
-                          "mechanical",
-                          "fluid",
-                          "thermal",
-                          "other"
-                        ],
-                        "type": "string"
-                      },
-                      "itemNumber": {
-                        "maxLength": 100,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "itemType": {
-                        "const": "Interface",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "revision": {
-                        "maxLength": 10,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 50,
-                        "type": "string"
-                      },
-                      "usageOf": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "designId",
-                      "itemType"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "properties": {
                       "actualHours": {
                         "type": "string"
                       },
@@ -16946,209 +16663,6 @@
                       }
                     },
                     "required": [
-                      "itemType"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "properties": {
-                      "attributes": {
-                        "additionalProperties": {},
-                        "type": "object"
-                      },
-                      "branchId": {
-                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "commitMessage": {
-                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "designId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "entryCriteria": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "environment": {
-                        "maxLength": 100,
-                        "type": "string"
-                      },
-                      "exitCriteria": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "itemNumber": {
-                        "maxLength": 100,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "itemType": {
-                        "const": "TestPlan",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "revision": {
-                        "maxLength": 10,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "scope": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 50,
-                        "type": "string"
-                      },
-                      "usageOf": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "designId",
-                      "itemType"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "properties": {
-                      "attributes": {
-                        "additionalProperties": {},
-                        "type": "object"
-                      },
-                      "branchId": {
-                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "commitMessage": {
-                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "designId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "environment": {
-                        "maxLength": 100,
-                        "type": "string"
-                      },
-                      "executionStatus": {
-                        "enum": [
-                          "NotRun",
-                          "Passed",
-                          "Failed",
-                          "Blocked"
-                        ],
-                        "type": "string"
-                      },
-                      "itemNumber": {
-                        "maxLength": 100,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "itemType": {
-                        "const": "TestCase",
-                        "type": "string"
-                      },
-                      "lastExecutedAt": {
-                        "anyOf": [
-                          {
-                            "format": "date-time",
-                            "type": "string"
-                          },
-                          {
-                            "type": "null"
-                          }
-                        ]
-                      },
-                      "lastExecutedBy": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "name": {
-                        "maxLength": 500,
-                        "type": "string"
-                      },
-                      "preconditions": {
-                        "maxLength": 5000,
-                        "type": "string"
-                      },
-                      "revision": {
-                        "maxLength": 10,
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "state": {
-                        "maxLength": 50,
-                        "type": "string"
-                      },
-                      "steps": {
-                        "items": {
-                          "properties": {
-                            "action": {
-                              "maxLength": 2000,
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "expectedResult": {
-                              "maxLength": 2000,
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "stepNumber": {
-                              "maximum": 9007199254740991,
-                              "minimum": 1,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "stepNumber",
-                            "action",
-                            "expectedResult"
-                          ],
-                          "type": "object"
-                        },
-                        "type": "array"
-                      },
-                      "testPlanId": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      },
-                      "testType": {
-                        "enum": [
-                          "Unit",
-                          "Integration",
-                          "System",
-                          "Acceptance"
-                        ],
-                        "type": "string"
-                      },
-                      "usageOf": {
-                        "format": "uuid",
-                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "designId",
                       "itemType"
                     ],
                     "type": "object"
@@ -17923,6 +17437,492 @@
                       "itemType"
                     ],
                     "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "acceptanceCriteria": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "attributes": {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      "branchId": {
+                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "category": {
+                        "maxLength": 100,
+                        "type": "string"
+                      },
+                      "commitMessage": {
+                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "itemNumber": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "const": "Requirement",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "parentRequirementId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "priority": {
+                        "enum": [
+                          "MustHave",
+                          "ShouldHave",
+                          "CouldHave",
+                          "WontHave"
+                        ],
+                        "type": "string"
+                      },
+                      "revision": {
+                        "maxLength": 10,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "source": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "state": {
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "type": {
+                        "enum": [
+                          "Functional",
+                          "Non-Functional",
+                          "Performance",
+                          "Security",
+                          "Usability",
+                          "Business"
+                        ],
+                        "type": "string"
+                      },
+                      "usageOf": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "verificationMethod": {
+                        "enum": [
+                          "Analysis",
+                          "Inspection",
+                          "Demonstration",
+                          "Test",
+                          "Documentation"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "designId",
+                      "itemType"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "attributes": {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      "branchId": {
+                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "commitMessage": {
+                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "entryCriteria": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "environment": {
+                        "maxLength": 100,
+                        "type": "string"
+                      },
+                      "exitCriteria": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "itemNumber": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "const": "TestPlan",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "revision": {
+                        "maxLength": 10,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "scope": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "state": {
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "usageOf": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "designId",
+                      "itemType"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "attributes": {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      "branchId": {
+                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "commitMessage": {
+                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "environment": {
+                        "maxLength": 100,
+                        "type": "string"
+                      },
+                      "executionStatus": {
+                        "enum": [
+                          "NotRun",
+                          "Passed",
+                          "Failed",
+                          "Blocked"
+                        ],
+                        "type": "string"
+                      },
+                      "itemNumber": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "const": "TestCase",
+                        "type": "string"
+                      },
+                      "lastExecutedAt": {
+                        "anyOf": [
+                          {
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "lastExecutedBy": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "preconditions": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "revision": {
+                        "maxLength": 10,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "state": {
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "steps": {
+                        "items": {
+                          "properties": {
+                            "action": {
+                              "maxLength": 2000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "expectedResult": {
+                              "maxLength": 2000,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "stepNumber": {
+                              "maximum": 9007199254740991,
+                              "minimum": 1,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "stepNumber",
+                            "action",
+                            "expectedResult"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "testPlanId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "testType": {
+                        "enum": [
+                          "Unit",
+                          "Integration",
+                          "System",
+                          "Acceptance"
+                        ],
+                        "type": "string"
+                      },
+                      "usageOf": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "designId",
+                      "itemType"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "attributes": {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      "branchId": {
+                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "commitMessage": {
+                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "elementKind": {
+                        "enum": [
+                          "system",
+                          "segment",
+                          "subsystem",
+                          "module"
+                        ],
+                        "type": "string"
+                      },
+                      "itemNumber": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "const": "SystemElement",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "ports": {
+                        "items": {
+                          "properties": {
+                            "description": {
+                              "maxLength": 500,
+                              "type": "string"
+                            },
+                            "direction": {
+                              "enum": [
+                                "in",
+                                "out",
+                                "inout"
+                              ],
+                              "type": "string"
+                            },
+                            "id": {
+                              "format": "uuid",
+                              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                              "type": "string"
+                            },
+                            "name": {
+                              "maxLength": 60,
+                              "minLength": 1,
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "direction"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                      },
+                      "revision": {
+                        "maxLength": 10,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "state": {
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "usageOf": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "designId",
+                      "itemType"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "properties": {
+                      "attributes": {
+                        "additionalProperties": {},
+                        "type": "object"
+                      },
+                      "branchId": {
+                        "description": "Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "commitMessage": {
+                        "description": "Message for the commit the branch write produces. Ignored without `branchId`. Defaults to \"Created <itemType> <itemNumber>\".",
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "description": {
+                        "maxLength": 5000,
+                        "type": "string"
+                      },
+                      "designId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "interfaceKind": {
+                        "enum": [
+                          "power",
+                          "data",
+                          "mechanical",
+                          "fluid",
+                          "thermal",
+                          "other"
+                        ],
+                        "type": "string"
+                      },
+                      "itemNumber": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "itemType": {
+                        "const": "Interface",
+                        "type": "string"
+                      },
+                      "name": {
+                        "maxLength": 500,
+                        "type": "string"
+                      },
+                      "revision": {
+                        "maxLength": 10,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "state": {
+                        "maxLength": 50,
+                        "type": "string"
+                      },
+                      "usageOf": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "designId",
+                      "itemType"
+                    ],
+                    "type": "object"
                   }
                 ]
               }
@@ -18166,9 +18166,9 @@
                           "enum": [
                             "Part",
                             "Document",
-                            "Requirement",
                             "Task",
-                            "ChangeOrder"
+                            "ChangeOrder",
+                            "Requirement"
                           ],
                           "type": "string"
                         }

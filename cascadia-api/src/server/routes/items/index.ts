@@ -18,6 +18,7 @@ import checkout from './checkout'
 import detail from './detail'
 import graph from './graph'
 import files from './files'
+import { mountRoutes } from '@/api/route-registry'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -32,5 +33,8 @@ app.route('/', checkout)
 app.route('/', detail)
 app.route('/', graph)
 app.route('/', files)
+// What a module adds to an item. Two-segment paths only (`/:id/…`), for the
+// reason given above.
+mountRoutes(app, 'items')
 
 export default app

@@ -43,13 +43,10 @@ describe('expandResources', () => {
     const itemTyped: Array<Resource> = [
       'parts',
       'documents',
-      'requirements',
       'tasks',
       'issues',
       'tools',
       'software',
-      'test-cases',
-      'test-plans',
       'work-instructions',
       'work-orders',
       'physical-parts',

@@ -9,14 +9,11 @@ import {
   physicalPartRegisterSchema,
 } from '@/services/PhysicalPartService'
 import { GenealogyService } from '@/services/GenealogyService'
-import {
-  QualificationService,
-  addEvidenceSchema,
-} from '@/services/QualificationService'
 import { ItemService } from '@/items/services/ItemService'
 import { ThreadComparisonService } from '@/services/ThreadComparisonService'
 import { NotFoundError } from '@/errors'
 import { apiHandler, created } from '@/api/handler'
+import { mountRoutes } from '@/api/route-registry'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { AccessControlService } from '@/auth/AccessControlService'
 import {
@@ -190,62 +187,9 @@ app.get(
   ),
 )
 
-// GET /api/v1/physical-parts/:id/evidence — requirement evidence links
-app.get(
-  '/:id/evidence',
-  adapt(
-    apiHandler<{ id: string }>(
-      { permission: ['physical_parts', 'read'] },
-      async ({ params, user }) => {
-        await requirePhysicalPartAccess(user.id, params.id)
-        const evidence = await QualificationService.listEvidence(params.id)
-        return { evidence }
-      },
-    ),
-  ),
-)
-
-// POST /api/v1/physical-parts/:id/evidence — assert requirement evidence
-app.post(
-  '/:id/evidence',
-  adapt(
-    apiHandler<{ id: string }, z.infer<typeof addEvidenceSchema>>(
-      {
-        body: addEvidenceSchema,
-        permission: ['physical_parts', 'update'],
-        openapi: {
-          summary:
-            "Assert that this instance's documents evidence a requirement",
-        },
-      },
-      async ({ body: { requirementId, note }, params, user }) => {
-        await requirePhysicalPartAccess(user.id, params.id)
-        const link = await QualificationService.addEvidence(
-          params.id,
-          requirementId,
-          user.id,
-          note,
-        )
-        return created({ link })
-      },
-    ),
-  ),
-)
-
-// DELETE /api/v1/physical-parts/:id/evidence/:edgeId
-app.delete(
-  '/:id/evidence/:edgeId',
-  adapt(
-    apiHandler<{ id: string; edgeId: string }>(
-      { permission: ['physical_parts', 'update'] },
-      async ({ params, user }) => {
-        await requirePhysicalPartAccess(user.id, params.id)
-        await QualificationService.removeEvidence(params.id, params.edgeId)
-        return { success: true }
-      },
-    ),
-  ),
-)
+// What a module adds to a physical part — the evidence it carries, say.
+// Ahead of GET /:id; contributions take two-segment paths only.
+mountRoutes(app, 'physical-parts')
 
 // GET /api/v1/physical-parts/:id
 app.get(

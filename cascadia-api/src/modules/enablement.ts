@@ -2,8 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import {
-  FEATURE_MODULES,
   enabledModulesFrom,
+  featureModule,
+  featureModuleIds,
   moduleDependencyViolations,
   moduleOfItemType,
   modulesOfApiPath,
@@ -45,7 +46,7 @@ function load(): ReadonlyArray<FeatureModuleId> {
     // and booting with it on is the one outcome they did not ask for.
     throw new Error(
       `${DISABLED_MODULES_ENV} names unknown module(s): ${parsed.unknown.join(', ')}. ` +
-        `Known modules: ${Object.keys(FEATURE_MODULES).join(', ')}.`,
+        `Known modules: ${featureModuleIds().join(', ')}.`,
     )
   }
   // A module left on without one it needs cannot run: refuse, and say which
@@ -102,13 +103,13 @@ export function isItemTypeEnabled(itemType: string): boolean {
  * and a release that skipped them would corrupt the design they belong to.
  */
 export function disabledItemTypes(): Array<string> {
-  return disabledModules().flatMap((id) => [...FEATURE_MODULES[id].itemTypes])
+  return disabledModules().flatMap((id) => [...featureModule(id).itemTypes])
 }
 
 function disabledError(id: FeatureModuleId): AppError {
   return new AppError(
     ErrorCode.FEATURE_DISABLED,
-    `The ${FEATURE_MODULES[id].label} module is not enabled on this deployment.`,
+    `The ${featureModule(id).label} module is not enabled on this deployment.`,
     { context: { module: id } },
   )
 }

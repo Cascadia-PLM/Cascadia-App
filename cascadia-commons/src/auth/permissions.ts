@@ -12,20 +12,29 @@
 export type PermissionAction =
   'create' | 'read' | 'update' | 'delete' | 'approve' | 'manage'
 
+/**
+ * Resources that module packages add. Empty here; a package names its own by
+ * declaration merging and grants them with `registerPermissionResource`:
+ *
+ *   declare module '@cascadia/commons/auth/permissions' {
+ *     interface PackageResourceTypes { system_elements: true }
+ *   }
+ */
+
+export interface PackageResourceTypes {}
+
 // Resource types
-export type ResourceType =
+export type ResourceType = CoreResourceType | keyof PackageResourceTypes
+
+/** The resources core declares itself. */
+export type CoreResourceType =
   | 'parts'
   | 'documents'
   | 'change_orders'
   | 'designs'
-  | 'requirements'
-  | 'system_elements'
   | 'tasks'
   | 'tools'
   | 'software'
-  // Mapped to from itemType in server/routes/items.ts.
-  | 'test_plans'
-  | 'test_cases'
   | 'work_instructions'
   | 'work_orders'
   | 'physical_parts'
@@ -50,18 +59,14 @@ export type ResourceType =
  * the union above without adding it here is a compile error, so the runtime
  * list cannot silently drift from the type.
  */
-const RESOURCE_TYPE_MAP: Record<ResourceType, true> = {
+const RESOURCE_TYPE_MAP: Record<CoreResourceType, true> = {
   parts: true,
   documents: true,
   change_orders: true,
   designs: true,
-  requirements: true,
-  system_elements: true,
   tasks: true,
   tools: true,
   software: true,
-  test_plans: true,
-  test_cases: true,
   work_instructions: true,
   work_orders: true,
   physical_parts: true,
@@ -147,26 +152,10 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
         actions: ['create', 'read', 'update', 'delete'],
       },
       { resource: 'designs', actions: ['create', 'read', 'update', 'delete'] },
-      {
-        resource: 'requirements',
-        actions: ['create', 'read', 'update', 'delete', 'approve'],
-      },
-      {
-        resource: 'system_elements',
-        actions: ['create', 'read', 'update', 'delete', 'approve'],
-      },
       { resource: 'tasks', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'tools', actions: ['create', 'read', 'update', 'delete'] },
       {
         resource: 'software',
-        actions: ['create', 'read', 'update', 'delete', 'approve'],
-      },
-      {
-        resource: 'test_plans',
-        actions: ['create', 'read', 'update', 'delete', 'approve'],
-      },
-      {
-        resource: 'test_cases',
         actions: ['create', 'read', 'update', 'delete', 'approve'],
       },
       {
@@ -223,25 +212,9 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
         actions: ['create', 'read', 'update', 'delete'],
       },
       { resource: 'designs', actions: ['create', 'read', 'update', 'delete'] },
-      {
-        resource: 'requirements',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'system_elements',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
       { resource: 'tasks', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'tools', actions: ['create', 'read', 'update', 'delete'] },
       { resource: 'software', actions: ['create', 'read', 'update', 'delete'] },
-      {
-        resource: 'test_plans',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
-      {
-        resource: 'test_cases',
-        actions: ['create', 'read', 'update', 'delete'],
-      },
       {
         resource: 'work_instructions',
         actions: ['create', 'read', 'update', 'delete'],
@@ -272,13 +245,9 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'documents', actions: ['read', 'update', 'approve'] },
       { resource: 'change_orders', actions: ['read', 'update'] },
       { resource: 'designs', actions: ['read', 'update'] },
-      { resource: 'requirements', actions: ['read', 'update', 'approve'] },
-      { resource: 'system_elements', actions: ['read', 'update', 'approve'] },
       { resource: 'tasks', actions: ['read', 'update'] },
       { resource: 'tools', actions: ['read', 'update'] },
       { resource: 'software', actions: ['read', 'update', 'approve'] },
-      { resource: 'test_plans', actions: ['read', 'update', 'approve'] },
-      { resource: 'test_cases', actions: ['read', 'update', 'approve'] },
       { resource: 'work_instructions', actions: ['read', 'update', 'approve'] },
       { resource: 'work_orders', actions: ['read', 'update', 'approve'] },
       { resource: 'physical_parts', actions: ['read', 'update', 'approve'] },
@@ -298,13 +267,9 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'documents', actions: ['create', 'read', 'update'] },
       { resource: 'change_orders', actions: ['create', 'read'] },
       { resource: 'designs', actions: ['create', 'read', 'update'] },
-      { resource: 'requirements', actions: ['create', 'read', 'update'] },
-      { resource: 'system_elements', actions: ['create', 'read', 'update'] },
       { resource: 'tasks', actions: ['create', 'read', 'update'] },
       { resource: 'tools', actions: ['create', 'read', 'update'] },
       { resource: 'software', actions: ['create', 'read', 'update'] },
-      { resource: 'test_plans', actions: ['create', 'read', 'update'] },
-      { resource: 'test_cases', actions: ['create', 'read', 'update'] },
       { resource: 'work_instructions', actions: ['create', 'read', 'update'] },
       { resource: 'work_orders', actions: ['create', 'read', 'update'] },
       { resource: 'physical_parts', actions: ['create', 'read', 'update'] },
@@ -324,13 +289,9 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'documents', actions: ['read'] },
       { resource: 'change_orders', actions: ['read'] },
       { resource: 'designs', actions: ['read'] },
-      { resource: 'requirements', actions: ['read'] },
-      { resource: 'system_elements', actions: ['read'] },
       { resource: 'tasks', actions: ['read'] },
       { resource: 'tools', actions: ['read'] },
       { resource: 'software', actions: ['read'] },
-      { resource: 'test_plans', actions: ['read'] },
-      { resource: 'test_cases', actions: ['read'] },
       { resource: 'work_instructions', actions: ['read'] },
       { resource: 'work_orders', actions: ['read'] },
       { resource: 'physical_parts', actions: ['read'] },
@@ -342,6 +303,27 @@ export const ROLE_DEFINITIONS: Record<RoleName, RoleDefinition> = {
       { resource: 'reports', actions: ['read'] },
     ],
   },
+}
+
+/**
+ * Add a resource a module package owns, with the actions each role holds on
+ * it by default. Called from the package's definitions file, so the resource
+ * is in `RESOURCE_TYPES` and in every role before a seed, a role sync or a
+ * scope editor reads them. A role left out holds nothing on the resource.
+ */
+export function registerPermissionResource(
+  resource: ResourceType,
+  grants: Partial<Record<RoleName, Array<PermissionAction>>>,
+): void {
+  if (RESOURCE_TYPES.includes(resource)) {
+    throw new Error(`Permission resource "${resource}" is already declared`)
+  }
+  RESOURCE_TYPES.push(resource)
+  for (const [role, actions] of Object.entries(grants) as Array<
+    [RoleName, Array<PermissionAction>]
+  >) {
+    ROLE_DEFINITIONS[role].permissions.push({ resource, actions })
+  }
 }
 
 /**

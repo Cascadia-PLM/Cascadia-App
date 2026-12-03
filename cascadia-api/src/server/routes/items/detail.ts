@@ -15,15 +15,12 @@ import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { moduleHiddenItemIds } from '@/modules/visibility'
 import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
+import { getTypeHandler } from '@/items/type-handlers'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
-import { isSuspectable } from '@/items/trace-affirmation'
+import { isSuspectable, suspectFields } from '@/items/trace-affirmation'
 import { BranchService } from '@/services/BranchService'
 import { VersionResolver } from '@/services/VersionResolver'
-import {
-  RequirementService,
-  suspectFields,
-} from '@/services/RequirementService'
 import {
   ImpactAnalysisService,
   impactAnalysisRequestSchema,
@@ -42,12 +39,19 @@ import {
   documents,
   items,
   parts,
-  requirements,
   tasks,
   users,
 } from '@/db/schema'
 
 const adapt = tagged('Items')
+
+/** The types GET /:id/at-context reads the extension row of by name. */
+const AT_CONTEXT_CORE_TYPES: ReadonlySet<string> = new Set([
+  'Part',
+  'Document',
+  'ChangeOrder',
+  'Task',
+])
 
 const app = new Hono()
 
@@ -234,15 +238,6 @@ app.get(
           enrichedItem = { ...enrichedItem, ...coResults[0] }
         }
       }
-      if (itemAtContext.itemType === 'Requirement') {
-        const reqResults = await db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, itemAtContext.id))
-        if (reqResults[0]) {
-          enrichedItem = { ...enrichedItem, ...reqResults[0] }
-        }
-      }
       if (itemAtContext.itemType === 'Task') {
         const taskResults = await db
           .select()
@@ -250,6 +245,16 @@ app.get(
           .where(eq(tasks.itemId, itemAtContext.id))
         if (taskResults[0]) {
           enrichedItem = { ...enrichedItem, ...taskResults[0] }
+        }
+      }
+      if (!AT_CONTEXT_CORE_TYPES.has(itemAtContext.itemType)) {
+        // Any other type — every one a module package brings — is read by
+        // its own handler, which knows the table.
+        const own: unknown = await getTypeHandler(itemAtContext.itemType)?.get(
+          itemAtContext.id,
+        )
+        if (own && typeof own === 'object') {
+          enrichedItem = { ...enrichedItem, ...own }
         }
       }
 
@@ -741,28 +746,6 @@ app.post(
         return created({ success: true })
       },
     ),
-  ),
-)
-
-// GET /api/items/:id/satisfied-requirements
-//
-// See the tuple note above GET /:id/at-context.
-app.get(
-  '/:id/satisfied-requirements',
-  adapt(
-    apiHandler<{ id: string }>({}, async ({ params, request, user }) => {
-      const subject = await requireItemAccess(user.id, params.id)
-      await requirePermission(
-        request,
-        getResourceType(subject.itemType),
-        'read',
-      )
-      const { id } = params
-      const satisfiedRequirements =
-        await RequirementService.getRequirementsSatisfiedBy(id)
-
-      return { requirements: satisfiedRequirements }
-    }),
   ),
 )
 

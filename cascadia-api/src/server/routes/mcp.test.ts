@@ -40,7 +40,6 @@ import { Hono } from 'hono'
 import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import { changeOrderTypeSchema } from '@cascadia/commons/items/types/change-order'
 import { partTypeSchema } from '@cascadia/commons/items/types/part'
-import { requirementTypeSchema } from '@cascadia/commons/items/types/requirement'
 import { taskPrioritySchema } from '@cascadia/commons/items/types/task'
 import mcpRoutes from './mcp'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -210,7 +209,9 @@ describe('MCP endpoint — authentication and scoping gates', () => {
     const allTypeNames = Object.values(ITEM_TYPE_DEFINITIONS).map(
       (def) => def.name,
     )
-    expect(allTypeNames.length).toBeGreaterThanOrEqual(13)
+    // Core's own ten; a module package's types join the same table when it
+    // is registered, and core's suite runs without any.
+    expect(allTypeNames.length).toBeGreaterThanOrEqual(10)
 
     // search_items covers every registered item type
     const searchEnum =
@@ -240,7 +241,9 @@ describe('MCP endpoint — authentication and scoping gates', () => {
     // bare "Validation failed" and no field name, so the model retries the
     // same rejected value. create_item once offered requirementType
     // Interface/Constraint/Other (all rejected) and lowercase task
-    // priorities (all rejected), and create_change_order hid XCO.
+    // priorities (all rejected), and create_change_order hid XCO. The
+    // fields a module package's item types add are pinned in that package
+    // (`create-item-fields.requirements.test.ts`).
     const key = await mintKey(admin.id)
     const res = await rpc(listToolsRequest(), {
       Authorization: `Bearer ${key}`,
@@ -253,9 +256,6 @@ describe('MCP endpoint — authentication and scoping gates', () => {
 
     // Expectations come from the item type schemas, not repeated literals —
     // restating the values here would just relocate the drift.
-    expect(enumOf('create_item', 'requirementType')).toEqual([
-      ...requirementTypeSchema.options,
-    ])
     expect(enumOf('create_item', 'partType')).toEqual([
       ...partTypeSchema.options,
     ])
@@ -390,8 +390,8 @@ describe('MCP endpoint — authentication and scoping gates', () => {
 
     // Two-step flow: take the preview's token, then execute with it.
     const params = {
-      itemType: 'Requirement',
-      name: 'Requirement with no design',
+      itemType: 'Part',
+      name: 'Part with no design',
     }
     const previewRes = await rpc(callToolRequest('create_item', params), {
       Authorization: `Bearer ${key}`,

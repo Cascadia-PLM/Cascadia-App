@@ -52,6 +52,10 @@
  * before authorizing shows up as a 400 in the outsider leg: that is the test
  * working, and the fix belongs in the route, never here.
  *
+ * Scope: core's routers. A module package's by-id routes are enumerated by
+ * a twin of this suite in that package, where its item types exist — the
+ * Requirements module's is `by-id-enumeration.requirements.permissions.test.ts`.
+ *
  * Companion suites, kept because enumeration cannot explain itself:
  * `item-access.permissions.test.ts` (one route per shape),
  * `by-id-access.permissions.test.ts` (the non-design axes, and the deliberate
@@ -77,12 +81,7 @@ import itemsRoutes from './items'
 import partsRoutes from './parts'
 import documentsRoutes from './documents'
 import changeOrdersRoutes from './change-orders'
-import requirementsRoutes from './requirements'
-import systemElementsRoutes from './system-elements'
-import interfacesRoutes from './interfaces'
 import tasksRoutes from './tasks'
-import testPlansRoutes from './test-plans'
-import testCasesRoutes from './test-cases'
 import workInstructionsRoutes from './work-instructions'
 import issuesRoutes from './issues'
 import toolsRoutes from './tools'
@@ -183,12 +182,7 @@ describe('by-id routes, enumerated — program isolation', () => {
     { mount: '/api/v1/parts', router: partsRoutes },
     { mount: '/api/v1/documents', router: documentsRoutes },
     { mount: '/api/v1/change-orders', router: changeOrdersRoutes },
-    { mount: '/api/v1/requirements', router: requirementsRoutes },
-    { mount: '/api/v1/system-elements', router: systemElementsRoutes },
-    { mount: '/api/v1/interfaces', router: interfacesRoutes },
     { mount: '/api/v1/tasks', router: tasksRoutes },
-    { mount: '/api/v1/test-plans', router: testPlansRoutes },
-    { mount: '/api/v1/test-cases', router: testCasesRoutes },
     { mount: '/api/v1/work-instructions', router: workInstructionsRoutes },
     { mount: '/api/v1/issues', router: issuesRoutes },
     { mount: '/api/v1/tools', router: toolsRoutes },
@@ -311,12 +305,7 @@ describe('by-id routes, enumerated — program isolation', () => {
     const byType: Record<string, string> = {
       Part: partId,
       Document: await make('Document'),
-      Requirement: await make('Requirement'),
-      SystemElement: await make('SystemElement'),
-      Interface: await make('Interface'),
       Task: await make('Task'),
-      TestPlan: await make('TestPlan'),
-      TestCase: await make('TestCase'),
       Issue: await make('Issue'),
       Tool: await make('Tool', {
         toolType: 'manufacturing',
@@ -366,12 +355,7 @@ describe('by-id routes, enumerated — program isolation', () => {
       '/api/v1/parts': byType.Part!,
       '/api/v1/documents': byType.Document!,
       '/api/v1/change-orders': byType.ChangeOrder!,
-      '/api/v1/requirements': byType.Requirement!,
-      '/api/v1/system-elements': byType.SystemElement!,
-      '/api/v1/interfaces': byType.Interface!,
       '/api/v1/tasks': byType.Task!,
-      '/api/v1/test-plans': byType.TestPlan!,
-      '/api/v1/test-cases': byType.TestCase!,
       '/api/v1/work-instructions': byType.WorkInstruction!,
       '/api/v1/issues': byType.Issue!,
       '/api/v1/tools': byType.Tool!,

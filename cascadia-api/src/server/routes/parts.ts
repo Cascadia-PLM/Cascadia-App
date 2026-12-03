@@ -8,12 +8,11 @@ import { tagged } from '../adapter'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartUpdate } from '@/api/schemas'
 import { ItemService } from '@/items/services/ItemService'
-import { VerificationService } from '@/services/VerificationService'
 import { ParametricResolutionService } from '@/services/ParametricResolutionService'
-import { NotFoundError, ValidationError } from '@/errors'
-import { apiHandler, created } from '@/api/handler'
+import { NotFoundError } from '@/errors'
+import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
-import { requireItemAccess, requireItemsAccess } from '@/auth/access'
+import { requireItemAccess } from '@/auth/access'
 import { mountRoutes } from '@/api/route-registry'
 import { partUpdateSchema } from '@/api/schemas'
 import { db } from '@/db'
@@ -145,82 +144,6 @@ app.get(
           await ParametricResolutionService.getResolvableAttributes(id)
 
         return { attributes }
-      },
-    ),
-  ),
-)
-
-// POST /api/parts/:id/validate
-app.post(
-  '/:id/validate',
-  adapt(
-    apiHandler<{ id: string }, { testCaseIds: Array<string> }>(
-      {
-        // A validation link is the part's own claim about its tests (the
-        // edit guard falls on the part end), so it charges the part's tuple.
-        // Declared nowhere until 2026-10-09: role grants were never consulted
-        // and a read-only key could rewire any part's validation.
-        permission: ['parts', 'update'],
-        access: ({ params, user }) => requireItemAccess(user.id, params.id),
-        body: z.object({
-          testCaseIds: z.array(z.string().uuid()).max(1000),
-        }),
-      },
-      async ({ params, body: { testCaseIds }, user }) => {
-        const { id } = params
-
-        // The test cases, which `access:` cannot reach — it runs before the
-        // body is read, and only the part is named in the path.
-        await requireItemsAccess(user.id, testCaseIds)
-
-        // Link each test case to this part (testCase -> part)
-        for (const testCaseId of testCaseIds) {
-          await VerificationService.linkValidation(testCaseId, [id], user.id)
-        }
-
-        return created({ success: true })
-      },
-    ),
-  ),
-)
-
-// DELETE /api/parts/:id/validate
-app.delete(
-  '/:id/validate',
-  adapt(
-    apiHandler<{ id: string }>(
-      { permission: ['parts', 'update'] },
-      async ({ request, params, user }) => {
-        const { id } = params
-        await requireItemAccess(user.id, id)
-        const url = new URL(request.url)
-        const testCaseId = url.searchParams.get('testCaseId')
-
-        if (!testCaseId) {
-          throw new ValidationError('testCaseId query parameter is required')
-        }
-
-        await requireItemsAccess(user.id, [testCaseId])
-        await VerificationService.unlinkValidation(testCaseId, id, user.id)
-
-        return { success: true }
-      },
-    ),
-  ),
-)
-
-// GET /api/parts/:id/validating-tests
-app.get(
-  '/:id/validating-tests',
-  adapt(
-    apiHandler<{ id: string }>(
-      { permission: ['parts', 'read'] },
-      async ({ params, user }) => {
-        const { id } = params
-        await requireItemAccess(user.id, id)
-        const tests = await VerificationService.getValidatingTests(id)
-
-        return { tests }
       },
     ),
   ),

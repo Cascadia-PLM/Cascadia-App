@@ -13,19 +13,50 @@
  * would drag `postgres` in behind it.
  */
 
+import './modules.definitions'
 import {
   registerCadGeneration,
   registerCadGenerationWorker,
   registerDesignEngine,
 } from '@cascadia/design-engine/register.server'
+import { MbomService } from '@cascadia/api/services/MbomService'
+import {
+  registerRequirements,
+  registerRequirementsData,
+  registerRequirementsWorker,
+} from '@cascadia/requirements/register.server'
+import { registerMbomMapping } from '@cascadia/requirements/services/mbom-mapping'
+import {
+  registerSystemArchitecture,
+  registerSystemArchitectureData,
+} from '@cascadia/system-architecture/register.server'
 
 /** Attach every module to core. Idempotent; each guards itself. */
 export function registerModules(): void {
+  registerRequirements()
+  // Where Requirements meets manufacturing: gap analysis asks for a design's
+  // EBOM→MBOM mapping, and MES — still inside core — is what knows it.
+  // Joined here because neither may import the other.
+  registerMbomMapping((designId, partIds) =>
+    MbomService.mappingFor(designId, partIds),
+  )
+  registerSystemArchitecture()
   registerCadGeneration()
   registerDesignEngine()
+}
+
+/**
+ * Attach only the modules' data layers: item types, default lifecycles, type
+ * handlers. For the scripts that seed or audit a database without serving it
+ * (`scripts/with-modules.ts`).
+ */
+export function registerModuleData(): void {
+  registerRequirementsData()
+  registerSystemArchitectureData()
 }
 
 /** Attach module job handlers. **Worker entry points only.** */
 export function registerWorkerModules(): void {
   registerCadGenerationWorker()
+  registerRequirementsWorker()
 }

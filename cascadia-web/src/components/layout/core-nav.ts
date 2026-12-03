@@ -3,18 +3,13 @@
 
 import {
   AlertTriangle,
-  Cable,
   CheckSquare,
   ClipboardCheck,
-  ClipboardList,
   Cpu,
   FileText,
-  FlaskConical,
   GitBranch,
   Hammer,
   HardDrive,
-  ListChecks,
-  Network,
   Package,
   PackageCheck,
   Wrench,
@@ -25,7 +20,7 @@ import { registerNavGroup } from '@/ui/nav-registry'
  * The item groups core ships. Imported once, for its side effect, by the
  * sidebar.
  *
- * Requirements, System Architecture and MES are declared here because their routes still
+ * Requirements and MES are declared here because their routes still
  * live in this package; each is tagged with its feature module so a deployment
  * that switches the module off loses the group with it. When one becomes a
  * package of its own, its block moves to that package's client registration
@@ -58,39 +53,6 @@ registerNavGroup({
       testId: 'nav-issues',
     },
     { to: '/tasks', label: 'Tasks', icon: CheckSquare },
-  ],
-})
-
-registerNavGroup({
-  id: 'requirements',
-  label: 'Requirements',
-  order: 20,
-  module: 'requirements',
-  items: [
-    { to: '/requirements', label: 'Requirements', icon: ListChecks },
-    {
-      to: '/test-plans',
-      label: 'Test Plans',
-      icon: ClipboardList,
-      testId: 'nav-test-plans',
-    },
-    {
-      to: '/test-cases',
-      label: 'Test Cases',
-      icon: FlaskConical,
-      testId: 'nav-test-cases',
-    },
-  ],
-})
-
-registerNavGroup({
-  id: 'system-architecture',
-  label: 'System Architecture',
-  order: 25,
-  module: 'system-architecture',
-  items: [
-    { to: '/system-elements', label: 'System Elements', icon: Network },
-    { to: '/interfaces', label: 'Interfaces', icon: Cable },
   ],
 })
 

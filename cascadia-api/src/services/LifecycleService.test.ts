@@ -381,7 +381,7 @@ describe('LifecycleService.resolveActionTarget', () => {
   const testDb = new TestDatabase()
   let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
-  // This file claims the 'TestCase' item type for its numeric-scheme fixture
+  // This file claims the 'Tool' item type for its numeric-scheme fixture
   const NUMERIC_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000317'
 
   const numericLifecycleDefinition = {
@@ -426,7 +426,7 @@ describe('LifecycleService.resolveActionTarget', () => {
       },
     },
     lifecycleType: 'Driven',
-    applicableItemTypes: ['TestCase'],
+    applicableItemTypes: ['Tool'],
   }
 
   beforeAll(async () => {
@@ -436,7 +436,7 @@ describe('LifecycleService.resolveActionTarget', () => {
       .insert(lifecycleDefinitions)
       .values({
         id: NUMERIC_LIFECYCLE_ID,
-        name: 'TestCase Lifecycle - Numeric Scheme',
+        name: 'Numeric Scheme - Test Lifecycle',
         version: 1,
         workflowType: 'strict',
         definition: numericLifecycleDefinition,
@@ -454,7 +454,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
     restoreItemTypeConfig = await overrideItemTypeConfig(
       testDb.db,
-      'TestCase',
+      'Tool',
       { lifecycleDefinitionId: NUMERIC_LIFECYCLE_ID },
       SYSTEM_USER_ID,
     )
@@ -472,7 +472,7 @@ describe('LifecycleService.resolveActionTarget', () => {
     // The client-side predictor this replaced knew only single-letter alpha:
     // it answered '3.1' here and '[' for an item at revision Z.
     const revised = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'revise',
       '3',
     )
@@ -496,7 +496,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('targets the state the revise mapping names for the new version', async () => {
     const revised = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'revise',
       '1',
     )
@@ -507,14 +507,14 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('gives a first release the scheme initial, and leaves a real one alone', async () => {
     const fresh = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'release',
       '-abc12345',
     )
     expect(fresh?.revision).toBe('1')
 
     const alreadyNumbered = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'release',
       '2',
     )
@@ -525,7 +525,7 @@ describe('LifecycleService.resolveActionTarget', () => {
     // The target phase sets resetRevisionOnEntry and overrides the scheme to
     // alpha, so a promote out of Prototype restarts at A rather than counting on
     const promoted = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'promote',
       '7',
     )
@@ -539,7 +539,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('keeps the current revision for an action that assigns none', async () => {
     const obsoleted = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'Tool',
       'obsolete',
       '5',
     )
@@ -586,7 +586,7 @@ describe('lifecycle definition memoization', () => {
         },
       },
       lifecycleType: 'Driven',
-      applicableItemTypes: ['TestPlan'],
+      applicableItemTypes: ['Tool'],
     }
   }
 
@@ -597,7 +597,7 @@ describe('lifecycle definition memoization', () => {
       .insert(lifecycleDefinitions)
       .values({
         id: MEMO_LIFECYCLE_ID,
-        name: 'TestPlan Lifecycle - Memo Test',
+        name: 'Memo - Test Lifecycle',
         version: 1,
         workflowType: 'strict',
         definition: definitionWithReleaseState('memo-a'),
@@ -615,7 +615,7 @@ describe('lifecycle definition memoization', () => {
 
     restoreItemTypeConfig = await overrideItemTypeConfig(
       testDb.db,
-      'TestPlan',
+      'Tool',
       { lifecycleDefinitionId: MEMO_LIFECYCLE_ID },
       SYSTEM_USER_ID,
     )
@@ -636,7 +636,7 @@ describe('lifecycle definition memoization', () => {
    * `LifecycleDefinitionService.update` is the production edit path.
    */
   it('sees a lifecycle edit made through LifecycleDefinitionService', async () => {
-    expect(await LifecycleService.getTargetState('TestPlan', 'release')).toBe(
+    expect(await LifecycleService.getTargetState('Tool', 'release')).toBe(
       'memo-a',
     )
 
@@ -654,7 +654,7 @@ describe('lifecycle definition memoization', () => {
       },
     })
 
-    expect(await LifecycleService.getTargetState('TestPlan', 'release')).toBe(
+    expect(await LifecycleService.getTargetState('Tool', 'release')).toBe(
       'memo-b',
     )
   })

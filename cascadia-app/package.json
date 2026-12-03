@@ -10,6 +10,8 @@
     "@cascadia/commons": "*",
     "@cascadia/web": "*",
     "@cascadia/workers-job": "*",
-    "@cascadia/design-engine": "*"
+    "@cascadia/design-engine": "*",
+    "@cascadia/requirements": "*",
+    "@cascadia/system-architecture": "*"
   }
 }

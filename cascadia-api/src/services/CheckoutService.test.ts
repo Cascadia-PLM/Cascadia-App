@@ -45,13 +45,11 @@ import {
 import {
   branchItems,
   changeOrderAffectedItems,
-  itemFieldChanges,
   itemRelationships,
   itemVersions,
   items,
   programMembers,
   programs,
-  requirements,
   workInstructionOperations,
   workInstructionPartAttachments,
   workInstructionSteps,
@@ -209,35 +207,6 @@ describe('CheckoutService', () => {
     })
 
     return part
-  }
-
-  // Same shape for a Requirement. Requirements are the type whose update
-  // schema admits fields no column or handler stores, which is what the
-  // audit-trail invariant below exercises.
-  async function createReleasedRequirement(
-    overrides: Record<string, any> = {},
-  ) {
-    const requirement = await ItemService.create(
-      'Requirement',
-      {
-        itemNumber: `REQ-${uniquePrefix}-${Math.random().toString(36).slice(2, 7)}`,
-        revision: 'A',
-        name: 'Test Requirement',
-        state: 'Released',
-        designId,
-        ...overrides,
-      } as any,
-      user.id,
-      { bypassBranchProtection: true },
-    )
-
-    await testDb.db.insert(itemVersions).values({
-      commitId: initialCommitId,
-      itemId: requirement.id,
-      changeType: 'added',
-    })
-
-    return requirement
   }
 
   describe('checkout', () => {
@@ -955,91 +924,6 @@ describe('CheckoutService', () => {
           and(eq(items.masterId, part.masterId), eq(items.isCurrent, false)),
         )
       expect(drafts.length).toBeGreaterThanOrEqual(2)
-    })
-
-    it('records only field changes readable back on the stored item', async () => {
-      const requirement = await createReleasedRequirement()
-      await CheckoutService.checkout(
-        { itemMasterId: requirement.masterId, branchId: changeOrderBranchId },
-        user.id,
-      )
-
-      // First save mints the branch-local working copy.
-      await CheckoutService.saveChanges(
-        {
-          branchId: changeOrderBranchId,
-          itemId: requirement.id,
-          changes: { name: 'First edit' },
-          commitMessage: 'first',
-        },
-        user.id,
-      )
-
-      const afterFirst = await CheckoutService.getCheckoutStatus(
-        requirement.masterId,
-        changeOrderBranchId,
-      )
-      const workingCopyId = afterFirst.branchItem!.currentItemId!
-
-      // Second save takes the in-place path. `requirementType` is an API
-      // alias the handler folds onto the `type` column, so history records it
-      // under the column's own name; `rationale` has no column and no handler
-      // at all, so nothing is written for it - and the commit must not claim
-      // otherwise.
-      const second = await CheckoutService.saveChanges(
-        {
-          branchId: changeOrderBranchId,
-          itemId: workingCopyId,
-          changes: {
-            name: 'Second edit',
-            description: 'stored on the extension row',
-            requirementType: 'Functional',
-            rationale: 'nothing stores this',
-          },
-          commitMessage: 'second',
-        },
-        user.id,
-      )
-
-      const recorded = await testDb.db
-        .select({
-          fieldName: itemFieldChanges.fieldName,
-          fieldPath: itemFieldChanges.fieldPath,
-          newValue: itemFieldChanges.newValue,
-        })
-        .from(itemFieldChanges)
-        .innerJoin(
-          itemVersions,
-          eq(itemFieldChanges.itemVersionId, itemVersions.id),
-        )
-        .where(eq(itemVersions.commitId, second.commit.id))
-
-      const storedItem = takeFirst(
-        await testDb.db.select().from(items).where(eq(items.id, workingCopyId)),
-      )
-      const storedExt = takeFirst(
-        await testDb.db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, workingCopyId)),
-      )
-      const stored: Record<string, unknown> = { ...storedItem, ...storedExt }
-
-      // The invariant: history is a diff of what was stored. Every value the
-      // commit claims must be readable back on the item it names - a row for
-      // a field nothing persisted has no truthful value to report.
-      expect(recorded.length).toBeGreaterThan(0)
-      for (const row of recorded) {
-        const actual = row.fieldPath
-          ? (stored.attributes as Record<string, unknown> | null)?.[
-              row.fieldName
-            ]
-          : stored[row.fieldName]
-        expect({ field: row.fieldName, value: actual }).toEqual({
-          field: row.fieldName,
-          value: row.newValue,
-        })
-      }
     })
   })
 

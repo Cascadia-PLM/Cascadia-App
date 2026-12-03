@@ -57,9 +57,6 @@ export {
   designCountsQuery,
   designDetailQuery,
   designFamiliesQuery,
-  designGapAnalysisQuery,
-  designArchitectureQuery,
-  designRtmQuery,
   designHistoryGraphQuery,
   designGridQuery,
   designListQuery,
@@ -99,11 +96,6 @@ export type {
   ChangeOrderSummary as EcoSummary,
   EditableChangeOrder,
 } from './options/change-orders'
-export {
-  testCaseExecutionsQuery,
-  testPlanTestCasesQuery,
-} from './options/tests'
-export type { TestExecution, TestPlanTestCase } from './options/tests'
 export { itemModelVersionsQuery } from './options/model-versions'
 export type {
   ModelVersionEntry,
@@ -125,7 +117,6 @@ export {
   programHistoryGraphQuery,
   programListQuery,
   programMembersQuery,
-  programRequirementsRollupQuery,
   programScopeGraphQuery,
 } from './options/programs'
 export type { ProgramCounts } from './options/programs'
@@ -177,7 +168,6 @@ export type {
 export {
   physicalPartAsBuiltQuery,
   physicalPartDetailQuery,
-  physicalPartEvidenceQuery,
   physicalPartGenealogyQuery,
   physicalPartListQuery,
 } from './options/physical-parts'
@@ -186,7 +176,6 @@ export type {
   AsBuiltLine,
   GenealogyNode,
   PhysicalPartDetail,
-  PhysicalPartEvidenceLink,
   PhysicalPartGenealogy,
   PhysicalPartRow,
   PhysicalPartSearch,

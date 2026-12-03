@@ -63,8 +63,10 @@ elements. Requirements run without it, but not the reverse — switching
 name both (`requirements,system-architecture`).
 
 **Off means hidden, not removed.** The module's API endpoints answer
-`FEATURE_DISABLED`, its item types cannot be created, and its navigation, pages
-and tabs on core screens are not offered. The tables stay in the schema and are
+`FEATURE_DISABLED` — or, for `requirements` and `system-architecture`, which
+are packages of their own whose routes are never mounted when they are off, a
+plain 404 — its item types cannot be created, and its navigation, pages and
+tabs and cards on core screens are not offered. The tables stay in the schema and are
 migrated as usual, and any data created while the module was on is kept:
 switching the module back on returns it.
 

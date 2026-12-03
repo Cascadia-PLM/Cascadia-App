@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+// First, before anything that reads the item-type tables — see the file.
+import '../modules.definitions'
 import 'dotenv/config'
 import { serve } from '@hono/node-server'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'

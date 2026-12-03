@@ -6,7 +6,7 @@
  *
  * Security gate. AUTH-2 closed the type-specific route files; this covers what
  * was left: the generic `items` sub-routes (transition, lock, relationships,
- * files), `requirements`, and the two physical-lane files whose rows carry no
+ * files), and the two physical-lane files whose rows carry no
  * `designId` at all and so need their own derivation.
  *
  * One route per family rather than all seventy-five. Every user here holds the
@@ -17,7 +17,6 @@
  *  - a generic sub-route that reads (`GET /items/:id/relationships`)
  *  - a lock, which writes the items row directly (`POST /items/:id/lock`)
  *  - the vault-adjacent file listing (`GET /items/:itemId/files`)
- *  - a requirement sub-route (`GET /requirements/:id/derive`)
  *  - a physical instance, scoped through the part it instantiates
  *  - a work order, scoped through the program it names
  *  - both of those again on the *generic* `/items/:id/*` router, which for a
@@ -45,13 +44,11 @@ import {
 import { Hono } from 'hono'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import itemsRoutes from './items'
-import requirementsRoutes from './requirements'
 import physicalPartsRoutes from './physical-parts'
 import workOrdersRoutes from './work-orders'
 import issuesRoutes from './issues'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
-import type { Requirement } from '@cascadia/commons/items/types/requirement'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { ItemService } from '@/items/services/ItemService'
@@ -75,7 +72,6 @@ describe('remaining by-id surfaces — program isolation', () => {
   const testDb = new TestDatabase()
   const app = new Hono()
     .route('/api/v1/items', itemsRoutes)
-    .route('/api/v1/requirements', requirementsRoutes)
     .route('/api/v1/physical-parts', physicalPartsRoutes)
     .route('/api/v1/work-orders', workOrdersRoutes)
     .route('/api/v1/issues', issuesRoutes)
@@ -85,7 +81,6 @@ describe('remaining by-id surfaces — program isolation', () => {
   let crossProgramAdmin: TestUser
   let partId: string
   let partMasterId: string
-  let requirementId: string
   let physicalPartId: string
   let workOrderId: string
   let programId: string
@@ -162,19 +157,6 @@ describe('remaining by-id surfaces — program isolation', () => {
     )
     partId = part.id!
     partMasterId = part.masterId!
-
-    requirementId = (
-      await ItemService.create<Requirement>(
-        'Requirement',
-        {
-          itemType: 'Requirement',
-          designId: design.id,
-          revision: 'A',
-          name: 'Gated Requirement',
-        },
-        member.id,
-      )
-    ).id!
 
     // A physical instance carries no designId — it is scoped through the part
     // whose lineage it names.
@@ -330,17 +312,6 @@ describe('remaining by-id surfaces — program isolation', () => {
     ).toBe(200)
     expect(
       (await request(member, `/api/v1/items/${partId}/files`)).status,
-    ).toBe(200)
-  })
-
-  it('refuses a non-member a requirement sub-route', async () => {
-    await expectDenied(
-      await request(outsider, `/api/v1/requirements/${requirementId}/derive`),
-    )
-
-    expect(
-      (await request(member, `/api/v1/requirements/${requirementId}/derive`))
-        .status,
     ).toBe(200)
   })
 

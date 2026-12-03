@@ -23,8 +23,7 @@ import { PageContainer } from '@/components/layout'
 import { ProgramHistoryGraphView } from '@/components/programs/ProgramHistoryGraphView'
 import { ProgramModelViewer } from '@/components/programs/ProgramModelViewer'
 import { ProgramTeamCard } from '@/components/programs/ProgramTeamCard'
-import { ProgramRequirementsCard } from '@/components/programs/ProgramRequirementsCard'
-import { useModuleEnabled } from '@/hooks/useFeatureModules'
+import { Slot } from '@/ui/slot-registry'
 import { ScopeGraphView } from '@/components/graph/ScopeGraphView'
 import {
   Badge,
@@ -119,7 +118,6 @@ function ProgramDetail({
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
 
-  const requirementsEnabled = useModuleEnabled('requirements')
   const [isEditing, setIsEditing] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [editProgram, setEditProgram] = useState<Program>(program)
@@ -377,11 +375,12 @@ function ProgramDetail({
                 </CardContent>
               </Card>
 
-              {/* 3D Model — pick a design, then a top-level part of it */}
-              {requirementsEnabled && (
-                <ProgramRequirementsCard programId={program.id} />
-              )}
+              <Slot
+                name="program-overview-sections"
+                props={{ programId: program.id }}
+              />
 
+              {/* 3D Model — pick a design, then a top-level part of it */}
               <ProgramModelViewer designs={designs} />
 
               {/* Program Graph */}

@@ -51,11 +51,13 @@
  *   asserted to *still* leak, so a stale entry fails the build the moment the
  *   fix lands and the map can only ever shrink.
  *
- * Scope: **core routers only.** Modules (design-engine) contribute their
- * routes through `registerRoutes` at composition time, and importing them
- * here would break `npm run boundary:check`. Their collection routes are therefore *not*
- * covered by this ratchet — the gap is real, and closing it needs a
- * module-side twin of this suite living in the app composition root.
+ * Scope: **core routers only.** Modules contribute their routes through
+ * `registerRoutes` at composition time, and importing them here would break
+ * `npm run boundary:check`. A module's collection routes, and the typed lists
+ * of the item types it adds, are covered by a twin of this suite in the
+ * module — Requirements has one
+ * (`collection-enumeration.requirements.permissions.test.ts`); the design
+ * engine does not yet, and that gap is real.
  *
  * Companion suites, kept because enumeration cannot explain itself:
  * `program-isolation.permissions.test.ts` (the narrative version, on
@@ -100,16 +102,10 @@ import physicalPartsRoutes from './physical-parts'
 import programsRoutes from './programs'
 import relationshipsRoutes from './relationships'
 import reportsRoutes from './reports'
-import requirementsRoutes from './requirements'
-import systemElementsRoutes from './system-elements'
-import interfacesRoutes from './interfaces'
 import rolesRoutes from './roles'
 import softwareRoutes from './software'
-import sysmlRoutes from './sysml'
 import tagsRoutes from './tags'
 import tasksRoutes from './tasks'
-import testCasesRoutes from './test-cases'
-import testPlansRoutes from './test-plans'
 import threadRoutes from './thread'
 import toolsRoutes from './tools'
 import usersRoutes from './users'
@@ -252,16 +248,10 @@ describe('collection routes, enumerated — outsider enumeration', () => {
     { mount: '/api/v1/programs', router: programsRoutes },
     { mount: '/api/v1/relationships', router: relationshipsRoutes },
     { mount: '/api/v1/reports', router: reportsRoutes },
-    { mount: '/api/v1/requirements', router: requirementsRoutes },
-    { mount: '/api/v1/system-elements', router: systemElementsRoutes },
-    { mount: '/api/v1/interfaces', router: interfacesRoutes },
     { mount: '/api/v1/roles', router: rolesRoutes },
     { mount: '/api/v1/software', router: softwareRoutes },
-    { mount: '/api/v1/sysml', router: sysmlRoutes },
     { mount: '/api/v1/tags', router: tagsRoutes },
     { mount: '/api/v1/tasks', router: tasksRoutes },
-    { mount: '/api/v1/test-cases', router: testCasesRoutes },
-    { mount: '/api/v1/test-plans', router: testPlansRoutes },
     { mount: '/api/v1/thread', router: threadRoutes },
     { mount: '/api/v1/tools', router: toolsRoutes },
     { mount: '/api/v1/users', router: usersRoutes },
@@ -407,12 +397,7 @@ describe('collection routes, enumerated — outsider enumeration', () => {
     const byType: Record<string, string> = {
       Part: partId,
       Document: await make('Document'),
-      Requirement: await make('Requirement'),
-      SystemElement: await make('SystemElement'),
-      Interface: await make('Interface'),
       Task: await make('Task'),
-      TestPlan: await make('TestPlan'),
-      TestCase: await make('TestCase'),
       Issue: await make('Issue'),
       Tool: await make('Tool', {
         toolType: 'manufacturing',
@@ -579,11 +564,6 @@ describe('collection routes, enumerated — outsider enumeration', () => {
         label: 'GET /api/v1/workspaces',
         url: '/api/v1/workspaces',
         serves: branch.id,
-      },
-      {
-        label: 'GET /api/v1/sysml/projects',
-        url: '/api/v1/sysml/projects',
-        serves: design.id,
       },
       {
         label: 'GET /api/v1/enterprise-search',

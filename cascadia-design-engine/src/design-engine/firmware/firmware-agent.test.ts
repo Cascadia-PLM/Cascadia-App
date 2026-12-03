@@ -23,7 +23,7 @@ describe('workspacePathError', () => {
     for (const path of [
       '',
       '/etc/passwd',
-      '../outside.cpp',
+      '@/design-engine/outside.cpp',
       'src/../../outside.cpp',
       'src//main.cpp',
       'src/./main.cpp',

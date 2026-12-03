@@ -25,22 +25,10 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // only need to name `items`.
     parts: ['items', 'relationships', 'mbom'],
     documents: ['items'],
-    requirements: ['items', 'relationships'],
-    // An element's tree and realizations are edges, and the design page's
-    // architecture reads them through `relationships` → `designs`.
-    'system-elements': ['items', 'relationships'],
-    // An interface is architecture too: its `CONNECTS` edges are read with
-    // the elements they join, on the element pages and in the design's
-    // architecture, so it restages everything an element write does.
-    interfaces: ['items', 'relationships', 'system-elements'],
     tasks: ['items'],
     issues: ['items'],
     tools: ['items'],
     software: ['items'],
-    // A test case's pass/fail rollup is rendered by its parent plan, so a run
-    // recorded here restages the plan's view as well.
-    'test-cases': ['items', 'requirements', 'test-plans'],
-    'test-plans': ['items'],
     'work-instructions': ['items'],
     'work-orders': ['items', 'physical-parts'],
     'physical-parts': ['items', 'work-orders'],
@@ -59,7 +47,7 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // ---- Cross-item aggregates ------------------------------------------
     // The hub: anything item-shaped lands here, and everything that reads
     // across items hangs off it.
-    items: ['dashboard', 'enterprise-search', 'thread', 'sysml'],
+    items: ['dashboard', 'enterprise-search', 'thread'],
 
     // ---- Structure & organisation ---------------------------------------
     designs: ['items', 'programs', 'workspaces'],

@@ -18,26 +18,25 @@ import {
   itemRelationships,
   items,
   physicalParts,
-  requirements,
   workOrders,
 } from '../db/schema'
 import { NotFoundError } from '../errors'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
-import { followSupersededRows } from '../items/version-lineage'
 import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
-import { RELATIONSHIP_EVIDENCES } from './QualificationService'
-import {
-  SATISFIES_RELATIONSHIP,
-  VERIFIED_BY_RELATIONSHIP,
-} from './RequirementService'
 import { ThreadCacheService } from './ThreadCacheService'
-import { VALIDATES_RELATIONSHIP } from './VerificationService'
+import {
+  physicalReachHandlersOf,
+  threadCoverage,
+  threadItemType,
+  threadLaneContributors,
+} from './thread-lanes'
 import { VersionResolver } from './VersionResolver'
 import {
   RELATIONSHIP_CONSUMES,
   RELATIONSHIP_PRODUCES,
 } from './WorkOrderMaterialService'
 import type { VersionContext } from './VersionResolver'
+import type { ThreadItemRow, ThreadLaneWalk, ThreadLanes } from './thread-lanes'
 import type {
   ThreadDomain,
   ThreadEdge,
@@ -113,7 +112,7 @@ interface PhysicalWalkContext {
 }
 
 /** Full item row as stored — what traversals fetch and resolvers return. */
-type ItemRow = typeof items.$inferSelect
+type ItemRow = ThreadItemRow
 
 /**
  * Strategy for resolving a fetched item row to the version that should
@@ -321,14 +320,15 @@ export class ThreadService {
     // Get the design for the focal item
     const focalDesign = await this.getDesign(focalItemData.designId)
 
-    // Determine focal item domain - requirements and test cases have their own domains
+    // The focal item's lane: the one its type is registered in, when a
+    // module package placed it, else the one its design gives it.
+    const focalType = threadItemType(focalItemData.itemType)
     const focalDomain =
-      focalItemData.itemType === 'Requirement'
-        ? 'requirements'
-        : this.inferDomain(
-            focalDesign?.designType ?? 'Engineering',
-            focalItemData.itemType,
-          )
+      focalType?.domain ??
+      this.inferDomain(
+        focalDesign?.designType ?? 'Engineering',
+        focalItemData.itemType,
+      )
 
     const focalNode: ThreadNode = {
       id: focalItemData.id,
@@ -399,7 +399,7 @@ export class ThreadService {
     }
 
     // Traverse BOM within the focal item's domain
-    if (validated.bomDepth > 0 && focalDomain !== 'requirements') {
+    if (validated.bomDepth > 0 && focalType?.walksStructure !== false) {
       await this.traverseBom(
         focalItemData.id,
         validated.bomDepth,
@@ -411,35 +411,43 @@ export class ThreadService {
       )
     }
 
-    // Traverse requirements (SATISFIES relationships)
-    if (
-      validated.requirementsDepth > 0 &&
-      validated.domains.includes('requirements')
-    ) {
-      await this.traverseRequirements(
-        focalItemData.id,
-        validated.requirementsDepth,
-        requirementsNodes,
-        allRelationships,
-        visitedIds,
-        resolver,
-      )
+    // The lanes module packages fill — requirements, validation — each from
+    // the focal item, in registration order.
+    const lanes: ThreadLanes = {
+      requirements: requirementsNodes,
+      engineering: engineeringNodes,
+      manufacturing: manufacturingNodes,
+      validation: validationNodes,
+      physical: physicalNodes,
     }
-
-    // Traverse validation (VERIFIED_BY and VALIDATES relationships)
-    if (
-      validated.validationDepth > 0 &&
-      validated.domains.includes('validation')
-    ) {
-      await this.traverseValidation(
-        focalItemData.id,
-        validated.validationDepth,
-        validationNodes,
-        requirementsNodes,
-        allRelationships,
+    const pushEdgeUnique = (edge: ThreadEdge) =>
+      this.pushEdgeUnique(allRelationships, edge)
+    const laneDepths: Record<ThreadDomain, number> = {
+      requirements: validated.requirementsDepth,
+      engineering: validated.upstreamDepth,
+      manufacturing: validated.downstreamDepth,
+      validation: validated.validationDepth,
+      physical: validated.physicalDepth,
+    }
+    for (const contributor of threadLaneContributors()) {
+      const depth = laneDepths[contributor.domain]
+      if (depth <= 0 || !validated.domains.includes(contributor.domain)) {
+        continue
+      }
+      await contributor.walk({
+        itemId: focalItemData.id,
+        depth,
+        lanes,
+        relationships: allRelationships,
         visitedIds,
-        resolver,
-      )
+        preservesIdentity: resolver.preservesIdentity,
+        fetchResolved: (itemId, itemType) =>
+          this.fetchResolved(itemId, resolver, itemType),
+        toNode: (item, domain) => this.toNode(item, domain),
+        incomingLinks: (itemId, relationshipType) =>
+          this.incomingLinks(itemId, relationshipType),
+        pushEdgeUnique,
+      })
     }
 
     // Traverse the physical domain (Consumes/Produces edges) — live only
@@ -455,11 +463,8 @@ export class ThreadService {
           itemType: focalItemData.itemType,
         },
         validated.physicalDepth,
-        validated.domains.includes('requirements'),
-        physicalNodes,
-        engineeringNodes,
-        manufacturingNodes,
-        requirementsNodes,
+        validated.domains,
+        lanes,
         allRelationships,
         visitedIds,
       )
@@ -472,18 +477,12 @@ export class ThreadService {
       allRelationships,
     )
 
-    const requirementsCoverage = this.calculateRequirementsCoverage(
-      engineeringNodes,
-      manufacturingNodes,
-      requirementsNodes,
+    const requirementsCoverage = threadCoverage(
+      'requirementsCoverage',
+      lanes,
       allRelationships,
     )
-
-    const testCoverage = this.calculateTestCoverage(
-      requirementsNodes,
-      validationNodes,
-      allRelationships,
-    )
+    const testCoverage = threadCoverage('testCoverage', lanes, allRelationships)
 
     return {
       focalItem: focalNode,
@@ -610,9 +609,10 @@ export class ThreadService {
     designType: string | null,
     itemType?: string,
   ): ThreadDomain {
-    // Test cases belong to validation domain
-    if (itemType === 'TestCase' || itemType === 'TestPlan') {
-      return 'validation'
+    // A type a module package placed in a lane of its own
+    const registered = threadItemType(itemType)
+    if (registered && !registered.focalOnly) {
+      return registered.domain
     }
     // Design-less operational items belong to the physical domain
     if (itemType === 'WorkOrder' || itemType === 'PhysicalPart') {
@@ -844,358 +844,6 @@ export class ThreadService {
   }
 
   /**
-   * Traverse requirements (SATISFIES relationships)
-   * Finds requirements that the item satisfies (item is source, requirement is target)
-   * Also finds items that satisfy requirements if starting from a requirement
-   */
-  private static async traverseRequirements(
-    itemId: string,
-    depth: number,
-    requirementsNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-    visitedIds: Set<string>,
-    resolver: ItemResolutionStrategy,
-  ): Promise<void> {
-    if (depth <= 0) return
-
-    // Find SATISFIES relationships where this item is the source (satisfies a requirement)
-    const satisfiesRels = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, SATISFIES_RELATIONSHIP),
-        ),
-      )
-
-    for (const rel of satisfiesRels) {
-      if (resolver.preservesIdentity && visitedIds.has(rel.targetId)) continue
-
-      // Get the requirement at the resolver's context
-      const resolvedItem = await this.fetchResolved(
-        rel.targetId,
-        resolver,
-        'Requirement',
-      )
-      if (!resolvedItem || visitedIds.has(resolvedItem.id)) continue
-
-      visitedIds.add(resolvedItem.id)
-
-      requirementsNodes.push(await this.toNode(resolvedItem, 'requirements'))
-
-      relationships.push({
-        id: rel.id,
-        sourceId: itemId,
-        targetId: resolvedItem.id,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-
-      // Traverse parent requirements
-      await this.traverseParentRequirements(
-        resolvedItem.id,
-        depth - 1,
-        requirementsNodes,
-        relationships,
-        visitedIds,
-        resolver,
-      )
-    }
-
-    // Find SATISFIES relationships where this item is the target (is a
-    // requirement being satisfied), read version-aware — the edge belongs to
-    // the satisfying item, so neither end's revision history is visible from
-    // the raw target id alone.
-    const satisfiedByRels = await this.incomingLinks(
-      itemId,
-      SATISFIES_RELATIONSHIP,
-    )
-
-    for (const rel of satisfiedByRels) {
-      if (visitedIds.has(rel.sourceId)) continue
-
-      // The satisfying item must still exist (not deleted) for the edge to
-      // be meaningful. It is not added to requirementsNodes — it belongs in
-      // the engineering/manufacturing domains — but the relationship is
-      // recorded to show the connection.
-      const [sourceItem] = await db
-        .select({ id: items.id })
-        .from(items)
-        .where(and(eq(items.id, rel.sourceId), notDeleted()))
-        .limit(1)
-
-      if (!sourceItem) continue
-
-      relationships.push({
-        id: rel.id,
-        sourceId: rel.sourceId,
-        targetId: itemId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-    }
-  }
-
-  /**
-   * Traverse parent requirements (DERIVES_FROM hierarchy via parentRequirementId)
-   *
-   * The column names the parent's version row at derive time and is never
-   * re-pointed, so a stale id has to be followed forward before the row is
-   * fetched. Without that the live thread drew a Released child hanging off
-   * the superseded Draft row an ECO had already replaced; the
-   * at-context walk self-corrected only because it re-resolves by master.
-   */
-  private static async traverseParentRequirements(
-    requirementId: string,
-    depth: number,
-    requirementsNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-    visitedIds: Set<string>,
-    resolver: ItemResolutionStrategy,
-  ): Promise<void> {
-    if (depth <= 0) return
-
-    // Get requirement to find parent
-    const [reqData] = await db
-      .select({
-        parentRequirementId: requirements.parentRequirementId,
-      })
-      .from(requirements)
-      .where(eq(requirements.itemId, requirementId))
-      .limit(1)
-
-    if (!reqData?.parentRequirementId) return
-
-    const storedParentId = reqData.parentRequirementId
-    const parentId =
-      (await followSupersededRows([storedParentId])).get(storedParentId) ??
-      storedParentId
-
-    if (resolver.preservesIdentity && visitedIds.has(parentId)) {
-      return
-    }
-
-    // Get the parent requirement at the resolver's context
-    const resolvedItem = await this.fetchResolved(parentId, resolver)
-    if (!resolvedItem || visitedIds.has(resolvedItem.id)) return
-
-    visitedIds.add(resolvedItem.id)
-
-    requirementsNodes.push(await this.toNode(resolvedItem, 'requirements'))
-
-    // Add synthetic relationship for DERIVES_FROM (child → parent)
-    relationships.push({
-      id: `derives-${requirementId}-${resolvedItem.id}`,
-      sourceId: requirementId,
-      targetId: resolvedItem.id,
-      relationshipType: 'DERIVES_FROM',
-      domain: 'same',
-      quantity: null,
-      derivationMethod: null,
-    })
-
-    // Continue traversing up
-    await this.traverseParentRequirements(
-      resolvedItem.id,
-      depth - 1,
-      requirementsNodes,
-      relationships,
-      visitedIds,
-      resolver,
-    )
-  }
-
-  /**
-   * Traverse validation domain (VERIFIED_BY and VALIDATES relationships).
-   * Finds test cases that verify requirements or validate parts, and — when
-   * the focal item is itself a test case — the requirements it verifies and
-   * the parts it validates.
-   */
-  private static async traverseValidation(
-    itemId: string,
-    depth: number,
-    validationNodes: Array<ThreadNode>,
-    requirementsNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-    visitedIds: Set<string>,
-    resolver: ItemResolutionStrategy,
-  ): Promise<void> {
-    if (depth <= 0) return
-
-    // Find VERIFIED_BY relationships where this item is the target
-    // (requirement being verified) — see the SATISFIES walk above.
-    const verifiedByRels = await this.incomingLinks(
-      itemId,
-      VERIFIED_BY_RELATIONSHIP,
-    )
-
-    for (const rel of verifiedByRels) {
-      await this.addVerifyingTestCase(
-        rel,
-        itemId,
-        validationNodes,
-        relationships,
-        visitedIds,
-        resolver,
-      )
-    }
-
-    // Find VERIFIED_BY relationships where this test case is the source
-    const verifiesRels = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, VERIFIED_BY_RELATIONSHIP),
-        ),
-      )
-
-    for (const rel of verifiesRels) {
-      // If the verified requirement is not yet in the graph, add it
-      let edgeTargetId = rel.targetId
-      if (!visitedIds.has(rel.targetId)) {
-        const resolvedReq = await this.fetchResolved(
-          rel.targetId,
-          resolver,
-          'Requirement',
-        )
-        if (resolvedReq) {
-          edgeTargetId = resolvedReq.id
-          if (!visitedIds.has(resolvedReq.id)) {
-            visitedIds.add(resolvedReq.id)
-            requirementsNodes.push(
-              await this.toNode(resolvedReq, 'requirements'),
-            )
-          }
-        }
-      }
-
-      this.pushEdgeUnique(relationships, {
-        id: rel.id,
-        sourceId: itemId,
-        targetId: edgeTargetId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-    }
-
-    // Find VALIDATES relationships (test case → part)
-    const validatesRels = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, VALIDATES_RELATIONSHIP),
-        ),
-      )
-
-    for (const rel of validatesRels) {
-      // Add the relationship but don't add parts to validation nodes
-      this.pushEdgeUnique(relationships, {
-        id: rel.id,
-        sourceId: itemId,
-        targetId: rel.targetId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-    }
-
-    // Find VALIDATES relationships where this part is the target — the edge
-    // belongs to the test case, so revising the part does not carry it.
-    const validatedByRels = await this.incomingLinks(
-      itemId,
-      VALIDATES_RELATIONSHIP,
-    )
-
-    for (const rel of validatedByRels) {
-      await this.addVerifyingTestCase(
-        rel,
-        itemId,
-        validationNodes,
-        relationships,
-        visitedIds,
-        resolver,
-      )
-    }
-  }
-
-  /**
-   * Add the test case on the source side of a VERIFIED_BY/VALIDATES edge to
-   * the validation lane, recording the edge either way (deduplicated when
-   * the node was already reached from another direction).
-   */
-  private static async addVerifyingTestCase(
-    rel: typeof itemRelationships.$inferSelect,
-    targetItemId: string,
-    validationNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-    visitedIds: Set<string>,
-    resolver: ItemResolutionStrategy,
-  ): Promise<void> {
-    if (visitedIds.has(rel.sourceId)) {
-      // Still add the relationship even if node was visited
-      this.pushEdgeUnique(relationships, {
-        id: rel.id,
-        sourceId: rel.sourceId,
-        targetId: targetItemId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-      return
-    }
-
-    // Get the test case at the resolver's context
-    const resolvedItem = await this.fetchResolved(rel.sourceId, resolver)
-    if (!resolvedItem) return
-
-    if (visitedIds.has(resolvedItem.id)) {
-      // Two raw rows resolved to the same version — record the edge only
-      this.pushEdgeUnique(relationships, {
-        id: rel.id,
-        sourceId: resolvedItem.id,
-        targetId: targetItemId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-      return
-    }
-
-    visitedIds.add(resolvedItem.id)
-    validationNodes.push(await this.toNode(resolvedItem, 'validation'))
-
-    relationships.push({
-      id: rel.id,
-      sourceId: resolvedItem.id,
-      targetId: targetItemId,
-      relationshipType: rel.relationshipType,
-      domain: 'cross',
-      quantity: rel.quantity,
-      derivationMethod: null,
-    })
-  }
-
-  /**
    * Calculate the MBOM coverage percentage
    * (% of engineering items that have a corresponding manufacturing item)
    */
@@ -1221,57 +869,6 @@ export class ThreadService {
   }
 
   /**
-   * Calculate the requirements coverage percentage
-   * (% of engineering/manufacturing items that satisfy at least one requirement)
-   */
-  private static calculateRequirementsCoverage(
-    engineeringNodes: Array<ThreadNode>,
-    manufacturingNodes: Array<ThreadNode>,
-    _requirementsNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-  ): number {
-    const allItems = [...engineeringNodes, ...manufacturingNodes]
-    if (allItems.length === 0) return 0
-
-    // Find items that have SATISFIES relationships (as source)
-    const itemsWithRequirements = new Set<string>()
-
-    for (const rel of relationships) {
-      if (rel.relationshipType === SATISFIES_RELATIONSHIP) {
-        itemsWithRequirements.add(rel.sourceId)
-      }
-    }
-
-    const coverage = (itemsWithRequirements.size / allItems.length) * 100
-    return Math.round(coverage * 10) / 10 // Round to 1 decimal place
-  }
-
-  /**
-   * Calculate the test coverage percentage
-   * (% of requirements that have at least one test case via VERIFIED_BY)
-   */
-  private static calculateTestCoverage(
-    requirementsNodes: Array<ThreadNode>,
-    _validationNodes: Array<ThreadNode>,
-    relationships: Array<ThreadEdge>,
-  ): number {
-    if (requirementsNodes.length === 0) return 0
-
-    // Find requirements that have VERIFIED_BY relationships (as target)
-    const requirementsWithTests = new Set<string>()
-
-    for (const rel of relationships) {
-      if (rel.relationshipType === VERIFIED_BY_RELATIONSHIP) {
-        requirementsWithTests.add(rel.targetId)
-      }
-    }
-
-    const coverage =
-      (requirementsWithTests.size / requirementsNodes.length) * 100
-    return Math.round(coverage * 10) / 10 // Round to 1 decimal place
-  }
-
-  /**
    * Traverse the physical domain (live thread only — physical reality does
    * not time-travel, so context threads skip it).
    *
@@ -1282,28 +879,25 @@ export class ThreadService {
    * instance's producing/consuming work orders. From a WorkOrder or
    * PhysicalPart focal item: both directions, plus a bridge node into the
    * design domains (the built part / the instantiated part version).
-   * Evidences edges on reached instances pull their requirements when the
-   * requirements domain is requested — the customer's requirement → lot walk.
+   * What a module package keeps on the reached instances follows on from
+   * here (`registerPhysicalReach`) — the customer's requirement → lot walk.
    *
    * Depth counts WO↔PhysicalPart hops beyond the focal item's first ring.
    */
   private static async traversePhysical(
     focal: { id: string; masterId: string; itemType: string },
     depth: number,
-    includeRequirements: boolean,
-    physicalNodes: Array<ThreadNode>,
-    engineeringNodes: Array<ThreadNode>,
-    manufacturingNodes: Array<ThreadNode>,
-    requirementsNodes: Array<ThreadNode>,
+    requestedDomains: ReadonlyArray<ThreadDomain>,
+    lanes: ThreadLanes,
     relationships: Array<ThreadEdge>,
     visitedIds: Set<string>,
   ): Promise<void> {
     const ctx: PhysicalWalkContext = {
       focalId: focal.id,
       focalMasterId: focal.masterId,
-      physicalNodes,
-      engineeringNodes,
-      manufacturingNodes,
+      physicalNodes: lanes.physical,
+      engineeringNodes: lanes.engineering,
+      manufacturingNodes: lanes.manufacturing,
       relationships,
       visitedIds,
       physicalPartIds: new Set(),
@@ -1374,9 +968,19 @@ export class ThreadService {
       }
     }
 
-    // Qualification evidence on reached instances
-    if (includeRequirements && ctx.physicalPartIds.size > 0) {
-      await this.collectEvidence(ctx, requirementsNodes)
+    // What a module package keeps on the reached instances — qualification
+    // evidence, say.
+    if (ctx.physicalPartIds.size > 0) {
+      for (const handler of physicalReachHandlersOf()) {
+        await handler({
+          physicalPartIds: ctx.physicalPartIds,
+          requestedDomains,
+          lanes,
+          visitedIds,
+          toNode: (item, domain) => this.toNode(item, domain),
+          pushEdgeUnique: (edge) => this.pushEdge(ctx, edge),
+        })
+      }
     }
   }
 
@@ -1623,52 +1227,6 @@ export class ThreadService {
     })
   }
 
-  /** Requirements evidenced by reached instances (Evidences edges). */
-  private static async collectEvidence(
-    ctx: PhysicalWalkContext,
-    requirementsNodes: Array<ThreadNode>,
-  ): Promise<void> {
-    const evidenceEdges = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          inArray(itemRelationships.sourceId, [...ctx.physicalPartIds]),
-          eq(itemRelationships.relationshipType, RELATIONSHIP_EVIDENCES),
-        ),
-      )
-
-    for (const rel of evidenceEdges) {
-      if (!ctx.visitedIds.has(rel.targetId)) {
-        const [reqItem] = await db
-          .select()
-          .from(items)
-          .where(
-            and(
-              eq(items.id, rel.targetId),
-              eq(items.itemType, 'Requirement'),
-              notDeleted(),
-            ),
-          )
-          .limit(1)
-        if (!reqItem) continue
-        ctx.visitedIds.add(reqItem.id)
-
-        requirementsNodes.push(await this.toNode(reqItem, 'requirements'))
-      }
-      this.pushEdge(ctx, {
-        id: rel.id,
-        sourceId: rel.sourceId,
-        targetId: rel.targetId,
-        relationshipType: rel.relationshipType,
-        domain: 'cross',
-        quantity: rel.quantity,
-        option: rel.option ?? null,
-        derivationMethod: null,
-      })
-    }
-  }
-
   /** Push an edge unless one with the same id is already recorded. */
   private static pushEdge(ctx: PhysicalWalkContext, edge: ThreadEdge): void {
     this.pushEdgeUnique(ctx.relationships, edge)
@@ -1714,31 +1272,18 @@ export class ThreadService {
       )
       .then((r) => r.length)
 
-    // Count requirements relationships (where item satisfies a requirement)
-    const requirementsCount = await db
-      .select()
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, itemId),
-          eq(itemRelationships.relationshipType, SATISFIES_RELATIONSHIP),
-        ),
-      )
-      .then((r) => r.length)
-
-    // Count validation relationships (VERIFIED_BY where item is target OR
-    // VALIDATES where item is target). Both are incoming, and both read the
-    // same way the walk does — the summary badge has to agree with the thread
-    // the user opens from it.
-    const verifiedByCount = (
-      await this.incomingLinks(itemId, VERIFIED_BY_RELATIONSHIP)
-    ).length
-
-    const validatesCount = (
-      await this.incomingLinks(itemId, VALIDATES_RELATIONSHIP)
-    ).length
-
-    const validationCount = verifiedByCount + validatesCount
+    // The lanes module packages fill, counted the way their walks read them
+    const incomingLinks: ThreadLaneWalk['incomingLinks'] = (id, type) =>
+      this.incomingLinks(id, type)
+    const laneCounts: Partial<Record<ThreadDomain, number>> = {}
+    for (const contributor of threadLaneContributors()) {
+      if (!contributor.countLinks) continue
+      laneCounts[contributor.domain] =
+        (laneCounts[contributor.domain] ?? 0) +
+        (await contributor.countLinks(itemId, incomingLinks))
+    }
+    const requirementsCount = laneCounts.requirements ?? 0
+    const validationCount = laneCounts.validation ?? 0
 
     // Determine domains
     const domains: Array<ThreadDomain> = []
@@ -1797,14 +1342,11 @@ export class ThreadService {
       domains.push('physical')
     }
 
-    // Requirements are in their own domain
-    if (item?.itemType === 'Requirement') {
-      if (!domains.includes('requirements')) {
-        domains.push('requirements')
-      }
-    } else if (item?.itemType === 'TestCase' || item?.itemType === 'TestPlan') {
-      if (!domains.includes('validation')) {
-        domains.push('validation')
+    // A type a module package placed in a lane is in that lane
+    const ownLane = threadItemType(item?.itemType)?.domain
+    if (ownLane) {
+      if (!domains.includes(ownLane)) {
+        domains.push(ownLane)
       }
     } else if (
       item?.itemType === 'WorkOrder' ||

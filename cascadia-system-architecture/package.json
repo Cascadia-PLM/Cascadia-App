@@ -1,0 +1,18 @@
+{
+  "name": "@cascadia/system-architecture",
+  "version": "0.6.0",
+  "description": "Cascadia PLM module: system elements, interfaces, the architecture diagram and SysML v2 exchange.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./*.tsx": "./src/*.tsx"
+  },
+  "dependencies": {
+    "@cascadia/api": "*",
+    "@cascadia/commons": "*",
+    "@cascadia/requirements": "*",
+    "@cascadia/web": "*"
+  }
+}

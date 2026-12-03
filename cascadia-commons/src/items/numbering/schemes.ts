@@ -73,49 +73,9 @@ export const numberingSchemes: Record<string, NumberingScheme> = {
     allowManualEntry: false, // ECOs always auto-numbered
   },
 
-  Requirement: {
-    segments: [
-      { type: 'literal', value: 'REQ' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
   Task: {
     segments: [
       { type: 'literal', value: 'TSK' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  SystemElement: {
-    segments: [
-      { type: 'literal', value: 'SE' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  Interface: {
-    segments: [
-      { type: 'literal', value: 'IF' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  TestPlan: {
-    segments: [
-      { type: 'literal', value: 'TP' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  TestCase: {
-    segments: [
-      { type: 'literal', value: 'TC' },
       { type: 'sequence', scope: 'global', padding: 6 },
     ],
     allowManualEntry: true,
@@ -190,22 +150,7 @@ export const familyNumberingConfig: Record<string, FamilyNumberingConfig> = {
   ChangeOrder: {
     enabled: false,
   },
-  Requirement: {
-    enabled: false,
-  },
-  SystemElement: {
-    enabled: false,
-  },
-  Interface: {
-    enabled: false,
-  },
   Task: {
-    enabled: false,
-  },
-  TestPlan: {
-    enabled: false,
-  },
-  TestCase: {
     enabled: false,
   },
   Issue: {
@@ -226,4 +171,17 @@ export const familyNumberingConfig: Record<string, FamilyNumberingConfig> = {
   WorkOrder: {
     enabled: false,
   },
+}
+
+/**
+ * Add the numbering of an item type a module package owns. Called from the
+ * package's definitions file. Family numbering is off unless stated.
+ */
+export function registerNumberingScheme(
+  itemType: string,
+  scheme: NumberingScheme,
+  family: FamilyNumberingConfig = { enabled: false },
+): void {
+  numberingSchemes[itemType] = scheme
+  familyNumberingConfig[itemType] = family
 }

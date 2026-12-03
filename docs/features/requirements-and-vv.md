@@ -87,7 +87,7 @@ null until the first run), and publishes `test.executed`.
 ### Derived verification status
 
 A requirement's `verification_status` is derived, never set by hand
-(`cascadia-api/src/services/verification-rollup.ts`). Recording an execution
+(`cascadia-requirements/src/services/verification-rollup.ts`). Recording an execution
 and every change to a `VERIFIED_BY` link recompute it for every requirement
 the test case verifies, in the same transaction, from the latest execution of
 each verifying test case:
@@ -326,19 +326,19 @@ ReqIF stays deferred until a customer names DOORS or Polarion.
 
 ## Key files
 
-- `cascadia-api/src/services/RequirementService.ts` — links, coverage, waivers
-- `cascadia-api/src/services/RequirementsMatrixService.ts` — the RTM and the rollup, and the context resolvers the architecture shares
-- `cascadia-api/src/services/SystemElementService.ts` — the architecture: the tree, realizations, ports, the design's forest at a context
-- `cascadia-api/src/services/InterfaceService.ts` — interfaces: create with ends, attach, detach
-- `cascadia-api/src/services/verification-rollup.ts` — the derivation and the one rule
-- `cascadia-api/src/services/VerificationService.ts` — executions, test coverage
+- `cascadia-requirements/src/services/RequirementService.ts` — links, coverage, waivers
+- `cascadia-requirements/src/services/RequirementsMatrixService.ts` — the RTM and the rollup, and the context resolvers the architecture shares
+- `cascadia-system-architecture/src/services/SystemElementService.ts` — the architecture: the tree, realizations, ports, the design's forest at a context
+- `cascadia-system-architecture/src/services/InterfaceService.ts` — interfaces: create with ends, attach, detach
+- `cascadia-requirements/src/services/verification-rollup.ts` — the derivation and the one rule
+- `cascadia-requirements/src/services/VerificationService.ts` — executions, test coverage
 - `cascadia-api/src/services/TraceImpactService.ts` — the release preview
 - `cascadia-api/src/items/trace-affirmation.ts` — the affirmation arithmetic
 - `cascadia-api/src/items/version-lineage.ts` — the two lineage rules
-- `cascadia-web/src/components/designs/RequirementsTab.tsx` — the tab
-- `cascadia-web/src/components/designs/ArchitectureTab.tsx` — the Architecture tab: tree, block diagram and graph
+- `cascadia-requirements/src/components/designs/RequirementsTab.tsx` — the tab
+- `cascadia-system-architecture/src/components/designs/ArchitectureTab.tsx` — the Architecture tab: tree, block diagram and graph
 - `cascadia-web/src/components/designs/block-diagram/` — the block diagram editor: layout and port placement, the block and bus nodes, the dialogs
-- `cascadia-web/src/components/programs/ProgramRequirementsCard.tsx` — the rollup card
+- `cascadia-requirements/src/components/programs/ProgramRequirementsCard.tsx` — the rollup card
 - `cascadia-web/src/components/items/suspect-links.tsx` — badges and affirm actions
-- `cascadia-commons/src/import/requirement-hierarchy.ts` — the sheet's hierarchy, planned and previewed
-- `cascadia-commons/src/import/field-configs/requirement-fields.ts` — the import fields and their aliases
+- `cascadia-requirements/src/import/requirement-hierarchy.ts` — the sheet's hierarchy, planned and previewed
+- `cascadia-requirements/src/import/field-configs/requirement-fields.ts` — the import fields and their aliases

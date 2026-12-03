@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
 import { optionConditionKey } from '@cascadia/commons/types/variants'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
-import {
-  itemRelationships,
-  items,
-  requirements,
-  testCases,
-} from '@cascadia/api/db/schema/items'
+import { itemRelationships, items } from '@cascadia/api/db/schema/items'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
 import { branchItems } from '@cascadia/api/db/schema/versioning'
 import { designCrossReferences } from '@cascadia/api/db/schema/crossReferences'
+import { typeHandlerEntries } from '@cascadia/api/items/type-handlers'
 import { copyTypeSpecificData } from '@cascadia/api/items/type-handlers/copy'
 import { DesignService } from '@cascadia/api/services/DesignService'
 import { LifecycleService } from '@cascadia/api/services/LifecycleService'
@@ -296,59 +292,19 @@ export const cloneDesignHandler: JobHandler<
       // =========================================================================
       // 4b. Re-point the hierarchy columns inside the clone
       // =========================================================================
-      // The whole-row copy above carries `requirements.parent_requirement_id`
-      // and `test_cases.test_plan_master_id` verbatim, so every cloned
-      // requirement pointed at the SOURCE design's parent and every cloned
-      // test case at the source's plan — the source plan listed the clone's
-      // cases, and a derived-requirement tree crossed designs. A pointer whose
-      // target was cloned follows it; one that was not (a parent outside the
-      // design, a plan the clone skipped) is cleared, the way a usage copy
-      // clears it.
+      // The whole-row copy above carries verbatim any column of a type's own
+      // table that names another item — a parent, a plan — so the clone's
+      // rows pointed back into the SOURCE design. Each type that has such
+      // columns re-points them (`TypeHandler.repointClone`): a pointer whose
+      // target was cloned follows it; one that was not is cleared, the way a
+      // usage copy clears it.
       await db.transaction(async (tx) => {
         const clonedIds = [...itemIdMap.values()]
+        const maps = { itemIds: itemIdMap, masterIds: masterIdMap }
         for (let i = 0; i < clonedIds.length; i += BATCH_SIZE) {
           const batch = clonedIds.slice(i, i + BATCH_SIZE)
-          const parents = await tx
-            .select({
-              itemId: requirements.itemId,
-              parentRequirementId: requirements.parentRequirementId,
-            })
-            .from(requirements)
-            .where(
-              and(
-                inArray(requirements.itemId, batch),
-                isNotNull(requirements.parentRequirementId),
-              ),
-            )
-          for (const row of parents) {
-            await tx
-              .update(requirements)
-              .set({
-                parentRequirementId:
-                  itemIdMap.get(row.parentRequirementId!) ?? null,
-              })
-              .where(eq(requirements.itemId, row.itemId))
-          }
-          const planned = await tx
-            .select({
-              itemId: testCases.itemId,
-              testPlanMasterId: testCases.testPlanMasterId,
-            })
-            .from(testCases)
-            .where(
-              and(
-                inArray(testCases.itemId, batch),
-                isNotNull(testCases.testPlanMasterId),
-              ),
-            )
-          for (const row of planned) {
-            await tx
-              .update(testCases)
-              .set({
-                testPlanMasterId:
-                  masterIdMap.get(row.testPlanMasterId!) ?? null,
-              })
-              .where(eq(testCases.itemId, row.itemId))
+          for (const [, handler] of typeHandlerEntries()) {
+            await handler.repointClone?.(batch, maps, tx)
           }
         }
       })

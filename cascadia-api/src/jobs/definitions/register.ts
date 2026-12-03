@@ -43,7 +43,6 @@ import {
   importDocumentsConfig,
   importIssuesConfig,
   importPartsConfig,
-  importRequirementsConfig,
 } from './import/config'
 import { jobLogger } from '@/logging/logger'
 
@@ -59,7 +58,6 @@ JobTypeRegistry.register(cadConversionPythonFallbackConfig)
 JobTypeRegistry.register(watermarkPdfConfig)
 JobTypeRegistry.register(importPartsConfig)
 JobTypeRegistry.register(importDocumentsConfig)
-JobTypeRegistry.register(importRequirementsConfig)
 JobTypeRegistry.register(importIssuesConfig)
 JobTypeRegistry.register(batchCreateConfig)
 

@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import {
-  FEATURE_MODULE_IDS,
+  featureModuleIds,
   moduleOfItemType,
   moduleOfThreadDomain,
 } from '@cascadia/commons/modules/feature-modules'
@@ -29,7 +29,7 @@ export function useFeatureModules(): ReadonlySet<FeatureModuleId> {
   // Keyed on the cached array, so the set is stable between renders and safe
   // to name in a dependency list.
   const modules = data?.modules
-  return useMemo(() => new Set(modules ?? FEATURE_MODULE_IDS), [modules])
+  return useMemo(() => new Set(modules ?? featureModuleIds()), [modules])
 }
 
 /** Whether one feature module is on. See `useFeatureModules`. */

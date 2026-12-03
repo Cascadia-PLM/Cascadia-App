@@ -76,7 +76,7 @@ interface LayoutableDefinition {
  * midpoint. Dagre knows nothing about those, so siblings that clear each
  * other by node geometry can still collide by label.
  */
-function withLayout<T extends LayoutableDefinition>(definition: T): T {
+export function withLayout<T extends LayoutableDefinition>(definition: T): T {
   const edges: Array<LayoutEdge> = [...(definition.transitions ?? [])]
   for (const move of Object.values(definition.changeActionMappings ?? {})) {
     for (const to of [move.toState, move.oldVersionState]) {
@@ -177,146 +177,6 @@ export const PART_LIFECYCLE_DEFINITION = {
   description:
     'Standard lifecycle for Parts and Documents. All state changes go through ECOs.',
   applicableItemTypes: ['Part'],
-}
-
-/**
- * Requirements: Driven (versioned, ECO-released) with review progress as
- * pre-release states — Draft → Proposed → Approved, Rejected with a way back
- * — reached by manual transitions; release maps Approved → Released. The old
- * `requirements.status` column carried these positions beside the lifecycle;
- * they are the lifecycle now. Verification outcome (Passed/Failed) remains the
- * measured `verificationStatus`, not a state.
- */
-export const REQUIREMENT_LIFECYCLE_DEFINITION = {
-  states: [
-    {
-      id: 'Draft',
-      name: 'Draft',
-      color: 'gray',
-      isInitial: true,
-      isFinal: false,
-    },
-    {
-      id: 'Proposed',
-      name: 'Proposed',
-      color: 'blue',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Approved',
-      name: 'Approved',
-      color: 'cyan',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Rejected',
-      name: 'Rejected',
-      color: 'orange',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Released',
-      name: 'Released',
-      color: 'green',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Superseded',
-      name: 'Superseded',
-      color: 'slate',
-      isInitial: false,
-      isFinal: true,
-    },
-    {
-      id: 'Obsolete',
-      name: 'Obsolete',
-      color: 'red',
-      isInitial: false,
-      isFinal: true,
-    },
-  ],
-  transitions: [
-    {
-      id: 'req-t1',
-      name: 'Propose',
-      fromStateId: 'Draft',
-      toStateId: 'Proposed',
-    },
-    {
-      id: 'req-t2',
-      name: 'Approve',
-      fromStateId: 'Proposed',
-      toStateId: 'Approved',
-    },
-    {
-      id: 'req-t3',
-      name: 'Reject',
-      fromStateId: 'Proposed',
-      toStateId: 'Rejected',
-    },
-    {
-      id: 'req-t4',
-      name: 'Rework',
-      fromStateId: 'Rejected',
-      toStateId: 'Draft',
-    },
-    {
-      id: 'req-t5',
-      name: 'Rework',
-      fromStateId: 'Approved',
-      toStateId: 'Draft',
-    },
-  ],
-  changeActionMappings: {
-    release: {
-      fromState: 'Approved',
-      toState: 'Released',
-      assignsRevision: true,
-    },
-    revise: {
-      fromState: 'Released',
-      newVersionState: 'Released',
-      oldVersionState: 'Superseded',
-      assignsRevision: true,
-    },
-    obsolete: {
-      fromState: 'Released',
-      toState: 'Obsolete',
-      assignsRevision: false,
-    },
-  },
-  lifecycleType: 'Driven' as const,
-  description:
-    'Requirement lifecycle. Draft → Proposed → Approved by review; release, revision and obsolescence go through ECOs.',
-  applicableItemTypes: ['Requirement'],
-}
-
-/**
- * System elements: Driven like a Part — the architecture an ECO reshapes is
- * isolated on its branch until the release, exactly as the BOM is — with the
- * Part definition's states and mappings, scoped to the type.
- */
-export const SYSTEM_ELEMENT_LIFECYCLE_DEFINITION = {
-  ...PART_LIFECYCLE_DEFINITION,
-  description:
-    'System element lifecycle. Release, revision and obsolescence go through ECOs, as for Parts.',
-  applicableItemTypes: ['SystemElement'],
-}
-
-/**
- * Interfaces: the system-element definition scoped to the type. An interface
- * is architecture like the elements it joins, so an ECO reshapes it on its
- * branch and releases it the same way.
- */
-export const INTERFACE_LIFECYCLE_DEFINITION = {
-  ...SYSTEM_ELEMENT_LIFECYCLE_DEFINITION,
-  description:
-    'Interface lifecycle. Release, revision and obsolescence go through ECOs, as for System Elements.',
-  applicableItemTypes: ['Interface'],
 }
 
 export const WORK_ORDER_LIFECYCLE_DEFINITION = {
@@ -498,151 +358,6 @@ const TASK_LIFECYCLE_DEFINITION = {
   ],
   lifecycleType: 'Free' as const,
   applicableItemTypes: ['Task'],
-}
-
-const TEST_PLAN_LIFECYCLE_DEFINITION = {
-  states: [
-    {
-      id: 'Draft',
-      name: 'Draft',
-      color: 'gray',
-      isInitial: true,
-      isFinal: false,
-    },
-    {
-      id: 'Active',
-      name: 'Active',
-      color: 'blue',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Completed',
-      name: 'Completed',
-      color: 'green',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Archived',
-      name: 'Archived',
-      color: 'slate',
-      isInitial: false,
-      isFinal: true,
-    },
-    {
-      id: 'Obsolete',
-      name: 'Obsolete',
-      color: 'red',
-      isInitial: false,
-      isFinal: true,
-    },
-  ],
-  transitions: [
-    {
-      id: 'tp-t1',
-      name: 'Activate',
-      fromStateId: 'Draft',
-      toStateId: 'Active',
-    },
-    {
-      id: 'tp-t2',
-      name: 'Complete',
-      fromStateId: 'Active',
-      toStateId: 'Completed',
-    },
-    {
-      id: 'tp-t3',
-      name: 'Archive',
-      fromStateId: 'Completed',
-      toStateId: 'Archived',
-    },
-    {
-      id: 'tp-t4',
-      name: 'Obsolete',
-      fromStateId: 'Draft',
-      toStateId: 'Obsolete',
-    },
-    {
-      id: 'tp-t5',
-      name: 'Obsolete',
-      fromStateId: 'Active',
-      toStateId: 'Obsolete',
-    },
-    {
-      id: 'tp-t6',
-      name: 'Obsolete',
-      fromStateId: 'Completed',
-      toStateId: 'Obsolete',
-    },
-  ],
-  lifecycleType: 'Free' as const,
-  applicableItemTypes: ['TestPlan'],
-}
-
-/**
- * Draft / Active / Obsolete — the procedure's own life. Execution results are
- * not states: they live in `test_cases.execution_status` and the execution
- * history, written by `VerificationService.recordExecution`, and the
- * requirements a test verifies derive their verification status from them.
- * Until v4 the lifecycle carried Not Run / Passed / Failed / Blocked states
- * beside that column, two truths that the page showed side by side and that
- * only agreed when someone transitioned by hand; migration 0011 moved every
- * test case sitting in one of them to Active, keeping the result as the
- * execution status.
- */
-const TEST_CASE_LIFECYCLE_DEFINITION = {
-  states: [
-    {
-      id: 'Draft',
-      name: 'Draft',
-      color: 'gray',
-      isInitial: true,
-      isFinal: false,
-    },
-    {
-      id: 'Active',
-      name: 'Active',
-      color: 'green',
-      isInitial: false,
-      isFinal: false,
-    },
-    {
-      id: 'Obsolete',
-      name: 'Obsolete',
-      color: 'red',
-      isInitial: false,
-      isFinal: true,
-    },
-  ],
-  transitions: [
-    {
-      id: 'tc-t1',
-      name: 'Activate',
-      fromStateId: 'Draft',
-      toStateId: 'Active',
-    },
-    {
-      id: 'tc-t2',
-      name: 'Return to Draft',
-      fromStateId: 'Active',
-      toStateId: 'Draft',
-    },
-    {
-      id: 'tc-t3',
-      name: 'Obsolete',
-      fromStateId: 'Draft',
-      toStateId: 'Obsolete',
-    },
-    {
-      id: 'tc-t4',
-      name: 'Obsolete',
-      fromStateId: 'Active',
-      toStateId: 'Obsolete',
-    },
-  ],
-  lifecycleType: 'Free' as const,
-  applicableItemTypes: ['TestCase'],
 }
 
 /**
@@ -1239,7 +954,7 @@ export interface DefaultLifecycle {
  * a tangle. An existing database only picks the new geometry up on a re-seed,
  * and only if nobody has edited that row past the shipped version.
  */
-export const DEFAULT_ITEM_LIFECYCLES: ReadonlyArray<DefaultLifecycle> = [
+const ITEM_LIFECYCLES: Array<DefaultLifecycle> = [
   {
     id: LIFECYCLE_IDS.part,
     name: 'Part - Default Lifecycle',
@@ -1260,55 +975,12 @@ export const DEFAULT_ITEM_LIFECYCLES: ReadonlyArray<DefaultLifecycle> = [
     version: 3,
   },
   {
-    id: LIFECYCLE_IDS.requirement,
-    name: 'Requirement - Default Lifecycle',
-    lifecycleType: 'Driven',
-    definition: withLayout(REQUIREMENT_LIFECYCLE_DEFINITION),
-    // v2: review progress (Proposed/Approved/Rejected) absorbed from the old
-    // requirements.status column; release maps from Approved. v3: layout.
-    // v4: top-to-bottom layout.
-    version: 4,
-  },
-  {
-    id: LIFECYCLE_IDS.systemElement,
-    name: 'System Element - Default Lifecycle',
-    lifecycleType: 'Driven',
-    definition: withLayout(SYSTEM_ELEMENT_LIFECYCLE_DEFINITION),
-    // v1: shipped with the systems-engineering architecture (Phase 5).
-    version: 1,
-  },
-  {
-    id: LIFECYCLE_IDS.interface,
-    name: 'Interface - Default Lifecycle',
-    lifecycleType: 'Driven',
-    definition: withLayout(INTERFACE_LIFECYCLE_DEFINITION),
-    // v1: shipped with interfaces as items.
-    version: 1,
-  },
-  {
     id: LIFECYCLE_IDS.task,
     name: 'Task - Default Lifecycle',
     lifecycleType: 'Free',
     definition: withLayout(TASK_LIFECYCLE_DEFINITION),
     // v3: top-to-bottom layout
     version: 3,
-  },
-  {
-    id: LIFECYCLE_IDS.testPlan,
-    name: 'Test Plan - Default Lifecycle',
-    lifecycleType: 'Free',
-    definition: withLayout(TEST_PLAN_LIFECYCLE_DEFINITION),
-    // v3: top-to-bottom layout
-    version: 3,
-  },
-  {
-    id: LIFECYCLE_IDS.testCase,
-    name: 'Test Case - Default Lifecycle',
-    lifecycleType: 'Free',
-    definition: withLayout(TEST_CASE_LIFECYCLE_DEFINITION),
-    // v3: top-to-bottom layout. v4: Draft / Active / Obsolete — the execution
-    // result states left the lifecycle (migration 0011 moves installed rows).
-    version: 4,
   },
   {
     id: LIFECYCLE_IDS.workInstruction,
@@ -1382,7 +1054,7 @@ export const DEFAULT_ITEM_LIFECYCLES: ReadonlyArray<DefaultLifecycle> = [
  * richer ChangeOrder config (with `lifecyclesByChangeType`) overwrites the
  * bare link on seeded databases, and CO test suites override with their own.
  */
-export const DEFAULT_LIFECYCLE_LINKS: ReadonlyArray<{
+export interface DefaultLifecycleLink {
   itemType: string
   lifecycleDefinitionId: string
   /**
@@ -1391,18 +1063,12 @@ export const DEFAULT_LIFECYCLE_LINKS: ReadonlyArray<{
    * change type with no entry cannot be created; the seed maps every one.
    */
   lifecyclesByChangeType?: Record<string, string>
-}> = [
+}
+
+const LIFECYCLE_LINKS: Array<DefaultLifecycleLink> = [
   { itemType: 'Part', lifecycleDefinitionId: LIFECYCLE_IDS.part },
   { itemType: 'Document', lifecycleDefinitionId: LIFECYCLE_IDS.document },
-  { itemType: 'Requirement', lifecycleDefinitionId: LIFECYCLE_IDS.requirement },
-  {
-    itemType: 'SystemElement',
-    lifecycleDefinitionId: LIFECYCLE_IDS.systemElement,
-  },
-  { itemType: 'Interface', lifecycleDefinitionId: LIFECYCLE_IDS.interface },
   { itemType: 'Task', lifecycleDefinitionId: LIFECYCLE_IDS.task },
-  { itemType: 'TestPlan', lifecycleDefinitionId: LIFECYCLE_IDS.testPlan },
-  { itemType: 'TestCase', lifecycleDefinitionId: LIFECYCLE_IDS.testCase },
   {
     itemType: 'WorkInstruction',
     lifecycleDefinitionId: LIFECYCLE_IDS.workInstruction,
@@ -1428,6 +1094,37 @@ export const DEFAULT_LIFECYCLE_LINKS: ReadonlyArray<{
   },
   { itemType: 'WorkOrder', lifecycleDefinitionId: LIFECYCLE_IDS.workOrder },
 ]
+
+/**
+ * Every default item lifecycle: core's, then each module package's. The live
+ * array — a seed run after the modules registered sees theirs.
+ */
+export const DEFAULT_ITEM_LIFECYCLES: ReadonlyArray<DefaultLifecycle> =
+  ITEM_LIFECYCLES
+
+/** Which default lifecycle each item type starts on. The live array. */
+export const DEFAULT_LIFECYCLE_LINKS: ReadonlyArray<DefaultLifecycleLink> =
+  LIFECYCLE_LINKS
+
+/**
+ * Add the default lifecycle of an item type a module package owns, and the
+ * link that puts the type on it. Seeding (`seedDefaultLifecycles`, the
+ * minimal seed) writes whatever is registered when it runs, so the package
+ * registers before either does. Registering the same id again replaces it.
+ */
+export function registerDefaultLifecycle(
+  lifecycle: DefaultLifecycle,
+  link: DefaultLifecycleLink,
+): void {
+  const at = ITEM_LIFECYCLES.findIndex((known) => known.id === lifecycle.id)
+  if (at >= 0) ITEM_LIFECYCLES[at] = lifecycle
+  else ITEM_LIFECYCLES.push(lifecycle)
+  const linkAt = LIFECYCLE_LINKS.findIndex(
+    (known) => known.itemType === link.itemType,
+  )
+  if (linkAt >= 0) LIFECYCLE_LINKS[linkAt] = link
+  else LIFECYCLE_LINKS.push(link)
+}
 
 /**
  * Seed every default item lifecycle and its item-type link, first-writer-wins.

@@ -211,3 +211,25 @@ export function suspectStateOf(
 
   return { suspect: reasons.length > 0, reasons, affirmation }
 }
+
+/**
+ * The suspect flag a trace reader attaches to each link it lists — see
+ * above. A link whose state could not be computed
+ * (the edge vanished between the two reads) is reported as not suspect.
+ */
+export interface SuspectLinkFields {
+  suspect: boolean
+  suspectReasons: Array<SuspectReason>
+}
+
+/** The `SuspectLinkFields` for one listed link, from a `suspectStatesFor` read. */
+export function suspectFields(
+  states: Map<string, SuspectState>,
+  relationshipId: string,
+): SuspectLinkFields {
+  const state = states.get(relationshipId)
+  return {
+    suspect: state?.suspect ?? false,
+    suspectReasons: state?.reasons ?? [],
+  }
+}

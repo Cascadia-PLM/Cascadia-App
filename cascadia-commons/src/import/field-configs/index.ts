@@ -5,7 +5,7 @@
 import { BOM_FIELDS, PART_FIELDS } from './part-fields'
 import { DOCUMENT_FIELDS } from './document-fields'
 import { ISSUE_FIELDS } from './issue-fields'
-import { REQUIREMENT_FIELDS } from './requirement-fields'
+import type { ImportItemType } from '../types'
 import type { ImportTypeConfig, ItemFieldConfig } from './types'
 
 export type { ItemFieldConfig, ImportTypeConfig } from './types'
@@ -14,18 +14,11 @@ export type { ItemFieldConfig, ImportTypeConfig } from './types'
 export { PART_FIELDS, BOM_FIELDS } from './part-fields'
 export { DOCUMENT_FIELDS } from './document-fields'
 export { ISSUE_FIELDS } from './issue-fields'
-export {
-  REQUIREMENT_FIELDS,
-  REQUIREMENT_SHEET_FIELDS,
-} from './requirement-fields'
 
 /**
  * Registry of all import type configurations
  */
-const IMPORT_TYPE_CONFIGS: Record<
-  'Part' | 'Document' | 'Issue' | 'Requirement',
-  ImportTypeConfig
-> = {
+const IMPORT_TYPE_CONFIGS: Record<string, ImportTypeConfig> = {
   Part: {
     itemType: 'Part',
     fields: PART_FIELDS,
@@ -53,42 +46,49 @@ const IMPORT_TYPE_CONFIGS: Record<
     singularLabel: 'Issue',
     pluralLabel: 'Issues',
   },
-  Requirement: {
-    itemType: 'Requirement',
-    fields: REQUIREMENT_FIELDS,
-    requiresDesign: true,
-    supportsBom: false,
-    apiEndpoint: '/api/v1/import/requirements',
-    singularLabel: 'Requirement',
-    pluralLabel: 'Requirements',
-  },
 }
 
 /**
  * Get the import configuration for a specific item type
  */
-export function getImportConfig(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
-): ImportTypeConfig {
-  return IMPORT_TYPE_CONFIGS[itemType]
+export function getImportConfig(itemType: ImportItemType): ImportTypeConfig {
+  const config = IMPORT_TYPE_CONFIGS[itemType]
+  if (!config) throw new Error(`No import is registered for "${itemType}"`)
+  return config
+}
+
+/**
+ * Add the sheet import of an item type a module package owns. Called from
+ * the package's definitions file. Throws on a type already registered.
+ */
+export function registerImportType(config: ImportTypeConfig): void {
+  if (IMPORT_TYPE_CONFIGS[config.itemType]) {
+    throw new Error(`Import type "${config.itemType}" is already registered`)
+  }
+  IMPORT_TYPE_CONFIGS[config.itemType] = config
+}
+
+/** Whether a sheet import exists for the item type. */
+export function isImportItemType(itemType: string): itemType is ImportItemType {
+  return itemType in IMPORT_TYPE_CONFIGS
 }
 
 /**
  * Get the fields for a specific item type
  */
 export function getFieldsForItemType(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
+  itemType: ImportItemType,
 ): Array<ItemFieldConfig> {
-  return IMPORT_TYPE_CONFIGS[itemType].fields
+  return getImportConfig(itemType).fields
 }
 
 /**
  * Get all fields for a specific item type (including BOM fields for Parts)
  */
 export function getAllFieldsForItemType(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
+  itemType: ImportItemType,
 ): Array<ItemFieldConfig> {
-  const config = IMPORT_TYPE_CONFIGS[itemType]
+  const config = getImportConfig(itemType)
   if (config.supportsBom) {
     return [...config.fields, ...BOM_FIELDS]
   }
@@ -99,7 +99,7 @@ export function getAllFieldsForItemType(
  * Get field config by field name for a specific item type
  */
 export function getFieldConfigForType(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
+  itemType: ImportItemType,
   field: string,
 ): ItemFieldConfig | undefined {
   return getAllFieldsForItemType(itemType).find((f) => f.field === field)
@@ -109,7 +109,7 @@ export function getFieldConfigForType(
  * Get required fields for a specific item type
  */
 export function getRequiredFieldsForType(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
+  itemType: ImportItemType,
 ): Array<ItemFieldConfig> {
   return getFieldsForItemType(itemType).filter((f) => f.required)
 }
@@ -118,7 +118,7 @@ export function getRequiredFieldsForType(
  * Get auto-generate fields for a specific item type
  */
 export function getAutoGenerateFieldsForType(
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement',
+  itemType: ImportItemType,
 ): Array<ItemFieldConfig> {
   return getFieldsForItemType(itemType).filter((f) => f.autoGenerate)
 }

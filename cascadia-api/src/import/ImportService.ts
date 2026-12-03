@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { planRequirementHierarchy } from '@cascadia/commons/import'
 import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
 import {
   optionConditionKey,
@@ -15,8 +14,6 @@ import type {
   ImportDocumentsRequest,
   ImportIssuesRequest,
   ImportPartsWithBomRequest,
-  ImportRequirementsRequest,
-  ImportRequirementsResult,
   ImportResult,
 } from '@cascadia/commons/import'
 import { ItemService } from '@/items/services/ItemService'
@@ -33,12 +30,12 @@ import '@/items/registerItemTypes.server'
  * and is written to be read; anything else gets the generic fallback and stays
  * in the log, where the query text belongs.
  */
-function importErrorMessage(error: unknown, fallback: string): string {
+export function importErrorMessage(error: unknown, fallback: string): string {
   return error instanceof AppError ? error.message : fallback
 }
 
 /** Row 1 is the header, so a sheet's data starts at row 2. */
-const FIRST_DATA_ROW = 2
+export const FIRST_DATA_ROW = 2
 
 /**
  * Whether a design-scoped import writes on its branch or directly.
@@ -47,7 +44,7 @@ const FIRST_DATA_ROW = 2
  * a commit on that branch. Otherwise the row is created directly — pre-release
  * designs, an administrator's bypass, or a formal release imported as such.
  */
-function writesOnBranch(request: {
+export function writesOnBranch(request: {
   branchId?: string
   bypassBranchProtection: boolean
   importAsReleased: boolean
@@ -59,7 +56,7 @@ function writesOnBranch(request: {
   )
 }
 
-function emptyResult(totalRows: number): ImportResult {
+export function emptyResult(totalRows: number): ImportResult {
   return {
     totalRows,
     successCount: 0,
@@ -70,8 +67,8 @@ function emptyResult(totalRows: number): ImportResult {
 }
 
 /**
- * Sheet imports: parts (with their BOM), documents, requirements (with their
- * hierarchy) and issues.
+ * Sheet imports: parts (with their BOM), documents and issues. A module
+ * package's item type brings its own (see `registerImportType`).
  *
  * Each method creates its rows one at a time and reports every row's outcome,
  * so one bad row never costs the rest of the sheet. They run on the jobs
@@ -447,157 +444,5 @@ export class ImportService {
           : importErrorMessage(error, 'Failed to create relationship'),
       )
     }
-  }
-
-  static async importRequirements(
-    request: ImportRequirementsRequest,
-    userId: string,
-    options: BulkRunOptions = {},
-  ): Promise<ImportRequirementsResult> {
-    const { designId, rows, bypassBranchProtection, importAsReleased } = request
-
-    const result: ImportRequirementsResult = {
-      ...emptyResult(rows.length),
-      parentsLinked: 0,
-    }
-    const failedRowNumbers = new Set<number>()
-    const fail = (rowNumber: number, message: string) => {
-      result.errorCount++
-      result.failedRows.push({ rowNumber, errors: [message] })
-      failedRowNumbers.add(rowNumber)
-    }
-
-    // Parents first. The plan orders the sheet so a parent is created before
-    // its children, and names the rows no order can satisfy — a row that is
-    // its own parent, a chain of parents that loops.
-    const plan = planRequirementHierarchy(
-      rows.map((row, i) => ({
-        rowNumber: i + FIRST_DATA_ROW,
-        itemNumber: row.itemNumber,
-        parentItemNumber: row.parentItemNumber,
-      })),
-    )
-    for (const [rowNumber, message] of plan.errors) fail(rowNumber, message)
-
-    // A parent the sheet names but does not define is one the design already
-    // holds — looked up by exact item number, current rows only, the way the
-    // BOM import resolves an external parent.
-    const existingByNumber =
-      plan.externalParents.length > 0
-        ? await ItemService.findIdsByItemNumbers(plan.externalParents, {
-            designIds: [designId],
-            currentOnly: true,
-          })
-        : new Map<string, string>()
-    const createdByNumber = new Map<string, string>()
-
-    // One row of the plan: resolve its parent, then create it.
-    const importRow = async (rowNumber: number): Promise<void> => {
-      const row = rows[rowNumber - FIRST_DATA_ROW]!
-      let parentRequirementId: string | undefined
-      if (row.parentItemNumber) {
-        const key = row.parentItemNumber.trim().toLowerCase()
-        const parentRow = plan.parentRow.get(rowNumber)
-        if (parentRow !== undefined) {
-          if (failedRowNumbers.has(parentRow)) {
-            fail(
-              rowNumber,
-              `Parent requirement ${row.parentItemNumber} (row ${parentRow}) was not imported`,
-            )
-            return
-          }
-          parentRequirementId = createdByNumber.get(key)
-        } else {
-          parentRequirementId = existingByNumber.get(key)
-        }
-        if (!parentRequirementId) {
-          fail(
-            rowNumber,
-            `Parent requirement not found: ${row.parentItemNumber}`,
-          )
-          return
-        }
-      }
-
-      try {
-        const requirementData = {
-          itemType: 'Requirement' as const,
-          designId,
-          name: row.name,
-          revision: row.revision || '-',
-          itemNumber: row.itemNumber,
-          description: row.description,
-          type: row.type,
-          priority: row.priority,
-          category: row.category,
-          source: row.source,
-          acceptanceCriteria: row.acceptanceCriteria,
-          verificationMethod: row.verificationMethod,
-          parentRequirementId,
-          attributes: row.attributes,
-        }
-
-        let createdItem: BaseItem
-        if (writesOnBranch(request)) {
-          const branchResult = await ItemService.createOnBranch(
-            'Requirement',
-            requirementData,
-            request.branchId,
-            `Imported requirement: ${row.name}`,
-            userId,
-          )
-          createdItem = branchResult.item
-        } else {
-          createdItem = await ItemService.create(
-            'Requirement',
-            requirementData,
-            userId,
-            {
-              bypassBranchProtection:
-                bypassBranchProtection || importAsReleased,
-              importAsReleased,
-            },
-          )
-        }
-
-        result.successCount++
-        result.createdItems.push({
-          rowNumber,
-          itemId: createdItem.id!,
-          itemNumber: createdItem.itemNumber!,
-        })
-        if (parentRequirementId) result.parentsLinked++
-        if (createdItem.itemNumber) {
-          createdByNumber.set(
-            createdItem.itemNumber.trim().toLowerCase(),
-            createdItem.id!,
-          )
-        }
-      } catch (error) {
-        console.error(`Import row ${rowNumber} failed:`, error)
-        fail(
-          rowNumber,
-          importErrorMessage(error, 'Failed to create requirement'),
-        )
-      }
-    }
-
-    // Progress counts every row: the ones the plan refused are already done.
-    let done = plan.errors.size
-
-    for (const rowNumber of plan.order) {
-      throwIfStopped(options.signal)
-      await importRow(rowNumber)
-      done++
-      await options.onProgress?.({
-        done,
-        total: rows.length,
-        message: `Processed ${formatCount(done)} of ${formatCount(rows.length)} rows`,
-      })
-    }
-
-    // The sheet's order back, so a caller reads failures top to bottom.
-    result.failedRows.sort((a, b) => a.rowNumber - b.rowNumber)
-    return result
   }
 }

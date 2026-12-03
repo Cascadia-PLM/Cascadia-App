@@ -14,3 +14,8 @@ export function registerTypeHandler(typeName: string, handler: TypeHandler) {
 export function getTypeHandler(typeName: string): TypeHandler | undefined {
   return handlers.get(typeName)
 }
+
+/** Every registered handler with its item type, in registration order. */
+export function typeHandlerEntries(): Array<[string, TypeHandler]> {
+  return [...handlers.entries()]
+}

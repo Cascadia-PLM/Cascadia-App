@@ -165,7 +165,7 @@ services:
     # committed SQL instead, and is a no-op once the journal is current.
     command: >
       sh -c "node scripts/app-tsx.mjs scripts/boot-migrate.ts
-      && tsx scripts/seed-minimal.ts
+      && node scripts/app-tsx.mjs scripts/with-modules.ts scripts/seed-minimal.ts
       && tsx scripts/seed-demo.ts
       && npm run serve"
 

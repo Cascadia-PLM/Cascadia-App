@@ -2,49 +2,24 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { and, eq, inArray } from 'drizzle-orm'
-import { z } from 'zod'
-import { ThreadCacheService } from './ThreadCacheService'
+import { qualificationSources } from './qualification-sources'
 import { WorkOrderMaterialService } from './WorkOrderMaterialService'
 import { db } from '@/db'
-import { itemRelationships, items, vaultFiles, workOrders } from '@/db/schema'
-import { NotFoundError, ValidationError } from '@/errors'
-import { serviceLogger } from '@/logging/logger'
-import { isModuleEnabled } from '@/modules/enablement'
-import { SATISFIES_RELATIONSHIP } from '@/services/RequirementService'
+import { items, vaultFiles, workOrders } from '@/db/schema'
+import { NotFoundError } from '@/errors'
 
 /**
- * Qualification evidence and rollup
+ * The qualification rollup of a work order
  * (docs/features/physical-parts-and-traceability.md Phase 5).
  *
- * An `Evidences` edge asserts, by a human, that a physical instance's
- * documentation satisfies a requirement — e.g. "this feedstock lot's mill
- * cert covers REQ-000012". Edge convention holds: the PhysicalPart
- * (operational) is the source; the Requirement version row is the target.
- *
- * The rollup answers the customer question directly: for a work order,
- * every requirement flowing in via the built part and consumed materials
- * (SATISFIES edges), marked satisfied where evidence exists, plus a gap
- * list of consumed materials carrying no evidence at all. Assertion is
- * human; the system tracks and flags — no automated cert parsing.
+ * Manufacturing execution owns the frame: the part versions a work order
+ * brings into scope, the instances it consumed, and the gap list of consumed
+ * instances carrying no documentation at all. What those are judged
+ * *against* — the requirements in scope and the evidence asserted for them —
+ * comes from whichever module package keeps such claims, through
+ * `registerQualificationSource` (`./qualification-sources`). With none
+ * registered the rollup is only the gap list, and a gap means "no documents".
  */
-
-export const RELATIONSHIP_EVIDENCES = 'Evidences'
-
-export const addEvidenceSchema = z.object({
-  requirementId: z.string().uuid({ message: 'Requirement is required' }),
-  note: z.string().max(2000).optional(),
-})
-
-export interface EvidenceLink {
-  edgeId: string
-  requirementItemId: string
-  requirementMasterId: string
-  requirementNumber: string
-  requirementName: string | null
-  note: string | null
-  createdAt: Date
-  createdBy: string
-}
 
 export interface QualificationRow {
   requirementMasterId: string
@@ -74,137 +49,6 @@ export interface QualificationGap {
 }
 
 export class QualificationService {
-  /** Assert that a physical instance's documents evidence a requirement. */
-  static async addEvidence(
-    physicalPartItemId: string,
-    requirementId: string,
-    userId: string,
-    note?: string,
-  ): Promise<EvidenceLink> {
-    const [pp] = await db
-      .select({ id: items.id })
-      .from(items)
-      .where(
-        and(
-          eq(items.id, physicalPartItemId),
-          eq(items.itemType, 'PhysicalPart'),
-        ),
-      )
-      .limit(1)
-    if (!pp) throw new NotFoundError('PhysicalPart', physicalPartItemId)
-
-    const [req] = await db
-      .select({ id: items.id })
-      .from(items)
-      .where(
-        and(eq(items.id, requirementId), eq(items.itemType, 'Requirement')),
-      )
-      .limit(1)
-    if (!req) throw new NotFoundError('Requirement', requirementId)
-
-    const [existing] = await db
-      .select({ id: itemRelationships.id })
-      .from(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.sourceId, physicalPartItemId),
-          eq(itemRelationships.targetId, requirementId),
-          eq(itemRelationships.relationshipType, RELATIONSHIP_EVIDENCES),
-        ),
-      )
-      .limit(1)
-    if (existing) {
-      throw new ValidationError(
-        'This instance already evidences that requirement',
-      )
-    }
-
-    await db.insert(itemRelationships).values({
-      sourceId: physicalPartItemId,
-      targetId: requirementId,
-      relationshipType: RELATIONSHIP_EVIDENCES,
-      metadata: note ? { note } : null,
-      createdBy: userId,
-    })
-
-    // Awaited so the evidence dialog's thread refresh reads its own write;
-    // failure-tolerant — a stale cache is never worth failing the assertion.
-    try {
-      await ThreadCacheService.invalidateForRelationship(
-        physicalPartItemId,
-        requirementId,
-      )
-    } catch (err) {
-      serviceLogger.warn({ err }, 'Failed to invalidate thread cache')
-    }
-
-    const links = await this.listEvidence(physicalPartItemId)
-    return links.find((l) => l.requirementItemId === requirementId)!
-  }
-
-  static async removeEvidence(
-    physicalPartItemId: string,
-    edgeId: string,
-  ): Promise<void> {
-    const deleted = await db
-      .delete(itemRelationships)
-      .where(
-        and(
-          eq(itemRelationships.id, edgeId),
-          eq(itemRelationships.sourceId, physicalPartItemId),
-          eq(itemRelationships.relationshipType, RELATIONSHIP_EVIDENCES),
-        ),
-      )
-      .returning({ targetId: itemRelationships.targetId })
-    const removed = deleted[0]
-    if (!removed) throw new NotFoundError('Evidence link', edgeId)
-
-    try {
-      await ThreadCacheService.invalidateForRelationship(
-        physicalPartItemId,
-        removed.targetId,
-      )
-    } catch (err) {
-      serviceLogger.warn({ err }, 'Failed to invalidate thread cache')
-    }
-  }
-
-  static async listEvidence(
-    physicalPartItemId: string,
-  ): Promise<Array<EvidenceLink>> {
-    const rows = await db
-      .select({
-        edgeId: itemRelationships.id,
-        metadata: itemRelationships.metadata,
-        createdAt: itemRelationships.createdAt,
-        createdBy: itemRelationships.createdBy,
-        requirementItemId: items.id,
-        requirementMasterId: items.masterId,
-        requirementNumber: items.itemNumber,
-        requirementName: items.name,
-      })
-      .from(itemRelationships)
-      .innerJoin(items, eq(itemRelationships.targetId, items.id))
-      .where(
-        and(
-          eq(itemRelationships.sourceId, physicalPartItemId),
-          eq(itemRelationships.relationshipType, RELATIONSHIP_EVIDENCES),
-        ),
-      )
-      .orderBy(itemRelationships.createdAt)
-
-    return rows.map((r) => ({
-      edgeId: r.edgeId,
-      requirementItemId: r.requirementItemId,
-      requirementMasterId: r.requirementMasterId,
-      requirementNumber: r.requirementNumber,
-      requirementName: r.requirementName,
-      note: ((r.metadata as { note?: string } | null)?.note ?? null) || null,
-      createdAt: r.createdAt,
-      createdBy: r.createdBy,
-    }))
-  }
-
   /**
    * The qualification picture for one work order: requirements in scope
    * (via the built part and every consumed material's part lineage, through
@@ -265,91 +109,32 @@ export class QualificationService {
     }
     if (scopeVersionRows.length === 0) return { rows: [], gaps: [] }
 
-    // Requirements linked from any in-scope part version. Without the Requirements
-    // module there are no requirements to report on: the rollup
-    // is then only the gap list, and a gap means "no documents".
-    const requirementsEnabled = isModuleEnabled('requirements')
-    const satisfiesEdges = !requirementsEnabled
-      ? []
-      : await db
-          .select({
-            sourceId: itemRelationships.sourceId,
-            requirementItemId: items.id,
-            requirementMasterId: items.masterId,
-            requirementNumber: items.itemNumber,
-            requirementName: items.name,
-          })
-          .from(itemRelationships)
-          .innerJoin(items, eq(itemRelationships.targetId, items.id))
-          .where(
-            and(
-              inArray(
-                itemRelationships.sourceId,
-                scopeVersionRows.map((v) => v.id),
-              ),
-              eq(itemRelationships.relationshipType, SATISFIES_RELATIONSHIP),
-              eq(items.itemType, 'Requirement'),
-            ),
-          )
-
-    // Evidence from this WO's consumed physical instances
-    const consumedPhysicalIds = materials
-      .filter((m) => m.kind !== 'bulk')
-      .map((m) => m.targetItemId)
-    const evidenceEdges =
-      requirementsEnabled && consumedPhysicalIds.length > 0
-        ? await db
-            .select({
-              sourceId: itemRelationships.sourceId,
-              metadata: itemRelationships.metadata,
-              requirementMasterId: items.masterId,
-            })
-            .from(itemRelationships)
-            .innerJoin(items, eq(itemRelationships.targetId, items.id))
-            .where(
-              and(
-                inArray(itemRelationships.sourceId, consumedPhysicalIds),
-                eq(itemRelationships.relationshipType, RELATIONSHIP_EVIDENCES),
-              ),
-            )
-        : []
-
-    const materialByItemId = new Map(materials.map((m) => [m.targetItemId, m]))
-    const viaByVersionId = new Map(scopeVersionRows.map((v) => [v.id, v]))
-
-    // One row per requirement lineage; evidence matches on requirement master
+    // What the consumed instances are judged against, from each source
+    const consumed = materials.filter((m) => m.kind !== 'bulk')
     const rowsByMaster = new Map<string, QualificationRow>()
-    for (const edge of satisfiesEdges) {
-      const via = viaByVersionId.get(edge.sourceId)
-      const existing = rowsByMaster.get(edge.requirementMasterId)
-      if (existing) continue
-      const evidence = evidenceEdges
-        .filter((e) => e.requirementMasterId === edge.requirementMasterId)
-        .map((e) => {
-          const material = materialByItemId.get(e.sourceId)
-          return {
-            physicalPartItemId: e.sourceId,
-            physicalPartNumber: material?.physicalPartNumber ?? '',
-            serialNumber: material?.serialNumber ?? null,
-            lotNumber: material?.lotNumber ?? null,
-            note:
-              ((e.metadata as { note?: string } | null)?.note ?? null) || null,
-          }
-        })
-      rowsByMaster.set(edge.requirementMasterId, {
-        requirementMasterId: edge.requirementMasterId,
-        requirementItemId: edge.requirementItemId,
-        requirementNumber: edge.requirementNumber,
-        requirementName: edge.requirementName,
-        viaPartNumber: via?.itemNumber ?? null,
-        viaPartName: via?.name ?? null,
-        satisfied: evidence.length > 0,
-        evidence,
+    const evidencedSources = new Set<string>()
+    for (const source of qualificationSources()) {
+      const contribution = await source({
+        workOrderItemId,
+        partVersions: scopeVersionRows,
+        consumed: consumed.map((m) => ({
+          itemId: m.targetItemId,
+          physicalPartNumber: m.physicalPartNumber,
+          serialNumber: m.serialNumber,
+          lotNumber: m.lotNumber,
+        })),
       })
+      for (const row of contribution.rows) {
+        if (!rowsByMaster.has(row.requirementMasterId)) {
+          rowsByMaster.set(row.requirementMasterId, row)
+        }
+      }
+      for (const id of contribution.evidencedInstanceIds) {
+        evidencedSources.add(id)
+      }
     }
 
     // Gaps: consumed instances with neither evidence links nor documents
-    const evidencedSources = new Set(evidenceEdges.map((e) => e.sourceId))
     const gaps: Array<QualificationGap> = []
     for (const material of materials) {
       if (material.kind === 'bulk') continue

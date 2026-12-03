@@ -20,6 +20,7 @@ import { itemTypeConfigs } from '@cascadia/api/db/schema/config'
 import { lifecycleDefinitions } from '@cascadia/api/db/schema/lifecycles'
 import {
   DEFAULT_ITEM_LIFECYCLES,
+  DEFAULT_LIFECYCLE_LINKS,
   seedDefaultLifecycles,
 } from '@cascadia/api/items/default-lifecycles'
 import { hashPassword } from '@cascadia/api/auth/password'
@@ -38,7 +39,6 @@ const IDS = {
   // Lifecycle definition IDs - imported from shared constants
   partLifecycle: LIFECYCLE_IDS.part,
   documentLifecycle: LIFECYCLE_IDS.document,
-  requirementLifecycle: LIFECYCLE_IDS.requirement,
   changeOrderWorkflow: LIFECYCLE_IDS.changeOrder,
   flexibleChangeOrderWorkflow: LIFECYCLE_IDS.flexibleChangeOrder,
   issueLifecycle: LIFECYCLE_IDS.issue,
@@ -226,11 +226,12 @@ try {
     IDS.changeOrderWorkflow,
     IDS.flexibleChangeOrderWorkflow,
   ]
-  for (const lifecycleId of [
-    IDS.partLifecycle,
-    IDS.documentLifecycle,
-    IDS.requirementLifecycle,
-  ]) {
+  // Every Driven default, a module package's included: this runs through
+  // `scripts/with-modules.ts`, so the packages have registered theirs.
+  const drivenLifecycleIds = DEFAULT_ITEM_LIFECYCLES.filter(
+    (lifecycle) => lifecycle.lifecycleType === 'Driven',
+  ).map((lifecycle) => lifecycle.id)
+  for (const lifecycleId of drivenLifecycleIds) {
     const row = await db
       .select({ drivers: lifecycleDefinitions.drivers })
       .from(lifecycleDefinitions)
@@ -251,7 +252,10 @@ try {
   // ============================================================================
   // 5. Create Item Type Configs with Lifecycle Assignments
   // ============================================================================
-  const typeConfigs = [
+  const typeConfigs: Array<{
+    itemType: string
+    config: Record<string, unknown>
+  }> = [
     {
       itemType: 'Part',
       config: {
@@ -262,24 +266,6 @@ try {
       itemType: 'Document',
       config: {
         lifecycleDefinitionId: IDS.documentLifecycle,
-      },
-    },
-    {
-      itemType: 'Requirement',
-      config: {
-        lifecycleDefinitionId: IDS.requirementLifecycle,
-      },
-    },
-    {
-      itemType: 'SystemElement',
-      config: {
-        lifecycleDefinitionId: LIFECYCLE_IDS.systemElement,
-      },
-    },
-    {
-      itemType: 'Interface',
-      config: {
-        lifecycleDefinitionId: LIFECYCLE_IDS.interface,
       },
     },
     {
@@ -316,18 +302,6 @@ try {
       },
     },
     {
-      itemType: 'TestPlan',
-      config: {
-        lifecycleDefinitionId: LIFECYCLE_IDS.testPlan,
-      },
-    },
-    {
-      itemType: 'TestCase',
-      config: {
-        lifecycleDefinitionId: LIFECYCLE_IDS.testCase,
-      },
-    },
-    {
       itemType: 'WorkInstruction',
       config: {
         lifecycleDefinitionId: LIFECYCLE_IDS.workInstruction,
@@ -353,6 +327,16 @@ try {
       },
     },
   ]
+
+  // The item types a module package owns: whatever link each registered. Run
+  // through `scripts/with-modules.ts`, so the packages have registered.
+  for (const link of DEFAULT_LIFECYCLE_LINKS) {
+    if (typeConfigs.some((known) => known.itemType === link.itemType)) continue
+    typeConfigs.push({
+      itemType: link.itemType,
+      config: { lifecycleDefinitionId: link.lifecycleDefinitionId },
+    })
+  }
 
   // First-writer-wins, like `seedDefaultLifecycles` above and for the same
   // reason: this is the row that carries an item type's lifecycle assignment,

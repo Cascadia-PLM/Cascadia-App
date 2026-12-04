@@ -160,6 +160,12 @@ docker-compose up -d --scale worker=3
 JOB_TYPES=conversion.cad docker-compose up -d
 ```
 
+CAD conversion runs in these workers and is the one job that needs real memory:
+between one and three gigabytes while a file converts. Conversions run one at a
+time across every worker on every jobs server, so size each server for one — 4
+GB free — and expect more workers to shorten every queue but that one. See
+[CAD Conversion](../../../deployment/cad-converter.md).
+
 ### Database Scaling
 
 For read-heavy workloads, add PostgreSQL read replicas:

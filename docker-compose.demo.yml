@@ -23,10 +23,18 @@
 #
 # Image pins: every Cascadia image below is `:latest@sha256:<digest>`, and the
 # digest is what Docker pulls — the tag is only a label. Nothing updates these
-# pins when publish-demo-images rebuilds `:latest`, so bump all four together,
+# pins when publish-demo-images rebuilds `:latest`, so bump all three together,
 # each to the digest `:latest` resolves to, and run the stack end to end before
 # committing (docs/deployment/quickstart-smoke-test.md). A lone stale pin is
 # how an app image predating its own boot fix shipped here (Cascadia-App#115).
+#
+# CAD conversion runs in the jobs worker (the OCCT WebAssembly converter built
+# into its image); this stack has no separate converter. A jobs-worker pin
+# older than that converter still boots, but converts nothing: a conversion
+# requested on such a stack stays queued. The demo data ships its models
+# already converted, so only a conversion you request yourself shows the
+# difference (POST /api/v1/files/:fileId/convert, or the design engine's
+# generated CAD; attaching a file does not convert it).
 #
 # Notes:
 #   * Credentials below (Postgres, RabbitMQ, admin login) are hardcoded demo
@@ -113,7 +121,6 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_SSL: disable
-      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       BASE_URL: http://localhost:3000
       # Plain HTTP, so no Secure flag on the session cookie — see the note on
@@ -162,30 +169,6 @@ services:
       && tsx scripts/seed-demo.ts
       && npm run serve"
 
-  # CAD_CONVERTER=python (or multi) demo deployments start this profile:
-  #   docker compose -f docker-compose.demo.yml --profile cad-python up -d
-  cad-converter:
-    image: ghcr.io/cascadia-plm/cascadia-cad-converter:latest@sha256:4057c2f3966b199bc7ec7b40e2e4faabbd3933493da800b80965bebbe0c1f12f
-    container_name: cascadia-demo-cad-converter
-    restart: unless-stopped
-    profiles:
-      - cad-python
-    depends_on:
-      postgres: { condition: service_healthy }
-      rabbitmq: { condition: service_healthy }
-    environment:
-      CAD_CONVERTER: ${CAD_CONVERTER:-node}
-      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
-      RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
-      VAULT_ROOT: /vault
-      WORKER_CONCURRENCY: 2
-      HEALTH_PORT: 3003
-    volumes:
-      # Share the app's vault volume so the converter can read user uploads
-      # and write STL/GLB outputs back to the same store the app sees.
-      - cascadia_demo_app_vault:/vault
-    networks: [cascadia-demo]
-
   jobs-worker:
     image: ghcr.io/cascadia-plm/cascadia-jobs-worker:latest@sha256:21691e4b600283f84972f9ba76961171b0dab519868661b6f882ad35491bc3f2
     container_name: cascadia-demo-jobs-worker
@@ -196,9 +179,13 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_SSL: disable
-      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
+      # The same vault, at the same path, as the app: CAD conversion runs in
+      # this worker, which reads the uploaded STEP out of it and writes the
+      # GLB the app then serves.
+      VAULT_TYPE: local
+      VAULT_ROOT: /app/vault
       WORKER_CONCURRENCY: 5
       JOB_TYPES: '*'
       JOB_TIMEOUT: 300000
@@ -206,6 +193,8 @@ services:
       # ships no subscriptions; the pump refuses to start rather than sending
       # unsigned if one is ever added without setting this.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    volumes:
+      - cascadia_demo_app_vault:/app/vault
     networks: [cascadia-demo]
 
 volumes:

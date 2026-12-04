@@ -4,27 +4,29 @@
 /**
  * One OCCT WebAssembly CAD conversion, in its own child process.
  *
- * The jobs worker forks this file once per conversion. A process rather than a
+ * The jobs worker forks this file once per conversion
+ * (`src/handlers/conversion-child.ts`). A process rather than a
  * `worker_threads.Worker` is deliberate: the conversion is a long synchronous
- * native call (~15 s and ~1.1 GB RSS for a mid-size assembly STEP), so the
- * parent must be able to `SIGKILL` it on timeout or a memory breach and know
- * that every byte of wasm memory is returned when it exits. A terminated
- * thread's wasm heap is not something Node can reclaim on demand.
+ * native call (tens of seconds to minutes, and one to three gigabytes
+ * resident), so the parent must be able to `SIGKILL` it on a deadline or a
+ * memory breach and know that every byte of wasm memory is returned when it
+ * exits. A terminated thread's wasm heap is not something Node can reclaim on
+ * demand.
  *
  * The job arrives as JSON in `CASCADIA_OCCT_JOB` (paths, numbers and flags
- * only — the STEP bytes are read from disk here). Exactly one reply goes back
- * over the fork's IPC channel: `{ ok: true, ... }` or `{ ok: false, error }`.
- * The parent owns timeouts, memory monitoring and cleanup; this file owns the
- * converter call and nothing else.
+ * only — the source bytes are read from disk here). Exactly one reply goes
+ * back over the fork's IPC channel: `{ ok: true, ... }` or
+ * `{ ok: false, error, stack }`. The parent owns the deadline, memory
+ * monitoring and cleanup; this file owns the converter call and nothing else.
  *
  * This file and the converter artifacts beside it are CommonJS on purpose:
  * Emscripten's factory is a UMD module, and under this workspace's
  * `"type": "module"` scope `require()` of the factory would load it as ESM and
  * yield an empty module. `occt/package.json` scopes the directory to CommonJS.
  *
- * SPDX note: this file is part of the experimental Node CAD conversion path.
- * The mainline will pin the converter release assets by SHA-256 (see the
- * Dockerfile); this experiment copies them from the OCCT wasm build's `dist/`.
+ * The artifacts themselves (`occt-convert.js`, `occt-convert.wasm`) are not in
+ * the repository: `converter-release.env` pins the release and its digests,
+ * and the image build and `npm run occt:fetch` both download from it.
  */
 
 'use strict'
@@ -43,11 +45,13 @@ function send(reply, exitCode) {
 }
 
 function fail(error) {
+  // `error` becomes the job's error, which the person who uploaded the file
+  // reads; the stack is for the job log.
   send(
     {
       ok: false,
-      error:
-        error instanceof Error ? (error.stack ?? error.message) : String(error),
+      error: error instanceof Error ? error.message : String(error),
+      stack: error instanceof Error ? error.stack : undefined,
     },
     1,
   )
@@ -56,12 +60,11 @@ function fail(error) {
 /**
  * Invoke the converter and write its outputs.
  *
- * THE ONE-LINE SWITCH: when the memory-staged converter API lands
- * (`ConvertStepToGlbStaged`/equivalent), replace only the `rc = ...` call
- * below (and the fallback around it) with the staged call — paths, job shape
- * and everything the parent sees stay as they are.
+ * The GLB is always produced: it is the converter's primary output and the
+ * preview raster comes out of the same call. The STL is a second full pass
+ * over the source, so it runs only when the job carries an `stlPath`.
  *
- * Returns `{ rc, withThumbnail, thumbnailBytes, withStl, stlBytes }`.
+ * Returns `{ rc, withThumbnail, thumbnailBytes, withStl, stlBytes, glbBytes }`.
  */
 function invokeConverter(occt, job, memoryPaths) {
   const stepOperation = job.operation === 'step'
@@ -116,11 +119,11 @@ function invokeConverter(occt, job, memoryPaths) {
     }
   }
 
-  // STL, when this converter build carries the binding. Same tessellation the
-  // GLB used, written by the same OCCT session, so the two outputs agree.
+  // STL, when it was asked for and this converter build carries the binding.
+  // Same deflection as the GLB, so the two outputs agree.
   let stlBytes = 0
   let stlWritten = false
-  if (typeof occt[stlName] === 'function' && job.stlPath) {
+  if (job.stlPath && typeof occt[stlName] === 'function') {
     const stlMemPath = '/tmp/cascadia-convert.stl'
     const stlRc = occt[stlName](
       memoryPaths.pointer,

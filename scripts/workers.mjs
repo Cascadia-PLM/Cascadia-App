@@ -39,16 +39,28 @@ const services = CAD_WORKERS.filter(([dir]) => existsSync(dir)).map(
 )
 
 /**
- * `CAD_CONVERTER` decides whether the Python converter runs at all:
- * `python` is the only converter, `multi` runs it as the Node converter's
- * fallback, and `node`/`off` mean it should not be started (in `off`, nothing
- * converts, and the API refuses new conversion requests).
+ * `CAD_CONVERTER` decides whether the Python converter runs at all: `python`
+ * makes it the converter, `multi` runs it behind the Node converter, and
+ * `node` (the default) and `off` mean it is not started. Read here the way
+ * the worker reads it — from `.env`, loaded above — so the two cannot
+ * disagree about which converter this checkout runs.
  */
-const CAD_CONVERTER = (process.env.CAD_CONVERTER ?? 'node').trim().toLowerCase()
-const RUNS_PYTHON_CONVERTER =
-  CAD_CONVERTER === 'python' || CAD_CONVERTER === 'multi'
+const CAD_CONVERTER = (process.env.CAD_CONVERTER ?? '').trim().toLowerCase()
 const CONVERTER_SERVICE = 'cad-converter-dev'
-const CAD_ENGINE_SERVICES = services.filter((s) => s !== CONVERTER_SERVICE)
+const runsPythonConverter =
+  CAD_CONVERTER === 'python' || CAD_CONVERTER === 'multi'
+
+/** The containers this run starts and tails: every one but an unused converter. */
+const activeServices = services.filter(
+  (service) => service !== CONVERTER_SERVICE || runsPythonConverter,
+)
+
+/**
+ * The converter sits behind its own profile so that `--profile cad` — the
+ * design engine's workers — does not start it. Naming both profiles lets one
+ * compose command address whichever services are passed to it.
+ */
+const PROFILES = ['--profile', 'cad', '--profile', 'cad-python']
 
 /**
  * Refuse to start containerized workers against a database other than the
@@ -92,33 +104,8 @@ try {
     case 'dev': {
       assertComposeDatabaseMatches()
       run(['compose', 'up', '-d', 'rabbitmq'])
-      if (CAD_ENGINE_SERVICES.length > 0) {
-        run([
-          'compose',
-          '--profile',
-          'cad',
-          'up',
-          '-d',
-          ...CAD_ENGINE_SERVICES,
-          '--build',
-        ])
-      }
-      if (RUNS_PYTHON_CONVERTER && services.includes(CONVERTER_SERVICE)) {
-        console.log(
-          `CAD_CONVERTER=${CAD_CONVERTER}: starting the Python converter as ` +
-            (CAD_CONVERTER === 'python'
-              ? 'the only converter'
-              : 'the fallback'),
-        )
-        run([
-          'compose',
-          '--profile',
-          'cad-python',
-          'up',
-          '-d',
-          CONVERTER_SERVICE,
-          '--build',
-        ])
+      if (activeServices.length > 0) {
+        run(['compose', ...PROFILES, 'up', '-d', ...activeServices, '--build'])
       }
       execFileSync(
         'npx',
@@ -154,38 +141,18 @@ try {
       break
     }
     case 'stop':
-      if (CAD_ENGINE_SERVICES.length > 0) {
-        run(['compose', '--profile', 'cad', 'stop', ...CAD_ENGINE_SERVICES])
-      }
-      if (services.includes(CONVERTER_SERVICE)) {
-        run(['compose', '--profile', 'cad-python', 'stop', CONVERTER_SERVICE])
+      // Every service, not only the active ones: a converter started under an
+      // earlier CAD_CONVERTER value is still this script's to stop.
+      if (services.length > 0) {
+        run(['compose', ...PROFILES, 'stop', ...services])
       }
       break
     case 'logs':
-      if (services.length === 0) {
+      if (activeServices.length === 0) {
         console.error('No containerized CAD workers in this tree.')
         process.exit(1)
       }
-      if (CAD_ENGINE_SERVICES.length > 0) {
-        run([
-          'compose',
-          '--profile',
-          'cad',
-          'logs',
-          '-f',
-          ...CAD_ENGINE_SERVICES,
-        ])
-      }
-      if (RUNS_PYTHON_CONVERTER && services.includes(CONVERTER_SERVICE)) {
-        run([
-          'compose',
-          '--profile',
-          'cad-python',
-          'logs',
-          '-f',
-          CONVERTER_SERVICE,
-        ])
-      }
+      run(['compose', ...PROFILES, 'logs', '-f', ...activeServices])
       break
     default:
       console.error(

@@ -3,6 +3,7 @@
 
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
@@ -13,20 +14,18 @@ import {
   or,
   sql,
 } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
 import { db } from '../db'
 import { dedupeKeyHeld, jobLogs, jobs } from '../db/schema/jobs'
 import { ConflictError, NotFoundError, ValidationError } from '../errors'
 import { describeError } from '../errors/describe'
 import { isUniqueViolation } from '../errors/pg'
+import { jobLogger } from '../logging/logger'
 import { paginatedOrderBy } from '../db/paginated-order'
 import { JobTypeRegistry } from './registry'
 import { RabbitMQClient } from './rabbitmq/client'
-import { PRIORITY_MAP } from './types'
-import {
-  CAD_PYTHON_FALLBACK_JOB_TYPE,
-  CAD_PYTHON_FALLBACK_ROUTING_KEY,
-} from './definitions/conversion/mode'
+import { JobReleased, PRIORITY_MAP } from './types'
 import type { JobPriority, JobStatus } from '../db/schema/jobs'
 
 // Register all job type definitions when JobService is imported
@@ -66,6 +65,31 @@ const QUEUED_STALE_GRACE_MS = 10 * 60 * 1000
 
 function queuedStaleGraceMs(): number {
   return Number(process.env.JOB_QUEUED_STALE_MS ?? QUEUED_STALE_GRACE_MS)
+}
+
+/**
+ * Rows a worker would run if it were handed them now: the line a
+ * one-at-a-time job type keeps (`findWaitingAhead`, `deliverOldestWaiting`).
+ *
+ * - 'queued': published and not yet claimed.
+ * - 'pending' with no `startedAt`: never claimed (a submit still in flight),
+ *   or claimed and given back by `releaseClaimedJob`, which clears it.
+ * - 'pending' with a `nextRetryAt` that has passed: a failed attempt whose
+ *   backoff is over.
+ *
+ * What is left out is a failed attempt still inside its backoff — 'pending',
+ * `startedAt` set by the claim, `nextRetryAt` ahead. It is not ready, so it
+ * holds no place: a job waiting a minute to retry must not keep every job
+ * behind it from an idle worker.
+ */
+function waitingToRun(now: Date) {
+  return or(
+    eq(jobs.status, 'queued'),
+    and(
+      eq(jobs.status, 'pending'),
+      or(isNull(jobs.startedAt), lte(jobs.nextRetryAt, now)),
+    ),
+  )
 }
 
 // ============================================================================
@@ -659,24 +683,42 @@ export class JobService {
    * every way a delivery can be stale refuses in the same place: a duplicate
    * delivery (RabbitMQ redelivers after a connection drop, and the retry
    * sweep may re-publish a job another worker already took), a job cancelled
-   * while queued, and a job already settled. `null` means "someone else owns
-   * this execution — ack and walk away", which is a legitimate answer, not an
-   * error (hence no takeFirst).
+   * while queued, a job already settled, and a job since handed to another
+   * consumer. `null` means "someone else owns this execution — ack and walk
+   * away", which is a legitimate answer, not an error (hence no takeFirst).
    *
    * Attempts count at claim time — an execution that starts is an attempt,
    * however it ends — matching the Python workers; `markFailed` therefore
    * compares `attempts` as already counted and never increments.
+   *
+   * `nextRetryAt` is cleared with the claim. It says when a parked row is due,
+   * and a row can be claimed while still parked — `deliverOldestWaiting`
+   * publishes without touching the row — so without this a job would run, and
+   * finish, still announcing a retry that is not coming.
+   *
+   * `type` is the job type the delivery was addressed to, and the claim is
+   * refused when the row no longer has it. `releaseClaimedJob` can re-type a
+   * row to hand it to another consumer, and a message published before that —
+   * a duplicate from a sweep, a copy left in a queue this deployment stopped
+   * consuming — still names the old type. The worker picks its handler from
+   * the message, so without this check that message would run the consumer
+   * the job was taken from, on a row that is no longer its own.
    */
-  static async claimJob(jobId: string): Promise<Job | null> {
+  static async claimJob(jobId: string, type?: string): Promise<Job | null> {
     const rows = await db
       .update(jobs)
       .set({
         status: 'running',
         startedAt: new Date(),
+        nextRetryAt: null,
         attempts: sql`COALESCE(${jobs.attempts}, 0) + 1`,
       })
       .where(
-        and(eq(jobs.id, jobId), inArray(jobs.status, ['pending', 'queued'])),
+        and(
+          eq(jobs.id, jobId),
+          inArray(jobs.status, ['pending', 'queued']),
+          type === undefined ? undefined : eq(jobs.type, type),
+        ),
       )
       .returning()
 
@@ -685,60 +727,157 @@ export class JobService {
   }
 
   /**
-   * Hand a claimed job to the Python CAD converter.
+   * Give a claimed execution back without settling it (called by handlers).
    *
-   * Used only in `CAD_CONVERTER=multi`: a job the Node wasm converter cannot
-   * finish (pre-flight refusal, timeout, memory ceiling, `decompose`) is not
-   * a failure yet — the Python worker supports it. The row stays the same job
-   * (one conversion in the UI), goes back to 'queued' and is published under
-   * the fallback key with a type the Node worker does not handle.
+   * For work that did not run: the resource it needs is single-flight and
+   * busy, or the job belongs to another consumer. The row is parked exactly
+   * as `markFailed` parks a retry — 'pending' with a `nextRetryAt` — so the
+   * retry sweep re-publishes it and no second path has to exist. Two things
+   * differ from a failure, and they are the point:
    *
-   * `attempts` is decremented because the claim incremented it: forwarding is
-   * handing over the first real attempt, not spending one. The Python
-   * worker's claim increments it again, so the count the user sees is 1.
+   *  - `attempts` is given back. The claim counted an execution that never
+   *    happened; leaving it counted would let a queue of conversions fail
+   *    jobs for having waited their turn.
+   *  - `startedAt` is cleared, where a failure leaves it set. That is the
+   *    difference {@link waitingToRun} reads: a released row is waiting for
+   *    its turn from the moment it is parked, a failed one only once its
+   *    backoff has run out.
+   *  - With `asType`, the row is re-typed to another registered job type,
+   *    whose routing key the re-publish then uses. That is how a job changes
+   *    consumer while staying one row: every later re-publish — a retry the
+   *    new consumer parks, the stale-queued sweep — reads the type off the row
+   *    and so follows it, instead of landing back on the consumer that just
+   *    gave it up.
    *
-   * Publishing after the reset is the one order that cannot lose the job: a
-   * crash between the two leaves a 'queued' row, which the stale-queued sweep
-   * re-publishes (on the ordinary key, so it lands on the Node converter and
-   * may forward again rather than vanish). If the publish itself fails the
-   * row is put back to 'running' so this worker's ordinary failure handling
-   * records it, instead of leaving a queued row nothing will forward.
+   * A release that is due immediately is published here rather than left for
+   * the sweep's next tick. If that publish fails the row is still parked and
+   * due, so the sweep delivers it; nothing is lost either way.
+   *
+   * Guarded to 'running' rows like every other worker-side mark. A release
+   * that matches nothing means the row was settled from elsewhere while the
+   * handler ran — cancelled, or reaped by the stale-running sweep — and the
+   * answer for the caller is the same: this execution has nothing to settle.
    */
-  static async forwardToPythonCadConverter(jobId: string): Promise<void> {
-    const rows = await db
+  static async releaseClaimedJob(
+    jobId: string,
+    options: { delayMs: number; message?: string; asType?: string },
+  ): Promise<JobReleased> {
+    const { asType } = options
+    if (asType !== undefined && !JobTypeRegistry.getType(asType)) {
+      throw new NotFoundError('Job type', asType, { operation: 'release' })
+    }
+
+    const delayMs = Math.max(0, options.delayMs)
+    const released = await db
       .update(jobs)
       .set({
-        status: 'queued',
-        queuedAt: new Date(),
+        status: 'pending',
+        ...(asType !== undefined ? { type: asType } : {}),
+        nextRetryAt: new Date(Date.now() + delayMs),
         startedAt: null,
-        nextRetryAt: null,
         progress: 0,
-        progressMessage: null,
+        progressMessage: options.message ?? null,
         attempts: sql`GREATEST(COALESCE(${jobs.attempts}, 0) - 1, 0)`,
       })
       .where(and(eq(jobs.id, jobId), eq(jobs.status, 'running')))
-      .returning()
-    const row = rows.at(0)
-    if (!row) {
-      throw new Error(
-        `Cannot forward job ${jobId} to the Python converter: it is no longer running`,
-      )
+      .returning({ id: jobs.id })
+
+    if (released.length > 0 && delayMs === 0) {
+      try {
+        await this.requeueForRetry(jobId)
+      } catch (error) {
+        jobLogger.warn(
+          { jobId, asType, err: error },
+          'Could not publish a released job; the retry sweep will deliver it',
+        )
+      }
     }
 
-    try {
-      await RabbitMQClient.publish(CAD_PYTHON_FALLBACK_ROUTING_KEY, {
-        jobId,
-        type: CAD_PYTHON_FALLBACK_JOB_TYPE,
-        priority: PRIORITY_MAP[row.priority],
-        attemptNumber: (row.attempts ?? 0) + 1,
-      })
-    } catch (error) {
-      await db
-        .update(jobs)
-        .set({ status: 'running' })
-        .where(and(eq(jobs.id, jobId), eq(jobs.status, 'queued')))
-      throw error
+    return new JobReleased(jobId, asType ?? null)
+  }
+
+  /**
+   * The oldest job of the same type that is waiting to run and was created
+   * before this one, or `null` when this job is next (called by handlers).
+   *
+   * For a job type that runs one execution at a time and owes its jobs their
+   * order: the handler asks this with the resource in hand, and gives the
+   * resource up when the answer is a job. Creation time orders the line, the
+   * id breaks a tie, and both are compared inside the database — a timestamp
+   * read into JavaScript loses the microseconds two jobs of one request can
+   * differ by.
+   *
+   * Only waiting rows count ({@link waitingToRun}). An older job that is
+   * 'running' is either the one holding the resource, in which case the
+   * caller never got this far, or one whose worker died, which must not hold
+   * the line until the stale-running sweep reaps it.
+   */
+  static async findWaitingAhead(jobId: string): Promise<string | null> {
+    const self = alias(jobs, 'self')
+    const rows = await db
+      .select({ id: jobs.id })
+      .from(jobs)
+      .innerJoin(self, eq(self.id, jobId))
+      .where(
+        and(
+          eq(jobs.type, self.type),
+          waitingToRun(new Date()),
+          or(
+            lt(jobs.createdAt, self.createdAt),
+            and(eq(jobs.createdAt, self.createdAt), lt(jobs.id, self.id)),
+          ),
+        ),
+      )
+      .orderBy(asc(jobs.createdAt), asc(jobs.id))
+      .limit(1)
+
+    return rows.at(0)?.id ?? null
+  }
+
+  /**
+   * Deliver the oldest waiting job of a type now (called by handlers).
+   *
+   * The other half of {@link findWaitingAhead}: the execution that frees the
+   * resource calls this so the next job in line starts at once rather than at
+   * its parked row's `nextRetryAt`.
+   *
+   * It publishes and writes nothing. The row stays exactly as parked, so if
+   * this message is lost, or consumed without a claim, the retry sweep still
+   * delivers the job when its `nextRetryAt` comes round; flipping it to
+   * 'queued' here would trade that for the ten-minute stale-queued sweep. And
+   * a message for a job that is already on its way is one duplicate delivery,
+   * which the atomic claim discards — so callers may call this whenever the
+   * resource looks free, without first proving nobody else has.
+   *
+   * Returns the id it published, or `null` when nothing is waiting.
+   */
+  static async deliverOldestWaiting(type: string): Promise<string | null> {
+    const config = JobTypeRegistry.getType(type)
+    if (!config) {
+      throw new NotFoundError('Job type', type, { operation: 'deliver' })
     }
+
+    const rows = await db
+      .select({
+        id: jobs.id,
+        priority: jobs.priority,
+        attempts: jobs.attempts,
+      })
+      .from(jobs)
+      .where(and(eq(jobs.type, type), waitingToRun(new Date())))
+      .orderBy(asc(jobs.createdAt), asc(jobs.id))
+      .limit(1)
+
+    const next = rows.at(0)
+    if (!next) return null
+
+    await RabbitMQClient.publish(config.routingKey, {
+      jobId: next.id,
+      type,
+      priority: PRIORITY_MAP[next.priority],
+      attemptNumber: (next.attempts ?? 0) + 1,
+    })
+    return next.id
   }
 
   /**

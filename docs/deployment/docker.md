@@ -73,42 +73,16 @@ Same four-stage pattern. Differences:
 - Health check hits `GET /health` on port 3002.
 - Default command runs `node .output/cascadia/server/jobs-worker.mjs`.
 
-### CAD conversion limits (jobs worker)
+### CAD conversion (jobs worker)
 
-STEP/IGES conversion runs in a **child process** of the jobs worker (OCCT
-WebAssembly), and its wasm32 address space is capped at 4 GB. Measured peak RSS
-is roughly **50x STEP file size** (53 MB -> 2.5 GB, 58 s) and **35x IGES file
-size** (92 MB -> 2.9 GB, 131 s), so a file above ~60 MB cannot be converted in
-this process at all. The handler refuses such a file before it waits for the
-conversion lane or starts a child process, logs the projection on the job, and
-fails it with a user-facing message:
-
-> CAD file too large for server conversion: … exceeds the … MB limit (projected
-> peak memory … MB). Upload a GLB/STL export or split the assembly before
-> converting.
-
-The limits live in one module (`cascadia-workers-job/src/handlers/conversion-limits.ts`)
-and are tunable per deployment:
-
-| Variable                         | Default | Meaning                                                          |
-| -------------------------------- | ------- | ---------------------------------------------------------------- |
-| `CAD_CONVERT_MAX_STEP_MB`        | `60`    | Refuse STEP files larger than this.                              |
-| `CAD_CONVERT_MAX_IGES_MB`        | `100`   | Refuse IGES files larger than this.                              |
-| `CAD_CONVERT_STEP_MEMORY_FACTOR` | `50`    | Projected peak RSS = file size x factor.                         |
-| `CAD_CONVERT_IGES_MEMORY_FACTOR` | `35`    | Projected peak RSS = file size x factor.                         |
-| `CAD_CONVERT_MEMORY_SAFETY_MB`   | `512`   | Headroom added to the projection before comparing with free RAM. |
-| `CAD_CONVERT_MIN_AVAILABLE_MB`   | `1536`  | Floor for free RAM required, regardless of projection.           |
-| `CAD_CONVERT_STEP_MS_PER_MB`     | `1100`  | Projected duration (used against the conversion timeout).        |
-| `CAD_CONVERT_IGES_MS_PER_MB`     | `1430`  | Projected duration (used against the conversion timeout).        |
-
-The child process itself additionally has `OCCT_CONVERT_TIMEOUT_MS` (default
-10 min) and `OCCT_MAX_RSS_MB` (default 4096) as hard SIGKILL bounds. A future
-"large model" worker class can raise these numbers in one place rather than
-changing the handler.
-
-`meshQuality` maps to the converter's single linear deflection: `preview`
-1.0 mm, `standard` 0.5 mm (the viewer default), `high` 0.25 mm. The projection
-above is scaled accordingly (0.7x / 1x / 1.5x).
+By default the jobs worker also converts STEP/IGES files, in a child process
+running the OCCT WebAssembly converter its image carries. That makes it the
+one service here with a real memory requirement: a conversion takes between
+one and three gigabytes while it runs, the worker refuses to start one with
+less than 1.5 GB free, and it needs the vault mounted exactly as the app has
+it. The size, memory and time limits, what happens to a file that exceeds
+them, and the `CAD_CONVERTER` setting that moves conversion to the Python
+converter or turns it off are all in [CAD Conversion](./cad-converter.md).
 
 ### CAD conversion output contract
 
@@ -147,10 +121,10 @@ The root `docker-compose.yml` provides the full development stack:
 # Core services (PostgreSQL + app + RabbitMQ)
 docker compose up -d
 
-# Add dev workers (jobs + CAD converter)
+# Add the dev jobs worker (source mount, live reload)
 docker compose --profile dev up -d
 
-# Add CAD services only
+# Add the legacy Python CAD converter, as the only converter
 CAD_CONVERTER=python docker compose --profile cad-python up -d
 
 # Add pgAdmin
@@ -159,14 +133,15 @@ docker compose --profile tools up -d
 
 ### Development Services
 
-| Service             | Profile             | Description                                                             |
-| ------------------- | ------------------- | ----------------------------------------------------------------------- |
-| `postgres`          | default             | PostgreSQL 18 database                                                  |
-| `app`               | default             | Core app (builds from local source)                                     |
-| `rabbitmq`          | default             | RabbitMQ with management UI                                             |
-| `jobs-worker-dev`   | `dev`               | Jobs worker with source mount and `tsx watch`                           |
-| `cad-converter-dev` | `dev`, `cad-python` | Legacy Python CAD converter; requires `CAD_CONVERTER=python` or `multi` |
-| `pgadmin`           | `tools`             | pgAdmin 4 for database management                                       |
+| Service             | Profile      | Description                                                             |
+| ------------------- | ------------ | ----------------------------------------------------------------------- |
+| `postgres`          | default      | PostgreSQL 18 database                                                  |
+| `app`               | default      | Core app (builds from local source)                                     |
+| `rabbitmq`          | default      | RabbitMQ with management UI                                             |
+| `jobs-worker`       | default      | Jobs worker built from source; also converts CAD (`CAD_CONVERTER=node`) |
+| `jobs-worker-dev`   | `dev`        | Jobs worker with source mount and `tsx watch`                           |
+| `cad-converter-dev` | `cad-python` | Legacy Python CAD converter; requires `CAD_CONVERTER=python` or `multi` |
+| `pgadmin`           | `tools`      | pgAdmin 4 for database management                                       |
 
 ### Development Worker Notes
 

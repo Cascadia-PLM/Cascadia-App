@@ -4,11 +4,10 @@
 import { RabbitMQClient } from '@cascadia/api/jobs/rabbitmq/client'
 import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
 import { JobService } from '@cascadia/api/jobs/JobService'
-import { jobMessageSchema } from '@cascadia/api/jobs/types'
+import { JobReleased, jobMessageSchema } from '@cascadia/api/jobs/types'
 import { describeError } from '@cascadia/api/errors/describe'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import { isNonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
-import { isForwardedJobResult } from './forwarded'
 import type { Channel, ConsumeMessage } from 'amqplib'
 import type { Job } from '@cascadia/api/jobs/JobService'
 import type { JobContext, JobMessage } from '@cascadia/api/jobs/types'
@@ -362,11 +361,12 @@ export class JobWorker {
     // stale-delivery case in one place — the job does not exist, was
     // cancelled while queued, is already running under another delivery
     // (broker redelivery after a connection drop, or the retry sweep
-    // re-publishing), or already settled. Ack without executing; the claim
-    // holder owns the outcome.
+    // re-publishing), already settled, or no longer of the type this message
+    // names (handed to another consumer since it was published). Ack without
+    // executing; the claim holder owns the outcome.
     let job: Job | null
     try {
-      job = await JobService.claimJob(jobId)
+      job = await JobService.claimJob(jobId, type)
     } catch (error) {
       // The claim *threw*, which is a different thing from returning null:
       // it never landed, so the row is untouched and still pending/queued.
@@ -386,7 +386,7 @@ export class JobWorker {
     if (!job) {
       workerLogger.info(
         { jobId, type },
-        'Claim refused (missing, cancelled, or already claimed/settled) — acknowledging without executing',
+        'Claim refused (missing, cancelled, re-typed, or already claimed/settled) — acknowledging without executing',
       )
       this.ack(deliveryChannel, msg)
       return
@@ -435,21 +435,21 @@ export class JobWorker {
         abortController,
       )
 
-      if (isForwardedJobResult(result)) {
-        // The handler put the row back to 'queued' and published it under a
-        // key this worker does not consume. Completing it here would erase the
-        // handover, and failing it would spend an attempt on a conversion the
-        // fallback has not tried yet.
+      if (result instanceof JobReleased) {
+        // The handler gave the claim back (`JobService.releaseClaimedJob`):
+        // the row is parked for the retry sweep, possibly as another job
+        // type, and whoever claims it next owns the outcome. Completing it
+        // here would erase that, and failing it would spend an attempt on
+        // work nobody has tried yet.
         workerLogger.info(
-          { jobId },
-          'Job forwarded to another converter; acknowledging delivery',
+          { jobId, asType: result.asType },
+          'Handler released the job; acknowledging without settling it',
         )
-        this.ack(deliveryChannel, msg)
       } else {
         await JobService.markCompleted(jobId, result as Record<string, unknown>)
         workerLogger.info({ jobId }, 'Completed job')
-        this.ack(deliveryChannel, msg)
       }
+      this.ack(deliveryChannel, msg)
     } catch (error) {
       const errorMessage = describeError(error)
       workerLogger.error({ jobId, err: error }, 'Job failed')

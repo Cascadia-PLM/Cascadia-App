@@ -1,74 +1,94 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+/**
+ * CAD conversion limits: which refusals are final and which are not
+ *
+ * Complex-algorithm gate, with a data-integrity edge. The handler turns each
+ * refusal into a job outcome — a policy refusal fails the job for good, a
+ * memory refusal parks it for a retry — so what these tests pin is the split
+ * itself: a property of the file must never be reported as a property of the
+ * moment (it would be retried three times for nothing), and the reverse would
+ * fail a file permanently because the host was briefly busy.
+ *
+ * The deadline tests pin the ordering the handler relies on: the converter's
+ * deadline has to fire before the job type's own timeout, whatever an operator
+ * configures, or a runaway conversion is reported as a generic timeout and
+ * retried.
+ *
+ * Run: npx vitest run cascadia-workers-job/src/handlers/conversion-limits.test.ts
+ */
+
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   cadConversionLimitsFromEnv,
-  checkCadConversion,
+  checkCadConversionMemory,
+  checkCadConversionPolicy,
+  conversionDeadlineMs,
   projectCadConversion,
 } from './conversion-limits'
 
 const MB = 1024 * 1024
+const JOB_TIMEOUT_MS = 600_000
 
-function withEnv(values: Record<string, string | undefined>, fn: () => void) {
-  const previous: Record<string, string | undefined> = {}
-  for (const [key, value] of Object.entries(values)) {
-    previous[key] = process.env[key]
-    if (value === undefined) delete process.env[key]
-    else process.env[key] = value
-  }
-  try {
-    fn()
-  } finally {
-    for (const [key, value] of Object.entries(previous)) {
-      if (value === undefined) delete process.env[key]
-      else process.env[key] = value
-    }
-  }
-}
+const LIMIT_ENV_VARS = [
+  'CAD_CONVERT_MAX_STEP_MB',
+  'CAD_CONVERT_MAX_IGES_MB',
+  'CAD_CONVERT_MIN_AVAILABLE_MB',
+  'OCCT_MAX_RSS_MB',
+  'OCCT_CONVERT_TIMEOUT_MS',
+]
 
 afterEach(() => {
-  delete process.env.CAD_CONVERT_MAX_STEP_MB
-  delete process.env.CAD_CONVERT_MAX_IGES_MB
-  delete process.env.CAD_CONVERT_MIN_AVAILABLE_MB
-  delete process.env.OCCT_MAX_RSS_MB
+  for (const name of LIMIT_ENV_VARS) delete process.env[name]
 })
 
 describe('cadConversionLimitsFromEnv', () => {
-  it('uses the documented defaults, including one RSS ceiling', () => {
+  it('reads each limit from the environment', () => {
+    process.env.CAD_CONVERT_MAX_STEP_MB = '12'
+    process.env.CAD_CONVERT_MAX_IGES_MB = '34'
+    process.env.CAD_CONVERT_MIN_AVAILABLE_MB = '256'
+    process.env.OCCT_MAX_RSS_MB = '2048'
+
     const limits = cadConversionLimitsFromEnv()
-    expect(limits.maxStepBytes).toBe(60 * MB)
-    expect(limits.maxIgesBytes).toBe(100 * MB)
-    expect(limits.maxRssBytes).toBe(4096 * MB)
+    expect(limits.maxStepBytes).toBe(12 * MB)
+    expect(limits.maxIgesBytes).toBe(34 * MB)
+    expect(limits.minAvailableBytes).toBe(256 * MB)
+    expect(limits.maxRssBytes).toBe(2048 * MB)
   })
 
-  it('reads the limits and the RSS ceiling from the environment', () => {
-    withEnv(
-      {
-        CAD_CONVERT_MAX_STEP_MB: '12',
-        CAD_CONVERT_MAX_IGES_MB: '34',
-        CAD_CONVERT_MIN_AVAILABLE_MB: '256',
-        OCCT_MAX_RSS_MB: '2048',
-      },
-      () => {
-        const limits = cadConversionLimitsFromEnv()
-        expect(limits.maxStepBytes).toBe(12 * MB)
-        expect(limits.maxIgesBytes).toBe(34 * MB)
-        expect(limits.minAvailableBytes).toBe(256 * MB)
-        expect(limits.maxRssBytes).toBe(2048 * MB)
-      },
-    )
+  it('ignores a malformed value rather than refusing every conversion', () => {
+    const fallback = cadConversionLimitsFromEnv().maxStepBytes
+    process.env.CAD_CONVERT_MAX_STEP_MB = 'lots'
+    expect(cadConversionLimitsFromEnv().maxStepBytes).toBe(fallback)
   })
 
-  it('ignores malformed values rather than refusing every conversion', () => {
-    withEnv({ CAD_CONVERT_MAX_STEP_MB: 'lots' }, () => {
-      expect(cadConversionLimitsFromEnv().maxStepBytes).toBe(60 * MB)
-    })
+  it('admits, by default, every conversion the limits were measured on', () => {
+    // The three files in the table at the top of conversion-limits.ts, with
+    // the time and peak memory each was measured at. Defaults that refuse one
+    // of them, kill it mid-run, or ask for less memory than it really used
+    // are wrong defaults.
+    const limits = cadConversionLimitsFromEnv()
+    const deadlineMs = conversionDeadlineMs(JOB_TIMEOUT_MS)
+    const measured = [
+      { format: 'step', mb: 17.5, seconds: 39.1, peakMb: 1116 },
+      { format: 'step', mb: 53.3, seconds: 99.3, peakMb: 2519 },
+      { format: 'iges', mb: 91.6, seconds: 197.4, peakMb: 2887 },
+    ] as const
+
+    for (const file of measured) {
+      const projection = projectCadConversion(file.format, file.mb * MB, limits)
+      expect(checkCadConversionPolicy(projection, deadlineMs)).toBeNull()
+      expect(projection.requiredBytes).toBeGreaterThan(file.peakMb * MB)
+      // And the two things the child is killed for sit above what it needed.
+      expect(deadlineMs).toBeGreaterThan(file.seconds * 1000)
+      expect(limits.maxRssBytes).toBeGreaterThan(file.peakMb * MB)
+    }
   })
 })
 
 describe('projectCadConversion', () => {
-  it('scales the projection with mesh quality', () => {
+  it('projects more memory and time for finer mesh quality', () => {
     const limits = cadConversionLimitsFromEnv()
     const preview = projectCadConversion('step', 10 * MB, limits, 'preview')
     const standard = projectCadConversion('step', 10 * MB, limits, 'standard')
@@ -84,51 +104,110 @@ describe('projectCadConversion', () => {
     )
   })
 
-  it('projects a larger peak for IGES than for the same STEP bytes', () => {
+  it('never requires less than the configured floor, however small the file', () => {
     const limits = cadConversionLimitsFromEnv()
-    const step = projectCadConversion('step', 20 * MB, limits)
-    const iges = projectCadConversion('iges', 20 * MB, limits)
-    expect(iges.projectedPeakBytes).toBeGreaterThan(step.projectedPeakBytes)
+    const tiny = projectCadConversion('step', 4 * 1024, limits)
+    expect(tiny.requiredBytes).toBe(limits.minAvailableBytes)
   })
 })
 
-describe('checkCadConversion', () => {
+describe('checkCadConversionPolicy — refusals that retrying cannot change', () => {
+  const limits = cadConversionLimitsFromEnv()
+  const deadlineMs = conversionDeadlineMs(JOB_TIMEOUT_MS)
+
+  it('admits a file at the size limit and refuses one over it', () => {
+    const atLimit = projectCadConversion('step', limits.maxStepBytes, limits)
+    const over = projectCadConversion('step', limits.maxStepBytes + 1, limits)
+
+    expect(checkCadConversionPolicy(atLimit, deadlineMs)).toBeNull()
+    expect(checkCadConversionPolicy(over, deadlineMs)?.reason).toBe('size')
+  })
+
+  it('applies each format its own size limit', () => {
+    // Between the two ceilings: too large as STEP, acceptable as IGES.
+    const bytes = (limits.maxStepBytes + limits.maxIgesBytes) / 2
+    expect(
+      checkCadConversionPolicy(
+        projectCadConversion('step', bytes, limits),
+        deadlineMs,
+      )?.reason,
+    ).toBe('size')
+    expect(
+      checkCadConversionPolicy(
+        projectCadConversion('iges', bytes, limits),
+        deadlineMs,
+      ),
+    ).toBeNull()
+  })
+
+  it('refuses a file projected to outlast the deadline, even under the size limit', () => {
+    const projection = projectCadConversion('step', 40 * MB, limits)
+    expect(checkCadConversionPolicy(projection, deadlineMs)).toBeNull()
+    expect(checkCadConversionPolicy(projection, 30_000)?.reason).toBe(
+      'duration',
+    )
+  })
+
+  it('does not depend on how much memory is free', () => {
+    // The signature is the invariant: the policy gate is never given the
+    // host's memory, so a busy host cannot turn into a permanent refusal.
+    expect(checkCadConversionPolicy).toHaveLength(2)
+  })
+})
+
+describe('checkCadConversionMemory — the refusal worth retrying', () => {
   const limits = cadConversionLimitsFromEnv()
 
-  it('accepts a file that fits the size and memory budget', () => {
-    const projection = projectCadConversion('step', 10 * MB, limits)
-    const gate = checkCadConversion(
+  it('admits a conversion when exactly what it needs is free', () => {
+    const projection = projectCadConversion('step', 30 * MB, limits)
+    expect(
+      checkCadConversionMemory(projection, projection.requiredBytes, limits),
+    ).toBeNull()
+  })
+
+  it('refuses, as a memory refusal, when less than that is free', () => {
+    const projection = projectCadConversion('step', 30 * MB, limits)
+    const refusal = checkCadConversionMemory(
       projection,
-      projection.requiredBytes,
+      projection.requiredBytes - 1,
       limits,
-      600_000,
     )
-    expect(gate.ok).toBe(true)
+    expect(refusal?.reason).toBe('memory')
   })
 
-  it('refuses a file over the format size limit with a user-facing message', () => {
-    const projection = projectCadConversion('step', 61 * MB, limits)
-    const gate = checkCadConversion(projection, 8_000 * MB, limits, 600_000)
-    expect(gate.ok).toBe(false)
-    expect(gate.message).toMatch(/60 MB|too large/i)
+  it('holds a small file to the floor, not to its own tiny projection', () => {
+    const projection = projectCadConversion('step', 1 * MB, limits)
+    expect(
+      checkCadConversionMemory(projection, limits.minAvailableBytes - 1, limits)
+        ?.reason,
+    ).toBe('memory')
   })
 
-  it('refuses a file that does not fit the available memory', () => {
+  it('lets the conversion start when the platform cannot report free memory', () => {
+    // Not Linux: the child's memory ceiling is then the guard. Refusing here
+    // would make conversion impossible on a development machine.
     const projection = projectCadConversion('iges', 90 * MB, limits)
-    const gate = checkCadConversion(projection, 1_600 * MB, limits, 600_000)
-    expect(gate.ok).toBe(false)
-    expect(gate.message).toMatch(/memory|RAM/i)
+    expect(checkCadConversionMemory(projection, null, limits)).toBeNull()
+  })
+})
+
+describe('conversionDeadlineMs — the converter gives up before the job does', () => {
+  it('fires before the job timeout by default', () => {
+    expect(conversionDeadlineMs(JOB_TIMEOUT_MS)).toBeLessThan(JOB_TIMEOUT_MS)
   })
 
-  it('refuses a projection that would exceed the job timeout', () => {
-    const projection = projectCadConversion('iges', 100 * MB, limits)
-    const gate = checkCadConversion(projection, 100_000 * MB, limits, 60_000)
-    expect(gate.ok).toBe(false)
-    expect(gate.message).toMatch(/time|timeout/i)
+  it('caps a configured deadline that would outlast the job timeout', () => {
+    process.env.OCCT_CONVERT_TIMEOUT_MS = String(JOB_TIMEOUT_MS * 3)
+    expect(conversionDeadlineMs(JOB_TIMEOUT_MS)).toBeLessThan(JOB_TIMEOUT_MS)
   })
 
-  it('skips the memory check when the platform reports no free memory', () => {
-    const projection = projectCadConversion('step', 10 * MB, limits)
-    expect(checkCadConversion(projection, null, limits, 600_000).ok).toBe(true)
+  it('honours a shorter configured deadline', () => {
+    process.env.OCCT_CONVERT_TIMEOUT_MS = '45000'
+    expect(conversionDeadlineMs(JOB_TIMEOUT_MS)).toBe(45_000)
+  })
+
+  it('stays positive under a job timeout shorter than the handler margin', () => {
+    expect(conversionDeadlineMs(30_000)).toBeGreaterThan(0)
+    expect(conversionDeadlineMs(30_000)).toBeLessThan(30_000)
   })
 })

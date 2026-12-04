@@ -41,6 +41,45 @@ spec:
                   name: cascadia-config
                   key: NODE_ENV
 
+            # The vault — the same one the app deployment is given. CAD
+            # conversion runs in this worker: it reads the uploaded STEP/IGES
+            # and writes the GLB the app serves.
+            - name: VAULT_TYPE
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: VAULT_TYPE
+            - name: S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_BUCKET
+                  optional: true
+            - name: S3_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_REGION
+                  optional: true
+            - name: S3_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_ENDPOINT
+                  optional: true
+            - name: S3_FORCE_PATH_STYLE
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_FORCE_PATH_STYLE
+                  optional: true
+            - name: CAD_CONVERTER
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: CAD_CONVERTER
+                  optional: true
+
             # From Secrets
             - name: DATABASE_URL
               valueFrom:
@@ -53,13 +92,39 @@ spec:
                   name: cascadia-secrets
                   key: rabbitmq-url
 
+            # S3 credentials (if using), under the names the vault reads.
+            # Leave the secret keys out to use the pod's IAM role instead.
+            - name: S3_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: cascadia-secrets
+                  key: s3-access-key
+                  optional: true
+            - name: S3_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cascadia-secrets
+                  key: s3-secret-key
+                  optional: true
+
+          # Sized for CAD conversion, which runs in this container: one
+          # conversion takes between one and three gigabytes, in a child
+          # process the worker stops at 4 GiB (OCCT_MAX_RSS_MB). The limit is
+          # that ceiling plus the worker itself. Under about 2 GiB the worker
+          # refuses every conversion for want of memory — it reads this limit
+          # before it starts one. Conversions run one at a time across all
+          # replicas, so at most one pod is ever near the limit; the request
+          # is what an idle worker uses. Two CPUs because the converter is one
+          # thread at full load for the length of a conversion, and the worker
+          # beside it still has to report progress and notice a cancel. With
+          # CAD_CONVERTER=python or off, 1 CPU and 1Gi are enough.
           resources:
             requests:
               cpu: '250m'
-              memory: '256Mi'
+              memory: '512Mi'
             limits:
-              cpu: '1000m'
-              memory: '1Gi'
+              cpu: '2000m'
+              memory: '5Gi'
 
           livenessProbe:
             httpGet:
@@ -78,3 +143,14 @@ spec:
             periodSeconds: 15
             timeoutSeconds: 3
             failureThreshold: 3
+
+          # Only with VAULT_TYPE=local: the claim the app deployment mounts,
+          # which must be ReadWriteMany for both to hold it.
+          # volumeMounts:
+          #   - name: vault-storage
+          #     mountPath: /app/vault
+
+      # volumes:
+      #   - name: vault-storage
+      #     persistentVolumeClaim:
+      #       claimName: cascadia-vault-pvc

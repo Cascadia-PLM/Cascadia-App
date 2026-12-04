@@ -65,8 +65,9 @@ services:
       FILE_STORAGE_PATH: ${FILE_STORAGE_PATH:-/app/storage/files}
       VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
       VAULT_TYPE: ${VAULT_TYPE:-local}
-      # The convert route refuses with a clear error when CAD_CONVERTER=off;
-      # the worker reads the same value to decide which handler it registers.
+      # Which CAD converter this deployment runs: node | python | multi | off.
+      # The API refuses conversion requests when it is off; jobs-worker and
+      # the Python converter read the same value, and all three must agree.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
       # AES-256-GCM key (64 hex chars) for encrypting admin-entered provider
@@ -126,19 +127,17 @@ services:
     networks:
       - cascadia-network
 
-  # Jobs Worker (the Node.js jobs worker built from source).
+  # Jobs Worker (the Node.js jobs worker, built from source).
   #
-  # This service is what makes background jobs — including STEP/IGES -> GLB
-  # CAD conversion — work on a fresh stack, and it does so without the Python
-  # `cad-converter` image: conversion runs in the OCCT 8.0.2 WebAssembly
-  # converter inside this worker (see cascadia-workers-job/src/handlers/
-  # conversion.ts and the Dockerfile's `occt/` COPY). CAD_CONVERTER decides
-  # which path converts: node (default), python (legacy worker only), multi
-  # (node first, python fallback) or off. The Python converter lives under the
-  # dedicated cad-python profile.
+  # Runs every background job a fresh stack needs — imports, notifications,
+  # maintenance — and, by default, STEP/IGES -> GLB CAD conversion: the OCCT
+  # WebAssembly converter is inside this image (cascadia-workers-job/Dockerfile),
+  # so the default stack has no Python container. CAD_CONVERTER chooses the
+  # converter: node (default), python (the legacy worker, `cad-python` profile
+  # below), multi (node first, python for what is beyond it) or off.
   #
-  # `app_vault` is mounted at the same path the app uses: the handler reads the
-  # STEP the app wrote and writes the GLB back for the app to serve.
+  # `app_vault` is mounted at the path the app uses: the converter reads the
+  # file the app stored and writes the GLB back for the app to serve.
   jobs-worker:
     build:
       context: .
@@ -153,8 +152,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: ${NODE_ENV:-production}
-      # node | python | multi | off. The worker registers the wasm handler in
-      # node and multi only; python leaves conversion to the cad-python profile.
+      # node | python | multi | off — the same value the app service is given.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # The bundled postgres image does not advertise TLS; see the app service.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
@@ -164,26 +162,24 @@ services:
       # GLB/STL the viewer serves.
       VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
       VAULT_TYPE: ${VAULT_TYPE:-local}
-      # Baked into the image by cascadia-workers-job/Dockerfile.
-      OCCT_WASM_DIR: /app/occt
-      # A wasm conversion runs in a child process at ~1.1 GB RSS. The handler
-      # serialises conversions across the whole fleet (PostgreSQL advisory lock)
-      # and within this worker (one lane), so this is the concurrency for *all
-      # other* job types — conversions never overlap either way.
+      # Concurrency for every job type. CAD conversion limits itself to one at
+      # a time across the deployment, in the order requested, whatever this
+      # is: a conversion that is not next goes back to the queue instead of
+      # occupying a slot.
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
       JOB_TYPES: ${JOB_TYPES:-*}
       JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
-      # Conversion child process limits; the handler SIGKILLs the child when
-      # either is hit, and refuses to start one with less free memory than the
-      # minimum. 1536 MB required / 4096 MB ceiling (the wasm32 compile is a
-      # 4 GB process; the measured 91.6 MB IGES peaks at ~2.9 GB).
-      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-600000}
-      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-4096}
-      # Large-file policy (also enforced by the handler's pre-flight gate):
-      # wasm32 caps the converter at 4 GB, peak RSS is ~50x STEP / ~35x IGES.
-      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-60}
-      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-100}
-      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-512}
+      # CAD conversion limits. Passed through empty unless set in .env, so the
+      # defaults stay in one place — cascadia-workers-job/src/handlers/
+      # conversion-limits.ts, which documents each. A conversion takes between
+      # one and three gigabytes while it runs: give this container at least
+      # 4 GB of headroom if it has a memory limit.
+      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-}
+      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-}
+      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-}
+      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-}
+      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-}
+      CAD_CONVERT_MIN_AVAILABLE_MB: ${CAD_CONVERT_MIN_AVAILABLE_MB:-}
       # Declared, not inherited: this service enumerates its environment rather
       # than using env_file, so a variable absent here never reaches the
       # container at all. The same list as jobs-worker-dev below.
@@ -247,11 +243,12 @@ services:
 
   # CAD Converter Worker (Python - pythonocc-core for STEP/IGES → STL)
   #
-  # Legacy, opt-in only, and only for CAD_CONVERTER=python (or multi, as the
-  # fallback). The default stack converts CAD through the OCCT WebAssembly
-  # converter inside `jobs-worker` above and needs no Python environment at
-  # all. The dedicated `cad-python` profile starts this converter alone; `cad`
-  # remains the profile for the design engine's Python workers.
+  # Legacy and opt-in, for CAD_CONVERTER=python (or multi, as the fallback).
+  # The default stack converts CAD through the OCCT WebAssembly converter
+  # inside `jobs-worker` above and needs no Python environment at all. The
+  # dedicated `cad-python` profile starts this converter alone; `cad` remains
+  # the profile for the design engine's Python workers. Started under any
+  # other CAD_CONVERTER value it consumes nothing.
   #
   #   CAD_CONVERTER=python docker compose --profile cad-python up -d
   cad-converter-dev:
@@ -269,9 +266,9 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
-      # Must agree with jobs-worker's value. python consumes the ordinary
-      # conversion jobs; multi makes this worker consume only the fallback key
-      # the Node converter forwards to.
+      # Must agree with the app's and jobs-worker's value. python consumes
+      # the conversion jobs; multi consumes only the ones the Node converter
+      # hands over.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672

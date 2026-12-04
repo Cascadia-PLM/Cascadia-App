@@ -32,7 +32,8 @@ commit above and the binding, by the public build at:
   https://github.com/Cascadia-PLM/cascadia-occt-wasm
 
 The release this image carries, and the SHA-256 of each file taken from it,
-are pinned in cascadia-workers-job/Dockerfile in the Cascadia repository. The
+are pinned in cascadia-workers-job/occt/converter-release.env in the Cascadia
+repository; a copy of that file is in this image at /app/occt. The
 tag of that release names the commit of the build repository that produced
 it, and the build repository pins the OCCT commit, so the two together are the
 corresponding source and the scripts that control its compilation.

@@ -56,9 +56,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The four images are ~9.5 GB unpacked, the CAD converter alone 4.3 GB;
-      # a stock runner's root disk does not reliably hold them. Same reclaim as
-      # publish-demo-images.yml's cad-converter build.
+      # The three images are ~5 GB unpacked, which a stock runner's root disk
+      # holds, but not with much to spare beside everything preinstalled on
+      # it. Same reclaim as publish-demo-images.yml's cad-converter build.
       - name: Free disk space
         run: |
           set -euo pipefail
@@ -142,15 +142,15 @@ jobs:
             sleep 10
           done
 
-      # The workers start beside the app, and the jobs worker restarts while the
-      # migrations are still running (42P01) or RabbitMQ is not yet accepting
-      # connections. That is expected; what matters is that each settles once the
-      # app is up.
-      - name: Wait for the workers
+      # The jobs worker starts beside the app, and restarts while the migrations
+      # are still running (42P01) or RabbitMQ is not yet accepting connections.
+      # That is expected; what matters is that it settles once the app is up.
+      # It is the stack's only worker: CAD conversion runs inside it.
+      - name: Wait for the jobs worker
         run: |
           set -euo pipefail
           deadline=$((SECONDS + 180))
-          for c in cascadia-demo-jobs-worker cascadia-demo-cad-converter; do
+          for c in cascadia-demo-jobs-worker; do
             while :; do
               health=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$c")
               if [ "$health" = healthy ]; then

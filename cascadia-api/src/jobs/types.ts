@@ -93,6 +93,32 @@ export interface JobContext {
 }
 
 /**
+ * What a handler returns when its execution did not settle the job.
+ *
+ * A handler normally returns its result and the worker completes the row, or
+ * throws and the worker fails it. Two situations are neither. The work could
+ * not start yet — the resource it needs is single-flight and busy — or it
+ * belongs to another consumer, as when `CAD_CONVERTER=multi` hands a
+ * conversion to the Python worker. In both, `JobService.releaseClaimedJob`
+ * has already moved the row out of 'running' and given the attempt back, so
+ * all that is left for the worker is to acknowledge the delivery: completing
+ * the row would erase the handover, and failing it would spend an attempt on
+ * work that never ran.
+ *
+ * A class so the worker recognises it with `instanceof` rather than by the
+ * shape of a result. `JobService.releaseClaimedJob` is the only thing that
+ * makes one; a handler that can release declares it in its result type
+ * (`JobHandler<Payload, Result | JobReleased>`).
+ */
+export class JobReleased {
+  constructor(
+    readonly jobId: string,
+    /** The job type the row was re-published as, when it was handed over. */
+    readonly asType: string | null,
+  ) {}
+}
+
+/**
  * Handler interface implemented by each job type
  */
 export interface JobHandler<TPayload = unknown, TResult = unknown> {

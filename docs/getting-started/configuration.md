@@ -151,28 +151,37 @@ AI settings can also be configured per-program via the Admin UI at `/admin/ai`. 
 ### CAD conversion
 
 CAD conversion runs in the Node.js jobs worker: STEP/IGES files are tessellated
-into GLB by the OCCT 8.0.2 WebAssembly converter, with no Python environment and
-no separate converter image. Start the jobs worker (or the default Docker stack,
+into GLB by an OCCT WebAssembly converter, with no Python environment and no
+separate converter image. Start the jobs worker (or the default Docker stack,
 which includes it):
 
 ```bash
-# Host dev: RabbitMQ + Node.js jobs worker
+# Host dev: fetch the converter once, then RabbitMQ + the Node.js jobs worker
+npm run occt:fetch
 npm run jobs:worker:dev
 
 # Or the full container stack (postgres, app, rabbitmq, jobs-worker)
 docker compose up -d
 ```
 
-The historical Python converter (pythonocc-core) is retained as an opt-in
-legacy service:
+The converter's two files are downloaded, not committed. `npm run occt:fetch`
+puts them in `cascadia-workers-job/occt/`; without them the worker starts,
+warns, and fails every conversion. The container image has them built in.
+
+`CAD_CONVERTER` chooses the converter: `node` (the default, above), `python`
+(the Python converter only), `multi` (the built-in converter first, the Python
+converter for what is beyond it) or `off`. The app, the jobs worker and the
+Python converter each read it, so set it once in `.env`. The Python converter
+(pythonocc-core) is an opt-in service:
 
 ```bash
-npm run cad:worker:dev   # legacy Python converter, --profile cad-python
+CAD_CONVERTER=python npm run cad:worker:dev   # the Python converter, --profile cad-python
 ```
 
-Do not run the Python converter and the Node conversion handler against the same
-RabbitMQ instance — both consume `conversion.cad.step-to-stl` jobs, so each file
-would be converted twice.
+It is safe to have both running: in every mode each conversion job is consumed
+by exactly one of them. [CAD Conversion](../deployment/cad-converter.md) has
+the file-size limits, the memory the built-in converter needs, and the detail
+of each mode.
 
 ---
 

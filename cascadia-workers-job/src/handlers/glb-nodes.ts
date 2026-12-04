@@ -24,17 +24,48 @@
  * `extras`, and rebuilds the GLB JSON chunk. The BIN chunk is copied verbatim,
  * and the JSON chunk is padded with spaces to its 4-byte boundary as the GLB
  * spec requires.
+ *
+ * It also puts the model in the frame the Python writer stores — see
+ * `Z_UP_TO_Y_UP_ROTATION` below.
  */
 
 const GLB_MAGIC = 0x46546c67
 const GLB_JSON_CHUNK = 0x4e4f534a
 const GLB_VERSION = 2
 
-/** A glTF node, restricted to what this walk needs. */
+/**
+ * The frame every CAD model in the application is stored in: the Python
+ * writer's, which the part viewer, revision compare and the work-instruction
+ * animations are all written against. Vertex data stays in the coordinates
+ * the CAD authored, in millimetres, and one root node turns CAD Z-up into
+ * glTF Y-up.
+ *
+ * The wasm converter's `RWGltf_CafWriter` writes something else: it scales the
+ * model to metres, glTF's unit, and leaves the axes as the CAD had them.
+ * Stored that way a model opens tipped onto its side, a small part cannot be
+ * zoomed into (the viewer's limits are sized for millimetres), and it does not
+ * overlay a revision the other converter produced. One root node over the
+ * scene restores the frame without touching a vertex: the rotation the Python
+ * writer emits, and the scale back from metres.
+ *
+ * Both numbers describe the pinned converter release
+ * (`occt/converter-release.env`), not glTF in general. A release that writes
+ * its axes or its unit differently needs this changed with the pin; the
+ * converter's STL is millimetres either way, which is what to check a GLB's
+ * size against.
+ *
+ * Quaternion (x, y, z, w) for -90 degrees about X: model +Z to world +Y.
+ */
+const Z_UP_TO_Y_UP_ROTATION = [-Math.SQRT1_2, 0, 0, Math.SQRT1_2]
+const MILLIMETRES_PER_METRE = 1000
+
+/** A glTF node, restricted to what this rewrite needs. */
 interface GltfNode {
   name?: string
   mesh?: number
   children?: Array<number>
+  rotation?: Array<number>
+  scale?: Array<number>
   extras?: Record<string, unknown>
 }
 
@@ -154,13 +185,15 @@ function uniqueNodeKey(path: Array<string>, seen: Map<string, number>): string {
 }
 
 /**
- * Rewrite `glb` so every mesh-bearing leaf has a unique `cascadiaNodeKey` and
- * return the manifest that belongs on the vault row.
+ * Rewrite the converter's `glb` into what the application stores: every
+ * mesh-bearing leaf has a unique `cascadiaNodeKey`, the scene sits in the
+ * application's frame, and the manifest that belongs on the vault row is
+ * returned with it.
  *
  * A node with a mesh is a selectable part. Nodes without one are grouping
  * nodes (the scene root, XCAF sub-assemblies) and appear only in paths.
  */
-export function rewriteGlbNodeKeys(glb: Buffer): GlbNodeRewriteResult {
+export function rewriteConverterGlb(glb: Buffer): GlbNodeRewriteResult {
   const { json, jsonBytes, remainder } = readGlbChunks(glb)
   const nodes = json.nodes ?? []
   const meshes = json.meshes ?? []
@@ -220,6 +253,25 @@ export function rewriteGlbNodeKeys(glb: Buffer): GlbNodeRewriteResult {
     nodes: nodes.length,
     materials,
     hasColors: materials > 0,
+  }
+
+  // The frame node goes over the scene's roots after the walk and the
+  // counts, on purpose: it is not part of the assembly, so it is in no path,
+  // no key and no statistic. A GLB with no scene has nothing to hang it on
+  // and is left in the converter's frame.
+  const scene = json.scenes?.[sceneIndex]
+  if (scene && roots.length > 0) {
+    nodes.push({
+      rotation: [...Z_UP_TO_Y_UP_ROTATION],
+      scale: [
+        MILLIMETRES_PER_METRE,
+        MILLIMETRES_PER_METRE,
+        MILLIMETRES_PER_METRE,
+      ],
+      children: [...roots],
+    })
+    json.nodes = nodes
+    scene.nodes = [nodes.length - 1]
   }
 
   const jsonText = JSON.stringify(json)

@@ -23,6 +23,17 @@
  * (or an operator cancel) the job in between. Those flips are guarded to the
  * status they expect, and these tests race them on purpose.
  *
+ * `releaseClaimedJob` is the one way an execution ends without an outcome: a
+ * handler found the work was not its to run right now and gave the claim
+ * back. Its tests pin what makes that different from a failure — the attempt
+ * comes back, and a re-typed row is delivered to its new consumer and never
+ * to the one that released it.
+ *
+ * A job type that runs one execution at a time keeps its jobs in order with
+ * `findWaitingAhead` and `deliverOldestWaiting`. The last block pins who is in
+ * that line: every job that is ready to run, oldest first — and nobody else,
+ * because a job that holds a place it cannot use stalls everything behind it.
+ *
  * Run: npx vitest run cascadia-api/src/jobs/JobService.test.ts
  */
 
@@ -46,11 +57,14 @@ import { insertTestUser } from '@/__tests__/fixtures/users'
 import { JobService } from '@/jobs/JobService'
 import { JobTypeRegistry } from '@/jobs/registry'
 import { RabbitMQClient } from '@/jobs/rabbitmq/client'
-import { ValidationError } from '@/errors'
+import { NotFoundError, ValidationError } from '@/errors'
 import { jobs } from '@/db/schema/jobs'
 import { takeFirst } from '@/db/take-first'
 
 const TEST_TYPE = 'test.jobs.claim-invariants'
+/** A second consumer's type, for a job that is handed from one to the other. */
+const HANDOVER_TYPE = 'test.jobs.claim-invariants.handover'
+const HANDOVER_ROUTING_KEY = 'jobs.test.claim-handover'
 const MAX_ATTEMPTS = 3
 const RETRY_DELAYS = [30000, 60000, 120000]
 
@@ -64,6 +78,17 @@ describe('JobService — claim and retry invariants', () => {
       type: TEST_TYPE,
       label: 'Claim invariant fixture',
       routingKey: 'jobs.test.claim',
+      payloadSchema: z.object({}),
+      resultSchema: z.object({}),
+      timeout: 1000,
+      maxAttempts: MAX_ATTEMPTS,
+      retryDelays: RETRY_DELAYS,
+      priority: 'normal',
+    })
+    JobTypeRegistry.register({
+      type: HANDOVER_TYPE,
+      label: 'Claim invariant fixture (handed over)',
+      routingKey: HANDOVER_ROUTING_KEY,
       payloadSchema: z.object({}),
       resultSchema: z.object({}),
       timeout: 1000,
@@ -503,6 +528,318 @@ describe('JobService — claim and retry invariants', () => {
       const row = await rowFor(job.id)
       expect(row.status).toBe('queued')
       expect(row.attempts).toBe(0)
+    })
+  })
+
+  describe('releaseClaimedJob', () => {
+    let publishSpy: MockInstance<typeof RabbitMQClient.publish>
+
+    beforeEach(() => {
+      publishSpy = vi
+        .spyOn(RabbitMQClient, 'publish')
+        .mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('parks the job for a later delivery and gives the attempt back', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+
+      const before = Date.now()
+      await JobService.releaseClaimedJob(job.id, {
+        delayMs: 15_000,
+        message: 'Waiting for its turn',
+      })
+
+      const row = await rowFor(job.id)
+      expect(row.status).toBe('pending')
+      expect(row.attempts).toBe(0)
+      expect(row.startedAt).toBeNull()
+      expect(row.error).toBeNull()
+      expect(row.progressMessage).toBe('Waiting for its turn')
+      // Not due yet, so nothing is published now and the sweep leaves it.
+      expect(row.nextRetryAt?.getTime()).toBeGreaterThanOrEqual(before + 15_000)
+      expect(publishSpy).not.toHaveBeenCalled()
+      const due = await JobService.getJobsForRetry()
+      expect(due.map((candidate) => candidate.id)).not.toContain(job.id)
+    })
+
+    it('a job released any number of times still has every attempt left', async () => {
+      const job = await insertJob('queued')
+
+      // More releases than the type allows attempts: waiting is not failing.
+      for (let turn = 0; turn < MAX_ATTEMPTS + 2; turn++) {
+        expect(await JobService.claimJob(job.id)).not.toBeNull()
+        await JobService.releaseClaimedJob(job.id, { delayMs: 15_000 })
+      }
+      expect((await rowFor(job.id)).attempts).toBe(0)
+
+      // The execution that finally runs is attempt one, and a failure there
+      // parks for a retry instead of ending the job.
+      const claimed = await JobService.claimJob(job.id)
+      expect(claimed?.attempts).toBe(1)
+      await JobService.markFailed(job.id, 'first real failure')
+      expect((await rowFor(job.id)).status).toBe('pending')
+    })
+
+    it('re-types a handed-over job and publishes it to the new consumer only', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+
+      const released = await JobService.releaseClaimedJob(job.id, {
+        delayMs: 0,
+        asType: HANDOVER_TYPE,
+      })
+
+      expect(released.asType).toBe(HANDOVER_TYPE)
+      const row = await rowFor(job.id)
+      expect(row.type).toBe(HANDOVER_TYPE)
+      expect(row.status).toBe('queued')
+      expect(row.attempts).toBe(0)
+      expect(publishSpy).toHaveBeenCalledTimes(1)
+      expect(publishSpy).toHaveBeenCalledWith(
+        HANDOVER_ROUTING_KEY,
+        expect.objectContaining({ jobId: job.id, type: HANDOVER_TYPE }),
+      )
+
+      // The type is on the row, so a retry the new consumer parks follows it
+      // too: nothing ever publishes this job on the old routing key again.
+      await JobService.claimJob(job.id)
+      await JobService.markFailed(job.id, 'the new consumer failed once')
+      publishSpy.mockClear()
+      await JobService.requeueForRetry(job.id)
+      expect(publishSpy).toHaveBeenCalledWith(
+        HANDOVER_ROUTING_KEY,
+        expect.objectContaining({ type: HANDOVER_TYPE }),
+      )
+    })
+
+    it('refuses a delivery still addressed to the type a handed-over job had', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+      await JobService.releaseClaimedJob(job.id, {
+        delayMs: 0,
+        asType: HANDOVER_TYPE,
+      })
+      const handedOver = await rowFor(job.id)
+
+      // A copy of the original message, published before the hand-over: the
+      // consumer that gave the job up must not get to run it again.
+      expect(await JobService.claimJob(job.id, TEST_TYPE)).toBeNull()
+      expect(await rowFor(job.id)).toEqual(handedOver)
+
+      // The new consumer's delivery claims it as usual.
+      const claimed = await JobService.claimJob(job.id, HANDOVER_TYPE)
+      expect(claimed?.status).toBe('running')
+      expect(claimed?.type).toBe(HANDOVER_TYPE)
+    })
+
+    it('leaves a released job due for the sweep when its publish fails', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+      publishSpy.mockRejectedValue(new Error('channel closed'))
+
+      // Resolving is the point: the handler has given the job up either way.
+      await JobService.releaseClaimedJob(job.id, {
+        delayMs: 0,
+        asType: HANDOVER_TYPE,
+      })
+
+      const row = await rowFor(job.id)
+      expect(row.status).toBe('pending')
+      expect(row.type).toBe(HANDOVER_TYPE)
+      const due = await JobService.getJobsForRetry()
+      expect(due.map((candidate) => candidate.id)).toContain(job.id)
+    })
+
+    it('refuses an unregistered type and leaves the claim as it was', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+
+      await expect(
+        JobService.releaseClaimedJob(job.id, {
+          delayMs: 0,
+          asType: 'test.jobs.claim-invariants.nobody-registered',
+        }),
+      ).rejects.toThrow(NotFoundError)
+
+      const row = await rowFor(job.id)
+      expect(row.status).toBe('running')
+      expect(row.type).toBe(TEST_TYPE)
+      expect(row.attempts).toBe(1)
+      expect(publishSpy).not.toHaveBeenCalled()
+    })
+
+    it('does not resurrect a job that was cancelled while its handler ran', async () => {
+      const job = await insertJob('queued')
+      await JobService.claimJob(job.id)
+      await JobService.cancel(job.id)
+
+      await JobService.releaseClaimedJob(job.id, {
+        delayMs: 0,
+        asType: HANDOVER_TYPE,
+      })
+
+      const row = await rowFor(job.id)
+      expect(row.status).toBe('cancelled')
+      expect(row.type).toBe(TEST_TYPE)
+      expect(row.nextRetryAt).toBeNull()
+      expect(publishSpy).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('the line a one-at-a-time job type keeps', () => {
+    let publishSpy: MockInstance<typeof RabbitMQClient.publish>
+
+    beforeEach(() => {
+      publishSpy = vi
+        .spyOn(RabbitMQClient, 'publish')
+        .mockResolvedValue(undefined)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    /**
+     * A job requested `minute` minutes into the test's own timeline. Explicit,
+     * because every row of one test shares a transaction and so a `now()`.
+     */
+    async function insertRequestedAt(
+      minute: number,
+      status: JobStatus,
+      type = TEST_TYPE,
+    ) {
+      return takeFirst(
+        await testDb.db
+          .insert(jobs)
+          .values({
+            type,
+            status,
+            payload: {},
+            createdBy: user.id,
+            maxAttempts: MAX_ATTEMPTS,
+            retryDelays: RETRY_DELAYS,
+            createdAt: new Date(Date.UTC(2026, 0, 1, 0, minute)),
+          })
+          .returning(),
+      )
+    }
+
+    it('puts a job behind the oldest job still waiting, and nobody ahead of that one', async () => {
+      const oldest = await insertRequestedAt(0, 'queued')
+      const middle = await insertRequestedAt(1, 'queued')
+      const youngest = await insertRequestedAt(2, 'running')
+
+      expect(await JobService.findWaitingAhead(youngest.id)).toBe(oldest.id)
+      expect(await JobService.findWaitingAhead(middle.id)).toBe(oldest.id)
+      expect(await JobService.findWaitingAhead(oldest.id)).toBeNull()
+    })
+
+    it('keeps the place of a job that gave its claim back to wait', async () => {
+      const older = await insertRequestedAt(0, 'queued')
+      const younger = await insertRequestedAt(1, 'running')
+      await JobService.claimJob(older.id)
+      await JobService.releaseClaimedJob(older.id, { delayMs: 60_000 })
+
+      expect(await JobService.findWaitingAhead(younger.id)).toBe(older.id)
+    })
+
+    it('does not hold the line for a failed job until its backoff has run out', async () => {
+      const older = await insertRequestedAt(0, 'queued')
+      const younger = await insertRequestedAt(1, 'running')
+      await JobService.claimJob(older.id)
+      await JobService.markFailed(older.id, 'boom')
+      expect((await rowFor(older.id)).status).toBe('pending')
+
+      // Parked a backoff away: not ready, so the younger job is next.
+      expect(await JobService.findWaitingAhead(younger.id)).toBeNull()
+      expect(await JobService.deliverOldestWaiting(TEST_TYPE)).toBeNull()
+
+      // Backoff over: it is the oldest ready job again and takes its place.
+      await testDb.db
+        .update(jobs)
+        .set({ nextRetryAt: new Date(Date.now() - 1000) })
+        .where(eq(jobs.id, older.id))
+      expect(await JobService.findWaitingAhead(younger.id)).toBe(older.id)
+      expect(await JobService.deliverOldestWaiting(TEST_TYPE)).toBe(older.id)
+    })
+
+    it('does not hold the line for a job that is running or settled', async () => {
+      // A worker that died mid-execution leaves 'running' behind; the line
+      // must not wait for the stale-running sweep to notice.
+      for (const status of [
+        'running',
+        'completed',
+        'failed',
+        'cancelled',
+      ] satisfies Array<JobStatus>) {
+        await insertRequestedAt(0, status)
+      }
+      const younger = await insertRequestedAt(1, 'running')
+
+      expect(await JobService.findWaitingAhead(younger.id)).toBeNull()
+      expect(await JobService.deliverOldestWaiting(TEST_TYPE)).toBeNull()
+    })
+
+    it('keeps one line per job type', async () => {
+      await insertRequestedAt(0, 'queued', HANDOVER_TYPE)
+      const job = await insertRequestedAt(1, 'running')
+
+      expect(await JobService.findWaitingAhead(job.id)).toBeNull()
+      expect(await JobService.deliverOldestWaiting(TEST_TYPE)).toBeNull()
+    })
+
+    it('orders two jobs requested in the same instant, so exactly one is first', async () => {
+      const a = await insertRequestedAt(0, 'queued')
+      const b = await insertRequestedAt(0, 'queued')
+
+      const aheadOfA = await JobService.findWaitingAhead(a.id)
+      const aheadOfB = await JobService.findWaitingAhead(b.id)
+
+      // Neither both first (two conversions at once would each think it was
+      // their turn) nor both behind the other (neither would ever start).
+      expect([aheadOfA, aheadOfB].filter((id) => id === null)).toHaveLength(1)
+      expect([aheadOfA, aheadOfB]).toContain(aheadOfA === null ? a.id : b.id)
+    })
+
+    it('delivers the oldest waiting job and leaves its row as it was parked', async () => {
+      const older = await insertRequestedAt(0, 'queued')
+      await insertRequestedAt(1, 'queued')
+      await JobService.claimJob(older.id)
+      await JobService.releaseClaimedJob(older.id, { delayMs: 60_000 })
+      const parked = await rowFor(older.id)
+      publishSpy.mockClear()
+
+      expect(await JobService.deliverOldestWaiting(TEST_TYPE)).toBe(older.id)
+
+      expect(publishSpy).toHaveBeenCalledTimes(1)
+      expect(publishSpy).toHaveBeenCalledWith(
+        'jobs.test.claim',
+        expect.objectContaining({ jobId: older.id, type: TEST_TYPE }),
+      )
+      // Still parked and still due: if that message is lost, the retry sweep
+      // delivers the job anyway.
+      const after = await rowFor(older.id)
+      expect(after.status).toBe('pending')
+      expect(after.nextRetryAt).toEqual(parked.nextRetryAt)
+      expect(after.attempts).toBe(parked.attempts)
+
+      // And once that message is claimed, the job is no longer due: it must
+      // not run, or finish, still announcing a retry.
+      const claimed = await JobService.claimJob(older.id)
+      expect(claimed?.status).toBe('running')
+      expect(claimed?.nextRetryAt).toBeNull()
+    })
+
+    it('refuses to deliver for an unregistered type', async () => {
+      await expect(
+        JobService.deliverOldestWaiting('test.jobs.no-such-type'),
+      ).rejects.toBeInstanceOf(NotFoundError)
+      expect(publishSpy).not.toHaveBeenCalled()
     })
   })
 })

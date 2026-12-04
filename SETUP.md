@@ -80,25 +80,26 @@ This starts four services by default:
 - **app** — Cascadia web application
 - **rabbitmq** — Message broker for background jobs
 - **jobs-worker** — Node.js jobs worker (built from source). It also runs CAD
-  conversion: STEP/IGES files are tessellated into GLB by the OCCT 8.0.2
+  conversion: STEP/IGES files are tessellated into GLB by the OCCT
   WebAssembly converter inside this worker, so a fresh stack needs no Python
   CAD converter image.
 
 ### Development Workers
 
-The jobs worker runs by default (above). The Python CAD converter is now an
-optional, legacy path: the default conversion runs in `jobs-worker`.
+The jobs worker runs by default (above). The Python CAD converter is an
+optional, legacy path: the default conversion runs in `jobs-worker`, and
+`CAD_CONVERTER` (`node`, `python`, `multi` or `off`) says which converter a
+stack uses.
 
 ```bash
 # Node.js jobs worker with source mount and live reload (dev profile)
 docker compose --profile dev up jobs-worker-dev -d
 
-# Legacy Python CAD converter (opt-in; the default stack does not need it,
-# and it must not run alongside the Node conversion handler)
-docker compose --profile cad up cad-converter-dev -d
+# Legacy Python CAD converter, as the only converter
+CAD_CONVERTER=python docker compose --profile cad-python up cad-converter-dev -d
 
-# Every profiled service (jobs worker dev + legacy Python converter)
-docker compose --profile dev --profile cad up -d
+# The design engine's Python workers (CAD generator, FreeCAD runner, ...)
+docker compose --profile cad up -d
 ```
 
 ### Utility Services
@@ -147,13 +148,24 @@ WebAssembly converter running inside the Node.js jobs worker — the default
 `docker compose up -d` stack and `npm run jobs:worker:dev` both provide it.
 Docker is only needed for RabbitMQ and PostgreSQL in that path.
 
-The historical Python converter (pythonocc-core) remains available as an
-opt-in legacy service:
+A source checkout downloads the converter once (the container image has it
+built in):
 
 ```bash
-npm run cad:worker:dev      # legacy Python converter (--profile cad)
-npm run workers:dev         # all workers (RabbitMQ + jobs + legacy Python CAD)
+npm run occt:fetch          # into cascadia-workers-job/occt/, digest-verified
 ```
+
+The historical Python converter (pythonocc-core) remains available as an
+opt-in legacy service, selected with `CAD_CONVERTER`:
+
+```bash
+CAD_CONVERTER=python npm run cad:worker:dev   # the Python converter (--profile cad-python)
+npm run workers:dev         # RabbitMQ + jobs + the design engine's Python workers;
+                            # adds the Python converter when CAD_CONVERTER is python or multi
+```
+
+See [docs/deployment/cad-converter.md](./docs/deployment/cad-converter.md) for
+the modes and the built-in converter's limits.
 
 ### OAuth (GitHub)
 

@@ -29,7 +29,7 @@ import {
   cadOutputFormatsSchema,
   configuredCadOutputFormats,
 } from '@/jobs/definitions/conversion/types'
-import { cadConverterModeFromEnv } from '@/jobs/definitions/conversion/mode'
+import { assertCadConversionEnabled } from '@/jobs/definitions/conversion/mode'
 import { apiHandler, jsonResponse, parseQuery } from '@/api/handler'
 import {
   FileTooLargeError,
@@ -603,15 +603,9 @@ app.post(
       async ({ body, params, request, user }) => {
         const { fileId } = params
 
-        // With CAD_CONVERTER=off no worker consumes conversion jobs, so a
-        // queued job would sit 'queued' forever. Refuse here instead, where
-        // the user can be told why.
-        if (cadConverterModeFromEnv() === 'off') {
-          throw new ValidationError(
-            'CAD conversion is disabled on this deployment (CAD_CONVERTER=off). ' +
-              'Set CAD_CONVERTER to node, python or multi to enable it.',
-          )
-        }
+        // 503 when the deployment runs no converter (CAD_CONVERTER=off):
+        // nothing would ever consume the job.
+        assertCadConversionEnabled()
 
         // Conversion reads the source but writes a new attachment to its
         // target. The source only needs read authority; the output owner must

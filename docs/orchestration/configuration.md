@@ -146,13 +146,28 @@ check-in behaviour, name clashes and filename lookup.
 | -------------- | ------- | ---------------------- |
 | `RABBITMQ_URL` | -       | AMQP URL for job queue |
 
+### CAD Conversion
+
+| Variable        | Default | Description                                                                                              |
+| --------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `CAD_CONVERTER` | `node`  | Which converter handles STEP/IGES: `node` (jobs worker), `python`, `multi` (Node first) or `off` (`503`) |
+
+Read by the **app**, the **jobs worker** and the **Python CAD converter**, and
+all three must be given the same value: the app decides whether a conversion
+may be queued at all, the jobs worker whether it handles conversions, and the
+Python converter which routing keys it binds. The built-in converter's size,
+memory and time limits (`CAD_CONVERT_*`, `OCCT_CONVERT_TIMEOUT_MS`,
+`OCCT_MAX_RSS_MB`) are jobs-worker settings; they are listed, with what each
+refusal looks like, in
+[CAD Conversion](../deployment/cad-converter.md#limits).
+
 ### CAD Conversion Output
 
 | Variable                     | Default   | Description                                                                                                       |
 | ---------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------- |
 | `CAD_DEFAULT_OUTPUT_FORMATS` | `glb,stl` | Mesh formats a CAD conversion stores when its request names none. Comma-separated `glb`, `stl` (case-insensitive) |
 
-Read by the **app**, not the CAD converter. The app resolves the formats when it
+Read by the **app**, not by either converter. The app resolves the formats when it
 queues a conversion and writes them into the job, so the converter stores
 exactly what each job names and a change to the setting never reinterprets jobs
 already queued. A caller can still choose per request with `outputFormats` on

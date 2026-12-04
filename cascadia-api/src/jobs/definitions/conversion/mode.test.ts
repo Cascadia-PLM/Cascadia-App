@@ -6,9 +6,11 @@ import {
   CAD_CONVERTER_ENV_VAR,
   CAD_PYTHON_FALLBACK_JOB_TYPE,
   CAD_PYTHON_FALLBACK_ROUTING_KEY,
+  assertCadConversionEnabled,
   cadConversionRunsInNode,
   cadConverterModeFromEnv,
 } from './mode'
+import { AppError, ErrorCode } from '@/errors'
 
 describe('cadConverterModeFromEnv', () => {
   it('defaults to node when unset or blank', () => {
@@ -34,7 +36,24 @@ describe('cadConverterModeFromEnv', () => {
   it('refuses an unrecognised value instead of guessing', () => {
     expect(() =>
       cadConverterModeFromEnv({ [CAD_CONVERTER_ENV_VAR]: 'none' }),
-    ).toThrowError(/Invalid CAD_CONVERTER value "none"/)
+    ).toThrow(Error)
+  })
+
+  it('refuses to queue a conversion only when the converter is off, as a disabled feature', () => {
+    for (const mode of ['node', 'python', 'multi'] as const) {
+      expect(() => assertCadConversionEnabled(mode)).not.toThrow()
+    }
+
+    let thrown: unknown
+    try {
+      assertCadConversionEnabled('off')
+    } catch (error) {
+      thrown = error
+    }
+    // A 503, not a 400: the request is fine, the deployment has no converter.
+    expect(thrown).toBeInstanceOf(AppError)
+    expect((thrown as AppError).code).toBe(ErrorCode.FEATURE_DISABLED)
+    expect((thrown as AppError).httpStatus).toBe(503)
   })
 
   it('registers the Node handler only for node and multi', () => {

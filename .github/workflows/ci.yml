@@ -563,17 +563,6 @@ jobs:
       # minute, not the five-to-eight this was estimated at — and do not
       # "optimise" it away or bolt a cache action onto it on the strength of
       # that estimate.
-      # The converter assets come from a release, so nothing above proves the
-      # pinned URLs and digests still resolve. Fetch them with the same
-      # source-checkout command developers use; it reads the same pin file the
-      # Dockerfile sources, so a stale pin fails here rather than at deploy.
-      - name: Verify the pinned OCCT converter release download
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - run: npm run occt:fetch
-
       - name: Build app image dependency stage
         run: docker build --target deps -f cascadia-app/Dockerfile .
 
@@ -596,6 +585,17 @@ jobs:
 
       - name: Build jobs worker image runtime dependency stage
         run: docker build --target runtime-deps -f cascadia-workers-job/Dockerfile .
+
+      # The CAD converter's assets are release downloads, pinned by digest in
+      # cascadia-workers-job/occt/converter-release.env, and nothing above
+      # fetches them. A release that moved, or a version bumped without its
+      # digests, would otherwise first fail in the image publish on main — and
+      # the published jobs worker is what converts CAD for every deployment.
+      # This stage is that download and its verification and nothing else: the
+      # same instructions the image is built from, with no application build
+      # in front of them.
+      - name: Build jobs worker image converter assets stage
+        run: docker build --target occt-assets -f cascadia-workers-job/Dockerfile .
 
   large-files:
     name: Large File Guard

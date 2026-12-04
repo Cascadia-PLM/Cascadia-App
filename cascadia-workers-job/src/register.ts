@@ -17,6 +17,7 @@ import {
   cadConversionRunsInNode,
   cadConverterModeFromEnv,
 } from '@cascadia/api/jobs/definitions/conversion/mode'
+import { cadPythonFallbackReturnHandler } from './handlers/conversion-fallback-return'
 
 import { workflowTransitionHandler } from './handlers/notification'
 import { cloneDesignHandler } from './handlers/design-clone'
@@ -47,8 +48,15 @@ JobTypeRegistry.registerHandler(watermarkPdfHandler)
 // refuses new conversion requests). Without this gate the worker's queue would
 // bind the conversion routing key in every mode and the two converters would
 // race for the same job.
-if (cadConversionRunsInNode(cadConverterModeFromEnv())) {
+const cadConverterMode = cadConverterModeFromEnv()
+if (cadConversionRunsInNode(cadConverterMode)) {
   JobTypeRegistry.registerHandler(cadConversionHandler)
+}
+// A job handed to the Python converter keeps its fallback type. In `multi`
+// and `python` the Python worker consumes it; in `node` nobody would, so this
+// worker takes it back and runs it as an ordinary conversion.
+if (cadConverterMode === 'node') {
+  JobTypeRegistry.registerHandler(cadPythonFallbackReturnHandler)
 }
 JobTypeRegistry.registerHandler(importPartsHandler)
 JobTypeRegistry.registerHandler(importDocumentsHandler)

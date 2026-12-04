@@ -83,7 +83,7 @@
     "jobs:worker": "node scripts/workers.mjs jobs:built",
     "jobs:worker:dev": "node scripts/workers.mjs jobs",
     "cad:worker:dev": "docker compose --profile cad-python up cad-converter-dev --build -d && docker logs -f cascadia-cad-converter-dev",
-    "cad:worker:stop": "docker compose --profile cad stop cad-converter-dev",
+    "cad:worker:stop": "docker compose --profile cad-python stop cad-converter-dev",
     "cad:worker:logs": "docker logs -f cascadia-cad-converter-dev",
     "cadgen:worker:dev": "docker compose --profile cad up cad-generator-dev --build -d && docker logs -f cascadia-cad-generator-dev",
     "cadgen:worker:stop": "docker compose --profile cad stop cad-generator-dev",

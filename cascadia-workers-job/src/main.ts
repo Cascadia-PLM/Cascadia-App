@@ -80,7 +80,11 @@ import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import { redactUrlCredentials } from '@cascadia/api/logging/redact-url'
-import { cadConverterModeFromEnv } from '@cascadia/api/jobs/definitions/conversion/mode'
+import {
+  cadConversionRunsInNode,
+  cadConverterModeFromEnv,
+} from '@cascadia/api/jobs/definitions/conversion/mode'
+import { converterSearchPath, findConverter } from './handlers/conversion-child'
 import { deadLetterDepth, startRetryScheduler } from './scheduler'
 import { JobWorker } from './worker'
 
@@ -245,7 +249,27 @@ export async function runJobsWorker(): Promise<void> {
   console.log('[Jobs Worker] Configuration:')
   console.log(`  Queue: ${queueName}`)
   console.log(`  Routing patterns: ${jobTypes.join(', ')}`)
-  console.log(`  CAD converter: ${cadConverterModeFromEnv()}`)
+  const cadConverterMode = cadConverterModeFromEnv()
+  console.log(`  CAD converter: ${cadConverterMode}`)
+  if (cadConversionRunsInNode(cadConverterMode)) {
+    // The converter's .wasm is fetched, not committed, so a source checkout
+    // that never ran `npm run occt:fetch` has the handler and no converter.
+    // Say so now: otherwise the first anyone hears of it is a failed
+    // conversion.
+    const converter = await findConverter()
+    if (converter) {
+      console.log(
+        `  CAD converter assets: ${converter.dir} (${converter.release ?? 'no release pin'})`,
+      )
+    } else {
+      workerLogger.warn(
+        { searched: converterSearchPath() },
+        'CAD conversion is enabled but the OCCT wasm converter was not ' +
+          'found, so every conversion will fail. Set OCCT_WASM_DIR, or run ' +
+          '`npm run occt:fetch` in a source checkout.',
+      )
+    }
+  }
   console.log(`  Concurrency: ${concurrency}`)
   console.log(`  Timeout: ${timeout}ms`)
   console.log(`  Health port: ${healthPort}`)

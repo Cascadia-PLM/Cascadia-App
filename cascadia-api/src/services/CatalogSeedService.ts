@@ -6,13 +6,14 @@
  *
  * Seeds the component catalog with categories and curated entries sourced
  * from `test-data/*.json`. Idempotent: categories use onConflictDoNothing
- * on slug, and duplicate entry inserts are caught and counted as skipped.
+ * on slug, and an entry already present (same name and category) is skipped,
+ * gaining only the structured pinout if the seed has one and it does not.
  *
  * Used by `scripts/seed-catalog.ts` (CLI) and `POST /api/v1/setup/seed-catalog`
  * (first-time setup wizard).
  */
 
-import { eq, sql } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import { db } from '../db'
 import {
   componentCatalogCategories,
@@ -145,6 +146,42 @@ export class CatalogSeedService {
       }
 
       try {
+        // An entry already here is left as it is, except that it gains the
+        // structured pinout a later seed added: an installation seeded before
+        // pinouts existed would otherwise never have them.
+        const [existing] = await db
+          .select({
+            id: componentCatalogEntries.id,
+            electrical: componentCatalogEntries.electrical,
+          })
+          .from(componentCatalogEntries)
+          .where(
+            and(
+              eq(componentCatalogEntries.name, entry.name),
+              eq(componentCatalogEntries.categoryId, categoryId),
+            ),
+          )
+          .limit(1)
+        if (existing) {
+          const seeded = (entry.electrical ?? null) as CatalogElectrical | null
+          if (seeded?.pins && !existing.electrical?.pins) {
+            await db
+              .update(componentCatalogEntries)
+              .set({
+                electrical: {
+                  ...existing.electrical,
+                  pins: seeded.pins,
+                  logicVoltage: seeded.logicVoltage,
+                  platformBoard: seeded.platformBoard,
+                  anyPinPeripherals: seeded.anyPinPeripherals,
+                },
+              })
+              .where(eq(componentCatalogEntries.id, existing.id))
+          }
+          skipped++
+          continue
+        }
+
         // The seed input is loose (JSON) but the column types are strict.
         // jsonb accepts any JSON shape, so cast at the boundary.
         await db.insert(componentCatalogEntries).values({

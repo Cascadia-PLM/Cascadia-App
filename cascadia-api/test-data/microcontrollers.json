@@ -29,7 +29,247 @@
       "current": "500mA typical, 240mA WiFi TX peak",
       "power": "2.5W max",
       "interface": "USB-to-UART (CP2102)",
-      "pinout": "38-pin: 2×19 with GND, 3V3, EN, GPIO0-39, VIN, 5V"
+      "pinout": "38-pin: 2×19 with GND, 3V3, EN, GPIO0-39, VIN, 5V",
+      "pins": [
+        {
+          "label": "3V3",
+          "kind": "power_out",
+          "voltage": 3.3,
+          "note": "From the onboard regulator, about 500 mA shared with the module"
+        },
+        {
+          "label": "EN",
+          "kind": "input",
+          "note": "Reset, active low"
+        },
+        {
+          "label": "GPIO36",
+          "kind": "io",
+          "frameworkPin": "36",
+          "capabilities": ["adc", "input_only"],
+          "note": "Input only, no internal pull resistors"
+        },
+        {
+          "label": "GPIO39",
+          "kind": "io",
+          "frameworkPin": "39",
+          "capabilities": ["adc", "input_only"],
+          "note": "Input only, no internal pull resistors"
+        },
+        {
+          "label": "GPIO34",
+          "kind": "io",
+          "frameworkPin": "34",
+          "capabilities": ["adc", "input_only"],
+          "note": "Input only, no internal pull resistors"
+        },
+        {
+          "label": "GPIO35",
+          "kind": "io",
+          "frameworkPin": "35",
+          "capabilities": ["adc", "input_only"],
+          "note": "Input only, no internal pull resistors"
+        },
+        {
+          "label": "GPIO32",
+          "kind": "io",
+          "frameworkPin": "32",
+          "capabilities": ["adc", "pwm"]
+        },
+        {
+          "label": "GPIO33",
+          "kind": "io",
+          "frameworkPin": "33",
+          "capabilities": ["adc", "pwm"]
+        },
+        {
+          "label": "GPIO25",
+          "kind": "io",
+          "frameworkPin": "25",
+          "capabilities": ["adc", "dac", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO26",
+          "kind": "io",
+          "frameworkPin": "26",
+          "capabilities": ["adc", "dac", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO27",
+          "kind": "io",
+          "frameworkPin": "27",
+          "capabilities": ["adc", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO14",
+          "kind": "io",
+          "frameworkPin": "14",
+          "capabilities": ["adc", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO12",
+          "kind": "io",
+          "frameworkPin": "12",
+          "capabilities": ["adc", "pwm", "strapping"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "GPIO13",
+          "kind": "io",
+          "frameworkPin": "13",
+          "capabilities": ["adc", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO9",
+          "kind": "io",
+          "frameworkPin": "9",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        },
+        {
+          "label": "GPIO10",
+          "kind": "io",
+          "frameworkPin": "10",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        },
+        {
+          "label": "GPIO11",
+          "kind": "io",
+          "frameworkPin": "11",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        },
+        {
+          "label": "5V",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "5 V in when not powered over USB; also the USB 5 V out"
+        },
+        {
+          "label": "GPIO23",
+          "kind": "io",
+          "frameworkPin": "23",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "GPIO22",
+          "kind": "io",
+          "frameworkPin": "22",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GPIO1",
+          "kind": "io",
+          "frameworkPin": "1",
+          "capabilities": ["pwm", "uart_tx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "GPIO3",
+          "kind": "io",
+          "frameworkPin": "3",
+          "capabilities": ["pwm", "uart_rx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "GPIO21",
+          "kind": "io",
+          "frameworkPin": "21",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GPIO19",
+          "kind": "io",
+          "frameworkPin": "19",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "GPIO18",
+          "kind": "io",
+          "frameworkPin": "18",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "GPIO5",
+          "kind": "io",
+          "frameworkPin": "5",
+          "capabilities": ["pwm", "strapping"]
+        },
+        {
+          "label": "GPIO17",
+          "kind": "io",
+          "frameworkPin": "17",
+          "capabilities": ["pwm", "uart_tx"]
+        },
+        {
+          "label": "GPIO16",
+          "kind": "io",
+          "frameworkPin": "16",
+          "capabilities": ["pwm", "uart_rx"]
+        },
+        {
+          "label": "GPIO4",
+          "kind": "io",
+          "frameworkPin": "4",
+          "capabilities": ["adc", "pwm"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO0",
+          "kind": "io",
+          "frameworkPin": "0",
+          "capabilities": ["adc", "pwm", "strapping"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO2",
+          "kind": "io",
+          "frameworkPin": "2",
+          "capabilities": ["adc", "pwm", "strapping"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO15",
+          "kind": "io",
+          "frameworkPin": "15",
+          "capabilities": ["adc", "pwm", "strapping"],
+          "note": "ADC2: analog reads fail while WiFi is on"
+        },
+        {
+          "label": "GPIO8",
+          "kind": "io",
+          "frameworkPin": "8",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        },
+        {
+          "label": "GPIO7",
+          "kind": "io",
+          "frameworkPin": "7",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        },
+        {
+          "label": "GPIO6",
+          "kind": "io",
+          "frameworkPin": "6",
+          "capabilities": ["pwm", "reserved"],
+          "note": "Wired to the module flash"
+        }
+      ],
+      "logicVoltage": 3.3,
+      "platformBoard": "esp32dev",
+      "anyPinPeripherals": true
     },
     "specs": {
       "cpu": "Xtensa dual-core LX6 @ 240MHz",
@@ -367,7 +607,175 @@
       "current": "40mA per I/O pin, 200mA total",
       "power": "0.5W typical",
       "interface": "USB-to-UART (ATmega16U2 or FTDI)",
-      "pinout": "30-pin DIP: D0-D13, A0-A7, VIN, GND, RST, 5V, 3V3, AREF"
+      "pinout": "30-pin DIP: D0-D13, A0-A7, VIN, GND, RST, 5V, 3V3, AREF",
+      "pins": [
+        {
+          "label": "D0",
+          "kind": "io",
+          "frameworkPin": "0",
+          "capabilities": ["uart_rx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "D1",
+          "kind": "io",
+          "frameworkPin": "1",
+          "capabilities": ["uart_tx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "D2",
+          "kind": "io",
+          "frameworkPin": "2"
+        },
+        {
+          "label": "D3",
+          "kind": "io",
+          "frameworkPin": "3",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D4",
+          "kind": "io",
+          "frameworkPin": "4"
+        },
+        {
+          "label": "D5",
+          "kind": "io",
+          "frameworkPin": "5",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D6",
+          "kind": "io",
+          "frameworkPin": "6",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D7",
+          "kind": "io",
+          "frameworkPin": "7"
+        },
+        {
+          "label": "D8",
+          "kind": "io",
+          "frameworkPin": "8"
+        },
+        {
+          "label": "D9",
+          "kind": "io",
+          "frameworkPin": "9",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D10",
+          "kind": "io",
+          "frameworkPin": "10",
+          "capabilities": ["pwm", "spi"]
+        },
+        {
+          "label": "D11",
+          "kind": "io",
+          "frameworkPin": "11",
+          "capabilities": ["pwm", "spi"]
+        },
+        {
+          "label": "D12",
+          "kind": "io",
+          "frameworkPin": "12",
+          "capabilities": ["spi"]
+        },
+        {
+          "label": "D13",
+          "kind": "io",
+          "frameworkPin": "13",
+          "capabilities": ["spi"],
+          "note": "Drives the onboard LED"
+        },
+        {
+          "label": "A0",
+          "kind": "io",
+          "frameworkPin": "A0",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A1",
+          "kind": "io",
+          "frameworkPin": "A1",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A2",
+          "kind": "io",
+          "frameworkPin": "A2",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A3",
+          "kind": "io",
+          "frameworkPin": "A3",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A4",
+          "kind": "io",
+          "frameworkPin": "A4",
+          "capabilities": ["adc", "i2c_sda"]
+        },
+        {
+          "label": "A5",
+          "kind": "io",
+          "frameworkPin": "A5",
+          "capabilities": ["adc", "i2c_scl"]
+        },
+        {
+          "label": "A6",
+          "kind": "io",
+          "frameworkPin": "A6",
+          "capabilities": ["adc", "input_only"],
+          "note": "Analog input only"
+        },
+        {
+          "label": "A7",
+          "kind": "io",
+          "frameworkPin": "A7",
+          "capabilities": ["adc", "input_only"],
+          "note": "Analog input only"
+        },
+        {
+          "label": "VIN",
+          "kind": "power_in",
+          "voltage": 9,
+          "note": "7 to 12 V in, to the onboard regulator"
+        },
+        {
+          "label": "5V",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "Regulated 5 V: out when powered from VIN or USB, in when fed directly"
+        },
+        {
+          "label": "3V3",
+          "kind": "power_out",
+          "voltage": 3.3,
+          "note": "About 50 mA available"
+        },
+        {
+          "label": "AREF",
+          "kind": "passive"
+        },
+        {
+          "label": "RESET",
+          "kind": "input",
+          "note": "Active low"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        }
+      ],
+      "logicVoltage": 5,
+      "platformBoard": "nanoatmega328"
     },
     "specs": {
       "cpu": "ATmega328P, 8-bit AVR @ 16MHz",
@@ -629,7 +1037,161 @@
       "current": "40mA per I/O pin, 200mA total from 3.3V pin",
       "power": "1W typical",
       "interface": "USB-B (ATmega16U2 bridge)",
-      "pinout": "Female headers: D0-D13 (digital), A0-A5 (analog), power header (VIN, 5V, 3.3V, GND, RESET)"
+      "pinout": "Female headers: D0-D13 (digital), A0-A5 (analog), power header (VIN, 5V, 3.3V, GND, RESET)",
+      "pins": [
+        {
+          "label": "D0",
+          "kind": "io",
+          "frameworkPin": "0",
+          "capabilities": ["uart_rx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "D1",
+          "kind": "io",
+          "frameworkPin": "1",
+          "capabilities": ["uart_tx", "reserved"],
+          "note": "USB serial bridge: upload and serial monitor"
+        },
+        {
+          "label": "D2",
+          "kind": "io",
+          "frameworkPin": "2"
+        },
+        {
+          "label": "D3",
+          "kind": "io",
+          "frameworkPin": "3",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D4",
+          "kind": "io",
+          "frameworkPin": "4"
+        },
+        {
+          "label": "D5",
+          "kind": "io",
+          "frameworkPin": "5",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D6",
+          "kind": "io",
+          "frameworkPin": "6",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D7",
+          "kind": "io",
+          "frameworkPin": "7"
+        },
+        {
+          "label": "D8",
+          "kind": "io",
+          "frameworkPin": "8"
+        },
+        {
+          "label": "D9",
+          "kind": "io",
+          "frameworkPin": "9",
+          "capabilities": ["pwm"]
+        },
+        {
+          "label": "D10",
+          "kind": "io",
+          "frameworkPin": "10",
+          "capabilities": ["pwm", "spi"]
+        },
+        {
+          "label": "D11",
+          "kind": "io",
+          "frameworkPin": "11",
+          "capabilities": ["pwm", "spi"]
+        },
+        {
+          "label": "D12",
+          "kind": "io",
+          "frameworkPin": "12",
+          "capabilities": ["spi"]
+        },
+        {
+          "label": "D13",
+          "kind": "io",
+          "frameworkPin": "13",
+          "capabilities": ["spi"],
+          "note": "Drives the onboard LED"
+        },
+        {
+          "label": "A0",
+          "kind": "io",
+          "frameworkPin": "A0",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A1",
+          "kind": "io",
+          "frameworkPin": "A1",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A2",
+          "kind": "io",
+          "frameworkPin": "A2",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A3",
+          "kind": "io",
+          "frameworkPin": "A3",
+          "capabilities": ["adc"]
+        },
+        {
+          "label": "A4",
+          "kind": "io",
+          "frameworkPin": "A4",
+          "capabilities": ["adc", "i2c_sda"]
+        },
+        {
+          "label": "A5",
+          "kind": "io",
+          "frameworkPin": "A5",
+          "capabilities": ["adc", "i2c_scl"]
+        },
+        {
+          "label": "VIN",
+          "kind": "power_in",
+          "voltage": 9,
+          "note": "7 to 12 V in, to the onboard regulator"
+        },
+        {
+          "label": "5V",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "Regulated 5 V: out when powered from VIN or USB, in when fed directly"
+        },
+        {
+          "label": "3V3",
+          "kind": "power_out",
+          "voltage": 3.3,
+          "note": "About 50 mA available"
+        },
+        {
+          "label": "AREF",
+          "kind": "passive"
+        },
+        {
+          "label": "RESET",
+          "kind": "input",
+          "note": "Active low"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        }
+      ],
+      "logicVoltage": 5,
+      "platformBoard": "uno"
     },
     "specs": {
       "cpu": "ATmega328P, 8-bit AVR @ 16MHz",
@@ -921,7 +1483,203 @@
       "current": "16mA per GPIO pin",
       "power": "0.5W typical",
       "interface": "Micro-USB (USB 1.1 host/device)",
-      "pinout": "40-pin: GP0-GP28, 3V3, GND, VSYS, VBUS, ADC_VREF, RUN"
+      "pinout": "40-pin: GP0-GP28, 3V3, GND, VSYS, VBUS, ADC_VREF, RUN",
+      "pins": [
+        {
+          "label": "GP0",
+          "kind": "io",
+          "frameworkPin": "0",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP1",
+          "kind": "io",
+          "frameworkPin": "1",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP2",
+          "kind": "io",
+          "frameworkPin": "2",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP3",
+          "kind": "io",
+          "frameworkPin": "3",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP4",
+          "kind": "io",
+          "frameworkPin": "4",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP5",
+          "kind": "io",
+          "frameworkPin": "5",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP6",
+          "kind": "io",
+          "frameworkPin": "6",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP7",
+          "kind": "io",
+          "frameworkPin": "7",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP8",
+          "kind": "io",
+          "frameworkPin": "8",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP9",
+          "kind": "io",
+          "frameworkPin": "9",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP10",
+          "kind": "io",
+          "frameworkPin": "10",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP11",
+          "kind": "io",
+          "frameworkPin": "11",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP12",
+          "kind": "io",
+          "frameworkPin": "12",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP13",
+          "kind": "io",
+          "frameworkPin": "13",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP14",
+          "kind": "io",
+          "frameworkPin": "14",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP15",
+          "kind": "io",
+          "frameworkPin": "15",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP16",
+          "kind": "io",
+          "frameworkPin": "16",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP17",
+          "kind": "io",
+          "frameworkPin": "17",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP18",
+          "kind": "io",
+          "frameworkPin": "18",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP19",
+          "kind": "io",
+          "frameworkPin": "19",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP20",
+          "kind": "io",
+          "frameworkPin": "20",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP21",
+          "kind": "io",
+          "frameworkPin": "21",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP22",
+          "kind": "io",
+          "frameworkPin": "22",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP26",
+          "kind": "io",
+          "frameworkPin": "26",
+          "capabilities": ["adc", "pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP27",
+          "kind": "io",
+          "frameworkPin": "27",
+          "capabilities": ["adc", "pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP28",
+          "kind": "io",
+          "frameworkPin": "28",
+          "capabilities": ["adc", "pwm", "i2c_sda"]
+        },
+        {
+          "label": "VBUS",
+          "kind": "power_out",
+          "voltage": 5,
+          "note": "USB 5 V, present only when USB is connected"
+        },
+        {
+          "label": "VSYS",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "1.8 to 5.5 V in"
+        },
+        {
+          "label": "3V3_EN",
+          "kind": "input",
+          "note": "Pull low to turn the 3.3 V regulator off"
+        },
+        {
+          "label": "3V3",
+          "kind": "power_out",
+          "voltage": 3.3,
+          "note": "About 300 mA available"
+        },
+        {
+          "label": "ADC_VREF",
+          "kind": "passive"
+        },
+        {
+          "label": "RUN",
+          "kind": "input",
+          "note": "Reset, active low"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        }
+      ],
+      "logicVoltage": 3.3,
+      "platformBoard": "pico"
     },
     "specs": {
       "cpu": "Dual-core Arm Cortex-M0+ @ 133MHz (RP2040)",
@@ -1017,7 +1775,203 @@
       "current": "16mA per GPIO pin",
       "power": "0.8W typical (WiFi active)",
       "interface": "Micro-USB (USB 1.1 host/device)",
-      "pinout": "40-pin: same as Pico (GP23, GP24, GP25, GP29 used internally for wireless)"
+      "pinout": "40-pin: same as Pico (GP23, GP24, GP25, GP29 used internally for wireless)",
+      "pins": [
+        {
+          "label": "GP0",
+          "kind": "io",
+          "frameworkPin": "0",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP1",
+          "kind": "io",
+          "frameworkPin": "1",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP2",
+          "kind": "io",
+          "frameworkPin": "2",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP3",
+          "kind": "io",
+          "frameworkPin": "3",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP4",
+          "kind": "io",
+          "frameworkPin": "4",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP5",
+          "kind": "io",
+          "frameworkPin": "5",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP6",
+          "kind": "io",
+          "frameworkPin": "6",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP7",
+          "kind": "io",
+          "frameworkPin": "7",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP8",
+          "kind": "io",
+          "frameworkPin": "8",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP9",
+          "kind": "io",
+          "frameworkPin": "9",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP10",
+          "kind": "io",
+          "frameworkPin": "10",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP11",
+          "kind": "io",
+          "frameworkPin": "11",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP12",
+          "kind": "io",
+          "frameworkPin": "12",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP13",
+          "kind": "io",
+          "frameworkPin": "13",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP14",
+          "kind": "io",
+          "frameworkPin": "14",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP15",
+          "kind": "io",
+          "frameworkPin": "15",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP16",
+          "kind": "io",
+          "frameworkPin": "16",
+          "capabilities": ["pwm", "i2c_sda", "uart_tx"]
+        },
+        {
+          "label": "GP17",
+          "kind": "io",
+          "frameworkPin": "17",
+          "capabilities": ["pwm", "i2c_scl", "uart_rx"]
+        },
+        {
+          "label": "GP18",
+          "kind": "io",
+          "frameworkPin": "18",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP19",
+          "kind": "io",
+          "frameworkPin": "19",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP20",
+          "kind": "io",
+          "frameworkPin": "20",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP21",
+          "kind": "io",
+          "frameworkPin": "21",
+          "capabilities": ["pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP22",
+          "kind": "io",
+          "frameworkPin": "22",
+          "capabilities": ["pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP26",
+          "kind": "io",
+          "frameworkPin": "26",
+          "capabilities": ["adc", "pwm", "i2c_sda"]
+        },
+        {
+          "label": "GP27",
+          "kind": "io",
+          "frameworkPin": "27",
+          "capabilities": ["adc", "pwm", "i2c_scl"]
+        },
+        {
+          "label": "GP28",
+          "kind": "io",
+          "frameworkPin": "28",
+          "capabilities": ["adc", "pwm", "i2c_sda"]
+        },
+        {
+          "label": "VBUS",
+          "kind": "power_out",
+          "voltage": 5,
+          "note": "USB 5 V, present only when USB is connected"
+        },
+        {
+          "label": "VSYS",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "1.8 to 5.5 V in"
+        },
+        {
+          "label": "3V3_EN",
+          "kind": "input",
+          "note": "Pull low to turn the 3.3 V regulator off"
+        },
+        {
+          "label": "3V3",
+          "kind": "power_out",
+          "voltage": 3.3,
+          "note": "About 300 mA available"
+        },
+        {
+          "label": "ADC_VREF",
+          "kind": "passive"
+        },
+        {
+          "label": "RUN",
+          "kind": "input",
+          "note": "Reset, active low"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        }
+      ],
+      "logicVoltage": 3.3,
+      "platformBoard": "pico"
     },
     "specs": {
       "cpu": "Dual-core Arm Cortex-M0+ @ 133MHz (RP2040)",

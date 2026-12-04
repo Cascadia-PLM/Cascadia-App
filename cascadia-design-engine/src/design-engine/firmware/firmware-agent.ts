@@ -40,7 +40,7 @@ import { maxOutputTokens } from '@/ai/chat-options'
 import { firmwareBuildResultSchema } from '@/jobs/definitions/firmware/types'
 
 const FIRMWARE_SERVICE = 'Firmware worker'
-const MAX_TOKENS = 32_000
+const MAX_TOKENS = 64_000
 /** Files one write_files call may carry: what keeps a turn inside its limit. */
 const MAX_FILES_PER_WRITE = 4
 /** Restarts after a turn cut off at the output limit, before giving up. */

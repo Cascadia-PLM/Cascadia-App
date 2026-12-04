@@ -37,17 +37,23 @@ the items materialization creates.
 `design-engine/stage-applicability.ts` registers four predicates with
 `registerStageApplicability()`:
 
-| Stage unit  | A session visits it when                                                   |
-| ----------- | -------------------------------------------------------------------------- |
-| Electronics | the BOM has a board assembly (`findBoardNodes`)                            |
-| Firmware    | the BOM has a part with `partType: 'Software'` (`findSoftwareNodes`)       |
-| Simulation  | the session has a BOM — always; the choice of checks is made in the stage  |
-| Work instr. | an assembly was composed, or a firmware unit builds (`instructionTargets`) |
+| Stage unit  | A session visits it when                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Electronics | the BOM has a board assembly (`findBoardNodes`), or firmware and a bought controller board to wire (`findWiredControllers`) |
+| Firmware    | the BOM has a part with `partType: 'Software'` (`findSoftwareNodes`)                                                        |
+| Simulation  | the session has a BOM — always; the choice of checks is made in the stage                                                   |
+| Work instr. | an assembly was composed, or a firmware unit builds (`instructionTargets`)                                                  |
 
 The BOM prompt asks for each custom board as one assembly named
 "`<function>` PCB Assembly" holding the bare PCB and the parts soldered to it,
 and for each firmware image as a `Software` part. That convention is how the
-stages find their work; there is no flag on the node.
+stages find their work; there is no flag on the node. A design may instead use
+a bought controller — a development board wired to bought modules — and then
+has no PCB assembly: the controller and each module are Purchase parts, tied to
+the component catalog where it has them. For such a design the prompt asks for
+the simplest set of parts: ones at the controller's logic voltage, and a
+ready-made module rather than loose passives — unless the simpler part costs
+around ten times as much.
 
 ## Electronics
 
@@ -102,6 +108,63 @@ board node's geometry (`generationMethod: 'ecad'`), with interface frames at
 the mounting holes so the assembly stage can mate it to standoffs. The CAD
 stage does not model it or anything soldered to it, and the assembly stage
 does not compose it from its children (`isEcadBoard` in `bom-structure.ts`).
+
+### A bought controller, wired
+
+Not every design with firmware has a board to lay out. A cart steered by a
+joystick through an ESP32 development board and two motor drivers has nothing
+for KiCad to draw, and still needs what a board's pin map provides: which pin
+does what. For each bought controller board outside any PCB assembly, in a BOM
+that has a `Software` part, the stage plans the **wiring** instead, with the
+agent in `electronics/wiring-agent.ts`.
+
+The pinouts come from the component catalog. A catalog entry's `electrical`
+may carry a structured `pins` list — each pin's label, kind (IO, input, output,
+supply, ground), the number firmware uses for it, what it can do (ADC, PWM,
+I2C, input-only, strapping, reserved) and its voltage — with the controller's
+`logicVoltage` and PlatformIO `platformBoard`. `resolvePinouts`
+(`electronics/wiring-brief.ts`) collects them for every purchased part that
+names a catalog entry, and looks the controller up by name when the BOM did not
+tie it to one. The standard catalog seed ships pinouts for the common
+development boards (ESP32-DevKitC, Raspberry Pi Pico, Arduino Uno and Nano) and
+the modules most often wired to them; re-running the seed adds them to an
+installation seeded before they existed.
+
+The agent submits the modules, the nets joining their terminals, and one pin
+map entry for every controller pin it uses. `checkWiring`
+(`electronics/wiring.ts`) holds the plan to the pinouts before it is accepted:
+
+- every wire lands on a terminal the module has, and no terminal is on two
+  nets;
+- an analog signal is on a pin with a converter, a PWM signal on a pin with a
+  timer, and nothing is on an input-only pin as an output, a reserved pin or a
+  boot strapping pin;
+- no module output above the controller's logic voltage reaches a controller
+  pin;
+- every module has a ground, the controller has a supply, and every wired
+  controller pin has a name in the pin map.
+
+A failed plan goes back with the findings; the agent gets four submissions. A
+module the catalog has no pin list for is wired from the model's own knowledge
+of the part and recorded as **assumed** — the review names those modules, and
+the checks hold them only to that assumption.
+
+Each entry is a **wired part** — a battery and a pull-up resistor are in the
+list beside the motor driver, so the review does not call them modules, and it
+lists resistors, capacitors and diodes apart (`isLoosePassive`). A wired part
+takes its name from its BOM line; what the planner called it is kept as its
+`role` ("front-left motor"), and a `bomTempId` that is no line of the BOM is a
+finding the plan goes back with.
+
+The result is a `WiringDesign` in `artifacts.electronics.wirings`, with the
+same `pinMap` a board carries. Everything downstream reads it the way it reads
+a board's: the firmware's pin header is generated from it, the
+pin-compatibility check holds the firmware to it (and re-runs `checkWiring`),
+the correction loop can revise it as a `circuit` change, and the work
+instructions for the assembly that first holds both ends of a wire are given
+that wire to run (`netsOwnedBy`). There is no schematic, ERC, power budget or
+STEP for a wiring: the modules are ordinary purchased parts to the CAD and
+assembly stages.
 
 ## Firmware
 
@@ -420,6 +483,10 @@ attached.
 ## Known limits
 
 - The PCB layout is a draft (see [Electronics](#electronics)).
+- A wiring is checked against pinouts, not simulated: currents, wire gauge and
+  fusing are the planner's judgement, and a module with an assumed pinout is
+  not checked against the real part. The wiring list is shown in the review and
+  given to the work instructions; it is not yet attached to an item as a file.
 - MCU emulation is AVR only.
 - Firmware is attached to its Software part as a source archive and a binary;
   it is not imported into a `Software` item's source store.
@@ -440,6 +507,9 @@ attached.
 | `design-engine/stages/electronics.ts`                 | Electronics stage                                           |
 | `design-engine/electronics/board-agent.ts`            | The board agent and its checks                              |
 | `design-engine/electronics/board-brief.ts`            | Finding boards and firmware in the BOM; the board brief     |
+| `design-engine/electronics/wiring.ts`                 | Finding wired controllers; the wiring checks                |
+| `design-engine/electronics/wiring-agent.ts`           | The wiring agent                                            |
+| `design-engine/electronics/wiring-brief.ts`           | Catalog pinouts for a BOM; the wiring brief                 |
 | `design-engine/stages/firmware.ts`                    | Firmware stage                                              |
 | `design-engine/firmware/firmware-agent.ts`            | The firmware agent, the pin header, the pin-usage check     |
 | `design-engine/stages/simulation.ts`                  | Plan and run                                                |

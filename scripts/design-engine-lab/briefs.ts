@@ -233,6 +233,42 @@ export const BRIEFS: Array<LabBrief> = [
     ]),
   },
   {
+    // A step down from the kart: no rider, no steering linkage, no roll cage,
+    // four identical drive corners and a flat bed.
+    id: 'farm-cart',
+    description:
+      'An electric powered utility cart for use around the farm. 4-wheel drive, with 4 direct-drive geared wheelchair motors, skid steer style. Joystick steering, through a simple off-the-shelf controller (an ESP32 dev board, no custom circuit board) and firmware.',
+    persona: `${METAL_SHOP} Nobody rides it: the operator walks beside it and drives it from a handheld wired pendant with a joystick. A welded rectangular frame of straight 1.5 in x 0.083 in wall square mild steel tube (nothing bent, nothing sent out), carrying a flat cargo bed about 1200 x 800 mm with low removable sides, deck height about 450 mm. Payload 150 kg (330 lb) of feed, tools or firewood over grass, gravel and packed dirt; top speed walking pace, about 4 mph (6 km/h). Four purchased 24 V right-angle geared wheelchair motors (about 250 W each, with their electromagnetic parking brakes, 17 mm keyed output shaft), one bolted at each corner of the frame with the wheel directly on the gearbox output shaft through a keyed hub — no chain, no belt, no axle, no suspension, no steering linkage. Wheels are purchased 13 in (about 330 mm) pneumatic knobby tires on steel rims. Skid steer by joystick: left pair and right pair driven together, each pair by one purchased 24 V brushed DC motor driver with PWM and direction inputs (30 A continuous class, two motors in parallel per driver). The controller is an off-the-shelf ESP32 dev board (ESP32-DevKitC class) on a purchased screw-terminal breakout, powered from a purchased 24 V to 5 V buck converter; it reads the pendant's two-axis analog joystick and a deadman button, and commands the two drivers and a purchased relay module that releases the motor parking brakes. Firmware for the ESP32 is in scope and is simple: joystick deadband, arcade-to-tank mixing, acceleration ramping, stop and brakes on when the deadman is released or the joystick reads out of range. No radio, no app. Power is two purchased 12 V 35 Ah or larger sealed batteries in series in a steel tray under the bed, with a main fuse or breaker, a key switch or contactor, an emergency-stop on the pendant or the cart, and a charge port. A sheet-metal box bent on the brake holds the ESP32, the drivers, the relay module and the buck converter. No custom circuit board: every electronic module is bought and wired by a harness. Ground clearance about 150 mm. Budget about $1500. Use engineering judgement for anything not stated.`,
+    expect: [
+      { label: 'Welded frame / chassis', anyOf: ['frame', 'chassis'] },
+      { label: 'Cargo bed / deck', anyOf: ['bed', 'deck', 'platform'] },
+      { label: 'Bed sides', anyOf: ['side', 'rail', 'wall', 'gate'] },
+      { label: 'Four gear motors', anyOf: ['motor'] },
+      {
+        label: 'Motor mounts',
+        anyOf: ['motor mount', 'motor bracket', 'mount'],
+      },
+      { label: 'Wheel hubs', anyOf: ['hub'] },
+      { label: 'Wheels', anyOf: ['wheel', 'rim'] },
+      { label: 'Tires', anyOf: ['tire', 'tyre'] },
+      { label: 'Motor drivers', anyOf: ['driver', 'motor controller'] },
+      { label: 'ESP32 controller', anyOf: ['esp32', 'microcontroller'] },
+      { label: 'Firmware', anyOf: ['firmware', 'software'] },
+      { label: 'Batteries', anyOf: ['battery', 'batteries'] },
+      { label: 'Battery tray / box', anyOf: ['tray', 'battery box'] },
+      {
+        label: 'Main fuse / contactor',
+        anyOf: ['fuse', 'contactor', 'breaker'],
+      },
+      { label: 'Emergency stop', anyOf: ['emergency', 'e-stop'] },
+      { label: 'Pendant / joystick', anyOf: ['pendant', 'joystick'] },
+      { label: 'Electronics enclosure', anyOf: ['enclosure', 'box'] },
+      { label: 'Charger / charge port', anyOf: ['charg'] },
+      { label: 'Wiring harness', anyOf: ['harness', 'wiring', 'cable'] },
+      { label: 'Fasteners', anyOf: ['bolt', 'screw', 'nut'] },
+    ],
+  },
+  {
     // A small variant to exercise revision on a design with a board and
     // firmware: run with `--variant-of <a turntable session>`.
     id: 'turntable-heavy',

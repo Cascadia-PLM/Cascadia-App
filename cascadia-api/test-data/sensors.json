@@ -1921,5 +1921,96 @@
       "drone IMU",
       "robotics orientation"
     ]
+  },
+  {
+    "name": "KY-023 Dual-Axis Analog Joystick Module",
+    "description": "KY-023 two-axis thumb joystick on a breakout PCB: two 10 kΩ potentiometers (X and Y) and a push switch on the stick, spring return to centre, 3.3-5V operation, 34×26mm PCB, 5-pin header (GND/+5V/VRx/VRy/SW), 4× M3 mounting holes, the common PS2-style joystick for Arduino and ESP32 manual controls",
+    "categorySlug": "sensors",
+    "entryType": "component",
+    "dimensions": {
+      "width": 26.0,
+      "height": 34.0,
+      "depth": 32.0,
+      "weight": 12
+    },
+    "mountingFeatures": [
+      {
+        "type": "through_hole",
+        "specs": {
+          "holeCount": 4,
+          "holeDiameter": 3.0,
+          "boltSize": 3,
+          "holeSpacingX": 20.0,
+          "holeSpacingY": 26.0,
+          "pattern": "rectangular"
+        }
+      },
+      {
+        "type": "pin_header",
+        "specs": {
+          "pinCount": 5,
+          "pinPitch": 2.54,
+          "rows": 1,
+          "pinsPerRow": 5,
+          "headerType": "through-hole male",
+          "pinout": "GND, +5V, VRx, VRy, SW"
+        }
+      }
+    ],
+    "electrical": {
+      "voltage": "3.3-5V",
+      "current": "1mA",
+      "power": "0.005W",
+      "interface": "2× analog + 1× digital",
+      "pinout": "5-pin: GND, +5V, VRx, VRy, SW",
+      "pins": [
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "+5V",
+          "kind": "power_in",
+          "note": "Supply for both potentiometers: feed it the controller logic voltage (3.3 V on a 3.3 V controller) so VRx and VRy stay within the ADC range"
+        },
+        {
+          "label": "VRx",
+          "kind": "output",
+          "note": "Analog, half the supply at centre"
+        },
+        {
+          "label": "VRy",
+          "kind": "output",
+          "note": "Analog, half the supply at centre"
+        },
+        {
+          "label": "SW",
+          "kind": "output",
+          "note": "Switch to ground when pressed; needs a pull-up"
+        }
+      ]
+    },
+    "specs": {
+      "axes": 2,
+      "potentiometerResistance": "10kΩ",
+      "pushButton": true,
+      "returnToCenter": true
+    },
+    "suppliers": [
+      {
+        "name": "Amazon",
+        "approximatePrice": 7
+      }
+    ],
+    "stockSizes": null,
+    "designNotes": "Analog outputs are ratiometric to the supply pin. Centre reading drifts a few percent between units, so firmware needs a deadband and should treat readings pinned at either rail as a broken wire.",
+    "tags": [
+      "joystick",
+      "analog",
+      "input",
+      "ky-023",
+      "thumbstick",
+      "manual control"
+    ]
   }
 ]

@@ -414,7 +414,70 @@
       "current": "2A per channel continuous, 3A peak",
       "power": "25W max",
       "interface": "digital GPIO + PWM",
-      "pinout": "IN1, IN2, IN3, IN4 (direction), ENA, ENB (PWM speed), 5V, GND"
+      "pinout": "IN1, IN2, IN3, IN4 (direction), ENA, ENB (PWM speed), 5V, GND",
+      "pins": [
+        {
+          "label": "12V",
+          "kind": "power_in",
+          "note": "Motor supply, 5 to 35 V on the module"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "5V",
+          "kind": "power_out",
+          "voltage": 5,
+          "note": "5 V out from the onboard regulator with the jumper fitted; 5 V logic supply in with it removed"
+        },
+        {
+          "label": "ENA",
+          "kind": "input",
+          "note": "PWM, channel A speed"
+        },
+        {
+          "label": "IN1",
+          "kind": "input"
+        },
+        {
+          "label": "IN2",
+          "kind": "input"
+        },
+        {
+          "label": "IN3",
+          "kind": "input"
+        },
+        {
+          "label": "IN4",
+          "kind": "input"
+        },
+        {
+          "label": "ENB",
+          "kind": "input",
+          "note": "PWM, channel B speed"
+        },
+        {
+          "label": "OUT1",
+          "kind": "passive",
+          "note": "Motor A"
+        },
+        {
+          "label": "OUT2",
+          "kind": "passive",
+          "note": "Motor A"
+        },
+        {
+          "label": "OUT3",
+          "kind": "passive",
+          "note": "Motor B"
+        },
+        {
+          "label": "OUT4",
+          "kind": "passive",
+          "note": "Motor B"
+        }
+      ]
     },
     "specs": {
       "channels": 2,
@@ -481,7 +544,74 @@
       "current": "1.2A per channel continuous, 3.2A peak",
       "power": "15W max",
       "interface": "digital GPIO + PWM",
-      "pinout": "PWMA, AIN1, AIN2, STBY, BIN1, BIN2, PWMB, VM, VCC, GND, A01, A02, B01, B02"
+      "pinout": "PWMA, AIN1, AIN2, STBY, BIN1, BIN2, PWMB, VM, VCC, GND, A01, A02, B01, B02",
+      "pins": [
+        {
+          "label": "VM",
+          "kind": "power_in",
+          "note": "Motor supply, 2.5 to 13.5 V"
+        },
+        {
+          "label": "VCC",
+          "kind": "power_in",
+          "note": "Logic supply, 2.7 to 5.5 V"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "PWMA",
+          "kind": "input",
+          "note": "PWM"
+        },
+        {
+          "label": "AIN1",
+          "kind": "input"
+        },
+        {
+          "label": "AIN2",
+          "kind": "input"
+        },
+        {
+          "label": "STBY",
+          "kind": "input",
+          "note": "High to run, low for standby"
+        },
+        {
+          "label": "BIN1",
+          "kind": "input"
+        },
+        {
+          "label": "BIN2",
+          "kind": "input"
+        },
+        {
+          "label": "PWMB",
+          "kind": "input",
+          "note": "PWM"
+        },
+        {
+          "label": "A01",
+          "kind": "passive",
+          "note": "Motor A"
+        },
+        {
+          "label": "A02",
+          "kind": "passive",
+          "note": "Motor A"
+        },
+        {
+          "label": "B01",
+          "kind": "passive",
+          "note": "Motor B"
+        },
+        {
+          "label": "B02",
+          "kind": "passive",
+          "note": "Motor B"
+        }
+      ]
     },
     "specs": {
       "channels": 2,
@@ -640,7 +770,69 @@
       "current": "43A continuous max",
       "power": "750W max",
       "interface": "PWM or digital GPIO",
-      "pinout": "VCC (5V), GND, RPWM, LPWM, R_EN, L_EN, R_IS (current sense), L_IS (current sense)"
+      "pinout": "VCC (5V), GND, RPWM, LPWM, R_EN, L_EN, R_IS (current sense), L_IS (current sense)",
+      "pins": [
+        {
+          "label": "VCC",
+          "kind": "power_in",
+          "voltage": 5,
+          "note": "Logic supply, 3.3 to 5 V; power it from the controller logic rail so the current-sense outputs stay within the controller input range"
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "RPWM",
+          "kind": "input",
+          "note": "PWM, forward"
+        },
+        {
+          "label": "LPWM",
+          "kind": "input",
+          "note": "PWM, reverse"
+        },
+        {
+          "label": "R_EN",
+          "kind": "input",
+          "note": "High to enable the forward half-bridge"
+        },
+        {
+          "label": "L_EN",
+          "kind": "input",
+          "note": "High to enable the reverse half-bridge"
+        },
+        {
+          "label": "R_IS",
+          "kind": "output",
+          "note": "Current sense, analog"
+        },
+        {
+          "label": "L_IS",
+          "kind": "output",
+          "note": "Current sense, analog"
+        },
+        {
+          "label": "B+",
+          "kind": "power_in",
+          "note": "Motor supply, 6 to 27 V"
+        },
+        {
+          "label": "B-",
+          "kind": "ground",
+          "note": "Motor supply return"
+        },
+        {
+          "label": "M+",
+          "kind": "passive",
+          "note": "Motor terminal"
+        },
+        {
+          "label": "M-",
+          "kind": "passive",
+          "note": "Motor terminal"
+        }
+      ]
     },
     "specs": {
       "channels": 1,

@@ -18,6 +18,7 @@
 
 import { z } from 'zod'
 import { isManufacturedCadPart } from '../bom-structure'
+import { describeWiring } from '../electronics/wiring'
 import { runToolPass } from '../simulation/planner'
 import { findBomNode, nodeMaterial } from '../simulation/world-placements'
 import { shortfall } from '../simulation/verification'
@@ -126,6 +127,20 @@ function describeNode(artifacts: DesignArtifacts, tempId: string): string {
           `    rail ${r.net} ${r.voltage} V from ${r.sourceRef}, up to ${r.maxCurrentMa} mA, peak load ${r.loads.reduce((sum, l) => sum + l.peakMa, 0)} mA`,
       ),
       ...board.pinMap.map(
+        (p) => `    pin ${p.signal}: ${p.function} on ${p.frameworkPin}`,
+      ),
+    ].join('\n')
+  }
+  const wiring = artifacts.electronics?.wirings?.find(
+    (w) => w.controllerTempId === tempId,
+  )
+  if (wiring) {
+    return [
+      `- Wired controller "${wiring.name}" [${tempId}]: bought modules joined by wires, no circuit board.`,
+      ...describeWiring(wiring)
+        .split('\n')
+        .map((line) => `    ${line}`),
+      ...wiring.pinMap.map(
         (p) => `    pin ${p.signal}: ${p.function} on ${p.frameworkPin}`,
       ),
     ].join('\n')
@@ -263,7 +278,16 @@ export function buildProposerBrief(
           .join(', ') || '(no part)'
       }`,
       `firmware: ${(artifacts.firmware?.units ?? []).map((u) => `${u.name} [${u.softwareTempId}]`).join(', ') || '(no firmware)'}`,
-      `circuit: ${(artifacts.electronics?.boards ?? []).map((b) => `${b.name} [${b.boardTempId}]`).join(', ') || '(no board)'}`,
+      `circuit: ${
+        [
+          ...(artifacts.electronics?.boards ?? []).map(
+            (b) => `${b.name} [${b.boardTempId}]`,
+          ),
+          ...(artifacts.electronics?.wirings ?? []).map(
+            (w) => `${w.name} [${w.controllerTempId}] (its wiring)`,
+          ),
+        ].join(', ') || '(no board)'
+      }`,
       `bom: any BOM node — ${nodes
         .slice(0, 80)
         .map((n) => `${n.name} [${n.tempId}]`)
@@ -335,10 +359,23 @@ function resolveTarget(
       const board = artifacts.electronics?.boards.find(
         (b) => b.boardTempId === targetTempId,
       )
-      return board
-        ? { name: board.name }
+      const wiring = artifacts.electronics?.wirings?.find(
+        (w) => w.controllerTempId === targetTempId,
+      )
+      const target = board ?? wiring
+      return target
+        ? { name: target.name }
         : {
-            error: `"${targetTempId}" is not a designed board. Valid circuit targets: ${(artifacts.electronics?.boards ?? []).map((b) => b.boardTempId).join(', ') || '(none)'}.`,
+            error: `"${targetTempId}" is not a designed board or a wired controller. Valid circuit targets: ${
+              [
+                ...(artifacts.electronics?.boards ?? []).map(
+                  (b) => b.boardTempId,
+                ),
+                ...(artifacts.electronics?.wirings ?? []).map(
+                  (w) => w.controllerTempId,
+                ),
+              ].join(', ') || '(none)'
+            }.`,
           }
     }
     case 'bom':
@@ -457,7 +494,7 @@ export async function proposeChanges(
     purpose: 'design-correction',
     programId: options.programId,
     maxTurns: MAX_CHANGES_PER_ROUND * 2 + 2,
-    maxTokens: 16_000,
+    maxTokens: 32_000,
     signal: options.signal,
     usage: options.usage,
     onProviderResolved: options.onProviderResolved,

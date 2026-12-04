@@ -31,6 +31,7 @@ import {
   checkPinUsage,
   pinHeader,
 } from '../firmware/firmware-agent'
+import { checkWiring } from '../electronics/wiring'
 import { runWorkerJob } from '../worker-job'
 import {
   findBomNode,
@@ -42,9 +43,11 @@ import type { WorldPlacement } from './world-placements'
 import type {
   BoardDesign,
   FirmwareUnit,
+  PinAssignment,
   SimulationCheck,
   SimulationCheckKind,
   SimulationDiscipline,
+  WiringDesign,
 } from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts } from '../types'
 import type { RunWorkerJobOptions } from '../worker-job'
@@ -365,6 +368,26 @@ function boardOf(
   return artifacts.electronics?.boards.find((b) => b.boardTempId === tempId)
 }
 
+/**
+ * What a firmware unit's pins are held to: a designed board, or a bought
+ * controller as wired. `tempId` is the board's or the controller's BOM node.
+ */
+function pinTargetOf(
+  artifacts: DesignArtifacts,
+  tempId: string,
+):
+  | { name: string; pinMap: Array<PinAssignment>; wiring?: WiringDesign }
+  | undefined {
+  const board = boardOf(artifacts, tempId)
+  if (board) return { name: board.name, pinMap: board.pinMap }
+  const wiring = artifacts.electronics?.wirings?.find(
+    (w) => w.controllerTempId === tempId,
+  )
+  return wiring
+    ? { name: wiring.name, pinMap: wiring.pinMap, wiring }
+    : undefined
+}
+
 function unitOf(
   artifacts: DesignArtifacts,
   tempId: string,
@@ -540,7 +563,7 @@ export function validateCheckSpec(
 
     case 'pin_compatibility': {
       const spec = parsed.data as PinCompatibilitySpec
-      if (!boardOf(artifacts, spec.boardTempId)) {
+      if (!pinTargetOf(artifacts, spec.boardTempId)) {
         return fail(unknownBoard(artifacts, spec.boardTempId))
       }
       if (!unitOf(artifacts, spec.softwareTempId)) {
@@ -938,7 +961,7 @@ export function evaluatePinCompatibility(
   spec: PinCompatibilitySpec,
   artifacts: DesignArtifacts,
 ): CheckOutcome {
-  const board = boardOf(artifacts, spec.boardTempId)
+  const board = pinTargetOf(artifacts, spec.boardTempId)
   const unit = unitOf(artifacts, spec.softwareTempId)
   if (!board) {
     return errorOutcome(`Board "${spec.boardTempId}" has not been designed.`)
@@ -964,6 +987,21 @@ export function evaluatePinCompatibility(
   } else if (header.content !== pinHeader(board.pinMap)) {
     issues.push(
       'The firmware was built against an earlier pin map: its pin header differs from the one the board now generates.',
+    )
+  }
+
+  // A bought controller's wiring is held to its pinout again here, so a
+  // wiring changed after it was accepted cannot pass on its old verdict.
+  if (board.wiring) {
+    issues.push(
+      ...checkWiring({
+        controllerRef: board.wiring.controllerRef,
+        logicVoltage: board.wiring.logicVoltage,
+        modules: board.wiring.modules,
+        nets: board.wiring.nets,
+        pinMap: board.wiring.pinMap,
+        anyPinPeripherals: board.wiring.anyPinPeripherals,
+      }),
     )
   }
 

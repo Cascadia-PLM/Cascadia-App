@@ -4106,7 +4106,26 @@
       "current": "3A peak, 2A recommended sustained",
       "power": "up to ~25W practical",
       "interface": "screw terminals or solder pads",
-      "pinout": "IN+/IN- (input), OUT+/OUT- (output)"
+      "pinout": "IN+/IN- (input), OUT+/OUT- (output)",
+      "pins": [
+        {
+          "label": "IN+",
+          "kind": "power_in"
+        },
+        {
+          "label": "IN-",
+          "kind": "ground"
+        },
+        {
+          "label": "OUT+",
+          "kind": "power_out",
+          "note": "Set the output with the trimmer before connecting a load"
+        },
+        {
+          "label": "OUT-",
+          "kind": "ground"
+        }
+      ]
     },
     "specs": {
       "topology": "buck (step-down)",
@@ -4169,7 +4188,26 @@
       "current": "3A peak, 2A sustained",
       "power": "up to ~15W practical",
       "interface": "solder pads",
-      "pinout": "IN+/IN- (input), OUT+/OUT- (output)"
+      "pinout": "IN+/IN- (input), OUT+/OUT- (output)",
+      "pins": [
+        {
+          "label": "IN+",
+          "kind": "power_in"
+        },
+        {
+          "label": "IN-",
+          "kind": "ground"
+        },
+        {
+          "label": "OUT+",
+          "kind": "power_out",
+          "note": "Set the output with the trimmer before connecting a load"
+        },
+        {
+          "label": "OUT-",
+          "kind": "ground"
+        }
+      ]
     },
     "specs": {
       "topology": "buck (step-down)",

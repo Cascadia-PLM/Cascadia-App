@@ -14,6 +14,7 @@
 import { z } from 'zod'
 import { runToolPass } from '../simulation/planner'
 import { activeRequirements } from '../types'
+import { describeWiring, netsOwnedBy, wiringFor } from '../electronics/wiring'
 import { looseLines, unitVector } from './sequence'
 import type { ToolPass, ToolPassOptions } from '../simulation/planner'
 import type {
@@ -224,6 +225,25 @@ export function buildAssemblyBrief(
         .join('\n')}`,
     )
   }
+  for (const wiring of artifacts.electronics?.wirings ?? []) {
+    const nets = netsOwnedBy(node, wiring)
+    if (nets.length === 0) continue
+    sections.push(
+      `Wires to run in this assembly, once the parts they join are mounted (${wiring.name} and its modules; there is no circuit board, every connection is a wire to a terminal). Give them their own steps, grouped by what they connect, supply and ground first:\n${nets
+        .map(
+          (net) =>
+            `- ${net.name}: ${net.connections
+              .map((c) => {
+                const module = wiring.modules.find((m) => m.ref === c.ref)
+                return `${module?.name ?? c.ref} terminal ${c.pin}`
+              })
+              .join(
+                ' — ',
+              )}${net.wireAwg ? ` (${net.wireAwg} AWG)` : ''}${net.note ? ` — ${net.note}` : ''}`,
+        )
+        .join('\n')}`,
+    )
+  }
   sections.push(toolsOf(artifacts))
   return sections.join('\n\n')
 }
@@ -268,6 +288,20 @@ export function buildFirmwareInstructionBrief(
         `Supply rails: ${board.rails.map((r) => `${r.net} ${r.voltage} V`).join(', ')}.`,
       )
     }
+  }
+  const wiring = board ? undefined : wiringFor(artifacts, node.tempId)
+  if (wiring) {
+    sections.push(
+      `Runs on: ${wiring.name}, a bought controller board wired to bought modules.\nSignals:\n${wiring.pinMap
+        .map(
+          (p) =>
+            `- ${p.signal}: ${p.function}${p.activeLow ? ', active low' : ''} on ${p.frameworkPin}${p.description ? ` — ${p.description}` : ''}`,
+        )
+        .join('\n')}`,
+    )
+    sections.push(
+      `How it is wired (what a bench check can probe):\n${describeWiring(wiring)}`,
+    )
   }
   const linked = new Set(node.requirementTempIds)
   const requirements = activeRequirements(artifacts.requirements)

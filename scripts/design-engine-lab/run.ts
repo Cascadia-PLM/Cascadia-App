@@ -266,6 +266,17 @@ async function main() {
 
   const simulator = new SimulatedUser(brief)
   const timings: Record<string, number> = {}
+  // Tokens by stage, from the process-wide tally: the usage log has no
+  // columns for cache reads and writes, and a cost without them is wrong.
+  const { readProcessLlmUsage } = await import('@cascadia/api/ai/usage')
+  const usageByStage: Record<string, Record<string, number>> = {}
+  const tallyStage = (name: string, before: Record<string, number>) => {
+    const after: Record<string, number> = { ...readProcessLlmUsage() }
+    const into = (usageByStage[name] ??= {})
+    for (const [key, value] of Object.entries(after)) {
+      into[key] = (into[key] ?? 0) + value - (before[key] ?? 0)
+    }
+  }
 
   /** Run one streaming stage to its end, answering clarifications. */
   async function runStage(
@@ -273,6 +284,7 @@ async function main() {
     start: () => AsyncIterable<Record<string, unknown>>,
   ): Promise<void> {
     const t0 = Date.now()
+    const usageBefore: Record<string, number> = { ...readProcessLlmUsage() }
     for (let round = 0; round < 10; round++) {
       let text = ''
       const flush = () => {
@@ -335,6 +347,8 @@ async function main() {
       )
     }
     timings[name] = (timings[name] ?? 0) + (Date.now() - t0)
+    tallyStage(name, usageBefore)
+    log(`  ${name} tokens so far: ${JSON.stringify(readProcessLlmUsage())}`)
   }
 
   const stageOf = async () =>
@@ -700,6 +714,7 @@ ${JSON.stringify(extra, null, 1).slice(0, 3000)}`
     session,
     events,
     timings,
+    usageByStage,
     usageRows: usageRows.map((r) => ({
       model: r.model,
       inputTokens: r.inputTokens ?? 0,

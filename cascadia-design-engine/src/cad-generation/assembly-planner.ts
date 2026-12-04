@@ -143,9 +143,9 @@ export interface AssemblyChildData {
  * a dozen parts and cut a welded frame of seventy placements off mid-object,
  * which then read as "no JSON found" — an assembly failed for being large.
  */
-const PLAN_BASE_TOKENS = 24_000
-const PLAN_TOKENS_PER_PLACEMENT = 600
-const PLAN_MAX_TOKENS = 64_000
+const PLAN_BASE_TOKENS = 48_000
+const PLAN_TOKENS_PER_PLACEMENT = 1200
+const PLAN_MAX_TOKENS = 128_000
 /** How many times a plan cut off at the output cap is asked for again. */
 const PLAN_TRUNCATION_RETRIES = 1
 

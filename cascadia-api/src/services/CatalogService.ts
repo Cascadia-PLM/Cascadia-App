@@ -68,6 +68,45 @@ export const catalogEntryCreateSchema = z.object({
       power: z.string().nullable().optional(),
       interface: z.string().nullable().optional(),
       pinout: z.string().nullable().optional(),
+      pins: z
+        .array(
+          z.object({
+            label: z.string(),
+            kind: z.enum([
+              'io',
+              'input',
+              'output',
+              'power_in',
+              'power_out',
+              'ground',
+              'passive',
+            ]),
+            frameworkPin: z.string().optional(),
+            capabilities: z
+              .array(
+                z.enum([
+                  'adc',
+                  'dac',
+                  'pwm',
+                  'i2c_sda',
+                  'i2c_scl',
+                  'spi',
+                  'uart_tx',
+                  'uart_rx',
+                  'input_only',
+                  'strapping',
+                  'reserved',
+                ]),
+              )
+              .optional(),
+            voltage: z.number().optional(),
+            note: z.string().optional(),
+          }),
+        )
+        .optional(),
+      logicVoltage: z.number().optional(),
+      platformBoard: z.string().optional(),
+      anyPinPeripherals: z.boolean().optional(),
     })
     .nullable()
     .optional(),

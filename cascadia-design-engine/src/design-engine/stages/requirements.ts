@@ -215,7 +215,7 @@ export async function* runRequirementsStage(
       tools,
       // Thinking counts against the cap on current Claude models; at 16k a
       // turn proposing a dozen requirements was cut off and lost whole.
-      maxTokens: 32_000,
+      maxTokens: 64_000,
       maxIterations: REQUIREMENTS_MAX_ITERATIONS,
       guidance,
       clarificationRef,

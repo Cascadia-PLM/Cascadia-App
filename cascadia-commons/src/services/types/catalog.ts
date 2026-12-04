@@ -24,12 +24,55 @@ export interface CatalogMountingFeature {
   specs: Record<string, unknown> // e.g., { boltCircleDiameter: 31, boltSize: 3, pattern: "square" }
 }
 
+/** What a pin can do beyond plain digital input and output. */
+export type CatalogPinCapability =
+  | 'adc'
+  | 'dac'
+  | 'pwm'
+  | 'i2c_sda'
+  | 'i2c_scl'
+  | 'spi'
+  | 'uart_tx'
+  | 'uart_rx'
+  /** Cannot drive an output. */
+  | 'input_only'
+  /** Sampled at reset to choose a boot mode; an external load can stop it booting. */
+  | 'strapping'
+  /** Wired to something on the board itself (flash, the USB bridge). */
+  | 'reserved'
+
+/**
+ * One pin or terminal of a board or module, as printed on it.
+ *
+ * `io` is a controller pin firmware can drive or read; `input` and `output`
+ * are a module's signal terminals, named from the module's side.
+ */
+export interface CatalogPin {
+  label: string // "GPIO34", "VIN", "RPWM"
+  kind:
+    'io' | 'input' | 'output' | 'power_in' | 'power_out' | 'ground' | 'passive'
+  /** What firmware calls it: "34", "A0". Set on a controller's `io` pins. */
+  frameworkPin?: string
+  capabilities?: Array<CatalogPinCapability>
+  /** Volts: the level an output drives, or the rail a power pin carries. */
+  voltage?: number
+  note?: string
+}
+
 export interface CatalogElectrical {
   voltage?: string // "12V", "5-24V"
   current?: string // "1.7A"
   power?: string
   interface?: string // "STEP/DIR", "I2C", "UART"
   pinout?: string
+  /** The pinout as data: what wiring is planned and checked against. */
+  pins?: Array<CatalogPin>
+  /** Volts on a controller's IO pins, and the most they tolerate. */
+  logicVoltage?: number
+  /** PlatformIO board id, for a board firmware is built for. */
+  platformBoard?: string
+  /** Whether I2C, SPI and UART can be routed to any free IO pin (ESP32). */
+  anyPinPeripherals?: boolean
 }
 
 export interface CatalogSupplier {

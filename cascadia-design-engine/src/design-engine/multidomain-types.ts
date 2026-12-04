@@ -146,8 +146,80 @@ export interface BoardDesign {
   iterations?: number
 }
 
+/** One terminal of a wired module, as the wiring plan knows it. */
+export interface WiringPin {
+  label: string
+  kind:
+    'io' | 'input' | 'output' | 'power_in' | 'power_out' | 'ground' | 'passive'
+  frameworkPin?: string
+  capabilities?: Array<string>
+  voltage?: number
+  note?: string
+}
+
+/**
+ * A wired part: any bought part with wires on it — the controller, a driver, a
+ * joystick, a battery, a resistor. The field holding them is still `modules`,
+ * because sessions already stored say so.
+ */
+export interface WiringModule {
+  /** Short name the nets use: U1, DRV_L, JOY. Unique in the wiring. */
+  ref: string
+  /** The name of its BOM line, when it is one; the planner's name otherwise. */
+  name: string
+  /** What this one does in the wiring, in the planner's words: "front-left motor". */
+  role?: string
+  /** The BOM node this module is, when it is one. */
+  bomTempId?: string
+  pins: Array<WiringPin>
+  /**
+   * Where `pins` came from: the component catalog, or the planner's own
+   * knowledge of the part — which nothing has checked.
+   */
+  pinoutSource: 'catalog' | 'assumed'
+}
+
+export interface WiringNet {
+  name: string
+  connections: Array<{ ref: string; pin: string }>
+  /** Wire gauge, for the nets that carry real current. */
+  wireAwg?: number
+  note?: string
+}
+
+/**
+ * How a bought controller board is wired to the modules around it: the
+ * counterpart of `BoardDesign` for a design with no custom circuit board.
+ * It carries the same pin map, so firmware is written and checked the same
+ * way whichever produced it.
+ */
+export interface WiringDesign {
+  /** The BOM node that is the controller board. */
+  controllerTempId: string
+  name: string
+  /** The controller's `ref` among `modules`. */
+  controllerRef: string
+  /** PlatformIO board id, when the catalog knows the board. */
+  platformBoard?: string
+  logicVoltage?: number
+  /** Whether the controller routes I2C, SPI and UART to any free pin. */
+  anyPinPeripherals?: boolean
+  modules: Array<WiringModule>
+  nets: Array<WiringNet>
+  pinMap: Array<PinAssignment>
+  /** The firmware unit (a Software BOM node) that runs on this controller. */
+  firmwareTempId?: string
+  status: 'drafting' | 'wired' | 'failed'
+  issues?: Array<string>
+  /** Names of the modules whose pinout was assumed rather than looked up. */
+  unverified?: Array<string>
+  iterations?: number
+}
+
 export interface ElectronicsArtifacts {
   boards: Array<BoardDesign>
+  /** Bought controllers wired to bought modules; absent in older sessions. */
+  wirings?: Array<WiringDesign>
 }
 
 // ============================================================================

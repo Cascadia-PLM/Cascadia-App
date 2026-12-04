@@ -125,7 +125,7 @@ export async function assessPartForCadGeneration(
       messages,
       // A one-shot question, never a conversation to resume.
       threadId: `cad-assessment-${crypto.randomUUID()}`,
-      modelOptions: maxOutputTokens(adapter, 1024),
+      modelOptions: maxOutputTokens(adapter, 2048),
       abortController,
     })
 

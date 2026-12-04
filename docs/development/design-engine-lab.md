@@ -82,8 +82,14 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
   lab-runs/<run>/session.json
 ```
 
-Token cost in a report is an upper bound: it prices every input token at the
-full rate, and the count includes tokens served from the prompt cache.
+A report gives two token costs: at list, which prices every input token at the
+full rate, and with cache rates, which prices prompt-cache reads and writes at
+their own. The second is what the run is billed; both are broken down by stage.
+
+A model that thinks for more than five minutes without streaming anything trips
+the engine's stream-silence limit, which treats the silence as a dead
+connection and retries. `DESIGN_ENGINE_STREAM_STALL_MINUTES` raises the limit
+for such a run (Claude Fable 5.2 needed 20 on a hundred-part BOM).
 
 A materialized design's parts show in the 3D viewer only once the CAD
 converter (`cascadia-workers-cad`) has turned their STEPs into GLB/STL. It is
@@ -103,8 +109,7 @@ database that has no viewable yet (`--dry` only counts them).
 
 The checklist in each brief is written before any run and matched loosely
 against node names; it measures whether a BOM accounts for what the design
-needs, not whether it is good. Token cost is an upper bound: cached input is
-counted at the full rate.
+needs, not whether it is good.
 
 ## SolidCraft authoring bench
 

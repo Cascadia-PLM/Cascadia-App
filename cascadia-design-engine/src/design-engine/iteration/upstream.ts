@@ -168,6 +168,18 @@ export function invalidateChangedNodes(
       )
     }
   }
+  // A changed module, or a changed controller, undoes the wiring planned
+  // around it: it is planned again when the Electronics stage next runs.
+  if (artifacts.electronics?.wirings) {
+    const changedIds = new Set(changed.map((n) => n.tempId))
+    artifacts.electronics.wirings = artifacts.electronics.wirings.filter(
+      (wiring) =>
+        !changedIds.has(wiring.controllerTempId) &&
+        !wiring.modules.some(
+          (m) => m.bomTempId !== undefined && changedIds.has(m.bomTempId),
+        ),
+    )
+  }
   // A changed component on a board changes the board: its fingerprint holds
   // only its children's ids, so look one level up for soldered parts.
   if (artifacts.electronics) {

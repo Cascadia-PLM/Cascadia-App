@@ -26,6 +26,7 @@ import {
 } from '../stages/stream-error'
 import { boardFor } from '../stages/firmware'
 import { findSoftwareNodes } from '../electronics/board-brief'
+import { describeWiring, wiringFor } from '../electronics/wiring'
 import { activeRequirements } from '../types'
 import { isAssemblyNode, nodeStepFileKey } from '../bom-structure'
 import {
@@ -150,7 +151,7 @@ export const runToolPass: ToolPass = async (options) => {
         messages: [{ role: 'user', content: options.task + note }],
         tools,
         threadId: `${options.purpose}-${crypto.randomUUID()}`,
-        modelOptions: maxOutputTokens(adapter, options.maxTokens ?? 32_000),
+        modelOptions: maxOutputTokens(adapter, options.maxTokens ?? 64_000),
         agentLoopStrategy: maxIterations(options.maxTurns),
         toolExecution: 'sequential',
         abortController,
@@ -293,6 +294,25 @@ export function deterministicChecks(
             (b) => b.boardTempId === unit.boardTempId,
           )
         : undefined) ?? (software ? boardFor(artifacts, software) : undefined)
+    const wiring = board ? undefined : wiringFor(artifacts, id)
+    if (wiring && wiring.pinMap.length > 0) {
+      checks.push(
+        newCheck(
+          `pin_compatibility:${wiring.controllerTempId}:${id}`,
+          'pin_compatibility',
+          {
+            title: `Pin compatibility — ${unit.name} on ${wiring.name}`,
+            description:
+              'Holds the firmware to the wiring’s pin map: every signal is used, no pin is addressed by a literal number, and the firmware was built against the current pin map. Holds the wiring to the pinouts it was planned against: every wire lands on a terminal that exists, analog and PWM signals sit on pins that have those functions, no output is on an input-only, reserved or strapping pin, and no module output above the controller’s logic voltage reaches it. A module whose pinout was assumed is checked only against that assumption.',
+            nodeTempIds: [wiring.controllerTempId, id],
+            spec: {
+              boardTempId: wiring.controllerTempId,
+              softwareTempId: id,
+            },
+          },
+        ),
+      )
+    }
     if (board && board.pinMap.length > 0) {
       checks.push(
         newCheck(
@@ -413,6 +433,21 @@ export function buildPlannerBrief(
         `## Placement problems\nChecks that depend on positions will report these instead of a result:\n${issues.map((i) => `- ${i}`).join('\n')}`,
       )
     }
+  }
+
+  for (const wiring of artifacts.electronics?.wirings ?? []) {
+    sections.push(
+      [
+        `## Wired controller: ${wiring.name} [tempId ${wiring.controllerTempId}]`,
+        'There is no circuit board: bought modules joined by wires. No ERC, power-budget or SPICE check applies to it.',
+        'Pin map:',
+        ...wiring.pinMap.map(
+          (p) =>
+            `- ${p.signal}: ${p.function}${p.activeLow ? ', active low' : ''} on framework pin ${p.frameworkPin} (net ${p.net})`,
+        ),
+        describeWiring(wiring),
+      ].join('\n'),
+    )
   }
 
   for (const board of artifacts.electronics?.boards ?? []) {
@@ -572,6 +607,7 @@ function hasSomethingToJudge(artifacts: DesignArtifacts): boolean {
   return (
     (!!root && hasGeometry(root)) ||
     (artifacts.electronics?.boards.length ?? 0) > 0 ||
+    (artifacts.electronics?.wirings?.length ?? 0) > 0 ||
     (artifacts.firmware?.units.length ?? 0) > 0
   )
 }

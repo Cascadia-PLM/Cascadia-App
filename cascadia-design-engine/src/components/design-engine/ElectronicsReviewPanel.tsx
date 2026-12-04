@@ -12,6 +12,7 @@
  */
 
 import { AlertCircle, Check, CircuitBoard, RefreshCw } from 'lucide-react'
+import { isLoosePassive } from '../../design-engine/electronics/wiring'
 import type {
   BoardDesign,
   ElectronicsArtifacts,
@@ -48,6 +49,8 @@ export function ElectronicsReviewPanel({
 }: ElectronicsReviewPanelProps) {
   const boards = electronics?.boards ?? []
   const ready = boards.filter((b) => b.status === 'board_ok')
+  const wirings = electronics?.wirings ?? []
+  const wired = wirings.filter((w) => w.status === 'wired')
 
   return (
     <div className={cn('space-y-4', className)}>
@@ -56,11 +59,20 @@ export function ElectronicsReviewPanel({
           Electronics Review
         </h3>
         <Badge variant="outline" className="text-xs">
-          {ready.length}/{boards.length} boards designed
+          {[
+            boards.length > 0 || wirings.length === 0
+              ? `${ready.length}/${boards.length} boards designed`
+              : '',
+            wirings.length > 0
+              ? `${wired.length}/${wirings.length} controllers wired`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </Badge>
       </div>
 
-      {boards.length === 0 && (
+      {boards.length === 0 && wirings.length === 0 && (
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {isStreaming
             ? 'Designing the circuit boards…'
@@ -247,10 +259,159 @@ export function ElectronicsReviewPanel({
         )
       })}
 
+      {wirings.map((wiring) => (
+        <div
+          key={wiring.controllerTempId}
+          className="border border-slate-200 dark:border-slate-700 rounded-lg"
+        >
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+            {wiring.status === 'wired' ? (
+              <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+            ) : wiring.status === 'failed' ? (
+              <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+            ) : (
+              <CircuitBoard className="h-4 w-4 text-slate-400 flex-shrink-0" />
+            )}
+            <span className="flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-300">
+              {wiring.name}
+            </span>
+            <span className="text-[11px] text-slate-400 whitespace-nowrap">
+              wired · {wiring.modules.length} parts · {wiring.nets.length} nets
+            </span>
+          </div>
+
+          <div className="px-3 py-2 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+            <p>
+              A bought controller board wired to bought parts: no circuit board
+              is designed. The wiring is checked against the pinouts in the
+              component catalog.
+            </p>
+
+            {(wiring.unverified?.length ?? 0) > 0 && (
+              <p className="text-amber-600 dark:text-amber-400">
+                Pinout assumed, not from the catalog:{' '}
+                {wiring.unverified?.join(', ')}. Check these terminals against
+                the parts before building.
+              </p>
+            )}
+
+            {(wiring.issues?.length ?? 0) > 0 && (
+              <ul className="list-disc pl-4 text-red-600 dark:text-red-400">
+                {wiring.issues?.slice(0, 12).map((issue) => (
+                  <li key={issue}>{issue}</li>
+                ))}
+              </ul>
+            )}
+
+            {wiring.pinMap.length > 0 && (
+              <details open>
+                <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                  Pin map ({wiring.pinMap.length} signals)
+                </summary>
+                <table className="mt-1 w-full text-left">
+                  <tbody>
+                    {wiring.pinMap.map((pin) => (
+                      <tr key={pin.signal}>
+                        <td className="pr-2 font-mono">{pin.signal}</td>
+                        <td className="pr-2">{pin.mcuPin}</td>
+                        <td className="pr-2">
+                          {pin.function.replace('_', ' ')}
+                          {pin.activeLow ? ' (active low)' : ''}
+                        </td>
+                        <td className="text-slate-400">{pin.net}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </details>
+            )}
+
+            <details>
+              <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                Wiring list ({wiring.nets.length} nets)
+              </summary>
+              <table className="mt-1 w-full text-left">
+                <tbody>
+                  {wiring.nets.map((net) => (
+                    <tr key={net.name} className="align-top">
+                      <td className="pr-2 font-mono whitespace-nowrap">
+                        {net.name}
+                      </td>
+                      <td className="pr-2">
+                        {net.connections
+                          .map((c) => `${c.ref} ${c.pin}`)
+                          .join(' — ')}
+                      </td>
+                      <td className="text-slate-400 whitespace-nowrap">
+                        {net.wireAwg ? `${net.wireAwg} AWG` : ''}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </details>
+
+            {[
+              {
+                title: 'Wired parts',
+                parts: wiring.modules.filter((m) => !isLoosePassive(m)),
+              },
+              {
+                title: 'Resistors, capacitors and diodes',
+                parts: wiring.modules.filter(isLoosePassive),
+              },
+            ]
+              .filter((group) => group.parts.length > 0)
+              .map((group) => (
+                <details key={group.title}>
+                  <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                    {group.title} ({group.parts.length})
+                  </summary>
+                  <ul className="mt-1">
+                    {group.parts.map((part) => (
+                      <li key={part.ref} className="truncate">
+                        <span className="font-mono">{part.ref}</span>{' '}
+                        {part.name}
+                        {part.role ? (
+                          <span className="text-slate-400"> — {part.role}</span>
+                        ) : null}
+                        {part.pinoutSource === 'assumed' ? ' (assumed)' : ''}
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ))}
+
+            {onRevise && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-1"
+                disabled={isStreaming}
+                onClick={() => {
+                  const feedback = window.prompt(
+                    `What should change in the wiring of "${wiring.name}"?`,
+                  )
+                  if (feedback?.trim())
+                    onRevise(wiring.controllerTempId, feedback.trim())
+                }}
+              >
+                <RefreshCw className="h-3 w-3" />
+                Revise
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+
       <Button
         variant="default"
         className="w-full"
-        disabled={isStreaming || (boards.length > 0 && ready.length === 0)}
+        disabled={
+          isStreaming ||
+          (boards.length + wirings.length > 0 &&
+            ready.length + wired.length === 0)
+        }
         onClick={onConfirm}
       >
         <Check className="h-4 w-4 mr-2" />

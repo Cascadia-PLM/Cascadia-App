@@ -11,7 +11,33 @@
 
 import type { LabBrief } from './briefs'
 
-/** $ per million tokens (input, output). Cache discounts are not modelled, so this over-estimates. */
+/**
+ * Cache-read price as a fraction of the input price, per model; a 5-minute
+ * cache write is 1.25x input on all of them.
+ */
+const CACHE_READ: Record<string, number> = {
+  'claude-opus-5-5': 0.05,
+  'claude-fable-5-2': 0.025,
+  'claude-sonnet-5-5': 0.05,
+}
+const CACHE_WRITE = 1.25
+
+/** What a stage's tokens cost, with cache reads and writes at their own rates. */
+export function billedCost(model: string, u: Record<string, number>): number {
+  const [pin, pout] = PRICES[model] ?? [0, 0]
+  const read = u.cacheReadTokens ?? 0
+  const write = u.cacheWriteTokens ?? 0
+  const uncached = (u.inputTokens ?? 0) - read - write
+  return (
+    (uncached * pin +
+      read * pin * (CACHE_READ[model] ?? 0.1) +
+      write * pin * CACHE_WRITE +
+      (u.outputTokens ?? 0) * pout) /
+    1e6
+  )
+}
+
+/** $ per million tokens (input, output). The list estimate ignores cache discounts; `billedCost` does not. */
 const PRICES: Record<string, [number, number]> = {
   'claude-opus-5-5': [4, 20],
   'claude-fable-5-2': [8, 40],
@@ -68,6 +94,8 @@ export interface SummaryInput {
   session: any
   events: Array<Record<string, unknown>>
   timings: Record<string, number>
+  /** Tokens by stage, with the cache split: see `readProcessLlmUsage`. */
+  usageByStage?: Record<string, Record<string, number>>
   usageRows: Array<{
     model: string | null
     inputTokens: number
@@ -263,8 +291,24 @@ export function summarize(input: SummaryInput): {
     timingsSec: Object.fromEntries(
       Object.entries(input.timings).map(([k, v]) => [k, Math.round(v / 1000)]),
     ),
+    usageByStage: Object.fromEntries(
+      Object.entries(input.usageByStage ?? {}).map(
+        ([stage, u]): [string, Record<string, number>] => [
+          stage,
+          {
+            ...u,
+            billedCost: Number(billedCost(input.model, u).toFixed(2)),
+          },
+        ],
+      ),
+    ),
     usage: {
       ...usage,
+      billedCost: Number(
+        Object.values(input.usageByStage ?? {})
+          .reduce((sum, u) => sum + billedCost(input.model, u), 0)
+          .toFixed(2),
+      ),
       cost: Number(usage.cost.toFixed(2)),
       simulatorCost: Number(simCost.toFixed(2)),
     },
@@ -440,7 +484,13 @@ export function summarize(input: SummaryInput): {
     `| Time (s) | ${Object.entries(json.timingsSec)
       .map(([k, v]) => `${k} ${v}`)
       .join(' · ')} |`,
-    `| Tokens | ${usage.inputTokens.toLocaleString('en-US')} in / ${usage.outputTokens.toLocaleString('en-US')} out ≈ $${json.usage.cost} (+ $${json.usage.simulatorCost} simulated user) |`,
+    `| Tokens | ${usage.inputTokens.toLocaleString('en-US')} in / ${usage.outputTokens.toLocaleString('en-US')} out ≈ $${json.usage.cost} at list, $${json.usage.billedCost} with cache rates (+ $${json.usage.simulatorCost} simulated user) |`,
+    `| Tokens by stage | ${Object.entries(json.usageByStage)
+      .map(
+        ([stage, u]) =>
+          `${stage}: ${u.calls ?? 0} calls, ${(u.inputTokens ?? 0).toLocaleString('en-US')} in (${(u.cacheReadTokens ?? 0).toLocaleString('en-US')} cached), ${(u.outputTokens ?? 0).toLocaleString('en-US')} out, $${u.billedCost}`,
+      )
+      .join(' · ')} |`,
     `| Clarifications answered | ${clarifications} |`,
     `| Requirements | ${requirements.length} |`,
     `| BOM | ${json.bom.nodes} nodes · ${json.bom.assemblies} assemblies · ${json.bom.manufacture} manufacture · ${json.bom.purchase} purchase (${json.bom.purchaseFromCatalog} from catalog, ${json.bom.purchaseManualSourcing} manual sourcing) · depth ${json.bom.maxDepth} |`,

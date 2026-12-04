@@ -56,6 +56,10 @@ import { and, eq, isNull } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
+import { JobService } from '@cascadia/api/jobs/JobService'
+import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
+import { cadConverterModeFromEnv } from '@cascadia/api/jobs/definitions/conversion/mode'
+import { forwardedJobResult } from '../worker/forwarded'
 import {
   cadConversionLimitsFromEnv,
   checkCadConversion,
@@ -68,6 +72,7 @@ import type { OptionApplicability } from '@cascadia/commons/types/variants'
 import type {
   CadConversionPayload,
   CadConversionResult,
+  CadOutputFormat,
 } from '@cascadia/api/jobs/definitions/conversion/types'
 import type { JobContext, JobHandler } from '@cascadia/api/jobs/types'
 
@@ -82,8 +87,6 @@ const THUMBNAIL_HEIGHT = 512
 const CONVERSION_TIMEOUT_MS = Number(
   process.env.OCCT_CONVERT_TIMEOUT_MS ?? 600_000,
 )
-/** Kill the child if it grows past this. Peak observed is ~1.1 GB. */
-const MAX_RSS_BYTES = Number(process.env.OCCT_MAX_RSS_MB ?? 3072) * 1024 * 1024
 const RSS_POLL_MS = 1000
 /**
  * Fixed key for the cluster-wide CAD conversion advisory lock. Any stable
@@ -475,15 +478,47 @@ function readProcessRssBytes(pid: number): number | null {
  * three SIGKILLs the child, so a wedged native call cannot hold gigabytes after
  * its deadline. The child's single IPC reply is the only success path.
  */
+/**
+ * The child gets only the variables it needs. It is single-purpose code that
+ * loads one wasm module and writes a few files: passing the whole worker
+ * environment (DATABASE_URL, RABBITMQ_URL, S3 credentials, …) to it would give
+ * a memory-corruption bug in native OCCT code a credential store it never
+ * needed. Windows needs its own few names to resolve a DLL and a temp dir;
+ * everything else is dropped.
+ */
+function childEnvironment(job: ConversionJob): NodeJS.ProcessEnv {
+  const allowed = [
+    'PATH',
+    'HOME',
+    'TMPDIR',
+    'TEMP',
+    'TMP',
+    'LANG',
+    'LC_ALL',
+    'SYSTEMROOT',
+    'WINDIR',
+    'PATHEXT',
+    'COMSPEC',
+  ]
+  const env: NodeJS.ProcessEnv = {}
+  for (const name of allowed) {
+    const value = process.env[name]
+    if (value !== undefined) env[name] = value
+  }
+  env.CASCADIA_OCCT_JOB = JSON.stringify(job)
+  return env
+}
+
 function runConverterInChild(options: {
   job: ConversionJob
   signal: AbortSignal
+  maxRssBytes: number
 }): Promise<ChildRunResult> {
-  const { job, signal } = options
+  const { job, signal, maxRssBytes } = options
 
   return new Promise<ChildRunResult>((resolve, reject) => {
     const child = fork(job.childScript, [], {
-      env: { ...process.env, CASCADIA_OCCT_JOB: JSON.stringify(job) },
+      env: childEnvironment(job),
       // stdin/stdout are not used; stderr is kept for a failure message.
       stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
     })
@@ -501,10 +536,12 @@ function runConverterInChild(options: {
       }
     }
 
+    let deadline: NodeJS.Timeout | undefined
+
     const settle = (fn: () => void) => {
       if (settled) return
       settled = true
-      clearTimeout(deadline)
+      if (deadline !== undefined) clearTimeout(deadline)
       clearInterval(rssMonitor)
       signal.removeEventListener('abort', onAbort)
       fn()
@@ -520,13 +557,13 @@ function runConverterInChild(options: {
       const rss = readProcessRssBytes(pid)
       if (rss === null) return
       peakRssBytes = peakRssBytes === null ? rss : Math.max(peakRssBytes, rss)
-      if (rss > MAX_RSS_BYTES) {
+      if (rss > maxRssBytes) {
         stop()
         settle(() =>
           reject(
             new Error(
               `CAD conversion killed: child process used ${megabytes(rss)} MB ` +
-                `(limit ${megabytes(MAX_RSS_BYTES)} MB)`,
+                `(limit ${megabytes(maxRssBytes)} MB)`,
             ),
           ),
         )
@@ -538,17 +575,23 @@ function runConverterInChild(options: {
       settle(() => reject(new Error('CAD conversion cancelled')))
     }
 
-    const deadline = setTimeout(() => {
-      stop()
-      settle(() =>
-        reject(
-          new Error(
-            `CAD conversion timed out after ${CONVERSION_TIMEOUT_MS} ms ` +
-              '(child process killed)',
+    // Start the clock when the child exists, not when the fork is requested.
+    // Queueing for a PID, module load and IPC handshake are startup costs; a
+    // conversion that never got scheduled must not spend its 10-minute budget
+    // before the first instruction runs.
+    child.once('spawn', () => {
+      deadline = setTimeout(() => {
+        stop()
+        settle(() =>
+          reject(
+            new Error(
+              `CAD conversion timed out after ${CONVERSION_TIMEOUT_MS} ms ` +
+                '(child process killed)',
+            ),
           ),
-        ),
-      )
-    }, CONVERSION_TIMEOUT_MS)
+        )
+      }, CONVERSION_TIMEOUT_MS)
+    })
 
     signal.addEventListener('abort', onAbort, { once: true })
     if (signal.aborted) {
@@ -613,6 +656,8 @@ async function storeGeneratedFile(options: {
   metadata: Record<string, unknown>
   cadMetadata?: VaultCadMetadata
   storage: { store: (path: string, data: Buffer) => Promise<void> }
+  /** The backend that actually stored the bytes, for the vault_files row. */
+  storageType: 'local' | 's3'
 }): Promise<{ fileId: string; reused: boolean }> {
   const existing = await db
     .select({ id: vaultFiles.id })
@@ -642,7 +687,7 @@ async function storeGeneratedFile(options: {
         fileSize: options.data.length,
         mimeType: options.mimeType,
         fileHash: sha256(options.data),
-        storageType: (process.env.VAULT_TYPE as string) || 'local',
+        storageType: options.storageType,
         storagePath: options.storagePath,
         fileVersion: 1,
         isLatestVersion: true,
@@ -657,6 +702,25 @@ async function storeGeneratedFile(options: {
   )
 
   return { fileId: row.id, reused: false }
+}
+
+/**
+ * Hand this job to the Python converter (`CAD_CONVERTER=multi` only).
+ *
+ * The handler returns the worker's forwarded signal: the job row is back to
+ * 'queued' and published on the fallback key, so the worker acknowledges the
+ * delivery without completing or failing the row.
+ */
+async function forwardToPythonConverter(
+  context: JobContext,
+  reason: string,
+): Promise<CadConversionResult> {
+  await context.log.warn('Forwarding CAD conversion to the Python converter', {
+    reason,
+  })
+  await context.updateProgress(5, 'Forwarding to the Python CAD converter...')
+  await JobService.forwardToPythonCadConverter(context.jobId)
+  return forwardedJobResult() as unknown as CadConversionResult
 }
 
 export const cadConversionHandler: JobHandler<
@@ -694,9 +758,15 @@ export const cadConversionHandler: JobHandler<
     }
 
     if (payload.decompose) {
-      throw new Error(
-        'decompose is not supported by the OCCT wasm converter path yet; ' +
-          'convert the file without decomposition',
+      if (cadConverterModeFromEnv() === 'multi') {
+        return await forwardToPythonConverter(
+          context,
+          'decompose is not supported by the OCCT wasm converter',
+        )
+      }
+      throw new NonRetryableJobError(
+        'decompose is not supported by the OCCT wasm converter path; ' +
+          'run CAD_CONVERTER=python or multi to decompose assemblies',
       )
     }
 
@@ -750,9 +820,17 @@ export const cadConversionHandler: JobHandler<
         'CAD conversion rejected by the size/memory policy',
         { message: gate.message },
       )
+      if (cadConverterModeFromEnv() === 'multi') {
+        return await forwardToPythonConverter(
+          context,
+          gate.message ?? 'size/memory policy refused the file',
+        )
+      }
       // The message is user-facing: it is what the job's error/status shows
-      // the person who uploaded the file.
-      throw new Error(gate.message)
+      // the person who uploaded the file. No retry can change a size verdict.
+      throw new NonRetryableJobError(
+        gate.message ?? 'File exceeds conversion limits',
+      )
     }
 
     // One conversion per process first, then one across the fleet.
@@ -795,7 +873,7 @@ export const cadConversionHandler: JobHandler<
             deflectionMm,
             requestedQuality: payload.meshQuality,
             timeoutMs: CONVERSION_TIMEOUT_MS,
-            maxRssMb: megabytes(MAX_RSS_BYTES),
+            maxRssMb: megabytes(limits.maxRssBytes),
           })
           await context.updateProgress(
             10,
@@ -808,24 +886,40 @@ export const cadConversionHandler: JobHandler<
           const stlPath = path.join(temporaryDir, stlFileName)
           const thumbnailPath = path.join(temporaryDir, 'thumbnail.png')
 
-          const { reply, childPid, peakRssBytes } = await runConverterInChild({
-            job: {
-              converterDir,
-              childScript: path.join(converterDir, 'occt-convert-child.js'),
-              operation,
-              inputPath,
-              glbPath,
-              // The converter emits a JPEG-free PNG raster in-process (no
-              // Xvfb/browser); the handler links it to the source and outputs.
-              thumbnailPath,
-              stlPath,
-              binaryStl: true,
-              thumbnailWidth: THUMBNAIL_WIDTH,
-              thumbnailHeight: THUMBNAIL_HEIGHT,
-              deflectionMm,
-            },
-            signal: context.signal,
-          })
+          let conversionRun: ChildRunResult
+          try {
+            conversionRun = await runConverterInChild({
+              maxRssBytes: limits.maxRssBytes,
+              signal: context.signal,
+              job: {
+                converterDir,
+                childScript: path.join(converterDir, 'occt-convert-child.js'),
+                operation,
+                inputPath,
+                glbPath,
+                // The converter emits a JPEG-free PNG raster in-process (no
+                // Xvfb/browser); the handler links it to the source and outputs.
+                thumbnailPath,
+                stlPath,
+                binaryStl: true,
+                thumbnailWidth: THUMBNAIL_WIDTH,
+                thumbnailHeight: THUMBNAIL_HEIGHT,
+                deflectionMm,
+              },
+            })
+          } catch (error) {
+            const message =
+              error instanceof Error ? error.message : String(error)
+            // A cancel is the operator's decision, not a converter failure.
+            if (
+              cadConverterModeFromEnv() === 'multi' &&
+              !/cancelled/i.test(message)
+            ) {
+              return await forwardToPythonConverter(context, message)
+            }
+            throw error
+          }
+          const { reply, childPid, peakRssBytes } = conversionRun
 
           await context.log.info('CAD conversion child finished', {
             childPid,
@@ -842,121 +936,79 @@ export const cadConversionHandler: JobHandler<
             )
           }
 
-          const rawGlb: Buffer = await fs.readFile(glbPath)
-          // The wasm writer leaves glTF nodes as raw CAD names with no PLM
-          // identity; rewrite them into the unique-key form the viewer and
-          // /cad-nodes expect (raises the file size by a few KB, so hash and
-          // store the rewritten bytes, never the raw ones).
-          let glb: Buffer = rawGlb
-          let glbStats: GlbStats | null = readGlbStats(rawGlb)
-          let nodeManifest: Array<CadNodeManifestEntry> = []
-          let jsonChunkBytesBefore = 0
-          let jsonChunkBytesAfter = 0
-          try {
-            const rewritten = rewriteGlbNodeKeys(rawGlb)
-            glb = rewritten.glb
-            glbStats = rewritten.stats
-            nodeManifest = rewritten.nodes
-            jsonChunkBytesBefore = rewritten.jsonBytesBefore
-            jsonChunkBytesAfter = rewritten.jsonBytesAfter
-          } catch (error) {
-            await context.log.warn(
-              'GLB node-key rewrite failed; storing the converter output as-is',
-              { error: error instanceof Error ? error.message : String(error) },
-            )
-          }
-          const uniqueNodeKeys = new Set(
-            nodeManifest.map((entry) => entry.nodeKey),
-          ).size
-          await context.log.info('GLB node structure', {
-            nodeManifestEntries: nodeManifest.length,
-            uniqueNodeKeys,
-            jsonChunkBytesBefore,
-            jsonChunkBytesAfter,
-            glbBytesBefore: rawGlb.length,
-            glbBytesAfter: glb.length,
-          })
-          await context.updateProgress(90, 'Storing output files...')
+          // The formats this job was asked to store. Rows queued before the
+          // field existed carry none and mean both, exactly as the Python
+          // worker reads them; the core route always sends it.
+          const requestedFormats = new Set<CadOutputFormat>(
+            payload.outputFormats ?? ['glb', 'stl'],
+          )
 
           const vaultDir = `cad-output/${context.jobId}`
-          const glbVaultPath = `${vaultDir}/${glbFileName}`
-          const glbStored = await storeGeneratedFile({
-            itemId: payload.itemId,
-            branchId,
-            storagePath: glbVaultPath,
-            fileName: glbFileName,
-            mimeType: 'model/gltf-binary',
-            fileCategory: 'cad_model',
-            data: glb,
-            uploadedBy: payload.userId,
-            applicability: outputApplicability,
-            metadata: {
-              software: 'occt-wasm (OCCT 8.0.2)',
-              conversionJobId: context.jobId,
-              deflectionMm,
-              requestedQuality: payload.meshQuality,
-            },
-            cadMetadata: glbStats
-              ? {
-                  software: 'occt-wasm (OCCT 8.0.2)',
-                  polygonCount: glbStats.polygonCount,
-                  hasColors: glbStats.hasColors,
-                  ...(nodeManifest.length > 0 ? { nodes: nodeManifest } : {}),
-                }
-              : {
-                  software: 'occt-wasm (OCCT 8.0.2)',
-                  ...(nodeManifest.length > 0 ? { nodes: nodeManifest } : {}),
+          const storedFormats: Array<CadOutputFormat> = []
+          let stlFallback = false
+
+          let glb: Buffer | null = null
+          let glbStats: GlbStats | null = null
+          let nodeManifest: Array<CadNodeManifestEntry> = []
+          if (requestedFormats.has('glb')) {
+            try {
+              const rawGlb = await fs.readFile(glbPath)
+              // The wasm writer leaves glTF nodes as raw CAD names with no
+              // PLM identity; rewrite them into the unique-key form the viewer
+              // and /cad-nodes expect (raises the file size by a few KB, so
+              // hash and store the rewritten bytes, never the raw ones).
+              let jsonChunkBytesBefore = 0
+              let jsonChunkBytesAfter = 0
+              try {
+                const rewritten = rewriteGlbNodeKeys(rawGlb)
+                glb = rewritten.glb
+                glbStats = rewritten.stats
+                nodeManifest = rewritten.nodes
+                jsonChunkBytesBefore = rewritten.jsonBytesBefore
+                jsonChunkBytesAfter = rewritten.jsonBytesAfter
+              } catch (error) {
+                await context.log.warn(
+                  'GLB node-key rewrite failed; storing the converter output as-is',
+                  {
+                    error:
+                      error instanceof Error ? error.message : String(error),
+                  },
+                )
+                glb = rawGlb
+                glbStats = readGlbStats(rawGlb)
+              }
+              const uniqueNodeKeys = new Set(
+                nodeManifest.map((entry) => entry.nodeKey),
+              ).size
+              await context.log.info('GLB node structure', {
+                nodeManifestEntries: nodeManifest.length,
+                uniqueNodeKeys,
+                jsonChunkBytesBefore,
+                jsonChunkBytesAfter,
+                glbBytesBefore: rawGlb.length,
+                glbBytesAfter: glb.length,
+              })
+            } catch (error) {
+              await context.log.warn(
+                'The converter produced no GLB for this source; falling back to STL',
+                {
+                  error: error instanceof Error ? error.message : String(error),
                 },
-            storage,
-          })
-
-          // The generated mesh is what the item's 3D view should open by
-          // default; mirror FileService.setPrimaryModel for this item's
-          // applicability scope.
-          if (!glbStored.reused) {
-            await db
-              .update(vaultFiles)
-              .set({ isPrimaryModel: false })
-              .where(
-                and(
-                  eq(vaultFiles.itemId, payload.itemId),
-                  eq(vaultFiles.isPrimaryModel, true),
-                  outputApplicability
-                    ? eq(vaultFiles.applicability, outputApplicability)
-                    : isNull(vaultFiles.applicability),
-                ),
               )
-            await db
-              .update(vaultFiles)
-              .set({ isPrimaryModel: true })
-              .where(eq(vaultFiles.id, glbStored.fileId))
+            }
           }
+          await context.updateProgress(90, 'Storing output files...')
 
-          await context.log.info('GLB stored', {
-            glbFileId: glbStored.fileId,
-            fileName: glbFileName,
-            size: glb.length,
-            polygonCount: glbStats?.polygonCount ?? null,
-            meshes: glbStats?.meshes ?? null,
-            materials: glbStats?.materials ?? null,
-            hasColors: glbStats?.hasColors ?? null,
-            reused: glbStored.reused,
-          })
-
-          // STL goes through the same vault convention the Python worker used,
-          // and is what `outputFileIds` carries for contract parity.
-          const stlFileIds: Array<string> = []
-          if (reply.withStl) {
-            const stl = await fs.readFile(stlPath)
-            const stlTriangles = readBinaryStlTriangleCount(stl)
-            const stlStored = await storeGeneratedFile({
+          let glbStored: { fileId: string; reused: boolean } | null = null
+          if (glb !== null) {
+            glbStored = await storeGeneratedFile({
               itemId: payload.itemId,
               branchId,
-              storagePath: `${vaultDir}/${stlFileName}`,
-              fileName: stlFileName,
-              mimeType: 'model/stl',
+              storagePath: `${vaultDir}/${glbFileName}`,
+              fileName: glbFileName,
+              mimeType: 'model/gltf-binary',
               fileCategory: 'cad_model',
-              data: stl,
+              data: glb,
               uploadedBy: payload.userId,
               applicability: outputApplicability,
               metadata: {
@@ -964,27 +1016,106 @@ export const cadConversionHandler: JobHandler<
                 conversionJobId: context.jobId,
                 deflectionMm,
                 requestedQuality: payload.meshQuality,
-                format: 'stl',
               },
-              cadMetadata: {
-                software: 'occt-wasm (OCCT 8.0.2)',
-                polygonCount: stlTriangles,
-              },
+              cadMetadata: glbStats
+                ? {
+                    software: 'occt-wasm (OCCT 8.0.2)',
+                    polygonCount: glbStats.polygonCount,
+                    hasColors: glbStats.hasColors,
+                    ...(nodeManifest.length > 0 ? { nodes: nodeManifest } : {}),
+                  }
+                : {
+                    software: 'occt-wasm (OCCT 8.0.2)',
+                    ...(nodeManifest.length > 0 ? { nodes: nodeManifest } : {}),
+                  },
               storage,
+              storageType: storage.type,
             })
-            stlFileIds.push(stlStored.fileId)
-            await context.log.info('STL stored', {
-              stlFileId: stlStored.fileId,
-              fileName: stlFileName,
-              size: stl.length,
-              polygonCount: stlTriangles,
-              reused: stlStored.reused,
+            storedFormats.push('glb')
+
+            // The generated mesh is what the item's 3D view should open by
+            // default. Go through the service, not a pair of raw updates: it
+            // keeps the previous-primary clear and the file action log in one
+            // place. Safe on a retried attempt that reused the row.
+            await FileService.setPrimaryModel(glbStored.fileId, payload.userId)
+
+            await context.log.info('GLB stored', {
+              glbFileId: glbStored.fileId,
+              fileName: glbFileName,
+              size: glb.length,
+              polygonCount: glbStats?.polygonCount ?? null,
+              meshes: glbStats?.meshes ?? null,
+              materials: glbStats?.materials ?? null,
+              hasColors: glbStats?.hasColors ?? null,
+              reused: glbStored.reused,
             })
+          }
+
+          // STL goes through the same vault convention the Python worker used,
+          // and is what `outputFileIds` carries for contract parity. It is
+          // stored when asked for, and as the fallback when none of the
+          // requested formats could be produced (GLB-only asked of a source
+          // with no GLB, say) — never silently dropping a conversion's output.
+          const stlFileIds: Array<string> = []
+          let stlTriangles: number | null = null
+          const shouldStoreStl =
+            requestedFormats.has('stl') || storedFormats.length === 0
+          if (shouldStoreStl) {
+            if (!reply.withStl) {
+              await context.log.warn(
+                'The converter produced no STL for this source; nothing to fall back to',
+              )
+            } else {
+              const stl = await fs.readFile(stlPath)
+              stlTriangles = readBinaryStlTriangleCount(stl)
+              const stlStored = await storeGeneratedFile({
+                itemId: payload.itemId,
+                branchId,
+                storagePath: `${vaultDir}/${stlFileName}`,
+                fileName: stlFileName,
+                mimeType: 'model/stl',
+                fileCategory: 'cad_model',
+                data: stl,
+                uploadedBy: payload.userId,
+                applicability: outputApplicability,
+                metadata: {
+                  software: 'occt-wasm (OCCT 8.0.2)',
+                  conversionJobId: context.jobId,
+                  deflectionMm,
+                  requestedQuality: payload.meshQuality,
+                  format: 'stl',
+                },
+                cadMetadata: {
+                  software: 'occt-wasm (OCCT 8.0.2)',
+                  polygonCount: stlTriangles,
+                },
+                storage,
+                storageType: storage.type,
+              })
+              stlFileIds.push(stlStored.fileId)
+              stlFallback = !requestedFormats.has('stl')
+              storedFormats.push('stl')
+              await context.log.info('STL stored', {
+                stlFileId: stlStored.fileId,
+                fileName: stlFileName,
+                size: stl.length,
+                polygonCount: stlTriangles,
+                reused: stlStored.reused,
+                fallback: stlFallback,
+              })
+            }
+          }
+
+          if (storedFormats.length === 0) {
+            throw new Error(
+              'CAD conversion produced none of the requested output formats' +
+                ` (requested: ${[...requestedFormats].join(', ')})`,
+            )
           }
 
           // Thumbnail: same vault convention the Python worker used — a
           // 'thumbnail' category row under cad-output/<jobId>/, linked from
-          // the source file and the output file through thumbnail_file_id.
+          // the source file and every stored output through thumbnail_file_id.
           let thumbnailFileId: string | undefined
           if (reply.withThumbnail) {
             const thumbnail = await fs.readFile(thumbnailPath)
@@ -1000,8 +1131,13 @@ export const cadConversionHandler: JobHandler<
               applicability: outputApplicability,
               metadata: { software: 'occt-wasm (OCCT 8.0.2)' },
               storage,
+              storageType: storage.type,
             })
             thumbnailFileId = thumbnailStored.fileId
+            const linkedFileIds = [
+              ...(glbStored ? [glbStored.fileId] : []),
+              ...stlFileIds,
+            ]
 
             if (source.itemId === payload.itemId) {
               await db
@@ -1009,15 +1145,11 @@ export const cadConversionHandler: JobHandler<
                 .set({ thumbnailFileId })
                 .where(eq(vaultFiles.id, payload.vaultFileId))
             }
-            await db
-              .update(vaultFiles)
-              .set({ thumbnailFileId })
-              .where(eq(vaultFiles.id, glbStored.fileId))
-            for (const stlId of stlFileIds) {
+            for (const fileId of linkedFileIds) {
               await db
                 .update(vaultFiles)
                 .set({ thumbnailFileId })
-                .where(eq(vaultFiles.id, stlId))
+                .where(eq(vaultFiles.id, fileId))
             }
 
             await context.log.info('Thumbnail stored', {
@@ -1027,11 +1159,18 @@ export const cadConversionHandler: JobHandler<
           }
 
           const conversionTimeMs = Date.now() - startedAt
+          const polygonCount = glbStats?.polygonCount ?? stlTriangles ?? 0
+          // One component per named node for an assembly; a flat model has no
+          // manifest and is one body. The Python worker's decomposition count
+          // is the only place this has previously been more than 1.
+          const totalParts = nodeManifest.length > 0 ? nodeManifest.length : 1
           await context.updateProgress(100, 'Conversion complete')
           await context.log.info('CAD conversion completed', {
-            glbFileIds: [glbStored.fileId],
+            glbFileIds: glbStored ? [glbStored.fileId] : [],
             outputFileIds: stlFileIds,
-            polygonCount: glbStats?.polygonCount ?? 0,
+            storedFormats,
+            stlFallback,
+            polygonCount,
             conversionTimeMs,
             thumbnailFileId: thumbnailFileId ?? null,
           })
@@ -1040,10 +1179,12 @@ export const cadConversionHandler: JobHandler<
             // Contract parity with the Python worker: STL ids in
             // `outputFileIds`, the viewer's GLB in `glbFileIds`.
             outputFileIds: stlFileIds,
-            totalParts: 1,
-            polygonCount: glbStats?.polygonCount ?? 0,
+            totalParts,
+            polygonCount,
             conversionTimeMs,
-            glbFileIds: [glbStored.fileId],
+            glbFileIds: glbStored ? [glbStored.fileId] : [],
+            storedFormats,
+            ...(stlFallback ? { stlFallback: true } : {}),
             ...(thumbnailFileId ? { thumbnailFileId } : {}),
           }
         } finally {

@@ -74,6 +74,12 @@ export interface CadConversionLimits {
   minAvailableBytes: number
   stepMsPerMb: number
   igesMsPerMb: number
+  /**
+   * The child's resident-memory ceiling. One value for the gate, the poller and
+   * the docs: it has to sit above the largest measured conversion (IGES 91.6 MB
+   * peaked at 2.9 GB), and below the worker's container limit.
+   */
+  maxRssBytes: number
 }
 
 export interface CadConversionProjection {
@@ -110,6 +116,7 @@ export function cadConversionLimitsFromEnv(): CadConversionLimits {
       envNumber('CAD_CONVERT_MIN_AVAILABLE_MB', 1536) * BYTES_PER_MB,
     stepMsPerMb: envNumber('CAD_CONVERT_STEP_MS_PER_MB', 1100),
     igesMsPerMb: envNumber('CAD_CONVERT_IGES_MS_PER_MB', 1430),
+    maxRssBytes: envNumber('OCCT_MAX_RSS_MB', 4096) * BYTES_PER_MB,
   }
 }
 

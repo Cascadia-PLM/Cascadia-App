@@ -5,9 +5,26 @@
 > (`cascadia-workers-job/src/handlers/conversion.ts`); the default Docker stack
 > does not build or start this Python service. Deploy it only if you
 > specifically need pythonocc-core output (STL files, Xvfb-rendered thumbnails,
-> assembly decomposition), and do not run it alongside the Node handler — both
-> consume the same `conversion.cad.step-to-stl` jobs and each file would be
-> converted twice.
+> assembly decomposition) or want the converter to scale separately.
+>
+> Which converter runs is the **`CAD_CONVERTER`** setting, read by the jobs
+> worker, the API and this worker:
+>
+> | Value    | Conversion path                                                                |
+> | -------- | ------------------------------------------------------------------------------ |
+> | `node`   | OCCT wasm converter in the jobs worker (**default**)                           |
+> | `python` | this Python converter only; the jobs worker registers no wasm handler          |
+> | `multi`  | wasm first; a file it cannot finish is forwarded to this worker (`cad-python`) |
+> | `off`    | neither; the API refuses conversion requests with a clear "disabled" error     |
+>
+> Every process must read the same value. The Python worker binds only the key
+> its mode owns and explicitly removes the other binding at startup, so a mode
+> change cannot leave it consuming the jobs another converter owns. Start it
+> with the dedicated profile:
+>
+> ```bash
+> CAD_CONVERTER=python docker compose --profile cad-python up -d
+> ```
 
 The CAD converter is a Python microservice that converts STEP and IGES files into STL and GLB formats using pythonocc-core (the Python binding for OpenCASCADE). It runs as a RabbitMQ consumer, processing jobs submitted by the main Cascadia application.
 
@@ -107,7 +124,7 @@ docker build -t ghcr.io/cascadia-plm/cascadia-cad-converter .
 Or from the project root using the development compose file:
 
 ```bash
-docker compose --profile cad build cad-converter-dev
+docker compose --profile cad-python build cad-converter-dev
 ```
 
 The resulting image is approximately 1-2 GB (mostly OpenCASCADE libraries).
@@ -153,7 +170,7 @@ The root `docker-compose.yml` includes a development service:
 docker compose up -d rabbitmq
 
 # Start the CAD converter
-docker compose --profile cad up cad-converter-dev -d
+CAD_CONVERTER=python docker compose --profile cad-python up cad-converter-dev -d
 
 # Check logs
 docker logs -f cascadia-cad-converter-dev

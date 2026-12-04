@@ -51,12 +51,11 @@ coverage/
 __pycache__/
 *.pyc
 
-# OCCT WebAssembly converter runtime assets (experiment).
-# `cascadia-workers-job/occt/occt-worker.mjs` is tracked; these two are copied
-# from the `cascadia-occt-wasm` build's dist/ for the experiment and are NOT
-# committed. The mainline change must fetch pinned release assets by SHA-256 in
-# the jobs-worker Dockerfile instead of carrying them in the tree — see the note
-# in that Dockerfile.
+# OCCT WebAssembly converter runtime assets.
+# `cascadia-workers-job/occt/converter-release.env` (the version + digest pin)
+# and `occt-convert-child.js` are tracked; the two assets below are downloaded
+# from the pinned release by `npm run occt:fetch` (source checkout) or by the
+# jobs-worker Dockerfile (image build). They are never committed.
 cascadia-workers-job/occt/occt-convert.js
 cascadia-workers-job/occt/occt-convert.wasm
 

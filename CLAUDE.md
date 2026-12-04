@@ -844,7 +844,7 @@ CI runs none of these workers' suites (only `cascadia-workers-commons`); they ru
 
 **CAD conversion** runs in the Node.js jobs worker: `cascadia-workers-job/src/handlers/conversion.ts` handles the `conversion.cad.step-to-stl` job type with the OCCT 8.0.2 WebAssembly converter (`occt/occt-convert-child.js`, one SIGKILL-able child process per job), writing the GLB to the vault and making it the item's primary CAD model. Conversions are single-flight across the fleet (PostgreSQL advisory lock) and per worker (one lane); the child has a 10-minute hard timeout, a ~3 GB RSS ceiling and a free-memory pre-flight. The default Docker stack therefore needs no Python environment.
 
-**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): retained as an opt-in service (`--profile cad`) with STL output, assembly decomposition and Xvfb-rendered thumbnails. It must not run alongside the Node handler — both consume the same conversion jobs.
+**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): retained as an opt-in service (`--profile cad-python`) with STL output, assembly decomposition and Xvfb-rendered thumbnails. `CAD_CONVERTER` selects the path — `node` (default), `python`, `multi` (Node first, Python fallback) or `off` — and both halves read it, so they never race for the same jobs.
 
 ## Windows-Specific Notes
 

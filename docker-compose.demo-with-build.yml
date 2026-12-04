@@ -100,6 +100,7 @@ services:
       NODE_ENV: production
       # Demo Postgres is on a private compose network — no TLS available.
       DATABASE_SSL: disable
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       BASE_URL: http://localhost:3000
       # Plain HTTP, so no Secure flag on the session cookie — see the note on
@@ -135,6 +136,8 @@ services:
       && tsx scripts/seed-demo.ts
       && npm run serve"
 
+  # CAD_CONVERTER=python (or multi) demo deployments start this profile:
+  #   docker compose -f docker-compose.demo-with-build.yml --profile cad-python up -d
   cad-converter:
     build:
       # Context is the repo root so the image can carry the shared cascadia-workers-commons
@@ -143,10 +146,13 @@ services:
       dockerfile: cascadia-workers-cad/Dockerfile
     container_name: cascadia-demo-cad-converter
     restart: unless-stopped
+    profiles:
+      - cad-python
     depends_on:
       postgres: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
     environment:
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
       VAULT_ROOT: /vault
@@ -171,6 +177,7 @@ services:
     environment:
       NODE_ENV: production
       DATABASE_SSL: disable
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
       WORKER_CONCURRENCY: 5

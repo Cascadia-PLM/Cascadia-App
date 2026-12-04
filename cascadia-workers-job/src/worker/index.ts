@@ -7,6 +7,8 @@ import { JobService } from '@cascadia/api/jobs/JobService'
 import { jobMessageSchema } from '@cascadia/api/jobs/types'
 import { describeError } from '@cascadia/api/errors/describe'
 import { workerLogger } from '@cascadia/api/logging/logger'
+import { isNonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
+import { isForwardedJobResult } from './forwarded'
 import type { Channel, ConsumeMessage } from 'amqplib'
 import type { Job } from '@cascadia/api/jobs/JobService'
 import type { JobContext, JobMessage } from '@cascadia/api/jobs/types'
@@ -433,9 +435,21 @@ export class JobWorker {
         abortController,
       )
 
-      await JobService.markCompleted(jobId, result as Record<string, unknown>)
-      workerLogger.info({ jobId }, 'Completed job')
-      this.ack(deliveryChannel, msg)
+      if (isForwardedJobResult(result)) {
+        // The handler put the row back to 'queued' and published it under a
+        // key this worker does not consume. Completing it here would erase the
+        // handover, and failing it would spend an attempt on a conversion the
+        // fallback has not tried yet.
+        workerLogger.info(
+          { jobId },
+          'Job forwarded to another converter; acknowledging delivery',
+        )
+        this.ack(deliveryChannel, msg)
+      } else {
+        await JobService.markCompleted(jobId, result as Record<string, unknown>)
+        workerLogger.info({ jobId }, 'Completed job')
+        this.ack(deliveryChannel, msg)
+      }
     } catch (error) {
       const errorMessage = describeError(error)
       workerLogger.error({ jobId, err: error }, 'Job failed')
@@ -458,7 +472,9 @@ export class JobWorker {
       }
 
       try {
-        await JobService.markFailed(jobId, errorMessage)
+        await JobService.markFailed(jobId, errorMessage, {
+          retryable: !isNonRetryableJobError(error),
+        })
       } catch (markError) {
         // The row is left 'running'. That is the deliberate residual: the
         // stale-running sweep (`sweepStaleRunningJobs`) expires its lease once

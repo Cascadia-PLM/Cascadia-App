@@ -60,7 +60,14 @@ EXCHANGE_NAME = "jobs.topic"
 DLX_EXCHANGE = "jobs.dlx"
 DLQ_QUEUE = "jobs.dead-letter"
 MAX_PRIORITY = 10
+# The ordinary conversion jobs. The Python converter consumes these in
+# CAD_CONVERTER=python, and never in multi (where the Node converter owns them
+# and forwards only what it cannot finish).
 BINDING_PATTERN = "jobs.conversion.cad.#"
+# The fallback key the Node converter forwards to in CAD_CONVERTER=multi.
+# Deliberately outside BINDING_PATTERN: a key the ordinary binding also matched
+# would let a stale binding deliver the forwarded job to this worker twice.
+FALLBACK_BINDING_PATTERN = "jobs.conversion.cad-python"
 
 # Worker state
 _shutdown_requested = False
@@ -720,7 +727,12 @@ def run_worker() -> None:
     set_health_check(_get_health_status)
 
     queue_name = _generate_queue_name()
-    logger.info("Starting CAD converter worker (queue=%s, concurrency=%d)", queue_name, settings.worker_concurrency)
+    logger.info(
+        "Starting CAD converter worker (queue=%s, concurrency=%d, CAD_CONVERTER=%s)",
+        queue_name,
+        settings.worker_concurrency,
+        settings.cad_converter,
+    )
 
     while not _shutdown_requested:
         try:
@@ -746,7 +758,39 @@ def run_worker() -> None:
                     "x-dead-letter-exchange": DLX_EXCHANGE,
                 },
             )
-            _channel.queue_bind(queue=queue_name, exchange=EXCHANGE_NAME, routing_key=BINDING_PATTERN)
+            # Bindings are additive and RabbitMQ never removes them. Clear both
+            # keys before binding this process's mode, or a worker restarted
+            # after a mode change keeps receiving the other mode's jobs.
+            mode = settings.cad_converter
+            for pattern in (BINDING_PATTERN, FALLBACK_BINDING_PATTERN):
+                try:
+                    _channel.queue_unbind(
+                        queue=queue_name,
+                        exchange=EXCHANGE_NAME,
+                        routing_key=pattern,
+                    )
+                except Exception as unbind_err:  # noqa: BLE001 - 404 is expected
+                    logger.debug("No binding to remove for %s: %s", pattern, unbind_err)
+
+            if mode == "python":
+                _channel.queue_bind(
+                    queue=queue_name,
+                    exchange=EXCHANGE_NAME,
+                    routing_key=BINDING_PATTERN,
+                )
+                logger.info("CAD converter mode 'python': consuming conversion jobs")
+            elif mode == "multi":
+                _channel.queue_bind(
+                    queue=queue_name,
+                    exchange=EXCHANGE_NAME,
+                    routing_key=FALLBACK_BINDING_PATTERN,
+                )
+                logger.info("CAD converter mode 'multi': consuming Python fallback jobs")
+            else:
+                logger.info(
+                    "CAD converter mode '%s': this worker binds no conversion jobs",
+                    mode,
+                )
 
             # Set prefetch (concurrency limit)
             _channel.basic_qos(prefetch_count=settings.worker_concurrency)

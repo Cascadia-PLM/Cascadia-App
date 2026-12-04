@@ -80,6 +80,7 @@ import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import { redactUrlCredentials } from '@cascadia/api/logging/redact-url'
+import { cadConverterModeFromEnv } from '@cascadia/api/jobs/definitions/conversion/mode'
 import { deadLetterDepth, startRetryScheduler } from './scheduler'
 import { JobWorker } from './worker'
 
@@ -244,6 +245,7 @@ export async function runJobsWorker(): Promise<void> {
   console.log('[Jobs Worker] Configuration:')
   console.log(`  Queue: ${queueName}`)
   console.log(`  Routing patterns: ${jobTypes.join(', ')}`)
+  console.log(`  CAD converter: ${cadConverterModeFromEnv()}`)
   console.log(`  Concurrency: ${concurrency}`)
   console.log(`  Timeout: ${timeout}ms`)
   console.log(`  Health port: ${healthPort}`)

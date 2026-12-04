@@ -5,6 +5,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic_settings import BaseSettings
 
 
@@ -41,6 +43,12 @@ class Settings(BaseSettings):
 
     # Vault
     vault_root: str = "/vault"
+
+    # Which converter path the deployment runs (must match the jobs worker's
+    # CAD_CONVERTER): "python" consumes the ordinary conversion jobs, "multi"
+    # consumes only the fallback key the Node converter forwards to, and
+    # "node"/"off" leave this worker with no binding at all.
+    cad_converter: Literal["node", "python", "multi", "off"] = "node"
 
     # Mesh defaults (overridable per-job via payload)
     mesh_linear_deflection: float = 0.1

@@ -13,6 +13,10 @@
  */
 
 import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
+import {
+  cadConversionRunsInNode,
+  cadConverterModeFromEnv,
+} from '@cascadia/api/jobs/definitions/conversion/mode'
 
 import { workflowTransitionHandler } from './handlers/notification'
 import { cloneDesignHandler } from './handlers/design-clone'
@@ -37,12 +41,15 @@ JobTypeRegistry.registerHandler(eventsPruneHandler)
 JobTypeRegistry.registerHandler(sessionCleanupHandler)
 JobTypeRegistry.registerHandler(wiPartChangedHandler)
 JobTypeRegistry.registerHandler(watermarkPdfHandler)
-// CAD conversion runs on the OCCT WebAssembly converter here, not in the
-// Python `cad-converter` worker: the job type and payload are the Python
-// worker's, so the API and viewer are unchanged. A deployment still running
-// the Python converter must not also run this handler — both would consume
-// the same conversion jobs (see docs/deployment/cad-converter.md).
-JobTypeRegistry.registerHandler(cadConversionHandler)
+// CAD conversion: the OCCT WebAssembly converter lives here, but only when
+// this deployment's CAD_CONVERTER setting actually asks for it. `python`
+// leaves the job to the Python worker, and `off` leaves it to nobody (the API
+// refuses new conversion requests). Without this gate the worker's queue would
+// bind the conversion routing key in every mode and the two converters would
+// race for the same job.
+if (cadConversionRunsInNode(cadConverterModeFromEnv())) {
+  JobTypeRegistry.registerHandler(cadConversionHandler)
+}
 JobTypeRegistry.registerHandler(importPartsHandler)
 JobTypeRegistry.registerHandler(importDocumentsHandler)
 JobTypeRegistry.registerHandler(importRequirementsHandler)

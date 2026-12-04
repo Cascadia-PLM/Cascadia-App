@@ -140,7 +140,7 @@ If a message cannot be parsed or has no handler, it is negatively acknowledged w
 | Priority     | normal                             |
 | Handler      | Python worker (separate container) |
 
-Converts STEP/IGES CAD files to GLB for the in-browser 3D viewer. The handler runs in the Node.js jobs worker (`cascadia-workers-job/src/handlers/conversion.ts`) on the OCCT WebAssembly converter, so no Python environment or separate converter service is needed. The historical Python converter (`cascadia-workers-cad/`) remains as an opt-in legacy alternative and must not run alongside the Node handler.
+Converts STEP/IGES CAD files to GLB for the in-browser 3D viewer. The handler runs in the Node.js jobs worker (`cascadia-workers-job/src/handlers/conversion.ts`) on the OCCT WebAssembly converter, so no Python environment or separate converter service is needed. The historical Python converter (`cascadia-workers-cad/`) remains as an opt-in legacy alternative. `CAD_CONVERTER` selects the path (`node` default, `python`, `multi` fallback, `off`); the two never consume the same jobs by convention — the worker only registers the wasm handler in `node`/`multi`.
 
 ### Design Clone
 

@@ -65,6 +65,9 @@ services:
       FILE_STORAGE_PATH: ${FILE_STORAGE_PATH:-/app/storage/files}
       VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
       VAULT_TYPE: ${VAULT_TYPE:-local}
+      # The convert route refuses with a clear error when CAD_CONVERTER=off;
+      # the worker reads the same value to decide which handler it registers.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
       # AES-256-GCM key (64 hex chars) for encrypting admin-entered provider
       # API keys at rest. Unset, those keys are stored in plaintext in the
@@ -129,8 +132,10 @@ services:
   # CAD conversion — work on a fresh stack, and it does so without the Python
   # `cad-converter` image: conversion runs in the OCCT 8.0.2 WebAssembly
   # converter inside this worker (see cascadia-workers-job/src/handlers/
-  # conversion.ts and the Dockerfile's `occt/` COPY). The Python converter
-  # remains available as the opt-in `cad` profile for users who still want it.
+  # conversion.ts and the Dockerfile's `occt/` COPY). CAD_CONVERTER decides
+  # which path converts: node (default), python (legacy worker only), multi
+  # (node first, python fallback) or off. The Python converter lives under the
+  # dedicated cad-python profile.
   #
   # `app_vault` is mounted at the same path the app uses: the handler reads the
   # STEP the app wrote and writes the GLB back for the app to serve.
@@ -148,6 +153,9 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: ${NODE_ENV:-production}
+      # node | python | multi | off. The worker registers the wasm handler in
+      # node and multi only; python leaves conversion to the cad-python profile.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # The bundled postgres image does not advertise TLS; see the app service.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}
@@ -202,6 +210,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # Use host.docker.internal when postgres runs on Windows host, or postgres when using docker compose postgres
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
@@ -238,11 +247,13 @@ services:
 
   # CAD Converter Worker (Python - pythonocc-core for STEP/IGES → STL)
   #
-  # Legacy, opt-in only. The default stack converts CAD through the OCCT
-  # WebAssembly converter inside `jobs-worker` above and needs no Python
-  # environment at all. Run this profile only if you want the Python converter
-  # specifically — and do not run it together with the Node handler in the same
-  # deployment: both consume the same `conversion.cad.step-to-stl` jobs.
+  # Legacy, opt-in only, and only for CAD_CONVERTER=python (or multi, as the
+  # fallback). The default stack converts CAD through the OCCT WebAssembly
+  # converter inside `jobs-worker` above and needs no Python environment at
+  # all. The dedicated `cad-python` profile starts this converter alone; `cad`
+  # remains the profile for the design engine's Python workers.
+  #
+  #   CAD_CONVERTER=python docker compose --profile cad-python up -d
   cad-converter-dev:
     build:
       # Context is the repo root so the image can carry the shared
@@ -253,11 +264,15 @@ services:
     container_name: cascadia-cad-converter-dev
     restart: unless-stopped
     profiles:
-      - cad
+      - cad-python
     depends_on:
       rabbitmq:
         condition: service_healthy
     environment:
+      # Must agree with jobs-worker's value. python consumes the ordinary
+      # conversion jobs; multi makes this worker consume only the fallback key
+      # the Node converter forwards to.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
       VAULT_ROOT: /vault

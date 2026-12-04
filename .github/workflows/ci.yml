@@ -563,6 +563,17 @@ jobs:
       # minute, not the five-to-eight this was estimated at — and do not
       # "optimise" it away or bolt a cache action onto it on the strength of
       # that estimate.
+      # The converter assets come from a release, so nothing above proves the
+      # pinned URLs and digests still resolve. Fetch them with the same
+      # source-checkout command developers use; it reads the same pin file the
+      # Dockerfile sources, so a stale pin fails here rather than at deploy.
+      - name: Verify the pinned OCCT converter release download
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - run: npm run occt:fetch
+
       - name: Build app image dependency stage
         run: docker build --target deps -f cascadia-app/Dockerfile .
 

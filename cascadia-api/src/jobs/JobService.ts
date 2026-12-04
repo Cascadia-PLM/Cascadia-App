@@ -23,6 +23,10 @@ import { paginatedOrderBy } from '../db/paginated-order'
 import { JobTypeRegistry } from './registry'
 import { RabbitMQClient } from './rabbitmq/client'
 import { PRIORITY_MAP } from './types'
+import {
+  CAD_PYTHON_FALLBACK_JOB_TYPE,
+  CAD_PYTHON_FALLBACK_ROUTING_KEY,
+} from './definitions/conversion/mode'
 import type { JobPriority, JobStatus } from '../db/schema/jobs'
 
 // Register all job type definitions when JobService is imported
@@ -681,6 +685,63 @@ export class JobService {
   }
 
   /**
+   * Hand a claimed job to the Python CAD converter.
+   *
+   * Used only in `CAD_CONVERTER=multi`: a job the Node wasm converter cannot
+   * finish (pre-flight refusal, timeout, memory ceiling, `decompose`) is not
+   * a failure yet — the Python worker supports it. The row stays the same job
+   * (one conversion in the UI), goes back to 'queued' and is published under
+   * the fallback key with a type the Node worker does not handle.
+   *
+   * `attempts` is decremented because the claim incremented it: forwarding is
+   * handing over the first real attempt, not spending one. The Python
+   * worker's claim increments it again, so the count the user sees is 1.
+   *
+   * Publishing after the reset is the one order that cannot lose the job: a
+   * crash between the two leaves a 'queued' row, which the stale-queued sweep
+   * re-publishes (on the ordinary key, so it lands on the Node converter and
+   * may forward again rather than vanish). If the publish itself fails the
+   * row is put back to 'running' so this worker's ordinary failure handling
+   * records it, instead of leaving a queued row nothing will forward.
+   */
+  static async forwardToPythonCadConverter(jobId: string): Promise<void> {
+    const rows = await db
+      .update(jobs)
+      .set({
+        status: 'queued',
+        queuedAt: new Date(),
+        startedAt: null,
+        nextRetryAt: null,
+        progress: 0,
+        progressMessage: null,
+        attempts: sql`GREATEST(COALESCE(${jobs.attempts}, 0) - 1, 0)`,
+      })
+      .where(and(eq(jobs.id, jobId), eq(jobs.status, 'running')))
+      .returning()
+    const row = rows.at(0)
+    if (!row) {
+      throw new Error(
+        `Cannot forward job ${jobId} to the Python converter: it is no longer running`,
+      )
+    }
+
+    try {
+      await RabbitMQClient.publish(CAD_PYTHON_FALLBACK_ROUTING_KEY, {
+        jobId,
+        type: CAD_PYTHON_FALLBACK_JOB_TYPE,
+        priority: PRIORITY_MAP[row.priority],
+        attemptNumber: (row.attempts ?? 0) + 1,
+      })
+    } catch (error) {
+      await db
+        .update(jobs)
+        .set({ status: 'running' })
+        .where(and(eq(jobs.id, jobId), eq(jobs.status, 'queued')))
+      throw error
+    }
+  }
+
+  /**
    * Mark job as completed (called by workers).
    *
    * Guarded to 'running' rows: a handler that outlives its timeout or a
@@ -716,13 +777,21 @@ export class JobService {
    * `markCompleted`: a job cancelled mid-run is terminal, and neither a
    * retry-park nor a final failure may resurrect it.
    */
-  static async markFailed(jobId: string, error: string): Promise<void> {
+  static async markFailed(
+    jobId: string,
+    error: string,
+    options: { retryable?: boolean } = {},
+  ): Promise<void> {
     const job = await this.get(jobId)
     if (!job) return
 
     const config = JobTypeRegistry.getType(job.type)
 
-    if (job.attempts < job.maxAttempts && config) {
+    if (
+      options.retryable !== false &&
+      job.attempts < job.maxAttempts &&
+      config
+    ) {
       // Park for retry with exponential backoff; the sweep re-publishes it.
       // The row's snapshot wins over the registry so this and the Python
       // workers' mark_job_failed read one schedule; the config is the

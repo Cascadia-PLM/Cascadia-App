@@ -39,6 +39,18 @@ const services = CAD_WORKERS.filter(([dir]) => existsSync(dir)).map(
 )
 
 /**
+ * `CAD_CONVERTER` decides whether the Python converter runs at all:
+ * `python` is the only converter, `multi` runs it as the Node converter's
+ * fallback, and `node`/`off` mean it should not be started (in `off`, nothing
+ * converts, and the API refuses new conversion requests).
+ */
+const CAD_CONVERTER = (process.env.CAD_CONVERTER ?? 'node').trim().toLowerCase()
+const RUNS_PYTHON_CONVERTER =
+  CAD_CONVERTER === 'python' || CAD_CONVERTER === 'multi'
+const CONVERTER_SERVICE = 'cad-converter-dev'
+const CAD_ENGINE_SERVICES = services.filter((s) => s !== CONVERTER_SERVICE)
+
+/**
  * Refuse to start containerized workers against a database other than the
  * app's.
  *
@@ -80,8 +92,33 @@ try {
     case 'dev': {
       assertComposeDatabaseMatches()
       run(['compose', 'up', '-d', 'rabbitmq'])
-      if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'up', '-d', ...services, '--build'])
+      if (CAD_ENGINE_SERVICES.length > 0) {
+        run([
+          'compose',
+          '--profile',
+          'cad',
+          'up',
+          '-d',
+          ...CAD_ENGINE_SERVICES,
+          '--build',
+        ])
+      }
+      if (RUNS_PYTHON_CONVERTER && services.includes(CONVERTER_SERVICE)) {
+        console.log(
+          `CAD_CONVERTER=${CAD_CONVERTER}: starting the Python converter as ` +
+            (CAD_CONVERTER === 'python'
+              ? 'the only converter'
+              : 'the fallback'),
+        )
+        run([
+          'compose',
+          '--profile',
+          'cad-python',
+          'up',
+          '-d',
+          CONVERTER_SERVICE,
+          '--build',
+        ])
       }
       execFileSync(
         'npx',
@@ -117,8 +154,11 @@ try {
       break
     }
     case 'stop':
-      if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'stop', ...services])
+      if (CAD_ENGINE_SERVICES.length > 0) {
+        run(['compose', '--profile', 'cad', 'stop', ...CAD_ENGINE_SERVICES])
+      }
+      if (services.includes(CONVERTER_SERVICE)) {
+        run(['compose', '--profile', 'cad-python', 'stop', CONVERTER_SERVICE])
       }
       break
     case 'logs':
@@ -126,7 +166,26 @@ try {
         console.error('No containerized CAD workers in this tree.')
         process.exit(1)
       }
-      run(['compose', '--profile', 'cad', 'logs', '-f', ...services])
+      if (CAD_ENGINE_SERVICES.length > 0) {
+        run([
+          'compose',
+          '--profile',
+          'cad',
+          'logs',
+          '-f',
+          ...CAD_ENGINE_SERVICES,
+        ])
+      }
+      if (RUNS_PYTHON_CONVERTER && services.includes(CONVERTER_SERVICE)) {
+        run([
+          'compose',
+          '--profile',
+          'cad-python',
+          'logs',
+          '-f',
+          CONVERTER_SERVICE,
+        ])
+      }
       break
     default:
       console.error(

@@ -167,7 +167,7 @@ The historical Python converter (pythonocc-core) is retained as an opt-in
 legacy service:
 
 ```bash
-npm run cad:worker:dev   # legacy Python converter, --profile cad
+npm run cad:worker:dev   # legacy Python converter, --profile cad-python
 ```
 
 Do not run the Python converter and the Node conversion handler against the same

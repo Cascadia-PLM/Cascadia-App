@@ -49,6 +49,7 @@ export function PartRelationshipsTab({
         itemId={part.id}
         itemType="Part"
         branchId={branchId}
+        attributes={part.attributes}
         readOnly={!isEditing}
       />
       <RequirementLinkingPanel

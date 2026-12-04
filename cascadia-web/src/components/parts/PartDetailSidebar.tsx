@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { CAD_BOM_ATTRIBUTE } from '@cascadia/commons/connectors/cad-bom'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { CADViewerState } from './useCADViewerState'
@@ -20,6 +21,48 @@ import {
   ViewEditStatic,
 } from '@/components/ui'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
+
+/**
+ * Attribute keys that another surface owns and that must not appear in the
+ * part's Custom Attributes list. `CAD_BOM` is the connector's local-part JSON:
+ * the BOM tab reads it, and a hand edit here would corrupt the connector
+ * payload before the next check-in overwrites it.
+ */
+const HIDDEN_ATTRIBUTE_KEYS = new Set([CAD_BOM_ATTRIBUTE])
+
+/** The attributes as this page's editors see them, without hidden keys. */
+function withoutHiddenAttributes(
+  attributes: Record<string, unknown> | null | undefined,
+): Record<string, unknown> {
+  const visible: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(attributes ?? {})) {
+    if (!HIDDEN_ATTRIBUTE_KEYS.has(key)) visible[key] = value
+  }
+  return visible
+}
+
+/**
+ * The map to save: the editor's edits plus the hidden keys, untouched.
+ *
+ * Every caller saves the whole attribute map, so dropping `CAD_BOM` here would
+ * delete the connector's local-part list on the next save of any unrelated
+ * field. A key the user adds that happens to be hidden is discarded, because
+ * this surface is not allowed to write it.
+ */
+function withHiddenAttributes(
+  edited: Record<string, unknown>,
+  original: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged = { ...edited }
+  for (const key of HIDDEN_ATTRIBUTE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(original, key)) {
+      merged[key] = original[key]
+    } else {
+      delete merged[key]
+    }
+  }
+  return merged
+}
 
 /**
  * The right-hand column of a part's Details tab: custom attributes, the file
@@ -62,22 +105,28 @@ export function PartDetailSidebar({
 }) {
   const branchId = context.type === 'branch' ? context.branchId : undefined
 
+  // The read-only list and the editor both get the filtered map; the hidden
+  // keys are merged back on save by `withHiddenAttributes`.
+  const readOnlyEntries = sortedAttributeEntries(
+    withoutHiddenAttributes(part.attributes),
+  )
+
   return (
     <div className="space-y-6">
       {isEditing ? (
         <Card>
           <AttributesEditor
-            value={attributes}
-            onChange={onAttributesChange}
+            value={withoutHiddenAttributes(attributes)}
+            onChange={(next) =>
+              onAttributesChange(withHiddenAttributes(next, attributes))
+            }
             disabled={isSubmitting}
             className="border-0 rounded-none"
           />
         </Card>
       ) : (
         <Card>
-          <Collapsible
-            defaultOpen={Object.keys(part.attributes ?? {}).length > 0}
-          >
+          <Collapsible defaultOpen={readOnlyEntries.length > 0}>
             <CardHeader className="pb-3">
               <CollapsibleTrigger className="hover:opacity-70">
                 <CardTitle>Custom Attributes</CardTitle>
@@ -85,20 +134,18 @@ export function PartDetailSidebar({
             </CardHeader>
             <CollapsibleContent>
               <CardContent className="pt-0">
-                {Object.keys(part.attributes ?? {}).length > 0 ? (
+                {readOnlyEntries.length > 0 ? (
                   <dl className="space-y-3">
-                    {sortedAttributeEntries(part.attributes).map(
-                      ([key, value]) => (
-                        <div key={key} className="space-y-1">
-                          <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                            {key}
-                          </dt>
-                          <dd className="text-sm text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
-                            {formatAttributeValue(value) || '-'}
-                          </dd>
-                        </div>
-                      ),
-                    )}
+                    {readOnlyEntries.map(([key, value]) => (
+                      <div key={key} className="space-y-1">
+                        <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                          {key}
+                        </dt>
+                        <dd className="text-sm text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
+                          {formatAttributeValue(value) || '-'}
+                        </dd>
+                      </div>
+                    ))}
                   </dl>
                 ) : (
                   <p className="text-sm text-slate-500 dark:text-slate-400">

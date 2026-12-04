@@ -60,7 +60,26 @@ EXCHANGE_NAME = "jobs.topic"
 DLX_EXCHANGE = "jobs.dlx"
 DLQ_QUEUE = "jobs.dead-letter"
 MAX_PRIORITY = 10
+# The ordinary conversion jobs. The Python converter consumes these in
+# CAD_CONVERTER=python, and never in multi (where the Node converter owns them
+# and hands over only what is beyond it).
 BINDING_PATTERN = "jobs.conversion.cad.#"
+# The key of a job the Node converter handed over in CAD_CONVERTER=multi. The
+# job is re-typed when it is handed over and keeps this key for every later
+# re-publish, so it never routes back to the Node converter. Deliberately
+# outside BINDING_PATTERN: a key the ordinary binding also matched would let a
+# stale binding deliver the same job to this worker twice.
+FALLBACK_BINDING_PATTERN = "jobs.conversion.cad-python"
+
+# What each CAD_CONVERTER mode consumes. `python` takes the fallback key too:
+# a job handed over under `multi` is still addressed to this converter, and a
+# deployment switched to `python` with one in flight must not strand it.
+BINDINGS_BY_MODE: dict[str, tuple[str, ...]] = {
+    "python": (BINDING_PATTERN, FALLBACK_BINDING_PATTERN),
+    "multi": (FALLBACK_BINDING_PATTERN,),
+    "node": (),
+    "off": (),
+}
 
 # Worker state
 _shutdown_requested = False
@@ -84,12 +103,13 @@ def _generate_queue_name() -> str:
     accumulates a copy of every job forever.
 
     Head-of-line blocking across job types is not a concern: the queue is bound
-    only to BINDING_PATTERN, so nothing but CAD conversion jobs ever lands in
-    it. Ordering within the queue is by x-max-priority, and throughput scales
-    by adding converter instances.
+    only to the conversion keys in BINDINGS_BY_MODE, so nothing but CAD
+    conversion jobs ever lands in it. Ordering within the queue is by
+    x-max-priority, and throughput scales by adding converter instances.
 
-    Note: bindings are additive and never auto-removed. If BINDING_PATTERN
-    changes, delete this queue once so the stale binding goes with it.
+    Note: bindings are additive and never auto-removed. run_worker() clears
+    the two keys it knows before binding its mode's; if either pattern is ever
+    renamed, delete this queue once so the old binding goes with it.
     """
     return "cad-worker"
 
@@ -720,7 +740,12 @@ def run_worker() -> None:
     set_health_check(_get_health_status)
 
     queue_name = _generate_queue_name()
-    logger.info("Starting CAD converter worker (queue=%s, concurrency=%d)", queue_name, settings.worker_concurrency)
+    logger.info(
+        "Starting CAD converter worker (queue=%s, concurrency=%d, CAD_CONVERTER=%s)",
+        queue_name,
+        settings.worker_concurrency,
+        settings.cad_converter,
+    )
 
     while not _shutdown_requested:
         try:
@@ -746,7 +771,35 @@ def run_worker() -> None:
                     "x-dead-letter-exchange": DLX_EXCHANGE,
                 },
             )
-            _channel.queue_bind(queue=queue_name, exchange=EXCHANGE_NAME, routing_key=BINDING_PATTERN)
+            # Bindings are additive and outlive the process, so a worker
+            # restarted after a mode change would keep receiving the previous
+            # mode's jobs. Clear both keys, then bind this mode's. Unbinding a
+            # binding that does not exist is a no-op in RabbitMQ, so this needs
+            # no error handling of its own: a failure here is a broken channel,
+            # which the reconnect handling below already covers.
+            mode = settings.cad_converter
+            for pattern in (BINDING_PATTERN, FALLBACK_BINDING_PATTERN):
+                _channel.queue_unbind(
+                    queue=queue_name,
+                    exchange=EXCHANGE_NAME,
+                    routing_key=pattern,
+                )
+            bindings = BINDINGS_BY_MODE[mode]
+            for pattern in bindings:
+                _channel.queue_bind(
+                    queue=queue_name,
+                    exchange=EXCHANGE_NAME,
+                    routing_key=pattern,
+                )
+            if bindings:
+                logger.info(
+                    "CAD converter mode '%s': consuming %s", mode, ", ".join(bindings)
+                )
+            else:
+                logger.info(
+                    "CAD converter mode '%s': this worker consumes no conversion jobs",
+                    mode,
+                )
 
             # Set prefetch (concurrency limit)
             _channel.basic_qos(prefetch_count=settings.worker_concurrency)

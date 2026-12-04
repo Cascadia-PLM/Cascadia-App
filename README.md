@@ -62,7 +62,7 @@ A work order turns work instructions into a traveler, records every run and sign
 
 ## Try it in five minutes
 
-The demo stack runs Cascadia with PostgreSQL, RabbitMQ, the CAD converter and the jobs worker, pre-loaded with the demo data shown above. It needs Docker and nothing else; there is no need to clone the repository:
+The demo stack runs Cascadia with PostgreSQL, RabbitMQ and the jobs worker, which also runs CAD conversion, pre-loaded with the demo data shown above. It needs Docker and nothing else; there is no need to clone the repository:
 
 ```bash
 curl -O https://raw.githubusercontent.com/Cascadia-PLM/Cascadia-App/main/docker-compose.demo.yml
@@ -164,7 +164,7 @@ An npm workspace of four packages with a one-way dependency graph, a module that
 | `cascadia-design-engine` | Module: the collaborative AI design engine and its generative CAD                |
 | `cascadia-app`           | Composition root: entry points, build configuration, migrations, Dockerfile      |
 
-`cascadia-workers-cad` holds the Python CAD converter; `cascadia-workers-cad-generator` (CadQuery) and `cascadia-workers-freecad-runner` (headless FreeCAD) are the Python workers behind the design engine's CAD generation. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
+`cascadia-workers-job` also carries the CAD conversion path: an OCCT WebAssembly converter turns uploaded STEP/IGES files into the GLB the viewer loads, so a fresh stack needs no Python environment. `cascadia-workers-cad` holds the legacy Python converter, now an opt-in profile; `cascadia-workers-cad-generator` (CadQuery) and `cascadia-workers-freecad-runner` (headless FreeCAD) are the Python workers behind the design engine's CAD generation. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
 
 ### Extending it
 

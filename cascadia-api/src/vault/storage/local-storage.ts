@@ -16,6 +16,7 @@ const pipelineAsync = promisify(pipeline)
  * Stores files in a directory on the server's filesystem
  */
 export class LocalFileStorage implements VaultStorage {
+  readonly type = 'local' as const
   private rootPath: string
 
   constructor(rootPath: string) {

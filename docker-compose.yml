@@ -65,6 +65,10 @@ services:
       FILE_STORAGE_PATH: ${FILE_STORAGE_PATH:-/app/storage/files}
       VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
       VAULT_TYPE: ${VAULT_TYPE:-local}
+      # Which CAD converter this deployment runs: node | python | multi | off.
+      # The API refuses conversion requests when it is off; jobs-worker and
+      # the Python converter read the same value, and all three must agree.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
       # AES-256-GCM key (64 hex chars) for encrypting admin-entered provider
       # API keys at rest. Unset, those keys are stored in plaintext in the
@@ -123,6 +127,73 @@ services:
     networks:
       - cascadia-network
 
+  # Jobs Worker (the Node.js jobs worker, built from source).
+  #
+  # Runs every background job a fresh stack needs — imports, notifications,
+  # maintenance — and, by default, STEP/IGES -> GLB CAD conversion: the OCCT
+  # WebAssembly converter is inside this image (cascadia-workers-job/Dockerfile),
+  # so the default stack has no Python container. CAD_CONVERTER chooses the
+  # converter: node (default), python (the legacy worker, `cad-python` profile
+  # below), multi (node first, python for what is beyond it) or off.
+  #
+  # `app_vault` is mounted at the path the app uses: the converter reads the
+  # file the app stored and writes the GLB back for the app to serve.
+  jobs-worker:
+    build:
+      context: .
+      dockerfile: cascadia-workers-job/Dockerfile
+      target: production
+    container_name: cascadia-jobs-worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      # node | python | multi | off — the same value the app service is given.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
+      # The bundled postgres image does not advertise TLS; see the app service.
+      DATABASE_SSL: ${DATABASE_SSL:-disable}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
+      # Shared with the app so conversion reads uploaded CAD and writes the
+      # GLB/STL the viewer serves.
+      VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
+      VAULT_TYPE: ${VAULT_TYPE:-local}
+      # Concurrency for every job type. CAD conversion limits itself to one at
+      # a time across the deployment, in the order requested, whatever this
+      # is: a conversion that is not next goes back to the queue instead of
+      # occupying a slot.
+      WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-4}
+      JOB_TYPES: ${JOB_TYPES:-*}
+      JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
+      # CAD conversion limits. Passed through empty unless set in .env, so the
+      # defaults stay in one place — cascadia-workers-job/src/handlers/
+      # conversion-limits.ts, which documents each. A conversion takes between
+      # one and three gigabytes while it runs: give this container at least
+      # 4 GB of headroom if it has a memory limit.
+      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-}
+      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-}
+      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-}
+      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-}
+      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-}
+      CAD_CONVERT_MIN_AVAILABLE_MB: ${CAD_CONVERT_MIN_AVAILABLE_MB:-}
+      # Declared, not inherited: this service enumerates its environment rather
+      # than using env_file, so a variable absent here never reaches the
+      # container at all. The same list as jobs-worker-dev below.
+      EVENT_POLL_INTERVAL_MS: ${EVENT_POLL_INTERVAL_MS:-2000}
+      EVENT_CONSUMER_PARK_AFTER: ${EVENT_CONSUMER_PARK_AFTER:-10}
+      EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-90}
+      WEBHOOK_PUMP_INTERVAL_MS: ${WEBHOOK_PUMP_INTERVAL_MS:-5000}
+      WEBHOOK_DELIVERY_RETENTION_DAYS: ${WEBHOOK_DELIVERY_RETENTION_DAYS:-30}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+    volumes:
+      - app_vault:/app/vault
+    networks:
+      - cascadia-network
+
   # Jobs Worker (development mode - mounts source for live reload)
   # NOTE: Uses host.docker.internal for database when postgres runs on host machine
   jobs-worker-dev:
@@ -135,6 +206,7 @@ services:
       rabbitmq:
         condition: service_healthy
     environment:
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # Use host.docker.internal when postgres runs on Windows host, or postgres when using docker compose postgres
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
@@ -170,6 +242,15 @@ services:
     command: sh -c "npm install --no-save && npm run jobs:worker:dev"
 
   # CAD Converter Worker (Python - pythonocc-core for STEP/IGES → STL)
+  #
+  # Legacy and opt-in, for CAD_CONVERTER=python (or multi, as the fallback).
+  # The default stack converts CAD through the OCCT WebAssembly converter
+  # inside `jobs-worker` above and needs no Python environment at all. The
+  # dedicated `cad-python` profile starts this converter alone; `cad` remains
+  # the profile for the design engine's Python workers. Started under any
+  # other CAD_CONVERTER value it consumes nothing.
+  #
+  #   CAD_CONVERTER=python docker compose --profile cad-python up -d
   cad-converter-dev:
     build:
       # Context is the repo root so the image can carry the shared
@@ -180,12 +261,15 @@ services:
     container_name: cascadia-cad-converter-dev
     restart: unless-stopped
     profiles:
-      - dev
-      - cad
+      - cad-python
     depends_on:
       rabbitmq:
         condition: service_healthy
     environment:
+      # Must agree with the app's and jobs-worker's value. python consumes
+      # the conversion jobs; multi consumes only the ones the Node converter
+      # hands over.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
       VAULT_ROOT: /vault

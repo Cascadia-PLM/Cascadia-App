@@ -19,12 +19,33 @@ services:
       # RabbitMQ (on infrastructure server)
       RABBITMQ_URL: ${RABBITMQ_URL:?RABBITMQ_URL is required}
 
-      # File access via S3/MinIO
+      # The vault, on the S3-compatible store of the infrastructure server —
+      # the same bucket the app tier writes uploads to. CAD conversion runs in
+      # this worker: it reads the uploaded STEP/IGES from the bucket and writes
+      # the GLB the app serves back into it. VAULT_TYPE is what selects S3;
+      # without it the worker looks in a local ./vault that holds nothing.
+      # The credentials reach the container under the names the vault reads
+      # (S3_ACCESS_KEY_ID / S3_SECRET_ACCESS_KEY).
+      VAULT_TYPE: s3
       S3_BUCKET: ${S3_BUCKET:-cascadia-vault}
+      S3_REGION: ${S3_REGION:-us-east-1}
       S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
       S3_FORCE_PATH_STYLE: 'true'
+
+      # Which CAD converter this deployment runs: node (the one built into
+      # this image, the default) | python | multi | off. The app tier must be
+      # given the same value. See docs/deployment/cad-converter.md.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
+      # CAD conversion limits. Passed through empty unless set in .env, so the
+      # defaults stay in one place (docs/deployment/cad-converter.md#limits).
+      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-}
+      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-}
+      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-}
+      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-}
+      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-}
+      CAD_CONVERT_MIN_AVAILABLE_MB: ${CAD_CONVERT_MIN_AVAILABLE_MB:-}
 
       # Worker configuration
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
@@ -43,6 +64,13 @@ services:
       # and not only the app tier.
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
 
+    # No memory limit, on purpose. A CAD conversion takes between one and
+    # three gigabytes while it runs, and the worker checks the host has that
+    # free before it starts one. Conversions run one at a time across every
+    # replica on every server, so size each jobs server for one conversion —
+    # 4 GB free beside whatever else it runs — not for one per replica. If you
+    # do set a limit here, make it at least 5g: under about 2 GB the worker
+    # refuses every conversion for want of memory.
     deploy:
       replicas: ${WORKER_REPLICAS:-2}
 
@@ -62,7 +90,8 @@ services:
       - cascadia-jobs
 
   # Specialized: CAD conversion workers (optional)
-  # Uncomment if you have dedicated conversion hardware
+  # Uncomment if you have dedicated conversion hardware. More of these do not
+  # convert more at once: conversions are one at a time across the deployment.
   # worker-cad:
   #   image: ghcr.io/cascadia-plm/cascadia-jobs-worker:${JOBS_VERSION:-latest}
   #   restart: unless-stopped
@@ -72,8 +101,9 @@ services:
   #     RABBITMQ_URL: ${RABBITMQ_URL}
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
-  #     S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-  #     S3_SECRET_KEY: ${S3_SECRET_KEY}
+  #     VAULT_TYPE: s3
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 2
   #     JOB_TYPES: conversion.cad
@@ -92,8 +122,9 @@ services:
   #     RABBITMQ_URL: ${RABBITMQ_URL}
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
-  #     S3_ACCESS_KEY: ${S3_ACCESS_KEY}
-  #     S3_SECRET_KEY: ${S3_SECRET_KEY}
+  #     VAULT_TYPE: s3
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 3
   #     JOB_TYPES: reports

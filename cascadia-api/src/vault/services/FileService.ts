@@ -2447,25 +2447,30 @@ export class FileService {
       throw new ValidationError('Cannot set a deleted file as primary model')
     }
 
-    // A common primary remains the fallback for execution-specific scopes.
-    await db
-      .update(vaultFiles)
-      .set({ isPrimaryModel: false })
-      .where(
-        and(
-          eq(vaultFiles.itemId, file.itemId),
-          eq(vaultFiles.isPrimaryModel, true),
-          file.applicability
-            ? eq(vaultFiles.applicability, file.applicability)
-            : isNull(vaultFiles.applicability),
-        ),
-      )
+    // Clear the scope's current primary and set the new one together: done
+    // as two statements, a failure between them left the item with no primary
+    // model at all, and the CAD converter calls this from a background job
+    // nobody is watching.
+    await db.transaction(async (tx) => {
+      // A common primary remains the fallback for execution-specific scopes.
+      await tx
+        .update(vaultFiles)
+        .set({ isPrimaryModel: false })
+        .where(
+          and(
+            eq(vaultFiles.itemId, file.itemId),
+            eq(vaultFiles.isPrimaryModel, true),
+            file.applicability
+              ? eq(vaultFiles.applicability, file.applicability)
+              : isNull(vaultFiles.applicability),
+          ),
+        )
 
-    // Set new primary
-    await db
-      .update(vaultFiles)
-      .set({ isPrimaryModel: true })
-      .where(eq(vaultFiles.id, fileId))
+      await tx
+        .update(vaultFiles)
+        .set({ isPrimaryModel: true })
+        .where(eq(vaultFiles.id, fileId))
+    })
 
     // Log action
     await this.logAction({

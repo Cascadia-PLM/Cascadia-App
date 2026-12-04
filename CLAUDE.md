@@ -47,7 +47,7 @@ Related repositories:
 - **Validation**: TanStack Form + Zod
 - **Graph Visualization**: React Flow (@xyflow/react) + Dagre for layout
 - **AI Integration**: TanStack AI with Anthropic and OpenAI adapters
-- **CAD Conversion**: Python worker with pythonocc-core (STEP/IGES → STL/GLB)
+- **CAD Conversion**: OCCT 8.0.2 WebAssembly converter in the Node.js jobs worker (STEP/IGES → GLB); the legacy Python/pythonocc worker remains under `cascadia-workers-cad/` as an opt-in profile
 - **Testing**: Vitest (unit) + Playwright (E2E)
 - **Message Queue**: RabbitMQ
 - **Containerization**: Docker, Docker Compose
@@ -168,7 +168,7 @@ cascadia-design-engine/  Module: collaborative AI design + generative CAD
     ├── design-engine/      The engine: stages/, tools/, prompts/, materialize
     ├── cad-generation/     FreeCAD agent, assembly planner/renderer, DFM rules
     └── components/, routes/, server/routes/, jobs/, db/schema/, …
-cascadia-workers-cad/  Python worker: STEP/IGES → STL/GLB (pythonocc)
+cascadia-workers-cad/  Legacy Python worker: STEP/IGES → STL/GLB (pythonocc), opt-in profile
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-cad-converter
 cascadia-workers-cad-generator/   Python worker: parametric CAD + assemblies (CadQuery)
 cascadia-workers-freecad-runner/  Python worker: headless FreeCAD running AI-written scripts
@@ -841,6 +841,19 @@ from `modules.schema.ts`.
 Every worker that writes to the shared vault runs as uid 999 (pinned in each Dockerfile), because one worker creates the directories the next writes into.
 
 CI runs none of these workers' suites (only `cascadia-workers-commons`); they run locally — see `docs/development/python-worker-tests.md`.
+
+## CAD Conversion
+
+**CAD conversion** runs in the Node.js jobs worker by default: `cascadia-workers-job/src/handlers/conversion.ts` handles the `conversion.cad.step-to-stl` job type with the OCCT WebAssembly converter (`occt/occt-convert-child.js`, one SIGKILL-able child process per conversion), writing the GLB to the vault and making it the item's primary CAD model. The converter's `.js`/`.wasm` are not in the repository: `occt/converter-release.env` pins the release, the image build downloads it, and a source checkout runs `npm run occt:fetch`. The default Docker stack therefore needs no Python environment.
+
+Four things about that handler are easy to get wrong:
+
+- **It never waits inside a claimed job.** Conversions are single-flight — one per worker process and, through a PostgreSQL advisory lock, one per deployment — and a job that cannot start is given back with `JobService.releaseClaimedJob()`: parked like a retry, but with its attempt returned. Waiting in the handler would run down the job timeout, hold a worker concurrency slot and look like a dead worker to the stale-running sweep.
+- **The line is kept in the jobs table, oldest request first.** With the slot in hand the handler asks `JobService.findWaitingAhead()` and gives the slot up if an older conversion is waiting; whoever frees the slot — and every job that parks itself — calls `deliverNextConversion()`, which publishes the oldest waiting job if nobody is converting. That second caller is what closes the lost-wake-up race; the parked row's `nextRetryAt` (a minute) is only the backstop. A failed attempt inside its retry backoff is not in the line (`waitingToRun` in `JobService.ts` tells the two apart by `startedAt`, which a release clears and a failure keeps).
+- **The converter's deadline fires before the job timeout.** `conversionDeadlineMs()` caps it two minutes under the job type's ten, so a runaway conversion is killed by the handler and its error says so. It is retried: the deadline guards against a wedged native call, it is not a verdict on the file.
+- **Each way of stopping has one outcome** (`ConversionGiveUp` in `conversion.ts`): `retry` (timeout, crash, a host short of memory right now — asked only once the slot is held), `final` (the converter refused the file, or is not installed) or `beyond-this-converter` (a decomposition, a file over the size or projected-time policy, a kill at the wasm memory ceiling). Limits live in `conversion-limits.ts`.
+
+**Legacy Python converter** (`cascadia-workers-cad/`, pythonocc-core): an opt-in service (`--profile cad-python`) that also decomposes assemblies. `CAD_CONVERTER` selects the path — `node` (default), `python`, `multi` (Node first, Python for what is beyond it) or `off` (the API answers 503) — and the app, the jobs worker and the Python worker each read it, so all three must be given the same value. In `multi` only a `beyond-this-converter` stop is handed over: it re-types the job row to `conversion.cad.step-to-stl.python`, whose routing key only the Python worker consumes. A timeout or a crash is never handed over — the Python worker would spend minutes failing the same way. In `node`, `conversion-fallback-return.ts` consumes that key and gives such a job its ordinary type back. See `docs/deployment/cad-converter.md`.
 
 ## Windows-Specific Notes
 

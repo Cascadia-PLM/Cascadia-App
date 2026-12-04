@@ -292,6 +292,26 @@ export async function withTx<T>(
   return tx ? fn(tx) : db.transaction(fn, txConfig)
 }
 
+/**
+ * Take one connection out of the pool for the caller's exclusive use, until
+ * the caller's `release()`.
+ *
+ * For state that belongs to a database *session* rather than a transaction. A
+ * pooled query cannot hold any: its next statement may run on a different
+ * backend. A session-level advisory lock is the case this exists for — the
+ * CAD converter's fleet-wide single-flight takes one and holds it across a
+ * conversion that runs for minutes, far too long to sit inside a transaction,
+ * and the server drops it by itself if the process dies.
+ *
+ * Always the real pool, never the handle a test injected with `setTestDb`: a
+ * test's gate transaction is one backend and cannot contend with itself.
+ * Every reservation must be released, or the pool is one connection short for
+ * the life of the process.
+ */
+export function reserveConnection(): ReturnType<typeof queryClient.reserve> {
+  return queryClient.reserve()
+}
+
 // For migrations
 export const migrationClient = postgres(cleanConnString, {
   ...options,

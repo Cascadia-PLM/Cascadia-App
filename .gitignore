@@ -51,6 +51,14 @@ coverage/
 __pycache__/
 *.pyc
 
+# OCCT WebAssembly converter runtime assets.
+# `cascadia-workers-job/occt/converter-release.env` (the version + digest pin)
+# and `occt-convert-child.js` are tracked; the two assets below are downloaded
+# from the pinned release by `npm run occt:fetch` (source checkout) or by the
+# jobs-worker Dockerfile (image build). They are never committed.
+cascadia-workers-job/occt/occt-convert.js
+cascadia-workers-job/occt/occt-convert.wasm
+
 # pytest's run cache. It drops a .gitignore of its own, so this is belt and
 # braces — but the directory is also listed in .prettierignore, and keeping
 # both statements next to their subject is cheaper than remembering why only

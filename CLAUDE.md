@@ -17,7 +17,9 @@ The signature feature is "ECO-as-Branch" - each change order gets its own isolat
 This is `Cascadia-PLM/Cascadia-App`, the Cascadia PLM repository. Everything in
 it is AGPL v3 — core, the design engine module and every worker — and there is
 one app, built from `cascadia-app/`. Cascadia PLM LLC also offers the same code
-under a commercial license for organizations that cannot use the AGPL — see
+under a commercial license for organizations that cannot use the AGPL. That
+license never relicenses third-party copyleft components: they go to a
+commercial customer under their upstream licenses or are left out — see
 [LICENSING.md](./LICENSING.md).
 
 Every change lands here by pull request. See

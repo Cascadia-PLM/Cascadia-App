@@ -52,6 +52,7 @@ import {
   cadJobOutputFormats,
   configuredCadOutputFormats,
 } from '@/jobs/definitions/conversion/types'
+import { cadConverterModeFromEnv } from '@/jobs/definitions/conversion/mode'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
 import { takeFirst } from '@/db/take-first'
@@ -975,6 +976,16 @@ async function queueViewables(
 ): Promise<void> {
   const steps = files.filter((file) => STEP_FILE.test(file.fileName))
   if (steps.length === 0) return
+  // A deployment with no converter (CAD_CONVERTER=off) keeps the STEPs it
+  // just attached and simply has no viewer derivatives: queueing them would
+  // leave one job per part sitting 'queued' with nothing to consume it.
+  if (cadConverterModeFromEnv() === 'off') {
+    serviceLogger.info(
+      { files: steps.length },
+      'CAD conversion is off; not queueing viewables for the generated STEPs',
+    )
+    return
+  }
   const { JobService } = await import('@/jobs/JobService')
   const outputFormats = cadJobOutputFormats(configuredCadOutputFormats(), false)
   let failed = 0

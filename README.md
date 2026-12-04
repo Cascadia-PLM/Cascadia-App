@@ -62,7 +62,7 @@ A work order turns work instructions into a traveler, records every run and sign
 
 ## Try it in five minutes
 
-The demo stack runs Cascadia with PostgreSQL, RabbitMQ, the CAD converter and the jobs worker, pre-loaded with the demo data shown above. It needs Docker and nothing else; there is no need to clone the repository:
+The demo stack runs Cascadia with PostgreSQL, RabbitMQ and the jobs worker, which also runs CAD conversion, pre-loaded with the demo data shown above. It needs Docker and nothing else; there is no need to clone the repository:
 
 ```bash
 curl -O https://raw.githubusercontent.com/Cascadia-PLM/Cascadia-App/main/docker-compose.demo.yml
@@ -164,7 +164,7 @@ An npm workspace of four packages with a one-way dependency graph, a module that
 | `cascadia-design-engine` | Module: the collaborative AI design engine and its generative CAD                |
 | `cascadia-app`           | Composition root: entry points, build configuration, migrations, Dockerfile      |
 
-`cascadia-workers-cad` holds the Python CAD converter; `cascadia-workers-cad-generator` (CadQuery) and `cascadia-workers-freecad-runner` (headless FreeCAD) are the Python workers behind the design engine's CAD generation. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
+`cascadia-workers-job` also carries the CAD conversion path: an OCCT WebAssembly converter turns uploaded STEP/IGES files into the GLB the viewer loads, so a fresh stack needs no Python environment. `cascadia-workers-cad` holds the legacy Python converter, now an opt-in profile; `cascadia-workers-cad-generator` (CadQuery) and `cascadia-workers-freecad-runner` (headless FreeCAD) are the Python workers behind the design engine's CAD generation. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
 
 ### Extending it
 
@@ -190,7 +190,7 @@ Cascadia is **open source and dual-licensed**.
 
 Everything in this repository — parts, BOMs, ECO-as-Branch change management, documents, workflows, vault, search, APIs and the AI design engine — is licensed under the [GNU Affero General Public License v3.0 or later](./LICENSE), with unlimited users. There is no separate paid edition. The AGPL's network-use clause means that if you run a modified version of Cascadia as a service, you must make the source available to users of that service.
 
-If the AGPL doesn't work for your organization, a commercial license to the same code is available, as are support agreements — see [LICENSING.md](./LICENSING.md) or contact [kai@cascadiaplm.com](mailto:kai@cascadiaplm.com).
+If the AGPL doesn't work for your organization, a commercial license to the same code is available, as are support agreements. Third-party copyleft components keep their upstream licenses either way: under a commercial agreement they are provided on those terms or left out — see [LICENSING.md](./LICENSING.md) or contact [kai@cascadiaplm.com](mailto:kai@cascadiaplm.com).
 
 Contributions require signing the [CLA](./CLA.md); see [CONTRIBUTING.md](./CONTRIBUTING.md).
 

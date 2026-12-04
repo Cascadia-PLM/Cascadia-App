@@ -180,6 +180,27 @@ stringData:
   s3-secret-key: '...'
 ```
 
+Both deployments read these: the app stores uploads in the bucket, and the jobs
+worker converts CAD files out of it and writes the models back.
+
+### CAD Conversion
+
+Uploaded STEP/IGES files are converted by the jobs worker
+(`CAD_CONVERTER: 'node'` in `configmap.yaml`, the default), so `jobs/` is not
+optional if you want 3D previews of uploads. Two things in `jobs/deployment.yaml`
+exist for it:
+
+- **The vault.** The worker is given the same vault settings as the app. With
+  `VAULT_TYPE: 's3'` nothing more is needed. With `VAULT_TYPE: 'local'` the app
+  and the worker must mount one `ReadWriteMany` claim at `/app/vault`; the
+  `emptyDir` in `app/deployment.yaml` is private to its pod.
+- **Memory.** The limit is `5Gi`, because one conversion takes between one and
+  three gigabytes. Conversions run one at a time across every replica, so more
+  replicas do not convert more at once, and at most one pod is near its limit.
+
+See [CAD Conversion](../../../deployment/cad-converter.md) for the limits and
+the other converter modes.
+
 ## Scaling
 
 ### Horizontal Pod Autoscaler

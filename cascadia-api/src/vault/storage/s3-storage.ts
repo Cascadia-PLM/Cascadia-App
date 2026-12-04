@@ -27,6 +27,7 @@ export interface S3StorageConfigWithClient extends S3StorageConfig {
  * Stores files in an S3 bucket (or S3-compatible service like MinIO)
  */
 export class S3Storage implements VaultStorage {
+  readonly type = 's3' as const
   private client: S3Client
   private bucket: string
   private keyPrefix: string

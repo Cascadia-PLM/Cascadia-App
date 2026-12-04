@@ -29,6 +29,7 @@ import {
   cadOutputFormatsSchema,
   configuredCadOutputFormats,
 } from '@/jobs/definitions/conversion/types'
+import { assertCadConversionEnabled } from '@/jobs/definitions/conversion/mode'
 import { apiHandler, jsonResponse, parseQuery } from '@/api/handler'
 import {
   FileTooLargeError,
@@ -601,6 +602,10 @@ app.post(
       },
       async ({ body, params, request, user }) => {
         const { fileId } = params
+
+        // 503 when the deployment runs no converter (CAD_CONVERTER=off):
+        // nothing would ever consume the job.
+        assertCadConversionEnabled()
 
         // Conversion reads the source but writes a new attachment to its
         // target. The source only needs read authority; the output owner must

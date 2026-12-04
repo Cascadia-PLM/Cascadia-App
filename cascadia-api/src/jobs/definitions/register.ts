@@ -27,8 +27,12 @@ import { sessionCleanupConfig } from './session-cleanup/config'
 // Work instruction jobs
 import { wiPartChangedConfig } from './workinstruction/config'
 
-// CAD conversion jobs (Python worker)
-import { cadConversionConfig } from './conversion/config'
+// CAD conversion jobs (Node.js worker's wasm converter and/or the Python
+// worker, by CAD_CONVERTER — see ./conversion/mode)
+import {
+  cadConversionConfig,
+  cadConversionPythonFallbackConfig,
+} from './conversion/config'
 
 // PDF watermarking jobs (Node.js worker)
 import { watermarkPdfConfig } from './watermark/config'
@@ -51,6 +55,7 @@ JobTypeRegistry.register(eventsPruneConfig)
 JobTypeRegistry.register(sessionCleanupConfig)
 JobTypeRegistry.register(wiPartChangedConfig)
 JobTypeRegistry.register(cadConversionConfig)
+JobTypeRegistry.register(cadConversionPythonFallbackConfig)
 JobTypeRegistry.register(watermarkPdfConfig)
 JobTypeRegistry.register(importPartsConfig)
 JobTypeRegistry.register(importDocumentsConfig)

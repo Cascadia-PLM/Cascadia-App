@@ -18,6 +18,9 @@
  * from the storage service) may still throw untyped.
  */
 export interface VaultStorage {
+  /** The backend this adapter implements, as persisted on vault_files rows. */
+  readonly type: StorageConfig['type']
+
   /**
    * Store a file in the vault
    * @param path Relative path from vault root

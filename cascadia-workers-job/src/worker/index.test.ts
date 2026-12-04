@@ -37,6 +37,8 @@ import {
 import { z } from 'zod'
 import { JobService } from '@cascadia/api/jobs/JobService'
 import { JobTypeRegistry } from '@cascadia/api/jobs/registry'
+import { JobReleased } from '@cascadia/api/jobs/types'
+import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
 import { RabbitMQClient } from '@cascadia/api/jobs/rabbitmq/client'
 import { workerLogger } from '@cascadia/api/logging/logger'
 import type { Channel, ConsumeMessage } from 'amqplib'
@@ -48,8 +50,9 @@ const TEST_TYPE = 'test.jobs.worker-containment'
 const JOB_ID = '11111111-1111-4111-8111-111111111111'
 
 /** What the registered handler does on the next delivery. */
-let handlerBehaviour: () => Promise<Record<string, unknown>> = () =>
-  Promise.resolve({ ok: true })
+let handlerBehaviour: () => Promise<
+  Record<string, unknown> | JobReleased
+> = () => Promise.resolve({ ok: true })
 /** Payloads the handler was actually given, so "never executed" is checkable. */
 let executed: Array<unknown> = []
 
@@ -132,7 +135,10 @@ describe('jobs worker message handling', () => {
       retryDelays: [30000, 60000, 120000],
       priority: 'normal',
     })
-    JobTypeRegistry.registerHandler<unknown, Record<string, unknown>>({
+    JobTypeRegistry.registerHandler<
+      unknown,
+      Record<string, unknown> | JobReleased
+    >({
       type: TEST_TYPE,
       execute: (payload) => {
         executed.push(payload)
@@ -260,7 +266,11 @@ describe('jobs worker message handling', () => {
     await deliver(jobMessage())
 
     expect(executed).toHaveLength(0)
-    expect(markFailed).toHaveBeenCalledWith(JOB_ID, expect.any(String))
+    // Through the ordinary, retryable path: the attempts ledger converges it
+    // to 'failed', as the comment at the gate says.
+    expect(markFailed).toHaveBeenCalledWith(JOB_ID, expect.any(String), {
+      retryable: true,
+    })
     expect(fake.ack).toHaveBeenCalledOnce()
     expect(fake.nack).not.toHaveBeenCalled()
   })
@@ -280,6 +290,68 @@ describe('jobs worker message handling', () => {
     expect(markCompleted).toHaveBeenCalledOnce()
     expect(fake.ack).toHaveBeenCalledOnce()
     expect(fake.nack).not.toHaveBeenCalled()
+  })
+
+  it('acks a delivery the claim refuses, and never runs its handler', async () => {
+    // The claim is asked for as the type the message names, which is what
+    // lets JobService refuse a message published before the job was handed
+    // to another consumer: this worker picked its handler from that message.
+    const claim = vi.spyOn(JobService, 'claimJob').mockResolvedValue(null)
+    const markFailed = vi
+      .spyOn(JobService, 'markFailed')
+      .mockResolvedValue(undefined)
+
+    await deliver(jobMessage())
+
+    expect(claim).toHaveBeenCalledWith(JOB_ID, TEST_TYPE)
+    expect(executed).toEqual([])
+    expect(markFailed).not.toHaveBeenCalled()
+    expect(fake.ack).toHaveBeenCalledOnce()
+    expect(fake.nack).not.toHaveBeenCalled()
+  })
+
+  it('acks without settling a job its handler released', async () => {
+    vi.spyOn(JobService, 'claimJob').mockResolvedValue(
+      claimedJob({ widgetId: '44444444-4444-4444-8444-444444444444' }),
+    )
+    const markCompleted = vi
+      .spyOn(JobService, 'markCompleted')
+      .mockResolvedValue(undefined)
+    const markFailed = vi
+      .spyOn(JobService, 'markFailed')
+      .mockResolvedValue(undefined)
+    // What `JobService.releaseClaimedJob` hands a handler to return: the row
+    // is already parked for whoever claims it next.
+    handlerBehaviour = () => Promise.resolve(new JobReleased(JOB_ID, null))
+
+    await deliver(jobMessage())
+
+    // Neither outcome is this execution's to write. Completing the row would
+    // end a job nobody has run; failing it would spend one of its attempts.
+    expect(markCompleted).not.toHaveBeenCalled()
+    expect(markFailed).not.toHaveBeenCalled()
+    // Acked: the delivery is spent, and the parked row has its own wake-up.
+    expect(fake.ack).toHaveBeenCalledOnce()
+    expect(fake.nack).not.toHaveBeenCalled()
+  })
+
+  it('fails a job for good when its handler says retrying cannot help', async () => {
+    vi.spyOn(JobService, 'claimJob').mockResolvedValue(
+      claimedJob({ widgetId: '55555555-5555-4555-8555-555555555555' }),
+    )
+    vi.spyOn(JobService, 'addLog').mockResolvedValue(undefined)
+    const markFailed = vi
+      .spyOn(JobService, 'markFailed')
+      .mockResolvedValue(undefined)
+    handlerBehaviour = () =>
+      Promise.reject(new NonRetryableJobError('file is over the size limit'))
+
+    await deliver(jobMessage())
+
+    expect(markFailed).toHaveBeenCalledWith(JOB_ID, expect.any(String), {
+      retryable: false,
+    })
+    expect(fake.ack).toHaveBeenCalledOnce()
   })
 })
 

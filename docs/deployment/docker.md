@@ -27,6 +27,19 @@ docker build -t ghcr.io/cascadia-plm/cascadia-jobs-worker -f cascadia-workers-jo
 docker build -t ghcr.io/cascadia-plm/cascadia-cad-converter -f cascadia-workers-cad/Dockerfile .
 ```
 
+## Converter assets in a source checkout
+
+The jobs-worker image downloads the OCCT converter from its pinned release. A
+checkout that runs the worker from source instead needs the same assets:
+
+```bash
+npm run occt:fetch
+```
+
+This reads `cascadia-workers-job/occt/converter-release.env` — the single pin
+file the Dockerfile also sources — and verifies every SHA-256. The assets land
+in `cascadia-workers-job/occt/` and are git-ignored.
+
 ## Multi-Stage Dockerfile Builds
 
 All Node.js images use a four-stage build pattern to minimize image size and separate build-time from runtime dependencies.
@@ -60,6 +73,32 @@ Same four-stage pattern. Differences:
 - Health check hits `GET /health` on port 3002.
 - Default command runs `node .output/cascadia/server/jobs-worker.mjs`.
 
+### CAD conversion (jobs worker)
+
+By default the jobs worker also converts STEP/IGES files, in a child process
+running the OCCT WebAssembly converter its image carries. That makes it the
+one service here with a real memory requirement: a conversion takes between
+one and three gigabytes while it runs, the worker refuses to start one with
+less than 1.5 GB free, and it needs the vault mounted exactly as the app has
+it. The size, memory and time limits, what happens to a file that exceeds
+them, and the `CAD_CONVERTER` setting that moves conversion to the Python
+converter or turns it off are all in [CAD Conversion](./cad-converter.md).
+
+### CAD conversion output contract
+
+One job produces the same shape the Python worker produced:
+
+- `cadMetadata` on the GLB row: `software`, `polygonCount`, `hasColors`, and —
+  after the handler's GLB post-processor — `nodes: [{ nodeKey, name, path,
+polygonCount }]`, one entry per leaf part. The GLB's leaf nodes also carry
+  `extras.cascadiaNodeKey`, which the viewer uses for picking. Node keys are
+  the instance path joined by `/`, with `#2`, `#3`… on repeated paths.
+- A `thumbnail.png` vault row (`thumbnail` category) linked from the source,
+  GLB and STL rows through `thumbnail_file_id`; the converter renders it
+  in-process, so no Xvfb/browser is needed.
+- A binary STL vault row, exposed as `outputFileIds` (Python-parity field), and
+  the GLB as `glbFileIds`. Both are `cad_model` files; the GLB is made primary.
+
 ### CAD Converter (`cascadia-workers-cad/Dockerfile`)
 
 Uses a two-stage build with conda-pack:
@@ -82,11 +121,11 @@ The root `docker-compose.yml` provides the full development stack:
 # Core services (PostgreSQL + app + RabbitMQ)
 docker compose up -d
 
-# Add dev workers (jobs + CAD converter)
+# Add the dev jobs worker (source mount, live reload)
 docker compose --profile dev up -d
 
-# Add CAD services only
-docker compose --profile cad up -d
+# Add the legacy Python CAD converter, as the only converter
+CAD_CONVERTER=python docker compose --profile cad-python up -d
 
 # Add pgAdmin
 docker compose --profile tools up -d
@@ -94,14 +133,15 @@ docker compose --profile tools up -d
 
 ### Development Services
 
-| Service             | Profile      | Description                                      |
-| ------------------- | ------------ | ------------------------------------------------ |
-| `postgres`          | default      | PostgreSQL 18 database                           |
-| `app`               | default      | Core app (builds from local source)              |
-| `rabbitmq`          | default      | RabbitMQ with management UI                      |
-| `jobs-worker-dev`   | `dev`        | Jobs worker with source mount and `tsx watch`    |
-| `cad-converter-dev` | `dev`, `cad` | CAD converter built from `cascadia-workers-cad/` |
-| `pgadmin`           | `tools`      | pgAdmin 4 for database management                |
+| Service             | Profile      | Description                                                             |
+| ------------------- | ------------ | ----------------------------------------------------------------------- |
+| `postgres`          | default      | PostgreSQL 18 database                                                  |
+| `app`               | default      | Core app (builds from local source)                                     |
+| `rabbitmq`          | default      | RabbitMQ with management UI                                             |
+| `jobs-worker`       | default      | Jobs worker built from source; also converts CAD (`CAD_CONVERTER=node`) |
+| `jobs-worker-dev`   | `dev`        | Jobs worker with source mount and `tsx watch`                           |
+| `cad-converter-dev` | `cad-python` | Legacy Python CAD converter; requires `CAD_CONVERTER=python` or `multi` |
+| `pgadmin`           | `tools`      | pgAdmin 4 for database management                                       |
 
 ### Development Worker Notes
 

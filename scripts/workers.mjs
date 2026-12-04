@@ -39,6 +39,30 @@ const services = CAD_WORKERS.filter(([dir]) => existsSync(dir)).map(
 )
 
 /**
+ * `CAD_CONVERTER` decides whether the Python converter runs at all: `python`
+ * makes it the converter, `multi` runs it behind the Node converter, and
+ * `node` (the default) and `off` mean it is not started. Read here the way
+ * the worker reads it — from `.env`, loaded above — so the two cannot
+ * disagree about which converter this checkout runs.
+ */
+const CAD_CONVERTER = (process.env.CAD_CONVERTER ?? '').trim().toLowerCase()
+const CONVERTER_SERVICE = 'cad-converter-dev'
+const runsPythonConverter =
+  CAD_CONVERTER === 'python' || CAD_CONVERTER === 'multi'
+
+/** The containers this run starts and tails: every one but an unused converter. */
+const activeServices = services.filter(
+  (service) => service !== CONVERTER_SERVICE || runsPythonConverter,
+)
+
+/**
+ * The converter sits behind its own profile so that `--profile cad` — the
+ * design engine's workers — does not start it. Naming both profiles lets one
+ * compose command address whichever services are passed to it.
+ */
+const PROFILES = ['--profile', 'cad', '--profile', 'cad-python']
+
+/**
  * Refuse to start containerized workers against a database other than the
  * app's.
  *
@@ -80,8 +104,8 @@ try {
     case 'dev': {
       assertComposeDatabaseMatches()
       run(['compose', 'up', '-d', 'rabbitmq'])
-      if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'up', '-d', ...services, '--build'])
+      if (activeServices.length > 0) {
+        run(['compose', ...PROFILES, 'up', '-d', ...activeServices, '--build'])
       }
       execFileSync(
         'npx',
@@ -117,16 +141,18 @@ try {
       break
     }
     case 'stop':
+      // Every service, not only the active ones: a converter started under an
+      // earlier CAD_CONVERTER value is still this script's to stop.
       if (services.length > 0) {
-        run(['compose', '--profile', 'cad', 'stop', ...services])
+        run(['compose', ...PROFILES, 'stop', ...services])
       }
       break
     case 'logs':
-      if (services.length === 0) {
+      if (activeServices.length === 0) {
         console.error('No containerized CAD workers in this tree.')
         process.exit(1)
       }
-      run(['compose', '--profile', 'cad', 'logs', '-f', ...services])
+      run(['compose', ...PROFILES, 'logs', '-f', ...activeServices])
       break
     default:
       console.error(

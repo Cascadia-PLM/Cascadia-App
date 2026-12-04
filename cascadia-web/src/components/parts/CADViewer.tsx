@@ -11,7 +11,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { Canvas, useFrame, useThree } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import {
   ContactShadows,
   Environment,
@@ -26,7 +26,7 @@ import {
 import * as THREE from 'three'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { BACKGROUND_PRESETS } from './CADViewerTypes'
-import { CADModel } from './CADModel'
+import { CADModel, CAD_MODEL_ROOT_USERDATA } from './CADModel'
 import type {
   BackgroundPreset,
   EnvironmentConfig,
@@ -146,12 +146,12 @@ interface CADViewerProps {
    * read as distinct colors.
    */
   comparison?: CADComparison | null
-  /** Two-point distance measurement mode; camera controls are paused while on. */
+  /** Measurement mode: clicks pick points or faces, drags still orbit. */
   measureEnabled?: boolean
-  /** Instance paths hidden in the model; ancestors and subtrees follow. */
-  hiddenPaths?: Array<Array<string>>
-  /** Instance path of the only visible part; its ancestors stay visible too. */
-  soloPath?: Array<string> | null
+  /** Parts hidden in the model, by glTF node key. */
+  hiddenNodeKeys?: Array<string>
+  /** Node key of the only part drawn, when one is isolated. */
+  soloNodeKey?: string | null
   /**
    * The part of the assembly drawn as selected, by glTF node key.
    *
@@ -235,8 +235,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       hasEmbeddedColors = false,
       comparison = null,
       measureEnabled = false,
-      hiddenPaths,
-      soloPath = null,
+      hiddenNodeKeys,
+      soloNodeKey = null,
       selectedNodeKey = null,
       onNodeSelect,
       onLoad,
@@ -353,9 +353,11 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       [clearMeasurements],
     )
 
+    // Measurements belong to the model they were taken on: leaving the mode
+    // or opening another file drops them.
     useEffect(() => {
-      if (!measureEnabled) clearMeasurements()
-    }, [measureEnabled, clearMeasurements])
+      clearMeasurements()
+    }, [measureEnabled, fileUrl, clearMeasurements])
 
     useEffect(() => {
       if (!measureEnabled) return
@@ -587,8 +589,6 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
       (l) => slotState(l.slot).status === 'failed',
     )
 
-    // Metres are the glTF convention and what the wasm converter writes; the
-    // readout states that explicitly and gives millimetres alongside.
     const hasMeasurements = measurePairs.length > 0
 
     return (
@@ -662,7 +662,6 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
 
             {/* Drag state for the hover raycast suppression. */}
             <NavigationTracker onChange={setIsNavigating} />
-            <CameraOrbitGuard />
 
             {/* Scene Background */}
             <SceneBackground
@@ -695,8 +694,8 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
                   hasEmbeddedColors={layer.hasEmbeddedColors}
                   tint={layer.tint}
                   visible={layer.visible}
-                  hiddenPaths={hiddenPaths}
-                  soloPath={soloPath}
+                  hiddenNodeKeys={hiddenNodeKeys}
+                  soloNodeKey={soloNodeKey}
                   renderOrder={layer.slot === 'A' ? 0 : 1}
                   selectedNodeKey={selectable ? selectedNodeKey : null}
                   hoveredNodeKey={hoverEnabled ? hoveredNodeKey : null}
@@ -897,7 +896,7 @@ export const CADViewer = forwardRef<CADViewerHandle, CADViewerProps>(
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Rotate freely; hover a face to preview it, then click two{' '}
                 {measureKind === 'points' ? 'points' : 'faces'} on the model;
-                each pair stays as its own line. Units: m (mm, glTF metres).
+                each pair stays as its own line.
               </p>
             ) : (
               <ul className="max-h-40 space-y-1 overflow-y-auto text-xs tabular-nums">
@@ -1272,15 +1271,17 @@ function CameraAutoFit({
 }) {
   const { camera, size } = useThree()
 
-  // Re-fit only when what the fit depends on actually changes. The effect's
-  // dependencies include object identities (`bounds`, `size`) that can change
-  // on unrelated re-renders — e.g. the drag-state update on pointer-up — and
-  // re-fitting then yanks the camera back to the ISO view while the user is
-  // rotating. Numeric signature in, object churn out.
+  // Re-fit only when what is framed actually changes: the model or the
+  // projection. The effect's dependencies include object identities (`bounds`,
+  // `size`) that change on unrelated re-renders — e.g. the drag-state update
+  // on pointer-up — and re-fitting then yanks the camera back to the ISO view
+  // while the user is rotating. Numeric signature in, object churn out.
+  //
+  // The viewport is read at fit time but is deliberately not part of the
+  // signature: resizing the window or entering fullscreen must keep the view
+  // the user set up.
   const fitKey = [
     projection,
-    size.width,
-    size.height,
     bounds.center.x,
     bounds.center.y,
     bounds.center.z,
@@ -1294,8 +1295,6 @@ function CameraAutoFit({
     if (lastFitRef.current === fitKey) return
     lastFitRef.current = fitKey
     applyStandardView(camera, controlsRef.current, bounds, 'iso', size)
-    // Tell the orbit-distance guard this change was intentional.
-    window.dispatchEvent(new Event('cascadia-cad-refit'))
   }, [bounds, camera, controlsRef, projection, size, fitKey])
 
   return null
@@ -1351,65 +1350,6 @@ function NavigationTracker({
   return null
 }
 
-/**
- * Keeps the orbit radius stable unless something deliberately changed it.
- *
- * drei's `GizmoHelper` computes its tween radius from the world origin while
- * orbiting around the controls target, so on a CAD model (native coordinates,
- * far from the origin) every cube click multiplied the camera distance — the
- * view crept outwards a little per press. Doing the click ourselves fixes the
- * tween; this guard makes the invariant hold whichever code path moves the
- * camera: rotation must not change the distance to the target. Wheel zoom and
- * refits are intentional and are allowed to change it.
- */
-function CameraOrbitGuard() {
-  const { camera, controls, gl } = useThree()
-  const expected = useRef<number | null>(null)
-  const zooming = useRef(false)
-  const zoomTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useEffect(() => {
-    const canvas = gl.domElement
-    const onWheel = () => {
-      zooming.current = true
-      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
-      zoomTimer.current = setTimeout(() => {
-        zooming.current = false
-      }, 250)
-    }
-    const onRefit = () => {
-      expected.current = null
-    }
-    canvas.addEventListener('wheel', onWheel, { passive: true })
-    window.addEventListener('cascadia-cad-refit', onRefit)
-    return () => {
-      canvas.removeEventListener('wheel', onWheel)
-      window.removeEventListener('cascadia-cad-refit', onRefit)
-      if (zoomTimer.current !== null) clearTimeout(zoomTimer.current)
-    }
-  }, [gl])
-
-  useFrame(() => {
-    const target = (controls as { target?: THREE.Vector3 } | null)?.target
-    if (!target) return
-    const distance = camera.position.distanceTo(target)
-    if (zooming.current || expected.current === null || expected.current <= 0) {
-      expected.current = distance
-      return
-    }
-    // 0.5% tolerance keeps sub-pixel damping drift from jittering the camera.
-    if (Math.abs(distance - expected.current) / expected.current > 0.005) {
-      const direction = camera.position.clone().sub(target).normalize()
-      camera.position.copy(target).addScaledVector(direction, expected.current)
-      camera.updateMatrixWorld()
-    } else {
-      expected.current = distance
-    }
-  })
-
-  return null
-}
-
 type MeasureKind = 'points' | 'faces'
 
 interface MeasurePick {
@@ -1440,16 +1380,18 @@ const MEASURE_COLORS = [
   '#818cf8',
 ]
 
-/** Formats a measured distance with explicit units (glTF models are metres). */
-function formatMeasuredDistance(metres: number, fileType: string): string {
-  if (fileType !== 'glb') {
-    return `${metres.toFixed(3)} model units`
-  }
-  return `${metres.toFixed(3)} m (${(metres * 1000).toFixed(1)} mm)`
-}
-
-function formatMillimetres(metres: number): string {
-  return `${(metres * 1000).toFixed(1)} mm`
+/**
+ * A measured length with its unit.
+ *
+ * Every GLB the application stores is in millimetres — both CAD converters
+ * write that frame (`glb-nodes.ts` in the jobs worker, `gltf_writer.py` in the
+ * Python one), not glTF's nominal metres. An STL or OBJ carries no unit at
+ * all, so its lengths are reported in the file's own units rather than
+ * guessed at.
+ */
+function formatLength(length: number, fileType: string): string {
+  if (fileType !== 'glb') return `${length.toFixed(3)} units`
+  return `${length.toFixed(2)} mm`
 }
 
 /**
@@ -1463,14 +1405,15 @@ function summarizeMeasurement(
   const dx = Math.abs(pair.end.point.x - pair.start.point.x)
   const dy = Math.abs(pair.end.point.y - pair.start.point.y)
   const dz = Math.abs(pair.end.point.z - pair.start.point.z)
-  const deltas = `ΔX ${formatMillimetres(dx)} · ΔY ${formatMillimetres(
+  const deltas = `ΔX ${formatLength(dx, fileType)} · ΔY ${formatLength(
     dy,
-  )} · ΔZ ${formatMillimetres(dz)}`
+    fileType,
+  )} · ΔZ ${formatLength(dz, fileType)}`
 
   if (pair.kind === 'points') {
     const distance = pair.start.point.distanceTo(pair.end.point)
     return {
-      primary: `distance ${formatMeasuredDistance(distance, fileType)}`,
+      primary: `distance ${formatLength(distance, fileType)}`,
       secondary: deltas,
     }
   }
@@ -1493,7 +1436,7 @@ function summarizeMeasurement(
     ),
   )
   return {
-    primary: `face distance ${formatMeasuredDistance(
+    primary: `face distance ${formatLength(
       separation,
       fileType,
     )} (±${angle.toFixed(2)}°)`,
@@ -1538,8 +1481,7 @@ function MeasurePicker({
         .find(
           (candidate) =>
             candidate.object.type === 'Mesh' &&
-            candidate.object.visible &&
-            candidate.object.userData.cadMeasureMarker !== true,
+            isVisibleModelSurface(candidate.object),
         )
       if (!hit) return null
       // Face normals are local; the plane measurement needs them in world
@@ -1603,6 +1545,24 @@ function MeasurePicker({
   }, [gl, scene, camera, raycaster, onPick, onHover, hoverFaces])
 
   return null
+}
+
+/**
+ * Is this object part of a model, and drawn?
+ *
+ * The scene also holds the grid, the contact-shadow catcher and the
+ * measurement's own markers, all of them meshes a ray can hit; and three.js
+ * raycasts invisible objects, so a hidden part or a compare layer that is
+ * switched off would otherwise still take the pick.
+ */
+function isVisibleModelSurface(object: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object
+  while (current) {
+    if (!current.visible) return false
+    if (current.userData[CAD_MODEL_ROOT_USERDATA] === true) return true
+    current = current.parent
+  }
+  return false
 }
 
 /** World-space corners of the triangle a raycast hit. */
@@ -1700,11 +1660,7 @@ function MeasureFaceHighlight({
   )
   if (!geometry) return null
   return (
-    <mesh
-      geometry={geometry}
-      userData={{ cadMeasureMarker: true }}
-      renderOrder={998}
-    >
+    <mesh geometry={geometry} renderOrder={998}>
       <meshBasicMaterial
         color={color}
         transparent
@@ -1739,7 +1695,6 @@ function MeasureMarkers({
           depthWrite: false,
         })
         const object = new THREE.Line(geometry, material)
-        object.userData.cadMeasureMarker = true
         object.renderOrder = 999
         return object
       }),
@@ -1757,11 +1712,7 @@ function MeasureMarkers({
 
   const radius = Math.max(maxDim * 0.004, 0.001)
   const marker = (point: THREE.Vector3, color: string) => (
-    <mesh
-      position={point}
-      userData={{ cadMeasureMarker: true }}
-      renderOrder={999}
-    >
+    <mesh position={point} renderOrder={999}>
       <sphereGeometry args={[radius, 16, 16]} />
       <meshBasicMaterial color={color} depthTest={false} depthWrite={false} />
     </mesh>

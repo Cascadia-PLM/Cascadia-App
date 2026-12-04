@@ -55,20 +55,9 @@ export function CADPartTree({
   const [query, setQuery] = useState('')
   const rowRefs = useRef(new Map<string, HTMLDivElement>())
 
-  const hiddenPaths = useMemo(
-    () =>
-      visibility.hiddenNodeKeys.map(
-        (key) => tree.byKey.get(key)?.node?.path ?? key.split('/'),
-      ),
-    [visibility.hiddenNodeKeys, tree],
-  )
-  const soloPath = useMemo(
-    () =>
-      visibility.soloNodeKey
-        ? (tree.byKey.get(visibility.soloNodeKey)?.node?.path ??
-          visibility.soloNodeKey.split('/'))
-        : null,
-    [visibility.soloNodeKey, tree],
+  const hiddenKeys = useMemo(
+    () => new Set(visibility.hiddenNodeKeys),
+    [visibility.hiddenNodeKeys],
   )
   const hasHiddenOrSolo =
     visibility.hiddenNodeKeys.length > 0 || visibility.soloNodeKey !== null
@@ -334,15 +323,11 @@ export function CADPartTree({
                 const node = item.node
                 const isSelected =
                   node !== null && node.nodeKey === selectedNodeKey
-                const nodePath = node?.path ?? null
                 const hiddenRow =
-                  nodePath !== null &&
-                  (hiddenPaths.some((hidden) =>
-                    isTreePathPrefix(hidden, nodePath),
-                  ) ||
-                    (soloPath !== null &&
-                      !isTreePathPrefix(nodePath, soloPath) &&
-                      !isTreePathPrefix(soloPath, nodePath)))
+                  node !== null &&
+                  (hiddenKeys.has(node.nodeKey) ||
+                    (visibility.soloNodeKey !== null &&
+                      visibility.soloNodeKey !== node.nodeKey))
                 return (
                   <div
                     key={item.id}
@@ -467,12 +452,6 @@ export function CADPartTree({
   )
 }
 
-/** True when the first instance path is the second or one of its ancestors. */
-function isTreePathPrefix(prefix: Array<string>, path: Array<string>): boolean {
-  if (prefix.length > path.length) return false
-  return prefix.every((segment, index) => segment === path[index])
-}
-
 /** Small badge describing how a node's PLM part was resolved. */
 function ResolutionBadge({ node }: { node: CadModelNode }) {
   if (node.resolution === 'manual') {
@@ -534,6 +513,8 @@ interface PartTree {
 }
 
 const ID_SEPARATOR = '\u0001'
+/** Sets a leaf's id apart from an assembly row that happens to share its name. */
+const LEAF_SEPARATOR = '\u0002'
 
 /**
  * Build the nested tree from the nodes' instance paths.
@@ -542,6 +523,11 @@ const ID_SEPARATOR = '\u0001'
  * its last segment; older/partial data may omit the leaf, so it is appended
  * when absent. Ancestors are shared by path, which is what groups siblings
  * under one assembly row.
+ *
+ * A leaf is not shared by path. Every occurrence of a part has the same path
+ * — four bolts under one bracket are four nodes with one path between them —
+ * and what tells them apart is the node key (`…/BOLT`, `…/BOLT#2`). So a leaf
+ * row is identified by its key, and each occurrence gets a row of its own.
  */
 function buildPartTree(nodes: Array<CadModelNode>): PartTree {
   const roots: Array<PartTreeItem> = []
@@ -574,11 +560,16 @@ function buildPartTree(nodes: Array<CadModelNode>): PartTree {
     const path = node.path.slice()
     const last = path[path.length - 1]
     if (last === leafName || last === node.nodeKey) path.pop()
-    const segments = [...path, leafName]
-    const leaf = ensure(segments)
-    if (leaf.node === null) {
-      leaf.node = node
-      leaf.matchText = [
+    const parent = path.length > 0 ? ensure(path) : null
+    const leaf: PartTreeItem = {
+      id: `${parent?.id ?? ''}${LEAF_SEPARATOR}${node.nodeKey}`,
+      depth: path.length,
+      label: leafName,
+      parentId: parent?.id ?? null,
+      node,
+      children: [],
+      partCount: 0,
+      matchText: [
         leafName,
         node.nodeKey,
         [...path, leafName].join(' '),
@@ -589,9 +580,12 @@ function buildPartTree(nodes: Array<CadModelNode>): PartTree {
           (text): text is string => typeof text === 'string' && text.length > 0,
         )
         .join(' ')
-        .toLowerCase()
-      byKey.set(node.nodeKey, leaf)
+        .toLowerCase(),
     }
+    byId.set(leaf.id, leaf)
+    byKey.set(node.nodeKey, leaf)
+    if (parent) parent.children.push(leaf)
+    else roots.push(leaf)
   }
 
   const finalize = (item: PartTreeItem): number => {

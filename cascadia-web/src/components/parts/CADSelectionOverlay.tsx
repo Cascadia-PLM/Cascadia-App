@@ -11,6 +11,7 @@ import {
   Link2,
   MousePointerClick,
 } from 'lucide-react'
+import type { CADPartTreeVisibility } from './CADPartTree'
 import type { CADSelectionState } from './useCADSelectionState'
 import type { CadModelNode } from '@cascadia/commons/vault/cad-nodes'
 import {
@@ -104,13 +105,7 @@ export function CADSelectionMenu({
   /** Open the dialog that says what this node actually is. */
   onRelink: () => void
   /** Show/hide controls for the selected part, when the viewer offers them. */
-  visibility?: {
-    hiddenNodeKeys: Array<string>
-    soloNodeKey: string | null
-    onHide: (nodeKey: string) => void
-    onShowOnly: (nodeKey: string) => void
-    onShowAll: () => void
-  }
+  visibility?: CADPartTreeVisibility
 }) {
   const navigate = useNavigate()
   const node = selection.selectedNode

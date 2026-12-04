@@ -7,6 +7,7 @@ import { STLLoader } from 'three/examples/jsm/loaders/STLLoader.js'
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { useThree } from '@react-three/fiber'
 import { MATERIAL_PRESETS } from './CADViewerTypes'
 import type { MaterialPreset, RenderMode } from './CADViewerTypes'
 import type { ThreeEvent } from '@react-three/fiber'
@@ -59,7 +60,13 @@ const NODE_KEY_EXTRA = 'cascadiaNodeKey'
 const NODE_KEY_USERDATA = 'cascadiaPartKey'
 
 /** Stable empty default, so a viewer without visibility state does not re-run the effect. */
-const NO_HIDDEN_PATHS: Array<Array<string>> = []
+const NO_HIDDEN_KEYS: Array<string> = []
+
+/**
+ * Marks the object a model hangs from, so the measure tool can tell model
+ * surfaces from the grid, the shadow catcher and its own markers.
+ */
+export const CAD_MODEL_ROOT_USERDATA = 'cadModelRoot'
 
 /** Emissive tints for the two highlight states, and how hard to drive them. */
 const HIGHLIGHT = {
@@ -91,24 +98,6 @@ function tagPartNodes(scene: THREE.Object3D): number {
   return count
 }
 
-/** Instance path the converter wrote onto a part node, if present. */
-function nodePathOf(object: THREE.Object3D): Array<string> | null {
-  const path: unknown = object.userData.cascadiaPath
-  if (
-    Array.isArray(path) &&
-    path.length > 0 &&
-    path.every((segment) => typeof segment === 'string')
-  ) {
-    return path
-  }
-  return null
-}
-
-function isPathPrefix(prefix: Array<string>, path: Array<string>): boolean {
-  if (prefix.length > path.length) return false
-  return prefix.every((segment, index) => segment === path[index])
-}
-
 /** True when the object or any ancestor is currently invisible. */
 function isHiddenByAncestor(object: THREE.Object3D): boolean {
   let current: THREE.Object3D | null = object
@@ -117,6 +106,30 @@ function isHiddenByAncestor(object: THREE.Object3D): boolean {
     current = current.parent
   }
   return false
+}
+
+/**
+ * True when the tree's hide/show-only state hides the object: it or an
+ * ancestor *below* `root` is invisible. The root's own flag is the layer
+ * toggle, which is a different question.
+ */
+function isHiddenWithin(object: THREE.Object3D, root: THREE.Object3D): boolean {
+  let current: THREE.Object3D | null = object
+  while (current && current !== root) {
+    if (!current.visible) return true
+    current = current.parent
+  }
+  return false
+}
+
+/** One mesh's feature edges, already in the scene root's space. */
+interface EdgePart {
+  mesh: THREE.Mesh
+  edges: THREE.BufferGeometry
+}
+
+function disposeEdgeParts(parts: Array<EdgePart> | null): void {
+  for (const part of parts ?? []) part.edges.dispose()
 }
 
 /** The part a pointer event landed on, or null if it landed on a flat model. */
@@ -221,8 +234,8 @@ export function CADModel({
   tint = null,
   visible = true,
   renderOrder = 0,
-  hiddenPaths = NO_HIDDEN_PATHS,
-  soloPath = null,
+  hiddenNodeKeys = NO_HIDDEN_KEYS,
+  soloNodeKey = null,
   selectedNodeKey = null,
   hoveredNodeKey = null,
   onNodePointerMove,
@@ -241,10 +254,14 @@ export function CADModel({
   tint?: { color: string; opacity: number } | null
   visible?: boolean
   renderOrder?: number
-  /** Instance paths hidden in the model; their subtrees are hidden too. */
-  hiddenPaths?: Array<Array<string>>
-  /** Only this instance path (its ancestors and subtree) stays visible. */
-  soloPath?: Array<string> | null
+  /**
+   * Parts hidden in the model, by node key. A key and not an instance path:
+   * every occurrence of a part shares its path, and only the key tells two
+   * bolts under one bracket apart.
+   */
+  hiddenNodeKeys?: Array<string>
+  /** When set, the only part drawn. */
+  soloNodeKey?: string | null
   /** Part drawn as selected, by node key. */
   selectedNodeKey?: string | null
   /** Part drawn as hovered, by node key. */
@@ -279,6 +296,9 @@ export function CADModel({
   /** Merged feature-edge overlay for `shaded-edges`, built once per scene. */
   const edgeOverlayRef = useRef<THREE.LineSegments | null>(null)
   const edgeMaterialRef = useRef<THREE.LineBasicMaterial | null>(null)
+  /** Per-mesh edges the overlay is merged from, kept so hiding a part is a re-merge. */
+  const edgePartsRef = useRef<Array<EdgePart> | null>(null)
+  const gl = useThree((state) => state.gl)
   const wireframe = renderMode === 'wireframe'
 
   // Use refs for callbacks to avoid restarting the load when parent re-renders
@@ -333,6 +353,7 @@ export function CADModel({
           originalMaterialsRef.current = origMats
 
           const partNodeCount = tagPartNodes(scene)
+          scene.userData[CAD_MODEL_ROOT_USERDATA] = true
           // The file's own materials are the source of truth; the vault flag is
           // only set for the in-house converter's output.
           setDetectedEmbeddedColors(hasEmbeddedMaterials(scene))
@@ -458,6 +479,8 @@ export function CADModel({
       disposablesRef.current = { geometry: null, gltfScene: null }
       disposeEdgeOverlay(edgeOverlayRef.current)
       edgeOverlayRef.current = null
+      disposeEdgeParts(edgePartsRef.current)
+      edgePartsRef.current = null
       edgeMaterialRef.current?.dispose()
       edgeMaterialRef.current = null
       // Dispose cached original materials
@@ -564,76 +587,6 @@ export function CADModel({
     renderOrder,
   ])
 
-  // Feature-edge overlay for 'shaded-edges'.
-  //
-  // The converted GLB carries 85 glTF meshes but 34,899 primitives, which
-  // three.js turns into 34,899 Mesh children. One `EdgesGeometry`+`LineSegments`
-  // per mesh meant 34,899 extra draw calls and froze the renderer, so instead
-  // each mesh's edge geometry is transformed into the scene root's space and
-  // merged into a single LineSegments — one draw call. It is built lazily on
-  // the first switch into the mode and cached until the model changes; leaving
-  // the mode only detaches it. The console line is the cost measurement the
-  // product decision (viewer vs. converter-side edge extraction) depends on.
-  useEffect(() => {
-    if (!gltfScene) return
-
-    if (renderMode !== 'shaded-edges' || isTinted) {
-      edgeOverlayRef.current?.removeFromParent()
-      return
-    }
-    if (edgeOverlayRef.current) {
-      if (edgeOverlayRef.current.parent !== gltfScene) {
-        gltfScene.add(edgeOverlayRef.current)
-      }
-      return
-    }
-
-    if (!edgeMaterialRef.current) {
-      edgeMaterialRef.current = new THREE.LineBasicMaterial({
-        color: 0x0f172a,
-      })
-    }
-    const material = edgeMaterialRef.current
-    const started = performance.now()
-    gltfScene.updateWorldMatrix(true, true)
-    const rootInverse = new THREE.Matrix4().copy(gltfScene.matrixWorld).invert()
-    const relative = new THREE.Matrix4()
-    const parts: Array<THREE.BufferGeometry> = []
-    let meshCount = 0
-
-    gltfScene.traverse((child) => {
-      if (!(child instanceof THREE.Mesh)) return
-      meshCount += 1
-      const edges = new THREE.EdgesGeometry(
-        child.geometry,
-        EDGE_THRESHOLD_DEGREES,
-      )
-      relative.multiplyMatrices(rootInverse, child.matrixWorld)
-      edges.applyMatrix4(relative)
-      parts.push(edges)
-    })
-
-    const merged = parts.length > 0 ? mergeGeometries(parts, false) : null
-    for (const part of parts) part.dispose()
-    if (!merged) {
-      console.warn(
-        '[CAD viewer] shaded-edges: no mesh geometry to derive edges from',
-      )
-      return
-    }
-    merged.computeBoundingSphere()
-    const segmentCount = (merged.attributes.position?.count ?? 0) / 2
-    const overlay = new THREE.LineSegments(merged, material)
-    overlay.renderOrder = 2
-    // Decoration only: feature lines must never win a pick.
-    overlay.raycast = () => {}
-    edgeOverlayRef.current = overlay
-    gltfScene.add(overlay)
-    console.info(
-      `[CAD viewer] shaded-edges: merged ${meshCount} meshes into ${segmentCount} segments in ${(performance.now() - started).toFixed(0)} ms`,
-    )
-  }, [gltfScene, renderMode, isTinted])
-
   // Light the selected and hovered parts.
   //
   // Deliberately a second pass that mutates `emissive` rather than a branch
@@ -692,32 +645,110 @@ export function CADModel({
     tintOpacity,
   ])
 
-  // Tree visibility: hidden subtrees and solo mode combine with each object's
+  // Tree visibility: hidden parts and show-only combine with each object's
   // original visibility, so clearing them restores the model exactly.
   useEffect(() => {
     if (!gltfScene) return
     const base = baseVisibilityRef.current
+    const hidden = new Set(hiddenNodeKeys)
     const apply = (object: THREE.Object3D, parentVisible: boolean): void => {
       if (!base.has(object)) base.set(object, object.visible)
       let visibleHere = base.get(object) === true && parentVisible
       if (visibleHere) {
-        const path = nodePathOf(object)
-        if (path) {
-          const hidden = hiddenPaths.some((hiddenPath) =>
-            isPathPrefix(hiddenPath, path),
-          )
-          const outsideSolo =
-            soloPath !== null &&
-            !isPathPrefix(path, soloPath) &&
-            !isPathPrefix(soloPath, path)
-          if (hidden || outsideSolo) visibleHere = false
+        // Read from the part node itself, not the copy cached on its meshes:
+        // one flag per part hides everything beneath it.
+        const key: unknown = object.userData[NODE_KEY_EXTRA]
+        if (typeof key === 'string' && key !== '') {
+          if (
+            hidden.has(key) ||
+            (soloNodeKey !== null && key !== soloNodeKey)
+          ) {
+            visibleHere = false
+          }
         }
       }
       object.visible = visibleHere
       for (const child of object.children) apply(child, visibleHere)
     }
-    for (const child of gltfScene.children) apply(child, true)
-  }, [gltfScene, hiddenPaths, soloPath])
+    for (const child of gltfScene.children) {
+      // The edge overlay is ours, not the model's, and is rebuilt below.
+      if (child !== edgeOverlayRef.current) apply(child, true)
+    }
+  }, [gltfScene, hiddenNodeKeys, soloNodeKey])
+
+  // Feature-edge overlay for 'shaded-edges'.
+  //
+  // A converted assembly is tens of thousands of three.js meshes (one per glTF
+  // primitive), and an `EdgesGeometry` + `LineSegments` each is that many extra
+  // draw calls. So each mesh's edges are transformed into the scene root's
+  // space and merged into a single LineSegments: one draw call.
+  //
+  // Deriving the edges is the expensive half, so it happens once per model, on
+  // the first switch into the mode. The merge is redone whenever the set of
+  // visible parts changes — which is why this effect sits after the visibility
+  // one — so a hidden part does not leave its outline behind.
+  useEffect(() => {
+    if (!gltfScene) return
+
+    disposeEdgeOverlay(edgeOverlayRef.current)
+    edgeOverlayRef.current = null
+    if (renderMode !== 'shaded-edges' || isTinted) return
+
+    if (!edgePartsRef.current) {
+      gltfScene.updateWorldMatrix(true, true)
+      const rootInverse = new THREE.Matrix4()
+        .copy(gltfScene.matrixWorld)
+        .invert()
+      const relative = new THREE.Matrix4()
+      const parts: Array<EdgePart> = []
+      gltfScene.traverse((child) => {
+        if (!(child instanceof THREE.Mesh)) return
+        const edges = new THREE.EdgesGeometry(
+          child.geometry,
+          EDGE_THRESHOLD_DEGREES,
+        )
+        relative.multiplyMatrices(rootInverse, child.matrixWorld)
+        edges.applyMatrix4(relative)
+        parts.push({ mesh: child, edges })
+      })
+      edgePartsRef.current = parts
+    }
+
+    const visibleEdges = edgePartsRef.current
+      .filter((part) => !isHiddenWithin(part.mesh, gltfScene))
+      .map((part) => part.edges)
+    const merged =
+      visibleEdges.length > 0 ? mergeGeometries(visibleEdges, false) : null
+    if (!merged) return
+    merged.computeBoundingSphere()
+
+    if (!edgeMaterialRef.current) {
+      edgeMaterialRef.current = new THREE.LineBasicMaterial({
+        color: 0x0f172a,
+      })
+    }
+    const overlay = new THREE.LineSegments(merged, edgeMaterialRef.current)
+    overlay.renderOrder = 2
+    // Decoration only: feature lines must never win a pick.
+    overlay.raycast = () => {}
+    edgeOverlayRef.current = overlay
+    gltfScene.add(overlay)
+  }, [gltfScene, renderMode, isTinted, hiddenNodeKeys, soloNodeKey])
+
+  // The viewer bakes its shadow map once instead of re-rendering it every
+  // frame (`ModelShadowLight`), so anything that changes what casts a shadow
+  // has to ask for a re-bake — otherwise a hidden part keeps its shadow.
+  useEffect(() => {
+    gl.shadowMap.needsUpdate = true
+  }, [
+    gl,
+    gltfScene,
+    geometry,
+    visible,
+    hiddenNodeKeys,
+    soloNodeKey,
+    tintOpacity,
+  ])
 
   const mat = MATERIAL_PRESETS[materialPreset]
   // Translucent tints don't write depth or cast shadows — overlapping
@@ -770,6 +801,7 @@ export function CADModel({
     <mesh
       ref={meshRef}
       geometry={geometry}
+      userData={{ [CAD_MODEL_ROOT_USERDATA]: true }}
       visible={visible}
       renderOrder={renderOrder}
       castShadow={tintIsSolid}

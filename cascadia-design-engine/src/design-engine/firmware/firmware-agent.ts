@@ -32,7 +32,9 @@ import {
   streamChunkErrorToError,
 } from '../stages/stream-error'
 import { runWorkerJob } from '../worker-job'
+import { asServerTools, describeSkillUse, openSkillAccess } from '../skills'
 import type { FirmwareUnit, PinAssignment } from '../multidomain-types'
+import type { SkillAccess } from '../skills'
 import type { UsageAccumulator } from '@/ai/usage'
 import type { FirmwareBuildResult } from '@/jobs/definitions/firmware/types'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
@@ -78,6 +80,11 @@ export interface FirmwareAgentOptions {
     model: string | null
   }) => void
   onProgress?: (text: string) => void
+  /**
+   * The skills this conversation can consult. Left out, the agent opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
 }
 
 export type FirmwareAgentResult =
@@ -271,6 +278,14 @@ export async function writeFirmware(
     model: providerConfig.model,
   })
   const adapter = getAdapter(providerConfig)
+
+  const skills =
+    options.skills === undefined
+      ? await openSkillAccess({
+          purpose: 'firmware',
+          onUse: (use) => options.onProgress?.(describeSkillUse(use)),
+        })
+      : options.skills
 
   const run: {
     attempts: number
@@ -583,9 +598,17 @@ export async function writeFirmware(
       finalText = ''
       const stream = chat({
         adapter,
-        systemPrompts: [FIRMWARE_SYSTEM_PROMPT],
+        systemPrompts: [
+          FIRMWARE_SYSTEM_PROMPT,
+          ...(skills?.systemPrompt ? [skills.systemPrompt] : []),
+        ],
         messages: [{ role: 'user', content: buildTask(restart > 0) }],
-        tools: [writeTool, deleteTool, buildTool],
+        tools: [
+          writeTool,
+          deleteTool,
+          buildTool,
+          ...(skills ? asServerTools(skills) : []),
+        ],
         threadId: `firmware-${options.softwareTempId}-${crypto.randomUUID()}`,
         modelOptions: {
           ...maxOutputTokens(adapter, MAX_TOKENS),
@@ -593,7 +616,9 @@ export async function writeFirmware(
         },
         // Writing is a turn per few files and each build is followed by
         // rewrites, so the turn budget is far above the build budget.
-        agentLoopStrategy: maxIterations(maxAttempts * 6 + 30),
+        agentLoopStrategy: maxIterations(
+          maxAttempts * 6 + 30 + (skills?.extraTurns ?? 0),
+        ),
         toolExecution: 'sequential',
         abortController,
       } as never) as AsyncIterable<Record<string, unknown>>

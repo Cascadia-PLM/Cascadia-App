@@ -17,6 +17,13 @@ services:
       # every app and jobs server; a name neither knows stops both at start.
       CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
 
+      # The design engine's skills. `off` runs it with none. The path is a
+      # directory of your organisation's own skills as this container sees it
+      # (mount it read-only); every app and jobs server is given the same.
+      # See docs/features/design-engine-skills.md.
+      DESIGN_ENGINE_SKILLS: ${DESIGN_ENGINE_SKILLS:-}
+      DESIGN_ENGINE_SKILLS_PATH: ${DESIGN_ENGINE_SKILLS_PATH:-}
+
       # Database (on infrastructure server)
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
 

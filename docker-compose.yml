@@ -74,6 +74,12 @@ services:
       # requirements, system-architecture, design-engine). The jobs worker
       # below reads the same value; a name neither knows stops both.
       CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+      # The design engine's skills. `off` runs it with none. The path is a
+      # directory of your organisation's own skills as this container sees it
+      # (mount it read-only); the app and the jobs worker are given the same.
+      # See docs/features/design-engine-skills.md.
+      DESIGN_ENGINE_SKILLS: ${DESIGN_ENGINE_SKILLS:-}
+      DESIGN_ENGINE_SKILLS_PATH: ${DESIGN_ENGINE_SKILLS_PATH:-}
       # AES-256-GCM key (64 hex chars) for encrypting admin-entered provider
       # API keys at rest. Unset, those keys are stored in plaintext in the
       # database. Generate with:
@@ -160,6 +166,12 @@ services:
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # Optional features that are off. The same list the app runs with.
       CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+      # The design engine's skills. `off` runs it with none. The path is a
+      # directory of your organisation's own skills as this container sees it
+      # (mount it read-only); the app and the jobs worker are given the same.
+      # See docs/features/design-engine-skills.md.
+      DESIGN_ENGINE_SKILLS: ${DESIGN_ENGINE_SKILLS:-}
+      DESIGN_ENGINE_SKILLS_PATH: ${DESIGN_ENGINE_SKILLS_PATH:-}
       # The bundled postgres image does not advertise TLS; see the app service.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}
@@ -221,6 +233,12 @@ services:
       JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
       # The same list the app runs with.
       CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+      # The design engine's skills. `off` runs it with none. The path is a
+      # directory of your organisation's own skills as this container sees it
+      # (mount it read-only); the app and the jobs worker are given the same.
+      # See docs/features/design-engine-skills.md.
+      DESIGN_ENGINE_SKILLS: ${DESIGN_ENGINE_SKILLS:-}
+      DESIGN_ENGINE_SKILLS_PATH: ${DESIGN_ENGINE_SKILLS_PATH:-}
       # Declared, not inherited: this service enumerates its environment rather
       # than using env_file, so a variable absent here never reaches the
       # container at all.

@@ -64,6 +64,11 @@ playwright/.auth
 # Documentation
 *.md
 !README.md
+# The design engine's built-in skills are markdown the server reads at run
+# time, not documentation: they have to reach the images. (`*.md` above
+# matches at the context root only, so this is already true under Docker's
+# matching; said outright so a stricter matcher cannot take them out.)
+!cascadia-design-engine/skills/**
 
 # Scripts and configs
 drizzle

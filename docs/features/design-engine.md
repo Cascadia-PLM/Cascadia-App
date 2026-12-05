@@ -27,6 +27,8 @@ Each transition is explicit. The user must confirm a review stage before the eng
 
 **Key entry point**: The user navigates to `/designs/collaborative/$sessionId` to open the workspace, or initiates a session from the AI chatbot via the `initiate_collaborative_design` tool.
 
+**Skills.** In every stage the AI can consult a repository of engineering guidance, tables and calculations — fastener selection, fits, shaft and bearing sizing, sheet metal, machining and more — and an organisation can add its own, down to guidance for one machine. They are markdown files, not tied to any stage, and are described in [Design Engine Skills](./design-engine-skills.md).
+
 ## Design Stages
 
 ### Stage 1: Requirements Drafting
@@ -902,6 +904,8 @@ All endpoints require authentication. Session access is restricted to the owning
 | Requirements prompt   | `cascadia-design-engine/src/design-engine/prompts/requirements-prompt.ts`        |
 | BOM prompt            | `cascadia-design-engine/src/design-engine/prompts/bom-prompt.ts`                 |
 | BOM validator         | `cascadia-design-engine/src/design-engine/validation/bom-validator.ts`           |
+| Skills (code)         | `cascadia-design-engine/src/design-engine/skills/`                               |
+| Skills (built-in)     | `cascadia-design-engine/skills/`                                                 |
 | DB schema             | `cascadia-design-engine/src/db/schema/design-engine.ts`                          |
 | Part generator        | `cascadia-design-engine/src/cad-generation/part-generator.ts`                    |
 | Assembly planner      | `cascadia-design-engine/src/cad-generation/assembly-planner.ts`                  |

@@ -67,6 +67,32 @@ that package nor any other module:
 Requirements are the same story by item type alone: with the type
 unavailable the session's requirements stay the design brief.
 
+**Skills.** `skills/` beside `src/` holds the built-in skills — markdown
+folders in the open Agent Skills layout (`SKILL.md`, `references/`,
+`calculations/`) carrying engineering guidance, tables and formulas. The code
+that reads them is `src/design-engine/skills/`: `catalog.ts` (which
+directories, in what order — built-in, then `registerSkillDirectory()`, then
+`DESIGN_ENGINE_SKILLS_PATH`, a later one winning a name), `directory.ts` (one
+directory into skills and problems), `calculation.ts` and `expression.ts`
+(the formula files and their evaluator) and `access.ts` (`openSkillAccess()`:
+the system-prompt list and the `load_skill` / `read_skill_file` /
+`run_skill_calculation` tools for one conversation). Three rules:
+
+- _Skills are never tied to a stage._ Every conversation gets them the same
+  way — the shared agent loop, the planner's tool pass and each agent open
+  the repository unless handed a `SkillAccess`. A new conversation must too.
+- _A model's string is never turned into a path._ `read_skill_file` serves
+  only paths the directory walk listed. Keep it that way.
+- _Skill text is written for this repository._ Facts and formulas restated in
+  our own words and tables, citing the public standard; nothing transcribed
+  from a handbook, textbook, standard or catalogue. Every calculation carries
+  a worked example computed independently of the formula, and
+  `src/design-engine/skills/built-in.test.ts` loads the shipped directory so those examples —
+  and the tables that follow from a formula — are a CI gate.
+
+`npm run skills:check` reads them the way the engine does. The guide is
+`docs/features/design-engine-skills.md`.
+
 **Layout** mirrors the application's: `src/design-engine/` (the engine,
 `stages/`, `tools/`, `prompts/`, `validation/`, materialization,
 `session-service`), `src/cad-generation/` (the FreeCAD agent and its execute

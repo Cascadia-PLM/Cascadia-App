@@ -24,6 +24,14 @@ data:
   # docs/orchestration/configuration.md.
   CASCADIA_DISABLED_MODULES: ''
 
+  # The design engine's skills (docs/features/design-engine-skills.md). Both
+  # are optional and read by the app and the jobs worker alike.
+  #   DESIGN_ENGINE_SKILLS: 'off'        runs the engine with no skills
+  #   DESIGN_ENGINE_SKILLS_PATH          a directory of your own skills, as
+  #                                      the pods see it — mount a ConfigMap
+  #                                      or a volume there in both deployments
+  # DESIGN_ENGINE_SKILLS_PATH: '/app/site-skills'
+
   # Vault configuration. The app and the jobs worker must see the same vault:
   # CAD conversion runs in the jobs worker, which reads the uploaded file and
   # writes the model the app then serves. With "s3" that is one bucket. With

@@ -180,6 +180,7 @@ cascadia-workers-job/  The Node.js jobs worker
 │   └── register.ts    Registers the handlers into JobTypeRegistry
 └── Dockerfile         → ghcr.io/cascadia-plm/cascadia-jobs-worker
 cascadia-design-engine/  Module: collaborative AI design + generative CAD
+├── skills/            Built-in skills: one folder per skill (SKILL.md, references/, calculations/)
 └── src/               Mirrors the application's layout
     ├── register.server.ts  What it contributes to the server
     ├── register.client.ts  … and to the browser bundle
@@ -294,6 +295,7 @@ npm run openapi:check     # Verify the committed OpenAPI snapshot matches (CI ga
 npm run license:check     # Every file carries its SPDX header (CI gate)
 npm run boundary:check    # Resolves every import and classifies the target (CI gate)
 npm run permissions:check # Every declared permission tuple is one a role holds (CI gate); -- --audience prints who each admits
+npm run skills:check      # Reads the design engine's skills as the engine does and reports problems; -- <dir> adds a directory of your own
 
 # Background Workers
 npm run workers:dev   # Start RabbitMQ + all workers (Node.js + Python)
@@ -494,6 +496,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Demo data and seeding                 | `./docs/development/demo-datasets.md`          |
 | MCP servers, AI tool registry         | `./docs/features/mcp.md`                       |
 | `cascadia-design-engine/`, its stages | `./docs/features/design-engine.md`             |
+| Design-engine skills, writing one     | `./docs/features/design-engine-skills.md`      |
 | Generative CAD, the FreeCAD agent     | `./docs/features/cad-services.md`              |
 | The Python workers' test suites       | `./docs/development/python-worker-tests.md`    |
 | Measuring a design-engine change      | `./docs/development/design-engine-lab.md`      |
@@ -903,6 +906,7 @@ The canonical stage enum is `DesignSessionStage` in `cascadia-design-engine/src/
 - Simulation plans checks tied to requirements (mechanical: mass, motion interference, FEA, calculations; electrical: ERC, power budget, pin compatibility, SPICE; software: build, unit tests, static analysis, AVR-only emulation), each individually selectable and selected by default, then runs them on the workers
 - Work Instructions writes one procedure per composed assembly, deepest first, and one per firmware unit that builds. Each assembly step's parts are swept along their approach on the simulation worker against what is already installed, and a blocked path sends the sequence back (3 passes at most). Materialization creates them as WorkInstruction items on the parts they build, with animated `assembly` step blocks
 - A failed check drives a bounded correction loop (`stages/iteration.ts`, every decision in `iteration/loop-policy.ts`): part-geometry and firmware changes apply automatically, circuit/BOM/requirement changes wait for the user's approval, 3 rounds and 2 attempts per finding by default. See `docs/features/design-engine-multidomain.md`
+- Every AI conversation in every stage can consult the **skills repository**: markdown folders in the Agent Skills layout (guidance, reference tables, runnable calculations) under `cascadia-design-engine/skills/`, plus an organisation's own from `DESIGN_ENGINE_SKILLS_PATH`, which win a shared name. Skills are not tied to a stage. The code is `design-engine/skills/`; a new conversation gets them with `openSkillAccess()`. Built-in skill text is written for this repository — never transcribed from a handbook, textbook or standard. See `docs/features/design-engine-skills.md`
 - SSE streaming for real-time updates via `POST /api/v1/design-engine/sessions/:id/stream`
 - UI workspace at `/designs/collaborative/$sessionId` (routes under `cascadia-design-engine/src/routes/`, composed by `cascadia-app/vite.config.ts`)
 

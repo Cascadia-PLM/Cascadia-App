@@ -51,6 +51,12 @@ x-database: &database
 x-features:
   &features # Which optional features are off. Identical on the app and the jobs worker.
   CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+  # The design engine's skills. `off` runs it with none; the path is a
+  # directory of your organisation's own skills as the containers see it —
+  # see the commented volume on `app` and `jobs-worker`, and
+  # docs/features/design-engine-skills.md.
+  DESIGN_ENGINE_SKILLS: ${DESIGN_ENGINE_SKILLS:-}
+  DESIGN_ENGINE_SKILLS_PATH: ${DESIGN_ENGINE_SKILLS_PATH:-}
 
 x-vault: &vault
   VAULT_TYPE: ${VAULT_TYPE:-local}
@@ -165,6 +171,9 @@ services:
     volumes:
       - app_storage:/app/storage
       - app_vault:/app/vault
+      # Your own design-engine skills: uncomment here and on `jobs-worker`,
+      # and set DESIGN_ENGINE_SKILLS_PATH=/app/site-skills in .env.
+      # - ./skills:/app/site-skills:ro
     # First boot applies the committed migrations before the server starts, so
     # allow for it.
     healthcheck:
@@ -248,6 +257,8 @@ services:
     volumes:
       # The vault the app writes uploads into and serves models from.
       - app_vault:/app/vault
+      # Your own design-engine skills — the same line as on `app`.
+      # - ./skills:/app/site-skills:ro
     networks:
       - cascadia
 

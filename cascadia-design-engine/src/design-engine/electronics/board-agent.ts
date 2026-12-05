@@ -21,7 +21,9 @@
 import { chat, maxIterations, toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
 import { runWorkerJob } from '../worker-job'
+import { asServerTools, describeSkillUse, openSkillAccess } from '../skills'
 import type { BoardDesign } from '../multidomain-types'
+import type { SkillAccess } from '../skills'
 import type { UsageAccumulator } from '@/ai/usage'
 import type {
   EcadBoardBuildResult,
@@ -61,6 +63,11 @@ export interface BoardAgentOptions {
     model: string | null
   }) => void
   onProgress?: (text: string) => void
+  /**
+   * The skills this conversation can consult. Left out, the agent opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
 }
 
 export type BoardAgentResult =
@@ -277,6 +284,14 @@ export async function designBoard(
     model: providerConfig.model,
   })
   const adapter = getAdapter(providerConfig)
+
+  const skills =
+    options.skills === undefined
+      ? await openSkillAccess({
+          purpose: 'board',
+          onUse: (use) => progress(describeSkillUse(use)),
+        })
+      : options.skills
 
   const run: {
     attempts: number
@@ -501,13 +516,19 @@ export async function designBoard(
   try {
     const stream = chat({
       adapter,
-      systemPrompts: [BOARD_SYSTEM_PROMPT],
+      systemPrompts: [
+        BOARD_SYSTEM_PROMPT,
+        ...(skills?.systemPrompt ? [skills.systemPrompt] : []),
+      ],
       messages: [{ role: 'user', content: task }],
-      tools: [searchTool, submitTool],
+      tools: [searchTool, submitTool, ...(skills ? asServerTools(skills) : [])],
       threadId: `board-${options.boardTempId}-${crypto.randomUUID()}`,
       modelOptions: maxOutputTokens(adapter, MAX_TOKENS),
-      // Searches and submissions both take a model turn.
-      agentLoopStrategy: maxIterations(maxAttempts + MAX_LIBRARY_SEARCHES + 2),
+      // Searches and submissions both take a model turn, and so does
+      // consulting a skill.
+      agentLoopStrategy: maxIterations(
+        maxAttempts + MAX_LIBRARY_SEARCHES + 2 + (skills?.extraTurns ?? 0),
+      ),
       toolExecution: 'sequential',
       abortController,
     } as never) as AsyncIterable<Record<string, unknown>>

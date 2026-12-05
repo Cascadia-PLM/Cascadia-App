@@ -7,6 +7,7 @@
  * redundantly re-run searches that already executed.
  */
 
+import { LOAD_SKILL_TOOL, SKILL_TOOL_NAMES } from '../skills/access'
 import type { LlmHistoryEntry } from '../types'
 
 interface ParsedToolEntry {
@@ -118,13 +119,35 @@ export function summarizeToolCalls(
   if (!history || history.length === 0) return ''
 
   const toolEntries: Array<ParsedToolEntry> = []
+  // Skill lookups are not searches whose results still hold: what a skill
+  // said went with the conversation that loaded it. Listing one under "do
+  // NOT repeat" would tell the model to work without guidance it no longer
+  // has, so they are kept out of the list and named separately below.
+  const skillsLoaded = new Set<string>()
   for (const entry of history) {
     if (entry.role !== 'tool') continue
     const parsed = parseToolEntry(entry.content)
-    if (parsed) toolEntries.push(parsed)
+    if (!parsed) continue
+    if (SKILL_TOOL_NAMES.has(parsed.toolName)) {
+      const name =
+        parsed.toolName === LOAD_SKILL_TOOL &&
+        typeof parsed.args === 'object' &&
+        parsed.args !== null &&
+        'name' in parsed.args
+          ? parsed.args.name
+          : undefined
+      if (typeof name === 'string' && name) skillsLoaded.add(name)
+      continue
+    }
+    toolEntries.push(parsed)
   }
 
-  if (toolEntries.length === 0) return ''
+  const skillsNote =
+    skillsLoaded.size > 0
+      ? `## Skills Consulted Earlier\nEarlier in this session you loaded: ${[...skillsLoaded].join(', ')}. Their text is no longer in front of you — load a skill again before relying on it.`
+      : ''
+
+  if (toolEntries.length === 0) return skillsNote
 
   // Pair each "call" (has args, no result) with the next entry sharing the
   // same toolName that has a result.
@@ -157,12 +180,13 @@ export function summarizeToolCalls(
     }
   }
 
-  if (lines.length === 0) return ''
+  if (lines.length === 0) return skillsNote
 
   return [
     '## Prior Tool Calls',
     'These tool calls already ran in this session. Their results still hold — do NOT repeat them. Use them as background instead of re-searching.',
     '',
     ...lines,
+    ...(skillsNote ? ['', skillsNote] : []),
   ].join('\n')
 }

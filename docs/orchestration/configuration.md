@@ -97,6 +97,23 @@ work instructions stage and asks the user what equipment they have rather
 than searching the tool library, and without `requirements` it keeps a session's
 requirements as the design brief and creates no Requirement items.
 
+### Design Engine Skills
+
+The engineering guidance, tables and calculations the design engine consults
+while it works. See
+[Design Engine Skills](../features/design-engine-skills.md).
+
+| Variable                    | Default | Description                                                                                                                                                      |
+| --------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DESIGN_ENGINE_SKILLS_PATH` | (none)  | One or more directories of your organisation's own skills, as the process sees them. Separate several with `:` (`;` on Windows); a later one wins a shared name. |
+| `DESIGN_ENGINE_SKILLS`      | (on)    | `off` runs the engine with no skills at all, the built-in ones included — for comparing a design with and without them.                                          |
+
+Set both the same on the app and on the jobs worker: part generation runs in
+the worker and consults the same skills. In a container the path is the one
+_inside_ the container, so the directory has to be mounted there — the compose
+templates carry the volume line, commented out. Neither needs a restart to
+pick up an edited skill file; the directories are re-read every few seconds.
+
 ### Security Headers
 
 The application sets baseline security headers on all API responses (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). CSP and HSTS should be configured at the reverse proxy / ingress layer since they require environment-specific tuning.

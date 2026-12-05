@@ -19,6 +19,7 @@
 
 import { chat, maxIterations, toolDefinition } from '@tanstack/ai'
 import { z } from 'zod'
+import { asServerTools, describeSkillUse, openSkillAccess } from '../skills'
 import { checkWiring, findPin } from './wiring'
 import type {
   PinAssignment,
@@ -26,6 +27,7 @@ import type {
   WiringModule,
   WiringPin,
 } from '../multidomain-types'
+import type { SkillAccess } from '../skills'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
 import { maxOutputTokens } from '@/ai/chat-options'
@@ -76,6 +78,11 @@ export interface WiringAgentOptions {
     model: string | null
   }) => void
   onProgress?: (text: string) => void
+  /**
+   * The skills this conversation can consult. Left out, the agent opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
 }
 
 export type WiringAgentResult =
@@ -321,6 +328,14 @@ export async function planWiring(
   })
   const adapter = getAdapter(providerConfig)
 
+  const skills =
+    options.skills === undefined
+      ? await openSkillAccess({
+          purpose: 'wiring',
+          onUse: (use) => options.onProgress?.(describeSkillUse(use)),
+        })
+      : options.skills
+
   const run: {
     attempts: number
     lastOk: WiringDesign | null
@@ -409,7 +424,10 @@ export async function planWiring(
       finalText = ''
       const stream = chat({
         adapter,
-        systemPrompts: [WIRING_SYSTEM_PROMPT],
+        systemPrompts: [
+          WIRING_SYSTEM_PROMPT,
+          ...(skills?.systemPrompt ? [skills.systemPrompt] : []),
+        ],
         messages: [
           {
             role: 'user',
@@ -419,10 +437,12 @@ export async function planWiring(
                 : task,
           },
         ],
-        tools: [submitTool],
+        tools: [submitTool, ...(skills ? asServerTools(skills) : [])],
         threadId: `wiring-${options.controllerTempId}-${crypto.randomUUID()}`,
         modelOptions: maxOutputTokens(adapter, MAX_TOKENS),
-        agentLoopStrategy: maxIterations(maxAttempts + 2),
+        agentLoopStrategy: maxIterations(
+          maxAttempts + 2 + (skills?.extraTurns ?? 0),
+        ),
         toolExecution: 'sequential',
         abortController,
       } as never) as AsyncIterable<Record<string, unknown>>

@@ -145,6 +145,13 @@ COPY --from=builder /app/.output ./.output
 # Copy job-related code
 COPY --from=builder /app/cascadia-api/src/db ./cascadia-api/src/db
 
+# The design engine's built-in skills: markdown the bundle reads from disk, so
+# esbuild does not carry it. The worker needs them because part generation
+# runs here — the FreeCAD agent consults a skill the same way a stage in the
+# app does. Found at run time as `cascadia-design-engine/skills` under the
+# workspace root, which is /app (the manifests are already there).
+COPY --from=builder /app/cascadia-design-engine/skills ./cascadia-design-engine/skills
+
 # OCCT WebAssembly CAD converter. The fetched assets and their pin file come
 # from the stage above; the child-process entry point and the package.json
 # that scopes the directory to CommonJS are this repository's own files. They

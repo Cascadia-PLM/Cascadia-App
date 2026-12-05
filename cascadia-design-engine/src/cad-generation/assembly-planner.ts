@@ -28,7 +28,9 @@ import type { Frame } from './mate-solver'
 import type { Landmark, Surroundings } from './assembly-surroundings'
 import type { AssemblyPlan, BoundingBox3D } from './types'
 import type { UsageAccumulator } from '@/ai/usage'
+import type { SkillAccess } from '@/design-engine/skills'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
+import { asServerTools, openSkillAccess } from '@/design-engine/skills'
 import { maxOutputTokens } from '@/ai/chat-options'
 import {
   streamChunkError,
@@ -76,6 +78,11 @@ export interface PlanAssemblyOptions {
    * stage stops paying for a stream nobody is reading.
    */
   signal?: AbortSignal
+  /**
+   * The skills this plan can consult. Left out, the planner opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
   /**
    * A previous plan for this assembly and what was wrong with it: unresolved
    * mates, and the interference the worker measured on the placed solids.
@@ -199,7 +206,7 @@ export class AssemblyPlanner {
     const clarificationRef: { request: AssemblyClarificationRequest | null } = {
       request: null,
     }
-    const tools = options?.onClarification
+    const clarificationTools = options?.onClarification
       ? [
           toolDefinition({
             name: 'ask_assembly_clarification',
@@ -233,7 +240,22 @@ export class AssemblyPlanner {
             return { acknowledged: true }
           }),
         ]
-      : undefined
+      : []
+
+    // A plan is one answer, but a model may look something up before giving
+    // it: with any tool present `chat` runs up to five turns, which leaves
+    // room for that and still ends in the JSON the parser below reads from
+    // the last message.
+    const skills =
+      options?.skills === undefined
+        ? await openSkillAccess({ purpose: 'assembly-plan' })
+        : options.skills
+    if (skills?.systemPrompt) systemPrompts.push(skills.systemPrompt)
+    const allTools = [
+      ...clarificationTools,
+      ...(skills ? asServerTools(skills) : []),
+    ]
+    const tools = allTools.length > 0 ? allTools : undefined
 
     // Own controller, aborted by the caller's signal: `chat` takes a
     // controller rather than a signal, and the planner has no other reason to

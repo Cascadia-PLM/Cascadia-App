@@ -28,6 +28,7 @@ import { boardFor } from '../stages/firmware'
 import { findSoftwareNodes } from '../electronics/board-brief'
 import { describeWiring, wiringFor } from '../electronics/wiring'
 import { activeRequirements } from '../types'
+import { asServerTools, openSkillAccess } from '../skills'
 import { isAssemblyNode, nodeStepFileKey } from '../bom-structure'
 import {
   CHECK_DISCIPLINE,
@@ -53,6 +54,7 @@ import type {
   SimulationDiscipline,
 } from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts } from '../types'
+import type { SkillAccess } from '../skills'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
 import { maxOutputTokens } from '@/ai/chat-options'
@@ -98,6 +100,11 @@ export interface ToolPassOptions {
    * again after a turn was cut off at the output limit.
    */
   describeProgress?: () => string
+  /**
+   * The skills this pass can consult. Left out, the pass opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
 }
 
 /** A pass restarts this many times after a cut-off turn before giving up. */
@@ -121,18 +128,33 @@ export const runToolPass: ToolPass = async (options) => {
   })
   const adapter = getAdapter(providerConfig)
 
-  const tools = options.tools.map((tool) =>
-    toolDefinition({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: tool.inputSchema,
-      outputSchema: z.record(z.string(), z.unknown()),
-    } as never).server(async (input: unknown) => {
-      const result = await tool.handle(input)
-      options.onToolResult?.(tool.name, input, result)
-      return result
-    }),
-  )
+  const skills =
+    options.skills === undefined
+      ? await openSkillAccess({ purpose: options.purpose })
+      : options.skills
+
+  const tools = [
+    ...options.tools.map((tool) =>
+      toolDefinition({
+        name: tool.name,
+        description: tool.description,
+        inputSchema: tool.inputSchema,
+        outputSchema: z.record(z.string(), z.unknown()),
+      } as never).server(async (input: unknown) => {
+        const result = await tool.handle(input)
+        options.onToolResult?.(tool.name, input, result)
+        return result
+      }),
+    ),
+    // Not reported through `onToolResult`: that callback is the caller's
+    // view of its own tools, and a skill lookup is none of them.
+    ...(skills ? asServerTools(skills) : []),
+  ]
+  const systemPrompts = [
+    options.systemPrompt,
+    ...(skills?.systemPrompt ? [skills.systemPrompt] : []),
+  ]
+  const turnLimit = options.maxTurns + (skills?.extraTurns ?? 0)
 
   const abortController = new AbortController()
   const chainAbort = () => abortController.abort()
@@ -147,12 +169,12 @@ export const runToolPass: ToolPass = async (options) => {
       text = ''
       const stream = chat({
         adapter,
-        systemPrompts: [options.systemPrompt],
+        systemPrompts,
         messages: [{ role: 'user', content: options.task + note }],
         tools,
         threadId: `${options.purpose}-${crypto.randomUUID()}`,
         modelOptions: maxOutputTokens(adapter, options.maxTokens ?? 64_000),
-        agentLoopStrategy: maxIterations(options.maxTurns),
+        agentLoopStrategy: maxIterations(turnLimit),
         toolExecution: 'sequential',
         abortController,
       } as never) as AsyncIterable<Record<string, unknown>>

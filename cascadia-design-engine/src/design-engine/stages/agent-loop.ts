@@ -26,6 +26,9 @@
  * - clarification detection, reported as a clean pause outcome
  * - usage accumulation across each model turn's `RUN_FINISHED`, recorded
  *   once per stage run
+ * - the skills repository: the list of skills in the system prompt and the
+ *   tools that consult it, added to whatever the stage sends, so no stage
+ *   has to know skills exist
  *
  * What a stage keeps: its prompt, its tools, its artifact shape, what "dirty"
  * means for it, and everything after the loop — completion validation, stage
@@ -44,6 +47,7 @@
  */
 
 import { chat, maxIterations } from '@tanstack/ai'
+import { asServerTools, openSkillAccess } from '../skills'
 import { createToolEventTracker } from './tool-event-tracker'
 import {
   isTransientStreamError,
@@ -53,6 +57,7 @@ import {
 import { buildSteeringUserMessage } from './guidance'
 import { withHeartbeat } from './stream-heartbeat'
 import type { GuidanceChecker } from './guidance'
+import type { SkillAccess } from '../skills'
 import type { StageEvent, UserMessage } from '../types'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
 import { maxOutputTokens, splitSystemPrompts } from '@/ai/chat-options'
@@ -185,6 +190,14 @@ export interface AgentLoopConfig {
    * engine yields the `user_message` events; this persists them.
    */
   applySteering: (drained: Array<UserMessage>) => Promise<void>
+
+  /**
+   * The skills this conversation can consult. Left out, the loop opens the
+   * repository itself, afresh for each round — a round is a new conversation,
+   * and what an earlier one loaded is no longer in front of the model. `null`
+   * runs the stage with no skills at all.
+   */
+  skills?: SkillAccess | null
 }
 
 /**
@@ -224,6 +237,16 @@ export async function* runAgentLoop(
         buildMessages({ steering, isResuming, index: round }),
       )
 
+      // After the stage's own prompt and tools, so both read as an addition
+      // to the task rather than as the task.
+      const skills =
+        config.skills === undefined ? await openSkillAccess() : config.skills
+      if (skills?.systemPrompt) systemPrompts.push(skills.systemPrompt)
+      const roundTools = skills?.tools.length
+        ? [...(Array.isArray(tools) ? tools : []), ...asServerTools(skills)]
+        : tools
+      const turnLimit = config.maxIterations + (skills?.extraTurns ?? 0)
+
       // Drained mid-stream; injected as the next round's user turn.
       let drainedSteering: Array<UserMessage> | null = null
       // The model's turn hit the output cap. Tool calls are executed only
@@ -251,12 +274,12 @@ export async function* runAgentLoop(
             adapter,
             systemPrompts,
             messages,
-            tools,
+            tools: roundTools,
             // The design session is the conversation; the id is also the
             // default prompt-cache key, so rounds and retries share a cache.
             threadId: `design-session-${session.id}`,
             modelOptions: maxOutputTokens(adapter, maxTokens),
-            agentLoopStrategy: maxIterations(config.maxIterations),
+            agentLoopStrategy: maxIterations(turnLimit),
             // One tool at a time, in the order the model asked: the drafting
             // tools all edit the same in-memory artifact, and a model that
             // adds a node and then parents another to it means that order.

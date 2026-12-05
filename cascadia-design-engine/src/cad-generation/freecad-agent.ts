@@ -56,7 +56,13 @@ import type {
   InterfaceFrame,
 } from '@/jobs/definitions/freecad-script/types'
 import type { UsageAccumulator } from '@/ai/usage'
+import type { SkillAccess } from '@/design-engine/skills'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
+import {
+  asServerTools,
+  describeSkillUse,
+  openSkillAccess,
+} from '@/design-engine/skills'
 import { maxOutputTokens } from '@/ai/chat-options'
 import {
   isTransientStreamError,
@@ -100,6 +106,11 @@ export interface FreecadAgentOptions {
   onProgress?: (progress: FreecadAgentProgress) => void
   /** Defaults to the RabbitMQ round trip. */
   execute?: FreecadScriptExecutor
+  /**
+   * The skills this conversation can consult. Left out, the agent opens the
+   * repository itself; `null` runs it with none.
+   */
+  skills?: SkillAccess | null
 }
 
 export type FreecadAgentResult =
@@ -367,6 +378,23 @@ export async function generatePartWithFreecad(
     return toolOutput(report, run.attempts, maxAttempts, expectedInterfaceIds)
   })
 
+  // Opened once for the part: a transient retry re-sends the same request,
+  // and what the model may consult does not change between the two.
+  const skills =
+    options.skills === undefined
+      ? await openSkillAccess({
+          purpose: 'freecad-part',
+          onUse: (use) =>
+            progress({ phase: 'info', text: describeSkillUse(use) }),
+        })
+      : options.skills
+  const systemPrompts = [
+    FREECAD_SYSTEM_PROMPT,
+    ...(skills?.systemPrompt ? [skills.systemPrompt] : []),
+  ]
+  // The script tool stays first: it is the one this conversation is for.
+  const tools = [runScriptTool, ...(skills ? asServerTools(skills) : [])]
+
   const messages = [
     {
       role: 'user',
@@ -396,15 +424,18 @@ export async function generatePartWithFreecad(
       try {
         const stream = chat({
           adapter,
-          systemPrompts: [FREECAD_SYSTEM_PROMPT],
+          systemPrompts,
           messages,
-          tools: [runScriptTool],
+          tools,
           // One conversation per generation; a transient retry re-sends the
           // same request, and sharing the id lets it reuse the prompt cache.
           threadId,
           modelOptions: maxOutputTokens(adapter, MAX_TOKENS),
-          // One iteration per tool round plus the opening and closing turns.
-          agentLoopStrategy: maxIterations(maxAttempts + 2),
+          // One iteration per tool round plus the opening and closing turns,
+          // and room to consult skills without spending an attempt on it.
+          agentLoopStrategy: maxIterations(
+            maxAttempts + 2 + (skills?.extraTurns ?? 0),
+          ),
           // Each attempt is revised from the report of the one before it, so
           // two scripts sent in one turn run in order, never side by side.
           toolExecution: 'sequential',
@@ -440,8 +471,11 @@ export async function generatePartWithFreecad(
 
           if (chunk.type === 'TOOL_CALL_START') {
             // Text before a tool call is the model thinking aloud; the
-            // summary is whatever it says after the last one.
-            sawToolCall = true
+            // summary is whatever it says after the last one. Only a script
+            // run counts as "it used the tool": a model that looked up a
+            // skill and then answered with a fenced script still gets the
+            // run it meant to ask for.
+            if (chunk.toolCallName === runScriptTool.name) sawToolCall = true
             finalText = ''
           } else if (
             chunk.type === 'TEXT_MESSAGE_CONTENT' &&

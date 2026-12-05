@@ -51,6 +51,7 @@
     "test:hygiene:check": "node scripts/check-test-config-hygiene.mjs",
     "bodies:check": "node scripts/check-annotated-bodies.mjs",
     "permissions:check": "node scripts/app-tsx.mjs scripts/with-modules.ts scripts/check-permission-tuples.ts",
+    "skills:check": "node scripts/app-tsx.mjs cascadia-design-engine/src/scripts/skills-check.ts",
     "db:generate": "node scripts/drizzle.mjs generate",
     "db:migrate": "node scripts/drizzle.mjs migrate",
     "db:baseline": "tsx scripts/db-baseline.ts",
@@ -178,6 +179,7 @@
     "tailwindcss": "^4.0.6",
     "three": "^0.187.0",
     "vite-tsconfig-paths": "^5.1.4",
+    "yaml": "^2.8.2",
     "zod": "^4.1.11",
     "zod-to-json-schema": "^3.25.1"
   },
@@ -211,8 +213,7 @@
     "vite": "^7.1.7",
     "vite-plugin-static-copy": "^4.1.1",
     "vitest": "^4.1.12",
-    "web-vitals": "^5.1.0",
-    "yaml": "^2.8.2"
+    "web-vitals": "^5.1.0"
   },
   "overrides": {
     "esbuild": ">=0.25.0",

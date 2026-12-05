@@ -12,14 +12,21 @@
 
 import { getEventListeners } from 'node:events'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { toolDefinition } from '@tanstack/ai'
+import { z } from 'zod'
 import type * as TanStackAi from '@tanstack/ai'
 import type * as AiUsage from '@/ai/usage'
+import type { SkillAccess } from '../skills'
 import type { StageEvent, UserMessage } from '../types'
 
 /** One entry per chat() call — the retry tests assert on request identity. */
 const chatCalls: Array<{
   systemPrompts: Array<string>
   messages: Array<{ role: string; content: string }>
+  /** The names of the tools the model was offered. */
+  tools: Array<string>
+  /** How many turns the model was allowed. */
+  turnLimit: number
 }> = []
 /** Chunk script per chat() call, by index; the last entry repeats. */
 let chunkScript: Array<Array<unknown>> = []
@@ -31,12 +38,25 @@ vi.mock('@tanstack/ai', async (importOriginal) => ({
   chat: (opts: {
     systemPrompts: Array<string>
     messages: Array<{ role: string; content: string }>
+    tools?: Array<{ name: string }>
+    agentLoopStrategy: (state: { iterationCount: number }) => boolean
     abortController: AbortController
   }) => {
     const index = chatCalls.length
+    // The strategy says "go on" while the count is under the limit, so the
+    // limit is the first count it refuses.
+    let turnLimit = 0
+    while (
+      turnLimit < 1000 &&
+      opts.agentLoopStrategy({ iterationCount: turnLimit })
+    ) {
+      turnLimit++
+    }
     chatCalls.push({
       systemPrompts: opts.systemPrompts,
       messages: opts.messages,
+      tools: (opts.tools ?? []).map((tool) => tool.name),
+      turnLimit,
     })
     const controller = opts.abortController
     return (async function* () {
@@ -102,6 +122,9 @@ async function drive(overrides: Record<string, unknown> = {}) {
     ],
     isResuming: false,
     tools: [],
+    // No skills unless a test supplies them: what the shipped repository
+    // holds is not this suite's subject, and reading it is not free.
+    skills: null,
     maxTokens: 1024,
     maxIterations: 5,
     guidance: guidanceQueue([]),
@@ -155,6 +178,80 @@ describe('runAgentLoop', () => {
     // a turn of the conversation.
     expect(chatCalls[0]!.systemPrompts).toEqual(['system'])
     expect(chatCalls[0]!.messages.map((m) => m.role)).toEqual(['user'])
+    expect(chatCalls[0]!.tools).toEqual([])
+    expect(chatCalls[0]!.turnLimit).toBe(5)
+  })
+
+  // Every stage reaches the skills repository through this loop and nothing
+  // else, so this is where "skills are available in every stage" is true or
+  // not.
+  describe('skills', () => {
+    const access = (): SkillAccess => ({
+      systemPrompt: '## Skills\n- `shop-rules` — what the shop can make',
+      tools: [
+        {
+          name: 'load_skill',
+          description: 'Load a skill',
+          inputSchema: z.object({ name: z.string() }),
+          handle: () => Promise.resolve({ guidance: 'text' }),
+        },
+      ],
+      extraTurns: 6,
+      used: () => [],
+    })
+
+    it('adds the skill list after the stage prompt, the tools after the stage tools, and turns for the lookups', async () => {
+      const stageTool = toolDefinition({
+        name: 'add_bom_node',
+        description: 'Add a node',
+        inputSchema: z.object({}),
+      }).server(() => ({}))
+
+      await drive({ skills: access(), tools: [stageTool] })
+
+      const sent = chatCalls[0]!
+      expect(sent.systemPrompts).toHaveLength(2)
+      expect(sent.systemPrompts[0]).toBe('system')
+      expect(sent.systemPrompts[1]).toContain('`shop-rules`')
+      expect(sent.tools).toEqual(['add_bom_node', 'load_skill'])
+      // A lookup must not cost the stage one of its own turns.
+      expect(sent.turnLimit).toBe(5 + 6)
+    })
+
+    it('offers them again on a retry and on a steering restart', async () => {
+      chunkScript = [
+        [errorChunk('terminated')],
+        [contentChunk('first'), doneChunk(1, 1)],
+        [contentChunk('second'), doneChunk(1, 1)],
+      ]
+
+      await drive({
+        skills: access(),
+        guidance: guidanceQueue([[], [steering('use M4')]]),
+        maxSteeringContinuations: 1,
+      })
+
+      expect(chatCalls.length).toBeGreaterThan(1)
+      for (const sent of chatCalls) {
+        expect(sent.tools).toEqual(['load_skill'])
+        expect(
+          sent.systemPrompts.filter((prompt) => prompt.startsWith('## Skills')),
+        ).toHaveLength(1)
+      }
+    })
+
+    it('opens the repository itself when the stage names no skills', async () => {
+      await drive({ skills: undefined })
+
+      const sent = chatCalls[0]!
+      expect(sent.systemPrompts).toHaveLength(2)
+      expect(sent.systemPrompts[1]).toContain('`fastener-selection`')
+      expect(sent.tools).toEqual([
+        'load_skill',
+        'read_skill_file',
+        'run_skill_calculation',
+      ])
+    })
   })
 
   describe('transient failures', () => {

@@ -85,6 +85,18 @@ spec:
                 configMapKeyRef:
                   name: cascadia-config
                   key: CASCADIA_DISABLED_MODULES
+            - name: DESIGN_ENGINE_SKILLS
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: DESIGN_ENGINE_SKILLS
+                  optional: true
+            - name: DESIGN_ENGINE_SKILLS_PATH
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: DESIGN_ENGINE_SKILLS_PATH
+                  optional: true
 
             # From Secrets
             - name: DATABASE_URL

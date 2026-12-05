@@ -1,5 +1,30 @@
 name: 'CLA Assistant'
 
+# This workflow starts only because the repository has an Actions policy that
+# allows it: Settings → Actions → Policies, "Allow CLA Assistant on
+# pull_request_target", committed as .github/actions-policies/cla-assistant.json.
+#
+# Since 2 December 2026 GitHub blocks `pull_request_target` in every public
+# repository that has no policy saying otherwise. A blocked run does not fail a
+# step: it ends in `startup_failure` with no jobs, `gh run view` calls it a
+# "workflow file issue", and the reason is written only in an annotation on the
+# run's page. Every pull request here failed that way for two days before the
+# policy existed. Such a run cannot be re-run either; only a new pull request
+# event shows whether the policy works.
+#
+# The policy names this file and lists the events allowed to start it, so an
+# event added to `on:` below has to be added to the policy as well. It targets
+# this file alone on purpose: with no path it would apply to every workflow and
+# stop `push` and `pull_request` from starting CI. If the policy is ever lost,
+# create it again from the committed copy:
+#
+#   gh api -X POST repos/Cascadia-PLM/Cascadia-App/actions/policies \
+#     --input .github/actions-policies/cla-assistant.json
+#
+# `pull_request_target` is needed because a pull request from a fork gets a
+# read-only token under `pull_request`, and this job has to comment and record
+# the signature. The exception is safe for the reason the block exists: no step
+# here checks out or runs code from the pull request. Keep it that way.
 on:
   issue_comment:
     types: [created]

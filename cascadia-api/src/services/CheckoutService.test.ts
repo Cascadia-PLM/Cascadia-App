@@ -45,17 +45,11 @@ import {
 import {
   branchItems,
   changeOrderAffectedItems,
-  itemFieldChanges,
   itemRelationships,
   itemVersions,
   items,
   programMembers,
   programs,
-  requirements,
-  workInstructionOperations,
-  workInstructionPartAttachments,
-  workInstructionSteps,
-  workInstructions,
 } from '@/db/schema'
 import {
   lifecycleDefinitions,
@@ -211,35 +205,6 @@ describe('CheckoutService', () => {
     return part
   }
 
-  // Same shape for a Requirement. Requirements are the type whose update
-  // schema admits fields no column or handler stores, which is what the
-  // audit-trail invariant below exercises.
-  async function createReleasedRequirement(
-    overrides: Record<string, any> = {},
-  ) {
-    const requirement = await ItemService.create(
-      'Requirement',
-      {
-        itemNumber: `REQ-${uniquePrefix}-${Math.random().toString(36).slice(2, 7)}`,
-        revision: 'A',
-        name: 'Test Requirement',
-        state: 'Released',
-        designId,
-        ...overrides,
-      } as any,
-      user.id,
-      { bypassBranchProtection: true },
-    )
-
-    await testDb.db.insert(itemVersions).values({
-      commitId: initialCommitId,
-      itemId: requirement.id,
-      changeType: 'added',
-    })
-
-    return requirement
-  }
-
   describe('checkout', () => {
     it('creates branchItem record on checkout', async () => {
       const part = await createReleasedPart()
@@ -282,58 +247,6 @@ describe('CheckoutService', () => {
             itemMasterId: part.masterId,
             branchId: mainBranchId,
           },
-          user.id,
-        ),
-      ).rejects.toThrow(ValidationError)
-    })
-
-    it('lets a branch-protection-exempt type check out on a protected main', async () => {
-      // Protection is design-wide; exemption is per type. One released Part
-      // protects main for everything in the design, but a Free lifecycle —
-      // here a work instruction — stays editable on that same main:
-      // `ItemEditPolicy.requireContentEditable` lets its writes through.
-      // Refusing it the lock protected nothing (the write was allowed either
-      // way) and removed the only mutual exclusion it had, while breaking its
-      // Edit button outright, since that acquires the lock before entering
-      // edit mode.
-      await createReleasedPart({ name: 'Protects Main' })
-      expect(await BranchService.isMainBranchProtected(designId)).toBe(true)
-
-      const outputPart = await createReleasedPart({ name: 'WI Output' })
-      const wi = await ItemService.create(
-        'WorkInstruction',
-        {
-          itemNumber: `WI-${uniquePrefix}-EXEMPT`,
-          revision: 'A',
-          name: 'Exempt WI',
-          state: 'Released',
-          designId,
-          outputPartId: outputPart.id,
-        } as any,
-        user.id,
-        { bypassBranchProtection: true },
-      )
-      await testDb.db.insert(itemVersions).values({
-        commitId: initialCommitId,
-        itemId: wi.id,
-        changeType: 'added',
-      })
-
-      const branchItem = await CheckoutService.checkout(
-        { itemMasterId: wi.masterId, branchId: mainBranchId },
-        user.id,
-      )
-
-      expect(branchItem.branchId).toBe(mainBranchId)
-      expect(branchItem.checkedOutBy).toBe(user.id)
-
-      // The contrast is the point: a Driven type on the same protected main is
-      // still refused. If this half ever passes, the exemption has widened to
-      // something it must not cover.
-      const part = await createReleasedPart({ name: 'Still Refused' })
-      await expect(
-        CheckoutService.checkout(
-          { itemMasterId: part.masterId, branchId: mainBranchId },
           user.id,
         ),
       ).rejects.toThrow(ValidationError)
@@ -956,91 +869,6 @@ describe('CheckoutService', () => {
         )
       expect(drafts.length).toBeGreaterThanOrEqual(2)
     })
-
-    it('records only field changes readable back on the stored item', async () => {
-      const requirement = await createReleasedRequirement()
-      await CheckoutService.checkout(
-        { itemMasterId: requirement.masterId, branchId: changeOrderBranchId },
-        user.id,
-      )
-
-      // First save mints the branch-local working copy.
-      await CheckoutService.saveChanges(
-        {
-          branchId: changeOrderBranchId,
-          itemId: requirement.id,
-          changes: { name: 'First edit' },
-          commitMessage: 'first',
-        },
-        user.id,
-      )
-
-      const afterFirst = await CheckoutService.getCheckoutStatus(
-        requirement.masterId,
-        changeOrderBranchId,
-      )
-      const workingCopyId = afterFirst.branchItem!.currentItemId!
-
-      // Second save takes the in-place path. `requirementType` is an API
-      // alias the handler folds onto the `type` column, so history records it
-      // under the column's own name; `rationale` has no column and no handler
-      // at all, so nothing is written for it - and the commit must not claim
-      // otherwise.
-      const second = await CheckoutService.saveChanges(
-        {
-          branchId: changeOrderBranchId,
-          itemId: workingCopyId,
-          changes: {
-            name: 'Second edit',
-            description: 'stored on the extension row',
-            requirementType: 'Functional',
-            rationale: 'nothing stores this',
-          },
-          commitMessage: 'second',
-        },
-        user.id,
-      )
-
-      const recorded = await testDb.db
-        .select({
-          fieldName: itemFieldChanges.fieldName,
-          fieldPath: itemFieldChanges.fieldPath,
-          newValue: itemFieldChanges.newValue,
-        })
-        .from(itemFieldChanges)
-        .innerJoin(
-          itemVersions,
-          eq(itemFieldChanges.itemVersionId, itemVersions.id),
-        )
-        .where(eq(itemVersions.commitId, second.commit.id))
-
-      const storedItem = takeFirst(
-        await testDb.db.select().from(items).where(eq(items.id, workingCopyId)),
-      )
-      const storedExt = takeFirst(
-        await testDb.db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, workingCopyId)),
-      )
-      const stored: Record<string, unknown> = { ...storedItem, ...storedExt }
-
-      // The invariant: history is a diff of what was stored. Every value the
-      // commit claims must be readable back on the item it names - a row for
-      // a field nothing persisted has no truthful value to report.
-      expect(recorded.length).toBeGreaterThan(0)
-      for (const row of recorded) {
-        const actual = row.fieldPath
-          ? (stored.attributes as Record<string, unknown> | null)?.[
-              row.fieldName
-            ]
-          : stored[row.fieldName]
-        expect({ field: row.fieldName, value: actual }).toEqual({
-          field: row.fieldName,
-          value: row.newValue,
-        })
-      }
-    })
   })
 
   describe('checkin', () => {
@@ -1298,57 +1126,6 @@ describe('CheckoutService', () => {
       // A first release, and it will carry the scheme's initial revision
       expect(listed?.changeAction).toBe('release')
       expect(listed?.targetRevision).toBe('A')
-    })
-
-    // The type-specific row used to be written after the transaction had
-    // already committed, so a type handler that refuses its input left the
-    // base row, its branch tracking, the commit and the change order's scope
-    // row behind with nothing to extend them — and `findById` spreads absent
-    // type data, so the wreckage reads back as an ordinary fieldless item
-    // rather than an error. A failed create must leave the branch untouched.
-    it('leaves no branch content behind when the type handler refuses the item', async () => {
-      const affectedBefore =
-        await ChangeOrderService.getAffectedItems(changeOrderId)
-      const branchRowsBefore = await testDb.db
-        .select()
-        .from(branchItems)
-        .where(eq(branchItems.branchId, changeOrderBranchId))
-
-      await expect(
-        ItemService.createOnBranch(
-          'WorkInstruction',
-          {
-            name: 'Procedure with no output part',
-            // Names nothing: the handler's own existence check throws, from
-            // inside what is now the creating transaction
-            outputPartId: '00000000-0000-0000-0000-000000000000',
-          } as any,
-          changeOrderBranchId,
-          'Added work instruction',
-          user.id,
-        ),
-      ).rejects.toThrow(ValidationError)
-
-      const strays = await testDb.db
-        .select()
-        .from(items)
-        .where(
-          and(
-            eq(items.designId, designId),
-            eq(items.itemType, 'WorkInstruction'),
-          ),
-        )
-      expect(strays).toHaveLength(0)
-
-      const branchRowsAfter = await testDb.db
-        .select()
-        .from(branchItems)
-        .where(eq(branchItems.branchId, changeOrderBranchId))
-      expect(branchRowsAfter).toHaveLength(branchRowsBefore.length)
-
-      expect(
-        await ChangeOrderService.getAffectedItems(changeOrderId),
-      ).toHaveLength(affectedBefore.length)
     })
   })
 
@@ -2216,119 +1993,6 @@ describe('CheckoutService', () => {
     })
   })
 
-  // Work-instruction content lives in sub-tables keyed by the item version
-  // id — a revision working copy must carry all of it or the ECO revise flow
-  // silently loses the instruction content.
-  describe('work instruction revision copies', () => {
-    it('copies extension row, operations, steps, and part attachments', async () => {
-      const outputPart = await createReleasedPart({ name: 'Output Part' })
-      const wi = await ItemService.create(
-        'WorkInstruction',
-        {
-          itemNumber: `WI-${uniquePrefix}-COPY`,
-          revision: 'A',
-          name: 'Released WI',
-          state: 'Released',
-          designId,
-          description: 'Assembly instructions',
-          estimatedTime: 45,
-          outputPartId: outputPart.id,
-        } as any,
-        user.id,
-        { bypassBranchProtection: true },
-      )
-      await testDb.db.insert(itemVersions).values({
-        commitId: initialCommitId,
-        itemId: wi.id,
-        changeType: 'added',
-      })
-
-      const op = takeFirst(
-        await testDb.db
-          .insert(workInstructionOperations)
-          .values({
-            workInstructionId: wi.id,
-            orderIndex: 0,
-            title: 'Assembly',
-          })
-          .returning(),
-      )
-      await testDb.db.insert(workInstructionSteps).values([
-        {
-          workInstructionId: wi.id,
-          operationId: op.id,
-          orderIndex: 0,
-          title: 'Step in operation',
-          content: { blocks: [] },
-        },
-        {
-          workInstructionId: wi.id,
-          operationId: null,
-          orderIndex: 1,
-          title: 'Ungrouped step',
-          content: { blocks: [] },
-        },
-      ])
-      const attachedPart = await createReleasedPart({ name: 'Attached Part' })
-      await testDb.db.insert(workInstructionPartAttachments).values({
-        workInstructionId: wi.id,
-        partId: attachedPart.id,
-        inheritToMBOM: true,
-        createdBy: user.id,
-      })
-
-      const { workingCopy } =
-        await ChangeOrderService.createRevisionWorkingCopy(
-          wi,
-          changeOrderBranchId,
-          user.id,
-        )
-
-      const [wcExt] = await testDb.db
-        .select()
-        .from(workInstructions)
-        .where(eq(workInstructions.itemId, workingCopy.id))
-        .limit(1)
-      expect(wcExt!.description).toBe('Assembly instructions')
-      expect(wcExt!.estimatedTime).toBe(45)
-
-      const wcOps = await testDb.db
-        .select()
-        .from(workInstructionOperations)
-        .where(eq(workInstructionOperations.workInstructionId, workingCopy.id))
-      expect(wcOps.length).toBe(1)
-      expect(wcOps[0]!.title).toBe('Assembly')
-      expect(wcOps[0]!.id).not.toBe(op.id) // new id, not shared
-
-      const wcSteps = await testDb.db
-        .select()
-        .from(workInstructionSteps)
-        .where(eq(workInstructionSteps.workInstructionId, workingCopy.id))
-      expect(wcSteps.length).toBe(2)
-      const grouped = wcSteps.find((s) => s.title === 'Step in operation')
-      const ungrouped = wcSteps.find((s) => s.title === 'Ungrouped step')
-      expect(grouped!.operationId).toBe(wcOps[0]!.id) // remapped to the copy
-      expect(ungrouped!.operationId).toBeNull()
-
-      const wcAttachments = await testDb.db
-        .select()
-        .from(workInstructionPartAttachments)
-        .where(
-          eq(workInstructionPartAttachments.workInstructionId, workingCopy.id),
-        )
-      expect(wcAttachments.length).toBe(2)
-
-      // The output part has to survive the revision: it is what the new
-      // version's designId is derived from, so losing the flag would leave the
-      // working copy in a design with nothing anchoring it there.
-      const wcOutput = wcAttachments.find((a) => a.isOutput)
-      expect(wcOutput!.partId).toBe(outputPart.id)
-
-      const wcExtra = wcAttachments.find((a) => !a.isOutput)
-      expect(wcExtra!.partId).toBe(attachedPart.id)
-      expect(wcExtra!.inheritToMBOM).toBe(true)
-    })
-  })
   // The edit-lock policy must work on lifecycles whose states are named
   // nothing the code has ever heard of — membership in the released family
   // derives from the change-action mappings, never from names. Documents get

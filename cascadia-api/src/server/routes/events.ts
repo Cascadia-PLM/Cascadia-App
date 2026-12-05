@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { and, desc, eq, isNotNull, lt, max } from 'drizzle-orm'
 import { tagged } from '../adapter'
+import { isEventTypeEnabled } from '@/modules/enablement'
 import { apiHandler, parseQuery } from '@/api/handler'
 import { db } from '@/db'
 import { domainEvents, eventConsumers } from '@/db/schema'
@@ -145,12 +146,16 @@ app.get(
       },
       () =>
         Promise.resolve({
-          types: EventTypeRegistry.list().map((def) => ({
-            type: def.type,
-            schemaVersion: def.schemaVersion,
-            description: def.description,
-            subjectType: def.subjectType ?? null,
-          })),
+          // The catalog of what this deployment can emit: a type owned by a
+          // switched-off feature module never fires, so it is not listed.
+          types: EventTypeRegistry.list()
+            .filter((def) => isEventTypeEnabled(def.type))
+            .map((def) => ({
+              type: def.type,
+              schemaVersion: def.schemaVersion,
+              description: def.description,
+              subjectType: def.subjectType ?? null,
+            })),
         }),
     ),
   ),

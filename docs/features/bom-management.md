@@ -566,7 +566,7 @@ designs table:
 
 ### Creation Process
 
-`MbomService.createFromEbom()` (`cascadia-api/src/services/MbomService.ts`) handles MBOM creation:
+`MbomService.createFromEbom()` (`cascadia-manufacturing/src/services/MbomService.ts`) handles MBOM creation:
 
 1. Validates the source is an Engineering design
 2. Creates a new Manufacturing design with source tracking
@@ -651,7 +651,7 @@ The `upstreamChanges` table tracks when the source EBOM changes, allowing the MB
 | `cascadia-api/src/items/services/ItemRelationshipService.ts`       | Relationship CRUD with branch merging            |
 | `cascadia-api/src/items/services/ImpactAssessmentService.ts`       | Where-used traversal and impact analysis         |
 | `cascadia-api/src/services/CrossDesignReferenceService.ts`         | Cross-design reference management                |
-| `cascadia-api/src/services/MbomService.ts`                         | MBOM creation and upstream change tracking       |
+| `cascadia-manufacturing/src/services/MbomService.ts`               | MBOM creation and upstream change tracking       |
 | `cascadia-api/src/services/ChangeOrderMergeService.ts`             | BOM relationship copying during ECO release      |
 | `cascadia-commons/src/import/bom-parser.ts`                        | BOM format detection and relationship extraction |
 | `cascadia-commons/src/import/types.ts`                             | BOM import type definitions                      |

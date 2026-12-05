@@ -9,15 +9,15 @@
  */
 
 import { AlertTriangle, Check, ExternalLink, Wrench } from 'lucide-react'
+import { TOOL_SUBTYPES } from '@cascadia/commons/items/tool-subtypes'
 import type {
   BomDraft,
   BomNodeDraft,
   DesignSessionStage,
   DesignSessionToolset,
 } from '@/design-engine/types'
-import type { KnownToolSubtype } from '@/items/types/tool'
+import type { KnownToolSubtype } from '@cascadia/commons/items/tool-subtypes'
 import { Badge, Button } from '@/components/ui'
-import { TOOL_SUBTYPES } from '@/items/types/tool'
 
 interface ManufacturingTabProps {
   toolset?: DesignSessionToolset

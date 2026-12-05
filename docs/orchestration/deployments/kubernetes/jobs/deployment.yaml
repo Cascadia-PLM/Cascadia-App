@@ -79,6 +79,12 @@ spec:
                   name: cascadia-config
                   key: CAD_CONVERTER
                   optional: true
+            # The same list the app runs with.
+            - name: CASCADIA_DISABLED_MODULES
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: CASCADIA_DISABLED_MODULES
 
             # From Secrets
             - name: DATABASE_URL

@@ -2,27 +2,21 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { CheckCircle2, Circle } from 'lucide-react'
-import { STEP_ORDER, strings } from './strings'
 import type { WizardStep } from './strings'
 import type { SetupProgressState } from './hooks/useSetupStatus'
+import type { WizardStepInfo } from './hooks/useSetupProgress'
 import { cn } from '@/utils'
 
 interface SetupSidebarProps {
+  /** The steps this deployment's wizard runs, in order. */
+  steps: ReadonlyArray<WizardStepInfo>
   current: WizardStep
   progress: SetupProgressState
   onSelect: (step: WizardStep) => void
 }
 
-const stepKeys: Record<WizardStep, keyof SetupProgressState | null> = {
-  org: 'orgInfo',
-  users: 'users',
-  ai: 'ai',
-  programs: 'programs',
-  tools: 'tools',
-  summary: null,
-}
-
 export function SetupSidebar({
+  steps,
   current,
   progress,
   onSelect,
@@ -33,16 +27,15 @@ export function SetupSidebar({
         Setup steps
       </h2>
       <ol className="space-y-1">
-        {STEP_ORDER.map((step, index) => {
-          const progressKey = stepKeys[step]
+        {steps.map((step, index) => {
           const completed =
-            progressKey !== null && progress[progressKey] === true
-          const isActive = step === current
+            step.progressKey !== null && progress[step.progressKey] === true
+          const isActive = step.id === current
           return (
-            <li key={step}>
+            <li key={step.id}>
               <button
                 type="button"
-                onClick={() => onSelect(step)}
+                onClick={() => onSelect(step.id)}
                 className={cn(
                   'w-full flex items-center gap-3 px-3 py-2 rounded text-left text-sm transition-colors',
                   isActive
@@ -66,7 +59,7 @@ export function SetupSidebar({
                   <span className="text-xs text-slate-500 dark:text-slate-400 mr-2">
                     {index + 1}.
                   </span>
-                  {strings.steps[step].label}
+                  {step.label}
                 </span>
               </button>
             </li>

@@ -17,13 +17,19 @@ data:
   # compute-full-forwarded-for). See docs/orchestration/configuration.md.
   TRUSTED_PROXY_COUNT: '1'
 
+  # Optional features that are OFF, comma-separated: manufacturing,
+  # requirements, system-architecture, design-engine. Read by the app and the
+  # jobs worker, which must agree; a name neither knows stops both at start.
+  # system-architecture needs requirements. See
+  # docs/orchestration/configuration.md.
+  CASCADIA_DISABLED_MODULES: ''
+
   # Vault configuration. The app and the jobs worker must see the same vault:
   # CAD conversion runs in the jobs worker, which reads the uploaded file and
   # writes the model the app then serves. With "s3" that is one bucket. With
   # "local" it is one ReadWriteMany volume mounted at /app/vault in both
   # deployments — an emptyDir is private to its pod, so conversion would find
   # no file.
-  VAULT_MODE: 'embedded'
   VAULT_TYPE: 'local' # Change to "s3" for cloud storage
 
   # S3 configuration (if VAULT_TYPE=s3)
@@ -35,9 +41,6 @@ data:
   # Which CAD converter the deployment runs: node (built into the jobs worker,
   # the default) | python | multi | off. Read by the app and the jobs worker.
   CAD_CONVERTER: 'node'
-
-  # Jobs configuration
-  JOBS_MODE: 'embedded' # Change to "service" for separate job workers
 
   # Worker configuration (if using job workers)
   WORKER_CONCURRENCY: '5'

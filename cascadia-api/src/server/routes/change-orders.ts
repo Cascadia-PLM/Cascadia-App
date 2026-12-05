@@ -8,6 +8,7 @@ import { markConflictReviewedRequestSchema } from '@cascadia/commons/services/ty
 import { tagged } from '../adapter'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { SessionUser } from '@/auth/session'
+import { assertItemsModuleVisible } from '@/modules/visibility'
 import { requireRole } from '@/auth/server'
 import { ApprovalRegistry } from '@/lifecycles/approval-registry'
 import { assertNoUnknownKeys } from '@/api/strict-body'
@@ -476,6 +477,14 @@ app.post(
       },
       async ({ body: data, params, user }) => {
         const { id } = params
+
+        // An item a switched-off feature module owns cannot ride a change
+        // order: it has no page to review it on.
+        await assertItemsModuleVisible(
+          ('items' in data ? data.items : [data]).flatMap((entry) =>
+            entry.affectedItemId ? [entry.affectedItemId] : [],
+          ),
+        )
 
         if ('items' in data) {
           const affectedItems = await ChangeOrderService.addAffectedItemsBatch(

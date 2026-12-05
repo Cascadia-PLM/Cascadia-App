@@ -11,6 +11,7 @@
  * them a file of their own.
  */
 
+import { randomUUID } from 'node:crypto'
 import {
   afterAll,
   afterEach,
@@ -24,8 +25,15 @@ import {
 import { eq } from 'drizzle-orm'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
-import { seedWorkOrderLifecycle } from '@/__tests__/fixtures/lifecycles'
-import { branches, commits, designs, items } from '@/db/schema'
+import { SYSTEM_USER_ID, seedSystemUser } from '@/__tests__/fixtures/lifecycles'
+import {
+  branches,
+  commits,
+  designs,
+  itemTypeConfigs,
+  items,
+  lifecycleDefinitions,
+} from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { BranchProtectionError } from '@/errors'
 import { isBranchProtectionExempt } from '@/items/branch-protection'
@@ -90,14 +98,18 @@ async function insertDesignWithMain(
   return design.id
 }
 
+// A type name of this file's own, registered so the registry resolves the
+// lifecycle the first case links to it. See that case.
+const FREE_FIXTURE_TYPE = 'BranchProtectionFreeFixture'
+const FREE_FIXTURE_LIFECYCLE_ID = randomUUID()
+ItemTypeRegistry.register({ name: FREE_FIXTURE_TYPE } as never)
+
 describe('isBranchProtectionExempt', () => {
   const testDb = new TestDatabase()
 
   beforeAll(async () => {
     await testDb.setup()
-    // A Free lifecycle this suite can rely on: the shared default seed is
-    // first-writer-wins, and other suites re-link Task and Tool.
-    await seedWorkOrderLifecycle(testDb.db)
+    await seedSystemUser(testDb.db)
   })
 
   afterAll(async () => {
@@ -117,8 +129,34 @@ describe('isBranchProtectionExempt', () => {
   })
 
   it('exempts only the kinds known not to be ECO-controlled', async () => {
+    // A Free lifecycle this case can rely on, linked to a type of its own
+    // inside the test's transaction: the shared default seed is
+    // first-writer-wins, and other suites re-link the real Free types.
+    await testDb.db.insert(lifecycleDefinitions).values({
+      id: FREE_FIXTURE_LIFECYCLE_ID,
+      name: 'Free - Branch Protection Test',
+      version: 1,
+      workflowType: 'strict',
+      definition: {
+        states: [
+          { id: 'Open', name: 'Open', isInitial: true },
+          { id: 'Closed', name: 'Closed', isFinal: true },
+        ],
+        transitions: [],
+        lifecycleType: 'Free',
+      },
+      isActive: true,
+      lifecycleType: 'Free',
+    })
+    await testDb.db.insert(itemTypeConfigs).values({
+      itemType: FREE_FIXTURE_TYPE,
+      config: { lifecycleDefinitionId: FREE_FIXTURE_LIFECYCLE_ID },
+      modifiedBy: SYSTEM_USER_ID,
+    })
+    await ItemTypeRegistry.reload()
+
     expect(await isBranchProtectionExempt('Part')).toBe(false) // Driven
-    expect(await isBranchProtectionExempt('WorkOrder')).toBe(true) // Free
+    expect(await isBranchProtectionExempt(FREE_FIXTURE_TYPE)).toBe(true) // Free
     expect(await isBranchProtectionExempt('ChangeOrder')).toBe(true) // Driving
   })
 

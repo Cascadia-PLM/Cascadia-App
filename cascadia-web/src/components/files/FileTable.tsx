@@ -33,6 +33,7 @@ import type {
 import type { DataGridColumn } from '@/components/ui'
 import type { FileRecordWithItem } from '@cascadia/commons/vault/types'
 import type { FileCategory } from '@cascadia/commons/vault/file-categories'
+import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import { Badge, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -76,6 +77,14 @@ interface FileTableProps {
   defaultGlobalFilter?: string
 }
 
+const FILE_ITEM_TYPE_OPTIONS = [
+  { label: 'Part', value: 'Part' },
+  { label: 'Document', value: 'Document' },
+  { label: 'Change Order', value: 'ChangeOrder' },
+  { label: 'Requirement', value: 'Requirement' },
+  { label: 'Task', value: 'Task' },
+]
+
 export function FileTable({
   files,
   onDownload,
@@ -86,6 +95,7 @@ export function FileTable({
   defaultColumnFilters,
   defaultGlobalFilter,
 }: FileTableProps) {
+  const itemTypeOptions = useEnabledItemTypeOptions(FILE_ITEM_TYPE_OPTIONS)
   const getFileIcon = (mimeType: string, fileCategory?: string | null) => {
     // Check file category first (more specific)
     if (fileCategory === 'cad_model')
@@ -210,13 +220,7 @@ export function FileTable({
       accessorFn: (row) => row.item.itemType,
       enableFiltering: true,
       filterType: 'multiSelect',
-      filterOptions: [
-        { label: 'Part', value: 'Part' },
-        { label: 'Document', value: 'Document' },
-        { label: 'Change Order', value: 'ChangeOrder' },
-        { label: 'Requirement', value: 'Requirement' },
-        { label: 'Task', value: 'Task' },
-      ],
+      filterOptions: itemTypeOptions,
       cell: ({ row }) => {
         const itemType = row.original.item.itemType
         const variantMap: Record<string, 'default' | 'secondary' | 'outline'> =

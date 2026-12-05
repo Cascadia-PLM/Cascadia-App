@@ -34,7 +34,6 @@ import {
 } from '@/errors'
 import { RevisionService } from '@/services/RevisionService'
 import { LifecycleService } from '@/services/LifecycleService'
-import { seedWorkOrderLifecycle } from '@/__tests__/fixtures/lifecycles'
 import {
   branchItems,
   branches,
@@ -45,9 +44,7 @@ import {
   lifecycleHistory,
   lifecycleInstances,
   programs,
-  requirements,
   tasks,
-  workOrderInstructions,
 } from '@/db/schema'
 import { itemUpdateSchemaFor } from '@/api/schemas'
 import { takeFirst } from '@/db/take-first'
@@ -66,11 +63,6 @@ describe('ItemService', () => {
 
   beforeAll(async () => {
     await testDb.setup()
-    // The revision a create assigns follows the type's lifecycle kind, so the
-    // Free-lifecycle case below needs a type whose kind this suite owns:
-    // `LifecycleService.test.ts` re-links Task to a Driven lifecycle in the
-    // same shared database, and the global default seed is first-writer-wins.
-    await seedWorkOrderLifecycle(testDb.db)
   })
 
   afterAll(async () => {
@@ -408,22 +400,6 @@ describe('ItemService', () => {
       expect(RevisionService.getNextRevision(created.revision)).toBe('A')
     })
 
-    // A Free lifecycle has no release to assign a revision later, so the
-    // marker would be permanent: those start at the scheme's first value,
-    // which is what every such create site used to write by hand.
-    it('starts a type no release ever revises at the first revision', async () => {
-      const created = await ItemService.create(
-        'WorkOrder',
-        {
-          // WO numbers are auto-generated; manual entry is refused
-          name: 'No revision supplied',
-        } as any,
-        user.id,
-      )
-
-      expect(created.revision).toBe('A')
-    })
-
     it('keeps a revision the caller does name', async () => {
       const created = await ItemService.create(
         'Part',
@@ -558,21 +534,23 @@ describe('ItemService', () => {
       expect(found).toBeNull()
     })
 
-    // An MBOM copies the EBOM's item numbers verbatim, so the same number
-    // names two items. The lookup used to be an unordered LIMIT 1 and
-    // resolved to whichever row the planner reached first - in practice the
-    // manufacturing copy, which is how an agent asked about a released
-    // assembly answered from an empty draft shadow of it.
+    // A Manufacturing-type design derived from an Engineering one copies its
+    // item numbers verbatim, so the same number names two items. The lookup
+    // used to be an unordered LIMIT 1 and resolved to whichever row the
+    // planner reached first - in practice the derived copy, which is how an
+    // agent asked about a released assembly answered from an empty draft
+    // shadow of it. The ranking reads the design type, which is core's
+    // column whichever module derives such a design.
     describe('when the number exists in more than one design', () => {
-      let mbomDesignId: string
+      let derivedDesignId: string
       let itemNumber: string
 
       beforeEach(async () => {
-        mbomDesignId = takeFirst(
+        derivedDesignId = takeFirst(
           await testDb.db
             .insert(designs)
             .values({
-              name: 'Test Design MBOM',
+              name: 'Test Design Derived',
               code: `PROD-${uniquePrefix}-M`,
               designType: 'Manufacturing',
               sourceDesignId: designId,
@@ -593,8 +571,8 @@ describe('ItemService', () => {
           {
             itemNumber,
             revision: 'A',
-            name: 'MBOM copy',
-            designId: mbomDesignId,
+            name: 'Derived copy',
+            designId: derivedDesignId,
           } as any,
           user.id,
         )
@@ -611,7 +589,7 @@ describe('ItemService', () => {
           .where(
             and(
               eq(itemsTable.itemNumber, itemNumber),
-              eq(itemsTable.designId, mbomDesignId),
+              eq(itemsTable.designId, derivedDesignId),
             ),
           )
       })
@@ -633,17 +611,20 @@ describe('ItemService', () => {
 
       it('honours an explicit designId over the ranking', async () => {
         const found = await ItemService.findByNumber(itemNumber, undefined, {
-          designId: mbomDesignId,
+          designId: derivedDesignId,
         })
 
-        expect(found?.designId).toBe(mbomDesignId)
-        expect(found?.name).toBe('MBOM copy')
+        expect(found?.designId).toBe(derivedDesignId)
+        expect(found?.name).toBe('Derived copy')
       })
 
       it('reports every match, best first, named by design', async () => {
         const matches = await ItemService.findMatchesByNumber(itemNumber)
 
-        expect(matches.map((m) => m.designId)).toEqual([designId, mbomDesignId])
+        expect(matches.map((m) => m.designId)).toEqual([
+          designId,
+          derivedDesignId,
+        ])
         expect(matches.map((m) => m.designType)).toEqual([
           'Engineering',
           'Manufacturing',
@@ -658,9 +639,9 @@ describe('ItemService', () => {
         const scoped = await ItemService.findMatchesByNumber(
           itemNumber,
           undefined,
-          { accessScope: { designIds: [mbomDesignId], programIds: [] } },
+          { accessScope: { designIds: [derivedDesignId], programIds: [] } },
         )
-        expect(scoped.map((m) => m.designId)).toEqual([mbomDesignId])
+        expect(scoped.map((m) => m.designId)).toEqual([derivedDesignId])
 
         const unscoped = await ItemService.findMatchesByNumber(
           itemNumber,
@@ -725,63 +706,9 @@ describe('ItemService', () => {
       expect(updated.material).toBe('Steel')
     })
 
-    // The three names below are documented on their PUT bodies and were
+    // The names below are documented on their PUT bodies and were
     // accepted-and-dropped: the update landed nowhere and a re-read returned
     // the old value. Assert the stored value, not the call.
-    it('stores a requirement type sent under the API name requirementType', async () => {
-      const created = await ItemService.create(
-        'Requirement',
-        {
-          itemNumber: `REQ-${uniquePrefix}-ALIAS-001`,
-          revision: 'A',
-          name: 'Alias Requirement',
-          designId,
-        } as any,
-        user.id,
-      )
-
-      await ItemService.update(
-        created.id,
-        { requirementType: 'Performance' } as any,
-        user.id,
-      )
-
-      const stored = takeFirst(
-        await testDb.db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, created.id)),
-      )
-      expect(stored.type).toBe('Performance')
-    })
-
-    it('prefers an explicit type over the requirementType alias', async () => {
-      const created = await ItemService.create(
-        'Requirement',
-        {
-          itemNumber: `REQ-${uniquePrefix}-ALIAS-002`,
-          revision: 'A',
-          name: 'Alias Precedence Requirement',
-          designId,
-        } as any,
-        user.id,
-      )
-
-      await ItemService.update(
-        created.id,
-        { type: 'Security', requirementType: 'Performance' } as any,
-        user.id,
-      )
-
-      const stored = takeFirst(
-        await testDb.db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, created.id)),
-      )
-      expect(stored.type).toBe('Security')
-    })
-
     it('round-trips a change order description', async () => {
       const created = await ItemService.create(
         'ChangeOrder',
@@ -1164,8 +1091,8 @@ describe('ItemService', () => {
     })
 
     // The hard delete cascades from items.id — version rows, workflow
-    // instance, its history and approvals, affected-item lists, traveler
-    // lines. These pin what it is no longer allowed to take. Every state ID
+    // instance, its history and approvals, affected-item lists and
+    // whatever a module hangs off the item. These pin what it is no longer allowed to take. Every state ID
     // below is read from lifecycle configuration, never written as a literal.
     describe('evidence the delete must not destroy', () => {
       /**
@@ -1340,48 +1267,6 @@ describe('ItemService', () => {
         )
 
         expect(await ItemService.findById(part.id)).not.toBeNull()
-      })
-
-      it('refuses a completed work order, and keeps its traveler lines', async () => {
-        const complete = await governingState(
-          'WorkOrder',
-          (s) => s.finalKind === 'complete',
-        )
-
-        const workOrder = await ItemService.create(
-          'WorkOrder',
-          {
-            revision: 'A',
-            name: 'Completed Work Order',
-            designId,
-            quantity: 1,
-          } as any,
-          user.id,
-        )
-        const line = takeFirst(
-          await testDb.db
-            .insert(workOrderInstructions)
-            .values({
-              workOrderId: workOrder.id,
-              title: 'Torque the fasteners',
-              snapshot: { operations: [], steps: [] } as any,
-              createdBy: user.id,
-            })
-            .returning(),
-        )
-        await putInState(workOrder.id, complete)
-
-        await expect(ItemService.delete(workOrder.id, user.id)).rejects.toThrow(
-          ValidationError,
-        )
-
-        expect(await ItemService.findById(workOrder.id)).not.toBeNull()
-        expect(
-          await testDb.db
-            .select()
-            .from(workOrderInstructions)
-            .where(eq(workOrderInstructions.id, line.id)),
-        ).toHaveLength(1)
       })
     })
 
@@ -2009,83 +1894,6 @@ describe('ItemService', () => {
     })
   })
 
-  describe('Requirement item type', () => {
-    it('creates a Requirement with valid data', async () => {
-      const reqData = {
-        itemNumber: `REQ-${uniquePrefix}-001`,
-        revision: 'A',
-        name: 'Test Requirement',
-        description: 'A functional requirement',
-        type: 'Functional',
-        priority: 'MustHave',
-        designId,
-      }
-
-      const result = await ItemService.create(
-        'Requirement',
-        reqData as any,
-        user.id,
-      )
-
-      expect(result).toBeDefined()
-      expect(result.id).toBeDefined()
-      expect(result.itemNumber).toBe(`REQ-${uniquePrefix}-001`)
-    })
-
-    it('retrieves Requirement with type-specific data', async () => {
-      const reqData = {
-        itemNumber: `REQ-${uniquePrefix}-002`,
-        revision: 'A',
-        name: 'Full Requirement',
-        description: 'Complete requirement',
-        type: 'Performance',
-        priority: 'ShouldHave',
-        acceptanceCriteria: 'Must pass all tests',
-        source: 'Customer',
-        category: 'Safety',
-        designId,
-      }
-
-      const created = await ItemService.create(
-        'Requirement',
-        reqData as any,
-        user.id,
-      )
-      const found = await ItemService.findById(created.id)
-
-      expect((found as any)?.description).toBe('Complete requirement')
-      expect((found as any)?.type).toBe('Performance')
-      expect((found as any)?.priority).toBe('ShouldHave')
-      expect((found as any)?.acceptanceCriteria).toBe('Must pass all tests')
-    })
-
-    it('updates Requirement-specific fields', async () => {
-      const created = await ItemService.create(
-        'Requirement',
-        {
-          itemNumber: `REQ-${uniquePrefix}-003`,
-          revision: 'A',
-          name: 'Update Requirement',
-          type: 'Functional',
-          designId,
-        } as any,
-        user.id,
-      )
-
-      const updated = await ItemService.update(
-        created.id,
-        {
-          description: 'Reworded after review',
-          priority: 'MustHave',
-        } as any,
-        user.id,
-      )
-
-      expect((updated as any).description).toBe('Reworded after review')
-      expect((updated as any).priority).toBe('MustHave')
-    })
-  })
-
   describe('Task item type', () => {
     it('creates a Task with valid data', async () => {
       const taskData = {
@@ -2326,7 +2134,7 @@ describe('ItemService', () => {
 
   describe('items without design', () => {
     it('creates Task without designId (no commit tracking)', async () => {
-      // Task doesn't require designId (unlike Part and Requirement)
+      // Task doesn't require designId (unlike Part)
       const result = await ItemService.create(
         'Task',
         {

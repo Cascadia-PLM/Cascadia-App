@@ -10,6 +10,7 @@ import { db } from '@/db'
 import { items } from '@/db/schema'
 import { ThreadService } from '@/services/ThreadService'
 import { NotFoundError } from '@/errors'
+import { moduleHiddenItemIds } from '@/modules/visibility'
 import { requireItemAccess } from '@/auth/access'
 import {
   ThreadComparisonService,
@@ -83,7 +84,29 @@ app.get(
           ...query,
         })
 
-        return thread
+        // Items of a switched-off feature module drop out of every lane,
+        // with the edges that reached them. The counts in `stats` describe
+        // the thread as stored and are left alone.
+        const hidden = await moduleHiddenItemIds(
+          Object.values(thread.domains)
+            .flat()
+            .filter((node) => !node.isFocalItem)
+            .map((node) => node.id),
+        )
+        if (hidden.size === 0) return thread
+
+        const domains = { ...thread.domains }
+        for (const key of Object.keys(domains) as Array<keyof typeof domains>) {
+          domains[key] = domains[key].filter((node) => !hidden.has(node.id))
+        }
+
+        return {
+          ...thread,
+          domains,
+          relationships: thread.relationships.filter(
+            (edge) => !hidden.has(edge.sourceId) && !hidden.has(edge.targetId),
+          ),
+        }
       },
     ),
   ),

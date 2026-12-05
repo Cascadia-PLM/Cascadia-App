@@ -8,16 +8,10 @@ import {
   importDocumentsPayloadSchema,
   importIssuesPayloadSchema,
   importPartsPayloadSchema,
-  importRequirementsPayloadSchema,
-  importRequirementsResultSchema,
   importResultSchema,
 } from './types'
 import type { z } from 'zod'
-import type {
-  BomImportResult,
-  ImportRequirementsResult,
-  ImportResult,
-} from '@cascadia/commons/import'
+import type { BomImportResult, ImportResult } from '@cascadia/commons/import'
 import type { JobTypeConfig } from '../../types'
 import type {
   BatchCreatePayload,
@@ -25,7 +19,6 @@ import type {
   ImportDocumentsPayload,
   ImportIssuesPayload,
   ImportPartsPayload,
-  ImportRequirementsPayload,
 } from './types'
 
 /**
@@ -52,7 +45,7 @@ const BULK_CREATE_TIMEOUT_MS = 60 * 60 * 1000
  *
  * **High priority**, because a person is watching the progress bar.
  */
-function bulkCreateConfig<TPayload, TResult>(
+export function bulkCreateConfig<TPayload, TResult>(
   type: string,
   label: string,
   payloadSchema: z.ZodType<TPayload>,
@@ -74,7 +67,6 @@ function bulkCreateConfig<TPayload, TResult>(
 export const IMPORT_JOB_TYPES = {
   parts: 'import.parts',
   documents: 'import.documents',
-  requirements: 'import.requirements',
   issues: 'import.issues',
 } as const
 
@@ -98,16 +90,6 @@ export const importDocumentsConfig = bulkCreateConfig<
   'Import Documents',
   importDocumentsPayloadSchema,
   importResultSchema,
-)
-
-export const importRequirementsConfig = bulkCreateConfig<
-  ImportRequirementsPayload,
-  ImportRequirementsResult
->(
-  IMPORT_JOB_TYPES.requirements,
-  'Import Requirements',
-  importRequirementsPayloadSchema,
-  importRequirementsResultSchema,
 )
 
 export const importIssuesConfig = bulkCreateConfig<

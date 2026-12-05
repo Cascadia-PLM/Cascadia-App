@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
+import {
+  featureModuleIds,
+  moduleOfItemType,
+} from '@cascadia/commons/modules/feature-modules'
 import { CadGenerationSection } from '@/components/admin/CadGenerationSection'
 import { DesignSessionsNavItem } from '@/components/design-engine/DesignSessionsNavItem'
+import { whenDesignEngineEnabled } from '@/components/design-engine/when-design-engine-enabled'
+import { defineDesignEngine } from '@/design-engine/definitions'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { PartCadActions } from '@/components/parts/PartCadActions'
 import { registerDesignEngineResources } from '@/query/design-engine-resources'
+import { isModuleOn } from '@/hooks/useFeatureModules'
+import { authSessionQuery } from '@/query'
+import { queryClient } from '@/query/client'
 import { registerSlot } from '@/ui/slot-registry'
 
 let done = false
@@ -23,9 +33,28 @@ export function registerDesignEngineClient(): void {
   if (done) return
   done = true
 
+  defineDesignEngine()
   registerDesignEngineResources()
-  registerMultidomainStages()
-  registerSlot('designs-nav-items', DesignSessionsNavItem)
+  // Read from the session the root route caches. Until that has loaded the
+  // answer is "on", which is what a deployment that says nothing means too.
+  registerMultidomainStages({
+    // Asked by item type, not by module id: this package does not know which
+    // module owns work instructions, only that it writes them.
+    workInstructionsAvailable: () => {
+      if (!('WorkInstruction' in ITEM_TYPE_DEFINITIONS)) return false
+      const modules = queryClient.getQueryData(
+        authSessionQuery().queryKey,
+      )?.modules
+      return isModuleOn(
+        new Set(modules ?? featureModuleIds()),
+        moduleOfItemType('WorkInstruction'),
+      )
+    },
+  })
+  registerSlot(
+    'designs-nav-items',
+    whenDesignEngineEnabled(DesignSessionsNavItem),
+  )
 }
 
 let cadDone = false
@@ -35,8 +64,12 @@ export function registerCadGenerationClient(): void {
   if (cadDone) return
   cadDone = true
 
-  registerSlot('admin-ai-settings-sections', CadGenerationSection)
-  registerSlot('part-detail-actions', PartCadActions)
+  defineDesignEngine()
+  registerSlot(
+    'admin-ai-settings-sections',
+    whenDesignEngineEnabled(CadGenerationSection),
+  )
+  registerSlot('part-detail-actions', whenDesignEngineEnabled(PartCadActions))
 }
 
 /** Reset the once-guard. Tests only. */

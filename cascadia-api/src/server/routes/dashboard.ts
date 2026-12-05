@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import { Hono } from 'hono'
 import { and, eq, gte, inArray, notInArray, sql } from 'drizzle-orm'
 import { tagged } from '../adapter'
@@ -33,35 +34,31 @@ app.get(
       // cross-program authority on either.
       const programIds = accessScope === null ? null : accessScope.programIds
 
-      const [
-        partsResult,
-        documentsResult,
-        changeOrdersResult,
-        requirementsResult,
-        tasksResult,
-        designsResult,
-        programsResult,
-      ] = await Promise.all([
-        ItemService.search('Part', { limit: 1, accessScope }),
-        ItemService.search('Document', { limit: 1, accessScope }),
-        ItemService.search('ChangeOrder', { limit: 1, accessScope }),
-        ItemService.search('Requirement', { limit: 1, accessScope }),
-        ItemService.search('Task', { limit: 1, accessScope }),
+      // One count per item type whose definition names a tile for it, under
+      // the key it names — core's own and any a module package brings.
+      const counted = Object.values(ITEM_TYPE_DEFINITIONS).flatMap((def) =>
+        def.dashboardStat
+          ? [{ key: def.dashboardStat, itemType: def.name }]
+          : [],
+      )
+      const [itemResults, designsResult, programsResult] = await Promise.all([
+        Promise.all(
+          counted.map(({ itemType }) =>
+            ItemService.search(itemType, { limit: 1, accessScope }),
+          ),
+        ),
         DesignService.search({ limit: 1, programIds }),
         ProgramService.search({ limit: 1, programIds }),
       ])
 
-      return {
-        stats: {
-          parts: partsResult.total,
-          documents: documentsResult.total,
-          changeOrders: changeOrdersResult.total,
-          requirements: requirementsResult.total,
-          tasks: tasksResult.total,
-          designs: designsResult.total,
-          programs: programsResult.total,
-        },
-      }
+      const stats: Record<string, number> = {}
+      counted.forEach(({ key }, i) => {
+        stats[key] = itemResults[i]?.total ?? 0
+      })
+      stats.designs = designsResult.total
+      stats.programs = programsResult.total
+
+      return { stats }
     }),
   ),
 )

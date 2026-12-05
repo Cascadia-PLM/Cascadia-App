@@ -24,6 +24,7 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
 import { parseOptionText } from '@cascadia/commons/types/variants'
+import { CREATE_FIELDS_BY_TYPE } from './write-definitions'
 import { withWritePermissionAndAudit } from './permission-wrapper'
 import {
   isAwaitingApproval,
@@ -36,7 +37,6 @@ import type {
   ChangeOrderType,
 } from '@cascadia/commons/items/types/change-order'
 import type { PartType } from '@cascadia/commons/items/types/part'
-import type { RequirementType } from '@cascadia/commons/items/types/requirement'
 import type { TaskPriority } from '@cascadia/commons/items/types/task'
 import type {
   PermissionSpec,
@@ -87,7 +87,6 @@ interface CreateItemInput {
   assignee?: string
   priority?: TaskPriority
   dueDate?: string
-  requirementType?: RequirementType
   confirmed?: boolean
   confirmationToken?: string
 }
@@ -551,9 +550,13 @@ async function createItemHandlerImpl(
       if (input.dueDate) (itemData as any).dueDate = input.dueDate
     }
 
-    // Requirement-specific fields
-    if (input.itemType === 'Requirement') {
-      if (input.requirementType) (itemData as any).type = input.requirementType
+    // The fields a module package's type adds to the tool, passed through
+    // under their own names for the type's create schema to read.
+    for (const field of CREATE_FIELDS_BY_TYPE[input.itemType] ?? []) {
+      const value = (input as unknown as Record<string, unknown>)[field]
+      if (value !== undefined && value !== null && value !== '') {
+        ;(itemData as any)[field] = value
+      }
     }
 
     // If we have an ECO, create via branch checkout

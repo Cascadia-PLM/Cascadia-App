@@ -12,9 +12,11 @@ export const LIFECYCLE_IDS = {
   // Driven lifecycles (controlled by ECOs)
   part: '00000000-0000-4000-8000-000000000100',
   document: '00000000-0000-4000-8000-000000000101',
-  requirement: '00000000-0000-4000-8000-000000000105',
-  systemElement: '00000000-0000-4000-8000-000000000115',
-  interface: '00000000-0000-4000-8000-000000000116',
+  // Held by module packages — do not reuse them: '...105', '...107' and
+  // '...108' (requirements: requirement, test plan, test case); '...115' and
+  // '...116' (system architecture: system elements, interfaces); '...109',
+  // '...111', '...113' and '...114' (manufacturing: work instruction, tool,
+  // physical part, work order).
 
   // Driving lifecycles (ECO workflows that control Driven lifecycles)
   changeOrder: '00000000-0000-4000-8000-000000000102',
@@ -22,15 +24,9 @@ export const LIFECYCLE_IDS = {
 
   // Free lifecycles (self-controlled, no ECO required)
   task: '00000000-0000-4000-8000-000000000106',
-  testPlan: '00000000-0000-4000-8000-000000000107',
-  testCase: '00000000-0000-4000-8000-000000000108',
-  workInstruction: '00000000-0000-4000-8000-000000000109',
   issue: '00000000-0000-4000-8000-000000000110',
-  tool: '00000000-0000-4000-8000-000000000111',
   // NOTE: '...112' is claimed by ChangeOrderService.test.ts as its private
   // ECO test workflow id — do not reuse it for real lifecycles.
-  physicalPart: '00000000-0000-4000-8000-000000000113',
-  workOrder: '00000000-0000-4000-8000-000000000114',
 } as const
 
 // There was a second map here, `ITEM_TYPE_LIFECYCLES`, calling itself "the

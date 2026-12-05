@@ -8,6 +8,7 @@
  * Each handler uses existing services and is wrapped with permission checking.
  */
 
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import {
   formatOptionText,
   formatPartDesignation,
@@ -138,14 +139,7 @@ interface OfferNavigationInput {
   itemId: string
   itemNumber: string
   itemName?: string | null
-  itemType:
-    | 'Part'
-    | 'Document'
-    | 'ChangeOrder'
-    | 'Requirement'
-    | 'Task'
-    | 'Design'
-    | 'Program'
+  itemType: string
   tab?: 'details' | 'relationships' | 'history' | 'bom' | 'affected-items'
   label?: string
 }
@@ -903,14 +897,10 @@ export const analyzeChangeImpactHandler = withPermissionAndAudit(
 /**
  * Route mapping for item types
  */
-const ITEM_TYPE_ROUTES: Record<OfferNavigationInput['itemType'], string> = {
-  Part: '/parts',
-  Document: '/documents',
-  ChangeOrder: '/change-orders',
-  Requirement: '/requirements',
-  Task: '/tasks',
-  Design: '/designs',
-  Program: '/programs',
+function routeOfItemType(itemType: string): string | undefined {
+  if (itemType === 'Design') return '/designs'
+  if (itemType === 'Program') return '/programs'
+  return ITEM_TYPE_DEFINITIONS[itemType]?.detailPath
 }
 
 /**
@@ -952,7 +942,10 @@ export const offerNavigationHandler = withPermissionAndAudit(
     }
 
     // Build the navigation URL
-    const baseRoute = ITEM_TYPE_ROUTES[input.itemType]
+    const baseRoute = routeOfItemType(input.itemType)
+    if (!baseRoute) {
+      throw new ValidationError(`Unknown item type: "${input.itemType}"`)
+    }
     let navigationUrl = `${baseRoute}/${input.itemId}`
 
     // Append tab as query param if specified

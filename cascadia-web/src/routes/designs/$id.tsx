@@ -11,14 +11,12 @@ import type { Branch, TagItem } from '@/components/designs/DesignPageHeader'
 import { DesignPageHeader } from '@/components/designs/DesignPageHeader'
 import { DesignDetailsSection } from '@/components/designs/DesignDetailsSection'
 import { CloneDesignDialog } from '@/components/designs/CloneDesignDialog'
-import { CreateMbomDialog } from '@/components/mbom/CreateMbomDialog'
-import { GapAnalysisDialog } from '@/components/gaps/GapAnalysisDialog'
-import { UpstreamChangesBanner } from '@/components/mbom/UpstreamChangesBanner'
+import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
+import { getDesignTabs } from '@/ui/design-tabs'
+import { Slot } from '@/ui/slot-registry'
 import { HistoricalViewBanner } from '@/components/designs/HistoricalViewBanner'
 import { InitialReleaseHelper } from '@/components/versioning/InitialReleaseHelper'
 import { StructureTab } from '@/components/designs/StructureTab'
-import { RequirementsTab } from '@/components/designs/RequirementsTab'
-import { ArchitectureTab } from '@/components/designs/ArchitectureTab'
 import { DesignModelViewer } from '@/components/designs/DesignModelViewer'
 import { LibraryItemsTab } from '@/components/designs/LibraryItemsTab'
 import { HistoryTab } from '@/components/designs/HistoryTab'
@@ -50,8 +48,6 @@ import { apiFetch } from '@/api/client'
 /** The tabs the design page renders; the search schema derives from this list. */
 const DESIGN_DETAIL_TABS = [
   'structure',
-  'requirements',
-  'architecture',
   'items',
   'graph',
   'history',
@@ -59,11 +55,14 @@ const DESIGN_DETAIL_TABS = [
   'baselines',
   'members',
 ] as const
-type DesignDetailTab = (typeof DESIGN_DETAIL_TABS)[number]
+/** One of the above, or the value of a tab a module package registered. */
+type DesignDetailTab = string
 
 // Search schema for URL validation
 const designSearchSchema = z.object({
-  tab: z.enum(DESIGN_DETAIL_TABS).optional(),
+  // A string, not the enum: a module's tab is not in core's list. One that
+  // names nothing lands on the default tab — see `requestedTab`.
+  tab: z.string().optional(),
   branch: z.string().uuid().optional(),
   tag: z.string().uuid().optional(),
   commit: z.string().uuid().optional(),
@@ -103,8 +102,12 @@ function DesignDetailPage() {
   const [isEditingDetails, setIsEditingDetails] = useState(false)
   const [isSavingDetails, setIsSavingDetails] = useState(false)
   const [isCloneDialogOpen, setIsCloneDialogOpen] = useState(false)
-  const [isMbomDialogOpen, setIsMbomDialogOpen] = useState(false)
-  const [isGapAnalysisOpen, setIsGapAnalysisOpen] = useState(false)
+  const enabledModules = useFeatureModules()
+  // Tabs module packages add to the standard layout, minus those of a module
+  // this deployment has switched off.
+  const moduleTabs = getDesignTabs().filter((tab) =>
+    isModuleOn(enabledModules, tab.module),
+  )
 
   const { data: design } = useQuery(designDetailQuery(id))
   const { data: branches = [] } = useQuery(designBranchesQuery<Branch>(id))
@@ -157,20 +160,20 @@ function DesignDetailPage() {
 
   if (!design) return null
 
-  // Check if this is an Engineering design that can be released to manufacturing
-  const canReleaseToManufacturing = design.designType === 'Engineering'
-
-  // Check if this is a Manufacturing design that should show upstream changes
-  const isManufacturingDesign = design.designType === 'Manufacturing'
-
   // Determine if this is a family or library design
   const isFamily = design.designType === 'Family'
   const isLibrary = design.designType === 'Library'
 
   // Active tab from URL (default varies by design type)
-  const activeTab =
-    searchParams.tab ||
-    (isFamily ? 'members' : isLibrary ? 'items' : 'structure')
+  const defaultTab = isFamily ? 'members' : isLibrary ? 'items' : 'structure'
+  // A link to a tab whose feature module is switched off lands on the default
+  // tab rather than on an empty panel.
+  const isKnownTab =
+    searchParams.tab !== undefined &&
+    ((DESIGN_DETAIL_TABS as ReadonlyArray<string>).includes(searchParams.tab) ||
+      moduleTabs.some((tab) => tab.value === searchParams.tab))
+  const requestedTab = isKnownTab ? searchParams.tab : undefined
+  const activeTab = requestedTab || defaultTab
 
   // Handle tab change
   const handleTabChange = (tab: DesignDetailTab) => {
@@ -224,12 +227,6 @@ function DesignDetailPage() {
         onCancelEdit={handleCancelEdit}
         onArchive={handleArchive}
         onClone={() => setIsCloneDialogOpen(true)}
-        onReleaseToManufacturing={
-          canReleaseToManufacturing
-            ? () => setIsMbomDialogOpen(true)
-            : undefined
-        }
-        onGapAnalysis={() => setIsGapAnalysisOpen(true)}
       />
 
       {/* Clone Design Dialog */}
@@ -241,30 +238,14 @@ function DesignDetailPage() {
         sourceDesignName={design.name}
       />
 
-      {/* Create MBOM Dialog */}
-      {canReleaseToManufacturing && (
-        <CreateMbomDialog
-          open={isMbomDialogOpen}
-          onOpenChange={setIsMbomDialogOpen}
-          sourceDesignId={design.id}
-          sourceDesignCode={design.code}
-          sourceDesignName={design.name}
-        />
-      )}
-
-      {/* Gap Analysis Dialog */}
-      <GapAnalysisDialog
-        open={isGapAnalysisOpen}
-        onOpenChange={setIsGapAnalysisOpen}
-        designId={design.id}
-        designCode={design.code}
-        designName={design.name}
+      {/* Banners module packages add — an MBOM's upstream changes, say */}
+      <Slot
+        name="design-page-banners"
+        props={{
+          design: { id: design.id, designType: design.designType },
+          isHistoricalView,
+        }}
       />
-
-      {/* Upstream Changes Banner for Manufacturing Designs */}
-      {isManufacturingDesign && !isHistoricalView && (
-        <UpstreamChangesBanner designId={design.id} />
-      )}
 
       {/* Design Details Section */}
       <DesignDetailsSection
@@ -294,7 +275,7 @@ function DesignDetailPage() {
         /* Family Design Tabs - Only Members */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
           <TabsList className="w-fit">
@@ -313,7 +294,7 @@ function DesignDetailPage() {
         /* Library Design Tabs - Items, History, ECOs, Baselines */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
           <TabsList className="grid w-full grid-cols-5">
@@ -370,13 +351,25 @@ function DesignDetailPage() {
         /* Regular Design Tabs - Structure, History, ECOs, Baselines */
         <Tabs
           value={activeTab}
-          onValueChange={(value) => handleTabChange(value as DesignDetailTab)}
+          onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-7">
+          <TabsList
+            className="grid w-full"
+            style={{
+              // One column per tab shown: five of core's and whatever module
+              // packages added.
+              gridTemplateColumns: `repeat(${
+                5 + moduleTabs.length
+              }, minmax(0, 1fr))`,
+            }}
+          >
             <TabsTrigger value="structure">Structure</TabsTrigger>
-            <TabsTrigger value="requirements">Requirements</TabsTrigger>
-            <TabsTrigger value="architecture">Architecture</TabsTrigger>
+            {moduleTabs.map((tab) => (
+              <TabsTrigger key={tab.value} value={tab.value}>
+                {tab.label}
+              </TabsTrigger>
+            ))}
             <TabsTrigger value="graph">Graph</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
             <TabsTrigger value="ecos">Change Orders</TabsTrigger>
@@ -401,24 +394,17 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="requirements" className="mt-6">
-            <RequirementsTab
-              designId={design.id}
-              designCode={design.code}
-              programId={design.programId}
-              versionContext={context}
-              isHistoricalView={isHistoricalView}
-            />
-          </TabsContent>
-
-          <TabsContent value="architecture" className="mt-6">
-            <ArchitectureTab
-              designId={design.id}
-              designCode={design.code}
-              versionContext={context}
-              isHistoricalView={isHistoricalView}
-            />
-          </TabsContent>
+          {moduleTabs.map((tab) => (
+            <TabsContent key={tab.value} value={tab.value} className="mt-6">
+              <tab.component
+                designId={design.id}
+                designCode={design.code}
+                programId={design.programId}
+                versionContext={context}
+                isHistoricalView={isHistoricalView}
+              />
+            </TabsContent>
+          ))}
 
           <TabsContent value="graph" className="mt-6">
             <Card>

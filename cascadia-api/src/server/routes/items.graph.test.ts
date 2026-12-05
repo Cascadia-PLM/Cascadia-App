@@ -5,18 +5,10 @@
  * Items graph endpoint — derived-edge extension tests
  *
  * Complex-algorithm gate: the graph walk stitches stored relationships
- * with edges derived from columns (physical_parts.partMasterId,
- * work_orders.partId, vault_files.itemId) under direction, depth, and
- * type filters. Fixture for the physical domain is the canonical
- * traceability chain:
- *
- *   component units C-1, C-2 produced by WO-comp
- *     └─ C-1 consumed by WO-asm → produces assembly unit A-1
- *
- * Invariants: from a part the graph reaches its work orders and physical
- * instances through top-down BUILDS/INSTANCE_OF edges; upstream expansion
- * of a work order reaches the part it builds; direction filters gate the
- * derived edges the same way they gate stored ones.
+ * with edges derived from columns (vault_files.itemId here; a module's own
+ * derived edges are covered beside the module — see the manufacturing
+ * package's `items.graph.manufacturing.test.ts`) under direction, depth, and
+ * type filters.
  *
  * The attached-files block covers the opt-in ATTACHED_FILE extension:
  * files ride one level below their owning item (so drill-down expansion
@@ -44,8 +36,6 @@ import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
-import { WorkOrderService } from '@/services/WorkOrderService'
-import { WorkOrderMaterialService } from '@/services/WorkOrderMaterialService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { branches, itemRelationships, vaultFiles } from '@/db/schema'
@@ -145,46 +135,6 @@ describe('GET /api/items/:id/graph — derived domains', () => {
     return part as { id?: string; masterId?: string }
   }
 
-  /** Component units built by WO-comp; C-1 consumed into assembly A-1. */
-  async function buildChain() {
-    const component = await createPart('Component', 'serial')
-    const assembly = await createPart('Assembly', 'serial')
-
-    const woComp = await WorkOrderService.create(
-      { partId: component.id, quantity: 2, assignedTo: [] } as any,
-      user.id,
-    )
-    const producedComponents = await WorkOrderMaterialService.produce(
-      woComp.id,
-      ['C-1', 'C-2'],
-      user.id,
-    )
-
-    const woAsm = await WorkOrderService.create(
-      { partId: assembly.id, quantity: 1, assignedTo: [] } as any,
-      user.id,
-    )
-    await WorkOrderMaterialService.consume(
-      woAsm.id,
-      { partMasterId: component.masterId!, serialNumber: 'C-1' },
-      user.id,
-    )
-    const producedAssemblies = await WorkOrderMaterialService.produce(
-      woAsm.id,
-      ['A-1'],
-      user.id,
-    )
-
-    return {
-      component,
-      assembly,
-      woComp,
-      woAsm,
-      c1: producedComponents.find((u) => u.serialNumber === 'C-1')!,
-      assemblyUnit: producedAssemblies[0]!,
-    }
-  }
-
   async function fetchGraph(itemId: string, params = 'depth=3') {
     const response = await app.request(
       `/api/v1/items/${itemId}/graph?${params}`,
@@ -209,126 +159,6 @@ describe('GET /api/items/:id/graph — derived domains', () => {
         e.target === target &&
         e.data.relationshipType === type,
     )
-
-  it('reaches work orders and physical instances from a part via top-down derived edges', async () => {
-    const chain = await buildChain()
-
-    const graph = await fetchGraph(chain.assembly.id!)
-    const nodeIds = graph.nodes.map((n) => n.id)
-
-    // Physical web is present: the building WO, the produced unit, and —
-    // one hop further through C-1 — the component chain.
-    expect(nodeIds).toContain(chain.woAsm.id)
-    expect(nodeIds).toContain(chain.assemblyUnit.unitItemId)
-    expect(nodeIds).toContain(chain.c1.unitItemId)
-
-    // Derived edges point top-down (part above) and are flagged.
-    const builds = findEdge(
-      graph.edges,
-      chain.assembly.id!,
-      chain.woAsm.id,
-      'BUILDS',
-    )
-    expect(builds).toBeDefined()
-    expect(builds!.label).toBe('built by')
-    expect(builds!.data.isPhysicalRelationship).toBe(true)
-
-    const instance = findEdge(
-      graph.edges,
-      chain.assembly.id!,
-      chain.assemblyUnit.unitItemId,
-      'INSTANCE_OF',
-    )
-    expect(instance).toBeDefined()
-    expect(instance!.label).toBe('instance')
-
-    // Stored physical edges keep their WO-as-source direction.
-    expect(
-      findEdge(
-        graph.edges,
-        chain.woAsm.id,
-        chain.assemblyUnit.unitItemId,
-        'Produces',
-      ),
-    ).toBeDefined()
-    expect(
-      findEdge(graph.edges, chain.woAsm.id, chain.c1.unitItemId, 'Consumes'),
-    ).toBeDefined()
-  })
-
-  it('links a physical unit back to its part lineage when walked from the physical side', async () => {
-    const chain = await buildChain()
-
-    const graph = await fetchGraph(chain.c1.unitItemId, 'depth=2')
-    const nodeIds = graph.nodes.map((n) => n.id)
-
-    expect(nodeIds).toContain(chain.component.id)
-    expect(
-      findEdge(
-        graph.edges,
-        chain.component.id!,
-        chain.c1.unitItemId,
-        'INSTANCE_OF',
-      ),
-    ).toBeDefined()
-  })
-
-  it('gates derived edges by direction like stored ones', async () => {
-    const chain = await buildChain()
-
-    // Downstream (outgoing) from the part reveals its physical web.
-    const outgoing = await fetchGraph(
-      chain.assembly.id!,
-      'depth=1&direction=outgoing',
-    )
-    expect(outgoing.nodes.map((n) => n.id)).toContain(chain.woAsm.id)
-    expect(outgoing.nodes.map((n) => n.id)).toContain(
-      chain.assemblyUnit.unitItemId,
-    )
-
-    // Upstream (incoming) from the part must not.
-    const incoming = await fetchGraph(
-      chain.assembly.id!,
-      'depth=1&direction=incoming',
-    )
-    expect(
-      incoming.edges.some(
-        (e) =>
-          e.data.relationshipType === 'BUILDS' ||
-          e.data.relationshipType === 'INSTANCE_OF',
-      ),
-    ).toBe(false)
-
-    // Upstream from the work order reaches the part it builds, without
-    // dragging in its consumed/produced material (outgoing edges).
-    const woUpstream = await fetchGraph(
-      chain.woAsm.id,
-      'depth=1&direction=incoming',
-    )
-    expect(woUpstream.nodes.map((n) => n.id)).toContain(chain.assembly.id)
-    expect(
-      findEdge(woUpstream.edges, chain.assembly.id!, chain.woAsm.id, 'BUILDS'),
-    ).toBeDefined()
-    expect(
-      woUpstream.edges.some((e) => e.data.relationshipType === 'Produces'),
-    ).toBe(false)
-  })
-
-  it('honors the relationship type filter for derived edges', async () => {
-    const chain = await buildChain()
-
-    const graph = await fetchGraph(
-      chain.assembly.id!,
-      'depth=1&types=INSTANCE_OF',
-    )
-    expect(
-      graph.edges.every((e) => e.data.relationshipType === 'INSTANCE_OF'),
-    ).toBe(true)
-    expect(graph.nodes.map((n) => n.id)).toContain(
-      chain.assemblyUnit.unitItemId,
-    )
-    expect(graph.nodes.map((n) => n.id)).not.toContain(chain.woAsm.id)
-  })
 
   describe('attached files', () => {
     async function insertFile(

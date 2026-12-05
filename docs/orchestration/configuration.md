@@ -37,6 +37,66 @@ hashed in the database, so no signing key exists to configure or rotate.
 | `BASE_URL`  | `http://localhost:3000` | Public URL of the application. Read only to build the OAuth callback URL (GitHub); everything else is origin-relative |
 | `LOG_LEVEL` | `info`                  | Logging verbosity (`debug`, `info`, `warn`, `error`)                                                                  |
 
+### Feature Modules
+
+Core PLM — programs, designs, parts, documents, files, software, change orders,
+issues and tasks — is always on. Four groups of functionality can be switched
+off for a deployment:
+
+| Module id             | What it covers                                                                        |
+| --------------------- | ------------------------------------------------------------------------------------- |
+| `manufacturing`       | Work instructions, work orders, physical parts, tools, manufacturing designs (MBOM)   |
+| `requirements`        | Requirements, test plans, test cases, the traceability matrix, coverage, gap analysis |
+| `system-architecture` | System elements, interfaces, the architecture diagram, SysML exchange                 |
+| `design-engine`       | Collaborative AI design sessions and generative CAD on the part page                  |
+
+| Variable                    | Default | Description                                                    |
+| --------------------------- | ------- | -------------------------------------------------------------- |
+| `CASCADIA_DISABLED_MODULES` | (none)  | Comma-separated module ids to switch off, e.g. `manufacturing` |
+
+Everything is on unless named. Set the same value on every process of the
+deployment — each app replica and the jobs worker — and restart; it is read once
+at start, and an unknown id stops the boot rather than being ignored.
+
+`system-architecture` needs `requirements`: it allocates requirements to system
+elements. Requirements run without it, but not the reverse — switching
+`requirements` off while leaving `system-architecture` on stops the boot, so
+name both (`requirements,system-architecture`).
+
+`design-engine` is the one module that needs services of its own: the CAD
+generator, FreeCAD, KiCad, firmware and simulation workers, plus an AI provider
+key. A deployment that runs none of them should switch it off — otherwise its
+screens are offered and the work they queue is never picked up. It requires no
+other module: with `requirements` or `manufacturing` off it simply writes no
+requirements or work instructions.
+
+**Off means hidden, not removed.** Each module is a package of its own whose
+routes are never mounted when it is off, so its API endpoints answer a plain
+404; its item types cannot be created (`FEATURE_DISABLED` from the shared
+item endpoints), and its navigation, pages and tabs and cards on core
+screens are not offered. The tables stay in the schema and are
+migrated as usual, and any data created while the module was on is kept:
+switching the module back on returns it.
+
+Items of a switched-off module that already exist are left out of design item
+lists, the design graph, the digital thread and relationship lists, and
+manufacturing designs are left out of the design list when `manufacturing` is
+off.
+Reports follow the same rule for links: with `system-architecture` off, a
+requirement allocated only to a system element reads as not allocated in the
+traceability matrix and gap analysis, because the allocation is not shown.
+Releases, clones and branch protection still see every item.
+
+History is the exception, on purpose. Commit history (a design's, a program's,
+an item's) and the admin event log are audit records, so entries that name a
+switched-off module's items — "Requirement REQ-000001 created", say — stay as
+they were written. The items they name cannot be opened while the module is off.
+
+The design engine follows the switch: without `manufacturing` it skips the
+work instructions stage and asks the user what equipment they have rather
+than searching the tool library, and without `requirements` it keeps a session's
+requirements as the design brief and creates no Requirement items.
+
 ### Security Headers
 
 The application sets baseline security headers on all API responses (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`). CSP and HSTS should be configured at the reverse proxy / ingress layer since they require environment-specific tuning.
@@ -361,8 +421,8 @@ For direct S3 access:
 ```bash
 S3_BUCKET=cascadia-vault
 S3_REGION=us-east-1
-S3_ACCESS_KEY=...
-S3_SECRET_KEY=...
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
 ```
 
 ---
@@ -590,8 +650,8 @@ LOG_LEVEL=info
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault-prod
 S3_REGION=us-east-1
-S3_ACCESS_KEY=${AWS_ACCESS_KEY}
-S3_SECRET_KEY=${AWS_SECRET_KEY}
+S3_ACCESS_KEY_ID=${AWS_ACCESS_KEY}
+S3_SECRET_ACCESS_KEY=${AWS_SECRET_KEY}
 
 # Jobs
 RABBITMQ_URL=amqp://cascadia:${MQ_PASSWORD}@mq.example.com:5672

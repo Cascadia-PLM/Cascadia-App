@@ -410,8 +410,8 @@ describe('design structure reads across a program boundary', () => {
       })
     }
 
-    // An item can change design after it is referenced — a work instruction
-    // follows its output part into that part's design — while the row keeps
+    // An item can change design after it is referenced — a module's type may
+    // follow the part it hangs off into that part's design — while the row keeps
     // the design it was referenced in. The row carries the item's fields, so
     // the item's design is charged as well, and the tree agrees with the list.
     it('withholds a reference whose item has since moved into a program the caller cannot read', async () => {

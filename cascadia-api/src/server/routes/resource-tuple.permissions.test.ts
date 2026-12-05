@@ -10,7 +10,7 @@
  * route names: a Task route declaring `['parts', 'read']` passes both of its
  * legs. It did, for as long as the tuple was wrong.
  *
- * This suite measures the other axis. For each of the 15 item types it builds
+ * This suite measures the other axis. For each of core's item types it builds
  * two program members who differ only in RBAC:
  *
  *   ONLY-OWN     — every verb on that type's own resource, and nothing else.
@@ -36,20 +36,20 @@
  *
  * Scope is deliberately the **core by-id verbs only** — the handlers that read,
  * update and delete the item the path names. Sub-resource routes legitimately
- * declare a foreign resource (the traveler-execution routes under
- * `/work-orders/:id` charge `work_instructions:read`, by design and with a
- * comment saying so), and folding them in would need an allowlist that this
- * ratchet is better off without.
+ * declare a foreign resource, and folding them in would need an allowlist
+ * that this ratchet is better off without.
  *
- * Two mounts do not register core by-id verbs at all: `/test-plans` and
- * `/test-cases` expose only sub-resources. Their types are driven through
- * `/api/v1/items/:id`, which resolves the resource with `getResourceType`
- * and is the surface those types actually have. The verb list per mount is
- * read from what the router registered rather than assumed, so
- * `/physical-parts` (GET and PATCH, no DELETE) is covered for what it has.
+ * A mount that registers no core by-id verb at all — one exposing only
+ * sub-resources — has its type driven through `/api/v1/items/:id`, which
+ * resolves the resource with `getResourceType` and is the surface such a type
+ * actually has. The verb list per mount is
+ * read from what the router registered rather than assumed, so a mount with
+ * no DELETE is covered for what it has.
  *
  * The type map is asserted exhaustive against `ITEM_TYPE_RESOURCES`, so a
- * fifteenth item type fails here until it is covered.
+ * new core item type fails here until it is covered. A module package's item
+ * types are not in that table when core runs alone; its twin of this suite
+ * covers them (`resource-tuple.<module>.permissions.test.ts`).
  *
  * Run: npx vitest run cascadia-api/src/server/routes/resource-tuple.permissions.test.ts
  */
@@ -70,18 +70,9 @@ import itemsRoutes from './items'
 import partsRoutes from './parts'
 import documentsRoutes from './documents'
 import changeOrdersRoutes from './change-orders'
-import requirementsRoutes from './requirements'
-import systemElementsRoutes from './system-elements'
-import interfacesRoutes from './interfaces'
 import tasksRoutes from './tasks'
-import testPlansRoutes from './test-plans'
-import testCasesRoutes from './test-cases'
-import workInstructionsRoutes from './work-instructions'
 import issuesRoutes from './issues'
-import toolsRoutes from './tools'
 import softwareRoutes from './software'
-import workOrdersRoutes from './work-orders'
-import physicalPartsRoutes from './physical-parts'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import type { ResourceType } from '@cascadia/commons/auth/permissions'
@@ -96,8 +87,6 @@ import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
-import { WorkOrderService } from '@/services/WorkOrderService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { ITEM_TYPE_RESOURCES } from '@/items/item-type-resources'
@@ -135,27 +124,9 @@ describe('typed by-id routes declare their own RBAC resource', () => {
     Part: { mount: '/api/v1/parts', router: partsRoutes },
     Document: { mount: '/api/v1/documents', router: documentsRoutes },
     ChangeOrder: { mount: '/api/v1/change-orders', router: changeOrdersRoutes },
-    Requirement: { mount: '/api/v1/requirements', router: requirementsRoutes },
-    SystemElement: {
-      mount: '/api/v1/system-elements',
-      router: systemElementsRoutes,
-    },
-    Interface: { mount: '/api/v1/interfaces', router: interfacesRoutes },
     Task: { mount: '/api/v1/tasks', router: tasksRoutes },
-    TestPlan: { mount: '/api/v1/test-plans', router: testPlansRoutes },
-    TestCase: { mount: '/api/v1/test-cases', router: testCasesRoutes },
-    WorkInstruction: {
-      mount: '/api/v1/work-instructions',
-      router: workInstructionsRoutes,
-    },
     Issue: { mount: '/api/v1/issues', router: issuesRoutes },
-    Tool: { mount: '/api/v1/tools', router: toolsRoutes },
     Software: { mount: '/api/v1/software', router: softwareRoutes },
-    WorkOrder: { mount: '/api/v1/work-orders', router: workOrdersRoutes },
-    PhysicalPart: {
-      mount: '/api/v1/physical-parts',
-      router: physicalPartsRoutes,
-    },
   }
 
   const ITEMS_MOUNT = '/api/v1/items'
@@ -170,9 +141,9 @@ describe('typed by-id routes declare their own RBAC resource', () => {
     Object.fromEntries(
       Object.entries(MOUNTS_BY_TYPE).map(([itemType, { mount, router }]) => {
         const verbs = coreByIdVerbs(router)
-        // `/test-plans` and `/test-cases` register only sub-resources; the
-        // generic item route is the by-id surface those types have, and it
-        // dispatches on `getResourceType`.
+        // A mount that registers only sub-resources: the generic item route
+        // is the by-id surface such a type has, and it dispatches on
+        // `getResourceType`.
         return verbs.length > 0
           ? [itemType, { mount, verbs }]
           : [
@@ -254,27 +225,14 @@ describe('typed by-id routes declare their own RBAC resource', () => {
 
     const partId = await make<Part>('Part', {
       partType: 'Manufacture',
-      trackingMode: 'serial',
     })
-    const part = await ItemService.findById(partId)
-    if (!part?.masterId) throw new Error('part fixture has no masterId')
 
     idForType = {
       Part: partId,
       Document: await make('Document'),
-      Requirement: await make('Requirement'),
-      SystemElement: await make('SystemElement'),
-      Interface: await make('Interface'),
       Task: await make('Task'),
-      TestPlan: await make('TestPlan'),
-      TestCase: await make('TestCase'),
       Issue: await make('Issue'),
-      Tool: await make('Tool', {
-        toolType: 'manufacturing',
-        toolSubtype: 'fixture',
-      }),
       Software: await make('Software'),
-      WorkInstruction: await make('WorkInstruction', { outputPartId: partId }),
       ChangeOrder: (
         await ChangeOrderService.create(
           { revision: 'A', changeType: 'ECO', name: 'Tuple ECO' },
@@ -282,29 +240,9 @@ describe('typed by-id routes declare their own RBAC resource', () => {
           owner.id,
         )
       ).id!,
-      WorkOrder: (
-        await WorkOrderService.create(
-          {
-            partId,
-            quantity: 1,
-            programId: program.id,
-            assignedTo: [],
-          } as never,
-          owner.id,
-        )
-      ).id,
-      PhysicalPart: (
-        await PhysicalPartService.register(
-          {
-            partMasterId: part.masterId,
-            serialNumber: `SN-${Date.now()}`,
-          },
-          owner.id,
-        )
-      ).physicalPart.id,
     }
 
-    // A fifteenth item type has to be given a fixture and a mount here before
+    // A new item type has to be given a fixture and a mount here before
     // it can ship ungated.
     expect(Object.keys(idForType).sort()).toEqual(
       Object.keys(ITEM_TYPE_RESOURCES).sort(),
@@ -410,7 +348,7 @@ describe('typed by-id routes declare their own RBAC resource', () => {
     expect(
       found.length,
       `enumerated ${found.length} core by-id routes`,
-    ).toBeGreaterThan(30)
+    ).toBeGreaterThan(15)
     for (const itemType of Object.keys(ITEM_TYPE_RESOURCES)) {
       expect(
         found.filter((p) => p.itemType === itemType).length,
@@ -442,8 +380,8 @@ describe('typed by-id routes declare their own RBAC resource', () => {
   it('refuses none of them to a caller holding only the type’s own resource', async () => {
     const refused: Array<string> = []
 
-    // Deletes land, so they go last and Part goes last of those: the physical
-    // lane and the work instruction are keyed on it.
+    // Deletes land, so they go last and Part goes last of those: other
+    // fixtures may be keyed on it.
     const all = probes()
     const ordered = [
       ...all.filter((p) => p.method !== 'DELETE'),
@@ -465,31 +403,4 @@ describe('typed by-id routes declare their own RBAC resource', () => {
 
     expect(refused).toEqual([])
   }, 180_000)
-
-  it('charges requirements:create for deriving a child requirement', async () => {
-    const url = `/api/v1/requirements/${idForType.Requirement!}/derive`
-    const body = JSON.stringify({ name: 'Derived child' })
-    const headers = (cookie: string) => ({
-      Cookie: cookie,
-      Origin: 'http://localhost',
-      'Content-Type': 'application/json',
-    })
-
-    // Holds every resource but `requirements`: creating a requirement through
-    // the generic item route is already refused, and this route is the same
-    // creation by another name.
-    const denied = await app.request(url, {
-      method: 'POST',
-      headers: headers(cookieForType.Requirement!.allButOwn),
-      body,
-    })
-    expect(denied.status).toBe(403)
-
-    const allowed = await app.request(url, {
-      method: 'POST',
-      headers: headers(cookieForType.Requirement!.onlyOwn),
-      body,
-    })
-    expect(allowed.status).toBe(201)
-  }, 60_000)
 })

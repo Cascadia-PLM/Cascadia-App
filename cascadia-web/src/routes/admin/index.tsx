@@ -503,8 +503,8 @@ function AdminPage() {
             <CardTitle>First-time setup wizard</CardTitle>
           </div>
           <CardDescription>
-            Re-run the guided setup flow to bootstrap users, AI keys,
-            programs/designs/parts, and shop tools
+            Re-run the guided setup flow to bootstrap users, AI keys, programs,
+            designs and parts
           </CardDescription>
         </CardHeader>
         <CardContent>

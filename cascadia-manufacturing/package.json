@@ -1,0 +1,17 @@
+{
+  "name": "@cascadia/manufacturing",
+  "version": "0.6.0",
+  "description": "Cascadia PLM module: work instructions, work orders and their travelers, physical parts and genealogy, tools and manufacturing BOMs.",
+  "license": "AGPL-3.0-or-later",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts",
+    "./*.tsx": "./src/*.tsx"
+  },
+  "dependencies": {
+    "@cascadia/api": "*",
+    "@cascadia/commons": "*",
+    "@cascadia/web": "*"
+  }
+}

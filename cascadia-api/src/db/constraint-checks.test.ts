@@ -37,15 +37,12 @@ import { insertTestUser } from '@/__tests__/fixtures/users'
 import {
   changeOrderDesigns,
   designs,
-  instructionExecutions,
   items,
   lifecycleDefinitions,
   lifecycleInstanceApprovers,
   lifecycleInstances,
   lifecycleStateApprovers,
   programs,
-  workOrderInstructions,
-  workOrders,
 } from '@/db/schema'
 import { asPostgresError, constraintOf } from '@/errors/pg'
 import { takeFirst } from '@/db/take-first'
@@ -231,152 +228,6 @@ describe('database CHECK constraints (DBI-4)', () => {
         await testDb.db.delete(changeOrderDesigns)
       },
     )
-  })
-
-  /**
-   * instruction_executions: one open run per (line, technician, unit), and a
-   * closed status set.
-   *
-   * The countable tally behind the work-order completion gate counts
-   * `status IN ('Complete','Approved')` rows and compares the total to the
-   * line's `requiredCount`, so both constraints protect the same number: a
-   * duplicate open run inflates it, and an out-of-set status silently does not
-   * count toward it.
-   */
-  describe('instruction_executions open-run uniqueness and status set', () => {
-    let lineId: string
-
-    beforeEach(async () => {
-      // A work order, a traveler line on it, and nothing else — these tests
-      // write execution rows directly, because the point is what the database
-      // refuses, not what the service does.
-      const woItem = takeFirst(
-        await testDb.db
-          .insert(items)
-          .values({
-            itemNumber: `WO-${unique}`,
-            itemType: 'WorkOrder',
-            revision: '-',
-            name: 'Constraint fixture WO',
-            state: 'Not Started',
-            masterId: randomUUID(),
-            isCurrent: true,
-            createdBy: user.id,
-            modifiedBy: user.id,
-          })
-          .returning(),
-      )
-      await testDb.db.insert(workOrders).values({
-        itemId: woItem.id,
-        quantity: 1,
-      })
-      const line = takeFirst(
-        await testDb.db
-          .insert(workOrderInstructions)
-          .values({
-            workOrderId: woItem.id,
-            workInstructionId: null,
-            orderIndex: 0,
-            title: 'Constraint fixture line',
-            snapshot: {
-              name: 'Constraint fixture line',
-              description: null,
-              estimatedTime: null,
-              difficulty: null,
-              safetyNotes: null,
-              requiredTools: null,
-              operations: [],
-              steps: [],
-            },
-            createdBy: user.id,
-          })
-          .returning(),
-      )
-      lineId = line.id
-    })
-
-    function execRow(overrides: Record<string, unknown> = {}) {
-      return {
-        workOrderInstructionId: lineId,
-        executedBy: user.id,
-        status: 'In Progress',
-        ...overrides,
-      }
-    }
-
-    it('rejects a second open run for the same technician and unit', async () => {
-      await testDb.db
-        .insert(instructionExecutions)
-        .values(execRow({ unitLabel: 'SN-1' }))
-
-      let caught: unknown
-      try {
-        await testDb.db
-          .insert(instructionExecutions)
-          .values(execRow({ unitLabel: 'SN-1' }))
-      } catch (error) {
-        caught = error
-      }
-      const pgError = asPostgresError(caught)
-      expect(pgError?.code).toBe(UNIQUE_VIOLATION)
-      expect(constraintOf(pgError!)).toBe('uq_instr_exec_open_run')
-    })
-
-    it('treats two null unit labels as the same unit', async () => {
-      // COALESCE, not raw SQL NULL semantics: without it two unlabelled runs
-      // would be "distinct" and the index would gate nothing for the default
-      // case.
-      await testDb.db.insert(instructionExecutions).values(execRow())
-
-      let caught: unknown
-      try {
-        await testDb.db.insert(instructionExecutions).values(execRow())
-      } catch (error) {
-        caught = error
-      }
-      expect(constraintOf(asPostgresError(caught)!)).toBe(
-        'uq_instr_exec_open_run',
-      )
-    })
-
-    it('allows a second run once the first is no longer open', async () => {
-      await testDb.db
-        .insert(instructionExecutions)
-        .values(execRow({ status: 'Complete' }))
-
-      await testDb.db.insert(instructionExecutions).values(execRow())
-    })
-
-    it('allows distinct unit labels to run at once', async () => {
-      await testDb.db
-        .insert(instructionExecutions)
-        .values(execRow({ unitLabel: 'SN-1' }))
-      await testDb.db
-        .insert(instructionExecutions)
-        .values(execRow({ unitLabel: 'SN-2' }))
-    })
-
-    it('rejects a status outside the six legal literals', async () => {
-      const pgError = await insertExpectingCheck(() =>
-        testDb.db
-          .insert(instructionExecutions)
-          .values(execRow({ status: 'Done' })),
-      )
-      expect(constraintOf(pgError)).toBe('ck_instr_exec_status')
-    })
-
-    it.each([
-      'In Progress',
-      'Complete',
-      'Incomplete',
-      'Pending Approval',
-      'Approved',
-      'Rejected',
-    ])('accepts %j', async (status) => {
-      await testDb.db
-        .insert(instructionExecutions)
-        .values(execRow({ status, unitLabel: `SN-${status}` }))
-    })
   })
 
   /**

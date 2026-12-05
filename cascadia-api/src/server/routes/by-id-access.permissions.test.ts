@@ -6,8 +6,8 @@
  *
  * Security gate. AUTH-2 closed the type-specific route files; this covers what
  * was left: the generic `items` sub-routes (transition, lock, relationships,
- * files), `requirements`, and the two physical-lane files whose rows carry no
- * `designId` at all and so need their own derivation.
+ * files), and the types whose rows carry no `designId` at all and so need
+ * their own derivation.
  *
  * One route per family rather than all seventy-five. Every user here holds the
  * same RBAC role, so a 403 can only come from the instance-level gate:
@@ -17,11 +17,6 @@
  *  - a generic sub-route that reads (`GET /items/:id/relationships`)
  *  - a lock, which writes the items row directly (`POST /items/:id/lock`)
  *  - the vault-adjacent file listing (`GET /items/:itemId/files`)
- *  - a requirement sub-route (`GET /requirements/:id/derive`)
- *  - a physical instance, scoped through the part it instantiates
- *  - a work order, scoped through the program it names
- *  - both of those again on the *generic* `/items/:id/*` router, which for a
- *    long time was the one surface that answered a third way
  *  - an issue, scoped on whichever of its three axes it carries, plus the
  *    repair path that keeps a row with none of them fixable
  *  - the three version-context reads (`at-context`, `available-contexts`,
@@ -45,24 +40,18 @@ import {
 import { Hono } from 'hono'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import itemsRoutes from './items'
-import requirementsRoutes from './requirements'
-import physicalPartsRoutes from './physical-parts'
-import workOrdersRoutes from './work-orders'
 import issuesRoutes from './issues'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
-import type { Requirement } from '@cascadia/commons/items/types/requirement'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
-import { PhysicalPartService } from '@/services/PhysicalPartService'
-import { WorkOrderService } from '@/services/WorkOrderService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
-import { issueDesigns, items, workOrders } from '@/db/schema'
+import { issueDesigns } from '@/db/schema'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -75,19 +64,12 @@ describe('remaining by-id surfaces — program isolation', () => {
   const testDb = new TestDatabase()
   const app = new Hono()
     .route('/api/v1/items', itemsRoutes)
-    .route('/api/v1/requirements', requirementsRoutes)
-    .route('/api/v1/physical-parts', physicalPartsRoutes)
-    .route('/api/v1/work-orders', workOrdersRoutes)
     .route('/api/v1/issues', issuesRoutes)
 
   let member: TestUser
   let outsider: TestUser
   let crossProgramAdmin: TestUser
   let partId: string
-  let partMasterId: string
-  let requirementId: string
-  let physicalPartId: string
-  let workOrderId: string
   let programId: string
   let foreignProgramId: string
   let derivedIssueId: string
@@ -156,47 +138,10 @@ describe('remaining by-id surfaces — program isolation', () => {
         revision: 'A',
         name: 'Gated Assembly',
         partType: 'Manufacture',
-        trackingMode: 'serial',
       },
       member.id,
     )
     partId = part.id!
-    partMasterId = part.masterId!
-
-    requirementId = (
-      await ItemService.create<Requirement>(
-        'Requirement',
-        {
-          itemType: 'Requirement',
-          designId: design.id,
-          revision: 'A',
-          name: 'Gated Requirement',
-        },
-        member.id,
-      )
-    ).id!
-
-    // A physical instance carries no designId — it is scoped through the part
-    // whose lineage it names.
-    physicalPartId = (
-      await PhysicalPartService.register(
-        { partMasterId, serialNumber: `SN-${Date.now()}` },
-        member.id,
-      )
-    ).physicalPart.id
-
-    // A work order carries no designId either — it names its program directly.
-    workOrderId = (
-      await WorkOrderService.create(
-        {
-          partId,
-          quantity: 1,
-          programId: program.id,
-          assignedTo: [],
-        } as never,
-        member.id,
-      )
-    ).id
 
     // An issue carries no designId of its own here — the program comes from
     // the designs the create form collects, which is the derivation this gate
@@ -333,196 +278,10 @@ describe('remaining by-id surfaces — program isolation', () => {
     ).toBe(200)
   })
 
-  it('refuses a non-member a requirement sub-route', async () => {
-    await expectDenied(
-      await request(outsider, `/api/v1/requirements/${requirementId}/derive`),
-    )
-
-    expect(
-      (await request(member, `/api/v1/requirements/${requirementId}/derive`))
-        .status,
-    ).toBe(200)
-  })
-
-  it('scopes a physical instance through the part it instantiates', async () => {
-    // physical_parts rows carry no designId, so requireItemAccess would have
-    // passed this vacuously — the gate walks partMasterId to the part's design.
-    await expectDenied(
-      await request(
-        outsider,
-        `/api/v1/physical-parts/${physicalPartId}/genealogy`,
-      ),
-    )
-
-    expect(
-      (
-        await request(
-          member,
-          `/api/v1/physical-parts/${physicalPartId}/genealogy`,
-        )
-      ).status,
-    ).toBe(200)
-  })
-
-  it('scopes a work order through the program it names', async () => {
-    await expectDenied(
-      await request(outsider, `/api/v1/work-orders/${workOrderId}`),
-    )
-
-    expect(
-      (await request(member, `/api/v1/work-orders/${workOrderId}`)).status,
-    ).toBe(200)
-  })
-
-  /**
-   * A work order whose program column really is NULL.
-   *
-   * Creation derives the program from the part now, so this shape can only be
-   * reached by writing the column — which is exactly what a deployment that
-   * predates the derivation is full of.
-   */
-  async function programLessWorkOrder(): Promise<string> {
-    const created = await WorkOrderService.create(
-      { partId, quantity: 1, assignedTo: [] } as never,
-      member.id,
-    )
-    await testDb.db
-      .update(workOrders)
-      .set({ programId: null })
-      .where(eq(workOrders.itemId, created.id))
-    return created.id
-  }
-
-  it('refuses a program-less work order to a caller without cross-program authority', async () => {
-    // No program is a data gap, not a row outside every boundary. This gate is
-    // the only instance-level check the work-order routes have — it covers the
-    // traveler, sign-off and production — so it fails closed, the same rule
-    // requireChangeOrderAccess applies to a link-less ECO.
-    await expectDenied(
-      await request(
-        outsider,
-        `/api/v1/work-orders/${await programLessWorkOrder()}`,
-      ),
-    )
-  })
-
-  it('leaves a program-less work order reachable by cross-program authority', async () => {
-    // The repair path, and the reason the column stays nullable rather than
-    // becoming NOT NULL: someone has to be able to open the row and set a
-    // program on it.
-    expect(
-      (
-        await request(
-          crossProgramAdmin,
-          `/api/v1/work-orders/${await programLessWorkOrder()}`,
-        )
-      ).status,
-    ).toBe(200)
-  })
-
-  it('scopes a work order created with no program through its part', async () => {
-    // What keeps the fail-closed rule from hiding ordinary work: the create
-    // form does not require a program, so the service derives it from the
-    // design the part sits in.
-    const derived = await WorkOrderService.create(
-      { partId, quantity: 1, assignedTo: [] } as never,
-      member.id,
-    )
-
-    expect(
-      (await request(member, `/api/v1/work-orders/${derived.id}`)).status,
-    ).toBe(200)
-    await expectDenied(
-      await request(outsider, `/api/v1/work-orders/${derived.id}`),
-    )
-  })
-
-  // ==========================================================================
-  // The same two types on the generic /items/:id router
-  //
-  // The typed routers above have gated WorkOrder and PhysicalPart for two
-  // releases, and `accessScopeCondition` has excluded them from every list for
-  // one. The generic router did neither: `requireItemAccess` ended in
-  // `if (item.designId) requireDesignAccess(...)`, and neither type's `items`
-  // row carries a design, so 31 sub-routes plus the AI/MCP tool handlers were
-  // gated by authentication and a read verb alone.
-  //
-  // Every user here holds `User`, which carries `work_orders:read` and
-  // `physical_parts:read`, so the RBAC tuple these routes charge passes for
-  // all of them. The refusal can therefore only be the instance gate — and the
-  // member's exact 200 on the same URL is what proves it, since only the
-  // admission is unambiguous.
-  // ==========================================================================
-
-  it('scopes a work order on the generic item router', async () => {
-    await expectDenied(
-      await request(outsider, `/api/v1/items/${workOrderId}/relationships`),
-    )
-
-    expect(
-      (await request(member, `/api/v1/items/${workOrderId}/relationships`))
-        .status,
-    ).toBe(200)
-  })
-
-  it('scopes a physical instance on the generic item router', async () => {
-    await expectDenied(
-      await request(outsider, `/api/v1/items/${physicalPartId}/relationships`),
-    )
-
-    expect(
-      (await request(member, `/api/v1/items/${physicalPartId}/relationships`))
-        .status,
-    ).toBe(200)
-  })
-
-  it('refuses a program-less work order on the generic router too', async () => {
-    // The leg that proves the by-id gate and `workOrderAccessScopeCondition`
-    // now answer the NULL axis the same way: fail closed, with cross-program
-    // authority keeping the repair path open.
-    const dark = await programLessWorkOrder()
-
-    await expectDenied(
-      await request(outsider, `/api/v1/items/${dark}/relationships`),
-    )
-    await expectDenied(
-      await request(member, `/api/v1/items/${dark}/relationships`),
-    )
-
-    expect(
-      (await request(crossProgramAdmin, `/api/v1/items/${dark}/relationships`))
-        .status,
-    ).toBe(200)
-  })
-
-  it('leaves a design-less part lineage ungated by id', async () => {
-    // A ruling, not an oversight, and inherited rather than introduced:
-    // `requirePhysicalPartAccess` gates only `if (partVersion?.designId)`, so
-    // an instance whose lineage carries no design is admitted to any
-    // authenticated caller — the same admission
-    // `physicalPartAccessScopeCondition`'s second NOT EXISTS makes on the list.
-    // Pinned here so a later "tighten it" edit cannot flip it silently.
-    await testDb.db
-      .update(items)
-      .set({ designId: null })
-      .where(eq(items.masterId, partMasterId))
-
-    expect(
-      (await request(outsider, `/api/v1/items/${physicalPartId}/relationships`))
-        .status,
-    ).toBe(200)
-  })
-
   it('gates GET /api/v1/items/:id on the dispatched helper', async () => {
-    // The route hand-rolled the design check, so it was vacuous on all four
-    // types whose `items.design_id` is NULL — this closes the ChangeOrder and
-    // Issue halves as well as the two this change is about, deliberately.
-    for (const id of [
-      changeOrderId,
-      derivedIssueId,
-      workOrderId,
-      physicalPartId,
-    ]) {
+    // The route hand-rolled the design check, so it was vacuous on the types
+    // whose `items.design_id` is NULL.
+    for (const id of [changeOrderId, derivedIssueId]) {
       await expectDenied(await request(outsider, `/api/v1/items/${id}`), id)
       expect((await request(member, `/api/v1/items/${id}`)).status, id).toBe(
         200,
@@ -535,8 +294,7 @@ describe('remaining by-id surfaces — program isolation', () => {
   //
   // The by-id half of the disjunctive arm in `accessScopeCondition`. Both
   // surfaces moved in one change on purpose: closing only the list, or only
-  // this, manufactures exactly the disagreement the work-order gate spent two
-  // changes undoing.
+  // this, makes the two disagree.
   // ==========================================================================
 
   it('scopes an issue on the program its designs derived', async () => {
@@ -574,7 +332,7 @@ describe('remaining by-id surfaces — program isolation', () => {
 
   it('refuses an issue with no axis at all to a caller without cross-program authority', async () => {
     // No program, no design, no links — a data gap, not a row outside every
-    // boundary. Same rule as a program-less work order.
+    // boundary, so it fails closed.
     await expectDenied(await request(member, `/api/v1/issues/${orphanIssueId}`))
     await expectDenied(
       await request(outsider, `/api/v1/issues/${orphanIssueId}`),

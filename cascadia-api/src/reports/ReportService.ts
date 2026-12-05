@@ -39,12 +39,11 @@ import {
   reportFilters,
   reportSorts,
   reports,
-  requirements,
   tasks,
-  testCases,
-  testPlans,
 } from '../db/schema'
 import { paginatedOrderBy } from '../db/paginated-order'
+import { getTypeHandler, typeHandlerEntries } from '../items/type-handlers'
+import type { ExtensionTable } from '../items/type-handlers/types'
 import type { AccessScope } from '../db/filters'
 import type { SQL } from 'drizzle-orm'
 import type {
@@ -59,18 +58,46 @@ import type {
 } from '@cascadia/commons/reports/types'
 
 // Type-specific table mapping
-const typeTableMap = {
+const typeTableMap: Record<string, ExtensionTable> = {
   Part: parts,
   Document: documents,
   ChangeOrder: changeOrders,
-  Requirement: requirements,
   Task: tasks,
-  TestPlan: testPlans,
-  TestCase: testCases,
   Issue: issues,
-} as const
+}
 
-type ItemType = keyof typeof typeTableMap
+/** The names a field path may call each of core's tables by. */
+const CORE_TABLE_NAMES: Record<string, string> = {
+  parts: 'Part',
+  documents: 'Document',
+  change_orders: 'ChangeOrder',
+  changeorders: 'ChangeOrder',
+  tasks: 'Task',
+  issues: 'Issue',
+}
+
+type ItemType = string
+
+/**
+ * The extension table a report on `itemType` reads: one of core's, or the
+ * table of a module package's type whose handler says it can be reported on.
+ */
+function reportTableFor(itemType: string): ExtensionTable | undefined {
+  const core = typeTableMap[itemType]
+  if (core) return core
+  const handler = getTypeHandler(itemType)
+  return handler?.reportTableNames ? handler.table : undefined
+}
+
+/** The item type a field path's table name refers to. */
+function itemTypeOfTableName(tableName: string): string | undefined {
+  const core = CORE_TABLE_NAMES[tableName]
+  if (core) return core
+  for (const [itemType, handler] of typeHandlerEntries()) {
+    if (handler.reportTableNames?.includes(tableName)) return itemType
+  }
+  return undefined
+}
 
 /**
  * Service layer for report operations
@@ -540,11 +567,11 @@ export class ReportService {
     const limit = options.limit ?? 100
     const offset = options.offset ?? 0
 
-    const itemType = report.itemType as ItemType
-    if (!(itemType in typeTableMap)) {
+    const itemType: ItemType = report.itemType
+    const typeTable = reportTableFor(itemType)
+    if (!typeTable) {
       throw new Error(`Unknown item type: ${report.itemType}`)
     }
-    const typeTable = typeTableMap[itemType]
 
     // Build filter conditions
     const allFilters = [
@@ -646,15 +673,7 @@ export class ReportService {
           value2?: string
         },
     itemType: ItemType,
-    typeTable:
-      | typeof parts
-      | typeof documents
-      | typeof changeOrders
-      | typeof requirements
-      | typeof tasks
-      | typeof testPlans
-      | typeof testCases
-      | typeof issues,
+    typeTable: ExtensionTable,
   ): SQL | null {
     const field = this.getFieldFromPath(filter.fieldPath, itemType, typeTable)
     if (!field) {
@@ -723,15 +742,7 @@ export class ReportService {
   private static getFieldFromPath(
     fieldPath: string,
     itemType: ItemType,
-    typeTable:
-      | typeof parts
-      | typeof documents
-      | typeof changeOrders
-      | typeof requirements
-      | typeof tasks
-      | typeof testPlans
-      | typeof testCases
-      | typeof issues,
+    typeTable: ExtensionTable,
   ): SQL | ReturnType<typeof sql.raw> | null {
     const pathParts = fieldPath.split('.')
 
@@ -747,22 +758,7 @@ export class ReportService {
       if (tableName === undefined || fieldName === undefined) return null
       const expectedTable = tableName.toLowerCase()
 
-      // Map table name to actual table
-      const tableNameMap: Record<string, string> = {
-        parts: 'Part',
-        documents: 'Document',
-        change_orders: 'ChangeOrder',
-        changeorders: 'ChangeOrder',
-        requirements: 'Requirement',
-        tasks: 'Task',
-        test_plans: 'TestPlan',
-        testplans: 'TestPlan',
-        test_cases: 'TestCase',
-        testcases: 'TestCase',
-        issues: 'Issue',
-      }
-
-      const mappedType = tableNameMap[expectedTable]
+      const mappedType = itemTypeOfTableName(expectedTable)
       if (
         mappedType === itemType ||
         expectedTable === itemType.toLowerCase() + 's'

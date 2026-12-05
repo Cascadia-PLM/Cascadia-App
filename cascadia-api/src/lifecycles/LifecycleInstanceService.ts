@@ -20,6 +20,7 @@ import { AlreadyExistsError, NotFoundError, ValidationError } from '../errors'
 import { LifecycleService } from '../services/LifecycleService'
 import { ItemTypeRegistry } from '../items/registry'
 import { GuardEvaluator } from './GuardEvaluator'
+import { freeTransitionHooksFor } from './free-transition-hooks'
 import {
   LifecycleDefinitionService,
   UPDATE_FIELD_ALLOWED_COLUMNS,
@@ -1618,7 +1619,7 @@ export class LifecycleInstanceService {
    * this one was reading — the call succeeds as a no-op with zero writes
    * rather than raising a ValidationError the caller can do nothing about.
    * Only the eligibility rules above (unknown state, released lineage, change
-   * orders, an unfinished work-order traveler) reject, and they run before
+   * orders, a type's own gate) reject, and they run before
    * the idempotent return. A lost race that landed somewhere ELSE still
    * fails, and absorption is keyed on the instance's observed state, never
    * on an error message.
@@ -1683,40 +1684,23 @@ export class LifecycleInstanceService {
       }
     }
 
-    // Work orders carry completion semantics no other Free type has, and
-    // both halves live here rather than in the caller: the traveler gates
-    // entry into a `finalKind: 'complete'` state, and completedAt is stamped
-    // on the way in. Held as an unconditional arm beside the ChangeOrder one
-    // — a registry would let this vanish for any caller that had not
-    // imported the registration, which is the shape of the defect it would
-    // be guarding. Read off the resolved target's own flags — the
-    // same pair getFinalKind derives from — so a caller naming the state
-    // rather than its id is gated identically, and there is no second
-    // lookup to fall out of step with the transition's.
-    const completing =
-      item.itemType === 'WorkOrder' &&
-      targetState.isFinal === true &&
-      targetState.finalKind === 'complete'
-    if (completing) {
-      const { WorkOrderInstructionService } =
-        await import('../services/WorkOrderInstructionService')
-      await WorkOrderInstructionService.assertReadyForCompletion(itemId)
-    }
+    // What the item's type adds to its own transitions: a gate on entering
+    // a state (a work order's traveler) and a write the state implies (its
+    // completion stamp). Both halves live in the type's module and are
+    // registered with its data layer (`free-transition-hooks.ts`), which
+    // every entry point loads — so no caller of this method can reach it
+    // without them. They are handed the resolved target, so a caller naming
+    // the state rather than its id is gated identically and there is no
+    // second lookup to fall out of step with the transition's.
+    const typeHooks = freeTransitionHooksFor(item.itemType)
+    const hookContext = { itemId, item, targetState, userId }
+    for (const hook of typeHooks) await hook.before?.(hookContext)
 
     // Every success path reports through here, so no one of them can return
-    // an order that reached a complete state without its stamp. Entering the
-    // state stamps it; re-asserting a goal the order already holds writes
-    // only to repair a stamp that is missing, never to slide the completion
-    // time of a record that is already closed. completedAt is a work_orders
-    // type field, not lifecycle-controlled, which is why it is its own write.
+    // an item that reached a state without what the state implies.
     const settle = async (fromStateId: string, alreadyThere = false) => {
-      const stamped = (item as { completedAt?: Date | null }).completedAt
-      if (completing && !(alreadyThere && stamped)) {
-        await ItemService.update(
-          itemId,
-          { completedAt: new Date() } as never,
-          userId,
-        )
+      for (const hook of typeHooks) {
+        await hook.settled?.({ ...hookContext, alreadyThere })
       }
       return {
         fromStateId,

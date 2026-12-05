@@ -7,8 +7,8 @@ import { optionConditionKey, parseOptionText } from '../types/variants'
 import { importPartRowSchema } from './types'
 import { importDocumentRowSchema } from './types/document'
 import { importIssueRowSchema } from './types/issue'
-import { importRequirementRowSchema } from './types/requirement'
 import { getFieldByType, getFieldConfig } from './constants'
+import { getImportConfig } from './field-configs'
 import type {
   BomRelationship,
   BomValidationResult,
@@ -28,11 +28,11 @@ function getSchemaForType(itemType: ImportItemType): z.ZodTypeAny {
       return importDocumentRowSchema
     case 'Issue':
       return importIssueRowSchema
-    case 'Requirement':
-      return importRequirementRowSchema
     case 'Part':
-    default:
       return importPartRowSchema
+    default:
+      // A type a module package registered brings its own row schema.
+      return getImportConfig(itemType).rowSchema ?? importPartRowSchema
   }
 }
 

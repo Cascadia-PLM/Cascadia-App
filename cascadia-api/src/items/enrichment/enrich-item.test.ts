@@ -356,71 +356,19 @@ describe('enrichItem', () => {
     })
   })
 
-  describe('tool suggestions', () => {
-    function enrichTool() {
-      return enrichItem({
-        url: 'https://example.com/mill',
-        itemType: 'Tool',
-        userId: user.id,
-      })
-    }
-
-    it('files a tool under the group its subtype belongs to, and keeps only capabilities its schema accepts', async () => {
-      chunks = [
-        contentChunk(
-          JSON.stringify({
-            fields: {
-              name: 'VF-2',
-              toolSubtype: 'cnc_mill',
-              // Wrong group for a mill; the catalog decides, not the model.
-              toolType: 'quality',
-            },
-            capabilities: {
-              axes: 3,
-              spindleSpeedRange: [100, 10000],
-              toolChangerSlots: 20,
-              // Not the [x, y, z] tuple the schema asks for.
-              workVolume: '762 x 406 x 508',
-              // Not a key the schema has.
-              coolant: 'flood',
-            },
-            customAttributes: { Weight: '3,500 kg' },
-          }),
-        ),
-        doneChunk(500, 80),
-      ]
-
-      const result = await enrichTool()
-
-      expect(result.fields).toMatchObject({
-        toolSubtype: 'cnc_mill',
-        toolType: 'manufacturing',
-      })
-      expect(result.capabilities).toEqual({
-        axes: 3,
-        spindleSpeedRange: [100, 10000],
-        toolChangerSlots: 20,
-      })
-      expect(result.attributes).toEqual({ Weight: '3,500 kg' })
-    })
-
-    it('drops a subtype outside the catalog rather than suggesting one the form cannot show', async () => {
-      chunks = [
-        contentChunk(
-          JSON.stringify({
-            fields: { name: 'Scanner', toolSubtype: 'quantum_forge' },
-            capabilities: { resolution: 0.1 },
-            customAttributes: {},
-          }),
-        ),
-        doneChunk(500, 80),
-      ]
-
-      const result = await enrichTool()
-
-      expect(result.fields.toolSubtype).toBeUndefined()
-      expect(result.fields.name).toBe('Scanner')
-      expect(result.capabilities).toBeUndefined()
+  describe('item types', () => {
+    it('refuses a type nothing registered an enrichment for', async () => {
+      // Core registers Part alone; a module package's types (a Tool) are
+      // enrichable only where that module registered them, and their
+      // extraction is tested there.
+      await expect(
+        enrichItem({
+          url: 'https://example.com/widget',
+          itemType: 'NotAnEnrichableType',
+          userId: user.id,
+        }),
+      ).rejects.toBeInstanceOf(ValidationError)
+      expect(chatCalls).toHaveLength(0)
     })
   })
 })

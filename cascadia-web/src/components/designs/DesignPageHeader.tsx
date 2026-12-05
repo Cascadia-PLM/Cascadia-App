@@ -2,17 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import {
-  Archive,
-  ArrowLeft,
-  Copy,
-  Edit,
-  Factory,
-  Save,
-  Search,
-  Settings,
-  X,
-} from 'lucide-react'
+import { Archive, ArrowLeft, Copy, Edit, Save, Settings, X } from 'lucide-react'
 import { QuickJumpPills } from './QuickJumpPills'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { Design } from '@cascadia/commons/types/design'
@@ -20,6 +10,7 @@ import type { Program } from '@cascadia/commons/types/program'
 import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicator'
 import { VersionContextSelector } from '@/components/versioning/VersionContextSelector'
 import { Badge, Button } from '@/components/ui'
+import { Slot } from '@/ui/slot-registry'
 
 export interface Branch {
   id: string
@@ -57,8 +48,6 @@ export interface DesignPageHeaderProps {
   onCancelEdit?: () => void
   onArchive?: () => void
   onClone?: () => void
-  onReleaseToManufacturing?: () => void
-  onGapAnalysis?: () => void
 }
 
 export function DesignPageHeader({
@@ -74,8 +63,6 @@ export function DesignPageHeader({
   onCancelEdit,
   onArchive,
   onClone,
-  onReleaseToManufacturing,
-  onGapAnalysis,
 }: DesignPageHeaderProps) {
   // Get context badge variant based on current view mode
   const getContextBadgeVariant = () => {
@@ -187,12 +174,18 @@ export function DesignPageHeader({
           ) : (
             <>
               {/* Actions - disabled in historical view */}
-              {onGapAnalysis && design.designType !== 'Family' && (
-                <Button variant="outline" onClick={onGapAnalysis}>
-                  <Search className="h-4 w-4 mr-2" />
-                  Gap Analysis
-                </Button>
-              )}
+              <Slot
+                name="design-header-actions"
+                props={{
+                  design: {
+                    id: design.id,
+                    code: design.code,
+                    name: design.name,
+                    designType: design.designType,
+                  },
+                  isHistoricalView,
+                }}
+              />
               {onEdit && (
                 <Button
                   variant="outline"
@@ -213,17 +206,6 @@ export function DesignPageHeader({
                   Clone
                 </Button>
               )}
-              {onReleaseToManufacturing &&
-                design.designType === 'Engineering' && (
-                  <Button
-                    variant="default"
-                    onClick={onReleaseToManufacturing}
-                    disabled={isHistoricalView}
-                  >
-                    <Factory className="h-4 w-4 mr-2" />
-                    Release to Manufacturing
-                  </Button>
-                )}
               {onArchive && design.designType !== 'Library' && (
                 <Button
                   variant="outline"

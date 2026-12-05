@@ -4,27 +4,28 @@
 import { CheckCircle2, Circle, Loader2 } from 'lucide-react'
 import { strings } from '../strings'
 import type { SetupProgressState } from '../hooks/useSetupStatus'
+import type { WizardStepInfo } from '../hooks/useSetupProgress'
 import { Button, Card, CardContent } from '@/components/ui'
 
 interface SummaryStepProps {
+  /** The steps this deployment's wizard runs, in order. */
+  steps: ReadonlyArray<WizardStepInfo>
   progress: SetupProgressState
   onFinish: () => void
   finishing: boolean
 }
 
-const ITEMS: Array<{ key: keyof SetupProgressState; label: string }> = [
-  { key: 'orgInfo', label: strings.steps.org.label },
-  { key: 'users', label: strings.steps.users.label },
-  { key: 'ai', label: strings.steps.ai.label },
-  { key: 'programs', label: strings.steps.programs.label },
-  { key: 'tools', label: strings.steps.tools.label },
-]
-
 export function SummaryStep({
+  steps,
   progress,
   onFinish,
   finishing,
 }: SummaryStepProps) {
+  const items = steps.flatMap((step) =>
+    step.progressKey === null
+      ? []
+      : [{ key: step.progressKey, label: step.label }],
+  )
   return (
     <div className="space-y-6">
       <div>
@@ -39,7 +40,7 @@ export function SummaryStep({
       <Card>
         <CardContent className="pt-6">
           <ul className="space-y-3">
-            {ITEMS.map((item) => {
+            {items.map((item) => {
               const done = progress[item.key] === true
               return (
                 <li key={item.key} className="flex items-center gap-3">

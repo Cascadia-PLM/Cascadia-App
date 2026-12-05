@@ -19,6 +19,16 @@ separate package keeps that true by construction — `npm run boundary:check`
 fails if any core file imports it — and keeps core buildable and testable
 without it.
 
+**It is a switchable feature module** (`design-engine`, declared in
+`src/design-engine/definitions.ts`), although it adds no item type. The reason
+is operational: nothing here works without the five workers below and an AI
+provider, so a deployment that runs neither names it in
+`CASCADIA_DISABLED_MODULES`. Off, the routes and the AI tool are not
+registered, the sidebar entry, part-page CAD actions and admin section are not
+rendered (each slot contribution is wrapped in `whenDesignEngineEnabled`), and
+`/designs/collaborative` redirects home. The job definitions and the tables
+stay: sessions created while it was on are kept.
+
 **How it attaches to core.** Nothing in core imports this package. It registers
 from two entry points, called by the app's composition roots
 (`cascadia-app/src/modules.{server,client}.ts`):
@@ -36,6 +46,26 @@ from two entry points, called by the app's composition roots
   `cascadia-app/src/modules.schema.ts` so drizzle-kit sees them. A schema
   change here commits its migration under `cascadia-app/drizzle/` like any
   other.
+
+**What it asks of other modules — through registries it owns.** The engine
+works with two things the Manufacturing module holds, and imports neither
+that package nor any other module:
+
+- _The shop's equipment._ Toolset Establishment searches the tool library
+  through `registerToolLibrary()` (`src/design-engine/tools/tool-library.ts`).
+  With no library registered the assistant asks the user what they have and
+  records ad-hoc tools.
+- _Work instructions._ Materialization creates the items through
+  `ItemService` and hands their content to
+  `registerInstructionContentWriter()`
+  (`src/design-engine/work-instructions/content-writer.ts`). The Work
+  Instructions stage runs, and the items are created, only where the type is
+  available (`isItemTypeAvailable('WorkInstruction')`) and a writer is
+  registered.
+
+`cascadia-app/src/modules.server.ts` supplies both when Manufacturing is on.
+Requirements are the same story by item type alone: with the type
+unavailable the session's requirements stay the design brief.
 
 **Layout** mirrors the application's: `src/design-engine/` (the engine,
 `stages/`, `tools/`, `prompts/`, `validation/`, materialization,
@@ -60,5 +90,9 @@ stages and the correction loop are documented in
 `docs/features/design-engine-multidomain.md`. Their suites run
 locally only — see `docs/development/python-worker-tests.md`.
 
-**Tests** run with the shared suite against the test database:
+**Tests** run in their own Vitest project (`design-engine`), with the
+Manufacturing and Requirements definitions and data layers loaded first — the
+way a deployment that has them runs — but none of the composition-root joins:
+a test that needs the real tool library or the real instruction writer lives
+in `cascadia-app/src/integration/`, and one here registers a fake.
 `npx vitest run cascadia-design-engine`.

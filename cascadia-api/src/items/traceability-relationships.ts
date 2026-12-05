@@ -5,29 +5,10 @@ import { catalogValues } from '@cascadia/commons/items/relationships/catalog'
 import { isBranchProtectionExempt } from './branch-protection'
 
 /**
- * The requirements-traceability edge types, and the rule for which end of one
- * carries the edit policy. The strings are the catalog's
- * (`@cascadia/commons/items/relationships/catalog`); they are named here so
- * the services can import a constant rather than spell a string.
+ * Which end of a traceability edge carries the edit policy. The edge types
+ * themselves are a module package's (requirements: `SATISFIES`, `VERIFIED_BY`
+ * and the rest); core knows them only by what the catalog says of each.
  */
-
-export const SATISFIES_RELATIONSHIP = 'SATISFIES' // Part/Software/Document → Requirement
-export const DERIVES_FROM_RELATIONSHIP = 'DERIVES_FROM' // ChildReq → ParentReq
-export const ALLOCATED_TO_RELATIONSHIP = 'ALLOCATED_TO' // Requirement → Part/Software/Document
-export const VERIFIED_BY_RELATIONSHIP = 'VERIFIED_BY' // TestCase → Requirement
-export const VALIDATES_RELATIONSHIP = 'VALIDATES' // TestCase → Part
-
-/**
- * The architecture edges (systems-engineering Phase 5). `DECOMPOSES` is the
- * tree — a structural edge, guarded on its source like `BOM`, and the one
- * edge type the relationship service refuses a cycle of. `REALIZED_BY` is the
- * hop from the logical element to the item that implements it. `CONNECTS`
- * attaches an interface item to an element, at the port its metadata names —
- * one end of a line in the block diagram.
- */
-export const DECOMPOSES_RELATIONSHIP = 'DECOMPOSES' // SystemElement → SystemElement
-export const REALIZED_BY_RELATIONSHIP = 'REALIZED_BY' // SystemElement → Part/Software
-export const CONNECTS_RELATIONSHIP = 'CONNECTS' // Interface → SystemElement
 
 /**
  * The edge types whose guard falls to the target end when the source is

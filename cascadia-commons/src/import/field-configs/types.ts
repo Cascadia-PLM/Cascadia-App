@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import type { ImportContext, ImportItemType, ValidatedRow } from '../types'
+import type { z } from 'zod'
+
 /**
  * Configuration for an item field that can be imported
  */
@@ -28,7 +31,7 @@ export interface ItemFieldConfig {
  */
 export interface ImportTypeConfig {
   /** The item type identifier */
-  itemType: 'Part' | 'Document' | 'Issue' | 'Requirement'
+  itemType: ImportItemType
   /** Fields available for this item type */
   fields: Array<ItemFieldConfig>
   /** Whether this item type requires a design context */
@@ -41,4 +44,20 @@ export interface ImportTypeConfig {
   singularLabel: string
   /** Plural label for UI */
   pluralLabel: string
+  /**
+   * The schema one mapped row must satisfy. Core's three types have theirs
+   * wired in the validator; a type a module package registers supplies it.
+   */
+  rowSchema?: z.ZodTypeAny
+  /**
+   * A pass over the whole validated sheet, for a type whose rows depend on
+   * each other — a requirement sheet's parent column. Returns the rows with
+   * any further errors attached.
+   */
+  validateSheet?: (rows: Array<ValidatedRow>) => Array<ValidatedRow>
+  /**
+   * Builds the body posted to `apiEndpoint` from the rows that validated.
+   * A module's type supplies it; core's are built by the import dialog.
+   */
+  buildRequest?: (rows: Array<ValidatedRow>, context: ImportContext) => unknown
 }

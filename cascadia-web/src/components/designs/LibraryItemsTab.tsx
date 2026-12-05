@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useMemo } from 'react'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type { DesignItem, GridParams } from '@/query'
+import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
 import { designItemsGridQuery } from '@/query'
 import { Badge } from '@/components/ui'
@@ -31,6 +33,12 @@ const getTypeBadgeVariant = (itemType: string) => {
   }
 }
 
+const LIBRARY_ITEM_TYPE_OPTIONS = [
+  { label: 'Part', value: 'Part' },
+  { label: 'Document', value: 'Document' },
+  { label: 'Requirement', value: 'Requirement' },
+]
+
 const columns: Array<DataGridColumn<DesignItem>> = [
   {
     id: 'itemNumber',
@@ -55,11 +63,7 @@ const columns: Array<DataGridColumn<DesignItem>> = [
     accessorKey: 'itemType',
     enableFiltering: true,
     filterType: 'multiSelect',
-    filterOptions: [
-      { label: 'Part', value: 'Part' },
-      { label: 'Document', value: 'Document' },
-      { label: 'Requirement', value: 'Requirement' },
-    ],
+    filterOptions: LIBRARY_ITEM_TYPE_OPTIONS,
     cell: ({ getValue }) => (
       <Badge
         variant={getTypeBadgeVariant(getValue() as string)}
@@ -120,6 +124,17 @@ export function LibraryItemsTab({
   versionContext,
   isHistoricalView,
 }: LibraryItemsTabProps) {
+  // The type filter offers only the types this deployment runs.
+  const itemTypeOptions = useEnabledItemTypeOptions(LIBRARY_ITEM_TYPE_OPTIONS)
+  const visibleColumns = useMemo(
+    () =>
+      columns.map((column) =>
+        column.id === 'itemType'
+          ? { ...column, filterOptions: itemTypeOptions }
+          : column,
+      ),
+    [itemTypeOptions],
+  )
   const { items, dataGridProps } = useServerDataGrid<DesignItem>({
     query: (grid: GridParams) =>
       designItemsGridQuery(designId, grid, {
@@ -132,7 +147,7 @@ export function LibraryItemsTab({
   return (
     <DataGrid
       data={items}
-      columns={columns}
+      columns={visibleColumns}
       getRowId={(row) => row.id}
       getRowUrl={(row) => getItemDetailPath(row.itemType, row.id) ?? undefined}
       emptyMessage={

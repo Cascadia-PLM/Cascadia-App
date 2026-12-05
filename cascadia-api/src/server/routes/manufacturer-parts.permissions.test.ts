@@ -254,7 +254,7 @@ describe('manufacturer-parts (AML) routes — program isolation', () => {
   })
 
   it('leaves a master with no surviving part rows ungated', async () => {
-    // Same rule as requirePhysicalPartAccess: no lineage row means no design
+    // Same rule as any gate that walks a lineage: no lineage row means no design
     // to draw a boundary around, so the helper passes it through.
     const orphanMaster = randomUUID()
 

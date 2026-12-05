@@ -42,7 +42,6 @@ import {
   items,
   parts,
   programs,
-  requirements,
 } from '@/db/schema'
 import { NotFoundError, ValidationError } from '@/errors'
 import { takeFirst } from '@/db/take-first'
@@ -259,34 +258,12 @@ describe('UsageService', () => {
       expect(UsageService.getSysmlType('Document', true)).toBe('ItemUsage')
     })
 
-    it('returns RequirementDefinition for Requirement definition', () => {
-      expect(UsageService.getSysmlType('Requirement', false)).toBe(
-        'RequirementDefinition',
-      )
-    })
-
-    it('returns RequirementUsage for Requirement usage', () => {
-      expect(UsageService.getSysmlType('Requirement', true)).toBe(
-        'RequirementUsage',
-      )
-    })
-
     it('returns ActionDefinition for Task definition', () => {
       expect(UsageService.getSysmlType('Task', false)).toBe('ActionDefinition')
     })
 
     it('returns ActionUsage for Task usage', () => {
       expect(UsageService.getSysmlType('Task', true)).toBe('ActionUsage')
-    })
-
-    it('returns ActionDefinition for TestPlan definition', () => {
-      expect(UsageService.getSysmlType('TestPlan', false)).toBe(
-        'ActionDefinition',
-      )
-    })
-
-    it('returns ActionUsage for TestCase usage', () => {
-      expect(UsageService.getSysmlType('TestCase', true)).toBe('ActionUsage')
     })
 
     it('returns null for unknown item type', () => {
@@ -326,7 +303,7 @@ describe('UsageService', () => {
       expect(copyFieldNames).toContain('leadTimeDays')
 
       // Part has no usage-only fields since the inventory columns were
-      // removed (DBI-7) — the mode's exemplars live on Requirement and Task.
+      // removed (DBI-7) — the mode's exemplars live on Task and on module types.
       expect(config.fields.some((f) => f.mode === 'usage-only')).toBe(false)
     })
 
@@ -344,32 +321,6 @@ describe('UsageService', () => {
       expect(fieldNames).toContain('description')
       expect(fieldNames).toContain('fileId')
       expect(fieldNames).toContain('fileName')
-    })
-
-    it('returns Requirement inheritance config with mixed modes', () => {
-      const config = UsageService.getInheritanceConfig('Requirement')
-
-      expect(config.itemType).toBe('Requirement')
-
-      // Check inherit fields
-      const inheritFields = config.fields.filter((f) => f.mode === 'inherit')
-      expect(inheritFields.map((f) => f.fieldName)).toContain('description')
-      expect(inheritFields.map((f) => f.fieldName)).toContain('type')
-      expect(inheritFields.map((f) => f.fieldName)).toContain(
-        'acceptanceCriteria',
-      )
-
-      // Check copy fields
-      const copyFields = config.fields.filter((f) => f.mode === 'copy')
-      expect(copyFields.map((f) => f.fieldName)).toContain('priority')
-
-      // Check usage-only fields
-      const usageOnlyFields = config.fields.filter(
-        (f) => f.mode === 'usage-only',
-      )
-      expect(usageOnlyFields.map((f) => f.fieldName)).toContain(
-        'verificationStatus',
-      )
     })
 
     it('returns Task inheritance config', () => {
@@ -607,55 +558,6 @@ describe('UsageService', () => {
         ),
       )
       expect(usageRow).toMatchObject(carried)
-    })
-
-    it('starts a usage-only field empty even when the definition has a value', async () => {
-      // Requirement is the type with usage-only fields: verification status
-      // belongs to the usage, not to the definition it was created from.
-      const definition = takeFirst(
-        await testDb.db
-          .insert(items)
-          .values({
-            masterId: randomUUID(),
-            itemNumber: `R-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            revision: 'A',
-            itemType: 'Requirement',
-            name: 'Test Definition Requirement',
-            state: 'Draft',
-            designId,
-            sysmlType: 'RequirementDefinition',
-            metamodel: 'cascadia',
-            isCurrent: true,
-            createdBy: user.id,
-            modifiedBy: user.id,
-          })
-          .returning(),
-      )
-      await testDb.db.insert(requirements).values({
-        itemId: definition.id,
-        description: 'Shall survive a 1 m drop',
-        type: 'Functional',
-        priority: 'High',
-        verificationMethod: 'Test',
-        verificationStatus: 'Passed',
-      })
-
-      const { usage } = await UsageService.createUsage(
-        { definitionId: definition.id, targetDesignId: designId },
-        user.id,
-      )
-
-      const usageRow = takeFirst(
-        await testDb.db
-          .select()
-          .from(requirements)
-          .where(eq(requirements.itemId, usage.id)),
-      )
-      expect(usageRow.verificationStatus).toBeNull()
-      // ...while the rest of the row still carries over.
-      expect(usageRow.description).toBe('Shall survive a 1 m drop')
-      expect(usageRow.verificationMethod).toBe('Test')
-      expect(usageRow.priority).toBe('High')
     })
 
     it('allows overriding name on usage creation', async () => {

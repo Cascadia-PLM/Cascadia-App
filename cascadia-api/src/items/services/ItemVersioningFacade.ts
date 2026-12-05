@@ -7,6 +7,7 @@ import { db } from '../../db'
 import { designs } from '../../db/schema'
 import { NotFoundError, ValidationError } from '../../errors'
 import { VersionResolver } from '../../services/VersionResolver'
+import { disabledItemTypes } from '../../modules/enablement'
 import { CheckoutService } from '../../services/CheckoutService'
 import { BranchService } from '../../services/BranchService'
 import { LifecycleService } from '../../services/LifecycleService'
@@ -78,11 +79,12 @@ export class ItemVersioningFacade {
   ): Promise<{ items: Array<BaseItem>; total: number }> {
     const { ItemService } = await import('./ItemService')
 
-    const result = await VersionResolver.getItemsAtContext(
-      designId,
-      context,
-      filters,
-    )
+    // A listing for a caller to look at, so the types of a switched-off
+    // feature module are left out here once for every route that lists.
+    const result = await VersionResolver.getItemsAtContext(designId, context, {
+      ...filters,
+      excludeItemTypes: disabledItemTypes(),
+    })
 
     // Enrich with type-specific data
     const enrichedItems = await Promise.all(

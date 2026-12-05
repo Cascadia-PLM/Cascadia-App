@@ -24,6 +24,7 @@ import {
 import { itemDeleteIntent, itemUpdateIntent } from '../guard-intents'
 import { NumberingService } from '../numbering'
 import { ItemTypeRegistry } from '../registry'
+import { assertItemTypeEnabled } from '../../modules/enablement'
 import { getTypeHandler } from '../type-handlers'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { canEditOnMain } from '../branch-protection'
@@ -226,6 +227,10 @@ export class ItemService {
     if (!typeConfig) {
       throw new NotFoundError('Item type', type, { operation: 'create' })
     }
+    // Every creation path ends here — the typed routers, the generic item
+    // route, imports, AI tools — so this is the one place that keeps a
+    // switched-off module's types from being created by a side door.
+    assertItemTypeEnabled(type)
 
     // Merge itemType into data before validation
     const dataWithType = { ...data, itemType: type }

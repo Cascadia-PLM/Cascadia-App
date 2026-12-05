@@ -32,10 +32,7 @@ import type { TestUser } from '@/__tests__/fixtures/users'
 import { AlreadyExistsError, NotFoundError, ValidationError } from '@/errors'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
-import {
-  insertTestPart,
-  insertTestRequirement,
-} from '@/__tests__/fixtures/items'
+import { insertTestPart } from '@/__tests__/fixtures/items'
 import {
   items,
   lifecycleApprovalVotes,
@@ -4599,78 +4596,6 @@ describe('LifecycleInstanceService Free-lifecycle transitions', () => {
     await expect(
       LifecycleInstanceService.transitionFreeItem(part.id, 'Released', user.id),
     ).rejects.toThrow(ValidationError)
-  })
-
-  // A Driven lifecycle may declare manual edges among its pre-release states
-  // (review progress); the released family stays change-order-only in both
-  // directions. The default Requirement lifecycle is the shipped example.
-  describe('Driven lifecycles with declared pre-release transitions', () => {
-    // Inserted directly (the fixture bypasses the create schema, which wants a
-    // design); state is set straight on the row for the released case
-    async function createRequirement(state?: string) {
-      const { item } = await insertTestRequirement(testDb.db, null, user.id, {
-        itemNumber: `REQ-${uniquePrefix}-${Math.random().toString(36).slice(2, 7)}`,
-      })
-      if (state) {
-        await testDb.db
-          .update(items)
-          .set({ state })
-          .where(eq(items.id, item.id))
-      }
-      return { ...item, state: state ?? item.state }
-    }
-
-    it('walks the declared review edges and offers only those', async () => {
-      const req = await createRequirement()
-      expect(req.state).toBe('Draft')
-
-      const offered =
-        await LifecycleInstanceService.getAvailableFreeTransitions(req.id)
-      expect(offered.lifecycleType).toBe('Driven')
-      expect(offered.transitions.map((t) => t.toStateId)).toEqual(['Proposed'])
-
-      await LifecycleInstanceService.transitionFreeItem(
-        req.id,
-        'Proposed',
-        user.id,
-      )
-      await LifecycleInstanceService.transitionFreeItem(
-        req.id,
-        'Approved',
-        user.id,
-      )
-      expect((await ItemService.findById(req.id))?.state).toBe('Approved')
-
-      // From Approved the only manual edge is Rework; Released is a release
-      // target and is never offered
-      const fromApproved =
-        await LifecycleInstanceService.getAvailableFreeTransitions(req.id)
-      expect(fromApproved.transitions.map((t) => t.toStateId)).toEqual([
-        'Draft',
-      ])
-      await expect(
-        LifecycleInstanceService.transitionFreeItem(
-          req.id,
-          'Released',
-          user.id,
-        ),
-      ).rejects.toThrow(ValidationError)
-    })
-
-    it('cannot transition released lineage by hand', async () => {
-      const released = await createRequirement('Released')
-
-      const offered =
-        await LifecycleInstanceService.getAvailableFreeTransitions(released.id)
-      expect(offered.transitions).toEqual([])
-      await expect(
-        LifecycleInstanceService.transitionFreeItem(
-          released.id,
-          'Draft',
-          user.id,
-        ),
-      ).rejects.toThrow(ValidationError)
-    })
   })
 
   it('reopens a completed Free workflow (terminality is Driving-only)', async () => {

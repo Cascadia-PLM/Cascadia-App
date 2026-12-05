@@ -5,16 +5,14 @@
  * Type definitions for the Cascadia PLM deployment installer
  */
 
+import type { ModuleInfo, StackChoices } from './stack.js'
+
 export type DeploymentType =
   'single-server' | 'distributed' | 'cloud-database' | 'kubernetes'
 
 export type CloudProvider = 'aws-rds' | 'gcp-cloudsql' | 'azure' | 'other'
 
 export type VaultType = 'local' | 's3'
-
-export type VaultMode = 'embedded' | 'service'
-
-export type JobsMode = 'embedded' | 'service' | 'disabled'
 
 export type DistributedComponent = 'all' | 'infrastructure' | 'app' | 'jobs'
 
@@ -26,6 +24,8 @@ export interface BaseConfig {
   outputDir: string
   validateDb: boolean
   runDeploy: boolean
+  /** Features, converter and datasets — see ./stack.ts. */
+  stack: StackChoices
 }
 
 export interface SingleServerConfig extends BaseConfig {
@@ -80,12 +80,9 @@ export interface KubernetesConfig extends BaseConfig {
   enableTls: boolean
   tlsSecretName?: string
   imageRepository: string
-  imageTag: string
   replicas: number
   databaseUrl: string
-  vaultMode: VaultMode
   vaultType: VaultType
-  jobsMode: JobsMode
   s3Bucket?: string
   s3Region?: string
   s3AccessKey?: string
@@ -119,4 +116,12 @@ export interface GeneratedFile {
 export interface GenerationResult {
   files: Array<GeneratedFile>
   credentials: Record<string, string>
+}
+
+/** What the installer knows about the tree it is run from. */
+export interface InstallerContext {
+  /** Repository root, absolute. */
+  sourceRoot: string
+  modules: ReadonlyArray<ModuleInfo>
+  nodeConverterAvailable: boolean
 }

@@ -6,18 +6,13 @@ import {
   importDocumentsRequestSchema,
   importIssuesRequestSchema,
   importPartsWithBomRequestSchema,
-  importRequirementsRequestSchema,
 } from '@cascadia/commons/import'
 import { batchCreateRequestSchema } from '../../../api/schemas'
-import type {
-  BomImportResult,
-  ImportRequirementsResult,
-  ImportResult,
-} from '@cascadia/commons/import'
+import type { BomImportResult, ImportResult } from '@cascadia/commons/import'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 
 // =============================================================================
-// Bulk creation jobs — the four sheet imports and item batch-create
+// Bulk creation jobs — the sheet imports and item batch-create
 // =============================================================================
 //
 // Each payload is the request body the route already validated and
@@ -27,7 +22,7 @@ import type { BaseItem } from '@cascadia/commons/items/types/base'
 // keeps it byte-for-byte what the caller sent, so no request key can ever
 // collide with the job's own.
 
-const userIdSchema = z.string().uuid()
+export const userIdSchema = z.string().uuid()
 
 export const importPartsPayloadSchema = z.object({
   userId: userIdSchema,
@@ -41,14 +36,6 @@ export const importDocumentsPayloadSchema = z.object({
 })
 export type ImportDocumentsPayload = z.infer<
   typeof importDocumentsPayloadSchema
->
-
-export const importRequirementsPayloadSchema = z.object({
-  userId: userIdSchema,
-  request: importRequirementsRequestSchema,
-})
-export type ImportRequirementsPayload = z.infer<
-  typeof importRequirementsPayloadSchema
 >
 
 export const importIssuesPayloadSchema = z.object({
@@ -97,10 +84,6 @@ export const bomImportResultSchema = importResultSchema.extend({
     }),
   ),
 }) satisfies z.ZodType<BomImportResult>
-
-export const importRequirementsResultSchema = importResultSchema.extend({
-  parentsLinked: z.number(),
-}) satisfies z.ZodType<ImportRequirementsResult>
 
 /** What `POST /api/v1/items/batch-create` reports, row by row. */
 export interface BatchCreateResult {

@@ -10,8 +10,12 @@ export interface SetupProgressState {
   users: boolean
   ai: boolean
   programs: boolean
-  tools: boolean
   dismissedAt: string | null
+  /**
+   * A step a module package registered, under its id. Absent until the step
+   * has been completed once.
+   */
+  [moduleStep: string]: boolean | string | null | undefined
 }
 
 export interface SetupStatus {
@@ -25,7 +29,6 @@ export const DEFAULT_SETUP_PROGRESS: SetupProgressState = {
   users: false,
   ai: false,
   programs: false,
-  tools: false,
   dismissedAt: null,
 }
 

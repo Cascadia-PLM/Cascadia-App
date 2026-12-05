@@ -7,6 +7,8 @@ import partsCad from '@/server/routes/parts-cad'
 import { initiateCollaborativeDesignTool } from '@/ai/tools/design-engine-tool'
 import { registerTool } from '@/ai/tools/registry'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
+import { DESIGN_ENGINE_MODULE } from '@/design-engine/definitions'
+import { isItemTypeAvailable, isModuleEnabled } from '@/modules/enablement'
 import { aiGenerationConfig } from '@/jobs/definitions/ai-generation/config'
 import { assemblyComposeConfig } from '@/jobs/definitions/assembly-composition/config'
 import {
@@ -34,13 +36,26 @@ import { registerRoutes } from '@/api/route-registry'
 
 let done = false
 
-/** Attach design-engine to core. Idempotent; call before the first request. */
+/**
+ * Attach design-engine to core. Idempotent; call before the first request.
+ *
+ * Two layers, as in every switchable module. What a session already holds is
+ * read whatever the switch says; the *surface* — the routes and the AI tool
+ * that starts a session — is attached only where the module is enabled, so a
+ * deployment that runs none of its workers offers nothing that would queue
+ * work for them.
+ */
 export function registerDesignEngine(): void {
   if (done) return
   done = true
 
+  // Asked by item type: this package writes work instructions without
+  // knowing which module owns them, or whether the app includes it.
+  registerMultidomainStages({
+    workInstructionsAvailable: () => isItemTypeAvailable('WorkInstruction'),
+  })
+  if (!isModuleEnabled(DESIGN_ENGINE_MODULE)) return
   registerTool(initiateCollaborativeDesignTool)
-  registerMultidomainStages()
   registerRoutes('api-root', '/api/v1/design-engine', designEngine)
 }
 
@@ -57,10 +72,6 @@ let cadDone = false
 export function registerCadGeneration(): void {
   if (cadDone) return
   cadDone = true
-
-  // Both keep the URLs they already had.
-  registerRoutes('admin', '/cad-settings', cadSettings)
-  registerRoutes('parts', '/', partsCad)
 
   // Job *definitions* only — payload schemas, routing keys, retry policy. Both
   // the app and the worker need these: the app to dispatch and validate, the
@@ -83,6 +94,12 @@ export function registerCadGeneration(): void {
   JobTypeRegistry.register(simMotionConfig)
   JobTypeRegistry.register(simMassConfig)
   JobTypeRegistry.register(simScriptConfig)
+
+  // The surface, where the module is enabled. Both keep the URLs they
+  // already had.
+  if (!isModuleEnabled(DESIGN_ENGINE_MODULE)) return
+  registerRoutes('admin', '/cad-settings', cadSettings)
+  registerRoutes('parts', '/', partsCad)
 }
 
 /**

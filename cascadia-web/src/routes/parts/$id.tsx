@@ -7,7 +7,7 @@ import { z } from 'zod'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartDetailTab } from '@/components/parts/PartDetail'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
-import { PART_DETAIL_TABS, PartDetail } from '@/components/parts/PartDetail'
+import { PartDetail } from '@/components/parts/PartDetail'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { entityQuery, useResourceMutation } from '@/query'
 import { apiFetch } from '@/api/client'
@@ -18,7 +18,8 @@ const partDetailSearchSchema = z.object({
   branch: z.string().uuid().optional(),
   tag: z.string().uuid().optional(),
   commit: z.string().uuid().optional(),
-  tab: z.enum(PART_DETAIL_TABS).optional().default('details'),
+  // A string, not the enum: a module's tab is not in core's list.
+  tab: z.string().max(64).optional().default('details'),
 })
 
 export const Route = createFileRoute('/parts/$id')({

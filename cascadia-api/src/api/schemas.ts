@@ -11,6 +11,7 @@
  * Follows the pattern established in ProgramService and DesignService.
  */
 
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import { z } from 'zod'
 import {
   makesSchema,
@@ -19,25 +20,13 @@ import {
   variantCodeSchema,
 } from '@cascadia/commons/types/variants'
 import { changeOrderTypeSchema } from '@cascadia/commons/items/types/change-order'
-import {
-  requirementPrioritySchema,
-  verificationMethodSchema,
-  verificationStatusSchema,
-} from '@cascadia/commons/items/types/requirement'
 import { jsonValueSchema } from '@cascadia/commons/items/types/base'
-import { interfaceKindSchema } from '@cascadia/commons/items/types/interface'
-import {
-  systemElementKindSchema,
-  systemPortsSchema,
-} from '@cascadia/commons/items/types/system-element'
 import { taskPrioritySchema } from '@cascadia/commons/items/types/task'
-import { testStepSchema } from '@cascadia/commons/items/types/testcase'
 import {
   issueCategories,
   issuePriorities,
   issueSeverities,
 } from '@cascadia/commons/items/types/issue'
-import { workOrderUpdateSchema } from '@cascadia/commons/items/types/work-order'
 import { softwareSourceUpdateFields } from '@cascadia/commons/items/types/software'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { clearableDate } from '@/api/wire-date'
@@ -68,7 +57,7 @@ import { clearableDate } from '@/api/wire-date'
  * column is NOT NULL — `ItemService.update` tolerates an echoed identical value
  * and rejects a changed one, so a state change goes through the lifecycle.
  */
-const itemUpdateBaseFields = {
+export const itemUpdateBaseFields = {
   name: z.string().max(500).nullable().optional(),
   state: z.string().max(50).optional(),
   attributes: z.record(z.string(), jsonValueSchema).optional(),
@@ -202,76 +191,10 @@ export type DocumentCreate = z.infer<typeof documentCreateSchema>
 export type DocumentUpdate = z.infer<typeof documentUpdateSchema>
 
 // =============================================================================
-// Requirement Schemas
-// =============================================================================
-
-// The shared enums, never copies. This file once declared its own lowercase
-// `priority` and `verificationMethod` sets, which no stored requirement can
-// hold: the column, the create path and the detail page all use the commons
-// values, so saving any requirement that had either field set answered 400.
-export {
-  requirementPrioritySchema,
-  verificationMethodSchema,
-  verificationStatusSchema,
-}
-
-/**
- * Schema for creating a new requirement.
- */
-export const requirementCreateSchema = z.object({
-  itemNumber: z.string().min(1, 'Item number is required').max(100),
-  // Server-assigned when omitted: an item has no revision until a release
-  // assigns one. See `baseItemSchema.revision`.
-  revision: z.string().min(1).max(10).optional(),
-  name: z.string().max(500).optional(),
-  designId: z.string().uuid('Design is required'),
-  requirementType: z.string().max(50).optional(),
-  description: z.string().max(10000).optional(),
-  priority: requirementPrioritySchema.optional(),
-  verificationMethod: verificationMethodSchema.optional(),
-  acceptanceCriteria: z.string().max(10000).optional(),
-  branchId: z.string().uuid().optional(),
-})
-
-/**
- * Schema for updating a requirement.
- *
- * Follows the convention `partUpdateSchema` documents: every field optional,
- * and `null` accepted wherever the column is nullable, because the detail page
- * echoes back the whole item it read. Without that, saving an item that simply
- * has an empty field 400s.
- */
-export const requirementUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  // The column is `type`; `requirementType` is the older API spelling and is
-  // kept as an alias, resolved in items/type-handlers/requirement.ts. Neither
-  // is narrowed to an enum - the column is a plain varchar(50).
-  type: z.string().max(50).nullable().optional(),
-  requirementType: z.string().max(50).nullable().optional(),
-  description: z.string().max(10000).nullable().optional(),
-  priority: requirementPrioritySchema.nullable().optional(),
-  verificationMethod: verificationMethodSchema.nullable().optional(),
-  // No `verificationStatus`: it is derived from the verifying tests'
-  // executions (services/verification-rollup.ts) and a waiver is its own
-  // request (`POST /requirements/:id/waive`). A page that echoes the item it
-  // read sends the key; the route ignores it as a read echo (see
-  // `itemReadEchoFields`), which is the intent.
-  acceptanceCriteria: z.string().max(10000).nullable().optional(),
-  // Both edited on the detail page and written by the type handler, and both
-  // dropped until update bodies were strict.
-  source: z.string().max(200).nullable().optional(),
-  category: z.string().max(100).nullable().optional(),
-})
-
-export type RequirementCreate = z.infer<typeof requirementCreateSchema>
-export type RequirementUpdate = z.infer<typeof requirementUpdateSchema>
-
-// =============================================================================
 // Task Schemas
 // =============================================================================
 
-// The shared enum, never a copy — the requirement schemas above learned this
-// first. A lowercase set declared here matched no task the create path, the
+// The shared enum, never a copy. A lowercase set declared here matched no task the create path, the
 // detail page or the AI tools write ('Medium', …), so saving any task with a
 // priority from its detail page answered 400.
 export { taskPrioritySchema }
@@ -403,65 +326,6 @@ export type ChangeOrderUpdate = z.infer<typeof changeOrderUpdateSchema>
  */
 export const baseItemUpdateSchema = z.object({ ...itemUpdateBaseFields })
 
-/**
- * SystemElement: the fields of its own. Its tree and its realizing items
- * are edges, written through `/system-elements/:id/children` and
- * `/system-elements/:id/realized-by`, not fields of the row.
- */
-export const systemElementUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  elementKind: systemElementKindSchema.nullable().optional(),
-  description: z.string().max(10000).nullable().optional(),
-  /** Replaces the port list as a whole (null empties it); the port endpoints edit one port. */
-  ports: systemPortsSchema.nullable().optional(),
-})
-
-/**
- * Interface: the two fields of its own. What it joins is its `CONNECTS`
- * edges, written through the interface's link endpoints, not fields of the
- * row.
- */
-export const interfaceUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  interfaceKind: interfaceKindSchema.nullable().optional(),
-  description: z.string().max(10000).nullable().optional(),
-})
-
-export const testPlanUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  scope: z.string().max(5000).nullable().optional(),
-  environment: z.string().max(100).nullable().optional(),
-  entryCriteria: z.string().max(5000).nullable().optional(),
-  exitCriteria: z.string().max(5000).nullable().optional(),
-})
-
-export const testCaseUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  testPlanId: z.string().uuid().nullable().optional(),
-  testType: z
-    .enum(['Unit', 'Integration', 'System', 'Acceptance'])
-    .nullable()
-    .optional(),
-  preconditions: z.string().max(5000).nullable().optional(),
-  steps: z.array(testStepSchema).nullable().optional(),
-  executionStatus: z
-    .enum(['NotRun', 'Passed', 'Failed', 'Blocked'])
-    .nullable()
-    .optional(),
-  lastExecutedAt: clearableDate().optional(),
-  lastExecutedBy: z.string().uuid().nullable().optional(),
-  environment: z.string().max(100).nullable().optional(),
-})
-
-export const workInstructionUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  description: z.string().max(10000).nullable().optional(),
-  estimatedTime: z.number().int().min(0).nullable().optional(),
-  difficulty: z.enum(['Easy', 'Medium', 'Hard']).nullable().optional(),
-  safetyNotes: z.string().max(10000).nullable().optional(),
-  requiredTools: z.string().max(5000).nullable().optional(),
-})
-
 export const issueUpdateSchema = z.object({
   ...itemUpdateBaseFields,
   description: z.string().max(10000).nullable().optional(),
@@ -488,18 +352,6 @@ export const issueUpdateSchema = z.object({
   affectedItemIds: z.array(z.string().uuid()).optional(),
 })
 
-export const toolUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  toolType: z.string().max(50).nullable().optional(),
-  toolSubtype: z.string().max(50).nullable().optional(),
-  manufacturer: z.string().max(200).nullable().optional(),
-  model: z.string().max(200).nullable().optional(),
-  // Structured per-subtype capabilities; shape varies, validated on use.
-  capabilities: z.record(z.string(), z.unknown()).nullable().optional(),
-  location: z.string().max(500).nullable().optional(),
-  notes: z.string().max(5000).nullable().optional(),
-})
-
 export const softwareUpdateSchema = z.object({
   ...itemUpdateBaseFields,
   description: z.string().max(10000).nullable().optional(),
@@ -516,42 +368,24 @@ export const softwareUpdateSchema = z.object({
   // (checkout, draft, commit) is the only writer of those pointers.
 })
 
-/**
- * WorkOrder: the type-route's own schema plus the base-item fields. completedAt
- * is deliberately absent — completion is a flow, not a field edit.
- */
-export const workOrderItemUpdateSchema = workOrderUpdateSchema.extend({
-  ...itemUpdateBaseFields,
-})
-
-/**
- * PhysicalPart: mirrors the physical-parts route's update contract. Identity
- * (serial/lot/kind/part lineage) and the produce-flow pins (asBuiltItemId,
- * producingWorkOrderId) are deliberately absent.
- */
-export const physicalPartItemUpdateSchema = z.object({
-  ...itemUpdateBaseFields,
-  manufacturerPartId: z.string().uuid().nullable().optional(),
-  erpRef: z.string().max(200).nullable().optional(),
-  notes: z.string().max(5000).nullable().optional(),
-})
-
 const ITEM_UPDATE_SCHEMAS: Record<string, z.ZodType> = {
   Part: partUpdateSchema,
   Document: documentUpdateSchema,
-  Requirement: requirementUpdateSchema,
-  SystemElement: systemElementUpdateSchema,
-  Interface: interfaceUpdateSchema,
   Task: taskUpdateSchema,
   ChangeOrder: changeOrderUpdateSchema,
-  TestPlan: testPlanUpdateSchema,
-  TestCase: testCaseUpdateSchema,
-  WorkInstruction: workInstructionUpdateSchema,
   Issue: issueUpdateSchema,
-  Tool: toolUpdateSchema,
   Software: softwareUpdateSchema,
-  WorkOrder: workOrderItemUpdateSchema,
-  PhysicalPart: physicalPartItemUpdateSchema,
+}
+
+/**
+ * Add the update schema of an item type a module package owns. Built on
+ * `itemUpdateBaseFields`, like the ones above.
+ */
+export function registerItemUpdateSchema(
+  itemType: string,
+  schema: z.ZodType,
+): void {
+  ITEM_UPDATE_SCHEMAS[itemType] = schema
 }
 
 /**
@@ -686,7 +520,13 @@ export type ProgramMemberUpdate = z.infer<typeof programMemberUpdateSchema>
  * Schema for batch create operations.
  */
 export const batchCreateItemSchema = z.object({
-  itemType: z.enum(['Part', 'Document', 'Requirement', 'Task', 'ChangeOrder']),
+  // The types whose definition says so. Read as this file is evaluated,
+  // like every list derived from the definitions.
+  itemType: z.enum(
+    Object.values(ITEM_TYPE_DEFINITIONS)
+      .filter((def) => def.batchCreatable)
+      .map((def) => def.name) as [string, ...Array<string>],
+  ),
   data: z.record(z.string(), z.unknown()),
 })
 

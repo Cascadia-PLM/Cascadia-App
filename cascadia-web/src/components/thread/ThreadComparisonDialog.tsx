@@ -38,6 +38,7 @@ import { apiFetch } from '@/api/client'
 import { threadComparisonTargetsQuery } from '@/query'
 import { cn } from '@/utils'
 import { useTheme } from '@/theme'
+import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
 import {
   Button,
   Checkbox,
@@ -84,6 +85,7 @@ export function ThreadComparisonDialog({
   designId,
 }: ThreadComparisonDialogProps) {
   const { theme } = useTheme()
+  const domainEnabled = useThreadDomainEnabled()
   // Wizard state
   const [step, setStep] = useState<WizardStep>('configure')
 
@@ -144,7 +146,7 @@ export function ThreadComparisonDialog({
           body: JSON.stringify({
             beforeContext,
             afterContext,
-            domains: includeDomains,
+            domains: includeDomains.filter(domainEnabled),
             includeFieldChanges: true,
           }),
         },
@@ -308,24 +310,26 @@ export function ThreadComparisonDialog({
                 <div className="space-y-3">
                   <Label className="text-sm font-medium">Include Domains</Label>
                   <div className="flex flex-wrap gap-3">
-                    {domainOptions.map(({ value, label, Icon }) => (
-                      <label
-                        key={value}
-                        className={cn(
-                          'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
-                          includeDomains.includes(value)
-                            ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                            : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
-                        )}
-                      >
-                        <Checkbox
-                          checked={includeDomains.includes(value)}
-                          onCheckedChange={() => toggleDomain(value)}
-                        />
-                        <Icon className="h-4 w-4" />
-                        <span className="text-sm">{label}</span>
-                      </label>
-                    ))}
+                    {domainOptions
+                      .filter(({ value }) => domainEnabled(value))
+                      .map(({ value, label, Icon }) => (
+                        <label
+                          key={value}
+                          className={cn(
+                            'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
+                            includeDomains.includes(value)
+                              ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
+                              : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                          )}
+                        >
+                          <Checkbox
+                            checked={includeDomains.includes(value)}
+                            onCheckedChange={() => toggleDomain(value)}
+                          />
+                          <Icon className="h-4 w-4" />
+                          <span className="text-sm">{label}</span>
+                        </label>
+                      ))}
                   </div>
                   {includeDomains.length === 0 && (
                     <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">

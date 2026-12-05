@@ -24,15 +24,15 @@ import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm'
 import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
 import { optionConditionKey } from '@cascadia/commons/types/variants'
 import { UsageService } from './UsageService'
+import {
+  graphDerivedEdgeLabel,
+  graphEdgeSources,
+  isGraphPinnedSourceEdgeType,
+} from './graph-contributions'
+import type { GraphDerivedEdge } from './graph-contributions'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
 import { db } from '@/db'
-import {
-  itemRelationships,
-  items,
-  physicalParts,
-  vaultFiles,
-  workOrders,
-} from '@/db/schema'
+import { itemRelationships, items, vaultFiles } from '@/db/schema'
 import { notDeleted } from '@/db/filters'
 import { designs } from '@/db/schema/designs'
 
@@ -90,7 +90,7 @@ export interface GraphEdge {
     option?: OptionCondition | null // Product variants: condition on a BOM line
     targetMakeCode?: string | null
     isUsageRelationship?: boolean // True for usageOf edges
-    isPhysicalRelationship?: boolean // True for derived INSTANCE_OF/BUILDS edges
+    isPhysicalRelationship?: boolean // True for an edge a module derived from a column
     isFileRelationship?: boolean // True for derived ATTACHED_FILE edges
   }
 }
@@ -121,20 +121,6 @@ export interface ItemGraphOptions {
 }
 
 /**
- * Synthetic physical-domain edge types derived from columns rather than
- * stored relationships (physical_parts.partMasterId, work_orders.partId).
- * They are emitted in top-down display direction — part → instance and
- * part → work order — so the physical domain hangs below the design
- * domains and expanding a part downstream reveals it.
- */
-const GRAPH_INSTANCE_OF = 'INSTANCE_OF'
-
-const GRAPH_BUILDS = 'BUILDS'
-
-/** Stored physical edges; always WO/PhysicalPart as edge source. */
-const PHYSICAL_STORED_TYPES = ['Consumes', 'Produces', 'Evidences']
-
-/**
  * Synthetic attachment edge from an item to a vault file it carries
  * (vault_files.itemId is a column, not a stored relationship). Emitted
  * top-down — item → file — so files hang below their owner and expanding
@@ -142,11 +128,20 @@ const PHYSICAL_STORED_TYPES = ['Consumes', 'Produces', 'Evidences']
  */
 const GRAPH_ATTACHED_FILE = 'ATTACHED_FILE'
 
-/** Display labels for derived edges (arrow reads source → target). */
+/**
+ * Display labels for core's own derived edges (arrow reads source → target).
+ * A module's derived edge types carry theirs on the edge source they
+ * registered (`graph-contributions`).
+ */
 const SYNTHETIC_EDGE_LABELS: Record<string, string> = {
-  [GRAPH_INSTANCE_OF]: 'instance',
-  [GRAPH_BUILDS]: 'built by',
   [GRAPH_ATTACHED_FILE]: 'file',
+}
+
+function syntheticEdgeLabel(relationshipType: string): string | undefined {
+  return (
+    SYNTHETIC_EDGE_LABELS[relationshipType] ??
+    graphDerivedEdgeLabel(relationshipType)
+  )
 }
 
 /** The base-table projection the walk reads — no type-specific enrichment. */
@@ -450,136 +445,32 @@ export class GraphService {
         definitionRows.map((r) => [r.id, r.itemNumber]),
       )
 
-      // ---- Level batch: physical-domain bridges ----
-      const walkPhysical = direction !== 'outgoing'
-      const woItemIds = walkPhysical
-        ? levelItems.filter((i) => i.itemType === 'WorkOrder').map((i) => i.id)
-        : []
-      const woRows =
-        woItemIds.length > 0 && typeAllowed(GRAPH_BUILDS)
-          ? await db
-              .select({ itemId: workOrders.itemId, partId: workOrders.partId })
-              .from(workOrders)
-              .where(inArray(workOrders.itemId, woItemIds))
-          : []
-      const woPartByItem = new Map(woRows.map((r) => [r.itemId, r.partId]))
-
-      const ppItemIds = walkPhysical
-        ? levelItems
-            .filter((i) => i.itemType === 'PhysicalPart')
-            .map((i) => i.id)
-        : []
-      const ppRows =
-        ppItemIds.length > 0 && typeAllowed(GRAPH_INSTANCE_OF)
-          ? await db
-              .select({
-                itemId: physicalParts.itemId,
-                partMasterId: physicalParts.partMasterId,
-                asBuiltItemId: physicalParts.asBuiltItemId,
-              })
-              .from(physicalParts)
-              .where(inArray(physicalParts.itemId, ppItemIds))
-          : []
-      const ppByItem = new Map(ppRows.map((r) => [r.itemId, r]))
-      // The as-built pin when recorded (and not deleted — a deleted as-built
-      // row yields no edge, it does not fall back), else the lineage's
-      // current version.
-      const asBuiltIds = ppRows
-        .map((r) => r.asBuiltItemId)
-        .filter((id): id is string => id !== null)
-      const asBuiltRows =
-        asBuiltIds.length > 0
-          ? await db
-              .select({ id: items.id })
-              .from(items)
-              .where(and(inArray(items.id, asBuiltIds), notDeleted()))
-          : []
-      const liveAsBuilt = new Set(asBuiltRows.map((r) => r.id))
-      const fallbackMasterIds = [
-        ...new Set(
-          ppRows.filter((r) => !r.asBuiltItemId).map((r) => r.partMasterId),
-        ),
-      ]
-      const currentPartRows =
-        fallbackMasterIds.length > 0
-          ? await db
-              .select({ id: items.id, masterId: items.masterId })
-              .from(items)
-              .where(
-                and(
-                  inArray(items.masterId, fallbackMasterIds),
-                  eq(items.itemType, 'Part'),
-                  eq(items.isCurrent, true),
-                  notDeleted(),
-                ),
-              )
-          : []
-      currentPartRows.sort(byId)
-      const currentPartByMaster = new Map<string, string>()
-      for (const row of currentPartRows) {
-        if (row.masterId && !currentPartByMaster.has(row.masterId)) {
-          currentPartByMaster.set(row.masterId, row.id)
+      // ---- Level batch: edges a module derives from its own columns ----
+      // A link that is a column rather than a relationship row (an instance
+      // naming the part it is an instance of) belongs to the package that
+      // owns the table. Each registered source is asked once per level.
+      const walkPinnedSources = direction !== 'outgoing'
+      const derivedByItem = new Map<string, Array<GraphDerivedEdge>>()
+      const edgeSources = graphEdgeSources()
+      if (edgeSources.length > 0) {
+        const levelForSources = {
+          items: levelItems.map((item) => ({
+            id: item.id,
+            itemType: item.itemType,
+            masterId: item.masterId,
+            lineageIds: lineageIdsOf(item),
+          })),
+          direction,
+          typeAllowed,
         }
-      }
-
-      // Physical instances and building work orders of the frontier's Parts.
-      const partItems = levelItems.filter(
-        (i) => i.itemType === 'Part' && i.masterId !== null,
-      )
-      const walkPartPhysical = direction !== 'incoming' && partItems.length > 0
-      const partMasterIds = walkPartPhysical
-        ? [...new Set(partItems.map((i) => i.masterId as string))]
-        : []
-      const instanceRows =
-        partMasterIds.length > 0 && typeAllowed(GRAPH_INSTANCE_OF)
-          ? await db
-              .select({
-                itemId: physicalParts.itemId,
-                partMasterId: physicalParts.partMasterId,
-              })
-              .from(physicalParts)
-              .innerJoin(items, eq(items.id, physicalParts.itemId))
-              .where(
-                and(
-                  inArray(physicalParts.partMasterId, partMasterIds),
-                  notDeleted(),
-                ),
-              )
-          : []
-      instanceRows.sort((a, b) =>
-        a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0,
-      )
-      const instancesByMaster = new Map<string, Array<string>>()
-      for (const row of instanceRows) {
-        const list = instancesByMaster.get(row.partMasterId) ?? []
-        list.push(row.itemId)
-        instancesByMaster.set(row.partMasterId, list)
-      }
-      const partLineageIds = walkPartPhysical
-        ? [...new Set(partItems.flatMap((i) => lineageIdsOf(i)))]
-        : []
-      const buildingWoRows =
-        partLineageIds.length > 0 && typeAllowed(GRAPH_BUILDS)
-          ? await db
-              .select({
-                itemId: workOrders.itemId,
-                partId: workOrders.partId,
-              })
-              .from(workOrders)
-              .innerJoin(items, eq(items.id, workOrders.itemId))
-              .where(
-                and(inArray(workOrders.partId, partLineageIds), notDeleted()),
-              )
-          : []
-      buildingWoRows.sort((a, b) =>
-        a.itemId < b.itemId ? -1 : a.itemId > b.itemId ? 1 : 0,
-      )
-      const buildingWosByPartVersion = new Map<string, Array<string>>()
-      for (const row of buildingWoRows) {
-        if (!row.partId) continue
-        const list = buildingWosByPartVersion.get(row.partId) ?? []
-        list.push(row.itemId)
-        buildingWosByPartVersion.set(row.partId, list)
+        for (const source of edgeSources) {
+          const derived = await source.deriveEdges(levelForSources)
+          for (const [derivedItemId, found] of derived) {
+            const list = derivedByItem.get(derivedItemId) ?? []
+            list.push(...found)
+            derivedByItem.set(derivedItemId, list)
+          }
+        }
       }
 
       // ---- Level batch: attached vault files ----
@@ -705,9 +596,10 @@ export class GraphService {
         }
 
         // Incoming edges pinned to another row of this lineage, rendered
-        // against this one. The physical bridge owns its own types.
+        // against this one. Types a module declared as pinned-source are
+        // re-pointed further down instead.
         for (const rel of pinnedRelsByItem.get(itemId) ?? []) {
-          if (PHYSICAL_STORED_TYPES.includes(rel.relationshipType)) continue
+          if (isGraphPinnedSourceEdgeType(rel.relationshipType)) continue
           if (!typeAllowed(rel.relationshipType)) continue
 
           collectedRelationships.push({
@@ -756,15 +648,15 @@ export class GraphService {
           }
         }
 
-        // ---- Physical domain (work orders and physical parts) ----
-        // Two gaps the stored-edge walk cannot cover: derived links
-        // (physical_parts.partMasterId, work_orders.partId are columns, not
-        // relationships), and stored Consumes/Produces/Evidences edges that
-        // pin an exact part *version row* other than the one rendered here.
-        const collectPhysical = (
+        // ---- What modules contribute (the physical domain, when present) ----
+        // Two gaps the stored-edge walk cannot cover: derived links (a column,
+        // not a relationship), and stored edges from an operational item that
+        // pin an exact *version row* other than the one rendered here.
+        const collectContributed = (
           sourceId: string,
           targetId: string,
           relationshipType: string,
+          derived: boolean,
           quantity: string | null = null,
         ) => {
           collectedRelationships.push({
@@ -774,72 +666,34 @@ export class GraphService {
             quantity,
             referenceDesignator: null,
             findNumber: null,
-            isPhysicalRelationship:
-              relationshipType === GRAPH_INSTANCE_OF ||
-              relationshipType === GRAPH_BUILDS,
+            isPhysicalRelationship: derived,
           })
           enqueue(sourceId === itemId ? targetId : sourceId)
         }
 
-        if (item.itemType === 'WorkOrder') {
-          // Bridge up to the exact part version this WO builds.
-          if (walkPhysical && typeAllowed(GRAPH_BUILDS)) {
-            const partId = woPartByItem.get(itemId)
-            if (partId) {
-              collectPhysical(partId, itemId, GRAPH_BUILDS)
-            }
+        // Versioned item: stored pinned-source edges that name any OTHER
+        // version row of its lineage, re-pointed onto this rendered row.
+        if (item.masterId && walkPinnedSources) {
+          for (const rel of pinnedRelsByItem.get(itemId) ?? []) {
+            if (!isGraphPinnedSourceEdgeType(rel.relationshipType)) continue
+            if (!typeAllowed(rel.relationshipType)) continue
+            collectContributed(
+              rel.sourceId,
+              itemId,
+              rel.relationshipType,
+              false,
+              rel.quantity,
+            )
           }
-        } else if (item.itemType === 'PhysicalPart') {
-          // Bridge up to the part this instance instantiates.
-          if (walkPhysical && typeAllowed(GRAPH_INSTANCE_OF)) {
-            const pp = ppByItem.get(itemId)
-            if (pp) {
-              const partId = pp.asBuiltItemId
-                ? liveAsBuilt.has(pp.asBuiltItemId)
-                  ? pp.asBuiltItemId
-                  : undefined
-                : currentPartByMaster.get(pp.partMasterId)
-              if (partId) {
-                collectPhysical(partId, itemId, GRAPH_INSTANCE_OF)
-              }
-            }
-          }
-        } else if (item.masterId) {
-          // Versioned design item: stored physical edges pinned to any OTHER
-          // version row of its lineage, re-pointed onto this rendered row.
-          if (walkPhysical) {
-            for (const rel of pinnedRelsByItem.get(itemId) ?? []) {
-              if (!PHYSICAL_STORED_TYPES.includes(rel.relationshipType)) {
-                continue
-              }
-              if (!typeAllowed(rel.relationshipType)) continue
-              collectPhysical(
-                rel.sourceId,
-                itemId,
-                rel.relationshipType,
-                rel.quantity,
-              )
-            }
-          }
+        }
 
-          if (item.itemType === 'Part' && direction !== 'incoming') {
-            // Physical instances of this lineage (units and lots).
-            if (typeAllowed(GRAPH_INSTANCE_OF)) {
-              for (const instanceId of instancesByMaster.get(item.masterId) ??
-                []) {
-                collectPhysical(itemId, instanceId, GRAPH_INSTANCE_OF)
-              }
-            }
-            // Work orders building any version of this lineage.
-            if (typeAllowed(GRAPH_BUILDS)) {
-              for (const versionId of lineageIdsOf(item)) {
-                for (const woId of buildingWosByPartVersion.get(versionId) ??
-                  []) {
-                  collectPhysical(itemId, woId, GRAPH_BUILDS)
-                }
-              }
-            }
-          }
+        for (const edge of derivedByItem.get(itemId) ?? []) {
+          collectContributed(
+            edge.sourceId,
+            edge.targetId,
+            edge.relationshipType,
+            true,
+          )
         }
 
         // ---- Attached vault files ----
@@ -939,7 +793,7 @@ export class GraphService {
           target: canonicalTargetId,
           label: rel.isUsageRelationship
             ? 'usage of'
-            : (SYNTHETIC_EDGE_LABELS[rel.relationshipType] ??
+            : (syntheticEdgeLabel(rel.relationshipType) ??
               rel.relationshipType),
           data: {
             relationshipType: rel.relationshipType,

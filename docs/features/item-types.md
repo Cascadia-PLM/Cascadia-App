@@ -434,7 +434,7 @@ Requirements support formal verification tracking (common in aerospace and defen
 `verification_status` is derived, never set by hand. Recording a test execution
 and every change to a `VERIFIED_BY` link recompute it, in the same transaction,
 for every requirement the test case verifies
-(`cascadia-api/src/services/verification-rollup.ts`):
+(`cascadia-requirements/src/services/verification-rollup.ts`):
 
 | Latest executions of the verifying test cases | Status       |
 | --------------------------------------------- | ------------ |
@@ -518,8 +518,8 @@ see [Traceability links and branch protection](#traceability-links-and-branch-pr
 ### Key Files
 
 - Schema: `cascadia-api/src/db/schema/items.ts` (requirements table)
-- Types: `cascadia-commons/src/items/types/requirement.ts`
-- Form: `cascadia-web/src/components/requirements/RequirementForm.tsx`
+- Types: `cascadia-requirements/src/items/types/requirement.ts`
+- Form: `cascadia-requirements/src/components/requirements/RequirementForm.tsx`
 
 ---
 
@@ -730,9 +730,9 @@ Draft -> In Review -> Approved -> Released -> Obsolete
 ### Key Files
 
 - Schema: `cascadia-api/src/db/schema/items.ts` (work_instructions and related tables)
-- Types: `cascadia-commons/src/items/types/work-instruction.ts`
-- Form: `cascadia-web/src/components/work-instructions/WorkInstructionForm.tsx`
-- Components: `cascadia-web/src/components/work-instructions/` (StepEditor, ParametricBlock, etc.)
+- Types: `cascadia-manufacturing/src/items/types/work-instruction.ts`
+- Form: `cascadia-manufacturing/src/components/work-instructions/WorkInstructionForm.tsx`
+- Components: `cascadia-manufacturing/src/components/work-instructions/` (StepEditor, ParametricBlock, etc.)
 
 ---
 

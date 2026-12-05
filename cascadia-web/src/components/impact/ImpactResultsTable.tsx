@@ -16,6 +16,10 @@ import type {
   ImpactedItem,
 } from '@cascadia/commons/services/types/impact-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import {
+  useEnabledItemTypeOptions,
+  useThreadDomainEnabled,
+} from '@/hooks/useFeatureModules'
 import { DataGrid } from '@/components/ui/DataGrid'
 import { Badge, Checkbox } from '@/components/ui'
 import { cn } from '@/utils'
@@ -64,12 +68,33 @@ const severityLabels: Record<ImpactSeverity, string> = {
  * Table showing detailed impact analysis results.
  * Supports filtering by domain and severity, and row selection for ECO creation.
  */
+const IMPACT_ITEM_TYPE_OPTIONS = [
+  { label: 'Part', value: 'Part' },
+  { label: 'Requirement', value: 'Requirement' },
+  { label: 'Document', value: 'Document' },
+  { label: 'TestCase', value: 'TestCase' },
+]
+
+const IMPACT_DOMAIN_OPTIONS = [
+  { label: 'Requirements', value: 'requirements' },
+  { label: 'Engineering', value: 'engineering' },
+  { label: 'Manufacturing', value: 'manufacturing' },
+  { label: 'Validation', value: 'validation' },
+]
+
 export function ImpactResultsTable({
   items,
   onSelectionChange,
   className,
 }: ImpactResultsTableProps) {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  // Filters offer only the types and lanes this deployment runs.
+  const itemTypeOptions = useEnabledItemTypeOptions(IMPACT_ITEM_TYPE_OPTIONS)
+  const domainEnabled = useThreadDomainEnabled()
+  const domainFilterOptions = useMemo(
+    () => IMPACT_DOMAIN_OPTIONS.filter((option) => domainEnabled(option.value)),
+    [domainEnabled],
+  )
 
   // Toggle selection of a single item
   const toggleSelection = (itemId: string) => {
@@ -172,12 +197,7 @@ export function ImpactResultsTable({
         enableSorting: true,
         enableFiltering: true,
         filterType: 'select',
-        filterOptions: [
-          { label: 'Part', value: 'Part' },
-          { label: 'Requirement', value: 'Requirement' },
-          { label: 'Document', value: 'Document' },
-          { label: 'TestCase', value: 'TestCase' },
-        ],
+        filterOptions: itemTypeOptions,
       },
       // Domain
       {
@@ -197,12 +217,7 @@ export function ImpactResultsTable({
         enableSorting: true,
         enableFiltering: true,
         filterType: 'multiSelect',
-        filterOptions: [
-          { label: 'Requirements', value: 'requirements' },
-          { label: 'Engineering', value: 'engineering' },
-          { label: 'Manufacturing', value: 'manufacturing' },
-          { label: 'Validation', value: 'validation' },
-        ],
+        filterOptions: domainFilterOptions,
       },
       // Severity
       {
@@ -270,7 +285,7 @@ export function ImpactResultsTable({
         enableFiltering: false,
       },
     ],
-    [selectedIds],
+    [selectedIds, itemTypeOptions, domainFilterOptions],
   )
 
   return (

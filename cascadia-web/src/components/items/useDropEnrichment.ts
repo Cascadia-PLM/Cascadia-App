@@ -32,7 +32,8 @@ export interface EnrichmentResult {
 export type EnrichmentKind = 'link' | 'image'
 
 interface UseDropEnrichmentOptions {
-  itemType: 'Part' | 'Tool'
+  /** A type the enrich endpoint accepts — Part, and what modules register. */
+  itemType: string
   /** When false, all handlers are inert (e.g. edit mode). */
   enabled: boolean
   /**

@@ -3,6 +3,7 @@
 
 import { queryOptions } from '@tanstack/react-query'
 import { qk } from '../keys'
+import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
 import { apiFetch } from '@/api/client'
 
 export interface SessionSetupStatus {
@@ -19,6 +20,12 @@ export interface SessionState {
    * saves every "is this mine?" check from firing its own `/auth/session`.
    */
   user?: { id: string; email: string; name: string | null }
+  /**
+   * The feature modules this deployment runs. Absent from a server that
+   * predates the field, which means all of them — read it through
+   * `useFeatureModules`, which encodes that.
+   */
+  modules?: Array<FeatureModuleId>
 }
 
 const UNAUTHENTICATED: SessionState = { authenticated: false }

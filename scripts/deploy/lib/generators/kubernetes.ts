@@ -90,9 +90,14 @@ function generateConfigMap(config: KubernetesConfig): GeneratedFile {
       // browser write would be refused as cross-origin.
       TRUSTED_PROXY_COUNT: '1',
       APP_PORT: String(config.appPort),
-      VAULT_MODE: config.vaultMode,
       VAULT_TYPE: config.vaultType,
-      JOBS_MODE: config.jobsMode,
+      // Optional features that are off. The same value must reach every
+      // process that runs application code: the app here, and any jobs
+      // worker deployed beside it.
+      CASCADIA_DISABLED_MODULES: config.stack.disabledModules.join(','),
+      // node | python | multi | off. Read by the app (which refuses
+      // conversion requests when it is off) and by the jobs worker.
+      CAD_CONVERTER: config.stack.cadConverter,
       ...(config.vaultType === 's3' && config.s3Bucket
         ? {
             S3_BUCKET: config.s3Bucket,
@@ -192,7 +197,7 @@ function generateMigrateJob(config: KubernetesConfig): GeneratedFile {
           containers: [
             {
               name: 'migrate',
-              image: `${config.imageRepository}:${config.imageTag}`,
+              image: `${config.imageRepository}:${config.stack.imageVersion}`,
               // Replaces the image CMD, not its ENTRYPOINT.
               command: ['tsx', 'scripts/boot-migrate.ts'],
               env: [
@@ -277,21 +282,24 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
       },
     },
     {
-      name: 'VAULT_MODE',
-      valueFrom: {
-        configMapKeyRef: { name: 'cascadia-config', key: 'VAULT_MODE' },
-      },
-    },
-    {
       name: 'VAULT_TYPE',
       valueFrom: {
         configMapKeyRef: { name: 'cascadia-config', key: 'VAULT_TYPE' },
       },
     },
     {
-      name: 'JOBS_MODE',
+      name: 'CASCADIA_DISABLED_MODULES',
       valueFrom: {
-        configMapKeyRef: { name: 'cascadia-config', key: 'JOBS_MODE' },
+        configMapKeyRef: {
+          name: 'cascadia-config',
+          key: 'CASCADIA_DISABLED_MODULES',
+        },
+      },
+    },
+    {
+      name: 'CAD_CONVERTER',
+      valueFrom: {
+        configMapKeyRef: { name: 'cascadia-config', key: 'CAD_CONVERTER' },
       },
     },
     {
@@ -317,13 +325,13 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
         },
       },
       {
-        name: 'S3_ACCESS_KEY',
+        name: 'S3_ACCESS_KEY_ID',
         valueFrom: {
           secretKeyRef: { name: 'cascadia-secrets', key: 's3-access-key' },
         },
       },
       {
-        name: 'S3_SECRET_KEY',
+        name: 'S3_SECRET_ACCESS_KEY',
         valueFrom: {
           secretKeyRef: { name: 'cascadia-secrets', key: 's3-secret-key' },
         },
@@ -369,7 +377,7 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
           containers: [
             {
               name: 'app',
-              image: `${config.imageRepository}:${config.imageTag}`,
+              image: `${config.imageRepository}:${config.stack.imageVersion}`,
               ports: [{ containerPort: 3000, name: 'http' }],
               env: envVars,
               resources: {
@@ -561,7 +569,7 @@ function generateKustomization(config: KubernetesConfig): GeneratedFile {
     images: [
       {
         name: config.imageRepository,
-        newTag: config.imageTag,
+        newTag: config.stack.imageVersion,
       },
     ],
     commonLabels: {

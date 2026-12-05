@@ -15,15 +15,15 @@
  *    they read, so anything a read returns must not 400 — unknown keys are
  *    stripped, not rejected
  *  - every field that accepts a date accepts both spellings of "no date"
+ *
+ * The types are the ones registered when the suite runs. Here that is core's;
+ * a module package holds its own types to the same four in its own suite
+ * (`cascadia-requirements/src/requirements/api-schemas.test.ts`).
  */
 
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import {
-  baseItemUpdateSchema,
-  itemUpdateSchemaFor,
-  requirementUpdateSchema,
-} from './schemas'
+import { baseItemUpdateSchema, itemUpdateSchemaFor } from './schemas'
 import { ITEM_TYPE_RESOURCES } from '@/items/item-type-resources'
 
 const ITEM_TYPES = Object.keys(ITEM_TYPE_RESOURCES)
@@ -32,19 +32,10 @@ const ITEM_TYPES = Object.keys(ITEM_TYPE_RESOURCES)
 const TYPE_INVALID_FIELD: Record<string, Record<string, unknown>> = {
   Part: { leadTimeDays: 'soon' },
   Document: { name: 123 },
-  Requirement: { priority: 'urgent-est' },
-  SystemElement: { elementKind: 'component' },
-  Interface: { interfaceKind: 'wireless' },
   Task: { assignee: 'not-a-uuid' },
   ChangeOrder: { riskLevel: 'extreme' },
-  TestPlan: { scope: 42 },
-  TestCase: { steps: [{ stepNumber: 0, action: '', expectedResult: '' }] },
-  WorkInstruction: { estimatedTime: -5 },
   Issue: { severity: 'Catastrophic' },
-  Tool: { capabilities: 'many' },
   Software: { softwareType: 'malware' },
-  WorkOrder: { quantity: -1 },
-  PhysicalPart: { manufacturerPartId: 'not-a-uuid' },
 }
 
 describe('itemUpdateSchemaFor', () => {
@@ -81,8 +72,8 @@ describe('itemUpdateSchemaFor', () => {
 
   it.each(ITEM_TYPES)('%s: accepts a whole-item read echo', (itemType) => {
     // The base columns every read returns, plus identity fields the schema
-    // must strip rather than reject — the test-plan/test-case detail pages
-    // PUT back the entire object a read handed them.
+    // must strip rather than reject — a detail page PUTs back the entire
+    // object a read handed it.
     const echo = {
       id: 'a4b1c9d0-0000-4000-8000-000000000001',
       masterId: 'a4b1c9d0-0000-4000-8000-000000000002',
@@ -109,38 +100,6 @@ describe('itemUpdateSchemaFor', () => {
 })
 
 /**
- * The echo above fills only base columns, so it never reaches a type's own
- * enums. Requirement's update schema once declared private lowercase copies of
- * `priority` and `verificationMethod` that no stored requirement can hold, so
- * the detail page's save 400'd on any requirement with either field set. It
- * also had no `verificationStatus`, which the same page edits: an unknown key
- * is stripped, not rejected, so that save succeeded and dropped the change.
- * Success alone would not catch that, hence the check on what survives.
- */
-describe('requirement update keeps the values the detail page saves', () => {
-  it('accepts and keeps priority and verification method, and strips the derived status', () => {
-    const result = requirementUpdateSchema.safeParse({
-      itemType: 'Requirement',
-      name: 'Holds 5 kg at full reach',
-      state: 'Draft',
-      type: 'Performance',
-      priority: 'MustHave',
-      verificationMethod: 'Analysis',
-      verificationStatus: 'Passed',
-    })
-    expect(result.success, JSON.stringify(result.error?.issues)).toBe(true)
-    expect(result.data).toMatchObject({
-      priority: 'MustHave',
-      verificationMethod: 'Analysis',
-    })
-    // The status is derived from the verifying tests' executions and a
-    // waiver is its own request; a page echoing the item it read sends the
-    // key, and it must go nowhere.
-    expect(result.data).not.toHaveProperty('verificationStatus')
-  })
-})
-
-/**
  * A read echo carries nulls, not only values.
  *
  * The echo case above sends a populated item, which is the easy half: every
@@ -150,7 +109,7 @@ describe('requirement update keeps the values the detail page saves', () => {
  * `z.string().optional()` rejects it, because `.optional()` guards `undefined`
  * and says nothing about `null`. Saving an untouched change order 400'd for
  * exactly this reason, on four fields at once, and the same gap was latent in
- * Document, Requirement and Task.
+ * Document and Task.
  *
  * So the rule is inverted here: a field must accept null *unless* its column
  * is NOT NULL, and the exemptions are listed one by one with the reason. A new
@@ -179,13 +138,6 @@ describe('update schemas accept null wherever a read can return one', () => {
         'junction-table association, replaced wholesale — not a column',
     },
     Software: { sourceMode: 'a mode selector on the request, not a column' },
-    WorkOrder: {
-      quantity: 'work_orders.quantity is NOT NULL',
-      quantityCompleted: 'work_orders.quantity_completed is NOT NULL',
-      priority: 'work_orders.priority is NOT NULL',
-      requiresSignOff: 'work_orders.requires_sign_off is NOT NULL',
-      assignedTo: 'jsonb defaulting to [], so a read returns [] not null',
-    },
   }
 
   function exemptFor(itemType: string): Record<string, string> {
@@ -270,7 +222,6 @@ describe('date fields accept every spelling of "no date"', () => {
         'ChangeOrder.implementationDate',
         'Issue.reportedDate',
         'Issue.resolvedDate',
-        'TestCase.lastExecutedAt',
       ]),
     )
   })

@@ -19,7 +19,10 @@ declare module '@/query/keys' {
 /** Wire this package's resources into the invalidation graph. Idempotent. */
 export function registerDesignEngineResources(): void {
   registerResourceDependents({
-    // Materializing a design session writes real PLM items.
-    'design-engine': ['items', 'parts', 'designs', 'requirements'],
+    // Materializing a design session writes real PLM items. The requirements
+    // it writes belong to another module package, whose resource this one
+    // cannot name: the app's composition root adds that edge
+    // (`cascadia-app/src/modules.client.ts`).
+    'design-engine': ['items', 'parts', 'designs'],
   })
 }

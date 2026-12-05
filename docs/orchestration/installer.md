@@ -1,270 +1,159 @@
 # Deployment Installer
 
-Cascadia includes an interactive CLI installer that generates deployment configurations for your environment.
-
-## Quick Start
-
-```bash
-cd CascadiaApp
-npm run deploy:install
-```
-
-The installer will guide you through selecting a deployment type and configuring the necessary options.
-
-## Features
-
-- **Interactive prompts** - Guided wizard with input validation
-- **Secure secret generation** - Auto-generates strong passwords
-- **Database validation** - Optional connection testing before generating files
-- **Multiple output formats** - Docker Compose and Kubernetes manifests
-- **Auto-deploy option** - Can run `docker compose up` after generation
-
-## Deployment Types
-
-### Single Server
-
-All services on one machine. Best for development and small teams.
-
-**Generated files:**
-
-- `.env` - Environment variables with secrets
-- `docker-compose.yml` - PostgreSQL + App + optional pgAdmin
-
-**Example usage:**
+An interactive command that asks what a deployment should offer and run, checks
+that the combination is one the software accepts, and writes it down.
 
 ```bash
 npm run deploy:install
-# Select: Single Server
-# Follow prompts...
-cd ./deploy/single-server
-docker compose up -d
 ```
 
-### Distributed
+It runs from a checkout of this repository, because it reads the list of
+optional modules from the application's own definitions and copies the compose
+files from `docs/orchestration/deployments/`. The machine you deploy to needs
+only the directory it writes.
 
-Separate infrastructure, app, and jobs servers for high availability.
+## What it decides
 
-**Generated files:**
+Three independent choices, the same three every deployment makes:
 
-- `infrastructure/.env` and `docker-compose.yml` - PostgreSQL, RabbitMQ, MinIO
-- `app/.env` and `docker-compose.yml` - Application servers
-- `jobs/.env` and `docker-compose.yml` - Background workers
+| Choice         | What you pick                                                                                  | Where it lands                      |
+| -------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------- |
+| **Features**   | Which optional modules are on: Manufacturing, Requirements, System Architecture, Design Engine | `CASCADIA_DISABLED_MODULES`         |
+| **Containers** | Background jobs, the CAD converter, the design-engine workers, pgAdmin                         | `COMPOSE_PROFILES`, `CAD_CONVERTER` |
+| **Data**       | The first administrator, the component catalog, the tool library, demo data                    | `CASCADIA_SEED`                     |
 
-**Example usage:**
+You can take a preset or choose each one:
+
+| Preset          | Features on                                      | Notes                                             |
+| --------------- | ------------------------------------------------ | ------------------------------------------------- |
+| Engineering PLM | none of the optional ones                        | Parts, documents, change orders                   |
+| Standard        | Manufacturing, Requirements, System Architecture | The default                                       |
+| Full            | all four                                         | Builds the five design-engine workers from source |
+| Demo            | as Standard                                      | Seeds the three demo datasets                     |
+
+## What it refuses
+
+A combination the server would reject at start is never written to disk:
+
+- A module switched on whose required module is off (`system-architecture`
+  needs `requirements`).
+- A module name the application does not declare.
+- The design engine, or any CAD converter, without background jobs.
+- The `node` or `multi` converter on a release whose jobs worker has no
+  built-in converter.
+- The `tools` dataset with Manufacturing off.
+
+## What it writes
+
+For **Single Server** and **Cloud Database** — one machine, with a bundled or a
+managed PostgreSQL:
+
+- `docker-compose.yml` — a copy of
+  [`deployments/single-server/docker-compose.yml`](./deployments/single-server/docker-compose.yml),
+  unchanged. The two deployment types differ only in the `postgres` profile.
+- `.env` — the choices above, the connection strings, and generated secrets
+  (`POSTGRES_PASSWORD`, `RABBITMQ_PASSWORD`, `ENCRYPTION_KEY`).
 
 ```bash
-npm run deploy:install
-# Select: Distributed
-# Select: All components (or specific component)
-# Follow prompts...
-
-# On infrastructure server:
-cd ./deploy/distributed/infrastructure
+cd deploy/single-server
 docker compose up -d
-
-# On app servers:
-cd ./deploy/distributed/app
-docker compose up -d
-
-# On jobs servers:
-cd ./deploy/distributed/jobs
-docker compose up -d
+docker compose run --rm seed     # first administrator and the data you chose
 ```
 
-### Cloud Database
+Answer yes to "Run docker compose up" and the installer runs both commands.
 
-App containers with managed PostgreSQL (AWS RDS, GCP Cloud SQL, Azure).
+For **Distributed** — `infrastructure/`, `app/` and `jobs/`, each a copy of its
+template under [`deployments/distributed/`](./deployments/distributed/) with its
+own `.env`. The module list is written to the app and jobs servers alike.
 
-**Generated files:**
+For **Kubernetes** — the manifests described in
+[`deployments/kubernetes/`](./deployments/kubernetes/), with the module list in
+`configmap.yaml`.
 
-- `.env` - Environment variables including cloud database connection
-- `docker-compose.yml` - App container only (no database)
+Distributed and Kubernetes do not include the Python CAD converter or the
+design-engine workers; the installer says so when your choices need them.
 
-**Supported providers:**
-
-- AWS RDS
-- Google Cloud SQL
-- Azure Database for PostgreSQL
-- Any PostgreSQL-compatible database
-
-**Example usage:**
+## Without prompts
 
 ```bash
-npm run deploy:install
-# Select: Cloud Database
-# Select your provider
-# Enter connection string
-# Follow prompts...
-cd ./deploy/cloud-database
-docker compose up -d
+npm run deploy:install -- --print-example > my-deployment.json
+# edit it
+npm run deploy:install -- --config my-deployment.json
 ```
 
-### Kubernetes
+The file is the installer's whole input, so it can be reviewed and reused. The
+same checks run; a combination that fails them writes nothing and exits 1.
 
-Full Kubernetes manifests with autoscaling.
+```json
+{
+  "deploymentType": "single-server",
+  "baseUrl": "https://plm.example.com",
+  "appPort": 3000,
+  "nodeEnv": "production",
+  "outputDir": "./deploy/single-server",
+  "validateDb": false,
+  "runDeploy": false,
+  "postgresDb": "cascadia",
+  "postgresUser": "postgres",
+  "postgresPort": 5432,
+  "includePgAdmin": false,
+  "pgAdminPort": 5050,
+  "stack": {
+    "disabledModules": ["design-engine"],
+    "jobs": true,
+    "cadConverter": "node",
+    "datasets": ["admin", "catalog"],
+    "imageVersion": "v0.6.0"
+  }
+}
+```
 
-**Generated files:**
+## Seeding on its own
 
-- `namespace.yaml` - Kubernetes namespace
-- `configmap.yaml` - Non-sensitive configuration
-- `secrets.yaml` - Sensitive data (DATABASE_URL, S3 keys)
-- `app/deployment.yaml` - Application deployment with health probes
-- `app/service.yaml` - ClusterIP service
-- `app/hpa.yaml` - Horizontal Pod Autoscaler
-- `ingress.yaml` - Ingress with optional TLS
-- `kustomization.yaml` - Kustomize configuration
-- `README.md` - Deployment instructions
-
-**Example usage:**
+`scripts/seed-datasets.mjs` is the list form of the individual seed commands. In
+a deployment it is the `seed` service; in a checkout:
 
 ```bash
-npm run deploy:install
-# Select: Kubernetes
-# Follow prompts...
-cd ./deploy/kubernetes
-
-# Apply with kustomize
-kubectl apply -k .
-
-# Or apply individually
-kubectl apply -f namespace.yaml
-kubectl apply -f configmap.yaml
-kubectl apply -f secrets.yaml
-kubectl apply -f app/
-kubectl apply -f ingress.yaml
+npm run seed -- admin catalog demo:robot-arm
 ```
 
-## Configuration Options
+`admin` always runs first, and every dataset is idempotent.
 
-### Common Options (All Deployment Types)
+## Secrets
 
-| Option           | Description                           | Default                 |
-| ---------------- | ------------------------------------- | ----------------------- |
-| Base URL         | Public URL for the application        | `http://localhost:3000` |
-| App Port         | Application listening port            | `3000`                  |
-| Environment      | Node environment mode                 | `production`            |
-| Output Directory | Where to write generated files        | `./deploy/{type}`       |
-| Test Database    | Validate connection before generating | `false`                 |
-| Run Deploy       | Execute `docker compose up` after     | `false`                 |
+Generated secrets are shown masked at the end and written in full to `.env`
+(or `secrets.yaml`). Neither file belongs in version control.
 
-### Single Server Options
-
-| Option              | Description                   | Default        |
-| ------------------- | ----------------------------- | -------------- |
-| PostgreSQL Database | Database name                 | `cascadia`     |
-| PostgreSQL User     | Database username             | `postgres`     |
-| PostgreSQL Password | Database password             | Auto-generated |
-| PostgreSQL Port     | Database port                 | `5432`         |
-| Include pgAdmin     | Add pgAdmin for DB management | `false`        |
-
-### Distributed Options
-
-| Option                 | Description                 | Default          |
-| ---------------------- | --------------------------- | ---------------- |
-| Infrastructure Host    | Hostname/IP of infra server | `localhost`      |
-| PostgreSQL Password    | Database password           | Required         |
-| RabbitMQ User/Password | Message queue credentials   | Required         |
-| MinIO User/Password    | Object storage credentials  | Required         |
-| S3 Bucket              | Storage bucket name         | `cascadia-vault` |
-| Worker Concurrency     | Jobs per worker             | `5`              |
-| Worker Replicas        | Number of worker containers | `2`              |
-| Component              | Which configs to generate   | `all`            |
-
-### Cloud Database Options
-
-| Option         | Description                  | Default     |
-| -------------- | ---------------------------- | ----------- |
-| Cloud Provider | AWS RDS, GCP, Azure, Other   | Required    |
-| Database URL   | PostgreSQL connection string | Required    |
-| Vault Type     | File storage backend         | `local`     |
-| S3 Bucket      | Bucket for S3 storage        | -           |
-| S3 Region      | AWS region                   | `us-east-1` |
-| S3 Credentials | Access key and secret        | -           |
-
-### Kubernetes Options
-
-| Option           | Description                 | Default                             |
-| ---------------- | --------------------------- | ----------------------------------- |
-| Namespace        | Kubernetes namespace        | `cascadia`                          |
-| Ingress Host     | Public hostname             | Required                            |
-| Enable TLS       | Configure HTTPS             | `true`                              |
-| TLS Secret       | Name of TLS secret          | `cascadia-tls`                      |
-| Image Repository | Container image             | `ghcr.io/cascadia-plm/cascadia-app` |
-| Image Tag        | Container version           | `latest`                            |
-| Replicas         | Initial pod count           | `2`                                 |
-| Database URL     | PostgreSQL connection       | Required                            |
-| Vault Mode       | Embedded or service         | `embedded`                          |
-| Vault Type       | Local PVC or S3             | `local`                             |
-| Jobs Mode        | Embedded, service, disabled | `embedded`                          |
-
-## Security
-
-### Auto-Generated Secrets
-
-The installer automatically generates secure secrets when not provided:
-
-- **Passwords** - 16-character alphanumeric strings
-
-Generated credentials are displayed once at the end of the installation:
-
-```
-Auto-generated credentials:
-  POSTGRES_PASSWORD: xK9m...pQ2r
-```
-
-**Save these credentials securely - they cannot be recovered!**
-
-### Sensitive Files
-
-Generated `.env` and `secrets.yaml` files contain sensitive data:
-
-- Do not commit to version control
-- Add to `.gitignore`
-- Use secrets management in production (Vault, AWS Secrets Manager, etc.)
-- For Kubernetes, consider sealed-secrets or external-secrets operators
+`ENCRYPTION_KEY` deserves a backup of its own: it encrypts the provider keys an
+administrator enters, and they cannot be read back without it.
 
 ## Troubleshooting
 
-### Database Connection Failed
+- **"Unknown module(s)"** — the id is not one this release declares. The
+  message lists the ones it does.
+- **The app container restarts in a loop** — read its log. A module list the
+  server refuses, or a populated database with no migration journal
+  ([upgrading](../deployment/upgrading.md)), both stop it at start by design.
+- **`seed` waits and then fails** — it waits for the app to be healthy, which
+  is when migrations have been applied. Check the app first.
+- **Database validation fails** — `ECONNREFUSED` is the host or port,
+  `password authentication failed` the credentials, an SSL error the
+  `sslmode` in the connection string.
 
-If database validation fails:
-
-1. **ECONNREFUSED** - Database not running or wrong host/port
-2. **Password authentication failed** - Check username/password
-3. **Database does not exist** - Create the database first
-4. **ETIMEDOUT** - Check firewall rules and network connectivity
-5. **SSL error** - Add `?sslmode=require` or `?sslmode=disable` to connection string
-
-### Docker Not Found
-
-If `docker compose up` fails:
-
-1. Ensure Docker Desktop is running
-2. Check Docker is in PATH: `docker --version`
-3. Use `--generate-only` mode and run Docker manually
-
-### Permission Denied
-
-If file generation fails:
-
-1. Check write permissions on output directory
-2. Try a different output location
-3. Run with elevated permissions if necessary
-
-## File Structure
+## Files
 
 ```
 scripts/deploy/
-├── install.ts              # Main CLI entry point
+├── install.ts                # Entry point
 └── lib/
-    ├── types.ts            # TypeScript interfaces
-    ├── secrets.ts          # Secure random generation
-    ├── prompts.ts          # Interactive prompts
-    ├── validators/
-    │   ├── config.ts       # Zod validation schemas
-    │   └── database.ts     # Database connection testing
+    ├── stack.ts              # The three choices and every rule between them
+    ├── prompts.ts            # Interactive prompts
+    ├── types.ts
+    ├── secrets.ts
+    ├── validators/           # Config schema, database connection test
     └── generators/
-        ├── env.ts          # .env file generation
-        ├── docker-compose.ts # Docker Compose generation
-        └── kubernetes.ts   # K8s manifest generation
+        ├── env.ts            # The .env — all the installer decides for compose
+        ├── docker-compose.ts # Copies the committed templates
+        └── kubernetes.ts     # Kubernetes manifests
+scripts/seed-datasets.mjs     # What the `seed` service runs
 ```

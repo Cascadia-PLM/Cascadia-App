@@ -3,7 +3,10 @@
 
 import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
-import { catalogEndMismatch } from '@cascadia/commons/items/relationships/catalog'
+import {
+  catalogEndMismatch,
+  catalogEntry,
+} from '@cascadia/commons/items/relationships/catalog'
 import {
   sameUserMetadata,
   userMetadataOf,
@@ -34,12 +37,11 @@ import {
   ValidationError,
 } from '../../errors'
 import { isUniqueViolation } from '../../errors/pg'
+import { resolveEdgeGuardEnd } from '../traceability-relationships'
 import {
-  DECOMPOSES_RELATIONSHIP,
-  VERIFIED_BY_RELATIONSHIP,
-  resolveEdgeGuardEnd,
-} from '../traceability-relationships'
-import { rollupVerificationForMasters } from '../../services/verification-rollup'
+  hasRelationshipEffect,
+  runRelationshipEffects,
+} from '../relationship-effects'
 import {
   SUSPECTABLE_RELATIONSHIP_TYPES,
   affirmationOf,
@@ -1225,27 +1227,28 @@ export class ItemRelationshipService {
   }
 
   /**
-   * `DECOMPOSES` is a tree. Refuse an edge that would close a loop: a child
-   * that is the parent itself, or a parent already somewhere beneath the
-   * child. Walked by master over every version row, so a loop that would
-   * exist on any branch is refused — conservative on purpose: an
-   * architecture that is a tree on main and a loop on a branch could not
-   * merge into anything coherent. The design's architecture read breaks a
-   * loop that reached the store anyway, so the view stays a forest.
+   * An edge type the catalog marks `acyclic` is a tree — a module's
+   * decomposition, say. Refuse an edge that would close a loop: a child that
+   * is the parent itself, or a parent already somewhere beneath the child.
+   * Walked by master over every version row, so a loop that would exist on
+   * any branch is refused — conservative on purpose: a structure that is a
+   * tree on main and a loop on a branch could not merge into anything
+   * coherent. A reader of the tree still breaks a loop that reached the store
+   * anyway.
    */
   private static async assertNoDecompositionCycle(
     relationshipType: string,
     source: PersistedItem | null,
     target: PersistedItem | null,
   ): Promise<void> {
-    if (relationshipType !== DECOMPOSES_RELATIONSHIP || !source || !target) {
+    if (!catalogEntry(relationshipType)?.acyclic || !source || !target) {
       return
     }
     const refuse = (why: string): never => {
       throw new ValidationError(why, [{ field: 'targetId', message: why }])
     }
     if (source.masterId === target.masterId) {
-      refuse(`${source.itemNumber} cannot decompose into itself`)
+      refuse(`${source.itemNumber} cannot sit beneath itself`)
     }
     const visited = new Set<string>([target.masterId])
     let frontier = [target.masterId]
@@ -1264,7 +1267,7 @@ export class ItemRelationshipService {
               itemRelationships.sourceId,
               rows.map((row) => row.id),
             ),
-            eq(itemRelationships.relationshipType, DECOMPOSES_RELATIONSHIP),
+            eq(itemRelationships.relationshipType, relationshipType),
           ),
         )
       if (edges.length === 0) break
@@ -1279,7 +1282,7 @@ export class ItemRelationshipService {
         if (row.masterId === source.masterId) {
           refuse(
             `${source.itemNumber} already sits beneath ${target.itemNumber}; ` +
-              `decomposing ${target.itemNumber} under it would close a loop`,
+              `placing ${target.itemNumber} under it would close a loop`,
           )
         }
         if (!visited.has(row.masterId)) {
@@ -1439,17 +1442,16 @@ export class ItemRelationshipService {
         // resurface as a root the day the line is removed.
         await this.clearDesignationOfNestedTargets([inserted], tx)
 
-        // A verification link changes what the requirement's derived status
-        // is computed from, whichever path wrote the edge.
-        if (
-          relationshipType === VERIFIED_BY_RELATIONSHIP &&
-          targetItemForEvent
-        ) {
-          await rollupVerificationForMasters(
-            tx,
-            [targetItemForEvent.masterId],
-            { actorId: userId, cause: 'link', testCaseId: sourceId },
-          )
+        // State a module derives from this edge type — a requirement's
+        // verification status from its verification links — moves in the
+        // same transaction, whichever path wrote the edge.
+        if (targetItemForEvent) {
+          await runRelationshipEffects(tx, relationshipType, {
+            cause: 'link',
+            actorId: userId,
+            sourceId,
+            targetMasterIds: [targetItemForEvent.masterId],
+          })
         }
 
         // A BOM edit produced a commit and zero events, which made structure
@@ -1742,21 +1744,26 @@ export class ItemRelationshipService {
           .returning()
         await this.clearDesignationOfNestedTargets(rows, tx)
 
-        // Verification links written or replaced here move the derived
-        // status of the requirements they point at, as the single path does.
-        const verifiedTargets = [...cleared, ...rows]
-          .filter((edge) => edge.relationshipType === VERIFIED_BY_RELATIONSHIP)
-          .map((edge) => edge.targetId)
-        if (verifiedTargets.length > 0) {
+        // Edges written or replaced here move whatever a module derives
+        // from their type, as the single path does.
+        const targetsByType = new Map<string, Set<string>>()
+        for (const edge of [...cleared, ...rows]) {
+          if (!hasRelationshipEffect(edge.relationshipType)) continue
+          const targets = targetsByType.get(edge.relationshipType) ?? new Set()
+          targets.add(edge.targetId)
+          targetsByType.set(edge.relationshipType, targets)
+        }
+        for (const [type, targets] of targetsByType) {
           const targetRows = await tx
             .select({ masterId: items.masterId })
             .from(items)
-            .where(inArray(items.id, [...new Set(verifiedTargets)]))
-          await rollupVerificationForMasters(
-            tx,
-            targetRows.map((row) => row.masterId),
-            { actorId: relationships[0]?.userId ?? null, cause: 'link' },
-          )
+            .where(inArray(items.id, [...targets]))
+          await runRelationshipEffects(tx, type, {
+            cause: 'link',
+            actorId: relationships[0]?.userId ?? null,
+            sourceId: null,
+            targetMasterIds: targetRows.map((row) => row.masterId),
+          })
         }
 
         // The batch records what the one-at-a-time mutators record: each edge
@@ -1983,16 +1990,14 @@ export class ItemRelationshipService {
         .delete(itemRelationships)
         .where(eq(itemRelationships.id, relationshipId))
 
-      // A verification link removed changes what the requirement's derived
-      // status is computed from, whichever path removed it.
-      if (
-        relationship.relationshipType === VERIFIED_BY_RELATIONSHIP &&
-        targetItemForEvent
-      ) {
-        await rollupVerificationForMasters(tx, [targetItemForEvent.masterId], {
-          actorId: userId,
+      // An edge removed moves whatever a module derives from its type,
+      // whichever path removed it.
+      if (targetItemForEvent) {
+        await runRelationshipEffects(tx, relationship.relationshipType, {
           cause: 'unlink',
-          testCaseId: relationship.sourceId,
+          actorId: userId,
+          sourceId: relationship.sourceId,
+          targetMasterIds: [targetItemForEvent.masterId],
         })
       }
 

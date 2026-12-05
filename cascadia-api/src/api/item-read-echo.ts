@@ -28,9 +28,19 @@ import { getTypeHandler } from '@/items/type-handlers'
 const COMPUTED_READ_KEYS: Record<string, ReadonlyArray<string>> = {
   // `GET /items/:id` counts where-used.
   '*': ['usageCount'],
-  // `GET /work-instructions/:id` inlines the steps, which have their own
-  // endpoints; the edit form spreads the whole read into its values.
-  WorkInstruction: ['steps'],
+}
+
+/**
+ * Declare keys a type's own read adds beyond its two rows' columns — a read
+ * that inlines child rows, say, where the edit form spreads the whole read
+ * back into its values. Called from the type's module before any request.
+ */
+export function registerComputedReadKeys(
+  itemType: string,
+  keys: ReadonlyArray<string>,
+): void {
+  COMPUTED_READ_KEYS[itemType] = keys
+  cache.delete(itemType)
 }
 
 const cache = new Map<string, ReadonlySet<string>>()

@@ -20,10 +20,6 @@ import {
   SUPERSEDED_WATERMARK_EXTENSION_ID,
   registerSupersededWatermarkExtension,
 } from './superseded-watermarks'
-import {
-  WI_CHANGE_ALERT_EXTENSION_ID,
-  registerWiChangeAlertExtension,
-} from './wi-change-alerts'
 
 let done = false
 
@@ -38,9 +34,6 @@ export function registerCoreExtensions(): void {
   // of the process, with every later call returning early as though both were
   // in place; and a retry must complete the set rather than throw on the half
   // that did register.
-  if (!ExtensionRegistry.get(WI_CHANGE_ALERT_EXTENSION_ID)) {
-    registerWiChangeAlertExtension()
-  }
   if (!ExtensionRegistry.get(SUPERSEDED_WATERMARK_EXTENSION_ID)) {
     registerSupersededWatermarkExtension()
   }

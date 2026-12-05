@@ -23,27 +23,11 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // Every one of these is also a row in `items`, and feeds the cross-item
     // aggregates. `items` fans out to the aggregates on its own, so these
     // only need to name `items`.
-    parts: ['items', 'relationships', 'mbom'],
+    parts: ['items', 'relationships'],
     documents: ['items'],
-    requirements: ['items', 'relationships'],
-    // An element's tree and realizations are edges, and the design page's
-    // architecture reads them through `relationships` → `designs`.
-    'system-elements': ['items', 'relationships'],
-    // An interface is architecture too: its `CONNECTS` edges are read with
-    // the elements they join, on the element pages and in the design's
-    // architecture, so it restages everything an element write does.
-    interfaces: ['items', 'relationships', 'system-elements'],
     tasks: ['items'],
     issues: ['items'],
-    tools: ['items'],
     software: ['items'],
-    // A test case's pass/fail rollup is rendered by its parent plan, so a run
-    // recorded here restages the plan's view as well.
-    'test-cases': ['items', 'requirements', 'test-plans'],
-    'test-plans': ['items'],
-    'work-instructions': ['items'],
-    'work-orders': ['items', 'physical-parts'],
-    'physical-parts': ['items', 'work-orders'],
 
     // A change order owns a branch; releasing one rewrites revisions across
     // every item type, so it invalidates the whole versioning surface.
@@ -59,13 +43,12 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     // ---- Cross-item aggregates ------------------------------------------
     // The hub: anything item-shaped lands here, and everything that reads
     // across items hangs off it.
-    items: ['dashboard', 'enterprise-search', 'thread', 'sysml'],
+    items: ['dashboard', 'enterprise-search', 'thread'],
 
     // ---- Structure & organisation ---------------------------------------
     designs: ['items', 'programs', 'workspaces'],
     programs: ['designs', 'dashboard'],
-    relationships: ['items', 'parts', 'designs', 'mbom'],
-    mbom: ['items', 'parts'],
+    relationships: ['items', 'parts', 'designs'],
 
     // ---- Versioning ------------------------------------------------------
     // Item resolution is per-branch, so moving a branch pointer changes what
@@ -92,7 +75,7 @@ const RESOURCE_DEPENDENTS: Partial<Record<Resource, ReadonlyArray<Resource>>> =
     users: ['admin', 'roles', 'programs', 'designs', 'auth'],
     roles: ['admin', 'users', 'auth'],
     admin: ['items', 'lifecycles'],
-    setup: ['auth', 'programs', 'users', 'tools'],
+    setup: ['auth', 'programs', 'users'],
     auth: ['setup'],
 
     // ---- Async work ------------------------------------------------------

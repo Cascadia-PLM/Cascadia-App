@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { tagged } from '../../adapter'
 import { requirePermission } from '@/auth/server'
 import { NotFoundError } from '@/errors'
+import { moduleHiddenItemIds } from '@/modules/visibility'
 import { getResourceType } from '@/items/item-type-resources'
 import { ItemService } from '@/items/services/ItemService'
 import { GraphService } from '@/services/GraphService'
@@ -111,6 +112,21 @@ app.get(
         designScope,
         centerDesignId: centerItem.designId ?? null,
       })
+
+      // Items a switched-off feature module owns are not drawn, and neither
+      // are the edges that reached them. The centre is exempt: it is the item
+      // the caller asked about.
+      const hidden = await moduleHiddenItemIds(
+        graphData.nodes
+          .filter((node) => node.type === 'itemNode' && node.id !== params.id)
+          .map((node) => node.id),
+      )
+      if (hidden.size > 0) {
+        graphData.nodes = graphData.nodes.filter((node) => !hidden.has(node.id))
+        graphData.edges = graphData.edges.filter(
+          (edge) => !hidden.has(edge.source) && !hidden.has(edge.target),
+        )
+      }
 
       // Return graphData directly as Response to preserve existing shape
       // (existing clients expect { nodes, edges } at the top level, not

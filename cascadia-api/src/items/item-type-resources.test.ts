@@ -6,8 +6,8 @@
  *
  * Every registered item type must have an *explicit* resource mapping.
  * This is exactly the drift that historically skipped permission checks:
- * the map used to live as two copies in the items route, and Tool,
- * TestPlan, TestCase, and WorkOrder mutations fell through the gap. The
+ * the map used to live as two copies in the items route, and the
+ * mutations of four item types fell through the gap. The
  * AI chatbot and MCP tool surfaces now also derive their item-type
  * coverage from ITEM_TYPE_DEFINITIONS, so a new type missing from this
  * map would silently fall back to the parts permission.

@@ -61,7 +61,6 @@ import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Task } from '@cascadia/commons/items/types/task'
-import type { WorkInstruction } from '@cascadia/commons/items/types/work-instruction'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import {
   assignRoleToUser,
@@ -101,7 +100,6 @@ describe('AI write tools — program isolation', () => {
   let designCode: string
   let assemblyId: string
   let componentId: string
-  let instructionId: string
 
   beforeAll(async () => {
     await testDb.setup()
@@ -116,18 +114,17 @@ describe('AI write tools — program isolation', () => {
     permissionService.clearCache()
 
     // One role, both users, and pointedly no `programs:manage` — that is the
-    // cross-program bypass. It grants everything the three tools ask for at
-    // the type level, `work_instructions:update` included: that is what
-    // `transition_item_state` charges for the work instruction below, since
-    // AI2-4 made the tuple follow the target's own type. Granting it is what
-    // stops the wrapper from being the thing that refuses.
+    // cross-program bypass. It grants everything the tools ask for at the
+    // type level, which is what stops the wrapper from being the thing that
+    // refuses. (`transition_item_state` on a Free item that carries a design
+    // is pinned beside the one type that is such an item — the manufacturing
+    // package's `write-handlers.manufacturing.permissions.test.ts`.)
     const engineerRole = await insertTestRole(
       testDb.db,
       createCustomTestRole(`AI Write Engineer ${randomUUID().slice(0, 8)}`, {
         parts: ['create', 'read', 'update'],
         designs: ['create', 'read'],
         change_orders: ['create', 'read', 'update'],
-        work_instructions: ['create', 'read', 'update'],
       }),
     )
 
@@ -187,21 +184,6 @@ describe('AI write tools — program isolation', () => {
     )
     assemblyId = assembly.id!
     componentId = component.id!
-
-    // A Free-lifecycle item that carries a design: the arm of
-    // `transition_item_state` that nothing downstream re-gates. (The
-    // ChangeOrder arm is re-gated by `executeWorkflowTransition`.)
-    const instruction = await ItemService.create<WorkInstruction>(
-      'WorkInstruction',
-      {
-        itemType: 'WorkInstruction',
-        designId,
-        name: 'Confidential Procedure',
-        outputPartId: assemblyId,
-      },
-      member.id,
-    )
-    instructionId = instruction.id!
   })
 
   afterEach(async () => {
@@ -229,17 +211,6 @@ describe('AI write tools — program isolation', () => {
       .from(itemRelationships)
       .where(eq(itemRelationships.sourceId, assemblyId))
     return rows.length
-  }
-
-  /** The work instruction's stored lifecycle state. */
-  async function instructionState(): Promise<string> {
-    const rows = await testDb.db
-      .select({ state: items.state })
-      .from(items)
-      .where(eq(items.id, instructionId))
-    const row = rows.at(0)
-    expect(row).toBeDefined()
-    return row!.state
   }
 
   function expectRefused(response: WriteEnvelope, label: string): void {
@@ -291,23 +262,9 @@ describe('AI write tools — program isolation', () => {
     expect(await edgesFromAssembly()).toBe(before)
   })
 
-  it("refuses an outsider transition_item_state on the member's item", async () => {
-    const before = await instructionState()
-
-    const response = await transitionItemStateHandler(
-      { itemId: instructionId, targetState: 'In Review' },
-      ctx(outsider),
-    )
-    expectRefused(response, 'transition_item_state')
-
-    expect(await instructionState()).toBe(before)
-  })
-
-  it('serves the member all three, through the two-step flow', async () => {
+  it('serves the member both, through the two-step flow', async () => {
     const itemsBefore = await itemsInDesign()
     const edgesBefore = await edgesFromAssembly()
-    const stateBefore = await instructionState()
-
     const createInput = {
       itemType: 'Part',
       name: 'Legitimate Part',
@@ -339,25 +296,10 @@ describe('AI write tools — program isolation', () => {
     )
     expect(related.success, 'create_relationship').toBe(true)
 
-    const transitionInput = {
-      itemId: instructionId,
-      targetState: 'In Review',
-    }
-    const transitionToken = expectPreview(
-      await transitionItemStateHandler(transitionInput, ctx(member)),
-      'transition_item_state preview',
-    )
-    const transitioned = await transitionItemStateHandler(
-      { ...transitionInput, confirmationToken: transitionToken },
-      ctx(member),
-    )
-    expect(transitioned.success, 'transition_item_state').toBe(true)
-
-    // The mirror of the three refusal invariants: for the member, each write
+    // The mirror of the refusal invariants: for the member, each write
     // actually lands.
     expect(await itemsInDesign()).toBe(itemsBefore + 1)
     expect(await edgesFromAssembly()).toBe(edgesBefore + 1)
-    expect(await instructionState()).not.toBe(stateBefore)
   })
 
   it('refuses over MCP too, with a scoped key', async () => {
@@ -367,8 +309,6 @@ describe('AI write tools — program isolation', () => {
     const context = ctx(outsider, {
       keyScope: {
         parts: ['create', 'read', 'update'],
-        // The work instruction's own resource, for the reason above.
-        work_instructions: ['update'],
       },
     })
 
@@ -382,15 +322,10 @@ describe('AI write tools — program isolation', () => {
           relationshipType: 'BOM',
         },
       ],
-      [
-        'transition_item_state',
-        { itemId: instructionId, targetState: 'In Review' },
-      ],
     ] as const
 
     const itemsBefore = await itemsInDesign()
     const edgesBefore = await edgesFromAssembly()
-    const stateBefore = await instructionState()
 
     for (const [name, input] of calls) {
       const entry = toolRegistry.find((e) => e.name === name)
@@ -403,7 +338,6 @@ describe('AI write tools — program isolation', () => {
 
     expect(await itemsInDesign()).toBe(itemsBefore)
     expect(await edgesFromAssembly()).toBe(edgesBefore)
-    expect(await instructionState()).toBe(stateBefore)
   })
 })
 
@@ -419,7 +353,7 @@ describe('AI write tools — program isolation', () => {
  * the whole gate, and they were wrong in both directions. A grant on `parts`
  * renamed Documents and Tasks it was never given; a grant on `documents` could
  * not edit a Document; and `change_orders:update` — the ECO approver's grant —
- * moved every Task, TestPlan and WorkInstruction in reach through its states
+ * moved every Task and every other Free-lifecycle item in reach through its states
  * while the type's own `update` grant did nothing.
  *
  * Each pair below is two users differing only in which resource their role

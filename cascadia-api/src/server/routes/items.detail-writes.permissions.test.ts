@@ -8,9 +8,9 @@
  * `permission` tuple at all, so `apiHandler` skipped the whole RBAC block:
  * role permissions were never consulted and a scoped API key had nothing to
  * intersect against. Program membership was the only gate — and
- * `requireItemAccess` only gates on `items.designId`, which WorkOrder and
- * PhysicalPart rows never carry, so `POST /:id/sync-properties` on one of
- * those was gated by authentication alone.
+ * `requireItemAccess` only gated on `items.designId`, which a design-less
+ * type's rows never carry, so `POST /:id/sync-properties` on one of those was
+ * gated by authentication alone.
  *
  * The users here are members of the same program and differ ONLY in which
  * item resource they hold `update` on, so a PERMISSION_DENIED can come from

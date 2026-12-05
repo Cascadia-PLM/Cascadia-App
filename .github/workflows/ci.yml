@@ -473,21 +473,22 @@ jobs:
           PGADMIN_PASSWORD: ci-validation-only
         run: docker compose -f docker-compose.yml config --quiet
 
-      # The five deployment templates under docs/orchestration are the files an
+      # The four deployment templates under docs/orchestration are the files an
       # operator copies to stand Cascadia up, and until now nothing parsed them:
       # a service or image name renamed in the repo's own compose and not in
       # theirs stays green here and fails on someone else's first
       # `docker compose up`. Each declares its own required variables with `:?`
       # and each step supplies exactly those, same dummy convention as above.
+      #
+      # The single-server file is also the cloud-database one (the `postgres`
+      # profile is the whole difference) and the file the installer copies
+      # beside the .env it writes. Every profile is switched on here, so each
+      # service is interpolated and schema-checked, not only the default ones.
       - name: Validate single-server compose
         env:
-          POSTGRES_PASSWORD: ci-validation-only
-        run: docker compose -f docs/orchestration/deployments/single-server/docker-compose.yml config --quiet
-
-      - name: Validate cloud-database compose
-        env:
           DATABASE_URL: ci-validation-only
-        run: docker compose -f docs/orchestration/deployments/cloud-database/docker-compose.yml config --quiet
+          COMPOSE_PROFILES: postgres,jobs,cad-python,design-engine,tools,seed,demo-data
+        run: docker compose -f docs/orchestration/deployments/single-server/docker-compose.yml config --quiet
 
       - name: Validate distributed infrastructure compose
         env:
@@ -500,8 +501,8 @@ jobs:
         env:
           DATABASE_URL: ci-validation-only
           S3_ENDPOINT: ci-validation-only
-          S3_ACCESS_KEY: ci-validation-only
-          S3_SECRET_KEY: ci-validation-only
+          S3_ACCESS_KEY_ID: ci-validation-only
+          S3_SECRET_ACCESS_KEY: ci-validation-only
           RABBITMQ_URL: ci-validation-only
         run: docker compose -f docs/orchestration/deployments/distributed/app/docker-compose.yml config --quiet
 
@@ -514,8 +515,8 @@ jobs:
           DATABASE_URL: ci-validation-only
           RABBITMQ_URL: ci-validation-only
           S3_ENDPOINT: ci-validation-only
-          S3_ACCESS_KEY: ci-validation-only
-          S3_SECRET_KEY: ci-validation-only
+          S3_ACCESS_KEY_ID: ci-validation-only
+          S3_SECRET_ACCESS_KEY: ci-validation-only
         run: docker compose -f docs/orchestration/deployments/distributed/jobs/docker-compose.yml config --quiet
 
   docker-build-smoke:

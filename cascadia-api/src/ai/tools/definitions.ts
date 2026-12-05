@@ -366,15 +366,7 @@ The user will see a clickable button they can click to navigate.`,
       .optional()
       .describe('The item name, if available'),
     itemType: z
-      .enum([
-        'Part',
-        'Document',
-        'ChangeOrder',
-        'Requirement',
-        'Task',
-        'Design',
-        'Program',
-      ])
+      .enum([...ITEM_TYPE_NAMES, 'Design', 'Program'])
       .describe('The type of item to navigate to'),
     tab: z
       .enum(['details', 'relationships', 'history', 'bom', 'affected-items'])

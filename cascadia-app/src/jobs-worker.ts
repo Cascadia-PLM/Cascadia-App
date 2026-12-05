@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+// First, before anything that reads the item-type tables — see the file.
+import './modules.definitions'
 import { runJobsWorker } from '@cascadia/workers-job/main'
 import { registerModules, registerWorkerModules } from './modules.server'
 

@@ -13,6 +13,10 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-production}
 
+      # Optional features that are OFF, comma-separated. Must be identical on
+      # every app and jobs server; a name neither knows stops both at start.
+      CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
+
       # Database (on infrastructure server)
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
 
@@ -30,8 +34,8 @@ services:
       S3_BUCKET: ${S3_BUCKET:-cascadia-vault}
       S3_REGION: ${S3_REGION:-us-east-1}
       S3_ENDPOINT: ${S3_ENDPOINT:?S3_ENDPOINT is required}
-      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY:?S3_ACCESS_KEY is required}
-      S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:?S3_SECRET_KEY is required}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:?S3_ACCESS_KEY_ID is required}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY is required}
       S3_FORCE_PATH_STYLE: 'true'
 
       # Which CAD converter this deployment runs: node (the one built into
@@ -102,8 +106,8 @@ services:
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
   #     VAULT_TYPE: s3
-  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
-  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 2
   #     JOB_TYPES: conversion.cad
@@ -123,8 +127,8 @@ services:
   #     S3_BUCKET: ${S3_BUCKET}
   #     S3_ENDPOINT: ${S3_ENDPOINT}
   #     VAULT_TYPE: s3
-  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
-  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+  #     S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}
+  #     S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY}
   #     S3_FORCE_PATH_STYLE: "true"
   #     WORKER_CONCURRENCY: 3
   #     JOB_TYPES: reports

@@ -10,6 +10,7 @@
 
 import { useState } from 'react'
 import { Check, FileText, Pencil, Wrench } from 'lucide-react'
+import { TOOL_SUBTYPES } from '@cascadia/commons/items/tool-subtypes'
 import { RequirementsPanel } from './RequirementsPanel'
 import { BomDraftPanel } from './BomDraftPanel'
 import type {
@@ -21,8 +22,7 @@ import type {
   ReviewStatus,
 } from '@/design-engine/types'
 import type { BomDiff, RequirementsDiff } from '@/design-engine/artifact-diff'
-import type { KnownToolSubtype } from '@/items/types/tool'
-import { TOOL_SUBTYPES } from '@/items/types/tool'
+import type { KnownToolSubtype } from '@cascadia/commons/items/tool-subtypes'
 import { Button } from '@/components/ui/Button'
 import { Badge } from '@/components/ui'
 import { Textarea } from '@/components/ui/Textarea'

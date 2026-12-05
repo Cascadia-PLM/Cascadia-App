@@ -691,34 +691,12 @@ describe('archived branches accept no writes', () => {
     'revision working copies on an archived %s',
     (shape) => {
       let branchId: string
-      let workInstructionCopy: ItemRow
       let partCopy: ItemRow
 
       beforeEach(async () => {
         const liveBranchId = branchOf(shape)
-        const output = await createReleasedPart()
-        const workInstruction = await ItemService.create(
-          'WorkInstruction',
-          {
-            itemNumber: `WI-${uniquePrefix}`,
-            revision: 'A',
-            name: 'Released WI',
-            state: 'Released',
-            designId,
-            outputPartId: output.id,
-          } as any,
-          user.id,
-          { bypassBranchProtection: true },
-        )
         const part = await createReleasedPart()
 
-        workInstructionCopy = (
-          await ChangeOrderService.createRevisionWorkingCopy(
-            await rowOf(workInstruction.id),
-            liveBranchId,
-            user.id,
-          )
-        ).workingCopy
         partCopy = (
           await ChangeOrderService.createRevisionWorkingCopy(
             part,
@@ -729,22 +707,6 @@ describe('archived branches accept no writes', () => {
 
         branchId = await archive(shape)
         expect(await BranchService.isMainBranchProtected(designId)).toBe(true)
-      })
-
-      // Branch protection exempts a Free lifecycle, so main's rules let an
-      // edit to this copy through even with main protected.
-      it('refuses an edit to a work instruction copy and is left as it was', async () => {
-        const before = await snapshot(branchId)
-
-        await expect(
-          ItemService.update(
-            workInstructionCopy.id,
-            { name: 'Edited after archiving' },
-            user.id,
-          ),
-        ).rejects.toThrow(ValidationError)
-
-        expect(await snapshot(branchId)).toEqual(before)
       })
 
       it('refuses an edit to a part copy and is left as it was', async () => {

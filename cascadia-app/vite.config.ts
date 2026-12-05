@@ -20,6 +20,9 @@ export default createAppViteConfig({
   moduleRoots: [
     resolve(appDir, '../cascadia-commons/src'),
     resolve(appDir, '../cascadia-design-engine/src'),
+    resolve(appDir, '../cascadia-manufacturing/src'),
+    resolve(appDir, '../cascadia-requirements/src'),
+    resolve(appDir, '../cascadia-system-architecture/src'),
   ],
   virtualRouteConfig: rootRoute('__root.tsx', [
     // The web package's routes, then the modules'. Both are relative to the
@@ -27,5 +30,8 @@ export default createAppViteConfig({
     // directory is a hard error rather than a skip.
     physical('', '.'),
     physical('', '../../../cascadia-design-engine/src/routes'),
+    physical('', '../../../cascadia-manufacturing/src/routes'),
+    physical('', '../../../cascadia-requirements/src/routes'),
+    physical('', '../../../cascadia-system-architecture/src/routes'),
   ]),
 })

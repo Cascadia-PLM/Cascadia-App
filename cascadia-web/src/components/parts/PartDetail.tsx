@@ -34,7 +34,8 @@ import {
   useItemImages,
   useItemPreviewableFiles,
 } from '@/components/vault'
-import { WorkInstructionsForPartPanel } from '@/components/work-instructions'
+import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
+import { getPartTabs } from '@/ui/part-tabs'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
 import {
@@ -99,16 +100,28 @@ const tabGridCols = (
   hasGallery: boolean,
   hasVariants: boolean,
   hasDrawings: boolean,
+  moduleTabCount: number,
 ): string => {
   if (isCreateMode) return 'grid-cols-2'
+  // Details, Relationships, Sources and History always; the rest by what the
+  // part has and what module packages added.
   const count =
-    5 + (hasGallery ? 1 : 0) + (hasVariants ? 1 : 0) + (hasDrawings ? 1 : 0)
-  return {
-    5: 'grid-cols-5',
-    6: 'grid-cols-6',
-    7: 'grid-cols-7',
-    8: 'grid-cols-8',
-  }[count]!
+    4 +
+    (hasGallery ? 1 : 0) +
+    (hasVariants ? 1 : 0) +
+    (hasDrawings ? 1 : 0) +
+    moduleTabCount
+  return (
+    {
+      4: 'grid-cols-4',
+      5: 'grid-cols-5',
+      6: 'grid-cols-6',
+      7: 'grid-cols-7',
+      8: 'grid-cols-8',
+      9: 'grid-cols-9',
+      10: 'grid-cols-10',
+    }[count] ?? 'grid-flow-col auto-cols-fr'
+  )
 }
 
 // Default empty part for create mode
@@ -138,7 +151,8 @@ const createEmptyPart = (): Part => ({
  * `tab` enum from this list, so the URL contract and the rendered tabs
  * cannot drift apart; the `onValueChange` cast below is the one seam where
  * Radix's `string` meets it, and the triggers are rendered from the same
- * source of truth.
+ * source of truth. A module package adds its own with `registerPartTab`
+ * (`ui/part-tabs.ts`), which is why the tab type is a string.
  */
 export const PART_DETAIL_TABS = [
   'details',
@@ -147,10 +161,10 @@ export const PART_DETAIL_TABS = [
   'relationships',
   'variants',
   'sources',
-  'work-instructions',
   'history',
 ] as const
-export type PartDetailTab = (typeof PART_DETAIL_TABS)[number]
+/** One of the above, or the value of a tab a module package registered. */
+export type PartDetailTab = string
 
 /** What a create-mode save carries besides the part itself. */
 export interface PartSaveOptions {
@@ -214,6 +228,12 @@ export function PartDetail({
       initialPart || { ...createEmptyPart(), designId: defaultDesignId ?? '' },
   )
   const [isEditing, setIsEditing] = useState(isCreateMode)
+  const enabledModules = useFeatureModules()
+  // Tabs module packages add, minus those of a module this deployment has
+  // switched off.
+  const moduleTabs = getPartTabs().filter((tab) =>
+    isModuleOn(enabledModules, tab.module),
+  )
   const [isCheckoutDialogOpen, setIsCheckoutDialogOpen] = useState(false)
   const [isImpactDialogOpen, setIsImpactDialogOpen] = useState(false)
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
@@ -808,11 +828,11 @@ export function PartDetail({
         {/* Tabs */}
         <Tabs
           value={activeTab}
-          onValueChange={(value) => onTabChange?.(value as PartDetailTab)}
+          onValueChange={(value) => onTabChange?.(value)}
           className="w-full"
         >
           <TabsList
-            className={`grid w-full ${tabGridCols(isCreateMode, hasGallery, hasVariants, hasDrawings)}`}
+            className={`grid w-full ${tabGridCols(isCreateMode, hasGallery, hasVariants, hasDrawings, moduleTabs.length)}`}
           >
             <TabsTrigger value="details">Details</TabsTrigger>
             {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
@@ -826,11 +846,12 @@ export function PartDetail({
             {!isCreateMode && (
               <TabsTrigger value="sources">Sources</TabsTrigger>
             )}
-            {!isCreateMode && (
-              <TabsTrigger value="work-instructions">
-                Work Instructions
-              </TabsTrigger>
-            )}
+            {!isCreateMode &&
+              moduleTabs.map((tab) => (
+                <TabsTrigger key={tab.value} value={tab.value}>
+                  {tab.label}
+                </TabsTrigger>
+              ))}
             {!isCreateMode && (
               <TabsTrigger value="history">History</TabsTrigger>
             )}
@@ -1039,19 +1060,21 @@ export function PartDetail({
             </TabsContent>
           )}
 
-          {/* Work Instructions Tab (only for existing parts) */}
-          {!isCreateMode && currentPart.id && (
-            <TabsContent value="work-instructions" className="mt-6">
-              <WorkInstructionsForPartPanel
-                partId={currentPart.id}
-                onError={(error) =>
-                  handleError(error, {
-                    title: 'Failed to load work instructions',
-                  })
-                }
-              />
-            </TabsContent>
-          )}
+          {/* Tabs module packages registered (only for existing parts) */}
+          {!isCreateMode &&
+            currentPart.id &&
+            moduleTabs.map((tab) => (
+              <TabsContent key={tab.value} value={tab.value} className="mt-6">
+                <tab.component
+                  partId={currentPart.id!}
+                  onError={(error) =>
+                    handleError(error, {
+                      title: `Failed to load ${tab.label.toLowerCase()}`,
+                    })
+                  }
+                />
+              </TabsContent>
+            ))}
 
           {/* History Tab (only for existing parts) */}
           {!isCreateMode && (

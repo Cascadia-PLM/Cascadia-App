@@ -7,8 +7,6 @@ import { gridParamsToSearchParams } from '../grid-params'
 import { entityQuery } from './entities'
 import type { GridParams, GridQuery } from '../grid-params'
 import type { Design } from '@cascadia/commons/types/design'
-import type { RequirementsMatrix } from '@cascadia/commons/services/types/requirements-matrix'
-import type { DesignArchitecture } from '@cascadia/commons/services/types/architecture'
 import { apiFetch } from '@/api/client'
 
 /**
@@ -220,66 +218,6 @@ export function designStructureQuery<TNode, TOrphan>(
   })
 }
 
-/**
- * The requirements traceability matrix at a version context. Keyed the way
- * `designStructureQuery` is, on the three scalar context fields, and under
- * the design so a write anywhere on the trace graph — a link, a test run, a
- * waiver, a release — restages it through the resource dependents.
- */
-export function designRtmQuery(
-  designId: string,
-  context: DesignStructureContext = {},
-) {
-  const { branchId, tagId, commitId } = context
-  return queryOptions({
-    queryKey: qk.sub('designs', designId, 'rtm', { branchId, tagId, commitId }),
-    queryFn: async (): Promise<RequirementsMatrix> => {
-      const qs = new URLSearchParams()
-      if (branchId) qs.set('branch', branchId)
-      if (tagId) qs.set('tag', tagId)
-      if (commitId) qs.set('commit', commitId)
-      const suffix = qs.size > 0 ? `?${qs}` : ''
-      const result = await apiFetch<{ data: RequirementsMatrix }>(
-        `/api/v1/designs/${designId}/rtm${suffix}`,
-      )
-      return result.data
-    },
-    enabled: Boolean(designId),
-  })
-}
-
-/**
- * The design's system architecture at a context — the DECOMPOSES forest of
- * its system elements, each with its realizations and allocations. Keyed
- * beside the RTM so a write anywhere on the architecture restages it through
- * the same resource dependents.
- */
-export function designArchitectureQuery(
-  designId: string,
-  context: DesignStructureContext = {},
-) {
-  const { branchId, tagId, commitId } = context
-  return queryOptions({
-    queryKey: qk.sub('designs', designId, 'architecture', {
-      branchId,
-      tagId,
-      commitId,
-    }),
-    queryFn: async (): Promise<DesignArchitecture> => {
-      const qs = new URLSearchParams()
-      if (branchId) qs.set('branch', branchId)
-      if (tagId) qs.set('tag', tagId)
-      if (commitId) qs.set('commit', commitId)
-      const suffix = qs.size > 0 ? `?${qs}` : ''
-      const result = await apiFetch<{ data: DesignArchitecture }>(
-        `/api/v1/designs/${designId}/architecture${suffix}`,
-      )
-      return result.data
-    },
-    enabled: Boolean(designId),
-  })
-}
-
 export function designBranchesQuery<T = DesignBranch>(
   id: string,
   includeArchived = true,
@@ -319,24 +257,6 @@ export interface DesignFamily {
 }
 
 /** Family designs available as a parent, scoped to a program. */
-/**
- * The requirements-coverage gap analysis for one design.
- *
- * Keyed beneath the design, so releasing or editing items refreshes the
- * widget through the resource graph.
- */
-export function designGapAnalysisQuery<T>(designId: string) {
-  return queryOptions({
-    queryKey: qk.sub('designs', designId, 'gap-analysis'),
-    queryFn: async (): Promise<T> => {
-      const result = await apiFetch<{ data: T }>(
-        `/api/v1/designs/${designId}/gap-analysis`,
-      )
-      return result.data
-    },
-  })
-}
-
 /**
  * The commit graph for one design, optionally narrowed to a branch.
  *

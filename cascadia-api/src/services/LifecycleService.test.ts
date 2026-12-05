@@ -38,6 +38,13 @@ import {
 // Import to register item types
 import '@/items/registerItemTypes.server'
 
+// A type of this file's own for the fixtures that reassign a lifecycle: the
+// item-type config row is shared by every suite running against the test
+// database, so borrowing a real type's row would change the lifecycle under
+// whichever suite is creating items of that type at the same moment. The
+// lifecycle gate needs only a registered name to resolve the assignment.
+ItemTypeRegistry.register({ name: 'LifecycleFixture' } as never)
+
 // Security tests (three-gate rule) for the Driven-side `drivers` allow-list
 // (remediation WI-4.4): a Driving lifecycle that is not listed may not act
 // on the Driven lifecycle; an empty list stays permissive as documented.
@@ -45,11 +52,9 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
   const testDb = new TestDatabase()
   let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
-  // This file claims the 'Tool' item type for its Driven fixture — each
-  // itemType may be configured by at most one test file (shared row)
   const ALLOWED_DRIVER_ID = '00000000-0000-4000-8000-000000000313'
   const BLOCKED_DRIVER_ID = '00000000-0000-4000-8000-000000000314'
-  const TOOL_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000315'
+  const FIXTURE_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000315'
 
   const drivingDefinition = (name: string) => ({
     states: [
@@ -73,7 +78,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
     description: name,
   })
 
-  const toolLifecycleDefinition = {
+  const fixtureLifecycleDefinition = {
     states: [
       { id: 'Draft', name: 'Draft', isInitial: true },
       { id: 'Released', name: 'Released' },
@@ -88,7 +93,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
       },
     },
     lifecycleType: 'Driven',
-    applicableItemTypes: ['Tool'],
+    applicableItemTypes: ['LifecycleFixture'],
   }
 
   beforeAll(async () => {
@@ -117,11 +122,11 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
     await testDb.db
       .insert(lifecycleDefinitions)
       .values({
-        id: TOOL_LIFECYCLE_ID,
-        name: 'Tool Lifecycle - Drivers Test',
+        id: FIXTURE_LIFECYCLE_ID,
+        name: 'Fixture Lifecycle - Drivers Test',
         version: 1,
         workflowType: 'strict',
-        definition: toolLifecycleDefinition,
+        definition: fixtureLifecycleDefinition,
         isActive: true,
         lifecycleType: 'Driven',
         drivers: [ALLOWED_DRIVER_ID],
@@ -129,7 +134,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
       .onConflictDoUpdate({
         target: lifecycleDefinitions.id,
         set: {
-          definition: toolLifecycleDefinition,
+          definition: fixtureLifecycleDefinition,
           lifecycleType: 'Driven',
           drivers: [ALLOWED_DRIVER_ID],
           isActive: true,
@@ -138,8 +143,8 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 
     restoreItemTypeConfig = await overrideItemTypeConfig(
       testDb.db,
-      'Tool',
-      { lifecycleDefinitionId: TOOL_LIFECYCLE_ID },
+      'LifecycleFixture',
+      { lifecycleDefinitionId: FIXTURE_LIFECYCLE_ID },
       SYSTEM_USER_ID,
     )
 
@@ -162,7 +167,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 
   it('blocks a Driving lifecycle that is not in the drivers list', async () => {
     const result = await LifecycleService.canApplyAction(
-      'Tool',
+      'LifecycleFixture',
       'Draft',
       'release',
       { drivingLifecycleId: BLOCKED_DRIVER_ID },
@@ -174,7 +179,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 
   it('allows a Driving lifecycle that is in the drivers list', async () => {
     const result = await LifecycleService.canApplyAction(
-      'Tool',
+      'LifecycleFixture',
       'Draft',
       'release',
       { drivingLifecycleId: ALLOWED_DRIVER_ID },
@@ -190,10 +195,10 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
     await testDb.db
       .update(lifecycleDefinitions)
       .set({ drivers: [] })
-      .where(eq(lifecycleDefinitions.id, TOOL_LIFECYCLE_ID))
+      .where(eq(lifecycleDefinitions.id, FIXTURE_LIFECYCLE_ID))
 
     const result = await LifecycleService.canApplyAction(
-      'Tool',
+      'LifecycleFixture',
       'Draft',
       'release',
       { drivingLifecycleId: BLOCKED_DRIVER_ID },
@@ -204,7 +209,7 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 
   it('does not gate callers with no acting Driving lifecycle', async () => {
     const result = await LifecycleService.canApplyAction(
-      'Tool',
+      'LifecycleFixture',
       'Draft',
       'release',
     )
@@ -381,7 +386,6 @@ describe('LifecycleService.resolveActionTarget', () => {
   const testDb = new TestDatabase()
   let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
-  // This file claims the 'TestCase' item type for its numeric-scheme fixture
   const NUMERIC_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000317'
 
   const numericLifecycleDefinition = {
@@ -426,7 +430,7 @@ describe('LifecycleService.resolveActionTarget', () => {
       },
     },
     lifecycleType: 'Driven',
-    applicableItemTypes: ['TestCase'],
+    applicableItemTypes: ['LifecycleFixture'],
   }
 
   beforeAll(async () => {
@@ -436,7 +440,7 @@ describe('LifecycleService.resolveActionTarget', () => {
       .insert(lifecycleDefinitions)
       .values({
         id: NUMERIC_LIFECYCLE_ID,
-        name: 'TestCase Lifecycle - Numeric Scheme',
+        name: 'Numeric Scheme - Test Lifecycle',
         version: 1,
         workflowType: 'strict',
         definition: numericLifecycleDefinition,
@@ -454,7 +458,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
     restoreItemTypeConfig = await overrideItemTypeConfig(
       testDb.db,
-      'TestCase',
+      'LifecycleFixture',
       { lifecycleDefinitionId: NUMERIC_LIFECYCLE_ID },
       SYSTEM_USER_ID,
     )
@@ -472,7 +476,7 @@ describe('LifecycleService.resolveActionTarget', () => {
     // The client-side predictor this replaced knew only single-letter alpha:
     // it answered '3.1' here and '[' for an item at revision Z.
     const revised = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'revise',
       '3',
     )
@@ -496,7 +500,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('targets the state the revise mapping names for the new version', async () => {
     const revised = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'revise',
       '1',
     )
@@ -507,14 +511,14 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('gives a first release the scheme initial, and leaves a real one alone', async () => {
     const fresh = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'release',
       '-abc12345',
     )
     expect(fresh?.revision).toBe('1')
 
     const alreadyNumbered = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'release',
       '2',
     )
@@ -525,7 +529,7 @@ describe('LifecycleService.resolveActionTarget', () => {
     // The target phase sets resetRevisionOnEntry and overrides the scheme to
     // alpha, so a promote out of Prototype restarts at A rather than counting on
     const promoted = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'promote',
       '7',
     )
@@ -539,7 +543,7 @@ describe('LifecycleService.resolveActionTarget', () => {
 
   it('keeps the current revision for an action that assigns none', async () => {
     const obsoleted = await LifecycleService.resolveActionTarget(
-      'TestCase',
+      'LifecycleFixture',
       'obsolete',
       '5',
     )
@@ -586,7 +590,7 @@ describe('lifecycle definition memoization', () => {
         },
       },
       lifecycleType: 'Driven',
-      applicableItemTypes: ['TestPlan'],
+      applicableItemTypes: ['LifecycleFixture'],
     }
   }
 
@@ -597,7 +601,7 @@ describe('lifecycle definition memoization', () => {
       .insert(lifecycleDefinitions)
       .values({
         id: MEMO_LIFECYCLE_ID,
-        name: 'TestPlan Lifecycle - Memo Test',
+        name: 'Memo - Test Lifecycle',
         version: 1,
         workflowType: 'strict',
         definition: definitionWithReleaseState('memo-a'),
@@ -615,7 +619,7 @@ describe('lifecycle definition memoization', () => {
 
     restoreItemTypeConfig = await overrideItemTypeConfig(
       testDb.db,
-      'TestPlan',
+      'LifecycleFixture',
       { lifecycleDefinitionId: MEMO_LIFECYCLE_ID },
       SYSTEM_USER_ID,
     )
@@ -636,9 +640,9 @@ describe('lifecycle definition memoization', () => {
    * `LifecycleDefinitionService.update` is the production edit path.
    */
   it('sees a lifecycle edit made through LifecycleDefinitionService', async () => {
-    expect(await LifecycleService.getTargetState('TestPlan', 'release')).toBe(
-      'memo-a',
-    )
+    expect(
+      await LifecycleService.getTargetState('LifecycleFixture', 'release'),
+    ).toBe('memo-a')
 
     const existing = await LifecycleDefinitionService.getById(MEMO_LIFECYCLE_ID)
     await LifecycleDefinitionService.update(MEMO_LIFECYCLE_ID, {
@@ -654,8 +658,8 @@ describe('lifecycle definition memoization', () => {
       },
     })
 
-    expect(await LifecycleService.getTargetState('TestPlan', 'release')).toBe(
-      'memo-b',
-    )
+    expect(
+      await LifecycleService.getTargetState('LifecycleFixture', 'release'),
+    ).toBe('memo-b')
   })
 })

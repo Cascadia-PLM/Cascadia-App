@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+// First, before anything that reads the item-type tables — see the file.
+import '../modules.definitions'
 import { serve } from '@hono/node-server'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
+import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
 import { registerModules } from '../modules.server'
 
 // Set production mode before importing app (affects static file serving)
@@ -10,6 +13,10 @@ process.env.NODE_ENV = 'production'
 
 // Before the app import — see the note in `dev.ts`.
 registerModules()
+
+// A misspelt CASCADIA_DISABLED_MODULES stops the boot here, rather than
+// leaving a module on that the operator asked to be off.
+assertModuleConfiguration()
 
 const { default: app } = await import('@cascadia/api/server')
 

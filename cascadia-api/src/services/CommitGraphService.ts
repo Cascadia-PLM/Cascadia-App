@@ -17,6 +17,7 @@
 
 import { desc, eq, inArray } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { moduleHiddenDesignIds } from '../modules/visibility'
 import { DesignService } from './DesignService'
 import { BranchService } from './BranchService'
 import type {
@@ -449,7 +450,13 @@ async function buildProgramGraph(
   limit: number,
 ): Promise<ProgramGraphData> {
   // 1. Get all designs in the program
-  const allDesigns = await DesignService.listByProgram(programId)
+  // Drawn for someone to read, so a design a switched-off feature module
+  // owns stays off the graph.
+  const everyProgramDesign = await DesignService.listByProgram(programId)
+  const hiddenDesigns = await moduleHiddenDesignIds(
+    everyProgramDesign.map((d) => d.id),
+  )
+  const allDesigns = everyProgramDesign.filter((d) => !hiddenDesigns.has(d.id))
 
   // Filter if specific designIds requested
   const targetDesigns = filterDesignIds

@@ -27,31 +27,20 @@ import items from './routes/items'
 import jobs from './routes/jobs'
 import lifecycles from './routes/lifecycles'
 import manufacturerPartsRoutes from './routes/manufacturer-parts'
-import mbom from './routes/mbom'
 import mcp from './routes/mcp'
 import parts from './routes/parts'
 import variants from './routes/variants'
-import physicalPartsRoutes from './routes/physical-parts'
 import programs from './routes/programs'
 import relationships from './routes/relationships'
 import reports from './routes/reports'
-import requirements from './routes/requirements'
 import roles from './routes/roles'
 import setup from './routes/setup'
 import software from './routes/software'
-import sysml from './routes/sysml'
-import systemElements from './routes/system-elements'
-import interfaces from './routes/interfaces'
 import tags from './routes/tags'
 import tasks from './routes/tasks'
-import testCases from './routes/test-cases'
-import testPlans from './routes/test-plans'
 import thread from './routes/thread'
-import tools from './routes/tools'
 import users from './routes/users'
 import webhooks from './routes/webhooks'
-import workInstructions from './routes/work-instructions'
-import workOrders from './routes/work-orders'
 import workflows from './routes/workflows'
 import workspaces from './routes/workspaces'
 import { ERROR_COMPONENTS } from '@/api/openapi-helpers'
@@ -60,6 +49,7 @@ import { applySecurityHeaders, buildPreflightResponse } from '@/api/cors'
 import { createErrorResponse } from '@/errors/api'
 import { getRequestId } from '@/errors/handleApiError'
 import { AppError, ErrorCode } from '@/errors'
+import { disabledModuleErrorForPath } from '@/modules/enablement'
 // Item type code definitions. Every route module above imports this too, but
 // this file should not depend on one of them happening to.
 //
@@ -85,6 +75,21 @@ const app = new Hono()
 // and the browser blocks the real request. See api/cors.ts.
 app.options('/api/*', (c) => buildPreflightResponse(c.req.raw))
 
+// Feature modules a deployment has switched off (CASCADIA_DISABLED_MODULES)
+// answer FEATURE_DISABLED for every endpoint they own, ahead of the mounts.
+//
+// A gate rather than a conditional mount, for two reasons. A module's
+// endpoints are not all in its own route files yet — the requirements matrix
+// lives under /designs/:id — and a gate covers both shapes from the one
+// declaration in commons. And the routers stay mounted, so the OpenAPI
+// document describes the same API whatever a given deployment runs.
+app.use('/api/v1/*', async (c, next) => {
+  const error = disabledModuleErrorForPath(c.req.path)
+  if (!error) return next()
+  const requestId = getRequestId(c.req.raw)
+  return applySecurityHeaders(createErrorResponse(error, requestId), c.req.raw)
+})
+
 // Mount route groups under the v1 prefix. The OpenAPI document published at
 // /openapi.json is the frozen contract for v1; breaking changes bump to /api/v2.
 app.route('/api/v1/admin', admin)
@@ -108,33 +113,22 @@ app.route('/api/v1/items', items)
 app.route('/api/v1/jobs', jobs)
 app.route('/api/v1/lifecycles', lifecycles)
 app.route('/api/v1/manufacturer-parts', manufacturerPartsRoutes)
-app.route('/api/v1/mbom', mbom)
 // MCP endpoint speaks JSON-RPC (Streamable HTTP), not the REST envelope —
 // mounted outside the frozen /api/v1 contract. See docs/features/mcp.md.
 app.route('/api/mcp', mcp)
 app.route('/api/v1/parts', parts)
 app.route('/api/v1/parts', variants)
-app.route('/api/v1/physical-parts', physicalPartsRoutes)
 app.route('/api/v1/programs', programs)
 app.route('/api/v1/relationships', relationships)
 app.route('/api/v1/reports', reports)
-app.route('/api/v1/requirements', requirements)
 app.route('/api/v1/roles', roles)
 app.route('/api/v1/setup', setup)
 app.route('/api/v1/software', software)
-app.route('/api/v1/sysml', sysml)
-app.route('/api/v1/system-elements', systemElements)
-app.route('/api/v1/interfaces', interfaces)
 app.route('/api/v1/tags', tags)
 app.route('/api/v1/tasks', tasks)
-app.route('/api/v1/test-cases', testCases)
-app.route('/api/v1/test-plans', testPlans)
 app.route('/api/v1/thread', thread)
-app.route('/api/v1/tools', tools)
 app.route('/api/v1/users', users)
 app.route('/api/v1/webhooks', webhooks)
-app.route('/api/v1/work-instructions', workInstructions)
-app.route('/api/v1/work-orders', workOrders)
 app.route('/api/v1/workflows', workflows)
 app.route('/api/v1/workspaces', workspaces)
 

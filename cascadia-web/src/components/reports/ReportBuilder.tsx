@@ -16,6 +16,7 @@ import type {
   ReportFilter,
   ReportSort,
 } from '@cascadia/commons/reports/types'
+import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import {
   Button,
   Card,
@@ -260,6 +261,7 @@ export function ReportBuilder({
   const [selectedItemType, setSelectedItemType] = useState(
     initialData?.itemType || 'Part',
   )
+  const availableItemTypes = useEnabledItemTypeOptions(itemTypes)
 
   // Typed locals pin the form's field generics to the report artifact shapes.
   const defaultColumns: Array<ReportColumn> = initialData?.columns ?? [
@@ -482,7 +484,7 @@ export function ReportBuilder({
                     <SelectValue placeholder="Select item type" />
                   </SelectTrigger>
                   <SelectContent>
-                    {itemTypes.map((type) => (
+                    {availableItemTypes.map((type) => (
                       <SelectItem key={type.value} value={type.value}>
                         {type.label}
                       </SelectItem>

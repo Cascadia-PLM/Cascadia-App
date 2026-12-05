@@ -20,7 +20,7 @@
  *    autocomplete path returns nothing for a user with no read grants
  *  - the thumbnail route charges the item's own resource, not a fixed
  *    parts:read, so a Document's thumbnail is gated on documents:read
- *  - and so do the eight other item-detail reads, which charged nothing at
+ *  - and so do the seven other item-detail reads, which charged nothing at
  *    all until now
  *
  * Run: npx vitest run src/server/routes/items.permissions.test.ts
@@ -444,9 +444,9 @@ describe('items routes — authorization gates', () => {
       expect((await get(part.id, docsOnlyCookie)).status).toBe(403)
     })
 
-    it('the eight item-detail reads dispatch on the item type too', async () => {
+    it('the seven item-detail reads dispatch on the item type too', async () => {
       // The same claim as the thumbnail test, over the rest of the file:
-      // /items/:id/* serves all 14 types, so the tuple has to be charged on
+      // /items/:id/* serves every item type, so the tuple has to be charged on
       // the row rather than fixed at parts:read. partsOnly and docsOnly
       // differ ONLY in which item resource holds `read`, and the pair of
       // mirrored refusals is what distinguishes a dispatch from a hardcoded
@@ -457,7 +457,7 @@ describe('items routes — authorization gates', () => {
       // 403/BRANCH_PROTECTED from below the tuple, and no read path in
       // items/detail.ts reaches branch protection. Membership — the other 403
       // source — is held constant, every user in this suite being a program
-      // member. So a 403 on these eight can come from nothing but the tuple.
+      // member. So a 403 on these seven can come from nothing but the tuple.
       //
       // Admitted legs assert `.not.toBe(403)`, not an exact success code:
       // pinning one would pin service behaviour this suite is not about.
@@ -481,7 +481,6 @@ describe('items routes — authorization gates', () => {
         'impact-analysis',
         'lock-status',
         'relationships',
-        'satisfied-requirements',
         'where-used',
       ]
 

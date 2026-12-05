@@ -157,7 +157,7 @@ export interface CreatePartInput {
 
 // Batch operations
 export interface BatchCreateItemInput {
-  itemType: 'Part' | 'Document' | 'Requirement' | 'Task'
+  itemType: string
   data: Record<string, unknown>
 }
 

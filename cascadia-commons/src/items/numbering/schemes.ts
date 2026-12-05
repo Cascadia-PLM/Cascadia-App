@@ -73,49 +73,9 @@ export const numberingSchemes: Record<string, NumberingScheme> = {
     allowManualEntry: false, // ECOs always auto-numbered
   },
 
-  Requirement: {
-    segments: [
-      { type: 'literal', value: 'REQ' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
   Task: {
     segments: [
       { type: 'literal', value: 'TSK' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  SystemElement: {
-    segments: [
-      { type: 'literal', value: 'SE' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  Interface: {
-    segments: [
-      { type: 'literal', value: 'IF' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  TestPlan: {
-    segments: [
-      { type: 'literal', value: 'TP' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  TestCase: {
-    segments: [
-      { type: 'literal', value: 'TC' },
       { type: 'sequence', scope: 'global', padding: 6 },
     ],
     allowManualEntry: true,
@@ -129,48 +89,12 @@ export const numberingSchemes: Record<string, NumberingScheme> = {
     allowManualEntry: true,
   },
 
-  WorkInstruction: {
-    segments: [
-      { type: 'literal', value: 'WI' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
-  Tool: {
-    segments: [
-      { type: 'literal', value: 'TOOL' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: true,
-  },
-
   Software: {
     segments: [
       { type: 'literal', value: 'SW' },
       { type: 'sequence', scope: 'global', padding: 6 },
     ],
     allowManualEntry: true,
-  },
-
-  // Physical instances (serialized units and lots). The item number is a
-  // stable handle — the display identity is the serial/lot number itself.
-  PhysicalPart: {
-    segments: [
-      { type: 'literal', value: 'PP' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: false,
-  },
-
-  // Matches the pre-promotion WO-###### format, so migrated numbers and
-  // new ones are indistinguishable.
-  WorkOrder: {
-    segments: [
-      { type: 'literal', value: 'WO' },
-      { type: 'sequence', scope: 'global', padding: 6 },
-    ],
-    allowManualEntry: false,
   },
 }
 
@@ -190,40 +114,26 @@ export const familyNumberingConfig: Record<string, FamilyNumberingConfig> = {
   ChangeOrder: {
     enabled: false,
   },
-  Requirement: {
-    enabled: false,
-  },
-  SystemElement: {
-    enabled: false,
-  },
-  Interface: {
-    enabled: false,
-  },
   Task: {
-    enabled: false,
-  },
-  TestPlan: {
-    enabled: false,
-  },
-  TestCase: {
     enabled: false,
   },
   Issue: {
     enabled: false,
   },
-  WorkInstruction: {
-    enabled: false,
-  },
-  Tool: {
-    enabled: false,
-  },
   Software: {
     enabled: false,
   },
-  PhysicalPart: {
-    enabled: false,
-  },
-  WorkOrder: {
-    enabled: false,
-  },
+}
+
+/**
+ * Add the numbering of an item type a module package owns. Called from the
+ * package's definitions file. Family numbering is off unless stated.
+ */
+export function registerNumberingScheme(
+  itemType: string,
+  scheme: NumberingScheme,
+  family: FamilyNumberingConfig = { enabled: false },
+): void {
+  numberingSchemes[itemType] = scheme
+  familyNumberingConfig[itemType] = family
 }

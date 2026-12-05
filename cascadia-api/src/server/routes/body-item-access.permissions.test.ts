@@ -16,10 +16,11 @@
  * referenced item *exists*, never that the caller may reach it.
  *
  * So a caller holding the RBAC verb in their own program could name any item
- * id on the instance as the other end of a write: link a foreign part as
- * satisfying their requirement, allocate to it, attach a foreign test case,
- * or relate to it. Each wrote a real edge across a program boundary, and the
- * response distinguished a real id from a fabricated one.
+ * id on the instance as the other end of a write and relate to it. Each wrote
+ * a real edge across a program boundary, and the response distinguished a
+ * real id from a fabricated one. The trace writes a module package adds —
+ * satisfy, allocate, verify, validate — had the same hole and are pinned in
+ * that package (`body-item-access.requirements.permissions.test.ts`).
  *
  * The relationship-by-id routes are the sharpest case: `PUT` and `DELETE
  * /relationships/:relationshipId` address an edge by an id that names neither
@@ -45,8 +46,6 @@ import {
 import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import itemsRoutes from './items'
-import partsRoutes from './parts'
-import requirementsRoutes from './requirements'
 import relationshipsRoutes from './relationships'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
@@ -65,8 +64,6 @@ describe('program isolation — items named in request bodies', () => {
   const testDb = new TestDatabase()
   const app = new Hono()
     .route('/api/v1/items', itemsRoutes)
-    .route('/api/v1/parts', partsRoutes)
-    .route('/api/v1/requirements', requirementsRoutes)
     .route('/api/v1/relationships', relationshipsRoutes)
 
   /** Owns "home": a program the outsider is not a member of. */
@@ -79,10 +76,8 @@ describe('program isolation — items named in request bodies', () => {
 
   /** Items in the owner's program — the ones an outsider must not reach. */
   let homePartId: string
-  let homeTestCaseId: string
 
   /** An item in the outsider's own program, to name as the near end. */
-  let awayRequirementId: string
   let awayPartId: string
 
   const cookies = new Map<string, string>()
@@ -151,19 +146,7 @@ describe('program isolation — items named in request bodies', () => {
     awayDesignId = await makeProgramWithDesign(outsider, 'away')
 
     homePartId = await makeItem(homeDesignId, 'Part', 'Home Part', owner.id)
-    homeTestCaseId = await makeItem(
-      homeDesignId,
-      'TestCase',
-      'Home Test Case',
-      owner.id,
-    )
 
-    awayRequirementId = await makeItem(
-      awayDesignId,
-      'Requirement',
-      'Away Requirement',
-      outsider.id,
-    )
     awayPartId = await makeItem(awayDesignId, 'Part', 'Away Part', outsider.id)
 
     cookies.clear()
@@ -208,54 +191,6 @@ describe('program isolation — items named in request bodies', () => {
   const denied = (status: number) => status === 403 || status === 404
 
   describe('a foreign item named in the body is refused', () => {
-    it('POST /requirements/:id/satisfy', async () => {
-      const before = await edgeCount(homePartId)
-
-      const res = await as(outsider).post(
-        `/api/v1/requirements/${awayRequirementId}/satisfy`,
-        { itemIds: [homePartId] },
-      )
-
-      expect(denied(res.status)).toBe(true)
-      expect(await edgeCount(homePartId)).toBe(before)
-    })
-
-    it('POST /requirements/:id/allocate', async () => {
-      const before = await edgeCount(homePartId)
-
-      const res = await as(outsider).post(
-        `/api/v1/requirements/${awayRequirementId}/allocate`,
-        { itemIds: [homePartId] },
-      )
-
-      expect(denied(res.status)).toBe(true)
-      expect(await edgeCount(homePartId)).toBe(before)
-    })
-
-    it('POST /requirements/:id/verify', async () => {
-      const before = await edgeCount(homeTestCaseId)
-
-      const res = await as(outsider).post(
-        `/api/v1/requirements/${awayRequirementId}/verify`,
-        { testCaseIds: [homeTestCaseId] },
-      )
-
-      expect(denied(res.status)).toBe(true)
-      expect(await edgeCount(homeTestCaseId)).toBe(before)
-    })
-
-    it('POST /parts/:id/validate', async () => {
-      const before = await edgeCount(homeTestCaseId)
-
-      const res = await as(outsider).post(
-        `/api/v1/parts/${awayPartId}/validate`,
-        { testCaseIds: [homeTestCaseId] },
-      )
-
-      expect(denied(res.status)).toBe(true)
-      expect(await edgeCount(homeTestCaseId)).toBe(before)
-    })
-
     it('POST /items/:id/relationships', async () => {
       const before = await edgeCount(homePartId)
 
@@ -339,9 +274,15 @@ describe('program isolation — items named in request bodies', () => {
 
   describe('the same writes inside the caller’s own program', () => {
     it('are not refused for reach', async () => {
+      const child = await makeItem(
+        awayDesignId,
+        'Part',
+        'Away Child',
+        outsider.id,
+      )
       const res = await as(outsider).post(
-        `/api/v1/requirements/${awayRequirementId}/satisfy`,
-        { itemIds: [awayPartId] },
+        `/api/v1/items/${awayPartId}/relationships`,
+        { targetId: child, relationshipType: 'BOM' },
       )
 
       // The point is the *absence* of a reach refusal — the route may still

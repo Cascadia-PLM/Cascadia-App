@@ -5,7 +5,7 @@
  * Designs graph-pointer foreign keys (DBI-5) — data-integrity gate.
  *
  * The designs table carried six bare-uuid graph pointers (parent, clone
- * source, MBOM source design/tag/commit, default branch) that nothing
+ * source, derivation source design/tag/commit, default branch) that nothing
  * validated. The FKs close that, with deletion semantics chosen carefully:
  *
  *  - defaultBranchId is NO ACTION, not RESTRICT: deleting a design cascades
@@ -13,8 +13,8 @@
  *    end-of-statement check passes (the design row is gone by then) where
  *    RESTRICT would abort every design deletion. The delete test pins that.
  *  - the source pointers are SET NULL: provenance, not ownership, and a
- *    cross-design NO ACTION would have made any Engineering design with a
- *    derived MBOM undeletable.
+ *    cross-design NO ACTION would have made any design that another
+ *    was derived from undeletable.
  *
  * Run: npx vitest run cascadia-api/src/db/designs-fks.test.ts
  */
@@ -143,9 +143,9 @@ describe('designs graph-pointer foreign keys (DBI-5)', () => {
         .insert(designs)
         .values({
           programId,
-          name: 'Derived MBOM',
-          code: `MBOM-${unique}`,
-          designType: 'Manufacturing',
+          name: 'Derived Design',
+          code: `DRV-${unique}`,
+          designType: 'Engineering',
           createdBy: user.id,
           sourceDesignId: source.id,
         })

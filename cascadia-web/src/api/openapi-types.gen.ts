@@ -12704,95 +12704,6 @@ export interface operations {
                     /** Format: uuid */
                     usageOf?: string;
                 } | {
-                    acceptanceCriteria?: string;
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    category?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "Requirement";
-                    name?: string;
-                    /** Format: uuid */
-                    parentRequirementId?: string;
-                    /** @enum {string} */
-                    priority?: "MustHave" | "ShouldHave" | "CouldHave" | "WontHave";
-                    revision?: string;
-                    source?: string;
-                    state?: string;
-                    /** @enum {string} */
-                    type?: "Functional" | "Non-Functional" | "Performance" | "Security" | "Usability" | "Business";
-                    /** Format: uuid */
-                    usageOf?: string;
-                    /** @enum {string} */
-                    verificationMethod?: "Analysis" | "Inspection" | "Demonstration" | "Test" | "Documentation";
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    /** @enum {string} */
-                    elementKind?: "system" | "segment" | "subsystem" | "module";
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "SystemElement";
-                    name?: string;
-                    ports?: {
-                        description?: string;
-                        /** @enum {string} */
-                        direction: "in" | "out" | "inout";
-                        /** Format: uuid */
-                        id: string;
-                        name: string;
-                    }[];
-                    revision?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    /** @enum {string} */
-                    interfaceKind?: "power" | "data" | "mechanical" | "fluid" | "thermal" | "other";
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "Interface";
-                    name?: string;
-                    revision?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
                     actualHours?: string;
                     /** Format: uuid */
                     assignee?: string;
@@ -12827,68 +12738,6 @@ export interface operations {
                     revision?: string;
                     state?: string;
                     tags?: string[];
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    entryCriteria?: string;
-                    environment?: string;
-                    exitCriteria?: string;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "TestPlan";
-                    name?: string;
-                    revision?: string;
-                    scope?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    /** Format: uuid */
-                    designId: string;
-                    environment?: string;
-                    /** @enum {string} */
-                    executionStatus?: "NotRun" | "Passed" | "Failed" | "Blocked";
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "TestCase";
-                    lastExecutedAt?: string | null;
-                    /** Format: uuid */
-                    lastExecutedBy?: string;
-                    name?: string;
-                    preconditions?: string;
-                    revision?: string;
-                    state?: string;
-                    steps?: {
-                        action: string;
-                        expectedResult: string;
-                        stepNumber: number;
-                    }[];
-                    /** Format: uuid */
-                    testPlanId?: string;
-                    /** @enum {string} */
-                    testType?: "Unit" | "Integration" | "System" | "Acceptance";
                     /** Format: uuid */
                     usageOf?: string;
                 } | {
@@ -12946,35 +12795,6 @@ export interface operations {
                      * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
                      */
                     branchId?: string;
-                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
-                    commitMessage?: string;
-                    description?: string;
-                    /** Format: uuid */
-                    designId?: string;
-                    /** @enum {string} */
-                    difficulty?: "Easy" | "Medium" | "Hard";
-                    estimatedTime?: number;
-                    itemNumber?: string;
-                    /** @constant */
-                    itemType: "WorkInstruction";
-                    name?: string;
-                    /** Format: uuid */
-                    outputPartId: string;
-                    requiredTools?: string;
-                    revision?: string;
-                    safetyNotes?: string;
-                    state?: string;
-                    /** Format: uuid */
-                    usageOf?: string;
-                } | {
-                    attributes?: {
-                        [key: string]: unknown;
-                    };
-                    /**
-                     * Format: uuid
-                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
-                     */
-                    branchId?: string;
                     buildArtifactFileId?: string | null;
                     /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
                     commitMessage?: string;
@@ -13004,6 +12824,35 @@ export interface operations {
                     /** Format: uuid */
                     usageOf?: string;
                     version?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId?: string;
+                    /** @enum {string} */
+                    difficulty?: "Easy" | "Medium" | "Hard";
+                    estimatedTime?: number;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "WorkInstruction";
+                    name?: string;
+                    /** Format: uuid */
+                    outputPartId: string;
+                    requiredTools?: string;
+                    revision?: string;
+                    safetyNotes?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
                 } | {
                     attributes?: {
                         [key: string]: unknown;
@@ -13106,6 +12955,157 @@ export interface operations {
                     quantityCompleted?: number;
                     /** @default false */
                     requiresSignOff?: boolean;
+                    revision?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    acceptanceCriteria?: string;
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    category?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "Requirement";
+                    name?: string;
+                    /** Format: uuid */
+                    parentRequirementId?: string;
+                    /** @enum {string} */
+                    priority?: "MustHave" | "ShouldHave" | "CouldHave" | "WontHave";
+                    revision?: string;
+                    source?: string;
+                    state?: string;
+                    /** @enum {string} */
+                    type?: "Functional" | "Non-Functional" | "Performance" | "Security" | "Usability" | "Business";
+                    /** Format: uuid */
+                    usageOf?: string;
+                    /** @enum {string} */
+                    verificationMethod?: "Analysis" | "Inspection" | "Demonstration" | "Test" | "Documentation";
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    entryCriteria?: string;
+                    environment?: string;
+                    exitCriteria?: string;
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "TestPlan";
+                    name?: string;
+                    revision?: string;
+                    scope?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    environment?: string;
+                    /** @enum {string} */
+                    executionStatus?: "NotRun" | "Passed" | "Failed" | "Blocked";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "TestCase";
+                    lastExecutedAt?: string | null;
+                    /** Format: uuid */
+                    lastExecutedBy?: string;
+                    name?: string;
+                    preconditions?: string;
+                    revision?: string;
+                    state?: string;
+                    steps?: {
+                        action: string;
+                        expectedResult: string;
+                        stepNumber: number;
+                    }[];
+                    /** Format: uuid */
+                    testPlanId?: string;
+                    /** @enum {string} */
+                    testType?: "Unit" | "Integration" | "System" | "Acceptance";
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    /** @enum {string} */
+                    elementKind?: "system" | "segment" | "subsystem" | "module";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "SystemElement";
+                    name?: string;
+                    ports?: {
+                        description?: string;
+                        /** @enum {string} */
+                        direction: "in" | "out" | "inout";
+                        /** Format: uuid */
+                        id: string;
+                        name: string;
+                    }[];
+                    revision?: string;
+                    state?: string;
+                    /** Format: uuid */
+                    usageOf?: string;
+                } | {
+                    attributes?: {
+                        [key: string]: unknown;
+                    };
+                    /**
+                     * Format: uuid
+                     * @description Create the item on this ECO branch instead of directly on main. Omitting it writes to main, which branch protection allows only before the design has released.
+                     */
+                    branchId?: string;
+                    /** @description Message for the commit the branch write produces. Ignored without `branchId`. Defaults to "Created <itemType> <itemNumber>". */
+                    commitMessage?: string;
+                    description?: string;
+                    /** Format: uuid */
+                    designId: string;
+                    /** @enum {string} */
+                    interfaceKind?: "power" | "data" | "mechanical" | "fluid" | "thermal" | "other";
+                    itemNumber?: string;
+                    /** @constant */
+                    itemType: "Interface";
+                    name?: string;
                     revision?: string;
                     state?: string;
                     /** Format: uuid */
@@ -13217,7 +13217,7 @@ export interface operations {
                             [key: string]: unknown;
                         };
                         /** @enum {string} */
-                        itemType: "Part" | "Document" | "Requirement" | "Task" | "ChangeOrder";
+                        itemType: "Part" | "Document" | "Task" | "ChangeOrder" | "Requirement";
                     }[];
                 };
             };
@@ -17369,9 +17369,9 @@ export interface operations {
                     dismissedAt: string | null;
                     orgInfo: boolean;
                     programs: boolean;
-                    /** @default false */
-                    tools?: boolean;
                     users: boolean;
+                } & {
+                    [key: string]: boolean;
                 };
             };
         };

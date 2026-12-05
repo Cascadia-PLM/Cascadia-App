@@ -8,6 +8,19 @@ export type BackgroundPreset = 'light' | 'dark' | 'neutral' | 'studio'
 export type MaterialPreset =
   'default' | 'blue_metal' | 'white_plastic' | 'dark_metal' | 'gold'
 
+/** How the model is drawn. */
+export type RenderMode = 'shaded' | 'shaded-edges' | 'wireframe'
+
+/** Camera projection the viewer uses. */
+export type ProjectionMode = 'perspective' | 'orthographic'
+
+/** Toolbar labels for the render modes. */
+export const RENDER_MODE_LABELS: Record<RenderMode, string> = {
+  shaded: 'Shaded',
+  'shaded-edges': 'Shaded + edges',
+  wireframe: 'Wireframe',
+}
+
 /** Standard camera views */
 export type StandardView =
   'front' | 'back' | 'left' | 'right' | 'top' | 'bottom' | 'iso'
@@ -53,7 +66,8 @@ export interface MaterialConfig {
 
 /** Full viewer state */
 export interface CADViewerState {
-  wireframe: boolean
+  renderMode: RenderMode
+  projection: ProjectionMode
   showGrid: boolean
   isFullscreen: boolean
   backgroundPreset: BackgroundPreset

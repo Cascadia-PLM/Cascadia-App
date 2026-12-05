@@ -129,18 +129,25 @@ If a message cannot be parsed or has no handler, it is negatively acknowledged w
 
 ### CAD Conversion
 
-| Property     | Value                              |
-| ------------ | ---------------------------------- |
-| Type         | `conversion.cad.step-to-stl`       |
-| Label        | CAD to STL Conversion              |
-| Routing Key  | `jobs.conversion.cad`              |
-| Timeout      | 600,000 ms (10 minutes)            |
-| Max Attempts | 2                                  |
-| Retry Delays | 60s, 120s                          |
-| Priority     | normal                             |
-| Handler      | Python worker (separate container) |
+| Property     | Value                               |
+| ------------ | ----------------------------------- |
+| Type         | `conversion.cad.step-to-stl`        |
+| Label        | CAD to STL Conversion               |
+| Routing Key  | `jobs.conversion.cad`               |
+| Timeout      | 600,000 ms (10 minutes)             |
+| Max Attempts | 2                                   |
+| Retry Delays | 60s, 120s                           |
+| Priority     | normal                              |
+| Handler      | Node.js worker (built-in converter) |
 
-Converts STEP/IGES CAD files to STL and GLB formats using pythonocc-core. The handler runs in the Python CAD converter service, not in the Node.js worker.
+Converts STEP/IGES CAD files to GLB (and optionally STL) for the in-browser 3D viewer. By default the handler runs in the Node.js jobs worker (`cascadia-workers-job/src/handlers/conversion.ts`) on the OCCT WebAssembly converter, so no Python environment or separate converter service is needed. `CAD_CONVERTER` selects the converter — `node` (default), `python` (the Python converter in `cascadia-workers-cad/`), `multi` (Node first, Python for what is beyond it) or `off` — and the jobs worker registers its handler only in `node` and `multi`, so the two converters never consume the same job.
+
+Two things about this job type differ from the others:
+
+- **Conversions run one at a time across the deployment, in the order they were requested.** A conversion that cannot start yet — another is running, or an earlier request is still waiting — goes back to `pending` with the message "Waiting for its turn: another CAD conversion goes first". The conversion that finishes delivers the next one at once. Waiting is not a failure and does not count as an attempt.
+- **Some failures are final.** A file over the size limit, a file the converter could not read, or a conversion killed at its memory ceiling fails without a retry — the second attempt would end the same way. A conversion that ran past its deadline, a shortage of free memory, a converter process that died, or a storage error uses the retry schedule above.
+
+In `multi`, the Node converter hands over only what is beyond it — a decomposition, a file over its size or time limits, a conversion that hit its memory ceiling. Such a job is re-typed to `conversion.cad.step-to-stl.python` (label "CAD to STL Conversion (Python fallback)", routing key `jobs.conversion.cad-python`). Nothing submits that type directly, and a deployment that later runs `node` gives such a job its ordinary type back. See [CAD Conversion](../deployment/cad-converter.md) for limits, modes and what each failure does.
 
 ### Design Clone
 

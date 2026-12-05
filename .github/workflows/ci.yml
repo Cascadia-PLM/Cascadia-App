@@ -586,6 +586,17 @@ jobs:
       - name: Build jobs worker image runtime dependency stage
         run: docker build --target runtime-deps -f cascadia-workers-job/Dockerfile .
 
+      # The CAD converter's assets are release downloads, pinned by digest in
+      # cascadia-workers-job/occt/converter-release.env, and nothing above
+      # fetches them. A release that moved, or a version bumped without its
+      # digests, would otherwise first fail in the image publish on main — and
+      # the published jobs worker is what converts CAD for every deployment.
+      # This stage is that download and its verification and nothing else: the
+      # same instructions the image is built from, with no application build
+      # in front of them.
+      - name: Build jobs worker image converter assets stage
+        run: docker build --target occt-assets -f cascadia-workers-job/Dockerfile .
+
   large-files:
     name: Large File Guard
     runs-on: ubuntu-latest

@@ -64,7 +64,8 @@ RUN npm run build
 # =============================================================================
 # Split out of the production stage below so it can be built, and therefore
 # smoke-tested, without the builder stage — the same seam, for the same reason,
-# as cascadia-app/Dockerfile. The first `COPY --from=builder` begins stage 5.
+# as cascadia-app/Dockerfile. The first `COPY --from=builder` begins the
+# production stage.
 FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS runtime-deps
 
 WORKDIR /app
@@ -94,7 +95,47 @@ RUN npm ci --omit=dev --ignore-scripts && \
     npm cache clean --force
 
 # =============================================================================
-# Stage 5: Production
+# Stage 5: OCCT WebAssembly converter assets
+# =============================================================================
+# The STEP/IGES -> GLB converter the conversion handler loads at runtime, and
+# the licence texts that have to travel with it: the .wasm is LGPL-2.1 code,
+# so a copy of its licence ships in the image (see THIRD-PARTY-NOTICES).
+#
+# Version, release URL and every SHA-256 live in the pin file, which
+# `npm run occt:fetch` reads as well: a source checkout and this image resolve
+# the same release, and a version bump cannot update one without the other.
+# The pin file is copied in beside the assets so the running worker can say
+# which release it converts with.
+#
+# A stage of its own, for three reasons. curl stays out of the production
+# image. The download is cached on the pin file alone, so an application
+# change does not fetch it again. And it builds by itself, in seconds, which
+# is how CI's Docker Build Smoke job proves on every run that the pinned URLs
+# and digests still resolve — without building the application.
+FROM docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a AS occt-assets
+
+WORKDIR /occt-assets
+
+COPY cascadia-workers-job/occt/converter-release.env ./occt/converter-release.env
+
+RUN apk add --no-cache curl && \
+    set -a && . ./occt/converter-release.env && set +a && \
+    release="${OCCT_WASM_BASE_URL}/${OCCT_WASM_VERSION}" && \
+    mkdir -p licenses && \
+    curl -fsSL -o occt/occt-convert.js "${release}/occt-convert.js" && \
+    curl -fsSL -o occt/occt-convert.wasm "${release}/occt-convert.wasm" && \
+    for f in OCCT_LICENSE_LGPL_21.txt OCCT_LGPL_EXCEPTION.txt RAPIDJSON_LICENSE.txt THIRD-PARTY-NOTICES.md; do \
+      curl -fsSL -o "licenses/${f}" "${release}/${f}"; \
+    done && \
+    echo "${OCCT_CONVERT_JS_SHA256}  occt/occt-convert.js" | sha256sum -c - && \
+    echo "${OCCT_CONVERT_WASM_SHA256}  occt/occt-convert.wasm" | sha256sum -c - && \
+    echo "${OCCT_LICENSE_LGPL_SHA256}  licenses/OCCT_LICENSE_LGPL_21.txt" | sha256sum -c - && \
+    echo "${OCCT_LGPL_EXCEPTION_SHA256}  licenses/OCCT_LGPL_EXCEPTION.txt" | sha256sum -c - && \
+    echo "${OCCT_RAPIDJSON_LICENSE_SHA256}  licenses/RAPIDJSON_LICENSE.txt" | sha256sum -c - && \
+    echo "${OCCT_NOTICES_SHA256}  licenses/THIRD-PARTY-NOTICES.md" | sha256sum -c -
+
+# =============================================================================
+# Stage 6: Production
 # =============================================================================
 FROM runtime-deps AS production
 
@@ -104,6 +145,21 @@ COPY --from=builder /app/.output ./.output
 # Copy job-related code
 COPY --from=builder /app/cascadia-api/src/db ./cascadia-api/src/db
 
+# OCCT WebAssembly CAD converter. The fetched assets and their pin file come
+# from the stage above; the child-process entry point and the package.json
+# that scopes the directory to CommonJS are this repository's own files. They
+# sit together because the Emscripten factory locates its `.wasm` relative to
+# its own JS file, and esbuild cannot bundle either of them.
+COPY --from=occt-assets /occt-assets/occt/ ./occt/
+COPY --from=occt-assets /occt-assets/licenses/ ./licenses/occt/
+COPY --from=builder /app/cascadia-workers-job/occt/occt-convert-child.js ./occt/occt-convert-child.js
+COPY --from=builder /app/cascadia-workers-job/occt/package.json ./occt/package.json
+ENV OCCT_WASM_DIR=/app/occt
+
+# Attribution for what this image redistributes. Hand-written; it names the
+# files fetched above.
+COPY --from=builder /app/cascadia-workers-job/THIRD-PARTY-NOTICES ./THIRD-PARTY-NOTICES
+
 # The entrypoint
 COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
 
@@ -111,8 +167,12 @@ COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoin
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
-# Create temp directory for conversions
-RUN mkdir -p /app/tmp && \
+# The temp directory for conversions, and the vault's mount point. The vault
+# is created here, owned by the user the worker runs as, because an empty
+# volume takes the ownership of the directory it is first mounted over: a
+# shared vault volume this image reached before the app's would otherwise be
+# root's, and neither container could write to it.
+RUN mkdir -p /app/tmp /app/vault && \
     chown -R nodejs:nodejs /app
 
 # Switch to non-root user

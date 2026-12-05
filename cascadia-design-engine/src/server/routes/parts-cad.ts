@@ -14,6 +14,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { JobService } from '@/jobs/JobService'
+import { assertCadConversionEnabled } from '@/jobs/definitions/conversion/mode'
 import { apiHandler, created } from '@/api/handler'
 
 import { requireItemAccess } from '@/auth/access'
@@ -211,6 +212,8 @@ app.post(
       { body: z.object({ vaultFileId: z.string().uuid() }) },
       async ({ params, body, user }) => {
         const { id } = params
+        // 503 when the deployment runs no converter (CAD_CONVERTER=off).
+        assertCadConversionEnabled()
         await requireItemAccess(user.id, id)
         const item = await ItemService.findById(id)
         if (!item) {
@@ -219,7 +222,8 @@ app.post(
 
         const { vaultFileId } = body
 
-        // Submit conversion job (STEP -> STL/GLB, handled by Python worker)
+        // Submit the conversion job (STEP -> GLB/STL). Which converter runs
+        // it is the deployment's CAD_CONVERTER setting, not this route's.
         const job = await JobService.submit(
           'conversion.cad.step-to-stl',
           {

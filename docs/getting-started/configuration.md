@@ -148,22 +148,40 @@ At least one of `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` is required for AI featu
 
 AI settings can also be configured per-program via the Admin UI at `/admin/ai`. The `ai_settings` database table stores provider configuration that can override environment variables.
 
-### CAD converter (optional)
+### CAD conversion
 
-The CAD converter is a Python microservice that converts STEP/IGES files to STL and GLB formats. It runs in Docker.
+CAD conversion runs in the Node.js jobs worker: STEP/IGES files are tessellated
+into GLB by an OCCT WebAssembly converter, with no Python environment and no
+separate converter image. Start the jobs worker (or the default Docker stack,
+which includes it):
 
 ```bash
-# Start the CAD converter
-npm run cad:worker:dev
+# Host dev: fetch the converter once, then RabbitMQ + the Node.js jobs worker
+npm run occt:fetch
+npm run jobs:worker:dev
 
-# View logs
-npm run cad:worker:logs
-
-# Stop
-npm run cad:worker:stop
+# Or the full container stack (postgres, app, rabbitmq, jobs-worker)
+docker compose up -d
 ```
 
-No additional environment variables are needed -- the converter connects to the same RabbitMQ and PostgreSQL instances.
+The converter's two files are downloaded, not committed. `npm run occt:fetch`
+puts them in `cascadia-workers-job/occt/`; without them the worker starts,
+warns, and fails every conversion. The container image has them built in.
+
+`CAD_CONVERTER` chooses the converter: `node` (the default, above), `python`
+(the Python converter only), `multi` (the built-in converter first, the Python
+converter for what is beyond it) or `off`. The app, the jobs worker and the
+Python converter each read it, so set it once in `.env`. The Python converter
+(pythonocc-core) is an opt-in service:
+
+```bash
+CAD_CONVERTER=python npm run cad:worker:dev   # the Python converter, --profile cad-python
+```
+
+It is safe to have both running: in every mode each conversion job is consumed
+by exactly one of them. [CAD Conversion](../deployment/cad-converter.md) has
+the file-size limits, the memory the built-in converter needs, and the detail
+of each mode.
 
 ---
 

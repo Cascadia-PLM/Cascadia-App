@@ -154,7 +154,7 @@ any API; `testPlanId` on the wire is unchanged.
 `npm run db:check-backfills` replays each of these against seeded rows — see
 [Preflight the data-dependent migrations](#preflight-the-data-dependent-migrations).
 
-Two more changes are operational rather than schema:
+Three more changes are operational rather than schema:
 
 **Imports and item batch-create now run on the jobs worker.** The four
 `POST /api/v1/import/*` routes and `POST /api/v1/items/batch-create` queue
@@ -167,11 +167,45 @@ An API client or script that called them must change to poll
 body these routes used to return — see
 [How an import runs](../api/import.md#how-an-import-runs).
 
+**CAD conversion moves into the jobs worker.** STEP and IGES files are now
+converted by an OCCT WebAssembly converter inside the Node.js jobs worker, and
+the Python `cad-converter` service is opt-in. Three things follow:
+
+- The jobs worker now needs what the converter had: the vault (the same volume
+  or object-storage settings as the app) and memory — a conversion peaks
+  between one and three gigabytes, and a worker without that much free refuses
+  the file with a message saying so rather than being OOM-killed. A jobs
+  worker sized for notifications and reports wants its memory limit raised
+  before it takes conversions.
+- The old converter keeps running until it is removed. `docker compose up -d`
+  does not stop a container whose service has moved behind a profile, and the
+  converter's durable `cad-worker` queue stays bound either way. Stop and
+  remove the container and delete that queue — or keep the Python converter on
+  purpose, by setting `CAD_CONVERTER=python` on the app, the jobs worker and
+  the converter and starting it with `--profile cad-python`.
+- A source checkout that runs the worker with `npm run jobs:worker:dev` needs
+  the converter's assets, which are not in the repository: `npm run occt:fetch`.
+- The quickstart demo (`docker-compose.demo.yml`) no longer has a Python
+  converter. A demo stack started from an earlier copy of the file keeps its
+  `cascadia-demo-cad-converter` container until you start the new file with
+  `--remove-orphans`.
+- The reference manifests under `docs/orchestration/deployments/` changed to
+  match: the Kubernetes jobs deployment's memory limit is `5Gi` (it was `1Gi`,
+  under which no file converts), and it and the distributed jobs compose now
+  give the worker the vault settings the app has. If you deployed from a copy
+  of those files, carry the changes over.
+
+[CAD Conversion](./cad-converter.md) has the modes, the limits and what each
+kind of failure does.
+
 **The worker's derived queue name changes again**, because the jobs worker
-now handles five more job types (`import.parts`, `import.documents`,
-`import.requirements`, `import.issues`, `items.batch-create`). As in
-v0.6.0, the old queue survives, still bound and accumulating messages nobody
-consumes: **delete it after the upgrade**, or pin `WORKER_QUEUE_NAME`.
+now handles more job types: the five import ones (`import.parts`,
+`import.documents`, `import.requirements`, `import.issues`,
+`items.batch-create`) and CAD conversion. As in v0.6.0, the old queue
+survives, still bound and accumulating messages nobody consumes: **delete it
+after the upgrade**, or pin `WORKER_QUEUE_NAME`. The same holds for any later
+change of `CAD_CONVERTER`, since the mode decides whether the worker handles
+conversions.
 
 ## Upgrading an install created before v0.5.0
 

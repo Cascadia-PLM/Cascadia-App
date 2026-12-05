@@ -61,6 +61,36 @@ spec:
                 configMapKeyRef:
                   name: cascadia-config
                   key: VAULT_TYPE
+            - name: S3_BUCKET
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_BUCKET
+                  optional: true
+            - name: S3_REGION
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_REGION
+                  optional: true
+            - name: S3_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_ENDPOINT
+                  optional: true
+            - name: S3_FORCE_PATH_STYLE
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: S3_FORCE_PATH_STYLE
+                  optional: true
+            - name: CAD_CONVERTER
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: CAD_CONVERTER
+                  optional: true
             - name: JOBS_MODE
               valueFrom:
                 configMapKeyRef:
@@ -74,14 +104,15 @@ spec:
                   name: cascadia-secrets
                   key: database-url
 
-            # S3 credentials (if using)
-            - name: S3_ACCESS_KEY
+            # S3 credentials (if using), under the names the vault reads.
+            # Leave the secret keys out to use the pod's IAM role instead.
+            - name: S3_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
                   name: cascadia-secrets
                   key: s3-access-key
                   optional: true
-            - name: S3_SECRET_KEY
+            - name: S3_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
                   name: cascadia-secrets
@@ -121,6 +152,9 @@ spec:
               mountPath: /app/storage
 
       volumes:
+        # With VAULT_TYPE=local this must be a ReadWriteMany claim that the
+        # jobs deployment mounts too (see jobs/deployment.yaml): an emptyDir
+        # is lost with the pod and invisible to the worker that converts CAD.
         - name: vault-storage
           emptyDir: {} # Use PVC for persistence
         - name: app-storage

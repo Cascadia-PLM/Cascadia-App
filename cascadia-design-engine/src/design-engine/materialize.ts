@@ -24,7 +24,7 @@
  *   letters when the ECO is reviewed, approved, and merged to main.
  */
 
-import { and, asc, sql } from 'drizzle-orm'
+import { and, asc, eq, sql } from 'drizzle-orm'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
 import { resolveSessionBranchId } from './session-branch'

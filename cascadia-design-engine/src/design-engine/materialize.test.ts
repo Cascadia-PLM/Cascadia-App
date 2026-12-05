@@ -11,6 +11,8 @@
  * - Every created item lands in the 'Draft' state on the target design.
  * - For a released (branch-protected) design, an ECO is created and the new
  *   items land on its branch as 'added' working copies — main stays untouched.
+ * - That ECO lists exactly those items as affected, each to be released: what
+ *   reviewers see and what the merge releases are the same set.
  * - Every file the session staged for a node is attached exactly once to the
  *   item that node became, on that item's branch, resumed runs included.
  *
@@ -544,22 +546,25 @@ describe('MaterializationService', () => {
       expect(bi.changeType).toBe('added')
     }
 
-    // Parts are registered on the ECO with the 'release' change action so they
-    // show in the Affected Items tab (requirements register too when their
-    // lifecycle supports 'release'; that is best-effort and not asserted here).
-    const partIds = result.createdItems
-      .filter((i) => i.itemType === 'Part')
-      .map((i) => i.itemId)
+    // Invariant: the ECO lists exactly what its branch will merge. Every
+    // created item — the requirement as much as the parts, though its
+    // lifecycle releases from a state it is not created in — has one
+    // affected-item row with the 'release' change action, and nothing else is
+    // listed. Reviewers approve this list while the merge releases the branch,
+    // and the merge refuses branch content the list omits, so a created item
+    // without its row is one nobody reviewed and nothing can release.
     const affected = await testDb.db
       .select()
       .from(changeOrderAffectedItems)
       .where(eq(changeOrderAffectedItems.changeOrderId, result.ecoId!))
+    expect(affected.map((a) => a.affectedItemId).sort()).toEqual(
+      [...createdIds].sort(),
+    )
+    expect(affected.map((a) => a.affectedItemMasterId).sort()).toEqual(
+      [...createdMasterIds].sort(),
+    )
     for (const a of affected) {
       expect(a.changeAction).toBe('release')
-    }
-    const affectedIds = affected.map((a) => a.affectedItemId)
-    for (const partId of partIds) {
-      expect(affectedIds).toContain(partId)
     }
 
     // Invariant: main is untouched — none of the new items are on the main branch

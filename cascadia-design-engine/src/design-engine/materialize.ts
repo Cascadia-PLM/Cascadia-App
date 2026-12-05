@@ -19,9 +19,12 @@
  *   design is first released through an ECO.
  * - Existing pre-release design: same as above, minus the design creation.
  * - Existing design with released items: an ECO is created and the new items
- *   are added to its branch (as 'added' working copies, and registered on the
- *   ECO with the 'release' change action). They are released with revision
- *   letters when the ECO is reviewed, approved, and merged to main.
+ *   are added to its branch as 'added' working copies. Each is listed on the
+ *   ECO with the 'release' change action by the create itself
+ *   (`ItemService.createOnBranch` writes the affected-item row in the
+ *   transaction that creates the item), not by anything here. They are
+ *   released with revision letters when the ECO is reviewed, approved, and
+ *   merged to main.
  */
 
 import { and, asc, eq, sql } from 'drizzle-orm'
@@ -524,8 +527,9 @@ export class MaterializationService {
 
     // Create a requirement or part, either directly on main (create/add modes)
     // or on the ECO branch (eco_required). On the ECO branch the item is an
-    // 'added' working copy; it is also registered on the ECO with the 'release'
-    // change action so it appears in the Affected Items tab for review.
+    // 'added' working copy, and creating it there is what lists it on the ECO
+    // with the 'release' change action, so it appears in the Affected Items
+    // tab for review (see `createItemUnjournaled`).
     const createItem = async (
       tempId: string,
       type: 'Requirement' | 'Part' | 'WorkInstruction',
@@ -545,9 +549,9 @@ export class MaterializationService {
       // user ends up with two parts where the BOM edges hang off the one
       // they were never shown.
       //
-      // An adopted item is not re-registered on the ECO's affected items:
-      // that registration is best-effort display metadata (see below), and
-      // the item is an 'added' working copy that releases at merge either way.
+      // An adopted item needs nothing done about the ECO's affected items:
+      // the create that made it wrote that row in the same transaction (see
+      // below), so an orphan that exists on the branch is already listed.
       const orphan = resumed
         ? await findByMaterializationKey(materializationKey(session.id, tempId))
         : null
@@ -578,6 +582,13 @@ export class MaterializationService {
       data: BaseItem,
     ): Promise<BaseItem> => {
       if (changeOrderBranchId) {
+        // Creating on a change order's branch also lists the item on that
+        // change order: `ItemService.createOnBranch` writes the affected-item
+        // row, with the 'release' action whatever the type's lifecycle, in
+        // the transaction that creates the item. An item therefore cannot be
+        // on the branch without the row reviewers see, and the merge refuses
+        // branch content the list omits — so there is nothing to register
+        // here. A second `addAffectedItem` only ever met the duplicate guard.
         const { item } = await ItemService.createOnBranch(
           type,
           data,
@@ -585,30 +596,6 @@ export class MaterializationService {
           `Materialized ${type} ${data.name ?? ''}`.trim(),
           userId,
         )
-        // Register on the ECO so the item shows in its Affected Items tab.
-        // Best-effort: this is display metadata only — the item is already an
-        // 'added' working copy on the branch and is released at merge whether or
-        // not it is registered. Skip (with a warning) for item types whose
-        // lifecycle doesn't define a 'release' action, rather than aborting.
-        if (changeOrderId && item.id) {
-          try {
-            await ChangeOrderService.addAffectedItem(
-              changeOrderId,
-              {
-                affectedItemId: item.id,
-                changeAction: 'release',
-                currentState: item.state ?? 'Draft',
-                currentRevision: item.revision,
-              },
-              userId,
-            )
-          } catch (err) {
-            serviceLogger.warn(
-              { ecoId: changeOrderId, itemId: item.id, itemType: type, err },
-              'Could not register materialized item on ECO affected items; item remains on the ECO branch and will release at merge',
-            )
-          }
-        }
         return item
       }
       return ItemService.create(type, data, userId)

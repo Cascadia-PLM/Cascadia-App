@@ -280,7 +280,7 @@ The `MaterializationPreview` component renders the plan as a "What will happen" 
 7. Queues the CAD converter for each STEP it just attached, as an upload would, so the item page's viewer has a GLB/STL to show. Best effort: with no queue or no converter the item keeps its STEP and the conversion can be started from its page
 8. Marks the session `complete` and records the materialization result
 
-In `eco_required` mode, items are created via `ItemService.createOnBranch()` (as `added` working copies) and each is registered on the ECO with the `release` change action so it appears in the Affected Items tab. Nothing is written to `main` until the ECO is approved and merged.
+In `eco_required` mode, items are created via `ItemService.createOnBranch()` as `added` working copies. That create also lists each one on the ECO with the `release` change action, in the same transaction, so it appears in the Affected Items tab; materialization registers nothing itself. Nothing is written to `main` until the ECO is approved and merged.
 
 The materialization result is persisted in `artifacts.materializationResult`: the design, the ECO if one was created, the `tempId -> itemId` mapping, and `attachedFiles`, the number of staged files that became vault files. Its presence is what marks a session as materialized.
 

@@ -158,6 +158,8 @@ services:
       NODE_ENV: ${NODE_ENV:-production}
       # node | python | multi | off — the same value the app service is given.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
+      # Optional features that are off. The same list the app runs with.
+      CASCADIA_DISABLED_MODULES: ${CASCADIA_DISABLED_MODULES:-}
       # The bundled postgres image does not advertise TLS; see the app service.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}

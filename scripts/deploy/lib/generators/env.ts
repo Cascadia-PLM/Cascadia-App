@@ -315,6 +315,9 @@ export function generateDistributedEnv(
           `APP_PORT=${config.appPort}`,
           `BASE_URL=${config.baseUrl}`,
           `APP_VERSION=${config.stack.imageVersion}`,
+          // The app refuses conversion requests when this is `off`, so it
+          // is given the value the jobs servers run with.
+          `CAD_CONVERTER=${config.stack.cadConverter}`,
           '',
           ...TRUSTED_PROXY_LINES,
           '',

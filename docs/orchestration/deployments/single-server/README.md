@@ -60,13 +60,13 @@ notifications and CAD previews are unavailable.
 
 ## Common setups
 
-| Setup                       | `CASCADIA_DISABLED_MODULES`                                    | `COMPOSE_PROFILES`                       |
-| --------------------------- | -------------------------------------------------------------- | ---------------------------------------- |
-| Engineering PLM only        | `manufacturing,requirements,system-architecture,design-engine` | `postgres,jobs,cad-python`               |
-| Standard                    | `design-engine`                                                | `postgres,jobs,cad-python`               |
-| Everything                  | (empty)                                                        | `postgres,jobs,cad-python,design-engine` |
-| Standard, managed database  | `design-engine`                                                | `jobs,cad-python`                        |
-| Standard with the demo data | `design-engine`                                                | `postgres,jobs,cad-python,demo-data`     |
+| Setup                       | `CASCADIA_DISABLED_MODULES`                                    | `COMPOSE_PROFILES`            |
+| --------------------------- | -------------------------------------------------------------- | ----------------------------- |
+| Engineering PLM only        | `manufacturing,requirements,system-architecture,design-engine` | `postgres,jobs`               |
+| Standard                    | `design-engine`                                                | `postgres,jobs`               |
+| Everything                  | (empty)                                                        | `postgres,jobs,design-engine` |
+| Standard, managed database  | `design-engine`                                                | `jobs`                        |
+| Standard with the demo data | `design-engine`                                                | `postgres,jobs,demo-data`     |
 
 For the demo data also set `CASCADIA_SEED=admin,demo`.
 

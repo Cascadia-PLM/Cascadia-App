@@ -95,6 +95,9 @@ function generateConfigMap(config: KubernetesConfig): GeneratedFile {
       // process that runs application code: the app here, and any jobs
       // worker deployed beside it.
       CASCADIA_DISABLED_MODULES: config.stack.disabledModules.join(','),
+      // node | python | multi | off. Read by the app (which refuses
+      // conversion requests when it is off) and by the jobs worker.
+      CAD_CONVERTER: config.stack.cadConverter,
       ...(config.vaultType === 's3' && config.s3Bucket
         ? {
             S3_BUCKET: config.s3Bucket,
@@ -291,6 +294,12 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
           name: 'cascadia-config',
           key: 'CASCADIA_DISABLED_MODULES',
         },
+      },
+    },
+    {
+      name: 'CAD_CONVERTER',
+      valueFrom: {
+        configMapKeyRef: { name: 'cascadia-config', key: 'CAD_CONVERTER' },
       },
     },
     {

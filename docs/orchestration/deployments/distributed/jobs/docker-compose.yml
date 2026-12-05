@@ -55,10 +55,6 @@ services:
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
       JOB_TYPES: ${JOB_TYPES:-*}
       JOB_TIMEOUT: ${JOB_TIMEOUT:-300000}
-      # Which converter turns STEP/IGES into a 3D preview: node (this worker),
-      # python (a cad-converter you run yourself), multi, or off. A worker
-      # image without the built-in converter ignores it.
-      CAD_CONVERTER: ${CAD_CONVERTER:-node}
 
       # Domain event consumers. Declared explicitly: this service enumerates
       # its environment rather than using env_file, so a variable that is not

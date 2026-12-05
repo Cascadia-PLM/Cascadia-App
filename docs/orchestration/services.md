@@ -305,8 +305,8 @@ minio:
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault
 S3_ENDPOINT=http://minio:9000
-S3_ACCESS_KEY=cascadia
-S3_SECRET_KEY=${MINIO_PASSWORD}
+S3_ACCESS_KEY_ID=cascadia
+S3_SECRET_ACCESS_KEY=${MINIO_PASSWORD}
 S3_FORCE_PATH_STYLE=true  # Required for MinIO
 ```
 

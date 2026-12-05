@@ -154,6 +154,9 @@ services:
       # session cookie and every sign-in loops back to the login page.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
       FILE_STORAGE_PATH: /app/storage/files
+      # The same value the jobs worker is given. With `off` the app answers
+      # 503 to a conversion request instead of queueing one nobody consumes.
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # Empty without the `jobs` profile: the app then answers 503 to anything
       # that needs the queue, rather than queueing work nobody consumes.
       RABBITMQ_URL: ${RABBITMQ_URL:-}
@@ -229,9 +232,19 @@ services:
       #   python  the `cad-converter` service below
       #   multi   this worker first, the Python one for what it refuses
       #   off     nothing converts
-      # A worker image that predates the WebAssembly converter ignores this
-      # and converts nothing itself; such an install runs `python`.
+      # The app and the Python converter are given the same value. See
+      # docs/deployment/cad-converter.md.
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
+      # Conversion limits. Passed through empty unless set in .env, so the
+      # defaults stay in one place (docs/deployment/cad-converter.md#limits).
+      # A conversion takes one to three gigabytes while it runs: give this
+      # container at least 4 GB of headroom if it has a memory limit.
+      OCCT_CONVERT_TIMEOUT_MS: ${OCCT_CONVERT_TIMEOUT_MS:-}
+      OCCT_MAX_RSS_MB: ${OCCT_MAX_RSS_MB:-}
+      CAD_CONVERT_MAX_STEP_MB: ${CAD_CONVERT_MAX_STEP_MB:-}
+      CAD_CONVERT_MAX_IGES_MB: ${CAD_CONVERT_MAX_IGES_MB:-}
+      CAD_CONVERT_MEMORY_SAFETY_MB: ${CAD_CONVERT_MEMORY_SAFETY_MB:-}
+      CAD_CONVERT_MIN_AVAILABLE_MB: ${CAD_CONVERT_MIN_AVAILABLE_MB:-}
     volumes:
       # The vault the app writes uploads into and serves models from.
       - app_vault:/app/vault
@@ -240,8 +253,9 @@ services:
 
   # ---------------------------------------------------------------------------
   # Python CAD converter — profile `cad-python`. Only for CAD_CONVERTER=python
-  # or multi; with `node` it must not run, because both would consume the same
-  # conversion jobs.
+  # or multi. It reads the setting itself: `python` consumes every conversion
+  # job, `multi` only those the jobs worker hands over, and under any other
+  # value it consumes nothing.
   # ---------------------------------------------------------------------------
   cad-converter:
     <<: *python-worker
@@ -249,6 +263,7 @@ services:
     profiles: [cad-python]
     environment:
       <<: *python-worker-env
+      CAD_CONVERTER: ${CAD_CONVERTER:-node}
       HEALTH_PORT: 3003
 
   # ---------------------------------------------------------------------------

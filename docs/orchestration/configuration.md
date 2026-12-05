@@ -421,8 +421,8 @@ For direct S3 access:
 ```bash
 S3_BUCKET=cascadia-vault
 S3_REGION=us-east-1
-S3_ACCESS_KEY=...
-S3_SECRET_KEY=...
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...
 ```
 
 ---
@@ -650,8 +650,8 @@ LOG_LEVEL=info
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault-prod
 S3_REGION=us-east-1
-S3_ACCESS_KEY=${AWS_ACCESS_KEY}
-S3_SECRET_KEY=${AWS_SECRET_KEY}
+S3_ACCESS_KEY_ID=${AWS_ACCESS_KEY}
+S3_SECRET_ACCESS_KEY=${AWS_SECRET_KEY}
 
 # Jobs
 RABBITMQ_URL=amqp://cascadia:${MQ_PASSWORD}@mq.example.com:5672

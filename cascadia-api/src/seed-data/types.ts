@@ -348,7 +348,7 @@ export interface CatalogEntryDef {
     type: string
     specs: Record<string, unknown>
   }> | null
-  electrical?: Record<string, string | null> | null
+  electrical?: Record<string, unknown> | null
   specs?: Record<string, unknown>
   stockSizes?: Array<{
     label: string

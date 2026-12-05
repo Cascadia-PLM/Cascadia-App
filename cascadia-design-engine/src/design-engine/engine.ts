@@ -38,6 +38,7 @@ import {
   settleUpstreamReentry,
 } from './iteration/upstream'
 import { hasStaleAssemblies } from './iteration/apply'
+import { reconcileVariant } from './variant'
 import type {
   BomNodeDraft,
   ConfirmableStage,
@@ -617,6 +618,14 @@ export class CollaborativeDesignEngine implements DesignEngine {
     // the stages below regenerate those and skip everything else.
     if (stage === 'bom' && session?.artifacts?.iteration?.upstreamBaseline) {
       settleUpstreamReentry(session.artifacts)
+      await DesignSessionService.updateArtifacts(sessionId, session.artifacts)
+    }
+
+    // A variant at its BOM gate: the definitions are settled, so this is
+    // where the parts the change left alone become the source design's own
+    // parts, and the ones it altered lose their geometry.
+    if (stage === 'bom' && session?.artifacts?.variant) {
+      reconcileVariant(session.artifacts, { dropGeometry: true })
       await DesignSessionService.updateArtifacts(sessionId, session.artifacts)
     }
 

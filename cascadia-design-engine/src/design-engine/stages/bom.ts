@@ -50,7 +50,7 @@ import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
  * emits a dozen large tool calls: at 16k the turn was cut off mid-call, the
  * truncated call was lost, and a continuation pass paid to redo it.
  */
-const BOM_PASS_MAX_TOKENS = 32_000
+const BOM_PASS_MAX_TOKENS = 64_000
 
 /** Bound the number of mid-stream steering restarts per request. */
 const MAX_STEERING_CONTINUATIONS = 5
@@ -598,7 +598,7 @@ export async function* runBomStage(
         // a consolidation that has already half-run.
         const consOutcome = yield* bomPass({
           tools: consolidationTools,
-          maxTokens: 16_000,
+          maxTokens: 32_000,
           maxIterations: 20,
           maxSteeringContinuations: 0,
           buildMessages: () => [

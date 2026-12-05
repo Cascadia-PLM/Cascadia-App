@@ -968,6 +968,196 @@ export function createBomTools(
     return root ? [root] : []
   }
 
+  // ── Revising a BOM that already exists ───────────────────────────────────
+  //
+  // Everything above adds. A BOM that is being revised — a variant derived
+  // from a finished design, an approved correction, a comment the user left
+  // on a part — also needs parts changed and taken out, and without these the
+  // model could only ever propose a second part beside the one it was asked
+  // to change.
+
+  const getDraftPart = toolDefinition({
+    name: 'get_draft_part',
+    description:
+      'Read the full definition of a part already in this BOM draft: its material, quantity, geometry description, interfaces and manufacturing constraints. Call it before revising a part, so the revision keeps what does not need to change.',
+    inputSchema: z.object({
+      tempId: z.string().describe('BOM node tempId'),
+    }),
+    outputSchema: z.object({
+      found: z.boolean(),
+      part: z.record(z.string(), z.unknown()).optional(),
+    }),
+  }).server((input) => {
+    const node = state.nodes.get(input.tempId)
+    if (!node) return { found: false }
+    const proposed = state.proposedParts.find((p) => p.tempId === node.tempId)
+    return {
+      found: true,
+      part: {
+        tempId: node.tempId,
+        name: node.name,
+        description: proposed?.description,
+        partType: node.partType,
+        material: node.material,
+        quantity: node.quantity,
+        rationale: node.rationale,
+        cadGenerationHint: node.cadGenerationHint,
+        parametricSpec: node.parametricSpec,
+        interfaces: node.interfaces,
+        manufacturingConstraints: node.manufacturingConstraints,
+        catalogComponentId: node.catalogComponentId,
+        requirementTempIds: node.requirementTempIds,
+        children: node.children.map((c) => ({
+          tempId: c.tempId,
+          name: c.name,
+          quantity: c.quantity,
+        })),
+      },
+    }
+  })
+
+  const revisePart = toolDefinition({
+    name: 'revise_part',
+    description:
+      'Change a part that is already in this BOM draft, in place. Use it when the user guidance, an approved correction or a comment asks for an existing part to change (a different material, size, quantity, geometry or name). Give only the fields that change; everything else is kept. Do NOT use it to turn a part into a different component — remove that part and propose the new one instead.',
+    inputSchema: z.object({
+      tempId: z.string().describe('tempId of the part to change'),
+      name: z.string().optional().describe('New part name'),
+      description: z.string().optional().describe('New part description'),
+      material: z.string().optional().describe('New material'),
+      quantity: z.number().optional().describe('New quantity in its parent'),
+      cadGenerationHint: z
+        .string()
+        .optional()
+        .describe(
+          'The complete new geometry description (3-8 sentences with exact dimensions, features, mating references). It replaces the old one, so restate what stays.',
+        ),
+      catalogComponentId: z
+        .string()
+        .uuid()
+        .optional()
+        .describe(
+          'ID from lookup_component_catalog, when the part is re-sourced',
+        ),
+      reason: z.string().describe('Why the part changes'),
+    }),
+    outputSchema: z.object({
+      success: z.boolean(),
+      message: z.string().optional(),
+    }),
+  }).server((input) => {
+    const node = state.nodes.get(input.tempId)
+    if (!node) {
+      return { success: false, message: `No part ${input.tempId} in the BOM.` }
+    }
+    if (!node.isNew) {
+      return {
+        success: false,
+        message: `"${node.name}" is an existing PLM item reused as it is. To use something different there, remove it and propose a new part.`,
+      }
+    }
+    const substantive =
+      input.name !== undefined ||
+      input.description !== undefined ||
+      input.material !== undefined ||
+      input.quantity !== undefined ||
+      input.cadGenerationHint !== undefined ||
+      input.catalogComponentId !== undefined
+    if (!substantive) {
+      return {
+        success: false,
+        message:
+          'Nothing was changed: a reason alone does not revise a part. Give the fields that change (for a geometry change, the complete new cadGenerationHint).',
+      }
+    }
+    const name = decodeEntitiesMaybe(input.name)
+    const hint = decodeEntitiesMaybe(input.cadGenerationHint)
+    // Counted on the node because not everything that defines a part lives
+    // on it: the description is on the proposal, and a part revised only
+    // there (firmware, most often) must still read as changed downstream.
+    node.definitionRevision = (node.definitionRevision ?? 0) + 1
+    if (name !== undefined) node.name = name
+    if (input.material !== undefined) node.material = input.material
+    if (input.quantity !== undefined) node.quantity = input.quantity
+    if (hint !== undefined) {
+      node.cadGenerationHint = hint
+      // A template spec describes the old shape; the hint now does the job.
+      node.parametricSpec = undefined
+    }
+    if (input.catalogComponentId !== undefined) {
+      node.catalogComponentId = input.catalogComponentId
+    }
+    node.rationale = `${node.rationale} Revised: ${decodeEntities(input.reason)}`
+    const proposed = state.proposedParts.find((p) => p.tempId === node.tempId)
+    if (proposed) {
+      if (name !== undefined) proposed.name = name
+      if (input.description !== undefined) {
+        proposed.description = decodeEntities(input.description)
+      }
+      if (input.material !== undefined) proposed.material = input.material
+      if (hint !== undefined) {
+        proposed.cadGenerationHint = hint
+        proposed.parametricSpec = undefined
+      }
+      if (input.catalogComponentId !== undefined) {
+        proposed.catalogComponentId = input.catalogComponentId
+      }
+    }
+    markNeedsReview(node)
+    rebuildAndNotify()
+    return { success: true }
+  })
+
+  const removePart = toolDefinition({
+    name: 'remove_part',
+    description:
+      'Take a part out of this BOM draft, together with everything beneath it. Use it only when the user guidance or an approved correction makes the part unnecessary (for example, the engine and its clutch when a design becomes electric). The root assembly cannot be removed.',
+    inputSchema: z.object({
+      tempId: z.string().describe('tempId of the part to remove'),
+      reason: z.string().describe('Why the part is no longer needed'),
+    }),
+    outputSchema: z.object({
+      success: z.boolean(),
+      removed: z.array(z.string()).optional(),
+      message: z.string().optional(),
+    }),
+  }).server((input) => {
+    const node = state.nodes.get(input.tempId)
+    if (!node) {
+      return { success: false, message: `No part ${input.tempId} in the BOM.` }
+    }
+    if (input.tempId === state.rootTempId) {
+      return {
+        success: false,
+        message: 'The root assembly cannot be removed. Revise it instead.',
+      }
+    }
+    const parent = findParent(state, input.tempId)
+    if (parent) {
+      parent.children = parent.children.filter((c) => c.tempId !== input.tempId)
+      markNeedsReview(parent)
+    }
+    const removed: Array<string> = []
+    const drop = (n: BomNodeDraft) => {
+      removed.push(n.name)
+      state.nodes.delete(n.tempId)
+      n.children.forEach(drop)
+    }
+    drop(node)
+    const gone = new Set(removed)
+    state.proposedParts = state.proposedParts.filter(
+      (p) => state.nodes.has(p.tempId) || !gone.has(p.name),
+    )
+    // Interface mappings that named a removed child no longer mean anything.
+    if (parent?.interfaceMappings) {
+      parent.interfaceMappings = parent.interfaceMappings.filter(
+        (m) => !JSON.stringify(m).includes(input.tempId),
+      )
+    }
+    rebuildAndNotify()
+    return { success: true, removed }
+  })
+
   const allowClarification = options?.allowClarification ?? true
 
   return [
@@ -975,6 +1165,9 @@ export function createBomTools(
     lookupComponentCatalog,
     getExistingBom,
     getItemDetails,
+    getDraftPart,
+    revisePart,
+    removePart,
     proposeNewPart,
     addExistingToBom,
     setBomParent,

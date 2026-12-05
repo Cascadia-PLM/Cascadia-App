@@ -9,6 +9,7 @@
  */
 
 import { findBoardNodes, findSoftwareNodes } from './electronics/board-brief'
+import { findWiredControllers } from './electronics/wiring'
 import { registerStageApplicability } from './stage-flow'
 import { instructionTargets } from './work-instructions/sequence'
 
@@ -31,7 +32,9 @@ export function registerMultidomainStages(
   registerStageApplicability(
     'electronics_drafting',
     (artifacts) =>
-      !!artifacts.bom && findBoardNodes(artifacts.bom.rootAssembly).length > 0,
+      !!artifacts.bom &&
+      (findBoardNodes(artifacts.bom.rootAssembly).length > 0 ||
+        findWiredControllers(artifacts.bom.rootAssembly).length > 0),
   )
   registerStageApplicability(
     'firmware_drafting',

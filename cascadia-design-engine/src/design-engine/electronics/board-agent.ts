@@ -36,7 +36,7 @@ import {
 } from '@/jobs/definitions/ecad/types'
 
 const KICAD_SERVICE = 'KiCad worker'
-const MAX_TOKENS = 32_000
+const MAX_TOKENS = 64_000
 /** Design submissions per board. Library searches are not counted. */
 export const DEFAULT_BOARD_ATTEMPTS = 8
 const MAX_LIBRARY_SEARCHES = 40

@@ -136,7 +136,7 @@ const INTERFACE_SURFACE_TOLERANCE_MM = 0.5
 const TOOL_OUTPUT_TAIL_CHARS = 2000
 const TRACEBACK_TAIL_LINES = 30
 /** Scripts are a few hundred lines at most; the summary a sentence. */
-const MAX_TOKENS = 32_000
+const MAX_TOKENS = 64_000
 
 interface Attempt {
   script: string

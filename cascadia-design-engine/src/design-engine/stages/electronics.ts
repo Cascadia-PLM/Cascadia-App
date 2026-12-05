@@ -13,6 +13,12 @@
  * One board at a time, each by the board agent (`electronics/board-agent.ts`).
  * A board that already designed cleanly is skipped on a re-run, so a stage
  * interrupted between boards resumes rather than repeats.
+ *
+ * A design with no board to lay out can still have electronics: a bought
+ * controller board wired to bought modules. For each of those the wiring
+ * agent (`electronics/wiring-agent.ts`) plans the wiring against the
+ * catalog's pinouts, producing the same pin map a board does, so the firmware
+ * that follows is written and checked the same way.
  */
 
 import { DesignSessionService } from '../session-service'
@@ -22,15 +28,24 @@ import {
   findSoftwareNodes,
 } from '../electronics/board-brief'
 import { designBoard } from '../electronics/board-agent'
+import { bomLineNames, findWiredControllers } from '../electronics/wiring'
+import { planWiring } from '../electronics/wiring-agent'
+import { buildWiringBrief, resolvePinouts } from '../electronics/wiring-brief'
 import type { DesignSession } from '../session-service'
-import type { BoardDesign, ElectronicsArtifacts } from '../multidomain-types'
+import type {
+  BoardDesign,
+  ElectronicsArtifacts,
+  WiringDesign,
+} from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts, StageEvent } from '../types'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
 
-/** Whether a session has any board for this stage to design. */
+/** Whether a session has any board to design or controller to wire. */
 export function hasElectronics(artifacts: DesignArtifacts | null): boolean {
+  if (!artifacts?.bom) return false
+  const root = artifacts.bom.rootAssembly
   return (
-    !!artifacts?.bom && findBoardNodes(artifacts.bom.rootAssembly).length > 0
+    findBoardNodes(root).length > 0 || findWiredControllers(root).length > 0
   )
 }
 
@@ -83,7 +98,11 @@ function boardFrames(design: BoardDesign) {
 export async function* runElectronicsStage(
   session: DesignSession,
   signal?: AbortSignal,
-  /** Revise one board instead of designing all: the correction loop's entry. */
+  /**
+   * Revise one board, or one controller's wiring, instead of designing all:
+   * the correction loop's entry. `boardTempId` is the board's or the
+   * controller's BOM node.
+   */
   revise?: { boardTempId: string; feedback: string },
 ): AsyncGenerator<StageEvent> {
   const artifacts = session.artifacts
@@ -199,6 +218,82 @@ export async function* runElectronicsStage(
       }
     }
 
+    // Bought controllers with no board around them: plan the wiring.
+    const controllers = findWiredControllers(artifacts.bom.rootAssembly)
+    let wired = 0
+    for (const node of controllers) {
+      if (signal?.aborted) break
+      if (revise && node.tempId !== revise.boardTempId) continue
+
+      const wirings = (electronics.wirings ??= [])
+      const existing = wirings.find((w) => w.controllerTempId === node.tempId)
+      if (!revise && existing?.status === 'wired') {
+        wired++
+        continue
+      }
+
+      yield {
+        type: 'llm_text',
+        text: `${revise ? 'Revising' : 'Planning'} wiring: ${node.name}...\n`,
+      }
+
+      const pinouts = await resolvePinouts(artifacts.bom.rootAssembly, node)
+      const notes: Array<string> = []
+      const result = await planWiring({
+        userId: session.userId,
+        programId: session.programId,
+        controllerTempId: node.tempId,
+        controllerName: node.name,
+        bomNames: bomLineNames(artifacts.bom.rootAssembly),
+        known: pinouts.known,
+        brief: buildWiringBrief(artifacts, node, pinouts, softwareNodes),
+        previous: revise && existing ? existing : undefined,
+        feedback: revise?.feedback,
+        signal,
+        usage,
+        onProviderResolved: (r) => {
+          resolved = r
+        },
+        onProgress: (text) => notes.push(text),
+      })
+      for (const note of notes) yield { type: 'llm_text', text: `${note}\n` }
+
+      const design: WiringDesign | undefined = result.design
+      if (design) {
+        if (softwareNodes.length === 1) {
+          design.firmwareTempId = softwareNodes[0]?.tempId
+        }
+        const index = wirings.findIndex(
+          (w) => w.controllerTempId === node.tempId,
+        )
+        if (index >= 0) wirings[index] = design
+        else wirings.push(design)
+      }
+
+      if (result.success) {
+        wired++
+        const assumed = result.design.unverified ?? []
+        yield {
+          type: 'llm_text',
+          text: `Wiring for "${node.name}" planned: ${result.design.modules.length} wired parts, ${result.design.nets.length} nets, ${result.design.pinMap.length} controller signals${
+            assumed.length > 0
+              ? `; pinouts assumed for ${assumed.join(', ')}`
+              : ''
+          }.${result.summary ? ` ${result.summary}` : ''}\n`,
+        }
+      } else {
+        failed++
+        if (design) design.status = 'failed'
+        yield {
+          type: 'llm_text',
+          text: `Wiring for "${node.name}" could not be completed: ${result.errorMessage}\n`,
+        }
+      }
+
+      await DesignSessionService.updateArtifacts(session.id, artifacts)
+      yield { type: 'artifact_update', artifacts: { electronics } }
+    }
+
     if (signal?.aborted || revise) return
 
     yield { type: 'stage_change', stage: 'electronics_review' }
@@ -206,7 +301,18 @@ export async function* runElectronicsStage(
     yield {
       type: 'stage_complete',
       stage: 'electronics_review',
-      summary: `Electronics design complete: ${designed}/${boardNodes.length} board${boardNodes.length === 1 ? '' : 's'} designed${failed > 0 ? `, ${failed} need attention` : ''}. Review the schematic and the draft board layout, then confirm to proceed to mechanical CAD.`,
+      summary: `Electronics design complete: ${[
+        boardNodes.length > 0
+          ? `${designed}/${boardNodes.length} board${boardNodes.length === 1 ? '' : 's'} designed`
+          : '',
+        controllers.length > 0
+          ? `${wired}/${controllers.length} controller${controllers.length === 1 ? '' : 's'} wired`
+          : '',
+      ]
+        .filter(Boolean)
+        .join(
+          ', ',
+        )}${failed > 0 ? `, ${failed} need attention` : ''}. Review the ${boardNodes.length > 0 ? 'schematic and the draft board layout' : 'wiring and the pin map'}, then confirm to proceed to mechanical CAD.`,
     }
   } catch (error) {
     const message =

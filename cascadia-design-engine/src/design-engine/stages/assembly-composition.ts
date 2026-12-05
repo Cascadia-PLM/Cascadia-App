@@ -23,12 +23,18 @@ import { assemblyFileTarget, sessionFileTargets } from '../session-file-targets'
 import { nodeBoundingBox, nodeStepFileKey } from '../bom-structure'
 import { unresolvedComments } from '../types'
 import type { DesignSession } from '../session-service'
-import type { DesignArtifacts, StageEvent } from '../types'
+import type { BomNodeDraft, DesignArtifacts, StageEvent } from '../types'
 import type {
   AssemblyChildData,
   AssemblyClarificationRequest,
 } from '@/cad-generation/assembly-planner'
+import type { Surroundings } from '@/cad-generation/assembly-surroundings'
+import type { AssemblyPlan } from '@/cad-generation/types'
 import { AssemblyPlanner } from '@/cad-generation/assembly-planner'
+import {
+  describeContents,
+  describeSurroundings,
+} from '@/cad-generation/assembly-surroundings'
 import {
   computeAssemblyOrder,
   getUnreadyChildren,
@@ -49,6 +55,9 @@ import {
   summarizeVerification,
 } from '@/cad-generation/assembly-verification'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
+
+/** How composing one node ended. */
+type ComposeOutcome = 'composed' | 'skipped' | 'failed' | 'deferred' | 'paused'
 
 export async function* runAssemblyCompositionStage(
   session: DesignSession,
@@ -143,32 +152,37 @@ export async function* runAssemblyCompositionStage(
     // in which every part had failed and nothing was rendered.
     let skipped = 0
 
-    for (const assemblyNode of assemblyOrder) {
-      if (signal?.aborted) break
-
-      // Resume-idempotent: skip assemblies that already composed (a
-      // clarification pause must not redo finished work). Legacy
-      // 'code_only' nodes are NOT skipped — re-running now renders the
-      // geometry they never got.
-      const priorStatus = assemblyNode.assemblyComposition?.status
-      // …but "complete" with no STEP means it was skipped for want of child
-      // geometry. If geometry has appeared since (failed parts regenerated),
-      // that skip is stale and the node composes now; otherwise the parent
-      // would be built around a hole where this sub-assembly should be.
-      const skippedEarlier =
-        priorStatus === 'complete' &&
-        !assemblyNode.assemblyComposition?.assemblyStepFileKey
-      if (
-        priorStatus === 'complete' &&
-        !(skippedEarlier && hasComposableGeometry(assemblyNode))
-      ) {
-        if (skippedEarlier) skipped++
-        else completed++
-        continue
-      }
+    /**
+     * Compose one assembly node: plan, verify, revise, render.
+     *
+     * `surroundings` is given when the node is a deferred group being
+     * composed with its parent — see `assembly-surroundings.ts`. The node's
+     * own deferred children are composed in here too, once this node's plan
+     * says where everything else is.
+     */
+    const composeNode = async function* (
+      assemblyNode: BomNodeDraft,
+      surroundings?: Surroundings,
+    ): AsyncGenerator<StageEvent, ComposeOutcome> {
+      // What marks this node as a group composed with its parent. Kept on
+      // every status it passes through: a later run must not try to compose
+      // it on its own.
+      const deferredMark = surroundings
+        ? {
+            deferred: true as const,
+            deferReason: assemblyNode.assemblyComposition?.deferReason,
+          }
+        : {}
+      const deferredChildren = assemblyNode.children.filter(
+        (child) => child.assemblyComposition?.deferred,
+      )
+      const directChildren = assemblyNode.children.filter(
+        (child) =>
+          !child.assemblyComposition?.deferred && !!nodeStepFileKey(child),
+      )
 
       // Check if any children have geometry to compose
-      if (!hasComposableGeometry(assemblyNode)) {
+      if (directChildren.length === 0 && deferredChildren.length === 0) {
         yield {
           type: 'llm_text',
           text: `Skipping assembly "${assemblyNode.name}" — no children have STEP geometry (e.g. all Purchase parts).`,
@@ -179,7 +193,7 @@ export async function* runAssemblyCompositionStage(
           errorMessage: 'No composable geometry — non-physical assembly',
         }
         skipped++
-        continue
+        return 'skipped'
       }
 
       // Check readiness (all Manufacture parts must have CAD complete)
@@ -191,10 +205,11 @@ export async function* runAssemblyCompositionStage(
         }
         failed++
         assemblyNode.assemblyComposition = {
+          ...deferredMark,
           status: 'failed',
           errorMessage: `Children not ready: ${unready.join(', ')}`,
         }
-        continue
+        return 'failed'
       }
 
       // Validate readiness
@@ -210,45 +225,51 @@ export async function* runAssemblyCompositionStage(
         }
         failed++
         assemblyNode.assemblyComposition = {
+          ...deferredMark,
           status: 'failed',
           errorMessage: errors,
         }
-        continue
+        return 'failed'
       }
 
       yield {
         type: 'llm_text',
-        text: `Planning assembly: ${assemblyNode.name}...`,
+        text: surroundings
+          ? `Planning "${assemblyNode.name}" against the rest of the assembly...`
+          : `Planning assembly: ${assemblyNode.name}...`,
       }
 
-      assemblyNode.assemblyComposition = { status: 'planning' }
+      assemblyNode.assemblyComposition = { ...deferredMark, status: 'planning' }
 
       try {
         // Build child data for the planner (only children with STEP files)
-        const childData: Array<AssemblyChildData> = assemblyNode.children
-          .filter((child) => !!nodeStepFileKey(child))
-          .map((child) => ({
-            tempId: child.tempId,
-            name: child.name,
-            stepFileKey: nodeStepFileKey(child) ?? '',
-            quantity: child.quantity,
-            partType: child.partType,
-            // Sub-assemblies carry their bounds on assemblyComposition
-            boundingBox: nodeBoundingBox(child),
-            // A part's frames come from its CAD script; a sub-assembly's are
-            // its children's unconsumed frames, carried up in its own
-            // coordinates when it was composed.
-            frames:
-              child.cadGeneration?.interfaceFrames ??
-              child.assemblyComposition?.exposedFrames,
-            interfaces: (child.interfaces ?? []).map((i) => ({
-              id: i.id,
-              description: i.description,
-              mateType: i.mateType,
-              locationHint: i.locationHint,
-              geometry: i.geometry,
-            })),
-          }))
+        const toChildData = (child: BomNodeDraft): AssemblyChildData => ({
+          tempId: child.tempId,
+          name: child.name,
+          stepFileKey: nodeStepFileKey(child) ?? '',
+          quantity: child.quantity,
+          partType: child.partType,
+          // Sub-assemblies carry their bounds on assemblyComposition
+          boundingBox: nodeBoundingBox(child),
+          // A part's frames come from its CAD script; a sub-assembly's are
+          // its children's unconsumed frames, carried up in its own
+          // coordinates when it was composed.
+          frames:
+            child.cadGeneration?.interfaceFrames ??
+            child.assemblyComposition?.exposedFrames,
+          // What a sub-assembly holds, and where: its box alone does not
+          // say where inside it the thing a sibling bolts to is.
+          contents: describeContents(child),
+          interfaces: (child.interfaces ?? []).map((i) => ({
+            id: i.id,
+            description: i.description,
+            mateType: i.mateType,
+            locationHint: i.locationHint,
+            geometry: i.geometry,
+          })),
+        })
+        const childData: Array<AssemblyChildData> =
+          directChildren.map(toChildData)
 
         // Plan assembly via LLM, folding in unresolved comments on this node
         // and any clarifications already answered for this stage.
@@ -261,7 +282,18 @@ export async function* runAssemblyCompositionStage(
           .filter((c) => c.stage === 'assembly_composition')
           .map((c) => ({ question: c.question, answer: c.answer }))
 
+        // A grouping below the top may turn out to be no unit at all. Only
+        // the planner can tell, and only on its first look: a group already
+        // being composed with its parent has nowhere further to defer to.
+        const mayDefer =
+          !surroundings &&
+          assemblyNode !== rootAssembly &&
+          assemblyNode.partType === 'Phantom'
+
         let clarificationRequest: AssemblyClarificationRequest | null = null
+        // An object, because it is set from a callback, which TS's flow
+        // analysis does not see.
+        const deferral: { reason: string | null } = { reason: null }
         const planOnce = (revision?: {
           previousPlanJson: string
           findings: Array<string>
@@ -277,13 +309,22 @@ export async function* runAssemblyCompositionStage(
                 priorClarifications.length > 0
                   ? priorClarifications
                   : undefined,
-              // A revision is fixing a measured fault, not asking the user.
+              // A revision is fixing a measured fault, not asking the user;
+              // and a group planned with the product in view has what a
+              // question would have asked for.
               onClarification:
-                revision || options.unattended
+                revision || surroundings || options.unattended
                   ? undefined
                   : (request) => {
                       clarificationRequest = request
                     },
+              onDefer:
+                mayDefer && !revision
+                  ? (reason) => {
+                      deferral.reason = reason
+                    }
+                  : undefined,
+              surroundings,
               usage,
               onProviderResolved: (resolved) => {
                 usageProviderRef.current = resolved
@@ -293,7 +334,31 @@ export async function* runAssemblyCompositionStage(
             },
           )
 
-        const firstPlan = await planOnce()
+        // A node holding only deferred groups has nothing of its own to
+        // plan: the groups are placed against each other, in turn.
+        const firstPlan: AssemblyPlan | null =
+          childData.length === 0
+            ? {
+                assemblyTempId: assemblyNode.tempId,
+                reasoning:
+                  'Holds only loose groups, each placed in these coordinates.',
+                placements: [],
+              }
+            : await planOnce()
+
+        if (!firstPlan && deferral.reason !== null) {
+          const reason = deferral.reason
+          assemblyNode.assemblyComposition = {
+            status: 'pending',
+            deferred: true,
+            deferReason: reason,
+          }
+          yield {
+            type: 'llm_text',
+            text: `"${assemblyNode.name}" is a loose group${reason ? ` (${reason})` : ''} — it will be placed with the rest of its parent assembly in view.`,
+          }
+          return 'deferred'
+        }
 
         // The planner asked the user instead of planning: pause the stage.
         // On answer_clarification the stage re-runs, skips completed
@@ -327,10 +392,10 @@ export async function* runAssemblyCompositionStage(
             multiSelect: request.multiSelect,
           }
           yield { type: 'paused', reason: 'Waiting for your answer...' }
-          return
+          return 'paused'
         }
 
-        if (firstPlan.placements.length === 0) {
+        if (firstPlan.placements.length === 0 && childData.length > 0) {
           throw new Error('Assembly plan has no placements')
         }
 
@@ -349,15 +414,19 @@ export async function* runAssemblyCompositionStage(
         // the planner. The best plan seen is kept — a revision can make
         // things worse, and then the earlier plan is the one rendered.
         // Children a mapping ties to another child that has geometry here.
+        // A loose group expects none of them to touch: that is what makes
+        // it one.
         const withGeometry = new Set(childData.map((c) => c.tempId))
         const expectedConnected = new Set<string>()
-        for (const mapping of assemblyNode.interfaceMappings ?? []) {
-          if (
-            withGeometry.has(mapping.partATempId) &&
-            withGeometry.has(mapping.partBTempId)
-          ) {
-            expectedConnected.add(mapping.partATempId)
-            expectedConnected.add(mapping.partBTempId)
+        if (!surroundings) {
+          for (const mapping of assemblyNode.interfaceMappings ?? []) {
+            if (
+              withGeometry.has(mapping.partATempId) &&
+              withGeometry.has(mapping.partBTempId)
+            ) {
+              expectedConnected.add(mapping.partATempId)
+              expectedConnected.add(mapping.partBTempId)
+            }
           }
         }
 
@@ -369,7 +438,7 @@ export async function* runAssemblyCompositionStage(
         // against geometry for a node that ends script-only.
         const canCheck = renderTarget !== null
 
-        for (let revision = 0; ; revision++) {
+        for (let revision = 0; childData.length > 0; revision++) {
           if (signal?.aborted) break
           if (canCheck) {
             const check = await checkAssemblyPlan({
@@ -405,6 +474,65 @@ export async function* runAssemblyCompositionStage(
         plan = best.plan
         verification = best.verification
 
+        // Now that this assembly's own parts are placed, its loose groups
+        // can be: each is planned in these coordinates against everything
+        // placed so far — the groups before it included — and then stands
+        // here exactly as planned.
+        let groupsPlaced = 0
+        for (const group of deferredChildren) {
+          if (signal?.aborted) break
+          const outcome = yield* composeNode(
+            group,
+            describeSurroundings(assemblyNode, plan),
+          )
+          if (outcome === 'paused') return 'paused'
+          const stepFileKey = nodeStepFileKey(group)
+          if (outcome !== 'composed' || !stepFileKey) continue
+          const groupData = toChildData(group)
+          childData.push(groupData)
+          renderChildren.push({
+            tempId: group.tempId,
+            name: group.name,
+            stepFileKey,
+          })
+          plan = {
+            ...plan,
+            placements: [
+              ...plan.placements,
+              {
+                tempId: group.tempId,
+                partName: group.name,
+                stepFileKey,
+                transform: {
+                  translation: { x: 0, y: 0, z: 0 },
+                  rotation: { x: 0, y: 0, z: 0 },
+                },
+                quantity: 1,
+                instance: 1,
+                source: { kind: 'fixed' },
+              },
+            ],
+          }
+          groupsPlaced++
+        }
+        if (plan.placements.length === 0) {
+          throw new Error('Nothing in this assembly could be placed')
+        }
+        // Measured once more with the groups in: what they run into is
+        // reported, though not revised here.
+        if (groupsPlaced > 0 && canCheck && !signal?.aborted) {
+          const check = await checkAssemblyPlan({
+            plan,
+            assemblyName: assemblyNode.name,
+            children: renderChildren,
+            userId: session.userId,
+            signal,
+          })
+          const revisions = verification.revisions
+          verification = summarizeVerification(plan, check, expectedConnected)
+          verification.revisions = revisions
+        }
+
         // Serialize the plan to a FreeCAD script — the human-readable record
         // of the composition, kept beside the JSON plan on the node.
         const script = generateAssemblyScript(plan, assemblyNode.name)
@@ -413,6 +541,7 @@ export async function* runAssemblyCompositionStage(
         // mates did not consume, moved into this assembly's coordinates.
         const exposedFrames = computeExposedFrames(plan, childData)
         const recorded = {
+          ...deferredMark,
           assemblyPlan: JSON.stringify(plan),
           assemblyScript: script.source,
           exposedFrames,
@@ -454,34 +583,36 @@ export async function* runAssemblyCompositionStage(
             text: `No materialized item or branch for "${assemblyNode.name}" — keeping the plan and assembly script only, no STEP rendered.`,
           }
           completed++
-        } else {
-          yield {
-            type: 'llm_text',
-            text: `Rendering assembly "${assemblyNode.name}" (${plan.placements.length} placements)...`,
-          }
-
-          const rendered = await renderAssemblyStep({
-            plan,
-            assemblyName: assemblyNode.name,
-            children: renderChildren,
-            target: renderTarget,
-            userId: session.userId,
-            signal,
-          })
-
-          assemblyNode.assemblyComposition = {
-            status: 'complete',
-            ...recorded,
-            assemblyStepFileKey: rendered.vaultFileId,
-            boundingBox: rendered.boundingBox,
-          }
-
-          yield {
-            type: 'llm_text',
-            text: `Assembly "${assemblyNode.name}" composed → ${rendered.fileName}.`,
-          }
-          completed++
+          return 'composed'
         }
+
+        yield {
+          type: 'llm_text',
+          text: `Rendering assembly "${assemblyNode.name}" (${plan.placements.length} placements)...`,
+        }
+
+        const rendered = await renderAssemblyStep({
+          plan,
+          assemblyName: assemblyNode.name,
+          children: renderChildren,
+          target: renderTarget,
+          userId: session.userId,
+          signal,
+        })
+
+        assemblyNode.assemblyComposition = {
+          status: 'complete',
+          ...recorded,
+          assemblyStepFileKey: rendered.vaultFileId,
+          boundingBox: rendered.boundingBox,
+        }
+
+        yield {
+          type: 'llm_text',
+          text: `Assembly "${assemblyNode.name}" composed → ${rendered.fileName}.`,
+        }
+        completed++
+        return 'composed'
       } catch (error) {
         const errMsg =
           error instanceof Error ? error.message : 'Assembly composition failed'
@@ -492,11 +623,61 @@ export async function* runAssemblyCompositionStage(
         // Preserve any plan/script captured before the failure
         assemblyNode.assemblyComposition = {
           ...assemblyNode.assemblyComposition,
+          ...deferredMark,
           status: 'failed',
           errorMessage: errMsg,
         }
         failed++
+        return 'failed'
       }
+    }
+
+    for (const assemblyNode of assemblyOrder) {
+      if (signal?.aborted) break
+
+      // Resume-idempotent: skip assemblies that already composed (a
+      // clarification pause must not redo finished work). Legacy
+      // 'code_only' nodes are NOT skipped — re-running now renders the
+      // geometry they never got.
+      const priorStatus = assemblyNode.assemblyComposition?.status
+
+      // A loose group is composed by its parent, with the parent's other
+      // parts in view, and never here — including on a later run, where the
+      // parent recomposing is what recomposes it.
+      if (
+        assemblyNode.assemblyComposition?.deferred &&
+        assemblyNode !== rootAssembly
+      ) {
+        continue
+      }
+
+      // …but "complete" with no STEP means it was skipped for want of child
+      // geometry. If geometry has appeared since (failed parts regenerated),
+      // that skip is stale and the node composes now; otherwise the parent
+      // would be built around a hole where this sub-assembly should be.
+      const skippedEarlier =
+        priorStatus === 'complete' &&
+        !assemblyNode.assemblyComposition?.assemblyStepFileKey
+      if (
+        priorStatus === 'complete' &&
+        !(skippedEarlier && hasComposableGeometry(assemblyNode))
+      ) {
+        if (skippedEarlier) skipped++
+        else {
+          // …and the groups it composed with it.
+          completed +=
+            1 +
+            assemblyNode.children.filter(
+              (child) =>
+                child.assemblyComposition?.deferred &&
+                child.assemblyComposition.status === 'complete',
+            ).length
+        }
+        continue
+      }
+
+      const outcome = yield* composeNode(assemblyNode)
+      if (outcome === 'paused') return
 
       // Update progress
       if (artifacts.cadGenerationState) {
@@ -514,6 +695,20 @@ export async function* runAssemblyCompositionStage(
       }
 
       await DesignSessionService.updateArtifacts(session.id, artifacts)
+    }
+
+    // A loose group whose parent never composed was never placed at all.
+    for (const node of assemblyOrder) {
+      const composition = node.assemblyComposition
+      if (composition?.deferred && composition.status === 'pending') {
+        node.assemblyComposition = {
+          ...composition,
+          status: 'failed',
+          errorMessage:
+            'A loose group is placed with its parent assembly, and the parent could not be composed',
+        }
+        failed++
+      }
     }
 
     // Finalize

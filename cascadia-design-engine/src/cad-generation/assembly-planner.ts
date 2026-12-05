@@ -25,10 +25,15 @@ import {
 } from './assembly-plan-resolver'
 import type { BomNodeDraft } from '@/design-engine/types'
 import type { Frame } from './mate-solver'
+import type { Landmark, Surroundings } from './assembly-surroundings'
 import type { AssemblyPlan, BoundingBox3D } from './types'
 import type { UsageAccumulator } from '@/ai/usage'
 import { getAdapter, loadProviderConfig } from '@/ai/adapters'
 import { maxOutputTokens } from '@/ai/chat-options'
+import {
+  streamChunkError,
+  streamChunkErrorToError,
+} from '@/design-engine/stages/stream-error'
 
 export interface AssemblyClarificationRequest {
   questionId: string
@@ -80,6 +85,19 @@ export interface PlanAssemblyOptions {
     previousPlanJson: string
     findings: Array<string>
   }
+  /**
+   * When provided, the planner may answer that this grouping cannot be
+   * composed on its own — its members mount to parts outside it — instead of
+   * planning; planAssembly then returns null and the caller composes the
+   * group with its parent. See `assembly-surroundings.ts`.
+   */
+  onDefer?: (reason: string) => void
+  /**
+   * The rest of the parent assembly, already placed, in the parent's
+   * coordinates. Given, the group is planned *in those coordinates*, against
+   * what is there, and will be dropped into the parent without being moved.
+   */
+  surroundings?: Surroundings
 }
 
 export interface AssemblyChildData {
@@ -97,6 +115,12 @@ export interface AssemblyChildData {
    * placed with an explicit transform.
    */
   frames?: Array<{ id: string } & Frame>
+  /**
+   * For a composed sub-assembly: what it holds and where each piece sits, in
+   * the sub-assembly's own coordinates. Its bounding box alone says nothing
+   * about where, inside a frame a metre long, the tab a part bolts to is.
+   */
+  contents?: { landmarks: Array<Landmark>; omitted: number }
   interfaces: Array<{
     id: string
     description: string
@@ -113,8 +137,28 @@ export interface AssemblyChildData {
 /**
  * Thinking is always on for current Claude models and counts against the
  * output cap; a multi-part plan with mates needs the room.
+ *
+ * And the room it needs grows with the assembly: a placement is a few dozen
+ * tokens of JSON and at least as much reasoning. A fixed 24k was enough for
+ * a dozen parts and cut a welded frame of seventy placements off mid-object,
+ * which then read as "no JSON found" — an assembly failed for being large.
  */
-const PLAN_MAX_TOKENS = 24_000
+const PLAN_BASE_TOKENS = 48_000
+const PLAN_TOKENS_PER_PLACEMENT = 1200
+const PLAN_MAX_TOKENS = 128_000
+/** How many times a plan cut off at the output cap is asked for again. */
+const PLAN_TRUNCATION_RETRIES = 1
+
+export function planTokenBudget(childData: Array<AssemblyChildData>): number {
+  const placements = childData.reduce(
+    (sum, child) => sum + Math.max(1, Math.round(child.quantity ?? 1)),
+    0,
+  )
+  return Math.min(
+    PLAN_MAX_TOKENS,
+    PLAN_BASE_TOKENS + PLAN_TOKENS_PER_PLACEMENT * placements,
+  )
+}
 
 export class AssemblyPlanner {
   /**
@@ -144,9 +188,11 @@ export class AssemblyPlanner {
       options?.userNotes,
       options?.priorClarifications,
       options?.revision,
+      options?.surroundings,
     )
-
-    const messages = [{ role: 'user' as const, content: prompt }]
+    const systemPrompts = [ASSEMBLY_SYSTEM_PROMPT]
+    if (options?.surroundings) systemPrompts.push(SURROUNDINGS_SYSTEM_PROMPT)
+    else if (options?.onDefer) systemPrompts.push(DEFER_SYSTEM_PROMPT)
 
     // Clarification escape hatch: the planner may ask the user one question
     // instead of guessing (e.g. ambiguous orientation with no mappings).
@@ -200,32 +246,62 @@ export class AssemblyPlanner {
       }
     }
 
-    const stream = chat({
-      adapter,
-      systemPrompts: [ASSEMBLY_SYSTEM_PROMPT],
-      messages,
-      ...(tools ? { tools } : {}),
-      // One plan per assembly node, never a conversation to resume.
-      threadId: `assembly-plan-${assemblyNode.tempId}-${crypto.randomUUID()}`,
-      modelOptions: maxOutputTokens(adapter, PLAN_MAX_TOKENS),
-      abortController,
-    })
-
     // The plan is the newest message that said anything: a turn that asks a
     // clarifying question first opens a second message for its answer.
     let fullResponse = ''
-    let currentMessageId: string | undefined
-    for await (const chunk of stream) {
-      // Before the breaks below: a clarification round and an abort both still
-      // spent whatever the model had already billed for.
-      options?.usage?.observe(chunk)
-      if (clarificationRef.request) break
-      if (chunk.type === EventType.TEXT_MESSAGE_CONTENT) {
-        if (chunk.messageId !== currentMessageId) {
-          currentMessageId = chunk.messageId
-          fullResponse = ''
+    for (let attempt = 0; ; attempt++) {
+      const stream = chat({
+        adapter,
+        systemPrompts,
+        messages: [
+          {
+            role: 'user' as const,
+            content:
+              attempt === 0
+                ? prompt
+                : `${prompt}
+
+## Important
+Your previous reply was cut off at the output limit before the JSON was complete, so none of it could be used. Keep "reasoning" to three sentences and write the placements compactly: leave out "twistDeg", "gapMm" and "offset" wherever they are zero.`,
+          },
+        ],
+        ...(tools ? { tools } : {}),
+        // One plan per assembly node, never a conversation to resume.
+        threadId: `assembly-plan-${assemblyNode.tempId}-${crypto.randomUUID()}`,
+        modelOptions: maxOutputTokens(adapter, planTokenBudget(childData)),
+        abortController,
+      })
+
+      fullResponse = ''
+      let truncated = false
+      let currentMessageId: string | undefined
+      for await (const chunk of stream) {
+        // Before the breaks below: a clarification round and an abort both
+        // still spent whatever the model had already billed for.
+        options?.usage?.observe(chunk)
+        if (clarificationRef.request) break
+        // The adapter reports a failed request as a chunk, not a throw. Left
+        // unread, a refused or cut-off request became an empty reply and the
+        // misleading "no JSON found".
+        const chunkError = streamChunkError(chunk)
+        if (chunkError?.fatal) throw streamChunkErrorToError(chunkError)
+        if (chunkError) truncated = true
+        if (chunk.type === EventType.TEXT_MESSAGE_CONTENT) {
+          if (chunk.messageId !== currentMessageId) {
+            currentMessageId = chunk.messageId
+            fullResponse = ''
+          }
+          fullResponse += chunk.delta
         }
-        fullResponse += chunk.delta
+      }
+      if (clarificationRef.request || !truncated) break
+      if (
+        attempt >= PLAN_TRUNCATION_RETRIES ||
+        abortController.signal.aborted
+      ) {
+        throw new Error(
+          `The assembly plan for "${assemblyNode.name}" was cut off at the output limit twice. It has too many parts to plan in one pass — group some of them into a sub-assembly.`,
+        )
       }
     }
 
@@ -234,9 +310,57 @@ export class AssemblyPlanner {
       return null
     }
 
+    if (options?.onDefer && !options.surroundings) {
+      const reason = readDeferral(fullResponse)
+      if (reason !== null) {
+        options.onDefer(reason)
+        return null
+      }
+    }
+
     return parseAssemblyPlan(assemblyNode.tempId, fullResponse, childData)
   }
 }
+
+/**
+ * Offered for a grouping (a Phantom node below the top): the one question
+ * only the planner can answer, because it turns on what the parts are.
+ */
+const DEFER_SYSTEM_PROMPT = `## A grouping that is not a unit
+This assembly is a grouping in the bill of materials, and a grouping is not always something you can build on a bench and then carry to the product. Before planning, decide which this is:
+
+- A UNIT: its parts fasten to each other, and it goes onto the product as one piece — an axle with its bearings, hubs and brake; a steering column; a gearbox. Plan it as usual.
+- A LOOSE GROUP: its parts each mount to something OUTSIDE the group, and their positions relative to each other are set by the product, not by one another — wheels that go on different axles, a seat and a pedal plate that both bolt to the frame, guards and panels that hang on tabs around the chassis, padding, labels, a flag, a harness. Nothing listed here says where on the product those mounting points are, so any plan you wrote would be a guess.
+
+For a LOOSE GROUP respond with ONLY: { "defer": true, "reason": "one sentence: what the members mount to" }
+It will then be given back to you with the rest of the product in view. When in doubt between the two, defer.`
+
+/** Added when a deferred group comes back with its parent in view. */
+const SURROUNDINGS_SYSTEM_PROMPT = `## This group is placed in the product's coordinates
+This assembly is a loose group: its parts mount to parts of the product that are outside it. The section "The rest of the product" lists every piece already in place — its name and the box it occupies — in the PARENT assembly's coordinates. Plan this group in those same coordinates, so that each part sits where it is mounted on the product. The group as a whole will then be dropped into the parent with no move at all.
+
+That changes three of the rules above:
+- There is no base part at the origin. Give each part mode "fixed" with the transform that puts it at its mounting point, or mate it to another part of this group that is.
+- Work each transform out from the landmarks: find the piece this part mounts to, read its box, and put this part's mounting face against it. A part's own bounding box is in its own coordinates; after your rotation and translation it must land beside its mount, not inside it and not floating clear of it.
+- A mate's "to" can only name another part of THIS group. The listed pieces are not children here and cannot be mated to: read where their boxes and mounting features are and write a fixed transform that lands this part on them.
+- Parts must not pass through the listed pieces either. A seat sits on its tabs, between the rails; a wheel is outboard of its hub.
+
+Use the same axes the landmarks show (which way is forward, which way is up, where the ground is) rather than assuming them.`
+
+function readDeferral(response: string): string | null {
+  const json = extractJsonObject(response)
+  if (!json) return null
+  try {
+    const parsed = JSON.parse(json) as { defer?: unknown; reason?: unknown }
+    if (parsed.defer !== true) return null
+    return typeof parsed.reason === 'string' ? parsed.reason : ''
+  } catch {
+    return null
+  }
+}
+
+const boxText = (box: BoundingBox3D) =>
+  `x ${num(box.minX)}..${num(box.maxX)}, y ${num(box.minY)}..${num(box.maxY)}, z ${num(box.minZ)}..${num(box.maxZ)}`
 
 const ASSEMBLY_SYSTEM_PROMPT = `You are a mechanical engineer planning how the parts of one assembly go together. You decide which feature of each part meets which feature of another; the exact position and orientation that follows from that is computed for you, so do not do rotation arithmetic in your head when a mate can express it.
 
@@ -291,6 +415,7 @@ function buildAssemblyPlanPrompt(
   userNotes?: Array<string>,
   priorClarifications?: Array<{ question: string; answer: string }>,
   revision?: PlanAssemblyOptions['revision'],
+  surroundings?: Surroundings,
 ): string {
   let prompt = `## Assembly: ${assemblyNode.name}\n`
   if (assemblyNode.rationale) {
@@ -312,6 +437,22 @@ function buildAssemblyPlanPrompt(
     }
   }
 
+  if (surroundings) {
+    prompt += `\n## The rest of the product (already placed, parent coordinates, mm)\n`
+    for (const landmark of surroundings.landmarks) {
+      prompt += `- ${landmark.name}: ${boxText(landmark.box)}\n`
+    }
+    if (surroundings.omitted > 0) {
+      prompt += `- … and ${surroundings.omitted} smaller pieces not listed\n`
+    }
+    if (surroundings.frames.length > 0) {
+      prompt += `\nMounting features on those pieces (a point on the feature and the direction it faces):\n`
+      for (const frame of surroundings.frames) {
+        prompt += `- ${frame.owner} [${frame.id}]: ${frameText(frame)}\n`
+      }
+    }
+  }
+
   prompt += `\n## Child Parts\n`
   for (const child of childData) {
     const quantity = child.quantity ?? 1
@@ -321,6 +462,16 @@ function buildAssemblyPlanPrompt(
     if (child.boundingBox) {
       const bb = child.boundingBox
       prompt += `Bounding box (own coordinates): min ${vecText({ x: bb.minX, y: bb.minY, z: bb.minZ })}, max ${vecText({ x: bb.maxX, y: bb.maxY, z: bb.maxZ })} — size ${num(bb.maxX - bb.minX)} × ${num(bb.maxY - bb.minY)} × ${num(bb.maxZ - bb.minZ)} mm\n`
+    }
+
+    if (child.contents && child.contents.landmarks.length > 0) {
+      prompt += `Contains (own coordinates):\n`
+      for (const landmark of child.contents.landmarks) {
+        prompt += `  · ${landmark.name}: ${boxText(landmark.box)}\n`
+      }
+      if (child.contents.omitted > 0) {
+        prompt += `  · … and ${child.contents.omitted} smaller pieces not listed\n`
+      }
     }
 
     const frames = new Map((child.frames ?? []).map((f) => [f.id, f]))

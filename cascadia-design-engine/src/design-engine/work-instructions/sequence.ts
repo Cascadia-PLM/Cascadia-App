@@ -49,11 +49,16 @@ export function parseAssemblyPlan(node: BomNodeDraft): AssemblyPlan | null {
  * built from sub-assemblies that must already exist, so its instruction
  * comes after theirs. An assembly with no composed placements has nothing a
  * sequence could be planned from and is left out.
+ *
+ * So is an assembly the session reuses rather than creates — one a variant
+ * shares with the design it was derived from. It is an existing item that
+ * already has its instruction, and nothing beneath it is new either.
  */
 export function assemblyTargets(root: BomNodeDraft): Array<BomNodeDraft> {
   const found: Array<BomNodeDraft> = []
   const walk = (node: BomNodeDraft) => {
     if (!isAssemblyNode(node)) return
+    if (!node.isNew && node.existingItemId) return
     node.children.forEach(walk)
     const plan = parseAssemblyPlan(node)
     if (plan && plan.placements.length > 0) found.push(node)

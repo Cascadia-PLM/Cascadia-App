@@ -910,6 +910,9 @@
                     "anyOf": [
                       {
                         "properties": {
+                          "anyPinPeripherals": {
+                            "type": "boolean"
+                          },
                           "current": {
                             "type": [
                               "string",
@@ -922,11 +925,72 @@
                               "null"
                             ]
                           },
+                          "logicVoltage": {
+                            "type": "number"
+                          },
                           "pinout": {
                             "type": [
                               "string",
                               "null"
                             ]
+                          },
+                          "pins": {
+                            "items": {
+                              "properties": {
+                                "capabilities": {
+                                  "items": {
+                                    "enum": [
+                                      "adc",
+                                      "dac",
+                                      "pwm",
+                                      "i2c_sda",
+                                      "i2c_scl",
+                                      "spi",
+                                      "uart_tx",
+                                      "uart_rx",
+                                      "input_only",
+                                      "strapping",
+                                      "reserved"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "frameworkPin": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "io",
+                                    "input",
+                                    "output",
+                                    "power_in",
+                                    "power_out",
+                                    "ground",
+                                    "passive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "voltage": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "kind"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "platformBoard": {
+                            "type": "string"
                           },
                           "power": {
                             "type": [
@@ -1333,6 +1397,9 @@
                           "anyOf": [
                             {
                               "properties": {
+                                "anyPinPeripherals": {
+                                  "type": "boolean"
+                                },
                                 "current": {
                                   "type": [
                                     "string",
@@ -1345,11 +1412,72 @@
                                     "null"
                                   ]
                                 },
+                                "logicVoltage": {
+                                  "type": "number"
+                                },
                                 "pinout": {
                                   "type": [
                                     "string",
                                     "null"
                                   ]
+                                },
+                                "pins": {
+                                  "items": {
+                                    "properties": {
+                                      "capabilities": {
+                                        "items": {
+                                          "enum": [
+                                            "adc",
+                                            "dac",
+                                            "pwm",
+                                            "i2c_sda",
+                                            "i2c_scl",
+                                            "spi",
+                                            "uart_tx",
+                                            "uart_rx",
+                                            "input_only",
+                                            "strapping",
+                                            "reserved"
+                                          ],
+                                          "type": "string"
+                                        },
+                                        "type": "array"
+                                      },
+                                      "frameworkPin": {
+                                        "type": "string"
+                                      },
+                                      "kind": {
+                                        "enum": [
+                                          "io",
+                                          "input",
+                                          "output",
+                                          "power_in",
+                                          "power_out",
+                                          "ground",
+                                          "passive"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "type": "string"
+                                      },
+                                      "note": {
+                                        "type": "string"
+                                      },
+                                      "voltage": {
+                                        "type": "number"
+                                      }
+                                    },
+                                    "required": [
+                                      "label",
+                                      "kind"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "type": "array"
+                                },
+                                "platformBoard": {
+                                  "type": "string"
                                 },
                                 "power": {
                                   "type": [
@@ -1637,6 +1765,9 @@
                     "anyOf": [
                       {
                         "properties": {
+                          "anyPinPeripherals": {
+                            "type": "boolean"
+                          },
                           "current": {
                             "type": [
                               "string",
@@ -1649,11 +1780,72 @@
                               "null"
                             ]
                           },
+                          "logicVoltage": {
+                            "type": "number"
+                          },
                           "pinout": {
                             "type": [
                               "string",
                               "null"
                             ]
+                          },
+                          "pins": {
+                            "items": {
+                              "properties": {
+                                "capabilities": {
+                                  "items": {
+                                    "enum": [
+                                      "adc",
+                                      "dac",
+                                      "pwm",
+                                      "i2c_sda",
+                                      "i2c_scl",
+                                      "spi",
+                                      "uart_tx",
+                                      "uart_rx",
+                                      "input_only",
+                                      "strapping",
+                                      "reserved"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "type": "array"
+                                },
+                                "frameworkPin": {
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "enum": [
+                                    "io",
+                                    "input",
+                                    "output",
+                                    "power_in",
+                                    "power_out",
+                                    "ground",
+                                    "passive"
+                                  ],
+                                  "type": "string"
+                                },
+                                "label": {
+                                  "type": "string"
+                                },
+                                "note": {
+                                  "type": "string"
+                                },
+                                "voltage": {
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "label",
+                                "kind"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "platformBoard": {
+                            "type": "string"
                           },
                           "power": {
                             "type": [
@@ -7707,6 +7899,68 @@
             "$ref": "#/components/responses/ServerError"
           }
         },
+        "tags": [
+          "Design Engine"
+        ]
+      }
+    },
+    "/api/v1/design-engine/sessions/{id}/variant": {
+      "post": {
+        "description": "Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.",
+        "operationId": "postApiV1DesignEngineSessionsByIdVariant",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "changeBrief": {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "changeBrief"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Start a variant of a finished design session",
         "tags": [
           "Design Engine"
         ]

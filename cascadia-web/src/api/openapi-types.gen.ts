@@ -1650,6 +1650,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/design-engine/sessions/{id}/variant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a variant of a finished design session
+         * @description Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.
+         */
+        post: operations["postApiV1DesignEngineSessionsByIdVariant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/designs": {
         parameters: {
             query?: never;
@@ -6696,9 +6716,21 @@ export interface operations {
                         [key: string]: unknown;
                     }) | null;
                     electrical?: {
+                        anyPinPeripherals?: boolean;
                         current?: string | null;
                         interface?: string | null;
+                        logicVoltage?: number;
                         pinout?: string | null;
+                        pins?: {
+                            capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                            frameworkPin?: string;
+                            /** @enum {string} */
+                            kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                            label: string;
+                            note?: string;
+                            voltage?: number;
+                        }[];
+                        platformBoard?: string;
                         power?: string | null;
                         voltage?: string | null;
                     } | null;
@@ -6862,9 +6894,21 @@ export interface operations {
                             [key: string]: unknown;
                         }) | null;
                         electrical?: {
+                            anyPinPeripherals?: boolean;
                             current?: string | null;
                             interface?: string | null;
+                            logicVoltage?: number;
                             pinout?: string | null;
+                            pins?: {
+                                capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                                frameworkPin?: string;
+                                /** @enum {string} */
+                                kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                                label: string;
+                                note?: string;
+                                voltage?: number;
+                            }[];
+                            platformBoard?: string;
                             power?: string | null;
                             voltage?: string | null;
                         } | null;
@@ -6959,9 +7003,21 @@ export interface operations {
                         [key: string]: unknown;
                     }) | null;
                     electrical?: {
+                        anyPinPeripherals?: boolean;
                         current?: string | null;
                         interface?: string | null;
+                        logicVoltage?: number;
                         pinout?: string | null;
+                        pins?: {
+                            capabilities?: ("adc" | "dac" | "pwm" | "i2c_sda" | "i2c_scl" | "spi" | "uart_tx" | "uart_rx" | "input_only" | "strapping" | "reserved")[];
+                            frameworkPin?: string;
+                            /** @enum {string} */
+                            kind: "io" | "input" | "output" | "power_in" | "power_out" | "ground" | "passive";
+                            label: string;
+                            note?: string;
+                            voltage?: number;
+                        }[];
+                        platformBoard?: string;
                         power?: string | null;
                         voltage?: string | null;
                     } | null;
@@ -9620,6 +9676,31 @@ export interface operations {
                     /** @enum {string} */
                     targetStage?: "toolset_review" | "requirements_review" | "bom_review";
                     tempId?: string;
+                };
+            };
+        };
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1DesignEngineSessionsByIdVariant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    changeBrief: string;
+                    title?: string;
                 };
             };
         };

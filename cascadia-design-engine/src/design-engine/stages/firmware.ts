@@ -5,8 +5,8 @@
  * Firmware stage: write the firmware for every Software part in the BOM.
  *
  * Runs after the boards are designed and the assembly composed, because it
- * depends on both being settled: the board's pin map says which pin does
- * what, and the mechanical design says what the pins are attached to (the
+ * depends on both being settled: the pin map — of the board as designed, or
+ * of a bought controller as wired — says which pin does what, and the mechanical design says what the pins are attached to (the
  * reduction ratio behind a stepper, the stroke between two end stops). One
  * firmware unit per Software node, each by the firmware agent
  * (`firmware/firmware-agent.ts`); a unit that already builds is skipped on a
@@ -19,12 +19,19 @@ import {
   findParent,
   findSoftwareNodes,
 } from '../electronics/board-brief'
-import { guessPlatformBoard, writeFirmware } from '../firmware/firmware-agent'
+import { describeWiring, wiringFor } from '../electronics/wiring'
+import {
+  PIN_HEADER_PATH,
+  guessPlatformBoard,
+  pinHeader,
+  writeFirmware,
+} from '../firmware/firmware-agent'
 import type { DesignSession } from '../session-service'
 import type {
   BoardDesign,
   FirmwareArtifacts,
   FirmwareUnit,
+  WiringDesign,
 } from '../multidomain-types'
 import type { BomNodeDraft, DesignArtifacts, StageEvent } from '../types'
 import { UsageAccumulator, recordLlmUsage } from '@/ai/usage'
@@ -71,6 +78,8 @@ export function buildFirmwareBrief(
   artifacts: DesignArtifacts,
   software: BomNodeDraft,
   board: BoardDesign | undefined,
+  /** The wiring it runs on, for a bought controller with no designed board. */
+  wiring?: WiringDesign,
 ): string {
   const sections: Array<string> = []
   sections.push(`Product: ${artifacts.description}`)
@@ -108,6 +117,27 @@ export function buildFirmwareBrief(
         'Supply rails: ' +
           board.rails.map((r) => `${r.net} ${r.voltage} V`).join(', ') +
           '. Analog readings are relative to the MCU supply unless the board says otherwise.',
+      )
+    }
+  }
+
+  if (!board && wiring) {
+    sections.push(
+      `Runs on: ${wiring.name}, a bought controller board wired to bought modules (no custom circuit board).${wiring.platformBoard ? ` Build for PlatformIO board "${wiring.platformBoard}".` : ''}`,
+    )
+    sections.push(
+      'Signals (the pin map of the wiring as planned):\n' +
+        wiring.pinMap
+          .map(
+            (p) =>
+              `- ${p.signal}: ${p.function}${p.activeLow ? ', active low' : ''} on ${p.frameworkPin}${p.description ? ` — ${p.description}` : ''}`,
+          )
+          .join('\n'),
+    )
+    sections.push(`How it is wired:\n${describeWiring(wiring)}`)
+    if (wiring.logicVoltage) {
+      sections.push(
+        `The controller's logic and ADC reference are ${wiring.logicVoltage} V.`,
       )
     }
   }
@@ -162,6 +192,10 @@ export function buildFirmwareBrief(
   return sections.join('\n\n')
 }
 
+/** What a unit is told when the pins it was built against have moved. */
+const PINS_CHANGED =
+  'The pin map changed after this firmware was written: the wiring was planned again, and the generated pin header in the workspace is the new one. Bring the firmware into line with it — use every signal the header now defines, drop any it no longer has, and address no pin by a literal number. Change nothing else.'
+
 export async function* runFirmwareStage(
   session: DesignSession,
   signal?: AbortSignal,
@@ -197,15 +231,33 @@ export async function* runFirmwareStage(
       const existing = firmware.units.find(
         (u) => u.softwareTempId === node.tempId,
       )
-      if (!revise && existing?.status === 'built') {
+      const board = boardFor(artifacts, node)
+      const wiring = board ? undefined : wiringFor(artifacts, node.tempId)
+      const pinMap = board?.pinMap ?? wiring?.pinMap ?? []
+
+      // Firmware that builds is kept only while it was built against the pin
+      // map the board or wiring has now. A correction upstream re-plans the
+      // wiring, and the unit that built against the old pins would otherwise
+      // be passed over here and fail the pin-compatibility check for good.
+      const builtHeader = existing?.files.find(
+        (f) => f.path === PIN_HEADER_PATH,
+      )?.content
+      const pinsChanged =
+        existing?.status === 'built' &&
+        pinMap.length > 0 &&
+        builtHeader !== pinHeader(pinMap)
+      if (!revise && existing?.status === 'built' && !pinsChanged) {
         built++
         continue
       }
-
-      const board = boardFor(artifacts, node)
+      const update = revise ?? (pinsChanged ? { feedback: PINS_CHANGED } : null)
+      const target = board?.name ?? wiring?.name
+      const mcu =
+        boardMcu(board) ??
+        (wiring ? `${wiring.platformBoard ?? ''} ${wiring.name}` : undefined)
       yield {
         type: 'llm_text',
-        text: `${revise ? 'Revising' : 'Writing'} firmware: ${node.name}${board ? ` for ${board.name}` : ''}...\n`,
+        text: `${revise ? 'Revising' : pinsChanged ? 'Updating to the new pin map' : 'Writing'} firmware: ${node.name}${target ? ` for ${target}` : ''}...\n`,
       }
 
       const notes: Array<string> = []
@@ -215,18 +267,18 @@ export async function* runFirmwareStage(
         programId: session.programId,
         softwareTempId: node.tempId,
         name: node.name,
-        brief: buildFirmwareBrief(artifacts, node, board),
-        pinMap: board?.pinMap ?? [],
-        mcu: boardMcu(board),
+        brief: buildFirmwareBrief(artifacts, node, board, wiring),
+        pinMap,
+        mcu,
         previous:
-          revise && existing
+          update && existing
             ? {
                 files: existing.files,
                 libDeps: existing.libDeps,
                 platformBoard: existing.platformBoard,
               }
             : undefined,
-        feedback: revise?.feedback,
+        feedback: update?.feedback,
         signal,
         usage,
         onProviderResolved: (r) => {
@@ -246,7 +298,7 @@ export async function* runFirmwareStage(
           : (existing ?? {
               softwareTempId: node.tempId,
               name: node.name,
-              platformBoard: guessPlatformBoard(boardMcu(board)),
+              platformBoard: guessPlatformBoard(mcu),
               files: [],
               status: 'failed',
             }))
@@ -258,7 +310,7 @@ export async function* runFirmwareStage(
             ...(unit.issues ?? []).filter((i) => i !== result.errorMessage),
           ]
         }
-        unit.boardTempId = board?.boardTempId
+        unit.boardTempId = board?.boardTempId ?? wiring?.controllerTempId
         const index = firmware.units.findIndex(
           (u) => u.softwareTempId === node.tempId,
         )

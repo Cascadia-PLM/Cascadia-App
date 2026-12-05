@@ -22,6 +22,30 @@ export interface LabBrief {
 
 const SHOP = `Shop: one FDM printer (Prusa MK4-class, 250 x 210 x 220 mm, 0.4 mm nozzle, PLA and PETG), a drill press, hand tools, a soldering iron. No CNC, no laser. Buy standard hardware and electronics off the shelf. Metric fasteners. Hobby budget (under $150). Prefer in-house printed parts; purchase anything that is a standard component.`
 
+/** The home metal shop the tool seed (`npm run db:seed:tools`) describes. */
+const METAL_SHOP = `Shop: a home metal shop — MIG welder, benchtop manual mill and 7 x 14 lathe, band saw, drill press, angle grinder, bench grinder, a 36 in sheet-metal brake, an FDM printer and hand tools. No CNC, no laser or plasma table, no tube bender: bent tubes are sent out, straight tubes are cut, notched and welded in-house. Buy standard components off the shelf (engine or motor, wheels, tires, bearings, sprockets, chain, brake, seat, steering wheel, fasteners).`
+
+/** What any kart must account for, whatever drives it. */
+const KART_COMMON_EXPECT: LabBrief['expect'] = [
+  { label: 'Welded frame / chassis', anyOf: ['frame', 'chassis'] },
+  { label: 'Roll cage', anyOf: ['roll cage', 'cage', 'roll hoop', 'hoop'] },
+  { label: 'Rear axle', anyOf: ['axle'] },
+  { label: 'Axle bearings', anyOf: ['bearing', 'pillow block'] },
+  { label: 'Drive chain', anyOf: ['chain'] },
+  { label: 'Sprockets', anyOf: ['sprocket'] },
+  { label: 'Wheels', anyOf: ['wheel', 'rim'] },
+  { label: 'Tires', anyOf: ['tire', 'tyre'] },
+  { label: 'Brake', anyOf: ['brake', 'caliper', 'disc', 'rotor'] },
+  { label: 'Steering wheel', anyOf: ['steering wheel'] },
+  { label: 'Steering shaft / column', anyOf: ['steering shaft', 'column'] },
+  { label: 'Tie rods', anyOf: ['tie rod', 'tie-rod'] },
+  { label: 'Spindles / kingpins', anyOf: ['spindle', 'kingpin', 'knuckle'] },
+  { label: 'Seat', anyOf: ['seat'] },
+  { label: 'Harness / seat belt', anyOf: ['harness', 'belt'] },
+  { label: 'Pedals', anyOf: ['pedal'] },
+  { label: 'Fasteners', anyOf: ['bolt', 'screw', 'nut'] },
+]
+
 export const BRIEFS: Array<LabBrief> = [
   {
     id: 'pan-tilt',
@@ -172,6 +196,91 @@ export const BRIEFS: Array<LabBrief> = [
       { label: 'Barrel jack', anyOf: ['barrel', 'dc jack', 'power jack'] },
       { label: 'Feet', anyOf: ['feet', 'foot'] },
       { label: 'Motor fasteners M3', anyOf: ['m3'] },
+      { label: 'Firmware', anyOf: ['firmware', 'software'] },
+    ],
+  },
+  {
+    id: 'go-kart',
+    description:
+      "Let's design a go-kart. Top speed 30mph. Single-seater. Roll cage. We'll send tubes out for bending, but everything else we'll do in-house. Paved road only, large-adult capacity. Gas engine.",
+    persona: `${METAL_SHOP} Driver up to 6 ft 4 in (193 cm) and 275 lb (125 kg). Yard-kart style, not a racing kart: a welded steel tube frame with a roll cage over the driver, about 1.9 m long and 1.2 m wide, ground clearance about 60 mm since it only runs on pavement. Engine is a 212 cc 6.5 hp horizontal-shaft four-stroke (Predator 212 class, 3/4 in keyed shaft, its own fuel tank), driving a 1 in keyed live rear axle through a centrifugal clutch and #35 chain; pick the sprockets for about 30 mph at 3600 rpm. Wheels and tires are purchased kart items (about 11 in rear, 10 in front, on 5 in rims). One mechanical or hydraulic disc brake on the rear axle. Ackermann steering with a steering wheel, a shaft with a pitman arm, two tie rods and kingpin spindles. Purchased bucket seat with a four-point harness. Throttle and brake pedals, a throttle cable, and an engine kill switch within reach. Roll cage and frame in 1 in x 0.083 in wall mild steel tube; the bent tubes go to a tube bender with a drawing. Budget about $1500. Use engineering judgement for anything not stated.`,
+    expect: KART_COMMON_EXPECT.concat([
+      { label: 'Gas engine', anyOf: ['engine', '212'] },
+      { label: 'Centrifugal clutch', anyOf: ['clutch', 'torque converter'] },
+      { label: 'Throttle cable', anyOf: ['throttle cable', 'cable'] },
+      { label: 'Kill switch', anyOf: ['kill', 'switch'] },
+    ]),
+  },
+  {
+    // Run with `--variant-of <the go-kart session>`: the description is the
+    // change, said the way a user would say it of a design they already have.
+    id: 'go-kart-electric',
+    description:
+      "Let's make a new design based on this one, but make it electric.",
+    persona: `${METAL_SHOP} This is the same kart as before — same frame, roll cage, seat, steering, wheels, brake and driver (up to 6 ft 4 in, 275 lb) — with the gas engine, its clutch, exhaust, fuel and throttle cable replaced by an electric drive. Keep everything that does not have to change. 48 V system: a brushed or brushless DC motor of about 1.5 to 2 kW (MY1020 class) with its matched off-the-shelf controller, driving the same 1 in live rear axle by #35 chain; pick the sprockets for about 30 mph. Battery: a purchased 48 V 20 Ah or larger LiFePO4 pack with its own BMS, in a steel tray or box welded or bolted to the frame, with a main fuse, a contactor or key switch, an emergency-stop within reach, and a charge port. Throttle is a purchased hall-effect foot pedal wired to the controller. No custom circuit board and no firmware: the controller is bought, and wiring is a harness. About 30 minutes of run time is enough. Budget about $1200 on top of the existing kart. Use engineering judgement for anything not stated.`,
+    expect: KART_COMMON_EXPECT.concat([
+      { label: 'Electric motor', anyOf: ['motor'] },
+      { label: 'Motor controller', anyOf: ['controller', 'esc'] },
+      { label: 'Battery pack', anyOf: ['battery', 'lifepo4', 'pack'] },
+      { label: 'Battery tray / box', anyOf: ['tray', 'battery box', 'mount'] },
+      {
+        label: 'Main fuse / contactor',
+        anyOf: ['fuse', 'contactor', 'breaker'],
+      },
+      { label: 'Emergency stop', anyOf: ['emergency', 'e-stop', 'kill'] },
+      { label: 'Throttle pedal', anyOf: ['throttle'] },
+      { label: 'Charger / charge port', anyOf: ['charg'] },
+    ]),
+  },
+  {
+    // A step down from the kart: no rider, no steering linkage, no roll cage,
+    // four identical drive corners and a flat bed.
+    id: 'farm-cart',
+    description:
+      'An electric powered utility cart for use around the farm. 4-wheel drive, with 4 direct-drive geared wheelchair motors, skid steer style. Joystick steering, through a simple off-the-shelf controller (an ESP32 dev board, no custom circuit board) and firmware.',
+    persona: `${METAL_SHOP} Nobody rides it: the operator walks beside it and drives it from a handheld wired pendant with a joystick. A welded rectangular frame of straight 1.5 in x 0.083 in wall square mild steel tube (nothing bent, nothing sent out), carrying a flat cargo bed about 1200 x 800 mm with low removable sides, deck height about 450 mm. Payload 150 kg (330 lb) of feed, tools or firewood over grass, gravel and packed dirt; top speed walking pace, about 4 mph (6 km/h). Four purchased 24 V right-angle geared wheelchair motors (about 250 W each, with their electromagnetic parking brakes, 17 mm keyed output shaft), one bolted at each corner of the frame with the wheel directly on the gearbox output shaft through a keyed hub — no chain, no belt, no axle, no suspension, no steering linkage. Wheels are purchased 13 in (about 330 mm) pneumatic knobby tires on steel rims. Skid steer by joystick: left pair and right pair driven together, each pair by one purchased 24 V brushed DC motor driver with PWM and direction inputs (30 A continuous class, two motors in parallel per driver). The controller is an off-the-shelf ESP32 dev board (ESP32-DevKitC class) on a purchased screw-terminal breakout, powered from a purchased 24 V to 5 V buck converter; it reads the pendant's two-axis analog joystick and a deadman button, and commands the two drivers and a purchased relay module that releases the motor parking brakes. Firmware for the ESP32 is in scope and is simple: joystick deadband, arcade-to-tank mixing, acceleration ramping, stop and brakes on when the deadman is released or the joystick reads out of range. No radio, no app. Power is two purchased 12 V 35 Ah or larger sealed batteries in series in a steel tray under the bed, with a main fuse or breaker, a key switch or contactor, an emergency-stop on the pendant or the cart, and a charge port. A sheet-metal box bent on the brake holds the ESP32, the drivers, the relay module and the buck converter. No custom circuit board: every electronic module is bought and wired by a harness. Ground clearance about 150 mm. Budget about $1500. Use engineering judgement for anything not stated.`,
+    expect: [
+      { label: 'Welded frame / chassis', anyOf: ['frame', 'chassis'] },
+      { label: 'Cargo bed / deck', anyOf: ['bed', 'deck', 'platform'] },
+      { label: 'Bed sides', anyOf: ['side', 'rail', 'wall', 'gate'] },
+      { label: 'Four gear motors', anyOf: ['motor'] },
+      {
+        label: 'Motor mounts',
+        anyOf: ['motor mount', 'motor bracket', 'mount'],
+      },
+      { label: 'Wheel hubs', anyOf: ['hub'] },
+      { label: 'Wheels', anyOf: ['wheel', 'rim'] },
+      { label: 'Tires', anyOf: ['tire', 'tyre'] },
+      { label: 'Motor drivers', anyOf: ['driver', 'motor controller'] },
+      { label: 'ESP32 controller', anyOf: ['esp32', 'microcontroller'] },
+      { label: 'Firmware', anyOf: ['firmware', 'software'] },
+      { label: 'Batteries', anyOf: ['battery', 'batteries'] },
+      { label: 'Battery tray / box', anyOf: ['tray', 'battery box'] },
+      {
+        label: 'Main fuse / contactor',
+        anyOf: ['fuse', 'contactor', 'breaker'],
+      },
+      { label: 'Emergency stop', anyOf: ['emergency', 'e-stop'] },
+      { label: 'Pendant / joystick', anyOf: ['pendant', 'joystick'] },
+      { label: 'Electronics enclosure', anyOf: ['enclosure', 'box'] },
+      { label: 'Charger / charge port', anyOf: ['charg'] },
+      { label: 'Wiring harness', anyOf: ['harness', 'wiring', 'cable'] },
+      { label: 'Fasteners', anyOf: ['bolt', 'screw', 'nut'] },
+    ],
+  },
+  {
+    // A small variant to exercise revision on a design with a board and
+    // firmware: run with `--variant-of <a turntable session>`.
+    id: 'turntable-heavy',
+    description:
+      'Make a new design based on this one, but for objects up to 10 kg, with a 300 mm platter.',
+    persona: `${SHOP} Same turntable, scaled up: a 300 mm platter (printed in segments, or a purchased acrylic disc), a larger lazy-susan bearing rated for the load, and whatever the base needs to carry it without tipping. Keep the motor, the belt reduction ratio, the controller board and the firmware unless the load makes one of them inadequate. Use engineering judgement for anything not stated.`,
+    expect: [
+      { label: 'Platter', anyOf: ['platter', '300'] },
+      { label: 'Thrust / lazy-susan bearing', anyOf: ['bearing', 'lazy'] },
+      { label: 'Base housing', anyOf: ['base'] },
+      { label: 'Stepper motor', anyOf: ['nema', 'stepper'] },
+      { label: 'Controller PCB assembly', anyOf: ['pcb', 'board'] },
       { label: 'Firmware', anyOf: ['firmware', 'software'] },
     ],
   },

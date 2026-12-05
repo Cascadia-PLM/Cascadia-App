@@ -299,6 +299,52 @@ data: {"finished":true}
 
 ---
 
+## POST /api/v1/design-engine/sessions/:id/variant
+
+Start a **variant**: a new design derived from a finished one by a stated
+change. The new session begins with the source session's requirements, BOM
+and geometry and re-enters at `requirements_drafting` with the change as
+guidance. Parts the change leaves alone are shared with the source design
+when the variant is materialized. See
+[Variants](../features/design-engine.md#variants).
+
+Requires read access to the source session, which is not modified.
+
+### Request Body
+
+```json
+{
+  "changeBrief": "Make it electric",
+  "title": "Electric go-kart (optional)"
+}
+```
+
+### Response (201 Created)
+
+```json
+{
+  "data": {
+    "session": {
+      "id": "uuid",
+      "title": "Go-Kart — variant: Make it electric",
+      "stage": "requirements_drafting",
+      "status": "active",
+      "forkedFromSessionId": "uuid of the source session",
+      "workspaceUrl": "/designs/collaborative/uuid"
+    }
+  }
+}
+```
+
+### Errors
+
+| Status | When                                                              |
+| ------ | ----------------------------------------------------------------- |
+| `400`  | `changeBrief` is empty, or the source session is not materialized |
+| `404`  | No such session, or the caller cannot read it                     |
+
+---
+
 ## GET /api/v1/design-engine/sessions/:id/materialize
 
 Preview what materialization would do. Returns the materialization **plan** (the exact contract execution will follow) plus item counts. Requires a BOM to be present in the session artifacts.

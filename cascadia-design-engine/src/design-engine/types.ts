@@ -17,6 +17,7 @@
 // ============================================================================
 
 import { z } from 'zod'
+import type { VariantArtifacts } from './variant'
 import type {
   ElectronicsArtifacts,
   FirmwareArtifacts,
@@ -456,6 +457,15 @@ export interface AssemblyCompositionStatus {
   status:
     'pending' | 'planning' | 'rendering' | 'complete' | 'code_only' | 'failed'
   assemblyPlan?: string // JSON of AssemblyPlan
+  /**
+   * A loose group: its members mount to parts outside it, so it is composed
+   * by its parent — after the parent's own parts are placed, in the parent's
+   * coordinates — and stands in the parent without being moved. Never
+   * composed on its own, on this run or a later one.
+   */
+  deferred?: boolean
+  /** The planner's sentence on what the members mount to. */
+  deferReason?: string
   /** FreeCAD Python serialization of the plan — see `assembly-script.ts`. */
   assemblyScript?: string
   /**
@@ -535,6 +545,8 @@ export interface BomNodeDraft {
   assignedToolId?: string // SessionTool.id from toolset
   manufacturingConstraints?: ManufacturingConstraints
   cadGenerationHint?: string // Detailed geometry description for CAD generation
+  /** Bumped each time the BOM agent revises the part in place. */
+  definitionRevision?: number
   // Mechanism template (Layer 3)
   mechanismTemplate?: MechanismTemplate
 }
@@ -623,6 +635,8 @@ export interface DesignArtifacts {
   simulation?: SimulationArtifacts
   iteration?: IterationArtifacts
   workInstructions?: WorkInstructionArtifacts
+  /** Set on a session derived from a finished design — see `variant.ts`. */
+  variant?: VariantArtifacts
 }
 
 // ============================================================================
@@ -739,6 +753,20 @@ export interface MaterializationResult {
     itemNumber: string
     itemType: string
     name: string
+  }>
+  /**
+   * Parts the design shares with another: each is a usage in this design of
+   * an item that already existed elsewhere (a variant's untouched parts).
+   * Not created here in the sense `createdItems` means — nothing was
+   * designed — so they are listed apart.
+   */
+  sharedItems?: Array<{
+    tempId: string
+    itemId: string
+    itemNumber: string
+    name: string
+    /** The item in the other design that this one is a usage of. */
+    definitionItemId: string
   }>
   bomRelationshipsCreated: number
   /**

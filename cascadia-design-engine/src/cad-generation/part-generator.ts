@@ -312,7 +312,13 @@ export async function* generateAllParts(
     state.partsCompleted++
     if (!result.success) state.partsFailed++
 
-    yield* emitPartResult(result, state, ++partIndex, totalParts)
+    yield* emitPartResult(
+      result,
+      state,
+      ++partIndex,
+      totalParts,
+      matchingPart?.name,
+    )
   }
 
   state.status = state.partsFailed === state.partsTotal ? 'failed' : 'complete'
@@ -797,6 +803,7 @@ async function* emitPartResult(
   state: CadGenerationState,
   current: number,
   total: number,
+  partName?: string,
 ): AsyncGenerator<StageEvent> {
   const status = result.success ? 'generated' : 'failed'
   const attempts =
@@ -805,7 +812,7 @@ async function* emitPartResult(
       : ''
   yield {
     type: 'llm_text',
-    text: `[${current}/${total}] Part CAD ${status}: ${result.tempId}${attempts}${result.errorMessage ? ` - ${result.errorMessage}` : ''}`,
+    text: `[${current}/${total}] Part CAD ${status}: ${partName ?? result.tempId}${attempts}${result.errorMessage ? ` - ${result.errorMessage}` : ''}`,
   }
 
   yield {

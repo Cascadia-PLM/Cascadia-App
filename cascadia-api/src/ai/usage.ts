@@ -87,6 +87,52 @@ function readUsage(usage: unknown): { input: number; output: number } | null {
 }
 
 /**
+ * What this process has spent since it started, with the split the usage log
+ * has no columns for: how much of the prompt was read from the provider's
+ * cache, how much was written to it, and how much of the output was thinking.
+ * A cached token costs a fraction of an uncached one, so a cost worked out
+ * from `inputTokens` alone over-states a tool-calling loop several times over.
+ * Read by the design-engine lab, which runs one design per process.
+ */
+export interface ProcessLlmUsage {
+  calls: number
+  /** The whole prompt: uncached, cache reads and cache writes together. */
+  inputTokens: number
+  cacheReadTokens: number
+  cacheWriteTokens: number
+  outputTokens: number
+  thinkingTokens: number
+}
+
+const processUsage: ProcessLlmUsage = {
+  calls: 0,
+  inputTokens: 0,
+  cacheReadTokens: 0,
+  cacheWriteTokens: 0,
+  outputTokens: 0,
+  thinkingTokens: 0,
+}
+
+/** A copy of the running totals. */
+export function readProcessLlmUsage(): ProcessLlmUsage {
+  return { ...processUsage }
+}
+
+function tallyDetails(usage: unknown): void {
+  if (typeof usage !== 'object' || usage === null || Array.isArray(usage)) {
+    return
+  }
+  const { promptTokensDetails, completionTokensDetails } = usage as {
+    promptTokensDetails?: { cachedTokens?: unknown; cacheWriteTokens?: unknown }
+    completionTokensDetails?: { reasoningTokens?: unknown }
+  }
+  const num = (value: unknown) => (typeof value === 'number' ? value : 0)
+  processUsage.cacheReadTokens += num(promptTokensDetails?.cachedTokens)
+  processUsage.cacheWriteTokens += num(promptTokensDetails?.cacheWriteTokens)
+  processUsage.thinkingTokens += num(completionTokensDetails?.reasoningTokens)
+}
+
+/**
  * Sums `usage` across the terminal events of one request's stream — the agent
  * loop emits one `RUN_FINISHED` per model turn, so a request with tool calls
  * has several. A `RUN_ERROR` counts too: a call the provider cut off or
@@ -104,6 +150,10 @@ export class UsageAccumulator {
     if (!usage) return
     this.inputTokens = (this.inputTokens ?? 0) + usage.input
     this.outputTokens = (this.outputTokens ?? 0) + usage.output
+    processUsage.calls++
+    processUsage.inputTokens += usage.input
+    processUsage.outputTokens += usage.output
+    tallyDetails(chunk.usage)
   }
 
   /** Null when no turn reported usage — unmetered, not zero. */

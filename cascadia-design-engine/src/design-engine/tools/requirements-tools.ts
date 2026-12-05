@@ -35,7 +35,29 @@ export function createRequirementsTools(
   ) => void,
   // Once the stage has spent its clarification budget it withholds this tool so
   // the model can no longer stall by asking more questions — it must propose.
-  options?: { allowClarification?: boolean },
+  options?: {
+    allowClarification?: boolean
+    /**
+     * Change or withdraw a requirement that already exists. Given when the
+     * stage is revising a set of requirements rather than drafting one — a
+     * variant, an approved correction, a comment on a requirement. Each
+     * returns a refusal message, or null when the change was made.
+     */
+    onRevise?: (
+      tempId: string,
+      patch: Partial<
+        Pick<
+          RequirementDraft,
+          | 'name'
+          | 'description'
+          | 'priority'
+          | 'verificationMethod'
+          | 'rationale'
+        >
+      >,
+    ) => string | null
+    onWithdraw?: (tempId: string, reason: string) => string | null
+  },
 ) {
   const searchExistingDesigns = toolDefinition({
     name: 'search_existing_designs',
@@ -188,12 +210,76 @@ export function createRequirementsTools(
     return { acknowledged: true }
   })
 
+  const reviseRequirement = toolDefinition({
+    name: 'revise_requirement',
+    description:
+      'Change a requirement that already exists, in place — a different target value, wording or priority. Use it when the user guidance, an approved correction or a comment means an existing requirement still applies but with different content. Give only the fields that change.',
+    inputSchema: z.object({
+      tempId: z.string().describe('tempId of the requirement to change'),
+      name: z.string().optional().describe('New short name'),
+      description: z
+        .string()
+        .optional()
+        .describe('New description with acceptance criteria'),
+      priority: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+      verificationMethod: z
+        .enum([
+          'Analysis',
+          'Inspection',
+          'Test',
+          'Demonstration',
+          'Documentation',
+        ])
+        .optional(),
+      rationale: z.string().describe('Why the requirement changes'),
+    }),
+    outputSchema: z.object({
+      success: z.boolean(),
+      message: z.string().optional(),
+    }),
+  }).server((input) => {
+    const refusal = options?.onRevise?.(input.tempId, {
+      ...(input.name !== undefined ? { name: decodeEntities(input.name) } : {}),
+      ...(input.description !== undefined
+        ? { description: decodeEntities(input.description) }
+        : {}),
+      ...(input.priority !== undefined ? { priority: input.priority } : {}),
+      ...(input.verificationMethod !== undefined
+        ? { verificationMethod: input.verificationMethod }
+        : {}),
+      rationale: decodeEntities(input.rationale),
+    })
+    return refusal ? { success: false, message: refusal } : { success: true }
+  })
+
+  const withdrawRequirement = toolDefinition({
+    name: 'withdraw_requirement',
+    description:
+      'Withdraw a requirement that no longer applies to this design (for example, a fuel-tank requirement when the design becomes electric). The requirement is kept on record as withdrawn and no longer drives the BOM. Use it only when the user guidance or an approved correction removes the need.',
+    inputSchema: z.object({
+      tempId: z.string().describe('tempId of the requirement to withdraw'),
+      reason: z.string().describe('Why it no longer applies'),
+    }),
+    outputSchema: z.object({
+      success: z.boolean(),
+      message: z.string().optional(),
+    }),
+  }).server((input) => {
+    const refusal = options?.onWithdraw?.(
+      input.tempId,
+      decodeEntities(input.reason),
+    )
+    return refusal ? { success: false, message: refusal } : { success: true }
+  })
+
   const allowClarification = options?.allowClarification ?? true
 
   return [
     searchExistingDesigns,
     searchPartsLibrary,
     proposeRequirement,
+    ...(options?.onRevise ? [reviseRequirement] : []),
+    ...(options?.onWithdraw ? [withdrawRequirement] : []),
     ...(allowClarification ? [askClarification] : []),
   ]
 }

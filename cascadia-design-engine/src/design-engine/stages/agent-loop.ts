@@ -70,7 +70,19 @@ const HEARTBEAT_INTERVAL_MS = 20_000
  * from a hang and is treated as one. A model that needs longer than this
  * before its first output is the wrong model for an interactive stage.
  */
-const STREAM_STALL_MS = 5 * 60_000
+const DEFAULT_STREAM_STALL_MS = 5 * 60_000
+/**
+ * `DESIGN_ENGINE_STREAM_STALL_MINUTES` raises the limit for a model that
+ * thinks in silence for longer than that. Claude Fable 5.2 did on the BOM of
+ * a hundred-part product: three attempts in a row went five minutes without
+ * a chunk, each retry threw the thinking away, and the stage failed without
+ * a single part drafted.
+ */
+const stallOverride = Number(process.env.DESIGN_ENGINE_STREAM_STALL_MINUTES)
+const STREAM_STALL_MS =
+  Number.isFinite(stallOverride) && stallOverride > 0
+    ? stallOverride * 60_000
+    : DEFAULT_STREAM_STALL_MS
 
 function formatElapsed(ms: number): string {
   const seconds = Math.round(ms / 1000)

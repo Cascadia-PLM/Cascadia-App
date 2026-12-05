@@ -36,6 +36,7 @@ import type {
   BoardDesign,
   DesignChange,
   FirmwareUnit,
+  WiringDesign,
 } from '../multidomain-types'
 import type {
   BomNodeDraft,
@@ -92,6 +93,17 @@ function unitsOn(
   )
 }
 
+function unitsOnWiring(
+  artifacts: DesignArtifacts,
+  wiring: WiringDesign,
+): Array<FirmwareUnit> {
+  return (artifacts.firmware?.units ?? []).filter(
+    (unit) =>
+      unit.boardTempId === wiring.controllerTempId ||
+      unit.softwareTempId === wiring.firmwareTempId,
+  )
+}
+
 /**
  * The nodes a change makes stale, from the change and the design alone. It
  * is what `applyDesignChange` reports for an applied change, and — because
@@ -117,6 +129,16 @@ export function staleNodesFor(
       const board = artifacts.electronics?.boards.find(
         (b) => b.boardTempId === change.targetTempId,
       )
+      const wiring = artifacts.electronics?.wirings?.find(
+        (w) => w.controllerTempId === change.targetTempId,
+      )
+      // Rewiring moves no geometry: only the firmware on it goes stale.
+      if (!board && wiring) {
+        return [
+          change.targetTempId,
+          ...unitsOnWiring(artifacts, wiring).map((u) => u.softwareTempId),
+        ]
+      }
       return [
         change.targetTempId,
         ...ancestors,
@@ -348,6 +370,49 @@ export async function* applyDesignChange(
     }
 
     case 'circuit': {
+      const wirings = artifacts.electronics?.wirings ?? []
+      const wiringAt = wirings.findIndex(
+        (w) => w.controllerTempId === change.targetTempId,
+      )
+      const wiringBefore = wirings[wiringAt]
+      if (wiringBefore) {
+        const previous = structuredClone(wiringBefore)
+        yield* relay(
+          (deps.runElectronics ?? runElectronicsStage)(session, signal, {
+            boardTempId: change.targetTempId,
+            feedback: change.instruction,
+          }),
+          problems,
+          errored,
+        )
+        const now = wirings[wiringAt]
+        if (now?.status !== 'wired') {
+          wirings[wiringAt] = previous
+          await store.updateArtifacts(session.id, artifacts)
+          if (errored.value) await store.updateStatus(session.id, 'active')
+          return unchanged(
+            `The revised wiring did not pass its checks (${now?.issues?.[0] ?? why()}); the previous wiring was kept.`,
+          )
+        }
+        // The firmware's pin numbers come from a header generated from the
+        // pin map: regenerate it, as for a revised board.
+        const header = pinHeader(now.pinMap)
+        const rebased: Array<string> = []
+        for (const unit of unitsOnWiring(artifacts, now)) {
+          const file = unit.files.find((f) => f.path === PIN_HEADER_PATH)
+          if (file && file.content !== header) {
+            file.content = header
+            rebased.push(unit.name)
+          }
+        }
+        await store.updateArtifacts(session.id, artifacts)
+        return {
+          applied: true,
+          changedNodeTempIds: staleNodesFor(change, artifacts),
+          note: `Wiring of "${now.name}" revised: ${now.nets.length} nets, consistent with the pinouts${rebased.length > 0 ? `; pin map changed, so ${rebased.join(', ')} will be rebuilt against it` : ''}.`,
+        }
+      }
+
       const boards = artifacts.electronics?.boards ?? []
       const existing = boards.find((b) => b.boardTempId === change.targetTempId)
       const node = findBoardNodes(root).find(

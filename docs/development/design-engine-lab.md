@@ -35,13 +35,28 @@ DE_LAB_KEY_FILE=/path/to/key.txt \
 
 | Option                | Meaning                                                                                                                               |
 | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`)                                                                  |
+| `--brief <id>`        | A brief from `briefs.ts` (`pan-tilt`, `linear-axis`, `pi-enclosure`, `go-kart`, …)                                                    |
 | `--model <id>`        | The model the engine uses (set as `ANTHROPIC_MODEL`; the lab database has no `ai_settings` row)                                       |
 | `--until <stage>`     | Stop after `requirements`, `bom`, `electronics`, `cad`, `assembly` (default), `firmware`, `simulate`, `instructions` or `materialize` |
 | `--approve all\|none` | What the simulated reviewer does with corrections that need approval (default `all`)                                                  |
 | `--session <id>`      | Continue an existing session from wherever it stopped                                                                                 |
+| `--variant-of <id>`   | Derive the session from a materialized one; the brief's description is then the change, its persona still answers clarifications      |
 | `--isolate`           | Hide earlier lab runs' items first, so the run designs from scratch (not while another runs)                                          |
 | `--label <text>`      | Suffix for the output directory                                                                                                       |
+
+A variant run is two runs: the design, then the change.
+
+```bash
+# The gas kart, all the way to PLM items…
+node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
+  --brief go-kart --until materialize --isolate
+# …then "make it electric", from the session id the first run printed.
+node scripts/app-tsx.mjs scripts/design-engine-lab/run.ts \
+  --brief go-kart-electric --variant-of <session id> --until materialize
+```
+
+`--isolate` is refused with `--variant-of`: it would hide the very design the
+variant shares its parts with.
 
 Two smaller scripts replay one model step against a finished run's
 `session.json`, so a change to that step can be measured without the hour it
@@ -52,14 +67,29 @@ session to still be in the lab database). Neither changes the session.
 stage, reading the session from the lab database and writing the drafts to
 `lab-runs/instructions-<session>.json`; it needs the simulation worker.
 
+`recompose.ts <session id> [--reset "Wheels,Safety"] [--views iso,top,right]`
+replays Assembly Composition: it composes whatever is not composed (failed
+assemblies, plus those named by `--reset` and everything above them) and
+writes the STEPs and pictures to `lab-runs/<stamp>-recompose/`. Unlike the
+other single-stage scripts it **saves** — the session's artifacts are updated
+and, on a materialized session, the new STEPs are attached to its items — so a
+finished design whose top-level assembly came out wrong can be repaired in
+minutes. A whole go-kart (eleven assemblies) takes about fifteen.
+
 ```bash
 DE_LAB_KEY_FILE=/path/to/key.txt \
   node scripts/app-tsx.mjs scripts/design-engine-lab/firmware-only.ts \
   lab-runs/<run>/session.json
 ```
 
-Token cost in a report is an upper bound: it prices every input token at the
-full rate, and the count includes tokens served from the prompt cache.
+A report gives two token costs: at list, which prices every input token at the
+full rate, and with cache rates, which prices prompt-cache reads and writes at
+their own. The second is what the run is billed; both are broken down by stage.
+
+A model that thinks for more than five minutes without streaming anything trips
+the engine's stream-silence limit, which treats the silence as a dead
+connection and retries. `DESIGN_ENGINE_STREAM_STALL_MINUTES` raises the limit
+for such a run (Claude Fable 5.2 needed 20 on a hundred-part BOM).
 
 A materialized design's parts show in the 3D viewer only once the CAD
 converter (`cascadia-workers-cad`) has turned their STEPs into GLB/STL. It is
@@ -79,8 +109,7 @@ database that has no viewable yet (`--dry` only counts them).
 
 The checklist in each brief is written before any run and matched loosely
 against node names; it measures whether a BOM accounts for what the design
-needs, not whether it is good. Token cost is an upper bound: cached input is
-counted at the full rate.
+needs, not whether it is good.
 
 ## SolidCraft authoring bench
 

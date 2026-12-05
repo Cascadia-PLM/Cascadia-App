@@ -45,7 +45,38 @@
       "current": "10A max load, 15-20mA trigger",
       "power": "0.45W coil",
       "interface": "Digital HIGH/LOW",
-      "pinout": "3-pin header: VCC, IN, GND; 3-pos screw terminal: NO, COM, NC"
+      "pinout": "3-pin header: VCC, IN, GND; 3-pos screw terminal: NO, COM, NC",
+      "pins": [
+        {
+          "label": "VCC",
+          "kind": "power_in",
+          "voltage": 5
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "IN",
+          "kind": "input",
+          "note": "Active low on most of these modules: low energises the relay. A 3.3 V output may not release it; check the module or drive it through a transistor"
+        },
+        {
+          "label": "NO",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "COM",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "NC",
+          "kind": "passive",
+          "note": "Relay contact"
+        }
+      ]
     },
     "specs": {
       "coilVoltage": 5,
@@ -136,7 +167,58 @@
       "current": "10A max per channel, 15-20mA trigger per channel",
       "power": "0.9W both coils",
       "interface": "Digital HIGH/LOW",
-      "pinout": "4-pin header: VCC, IN1, IN2, GND; 2x 3-pos screw terminal: NO, COM, NC per relay"
+      "pinout": "4-pin header: VCC, IN1, IN2, GND; 2x 3-pos screw terminal: NO, COM, NC per relay",
+      "pins": [
+        {
+          "label": "VCC",
+          "kind": "power_in",
+          "voltage": 5
+        },
+        {
+          "label": "GND",
+          "kind": "ground"
+        },
+        {
+          "label": "IN1",
+          "kind": "input",
+          "note": "Active low on most of these modules: low energises the relay. A 3.3 V output may not release it; check the module or drive it through a transistor"
+        },
+        {
+          "label": "NO1",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "COM1",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "NC1",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "IN2",
+          "kind": "input",
+          "note": "Active low on most of these modules: low energises the relay. A 3.3 V output may not release it; check the module or drive it through a transistor"
+        },
+        {
+          "label": "NO2",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "COM2",
+          "kind": "passive",
+          "note": "Relay contact"
+        },
+        {
+          "label": "NC2",
+          "kind": "passive",
+          "note": "Relay contact"
+        }
+      ]
     },
     "specs": {
       "coilVoltage": 5,
@@ -1609,7 +1691,7 @@
       "uartCompatible": true,
       "outputEnable": true,
       "esdProtection": "2000V HBM (Port A), ±8kV CD (Port B)",
-      "propagationDelay": 0.0000000048,
+      "propagationDelay": 4.8e-9,
       "operatingTemp": "-40 to 125°C"
     },
     "suppliers": [

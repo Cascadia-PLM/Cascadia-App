@@ -57,6 +57,9 @@ export function isAssemblyReady(node: BomNodeDraft): boolean {
         return false
       }
     } else {
+      // A loose group is composed *by* this assembly, once its own parts
+      // are placed — it is not something to wait for.
+      if (child.assemblyComposition?.deferred) continue
       // Sub-assemblies need assembly composition complete
       if (child.assemblyComposition?.status !== 'complete') {
         return false
@@ -81,6 +84,7 @@ export function getUnreadyChildren(node: BomNodeDraft): Array<string> {
         unready.push(`${child.name} (${status})`)
       }
     } else {
+      if (child.assemblyComposition?.deferred) continue
       if (child.assemblyComposition?.status !== 'complete') {
         const status = child.assemblyComposition?.status ?? 'not composed'
         unready.push(`${child.name} (${status})`)

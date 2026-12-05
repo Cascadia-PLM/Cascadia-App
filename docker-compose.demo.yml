@@ -163,9 +163,16 @@ services:
     # `--force` does not answer — and dies without a TTY: the first boot works,
     # and every boot after the demo seed loops. boot-migrate.ts applies the
     # committed SQL instead, and is a no-op once the journal is current.
+    #
+    # The minimal seed runs as `npm run db:seed`, not as a command spelled out
+    # here. This file runs a pinned, already published image, so it is always
+    # a release or more behind the tree it is committed in — and how the seed
+    # is launched belongs to the image (from the release that made the item
+    # types module packages it goes through scripts/with-modules.ts, which no
+    # earlier image has). The image's own package.json knows which.
     command: >
       sh -c "node scripts/app-tsx.mjs scripts/boot-migrate.ts
-      && node scripts/app-tsx.mjs scripts/with-modules.ts scripts/seed-minimal.ts
+      && npm run db:seed
       && tsx scripts/seed-demo.ts
       && npm run serve"
 

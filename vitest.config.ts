@@ -153,8 +153,15 @@ export default defineConfig({
       },
     ],
 
-    // Global setup/teardown (root-level: runs once, before any project)
-    globalSetup: './cascadia-api/src/__tests__/global-setup.ts',
+    // Global setup/teardown (root-level: runs once, before any project).
+    // The app's wraps core's: it loads the modules first, so the shared rows
+    // core seeds — a lifecycle per item type, the built-in roles — cover a
+    // module's item types and permission resources too. A tree with no app
+    // runs core's directly.
+    globalSetup: [
+      './cascadia-app/src/testing/global-setup.ts',
+      './cascadia-api/src/__tests__/global-setup.ts',
+    ].find((file) => existsSync(file)),
 
     exclude: BASE_EXCLUDE,
 

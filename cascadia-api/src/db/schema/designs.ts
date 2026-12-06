@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { programs } from './programs'
+import { lifecycleDefinitions } from './lifecycles'
 import { users } from './users'
 // Module cycle with versioning.ts (branches/commits/tags reference designs
 // back). Safe because every cross-file table reference here sits inside a
@@ -106,6 +107,31 @@ export const designs = pgTable(
 
     // Planning info
     plannedQuantity: integer('planned_quantity'),
+
+    // Change-order workflow policy for this design. Null means the design
+    // inherits the ChangeOrder type's global mapping for that change type.
+    // These are real FKs (unlike a config JSON) so a workflow still in use
+    // cannot be deleted, and a deleted design cannot leave a policy behind.
+    ecoWorkflowDefinitionId: uuid('eco_workflow_definition_id').references(
+      () => lifecycleDefinitions.id,
+      { onDelete: 'restrict' },
+    ),
+    ecnWorkflowDefinitionId: uuid('ecn_workflow_definition_id').references(
+      () => lifecycleDefinitions.id,
+      { onDelete: 'restrict' },
+    ),
+    mcoWorkflowDefinitionId: uuid('mco_workflow_definition_id').references(
+      () => lifecycleDefinitions.id,
+      { onDelete: 'restrict' },
+    ),
+    deviationWorkflowDefinitionId: uuid('deviation_workflow_definition_id').references(
+      () => lifecycleDefinitions.id,
+      { onDelete: 'restrict' },
+    ),
+    xcoWorkflowDefinitionId: uuid('xco_workflow_definition_id').references(
+      () => lifecycleDefinitions.id,
+      { onDelete: 'restrict' },
+    ),
 
     // Default branch (usually main, set after creation)
     // Note: This is a forward reference - the branches table references designs.

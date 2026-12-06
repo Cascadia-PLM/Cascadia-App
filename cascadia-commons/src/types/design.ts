@@ -29,6 +29,11 @@ export interface DesignRow {
   sourceCommitId: string | null
   configuration: DesignConfiguration | null
   plannedQuantity: number | null
+  ecoWorkflowDefinitionId: string | null
+  ecnWorkflowDefinitionId: string | null
+  mcoWorkflowDefinitionId: string | null
+  deviationWorkflowDefinitionId: string | null
+  xcoWorkflowDefinitionId: string | null
   defaultBranchId: string | null
   isArchived: boolean | null
   sysmlProjectId: string | null
@@ -50,6 +55,11 @@ export type CreateDesignInput = {
   parentDesignId?: string | null
   plannedQuantity?: number
   attributes?: Record<string, unknown>
+  ecoWorkflowDefinitionId?: string | null
+  ecnWorkflowDefinitionId?: string | null
+  mcoWorkflowDefinitionId?: string | null
+  deviationWorkflowDefinitionId?: string | null
+  xcoWorkflowDefinitionId?: string | null
 }
 
 export type UpdateDesignInput = Partial<Omit<CreateDesignInput, 'designType'>>

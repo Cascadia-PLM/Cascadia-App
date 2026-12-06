@@ -127,6 +127,18 @@ export const vaultFiles = pgTable(
     index('idx_vault_files_deleted').on(table.deletedAt),
     index('idx_vault_files_category').on(table.fileCategory),
     index('idx_vault_files_applicability').using('gin', table.applicability),
+    // Enforce one latest branchless row per item, original filename, and
+    // applicability variant. Release promotes branch files to branchless rows;
+    // this is the database backstop against leaving two heads of one file.
+    uniqueIndex('uq_vault_files_one_latest_main_head')
+      .on(
+        table.itemId,
+        sql`lower(${table.originalFileName})`,
+        sql`COALESCE(${table.applicability}, '{}'::jsonb)`,
+      )
+      .where(
+        sql`${table.isLatestVersion} = true AND ${table.deletedAt} IS NULL AND ${table.branchId} IS NULL`,
+      ),
     // Partial, on itemId, for the same reason: the primary model is looked up
     // per item. Nullable, so the predicate has to be explicit rather than a
     // bare column reference.

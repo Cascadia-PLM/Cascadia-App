@@ -170,8 +170,8 @@ describe('GET /api/items/:id/graph — derived domains', () => {
           .insert(vaultFiles)
           .values({
             itemId,
-            fileName: 'bracket.step',
-            originalFileName: 'bracket.step',
+            fileName: `bracket-${crypto.randomUUID()}.step`,
+            originalFileName: `bracket-${crypto.randomUUID()}.step`,
             fileSize: 2048,
             mimeType: 'application/step',
             fileHash: 'a'.repeat(64),

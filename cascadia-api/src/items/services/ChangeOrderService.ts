@@ -329,7 +329,12 @@ export class ChangeOrderService {
       for (const designId of uniqueDesignIds) {
         await this.addDesign(changeOrder.id, designId, userId)
       }
-      await this.autoStartWorkflow(changeOrder.id, changeType.data, userId)
+      await this.autoStartWorkflow(
+        changeOrder.id,
+        changeType.data,
+        userId,
+        uniqueDesignIds,
+      )
     } catch (error) {
       // Undo the creation. The design-link rows cascade with the item, and the
       // delete archives the branches those links created in its transaction.
@@ -3157,6 +3162,61 @@ export class ChangeOrderService {
   }
 
   /**
+   * Design-scoped workflow policy. A design's per-change-type FK overrides the
+   * ChangeOrder type default. Every design in scope must resolve to the same
+   * workflow; a mixed ECO is refused rather than silently choosing one policy.
+   */
+  static async resolveDesignWorkflowId(
+    changeType: ChangeOrderType,
+    defaultWorkflowId: string,
+    designIds: Array<string>,
+  ): Promise<string> {
+    if (designIds.length === 0) {
+      return defaultWorkflowId
+    }
+    const rows = await db
+      .select({
+        code: designs.code,
+        eco: designs.ecoWorkflowDefinitionId,
+        ecn: designs.ecnWorkflowDefinitionId,
+        mco: designs.mcoWorkflowDefinitionId,
+        deviation: designs.deviationWorkflowDefinitionId,
+        xco: designs.xcoWorkflowDefinitionId,
+      })
+      .from(designs)
+      .where(inArray(designs.id, designIds))
+
+    const resolved = new Map<string, Array<string>>()
+    for (const row of rows) {
+      const override =
+        changeType === 'ECO'
+          ? row.eco
+          : changeType === 'ECN'
+            ? row.ecn
+            : changeType === 'MCO'
+              ? row.mco
+              : changeType === 'Deviation'
+                ? row.deviation
+                : row.xco
+      const workflowId = override ?? defaultWorkflowId
+      const codes = resolved.get(workflowId) ?? []
+      codes.push(row.code)
+      resolved.set(workflowId, codes)
+    }
+
+    if (resolved.size > 1) {
+      const detail = [...resolved.entries()]
+        .map(([id, codes]) => `${codes.join(', ')} -> ${id}`)
+        .join('; ')
+      throw new ValidationError(
+        `This change order spans designs with different ${changeType} workflows. Create separate change orders or align the design workflow settings: ${detail}`,
+      )
+    }
+
+    return [...resolved.keys()][0] ?? defaultWorkflowId
+  }
+
+  /**
    * Auto-start a workflow for a change order based on its changeType.
    * Looks up the default workflow from ChangeOrder's RuntimeItemTypeConfig.
    * Throws an error if no workflow is configured for the change type.
@@ -3174,6 +3234,7 @@ export class ChangeOrderService {
     // runtime config all offer it
     changeType: ChangeOrderType,
     userId: string,
+    designIds: Array<string> = [],
   ) {
     const ItemTypeRegistry = await getItemTypeRegistry()
 
@@ -3191,12 +3252,18 @@ export class ChangeOrderService {
       )
     }
 
-    const workflowId = config.lifecyclesByChangeType[changeType]
-    if (!workflowId) {
+    const defaultWorkflowId = config.lifecyclesByChangeType[changeType]
+    if (!defaultWorkflowId) {
       throw new ValidationError(
         `No workflow configured for change type '${changeType}'. Configure workflows in Admin > Item Types > ChangeOrder.`,
       )
     }
+
+    const workflowId = await this.resolveDesignWorkflowId(
+      changeType,
+      defaultWorkflowId,
+      designIds,
+    )
 
     // Start the workflow
     return this.startWorkflow(changeOrderId, workflowId, userId)

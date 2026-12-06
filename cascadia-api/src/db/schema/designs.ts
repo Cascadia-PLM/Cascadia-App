@@ -3,6 +3,7 @@
 
 import {
   boolean,
+  foreignKey,
   index,
   integer,
   jsonb,
@@ -14,6 +15,7 @@ import {
 } from 'drizzle-orm/pg-core'
 import { relations } from 'drizzle-orm'
 import { programs } from './programs'
+import { lifecycleDefinitions } from './lifecycles'
 import { users } from './users'
 // Module cycle with versioning.ts (branches/commits/tags reference designs
 // back). Safe because every cross-file table reference here sits inside a
@@ -107,6 +109,16 @@ export const designs = pgTable(
     // Planning info
     plannedQuantity: integer('planned_quantity'),
 
+    // Change-order workflow policy for this design. Null means the design
+    // inherits the ChangeOrder type's global mapping for that change type.
+    // These are real FKs (unlike a config JSON) so a workflow still in use
+    // cannot be deleted, and a deleted design cannot leave a policy behind.
+    ecoWorkflowDefinitionId: uuid('eco_workflow_definition_id'),
+    ecnWorkflowDefinitionId: uuid('ecn_workflow_definition_id'),
+    mcoWorkflowDefinitionId: uuid('mco_workflow_definition_id'),
+    deviationWorkflowDefinitionId: uuid('deviation_workflow_definition_id'),
+    xcoWorkflowDefinitionId: uuid('xco_workflow_definition_id'),
+
     // Default branch (usually main, set after creation)
     // Note: This is a forward reference - the branches table references designs.
     // NO ACTION (the references() default), deliberately not RESTRICT: during
@@ -142,6 +154,31 @@ export const designs = pgTable(
     updatedBy: uuid('updated_by').references(() => users.id),
   },
   (table) => [
+    foreignKey({
+      name: 'designs_eco_wf_definition_fk',
+      columns: [table.ecoWorkflowDefinitionId],
+      foreignColumns: [lifecycleDefinitions.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'designs_ecn_wf_definition_fk',
+      columns: [table.ecnWorkflowDefinitionId],
+      foreignColumns: [lifecycleDefinitions.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'designs_mco_wf_definition_fk',
+      columns: [table.mcoWorkflowDefinitionId],
+      foreignColumns: [lifecycleDefinitions.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'designs_deviation_wf_definition_fk',
+      columns: [table.deviationWorkflowDefinitionId],
+      foreignColumns: [lifecycleDefinitions.id],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'designs_xco_wf_definition_fk',
+      columns: [table.xcoWorkflowDefinitionId],
+      foreignColumns: [lifecycleDefinitions.id],
+    }).onDelete('restrict'),
     index('idx_design_program').on(table.programId),
     index('idx_design_type').on(table.designType),
     index('idx_design_parent').on(table.parentDesignId),

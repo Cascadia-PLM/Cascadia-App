@@ -329,7 +329,12 @@ export class ChangeOrderService {
       for (const designId of uniqueDesignIds) {
         await this.addDesign(changeOrder.id, designId, userId)
       }
-      await this.autoStartWorkflow(changeOrder.id, changeType.data, userId, uniqueDesignIds)
+      await this.autoStartWorkflow(
+        changeOrder.id,
+        changeType.data,
+        userId,
+        uniqueDesignIds,
+      )
     } catch (error) {
       // Undo the creation. The design-link rows cascade with the item, and the
       // delete archives the branches those links created in its transaction.

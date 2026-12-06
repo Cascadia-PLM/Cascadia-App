@@ -14,6 +14,7 @@ import {
 } from 'drizzle-orm'
 import { z } from 'zod'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 import { moduleVisibleDesignsCondition } from '../modules/visibility'
 import { db } from '../db'
 import { DESIGN_CREATED, publishDomainEvent } from '../events'
@@ -22,11 +23,10 @@ import { notDeleted } from '../db/filters'
 import { branches, commits, designs, items, tags } from '../db/schema'
 import { NotFoundError, ValidationError } from '../errors'
 import { paginatedOrderBy } from '../db/paginated-order'
+import { LifecycleDefinitionService } from '../lifecycles/LifecycleDefinitionService'
 import type { SQL } from 'drizzle-orm'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 import { takeFirst } from '@/db/take-first'
-import { LifecycleDefinitionService } from '../lifecycles/LifecycleDefinitionService'
-import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 
 // Zod schemas for validation
 export const designCreateSchema = z.object({
@@ -62,20 +62,34 @@ const DESIGN_WORKFLOW_FIELDS = [
 ] as const
 
 async function validateDesignWorkflowAssignments(
-  data: Partial<Record<(typeof DESIGN_WORKFLOW_FIELDS)[number], string | null | undefined>>,
+  data: Partial<
+    Record<(typeof DESIGN_WORKFLOW_FIELDS)[number], string | null | undefined>
+  >,
 ): Promise<void> {
   for (const field of DESIGN_WORKFLOW_FIELDS) {
     const id = data[field]
     if (!id) continue
     const definition = await LifecycleDefinitionService.getById(id)
     if (!definition) {
-      throw new ValidationError(`Workflow definition '${id}' not found`, undefined, { field })
+      throw new ValidationError(
+        `Workflow definition '${id}' not found`,
+        undefined,
+        { field },
+      )
     }
     if (!definition.isActive) {
-      throw new ValidationError(`Workflow definition '${definition.name}' is not active`, undefined, { field })
+      throw new ValidationError(
+        `Workflow definition '${definition.name}' is not active`,
+        undefined,
+        { field },
+      )
     }
     if (resolveLifecycleType(definition) !== 'Driving') {
-      throw new ValidationError(`'${definition.name}' is not a change-order workflow (Driving lifecycle)`, undefined, { field })
+      throw new ValidationError(
+        `'${definition.name}' is not a change-order workflow (Driving lifecycle)`,
+        undefined,
+        { field },
+      )
     }
   }
 }
@@ -255,11 +269,16 @@ export class DesignService {
               cloneSourceDesignId: validated.cloneSourceDesignId,
               plannedQuantity: validated.plannedQuantity,
               attributes: validated.attributes || {},
-              ecoWorkflowDefinitionId: validated.ecoWorkflowDefinitionId ?? null,
-              ecnWorkflowDefinitionId: validated.ecnWorkflowDefinitionId ?? null,
-              mcoWorkflowDefinitionId: validated.mcoWorkflowDefinitionId ?? null,
-              deviationWorkflowDefinitionId: validated.deviationWorkflowDefinitionId ?? null,
-              xcoWorkflowDefinitionId: validated.xcoWorkflowDefinitionId ?? null,
+              ecoWorkflowDefinitionId:
+                validated.ecoWorkflowDefinitionId ?? null,
+              ecnWorkflowDefinitionId:
+                validated.ecnWorkflowDefinitionId ?? null,
+              mcoWorkflowDefinitionId:
+                validated.mcoWorkflowDefinitionId ?? null,
+              deviationWorkflowDefinitionId:
+                validated.deviationWorkflowDefinitionId ?? null,
+              xcoWorkflowDefinitionId:
+                validated.xcoWorkflowDefinitionId ?? null,
               createdBy: userId,
             })
             .returning(),
@@ -312,7 +331,8 @@ export class DesignService {
             ecoWorkflowDefinitionId: validated.ecoWorkflowDefinitionId ?? null,
             ecnWorkflowDefinitionId: validated.ecnWorkflowDefinitionId ?? null,
             mcoWorkflowDefinitionId: validated.mcoWorkflowDefinitionId ?? null,
-            deviationWorkflowDefinitionId: validated.deviationWorkflowDefinitionId ?? null,
+            deviationWorkflowDefinitionId:
+              validated.deviationWorkflowDefinitionId ?? null,
             xcoWorkflowDefinitionId: validated.xcoWorkflowDefinitionId ?? null,
             createdBy: userId,
           })

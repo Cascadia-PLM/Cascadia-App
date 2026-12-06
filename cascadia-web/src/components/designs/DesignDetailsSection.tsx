@@ -65,8 +65,7 @@ export const DesignDetailsSection = forwardRef<
     ecoWorkflowDefinitionId: design.ecoWorkflowDefinitionId || '',
     ecnWorkflowDefinitionId: design.ecnWorkflowDefinitionId || '',
     mcoWorkflowDefinitionId: design.mcoWorkflowDefinitionId || '',
-    deviationWorkflowDefinitionId:
-      design.deviationWorkflowDefinitionId || '',
+    deviationWorkflowDefinitionId: design.deviationWorkflowDefinitionId || '',
     xcoWorkflowDefinitionId: design.xcoWorkflowDefinitionId || '',
   })
   const [attributes, setAttributes] = useState<Record<string, unknown>>(

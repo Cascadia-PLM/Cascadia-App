@@ -3287,6 +3287,18 @@ function INTERFACES_TAG() {
  * The domain-event sequencing migration, named by what it builds for the same
  * reason as the helpers above: a generated tag can be renamed by a consolidation.
  */
+function DESIGN_WORKFLOW_POLICIES_TAG() {
+  const found = migrations.find((m) =>
+    m.sql.some((s) => s.includes('eco_workflow_definition_id')),
+  )
+  if (!found) {
+    throw new Error(
+      'No migration adds design workflow policies — the CANNOT_ABORT entry names a file that no longer exists.',
+    )
+  }
+  return found.tag
+}
+
 function DOMAIN_EVENTS_TAG() {
   const found = migrations.find((m) =>
     m.sql.some((s) => s.includes('domain_events_assign_seq')),
@@ -3313,6 +3325,18 @@ const CANNOT_ABORT = [
       'tables, three indexes and this function: there are no rows for it to ' +
       'depend on, and the table it writes is the one it has just created. A ' +
       'replay scenario is the wrong tool because there is nothing to execute.',
+  },
+  {
+    tag: DESIGN_WORKFLOW_POLICIES_TAG(),
+    statement: 'ADD CONSTRAINT on "designs"',
+    why:
+      'The five foreign keys are added on nullable columns created earlier in ' +
+      'the same migration. Every row that existed before this migration has ' +
+      'NULL in all five columns, and the columns stay nullable afterwards, so ' +
+      'no pre-existing row can violate the constraints. There is no row shape ' +
+      'a replay scenario could seed that would make the ADD CONSTRAINT behave ' +
+      'differently; the argument is recorded rather than the classifier ' +
+      'narrowed.',
   },
   {
     tag: DOMAIN_EVENTS_TAG(),

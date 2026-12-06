@@ -1195,7 +1195,89 @@ export class FileService {
     branchId: string,
     tx?: TransactionClient,
   ): Promise<number> {
-    const result = await (tx ?? db)
+    const client = tx ?? db
+    // A branch can carry a newer version of a file that also has a head on
+    // main (the branch copy was made from the main file). Promoting the branch
+    // row to branchless without demoting the main head leaves two rows claiming
+    // to be the latest version of one file: the list shows the same drawing
+    // twice and "latest" depends on row order. Demote the existing main head
+    // first, then promote the branch version.
+    const branchFiles = await client
+      .select({
+        id: vaultFiles.id,
+        itemId: vaultFiles.itemId,
+        originalFileName: vaultFiles.originalFileName,
+        applicability: vaultFiles.applicability,
+        uploadedAt: vaultFiles.uploadedAt,
+      })
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.branchId, branchId),
+          eq(vaultFiles.isLatestVersion, true),
+          isNull(vaultFiles.deletedAt),
+        ),
+      )
+      .orderBy(desc(vaultFiles.uploadedAt), desc(vaultFiles.fileVersion))
+
+    const keyOf = (file: (typeof branchFiles)[number]) =>
+      `${file.itemId}\u0000${file.originalFileName.toLowerCase()}\u0000${JSON.stringify(file.applicability ?? null)}`
+    const winnerByKey = new Map<string, string>()
+    for (const file of branchFiles) {
+      if (!winnerByKey.has(keyOf(file))) winnerByKey.set(keyOf(file), file.id)
+    }
+
+    // A branch working copy can inherit more than one latest row of the same
+    // file (for example, the main head copied onto the branch plus a later
+    // branch upload). Promotion cannot leave those duplicates: only the
+    // newest branch upload is the new main head, the rest become history.
+    for (const file of branchFiles) {
+      if (winnerByKey.get(keyOf(file)) === file.id) continue
+      await client
+        .update(vaultFiles)
+        .set({
+          isLatestVersion: false,
+          isCheckedOut: false,
+          checkedOutBy: null,
+          checkedOutAt: null,
+          isItemThumbnail: false,
+          isPrimaryModel: false,
+        })
+        .where(
+          and(eq(vaultFiles.id, file.id), eq(vaultFiles.isLatestVersion, true)),
+        )
+    }
+
+    // Demote the existing branchless head before promoting the branch winner.
+    // Without this, the promoted row leaves two rows marked latest for the
+    // same item, filename and applicability variant.
+    for (const file of branchFiles) {
+      if (winnerByKey.get(keyOf(file)) !== file.id) continue
+      await client
+        .update(vaultFiles)
+        .set({
+          isLatestVersion: false,
+          isCheckedOut: false,
+          checkedOutBy: null,
+          checkedOutAt: null,
+          isItemThumbnail: false,
+          isPrimaryModel: false,
+        })
+        .where(
+          and(
+            eq(vaultFiles.itemId, file.itemId),
+            sql`lower(${vaultFiles.originalFileName}) = lower(${file.originalFileName})`,
+            file.applicability
+              ? eq(vaultFiles.applicability, file.applicability)
+              : isNull(vaultFiles.applicability),
+            eq(vaultFiles.isLatestVersion, true),
+            isNull(vaultFiles.branchId),
+            isNull(vaultFiles.deletedAt),
+            ne(vaultFiles.id, file.id),
+          ),
+        )
+    }
+    const result = await client
       .update(vaultFiles)
       .set({ branchId: null })
       .where(eq(vaultFiles.branchId, branchId))

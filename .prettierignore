@@ -40,3 +40,7 @@ cascadia-app/drizzle/meta/
 # directory via the .gitignore pytest drops inside it; Prettier does not
 # read that one.
 .pytest_cache/
+
+# Vendored third-party crate (acadrust 0.6.9, MPL-2.0): upstream source is kept
+# byte-faithful except the one patched file, so Prettier must not rewrite it.
+cascadia-workers-dwg/vendor/

@@ -47,7 +47,7 @@ import { promisify } from 'node:util'
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
-import { items, itemRelationships } from '@cascadia/api/db/schema/items'
+import { itemRelationships, items } from '@cascadia/api/db/schema/items'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
 import { JobService } from '@cascadia/api/jobs/JobService'
 import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
@@ -761,7 +761,7 @@ async function stageXrefs(options: {
     }
     const relative = xrefLayoutPath(
       record.path ?? record.basename ?? `${targetItemId}.dwg`,
-      dwgRow.originalFileName ?? 'xref.dwg',
+      dwgRow.originalFileName,
     )
     const staged = path.join(stageRoot, relative)
     await fs.mkdir(path.dirname(staged), { recursive: true })

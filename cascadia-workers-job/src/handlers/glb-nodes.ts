@@ -100,6 +100,14 @@ export interface CadNodeManifestEntry {
   /** Instance path from the scene root down to the leaf. */
   path: Array<string>
   polygonCount: number
+  /**
+   * DWG handle chain from the top-level entity down to this leaf, as uppercase
+   * hex without `0x` (BricsCAD `AcDbHandle` text). Present on native DWG node
+   * trees; it is the deterministic BOM join key (`rowEntities` paths).
+   */
+  handles?: Array<string>
+  /** Authored label for the leaf, when the converter has one. */
+  partName?: string
 }
 
 export interface GlbNodeStats {

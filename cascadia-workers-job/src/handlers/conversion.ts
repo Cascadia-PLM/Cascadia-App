@@ -9,7 +9,7 @@
  * vault result shape as the Python `cad-converter` worker
  * (`cascadia-workers-cad`), so `POST /api/v1/files/:id/convert`, the jobs API
  * and the viewer are the same whichever converter a deployment runs
- * (`CAD_CONVERTER` — see `definitions/conversion/mode`). The converter ships
+ * (`CAD_CONVERTER` â€” see `definitions/conversion/mode`). The converter ships
  * inside this worker's own image, so the default stack needs no pythonocc
  * container.
  *
@@ -18,8 +18,8 @@
  * 1. Decide whether this converter should run the file at all: a supported
  *    format, not a decomposition, inside the size and time policy
  *    (`conversion-limits.ts`).
- * 2. Take the conversion slot (`conversion-single-flight.ts`) — one conversion
- *    per process and per deployment — and only in turn: the oldest waiting
+ * 2. Take the conversion slot (`conversion-single-flight.ts`) â€” one conversion
+ *    per process and per deployment â€” and only in turn: the oldest waiting
  *    conversion goes first. A job that finds the slot taken, or an older job
  *    waiting, goes back to the queue un-attempted; nothing waits here. See
  *    {@link waitForTurn}.
@@ -30,7 +30,7 @@
  *    rows, make the GLB the item's primary CAD model and link the preview.
  *
  * What happens to a conversion this converter will not finish depends on why
- * — see {@link ConversionGiveUp} — and, for one reason only, on the mode.
+ * â€” see {@link ConversionGiveUp} â€” and, for one reason only, on the mode.
  *
  * Deliberate limits against the Python worker:
  * - `decompose: true` (one mesh per solid) is not supported;
@@ -38,17 +38,25 @@
  *   to 1.0 / 0.5 / 0.25 mm and there is no angular deflection.
  */
 
+import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { promisify } from 'node:util'
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
+import { items, itemRelationships } from '@cascadia/api/db/schema/items'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
 import { JobService } from '@cascadia/api/jobs/JobService'
 import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
 import { cadConversionConfig } from '@cascadia/api/jobs/definitions/conversion/config'
+import {
+  CAD_DWG_CONVERTER_ENV_VAR,
+  cadDwgConversionEnabled,
+  cadDwgConverterModeFromEnv,
+} from '@cascadia/api/jobs/definitions/conversion/dwg'
 import {
   CAD_PYTHON_FALLBACK_JOB_TYPE,
   cadConverterModeFromEnv,
@@ -98,6 +106,11 @@ import type {
 } from '@cascadia/api/jobs/types'
 import type { VaultStorage } from '@cascadia/api/vault/storage/types'
 
+const execFileAsync = promisify(execFile)
+
+/** The native converter release bundled in this test image. */
+const DWG_CONVERTER_VERSION = 'acadrust 0.6.9'
+
 /** Matches the size the Python worker's thumbnail renderer used. */
 const THUMBNAIL_SIZE_PX = 512
 
@@ -107,8 +120,8 @@ const THUMBNAIL_SIZE_PX = 512
  *
  * Normally it never gets that far: the conversion ahead of it delivers it the
  * moment the slot is free ({@link deliverNextConversion}). This is what picks
- * the line back up when that hand-over is lost — the worker died between
- * freeing the slot and publishing, or the broker dropped the message — at the
+ * the line back up when that hand-over is lost â€” the worker died between
+ * freeing the slot and publishing, or the broker dropped the message â€” at the
  * price of one claim-and-release per waiting job per interval while a long
  * conversion runs.
  */
@@ -132,12 +145,12 @@ type ConversionOutcome = CadConversionResult | JobReleased
  * Why this converter stops short of finishing a conversion, and what that
  * means for the job:
  *
- * - `retry` — the same file may well convert here next time: the host was
+ * - `retry` â€” the same file may well convert here next time: the host was
  *   short of memory, the converter process vanished, or the conversion ran
  *   out the clock. The job fails through the ordinary retry schedule.
- * - `final` — no converter would do better: OCCT read the file and refused
+ * - `final` â€” no converter would do better: OCCT read the file and refused
  *   it, or this worker has no converter installed. The job fails for good.
- * - `beyond-this-converter` — the file is outside what the wasm converter can
+ * - `beyond-this-converter` â€” the file is outside what the wasm converter can
  *   do at all, and inside what the Python converter can: a decomposition, a
  *   file over the size or time policy, one that hit the wasm memory ceiling.
  *   In `CAD_CONVERTER=multi` the job is handed to the Python converter;
@@ -168,7 +181,7 @@ class ConversionStopped extends Error {
  * - `timeout`: retried. How long a conversion takes depends on what else the
  *   host was doing, and the deadline is a guard against a wedged native call,
  *   not a verdict on the file.
- * - `crashed`: retried. The child vanished without an answer — killed from
+ * - `crashed`: retried. The child vanished without an answer â€” killed from
  *   outside, or it never started.
  * - `converter`: final. OCCT read the file and said no; it will say no again,
  *   and the Python converter runs the same kernel.
@@ -274,7 +287,7 @@ async function deliverNextConversion(): Promise<void> {
  *
  * Not a failure and not an attempt: the row is parked un-counted, where
  * `JobService.findWaitingAhead` and `deliverOldestWaiting` see it as part of
- * the line, ordered by when the conversion was requested. No job log line — a
+ * the line, ordered by when the conversion was requested. No job log line â€” a
  * conversion queued behind a long one comes through here once a minute.
  */
 async function waitForTurn(context: JobContext): Promise<JobReleased> {
@@ -340,7 +353,7 @@ async function withProgressHeartbeat<T>(
 // ============================================================================
 
 /**
- * Store one generated file and insert its vault row — or, on a retried
+ * Store one generated file and insert its vault row â€” or, on a retried
  * attempt, bring the row the earlier attempt wrote up to date.
  *
  * The storage path is keyed on the job id, so it is the same on every
@@ -348,8 +361,24 @@ async function withProgressHeartbeat<T>(
  * rather than hang a second copy of the model on the item. The row's size and
  * hash are rewritten with the bytes they describe, because a retry is a fresh
  * conversion and nothing promises it is byte-identical to the last one.
+ *
+ * A *fresh* conversion of a file the item already has a derivative of â€” the
+ * "convert again" flow, a refreshed GLB/STL, a re-run after a converter
+ * upgrade â€” is a new version of that derivative, not a second head. Migration
+ * 0017 (`uq_vault_files_one_latest_main_head`) permits exactly one branchless
+ * latest row per (item, lowercased original file name, applicability): the
+ * insert here would otherwise fail the whole job with a duplicate-key error,
+ * because it always writes `is_latest_version = true`. So the previous
+ * main-head row for the same item/name/variant is demoted in the same
+ * transaction as the insert â€” atomic, so a failed insert cannot leave the
+ * file with no latest row. Branch output (`branchId` set) is exempt: a branch
+ * row legitimately sits alongside the main head, and the index only covers
+ * branchless rows.
+ *
+ * Exported for its regression test (`conversion.store.test.ts`); the handler
+ * is the only production caller.
  */
-async function storeGeneratedFile(options: {
+export async function storeGeneratedFile(options: {
   itemId: string
   branchId: string | null
   storagePath: string
@@ -387,26 +416,62 @@ async function storeGeneratedFile(options: {
   const existingId = existing[0]?.id
   if (existingId) return { fileId: existingId, reused: true }
 
-  const row = takeFirst(
-    await db
-      .insert(vaultFiles)
-      .values({
-        ...described,
-        itemId: options.itemId,
-        branchId: options.branchId,
-        fileName: options.fileName,
-        originalFileName: options.fileName,
-        storageType: options.storage.type,
-        storagePath: options.storagePath,
-        fileVersion: 1,
-        isLatestVersion: true,
-        uploadedBy: options.uploadedBy,
-        applicability: options.applicability,
-        fileCategory: options.fileCategory,
-      })
-      .returning({ id: vaultFiles.id }),
-    'vault_files row',
-  )
+  // Demote the previous main head and insert the new one as one unit. Two
+  // statements were the failure: a fresh conversion inserted a second
+  // `is_latest_version = true, branch_id IS NULL` row for a file that already
+  // had one, and 0017's partial unique index rejected the insert â€” the
+  // conversion job failed after the mesh had already been written to storage.
+  // The demote only touches branchless rows: a branch conversion keeps its
+  // behaviour (its row sits beside the main head, which the index exempts).
+  const row = await db.transaction(async (tx) => {
+    if (options.branchId === null) {
+      await tx
+        .update(vaultFiles)
+        .set({
+          isLatestVersion: false,
+          // A superseded row is nobody's to edit or to show as the item's
+          // scope default; 0017's own dedupe cleared the same flags.
+          isCheckedOut: false,
+          checkedOutBy: null,
+          checkedOutAt: null,
+          isItemThumbnail: false,
+          isPrimaryModel: false,
+        })
+        .where(
+          and(
+            eq(vaultFiles.itemId, options.itemId),
+            sql`lower(${vaultFiles.originalFileName}) = lower(${options.fileName})`,
+            options.applicability
+              ? eq(vaultFiles.applicability, options.applicability)
+              : isNull(vaultFiles.applicability),
+            eq(vaultFiles.isLatestVersion, true),
+            isNull(vaultFiles.branchId),
+            isNull(vaultFiles.deletedAt),
+          ),
+        )
+    }
+
+    return takeFirst(
+      await tx
+        .insert(vaultFiles)
+        .values({
+          ...described,
+          itemId: options.itemId,
+          branchId: options.branchId,
+          fileName: options.fileName,
+          originalFileName: options.fileName,
+          storageType: options.storage.type,
+          storagePath: options.storagePath,
+          fileVersion: 1,
+          isLatestVersion: true,
+          uploadedBy: options.uploadedBy,
+          applicability: options.applicability,
+          fileCategory: options.fileCategory,
+        })
+        .returning({ id: vaultFiles.id }),
+      'vault_files row',
+    )
+  })
   return { fileId: row.id, reused: false }
 }
 
@@ -455,6 +520,378 @@ async function assertMemoryAvailable(plan: ConversionPlan): Promise<void> {
   }
 }
 
+const DWG_XREF_DEPTH_ENV_VAR = 'CAD_DWG_XREF_DEPTH'
+
+function xrefDepthFromEnv(): number {
+  const raw = Number.parseInt(process.env[DWG_XREF_DEPTH_ENV_VAR] ?? '1', 10)
+  if (!Number.isFinite(raw)) return 1
+  return Math.min(4, Math.max(1, raw))
+}
+
+interface BomXrefRecord {
+  path?: string
+  blockName?: string
+  basename?: string
+  targetItemNumber?: string | null
+  sha256?: string | null
+}
+
+interface BomSnapshot {
+  xrefs?: Array<BomXrefRecord>
+  sourceFileSha256?: string
+}
+
+interface StagedXrefs {
+  mapPath: string | null
+  counters: Record<string, number>
+  warnings: Array<string>
+}
+
+function firstRow<T>(rows: Array<T>): T | undefined {
+  return rows[0]
+}
+
+function sha256Hex(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex').toUpperCase()
+}
+
+/** Mirror the drawing's expected relative layout under the temp xref stage. */
+function xrefLayoutPath(xrefPath: string, fallbackName: string): string {
+  const normalized = xrefPath.replace(/\\/g, '/')
+  if (/^[A-Za-z]:/.test(normalized) || normalized.startsWith('/')) {
+    return path.join('abs', path.basename(normalized) || fallbackName)
+  }
+  const stripped = normalized.replace(/^(\.\.\/)+/, '').replace(/^\.\//, '')
+  return stripped.length > 0 ? stripped : path.basename(fallbackName)
+}
+
+/**
+ * Stage every xref the PDM knows for this drawing and write a converter map.
+ *
+ * The requirement is that all xrefs come from the PDM: the BOM snapshot on the
+ * item names the targets, their item numbers and the expected DRAWING sha256;
+ * the current DWG of each target item is copied out of the vault into a temp
+ * root mirroring the drawing's relative layout. Nothing is written to the
+ * vault, and a target that cannot be resolved is simply left out of the map â€”
+ * the converter turns that into a placeholder node, so the job still completes.
+ */
+async function stageXrefs(options: {
+  itemId: string
+  temporaryDir: string
+  storage: { retrieve: (storagePath: string) => Promise<Buffer> }
+}): Promise<StagedXrefs> {
+  const { itemId, temporaryDir, storage } = options
+  const counters: Record<string, number> = {
+    xrefDepth: xrefDepthFromEnv(),
+    xrefRecords: 0,
+    xrefStaged: 0,
+    xrefUnresolved: 0,
+    xrefReadFailed: 0,
+    xrefShaMismatch: 0,
+    xrefStagedBytes: 0,
+  }
+  const warnings: Array<string> = []
+  const snapshotRow = firstRow(
+    await db
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, itemId),
+          sql`${vaultFiles.fileName} ilike '%bom.json'`,
+          isNull(vaultFiles.deletedAt),
+        ),
+      )
+      .orderBy(desc(vaultFiles.uploadedAt))
+      .limit(1),
+  )
+
+  let records: Array<BomXrefRecord> = []
+  if (snapshotRow) {
+    const snapshotBytes = await storage.retrieve(snapshotRow.storagePath)
+    const snapshot = JSON.parse(snapshotBytes.toString('utf8')) as BomSnapshot
+    records = Array.isArray(snapshot.xrefs) ? snapshot.xrefs : []
+    if (snapshot.sourceFileSha256) {
+      // Informational only: the source file itself is verified elsewhere.
+      counters.xrefSnapshotSource = snapshot.sourceFileSha256.length
+    }
+  } else {
+    // Fallback without a snapshot: the item's own BOM children by item number,
+    // each mapped to its current DWG (basename = item number + .dwg). A failure
+    // here must never fail the conversion: without a snapshot the drawing
+    // converts exactly like B1, xrefs simply stay placeholders.
+    try {
+      const edges = await db
+        .select({ targetItemId: itemRelationships.targetId })
+        .from(itemRelationships)
+        .where(
+          and(
+            eq(itemRelationships.sourceId, itemId),
+            eq(itemRelationships.relationshipType, 'BOM'),
+          ),
+        )
+      const targetIds = edges
+        .map((edge) => edge.targetItemId)
+        .filter((id): id is string => typeof id === 'string')
+      if (targetIds.length > 0) {
+        const targetRows = await db
+          .select({ itemNumber: items.itemNumber })
+          .from(items)
+          .where(inArray(items.id, targetIds))
+        for (const row of targetRows) {
+          if (!row.itemNumber) continue
+          records.push({
+            blockName: row.itemNumber,
+            basename: `${row.itemNumber}.dwg`,
+            targetItemNumber: row.itemNumber,
+            path: `${row.itemNumber}.dwg`,
+            sha256: null,
+          })
+        }
+        counters.xrefFallbackBomChildren = records.length
+      }
+    } catch (error) {
+      counters.xrefFallbackFailed = 1
+      warnings.push(
+        `no BOM snapshot and the BOM-children fallback failed (${error instanceof Error ? error.message : String(error)}); converting without staged xrefs`,
+      )
+      records = []
+    }
+  }
+  counters.xrefRecords = records.length
+
+  const stageRoot = path.join(temporaryDir, 'xrefs')
+  const map: Record<string, string> = {}
+  const targetCache = new Map<string, string | null>()
+  const itemIdForNumber = async (number: string): Promise<string | null> => {
+    const key = number.trim().toLowerCase()
+    if (targetCache.has(key)) return targetCache.get(key) ?? null
+    try {
+      const row = firstRow(
+        await db
+          .select({ id: items.id })
+          .from(items)
+          .where(sql`lower(${items.itemNumber}) = ${key}`)
+          .limit(1),
+      )
+      const id = row?.id ?? null
+      targetCache.set(key, id)
+      return id
+    } catch {
+      targetCache.set(key, null)
+      return null
+    }
+  }
+
+  for (const record of records) {
+    const label = record.blockName ?? record.basename ?? record.path ?? 'xref'
+    let targetItemId: string | null = null
+    if (record.targetItemNumber) targetItemId = await itemIdForNumber(record.targetItemNumber)
+    if (!targetItemId && record.basename) {
+      targetItemId = await itemIdForNumber(record.basename.replace(/\.dwg$/i, ''))
+    }
+    if (!targetItemId) {
+      counters.xrefUnresolved++
+      warnings.push(
+        `xref ${label}: no PDM target item; the conversion will show a placeholder`,
+      )
+      continue
+    }
+    const dwgRow = firstRow(
+      await db
+        .select()
+        .from(vaultFiles)
+        .where(
+          and(
+            eq(vaultFiles.itemId, targetItemId),
+            sql`${vaultFiles.originalFileName} ilike '%.dwg'`,
+            isNull(vaultFiles.deletedAt),
+          ),
+        )
+        .orderBy(desc(vaultFiles.uploadedAt))
+        .limit(1),
+    )
+    if (!dwgRow) {
+      counters.xrefUnresolved++
+      warnings.push(`xref ${label}: target item has no DWG; the conversion will show a placeholder`)
+      continue
+    }
+    let bytes: Buffer
+    try {
+      bytes = await storage.retrieve(dwgRow.storagePath)
+    } catch (error) {
+      counters.xrefReadFailed++
+      warnings.push(
+        `xref ${label}: vault read failed (${error instanceof Error ? error.message : String(error)}); placeholder`,
+      )
+      continue
+    }
+    if (record.sha256) {
+      const actual = sha256Hex(bytes)
+      if (actual !== record.sha256.toUpperCase()) {
+        counters.xrefShaMismatch++
+        warnings.push(
+          `xref ${label}: sha256 ${actual} differs from the snapshot ${record.sha256.toUpperCase()}; staging the current DWG anyway`,
+        )
+      }
+    }
+    const relative = xrefLayoutPath(
+      record.path ?? record.basename ?? `${targetItemId}.dwg`,
+      dwgRow.originalFileName ?? 'xref.dwg',
+    )
+    const staged = path.join(stageRoot, relative)
+    await fs.mkdir(path.dirname(staged), { recursive: true })
+    await fs.writeFile(staged, bytes)
+    counters.xrefStaged++
+    counters.xrefStagedBytes += bytes.length
+    for (const key of [
+      record.path,
+      record.basename,
+      record.blockName,
+      record.targetItemNumber,
+      path.basename(relative),
+    ]) {
+      if (key) map[key] = staged
+    }
+  }
+
+  if (Object.keys(map).length === 0) {
+    return { mapPath: null, counters, warnings }
+  }
+  const mapPath = path.join(temporaryDir, 'xref-map.json')
+  await fs.writeFile(mapPath, JSON.stringify(map))
+  return { mapPath, counters, warnings }
+}
+
+async function runDwgConverter(
+  inputPath: string,
+  outputDir: string,
+  deflectionMm: number,
+  timeoutMs: number,
+  xref: { mapPath: string | null; depth: number },
+): Promise<{
+  childPid: number | null
+  peakRssBytes: number | null
+  glbBytes: number
+  stlBytes: number
+  withThumbnail: boolean
+  withStl: boolean
+  xref: Record<string, unknown> | null
+  timings: {
+    loadMs: number
+    readMs: number
+    convertMs: number
+    totalMs: number
+  }
+}> {
+  const binary = process.env.DWG_CONVERTER_PATH ?? '/app/dwg-converter'
+  const startedAt = Date.now()
+  try {
+    await fs.access(binary)
+  } catch {
+    throw new Error(
+      `The native DWG converter is not installed at ${binary}. ` +
+        'Rebuild the jobs worker image with the acadrust stage.',
+    )
+  }
+  try {
+    const args = [
+      inputPath,
+      outputDir,
+      '--tolerance',
+      String(deflectionMm),
+      '--xref-depth',
+      String(xref.depth),
+    ]
+    if (xref.mapPath) {
+      args.push('--xref-map', xref.mapPath)
+    }
+    await execFileAsync(binary, args, {
+      timeout: timeoutMs,
+      maxBuffer: 64 * 1024 * 1024,
+    })
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error)
+    throw new Error(`acadrust conversion failed: ${text}`)
+  }
+  const glbPath = path.join(outputDir, 'input.glb')
+  const glbBytes = (await fs.stat(glbPath)).size
+  // The converter's report carries the xref counters; the worker logs them and
+  // treats missing xrefs as warnings only (placeholders keep the job complete).
+  let xrefReport: Record<string, unknown> | null = null
+  try {
+    const report = JSON.parse(
+      await fs.readFile(path.join(outputDir, 'input.report.json'), 'utf8'),
+    ) as Record<string, unknown>
+    xrefReport = {
+      xrefDepth: report.xrefDepth,
+      xrefResolved: report.xrefResolved,
+      xrefMissing: report.xrefMissing,
+      xrefUnresolved: report.xrefUnresolved,
+      xrefPlaceholders: report.xrefPlaceholders,
+      xrefDepthTruncated: report.xrefDepthTruncated,
+      xrefDepthTruncatedInstances: report.xrefDepthTruncatedInstances,
+      xrefSkipped: report.xrefSkipped,
+      xrefDocuments: report.xrefDocuments,
+    }
+  } catch {
+    xrefReport = null
+  }
+  const elapsedMs = Date.now() - startedAt
+  return {
+    childPid: null,
+    peakRssBytes: null,
+    glbBytes,
+    stlBytes: 0,
+    withThumbnail: false,
+    withStl: false,
+    xref: xrefReport,
+    timings: {
+      loadMs: 0,
+      readMs: 0,
+      convertMs: elapsedMs,
+      totalMs: elapsedMs,
+    },
+  }
+}
+
+/** Triangle/material counts from a native GLB, without rewriting its frame. */
+function readNativeGlbStats(glb: Buffer): GlbNodeStats | null {
+  try {
+    const jsonLength = glb.readUInt32LE(12)
+    const json = JSON.parse(
+      glb.subarray(20, 20 + jsonLength).toString('utf8'),
+    ) as {
+      accessors?: Array<{ count?: number }>
+      meshes?: Array<{
+        primitives?: Array<{
+          indices?: number
+          attributes?: { POSITION?: number }
+        }>
+      }>
+      nodes?: Array<unknown>
+      materials?: Array<unknown>
+    }
+    let polygonCount = 0
+    for (const mesh of json.meshes ?? []) {
+      for (const primitive of mesh.primitives ?? []) {
+        const accessor = primitive.indices ?? primitive.attributes?.POSITION
+        if (accessor === undefined) continue
+        polygonCount += Math.floor((json.accessors?.[accessor]?.count ?? 0) / 3)
+      }
+    }
+    return {
+      polygonCount,
+      meshes: json.meshes?.length ?? 0,
+      nodes: json.nodes?.length ?? 0,
+      materials: json.materials?.length ?? 0,
+      hasColors: false,
+    }
+  } catch {
+    return null
+  }
+}
+
 async function convertAndStore(
   plan: ConversionPlan,
 ): Promise<CadConversionResult> {
@@ -470,9 +907,12 @@ async function convertAndStore(
     payload.outputFormats ?? ['glb', 'stl'],
   )
   const deflectionMm = deflectionForQuality(payload.meshQuality)
-  const software = converter.release
-    ? `occt-wasm ${converter.release}`
-    : 'occt-wasm'
+  const software =
+    operation === 'dwg'
+      ? DWG_CONVERTER_VERSION
+      : converter.release
+        ? `occt-wasm ${converter.release}`
+        : 'occt-wasm'
 
   // A derived file on the same Part keeps the source's configuration (the
   // Python worker's rule). Output directed at another item cannot assume
@@ -487,14 +927,41 @@ async function convertAndStore(
   )
   try {
     // The child reads the source from a real path. It always comes through
-    // the storage adapter — whichever backend holds it, and with the
-    // adapter's own path checks — into this job's scratch directory.
+    // the storage adapter â€” whichever backend holds it, and with the
+    // adapter's own path checks â€” into this job's scratch directory.
     const inputPath = path.join(temporaryDir, `input.${operation}`)
     await fs.writeFile(inputPath, await storage.retrieve(source.storagePath))
 
+    // All xrefs come from the PDM: stage the targets named by the item's BOM
+    // snapshot (or its BOM children) before the converter runs. Missing targets
+    // are warnings; the converter writes placeholder nodes for them.
+    let xrefStage: StagedXrefs | null = null
+    if (operation === 'dwg') {
+      try {
+        xrefStage = await stageXrefs({ itemId: source.itemId, temporaryDir, storage })
+        await context.log.info('DWG xref staging', xrefStage.counters)
+        for (const warning of xrefStage.warnings) {
+          await context.log.warn(warning)
+        }
+      } catch (error) {
+        // Staging is an enhancement: an item without a usable snapshot must
+        // convert exactly like B1, not fail the job.
+        xrefStage = null
+        await context.log.warn(
+          'DWG xref staging failed; converting without staged xrefs (placeholders)',
+          { error: error instanceof Error ? error.message : String(error) },
+        )
+      }
+    }
+
     const glbFileName = `${source.fileName}.glb`
     const stlFileName = `${source.fileName}.stl`
-    const glbPath = path.join(temporaryDir, 'output.glb')
+    // The native DWG converter writes its GLB beside the input it was given
+    // (`input.glb`); the OCCT child writes `output.glb`.
+    const glbPath = path.join(
+      temporaryDir,
+      operation === 'dwg' ? 'input.glb' : 'output.glb',
+    )
     const stlPath = path.join(temporaryDir, 'output.stl')
     const thumbnailPath = path.join(temporaryDir, 'thumbnail.png')
 
@@ -517,8 +984,20 @@ async function convertAndStore(
       context,
       plan.projection.projectedDurationMs,
       converting,
-      () =>
-        runConverterInChild({
+      () => {
+        if (operation === 'dwg') {
+          return runDwgConverter(
+            inputPath,
+            temporaryDir,
+            deflectionMm,
+            plan.deadlineMs,
+            {
+              mapPath: xrefStage?.mapPath ?? null,
+              depth: xrefStage?.counters.xrefDepth ?? xrefDepthFromEnv(),
+            },
+          )
+        }
+        return runConverterInChild({
           childScript: converter.childScript,
           signal: context.signal,
           timeoutMs: plan.deadlineMs,
@@ -537,7 +1016,8 @@ async function convertAndStore(
             thumbnailHeight: THUMBNAIL_SIZE_PX,
             deflectionMm,
           },
-        }),
+        })
+      },
     )
     await context.log.info('CAD converter finished', {
       childPid: run.childPid,
@@ -546,7 +1026,17 @@ async function convertAndStore(
       stlBytes: run.stlBytes,
       withThumbnail: run.withThumbnail,
       timings: run.timings,
+      ...(run.xref ? { xref: run.xref } : {}),
     })
+    if (run.xref) {
+      const placeholders = Number(run.xref.xrefPlaceholders ?? 0)
+      if (placeholders > 0) {
+        await context.log.warn(
+          `DWG xref placeholders: ${placeholders} reference(s) had no staged target; ` +
+            'the conversion completed and those parts show as placeholders',
+        )
+      }
+    }
 
     if (!requestedFormats.has('glb') && !run.withStl) {
       // An STL-only request against a converter build with no STL export:
@@ -580,23 +1070,51 @@ async function convertAndStore(
     let glb: Buffer = await fs.readFile(glbPath)
     let glbStats: GlbNodeStats | null = null
     let nodeManifest: Array<CadNodeManifestEntry> = []
-    try {
-      // The wasm writer leaves glTF nodes as raw CAD names with no PLM
-      // identity, in metres with the CAD's own axes; rewrite it into what
-      // the viewer and /cad-nodes expect — unique part keys, and the frame
-      // the Python converter stores. It changes the bytes, so what is
-      // hashed and stored is the rewritten file.
-      const rewritten = rewriteConverterGlb(glb)
-      glb = rewritten.glb
-      glbStats = rewritten.stats
-      nodeManifest = rewritten.nodes
-    } catch (error) {
-      await context.log.warn(
-        'GLB rewrite failed; storing the converter output as-is: no part ' +
-          'tree, and in the frame the converter writes (metres, CAD axes) ' +
-          'rather than the one the viewer reads',
-        { error: error instanceof Error ? error.message : String(error) },
-      )
+    if (operation === 'dwg') {
+      // The native converter writes the drawing's own frame and, in Phase B1, a
+      // recursive node tree whose leaves carry their DWG handle chains. The GLB
+      // is stored as written (its scene root is already the canonical
+      // millimetre frame); the manifest sidecar becomes `cad_metadata.nodes`.
+      glbStats = readNativeGlbStats(glb)
+      const nodesPath = glbPath.replace(/\.glb$/i, '.nodes.json')
+      try {
+        const parsed: unknown = JSON.parse(await fs.readFile(nodesPath, 'utf8'))
+        if (Array.isArray(parsed)) {
+          nodeManifest = parsed as Array<CadNodeManifestEntry>
+        } else {
+          await context.log.warn('Native DWG node manifest was not an array', {
+            nodesPath,
+          })
+        }
+      } catch (error) {
+        await context.log.warn(
+          'Native DWG node manifest missing or unreadable; the GLB is stored ' +
+            'without a part tree',
+          {
+            nodesPath,
+            error: error instanceof Error ? error.message : String(error),
+          },
+        )
+      }
+    } else {
+      try {
+        // The wasm writer leaves glTF nodes as raw CAD names with no PLM
+        // identity, in metres with the CAD's own axes; rewrite it into what
+        // the viewer and /cad-nodes expect â€” unique part keys, and the frame
+        // the Python converter stores. It changes the bytes, so what is
+        // hashed and stored is the rewritten file.
+        const rewritten = rewriteConverterGlb(glb)
+        glb = rewritten.glb
+        glbStats = rewritten.stats
+        nodeManifest = rewritten.nodes
+      } catch (error) {
+        await context.log.warn(
+          'GLB rewrite failed; storing the converter output as-is: no part ' +
+            'tree, and in the frame the converter writes (metres, CAD axes) ' +
+            'rather than the one the viewer reads',
+          { error: error instanceof Error ? error.message : String(error) },
+        )
+      }
     }
 
     let glbFileId: string | null = null
@@ -680,7 +1198,7 @@ async function convertAndStore(
     }
 
     // Preview: a 'thumbnail' row under cad-output/<jobId>/, linked from every
-    // stored output and from the source when it is on this item — the
+    // stored output and from the source when it is on this item â€” the
     // convention the Python worker established.
     let thumbnailFileId: string | undefined
     if (run.withThumbnail) {
@@ -783,11 +1301,23 @@ export const cadConversionHandler: JobHandler<
       ? 'step'
       : ['.iges', '.igs'].includes(extension)
         ? 'iges'
-        : null
+        : extension === '.dwg'
+          ? 'dwg'
+          : null
     if (!operation) {
       throw new NonRetryableJobError(
         `Unsupported CAD format: ${extension || '(none)'}. Supported formats: ` +
-          'STEP (.step/.stp), IGES (.iges/.igs)',
+          'STEP (.step/.stp), IGES (.iges/.igs), DWG (.dwg)',
+      )
+    }
+
+    if (
+      operation === 'dwg' &&
+      !cadDwgConversionEnabled(cadDwgConverterModeFromEnv())
+    ) {
+      throw new NonRetryableJobError(
+        `DWG conversion is disabled on this deployment. ` +
+          `Set ${CAD_DWG_CONVERTER_ENV_VAR}=acadrust on the jobs worker to enable it.`,
       )
     }
 
@@ -801,7 +1331,12 @@ export const cadConversionHandler: JobHandler<
       })
     }
 
-    const converter = await findConverter()
+    // The native DWG converter has no OCCT assets: it is a single static
+    // binary in this image, so the OCCT installation check does not apply.
+    const converter =
+      operation === 'dwg'
+        ? { dir: '', childScript: '', release: DWG_CONVERTER_VERSION }
+        : await findConverter()
     if (!converter) {
       const searched = converterSearchPath()
       workerLogger.error(

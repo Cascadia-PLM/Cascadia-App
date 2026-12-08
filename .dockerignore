@@ -79,3 +79,5 @@ temp
 # Python caches (the CAD worker and its commons build from the repo root)
 __pycache__
 .pytest_cache
+
+cascadia-workers-dwg/target

@@ -541,9 +541,19 @@ interface BomSnapshot {
   sourceFileSha256?: string
 }
 
+interface XrefCounters {
+  xrefDepth: number
+  xrefRecords: number
+  xrefStaged: number
+  xrefUnresolved: number
+  xrefReadFailed: number
+  xrefShaMismatch: number
+  xrefStagedBytes: number
+}
+
 interface StagedXrefs {
   mapPath: string | null
-  counters: Record<string, number>
+  counters: XrefCounters
   warnings: Array<string>
 }
 
@@ -581,7 +591,7 @@ async function stageXrefs(options: {
   storage: { retrieve: (storagePath: string) => Promise<Buffer> }
 }): Promise<StagedXrefs> {
   const { itemId, temporaryDir, storage } = options
-  const counters: Record<string, number> = {
+  const counters: XrefCounters = {
     xrefDepth: xrefDepthFromEnv(),
     xrefRecords: 0,
     xrefStaged: 0,

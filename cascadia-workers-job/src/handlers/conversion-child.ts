@@ -163,6 +163,11 @@ export interface ConversionChildResult {
   childPid: number | null
   /** Highest resident size seen by the poller; `null` where procfs is absent. */
   peakRssBytes: number | null
+  /**
+   * Xref staging counters from a native DWG conversion; absent for the OCCT
+   * child, which has no xref concept.
+   */
+  xref?: Record<string, unknown> | null
 }
 
 const RSS_POLL_MS = 1000

@@ -33,4 +33,3 @@ manifest contract:
   falling back to white. The flat exporter was already correct and is untouched.
 
 Regression check: cascadia-workers-dwg/scripts/check-regressions.sh`n(TEE_FIXTURE_DWG=…, optional PARTS_DIR=…; customer DWGs are never committed).
-

@@ -163,4 +163,3 @@ acadrust 0.6.9 is vendored under endor/acadrust/ (MPL-2.0, upstream LICENSE/NOT
 and patched in src/render/tess.rs; either copy endor/ into the split repository or
 replace it with a fork/published crate at 0.1.1+. Cargo.toml's [patch.crates-io] and the
 Dockerfiles' COPY vendor lines are the only integration points.
-

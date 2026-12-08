@@ -292,4 +292,3 @@ per-leaf scratch document, restoring ByLayer colours in the structure path.
 scripts/check-regressions.sh asserts the tee triangle count and the layer-colour
 materials; fixtures are passed in via TEE_FIXTURE_DWG (and optional PARTS_DIR) and are
 not committed.
-

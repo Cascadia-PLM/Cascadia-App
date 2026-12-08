@@ -11,13 +11,13 @@ bridge between the native GLB's node tree and the PDM BOM join (see
 ```jsonc
 [
   {
-    "nodeKey": "10271/*U35",          // instance path, '/' joined, `#2` on repeats
-    "name": "10271/*U35",             // glTF node name = nodeKey
-    "path": ["10271", "*U35"],        // raw instance path (labels, no #n suffix)
-    "handles": ["1200", "4B0"],       // DWG handle chain: top-level insert … leaf
-    "polygonCount": 160,              // triangles in this leaf
-    "partName": "Solid3D#4B0"         // authored label (presentation only)
-  }
+    "nodeKey": "10271/*U35", // instance path, '/' joined, `#2` on repeats
+    "name": "10271/*U35", // glTF node name = nodeKey
+    "path": ["10271", "*U35"], // raw instance path (labels, no #n suffix)
+    "handles": ["1200", "4B0"], // DWG handle chain: top-level insert … leaf
+    "polygonCount": 160, // triangles in this leaf
+    "partName": "Solid3D#4B0", // authored label (presentation only)
+  },
 ]
 ```
 
@@ -26,14 +26,14 @@ the GLB but not in the manifest.
 
 ## Field contract
 
-| field | type | meaning |
-|---|---|---|
-| `nodeKey` | string | unique instance key; equals the glTF node `name` and `extras.cascadiaNodeKey` |
-| `name` | string | same as `nodeKey` (kept for the existing `CadNodeManifestEntry` shape) |
-| `path` | string[] | raw instance path from the scene root; repeated siblings are distinguished only by `nodeKey`'s `#n` |
-| `handles` | string[] | **join key**: DWG handles from the top-level entity down to the leaf; length 1 for model-space geometry, longer for geometry inside block occurrences |
-| `polygonCount` | number | leaf triangle count from the converter report |
-| `partName` | string? | authored label for display/fallback matching; never used for identity by the handle join |
+| field          | type     | meaning                                                                                                                                               |
+| -------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nodeKey`      | string   | unique instance key; equals the glTF node `name` and `extras.cascadiaNodeKey`                                                                         |
+| `name`         | string   | same as `nodeKey` (kept for the existing `CadNodeManifestEntry` shape)                                                                                |
+| `path`         | string[] | raw instance path from the scene root; repeated siblings are distinguished only by `nodeKey`'s `#n`                                                   |
+| `handles`      | string[] | **join key**: DWG handles from the top-level entity down to the leaf; length 1 for model-space geometry, longer for geometry inside block occurrences |
+| `polygonCount` | number   | leaf triangle count from the converter report                                                                                                         |
+| `partName`     | string?  | authored label for display/fallback matching; never used for identity by the handle join                                                              |
 
 ## Handle normalisation (hard rule)
 
@@ -58,10 +58,15 @@ An xref that the worker could not stage (no PDM target, read failure, or the
 addressable:
 
 ```jsonc
-{ "nodeKey": "10272/3454_overgang_Indløb_3", "path": ["10272", "…"],
-  "handles": ["2DDB3"], "polygonCount": 0,
-  "partName": "3454_overgang_Indløb_3", "xrefMissing": true,
-  "xrefDepthTruncated": false }
+{
+  "nodeKey": "10272/3454_overgang_Indløb_3",
+  "path": ["10272", "…"],
+  "handles": ["2DDB3"],
+  "polygonCount": 0,
+  "partName": "3454_overgang_Indløb_3",
+  "xrefMissing": true,
+  "xrefDepthTruncated": false,
+}
 ```
 
 The corresponding GLB node is a grouping node (no mesh) with

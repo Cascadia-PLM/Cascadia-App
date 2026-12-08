@@ -10,10 +10,10 @@ The built image carries this file and the licence texts below at
 
 ## Direct dependencies
 
-| crate        | pinned version                                                                                                             | licence           | upstream                                |
-| ------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------- |
-| `acadrust`   | `0.6.9` (exact `=0.6.9`; **vendored patched copy** in `vendor/acadrust/` — upstream crate SHA-256 `A0DCAB7F…5FD84F`, one-file patch `EF0975D4…EEF5`) | MPL-2.0 | <https://github.com/hakanaktt/acadrust> |
-| `serde_json` | `1.0.157` (lock checksum `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`)                               | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json>   |
+| crate        | pinned version                                                                                                                                       | licence           | upstream                                |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------- |
+| `acadrust`   | `0.6.9` (exact `=0.6.9`; **vendored patched copy** in `vendor/acadrust/` — upstream crate SHA-256 `A0DCAB7F…5FD84F`, one-file patch `EF0975D4…EEF5`) | MPL-2.0           | <https://github.com/hakanaktt/acadrust> |
+| `serde_json` | `1.0.157` (lock checksum `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`)                                                         | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json>   |
 
 ### acadrust 0.6.9 â€” Mozilla Public License 2.0
 

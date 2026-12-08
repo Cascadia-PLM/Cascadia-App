@@ -696,9 +696,12 @@ async function stageXrefs(options: {
   for (const record of records) {
     const label = record.blockName ?? record.basename ?? record.path ?? 'xref'
     let targetItemId: string | null = null
-    if (record.targetItemNumber) targetItemId = await itemIdForNumber(record.targetItemNumber)
+    if (record.targetItemNumber)
+      targetItemId = await itemIdForNumber(record.targetItemNumber)
     if (!targetItemId && record.basename) {
-      targetItemId = await itemIdForNumber(record.basename.replace(/\.dwg$/i, ''))
+      targetItemId = await itemIdForNumber(
+        record.basename.replace(/\.dwg$/i, ''),
+      )
     }
     if (!targetItemId) {
       counters.xrefUnresolved++
@@ -723,7 +726,9 @@ async function stageXrefs(options: {
     )
     if (!dwgRow) {
       counters.xrefUnresolved++
-      warnings.push(`xref ${label}: target item has no DWG; the conversion will show a placeholder`)
+      warnings.push(
+        `xref ${label}: target item has no DWG; the conversion will show a placeholder`,
+      )
       continue
     }
     let bytes: Buffer
@@ -948,7 +953,11 @@ async function convertAndStore(
     let xrefStage: StagedXrefs | null = null
     if (operation === 'dwg') {
       try {
-        xrefStage = await stageXrefs({ itemId: source.itemId, temporaryDir, storage })
+        xrefStage = await stageXrefs({
+          itemId: source.itemId,
+          temporaryDir,
+          storage,
+        })
         await context.log.info('DWG xref staging', xrefStage.counters)
         for (const warning of xrefStage.warnings) {
           await context.log.warn(warning)

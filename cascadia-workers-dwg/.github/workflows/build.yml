@@ -1,0 +1,63 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Cascadia PLM LLC
+#
+# Sample CI for the split converter repository. It is inert in the Cascadia-App
+# monorepo: GitHub only reads .github/workflows at the repository root.
+#
+# It builds the crate and the image and smoke-tests both `--version` paths. It
+# never pushes an image; the publish job is added together with the registry
+# decision (see docs/SPLIT.md).
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DWGCONV_VERSION: ci
+
+jobs:
+  cargo:
+    name: cargo build --release --locked
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust 1.90
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.90'
+      - name: Build
+        run: cargo build --release --locked
+      - name: Version
+        run: ./target/release/cascadia-dwg-converter --version
+
+  image:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cascadia/dwg-converter:${{ env.DWGCONV_VERSION }}
+          build-args: DWGCONV_VERSION=${{ env.DWGCONV_VERSION }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: CLI version
+        run: docker run --rm cascadia/dwg-converter:${{ env.DWGCONV_VERSION }} --version
+      - name: Compose parses
+        run: docker compose config

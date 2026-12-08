@@ -542,6 +542,9 @@ interface BomSnapshot {
 }
 
 interface XrefCounters {
+  // Every counter is numeric; the index signature is what lets the object be
+  // logged as structured fields (Record<string, unknown>) without a cast.
+  [key: string]: number
   xrefDepth: number
   xrefRecords: number
   xrefStaged: number
@@ -549,6 +552,9 @@ interface XrefCounters {
   xrefReadFailed: number
   xrefShaMismatch: number
   xrefStagedBytes: number
+  xrefSnapshotSource: number
+  xrefFallbackBomChildren: number
+  xrefFallbackFailed: number
 }
 
 interface StagedXrefs {
@@ -599,6 +605,9 @@ async function stageXrefs(options: {
     xrefReadFailed: 0,
     xrefShaMismatch: 0,
     xrefStagedBytes: 0,
+    xrefSnapshotSource: 0,
+    xrefFallbackBomChildren: 0,
+    xrefFallbackFailed: 0,
   }
   const warnings: Array<string> = []
   const snapshotRow = firstRow(

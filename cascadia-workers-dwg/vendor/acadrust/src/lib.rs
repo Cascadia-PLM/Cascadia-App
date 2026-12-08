@@ -1,0 +1,335 @@
+//! # acadrust
+//!
+//! A pure Rust library for reading, writing, and inspecting CAD files in DXF
+//! (ASCII and binary) and native binary DWG formats. DXF support spans R12
+//! through R2018+; DWG support spans R12 through R2018+.
+//!
+//! ## Highlights
+//!
+//! - **48 top-level [`EntityType`] variants** for geometry, annotations,
+//!   dimensions, meshes, solids, regions, bodies, and surfaces.
+//! - **ACIS/SAT/SAB** parsing and writing, including solid history and primitive
+//!   builders.
+//! - **Tables and objects** for layers, styles, dictionaries, layouts, fields,
+//!   materials, and associative data.
+//! - **Failsafe reads** with bounded [`ReadDiagnostic`] values and aggregate
+//!   [`ReadStats`] returned by [`DxfReader::read_with_stats`] and
+//!   [`DwgReader::read_with_stats`].
+//! - **Automatic code-page handling** for older drawings.
+//! - Optional Serde serialization and 3D import support.
+//! - **ACAD Arch** classes: preserve native AEC records, construct straight
+//!   walls, doors, and windows, and edit supported parameters. See
+//!   [`classes::arch`].
+//!
+//! ## Feature Flags
+//!
+//! | Feature | Default | Description |
+//! |---------|---------|-------------|
+//! | `parallel` | Yes | Rayon parallelism for native DWG reading and writing. |
+//! | `serde` | No | Enables `serde::Serialize` and `serde::Deserialize` implementations. |
+//! | `import` | No | Enables STL, COLLADA, OBJ, glTF/GLB, and FBX importers. |
+//! | `render` | No | Enables the display compiler and wgpu renderer (`render`). |
+//! | `export` | No | Enables GLB export of 3D solids and meshes (`io::export`); implies `render`. |
+//!
+//! ```toml
+//! [dependencies]
+//! acadrust = { version = "0.6.9", features = ["serde", "import"] }
+//! ```
+//!
+//! Use `default-features = false` to omit acadrust's Rayon dependency and run
+//! DWG work sequentially on the calling thread:
+//!
+//! ```toml
+//! [dependencies]
+//! acadrust = { version = "0.6.9", default-features = false }
+//! ```
+//!
+//! Cargo features are additive, so another dependency can enable `parallel`.
+//! Applications already disabling default features must explicitly enable
+//! `parallel` to retain native parallelism. WebAssembly stays sequential.
+//!
+//! ## Limit DWG Concurrency
+//!
+//! With `parallel` enabled on native targets, DWG reads and writes use the
+//! current Rayon pool, falling back to Rayon's shared global pool. Add
+//! `rayon = "1"` to your application's dependencies, create a pool once, and
+//! reuse it for all batches to share a worker limit with acadrust's internal
+//! work:
+//!
+//! ```rust,no_run
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # #[cfg(all(feature = "parallel", not(target_arch = "wasm32")))]
+//! # {
+//! use acadrust::DwgReader;
+//! use rayon::prelude::*;
+//!
+//! let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build()?;
+//! let paths = ["first.dwg", "second.dwg"];
+//! let counts: Vec<usize> = pool.install(|| {
+//!     paths.par_iter().map(|path| {
+//!         let mut reader = DwgReader::from_file(path)?;
+//!         let doc = reader.read()?;
+//!         Ok(doc.entities().count())
+//!     }).collect::<acadrust::Result<_>>()
+//! })?;
+//! println!("Entity counts: {counts:?}");
+//! # }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! Wrap DWG writes in `pool.install` too. Calls outside this pool and separate
+//! pools are not covered by its limit. A one-thread pool still uses a Rayon
+//! worker; disabling `parallel` keeps acadrust's work on its calling thread.
+//!
+//! ## Quick Start — DXF
+//!
+//! ```rust,no_run
+//! use acadrust::DxfReader;
+//! use acadrust::DxfWriter;
+//!
+//! # fn main() -> acadrust::Result<()> {
+//! let doc = DxfReader::from_file("input.dxf")?.read()?;
+//! println!("Entities: {}", doc.entities().count());
+//! DxfWriter::new(&doc).write_to_file("output.dxf")?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Quick Start — DWG
+//!
+//! ```rust,no_run
+//! use acadrust::{CadDocument, Color, DwgReader, DwgWriter, EntityType, Line};
+//!
+//! # fn main() -> acadrust::Result<()> {
+//! let mut reader = DwgReader::from_file("input.dwg")?;
+//! let doc = reader.read()?;
+//! println!("Entities: {}", doc.entities().count());
+//!
+//! let mut output = CadDocument::new();
+//! let mut line = Line::from_coords(0.0, 0.0, 0.0, 100.0, 50.0, 0.0);
+//! line.common.color = Color::RED;
+//! output.add_entity(EntityType::Line(line))?;
+//! DwgWriter::write_to_file("output.dwg", &output)?;
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Failsafe Reading and Diagnostics
+//!
+//! Set [`DxfReaderConfiguration::failsafe`] to continue past recoverable
+//! record errors. The returned [`ReadOutcome`] contains the document plus
+//! source/decode counts and structured diagnostics; strict mode remains the
+//! default.
+//!
+//! ```rust,no_run
+//! use acadrust::{DxfReader, DxfReaderConfiguration};
+//!
+//! # fn main() -> acadrust::Result<()> {
+//! let config = DxfReaderConfiguration { failsafe: true, ..Default::default() };
+//! let outcome = DxfReader::from_file("drawing.dxf")?
+//!     .with_configuration(config)
+//!     .read_with_stats()?;
+//! println!("{} entities, {} diagnostics", outcome.stats.output_entities,
+//!     outcome.stats.diagnostics.len());
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Optional 3D Imports
+//!
+//! With `features = ["import"]`, `import_file` auto-detects STL, COLLADA,
+//! OBJ, glTF/GLB, and FBX by extension and converts them to a [`CadDocument`].
+//!
+//! ```rust,no_run
+//! # fn main() -> acadrust::Result<()> {
+//! # #[cfg(feature = "import")]
+//! # {
+//! use acadrust::{import_file, ImportConfig};
+//!
+//! let doc = import_file("model.glb", &ImportConfig::default())?;
+//! println!("Imported {} entities", doc.entities().count());
+//! # }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## Serde
+//!
+//! With `features = ["serde"]`, document types implement Serde traits and can
+//! be serialized to JSON using your chosen JSON crate.
+//!
+//! ```rust,no_run
+//! # fn main() -> acadrust::Result<()> {
+//! # #[cfg(feature = "serde")]
+//! # {
+//! use acadrust::{CadDocument, DxfReader};
+//!
+//! let doc = DxfReader::from_file("drawing.dxf")?.read()?;
+//! let json = serde_json::to_string(&doc).unwrap();
+//! let restored: CadDocument = serde_json::from_str(&json).unwrap();
+//! assert_eq!(restored.entities().count(), doc.entities().count());
+//! # }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! ## ACAD Arch
+//!
+//! [`classes::arch`] recognizes AEC, structural, and building-systems classes.
+//! A same-version DWG save preserves the native class body. `wall`, `door`,
+//! and `window` build an AC1032 drawing from parameters. `decode` reads any
+//! Arch class, and supported setters update native parameters together with
+//! cached graphics. The calling guide is
+//! [src/classes/arch/API.md](https://github.com/hakanaktt/acadrust/blob/main/src/classes/arch/API.md).
+//!
+//! ## Module Overview
+//!
+//! | Module | Contents |
+//! |--------|----------|
+//! | [`document`] | [`CadDocument`] — central drawing container |
+//! | [`entities`] | 48 top-level entity variants |
+//! | [`entities::modification`] | Entity explosion, mirroring, transforms, and translation |
+//! | [`tables`] | Table entries such as [`Layer`] and [`LineType`] |
+//! | [`objects`] | Non-graphical objects, dictionaries, layouts, and styles |
+//! | [`types`] | Primitives such as [`Vector3`], [`Color`], and [`DxfVersion`] |
+//! | [`io`] | DXF, DWG, and optional import readers and writers |
+//! | [`entities::acis`] | ACIS/SAT/SAB parsing, writing, and primitive builders |
+//! | [`notification`] | Structured parse notifications and recovery counts |
+//! | [`classes::arch`] | ACAD Arch entities, objects, constructors, and edits |
+//! | [`classes::civil`] | Civil 3D class catalog and TIN surface geometry |
+//!
+//! ## File Version Support
+//!
+//! | Code | ACAD | DXF | DWG |
+//! |------|---------|-----|-----|
+//! | AC1009 | R11/R12 | R/W | R/W |
+//! | AC1012 | R13 | R/W | R/W |
+//! | AC1014 | R14 | R/W | R/W |
+//! | AC1015 | 2000 | R/W | R/W |
+//! | AC1018 | 2004 | R/W | R/W |
+//! | AC1021 | 2007 | R/W | R/W |
+//! | AC1024 | 2010 | R/W | R/W |
+//! | AC1027 | 2013 | R/W | R/W |
+//! | AC1032 | 2018+ | R/W | R/W |
+//!
+//! DXF R11/R12 is written as R13 unless requested explicitly with
+//! [`DxfWriter::with_version`](io::dxf::DxfWriter::with_version), which emits a
+//! genuine R12 file and converts newer entities to R12 entities.
+//!
+//! `R/W` describes the format-level reader and writer paths. Entity
+//! availability varies by file version. See the
+//! [R11/R12 support status](https://github.com/hakanaktt/acadrust/blob/main/src/docs/ac1009_support.md)
+//! for confirmed AC1009 fidelity gaps. DXF export promotes R11/R12 documents to
+//! R13 or later. Compatibility results describe tested fixtures and CAD-engine
+//! audits rather than a guarantee for every possible drawing.
+
+#![allow(missing_docs)]
+#![warn(rustdoc::missing_crate_level_docs)]
+
+pub mod classes;
+pub mod compound_file;
+pub mod count;
+mod current_transparency;
+pub mod document;
+pub mod entities;
+pub mod error;
+pub mod fields;
+pub mod io;
+pub mod layer_state;
+pub mod nested_copy;
+pub mod notification;
+pub mod objects;
+pub mod plot_style;
+pub mod sheet_set;
+pub mod tables;
+pub mod types;
+pub mod vba;
+pub mod xdata;
+
+// Re-export commonly used types
+pub use audit::{
+    AuditIssue, AuditIssueCode, AuditLocation, AuditReport, AuditSeverity, RepairAction,
+    RepairReport,
+};
+pub use error::{DxfError, Result};
+pub use types::{
+    BoundingBox2D, BoundingBox3D, Color, DxfVersion, Handle, LineWeight, Transparency, Vector2,
+    Vector3,
+};
+
+// Re-export entity types
+pub use entities::{
+    Arc, CheckedProxyGraphicRecord, CheckedProxyGraphics, Circle, Ellipse, EmbeddedEntity, Entity,
+    EntityType, Line, LwPolyline, MText, Point, Polyline, ProxyGraphicCommand, ProxyGraphicError,
+    ProxyGraphicErrorReason, ProxyGraphicRecord, ProxyGraphics, ProxyLegacyText,
+    ProxyLegacyTextStyle, ProxyStyledUnicodeText, ProxyUnicodeText, Spline, Text,
+};
+
+// Re-export table types
+pub use tables::{
+    AppId, BlockRecord, DimStyle, Layer, LineType, Table, TableEntry, TextStyle, Ucs, VPort, View,
+    VxTableRecord,
+};
+
+// Re-export document
+pub use document::{
+    BlockGraph, CadDocument, FileDependency, HandleReservation, HandleReservationError,
+    HandleReservationIter, Preview, PreviewFormat, SemanticEntityV1, SemanticInventoryV1,
+    SemanticNodeV1, SemanticObjectV1, SemanticPartV1, SemanticReferenceV1,
+    SemanticRelationshipKindV1, SemanticTableRecordV1, SolidHistoryGraph,
+    SEMANTIC_INVENTORY_VERSION,
+};
+pub use layer_state::{LayerState, LayerStateLayer, LayerStateMask};
+
+// Re-export I/O types
+pub use io::dwg::{DwgReadOptions, DwgReader, DwgWriteDiagnostic, DwgWriter, MeshFaceBudget};
+pub use io::dxf::{DxfOmission, DxfReader, DxfReaderConfiguration, DxfWriter};
+pub use io::read::{
+    push_read_diagnostic, ReadDiagnostic, ReadOutcome, ReadStage, ReadStats, SourceFormat,
+    MAX_READ_DIAGNOSTICS,
+};
+pub use io::recover::RecoverOutcome;
+
+// Re-export ACIS types
+pub use entities::acis::primitives;
+pub use entities::acis::{SabReader, SabWriter, SatParser, SatWriter};
+pub use entities::acis::{SatDocument, SatHeader, SatPointer, SatRecord, SatToken, SatVersion};
+
+// Re-export import types (when `import` feature is enabled)
+#[cfg(feature = "import")]
+pub use io::import::{
+    import_file, ColladaImporter, FbxImporter, GltfImporter, ImportConfig, ImportFormat,
+    ObjImporter, StlImporter,
+};
+
+/// Library version
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub mod audit;
+
+#[cfg(feature = "render")]
+pub mod render;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_version() {
+        assert!(!VERSION.is_empty());
+    }
+
+    #[test]
+    fn test_cad_document_creation() {
+        let doc = CadDocument::new();
+        assert_eq!(doc.version, DxfVersion::AC1032);
+
+        let doc2 = CadDocument::with_version(DxfVersion::AC1015);
+        assert_eq!(doc2.version, DxfVersion::AC1015);
+    }
+}
+
+mod drawing_variables;
+
+mod hatch_origin;

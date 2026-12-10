@@ -40,3 +40,7 @@ cascadia-app/drizzle/meta/
 # directory via the .gitignore pytest drops inside it; Prettier does not
 # read that one.
 .pytest_cache/
+
+# Rust build output from the native DWG converter. Git ignores it via
+# cascadia-workers-dwg/.gitignore, but Prettier does not read .gitignore.
+cascadia-workers-dwg/target/

@@ -47,7 +47,7 @@
 
 const BYTES_PER_MB = 1024 * 1024
 
-export type CadFormat = 'step' | 'iges'
+export type CadFormat = 'step' | 'iges' | 'dwg'
 
 /** The job payload's mesh-quality enum, as the conversion maps it. */
 export type CadMeshQuality = 'preview' | 'standard' | 'high'

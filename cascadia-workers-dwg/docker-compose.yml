@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 Cascadia PLM LLC
+#
+# Standalone composition for the native DWG -> GLB converter. It has no
+# dependency on the Cascadia-App monorepo: the build context is this directory.
+#
+#   docker compose build                         # build the image
+#   docker compose up                            # print the CLI version, exit 0
+#   docker compose --profile convert run --rm convert
+#   docker compose run --rm dwg-converter /data/input /data/output --tolerance 0.5
+#
+# Put a drawing in ./data/input and read the GLB, report and node sidecar from
+# ./data/output. DWGCONV_VERSION is the image tag/version (default: dev); see
+# README.md for the CLI contract.
+
+name: cascadia-dwg-converter
+
+services:
+  dwg-converter:
+    build:
+      context: .
+      args:
+        DWGCONV_VERSION: ${DWGCONV_VERSION:-dev}
+    image: cascadia/dwg-converter:${DWGCONV_VERSION:-dev}
+    volumes:
+      # The bind-mounted directory must be writable by uid 1000 (the image's
+      # non-root `dwg` user): mkdir -p data/input data/output on a normal Linux
+      # desktop user does that. Windows/macOS Docker Desktop maps ownership.
+      - ./data:/data
+    # Default: prove the image and the CLI, then exit 0.
+    command: ['--version']
+
+  # One-shot conversion example, opt-in profile. The image is built by the
+  # service above (`docker compose build`); this service only runs it.
+  convert:
+    profiles: ['convert']
+    image: cascadia/dwg-converter:${DWGCONV_VERSION:-dev}
+    volumes:
+      - ./data:/data
+    command: ['/data/input', '/data/output', '--tolerance', '0.5']

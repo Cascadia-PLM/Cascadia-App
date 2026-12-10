@@ -1,0 +1,3 @@
+/target/
+# Standalone compose bind mount: drawings in, GLB/sidecars out.
+/data/

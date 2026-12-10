@@ -30,6 +30,11 @@ import {
   configuredCadOutputFormats,
 } from '@/jobs/definitions/conversion/types'
 import { assertCadConversionEnabled } from '@/jobs/definitions/conversion/mode'
+import {
+  CAD_DWG_CONVERTER_ENV_VAR,
+  cadDwgConversionEnabled,
+  cadDwgConverterModeFromEnv,
+} from '@/jobs/definitions/conversion/dwg'
 import { apiHandler, jsonResponse, parseQuery } from '@/api/handler'
 import {
   FileTooLargeError,
@@ -56,7 +61,7 @@ import {
 
 const adapt = tagged('Files')
 
-const CAD_EXTENSIONS = new Set(['.step', '.stp', '.iges', '.igs'])
+const CAD_EXTENSIONS = new Set(['.step', '.stp', '.iges', '.igs', '.dwg'])
 
 /**
  * Turn an access failure into a per-file entry for the batch endpoints.
@@ -618,7 +623,20 @@ app.post(
           .toLowerCase()
         if (!CAD_EXTENSIONS.has(ext)) {
           throw new ValidationError(
-            `Unsupported file format: ${ext}. Supported formats: STEP (.step/.stp), IGES (.iges/.igs)`,
+            `Unsupported file format: ${ext}. Supported formats: STEP (.step/.stp), IGES (.iges/.igs), DWG (.dwg)`,
+          )
+        }
+
+        // DWG is served by the native acadrust converter, not OCCT. The
+        // deployment opts in explicitly; the worker checks the same variable
+        // again before it runs the binary.
+        if (
+          ext === '.dwg' &&
+          !cadDwgConversionEnabled(cadDwgConverterModeFromEnv())
+        ) {
+          throw new ValidationError(
+            `DWG conversion is disabled on this deployment. ` +
+              `Set ${CAD_DWG_CONVERTER_ENV_VAR}=acadrust on the app and jobs worker to enable it.`,
           )
         }
 
@@ -644,11 +662,15 @@ app.post(
             outputBranchId: outputBranch?.branchId ?? null,
             // Always explicit: the job records the formats it was asked
             // for, so a later change to the deployment default does not
-            // reinterpret rows already queued.
-            outputFormats: cadJobOutputFormats(
-              input.outputFormats ?? CONFIGURED_CAD_OUTPUT_FORMATS,
-              input.decompose,
-            ),
+            // reinterpret rows already queued. The native DWG converter
+            // produces GLB only in this test branch.
+            outputFormats:
+              ext === '.dwg'
+                ? ['glb']
+                : cadJobOutputFormats(
+                    input.outputFormats ?? CONFIGURED_CAD_OUTPUT_FORMATS,
+                    input.decompose,
+                  ),
             meshQuality: input.meshQuality,
             decompose: input.decompose,
             userId: user.id,

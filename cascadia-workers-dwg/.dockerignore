@@ -1,0 +1,13 @@
+# Build context filter for the standalone image: the context is this directory,
+# and the Dockerfile only needs Cargo.toml, Cargo.lock, src/, licenses/ and
+# THIRD-PARTY-NOTICES.md. Everything else only makes the context bigger.
+target/
+data/
+.git/
+.github/
+docs/
+docker-compose.yml
+build.sh
+test.sh
+scripts/
+LICENSE

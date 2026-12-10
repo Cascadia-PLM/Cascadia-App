@@ -1,0 +1,13 @@
+[package]
+name = "cascadia-dwg-converter"
+version = "0.2.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "DWG/DXF to GLB converter built on acadrust."
+
+[dependencies]
+# Upstream acadrust with the tessellation fixes merged (PR #1098): trimmed
+# periodic cone bands (tee runs) and signed torus/cone normals. Pinned to the
+# merge revision so `cargo build --locked` is reproducible; no vendored copy.
+acadrust = { git = "https://github.com/hakanaktt/acadrust", rev = "3814f46096cb1b82b27675c93f5439165d7a4ef4", features = ["export"] }
+serde_json = "1"

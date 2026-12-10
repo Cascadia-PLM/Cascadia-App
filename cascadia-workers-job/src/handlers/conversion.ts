@@ -47,7 +47,7 @@ import { promisify } from 'node:util'
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
-import { itemRelationships, items } from '@cascadia/api/db/schema/items'
+import { items, itemRelationships } from '@cascadia/api/db/schema/items'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
 import { JobService } from '@cascadia/api/jobs/JobService'
 import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
@@ -541,25 +541,9 @@ interface BomSnapshot {
   sourceFileSha256?: string
 }
 
-interface XrefCounters {
-  // Every counter is numeric; the index signature is what lets the object be
-  // logged as structured fields (Record<string, unknown>) without a cast.
-  [key: string]: number
-  xrefDepth: number
-  xrefRecords: number
-  xrefStaged: number
-  xrefUnresolved: number
-  xrefReadFailed: number
-  xrefShaMismatch: number
-  xrefStagedBytes: number
-  xrefSnapshotSource: number
-  xrefFallbackBomChildren: number
-  xrefFallbackFailed: number
-}
-
 interface StagedXrefs {
   mapPath: string | null
-  counters: XrefCounters
+  counters: Record<string, number>
   warnings: Array<string>
 }
 
@@ -597,7 +581,7 @@ async function stageXrefs(options: {
   storage: { retrieve: (storagePath: string) => Promise<Buffer> }
 }): Promise<StagedXrefs> {
   const { itemId, temporaryDir, storage } = options
-  const counters: XrefCounters = {
+  const counters: Record<string, number> = {
     xrefDepth: xrefDepthFromEnv(),
     xrefRecords: 0,
     xrefStaged: 0,
@@ -605,9 +589,6 @@ async function stageXrefs(options: {
     xrefReadFailed: 0,
     xrefShaMismatch: 0,
     xrefStagedBytes: 0,
-    xrefSnapshotSource: 0,
-    xrefFallbackBomChildren: 0,
-    xrefFallbackFailed: 0,
   }
   const warnings: Array<string> = []
   const snapshotRow = firstRow(
@@ -705,12 +686,9 @@ async function stageXrefs(options: {
   for (const record of records) {
     const label = record.blockName ?? record.basename ?? record.path ?? 'xref'
     let targetItemId: string | null = null
-    if (record.targetItemNumber)
-      targetItemId = await itemIdForNumber(record.targetItemNumber)
+    if (record.targetItemNumber) targetItemId = await itemIdForNumber(record.targetItemNumber)
     if (!targetItemId && record.basename) {
-      targetItemId = await itemIdForNumber(
-        record.basename.replace(/\.dwg$/i, ''),
-      )
+      targetItemId = await itemIdForNumber(record.basename.replace(/\.dwg$/i, ''))
     }
     if (!targetItemId) {
       counters.xrefUnresolved++
@@ -735,9 +713,7 @@ async function stageXrefs(options: {
     )
     if (!dwgRow) {
       counters.xrefUnresolved++
-      warnings.push(
-        `xref ${label}: target item has no DWG; the conversion will show a placeholder`,
-      )
+      warnings.push(`xref ${label}: target item has no DWG; the conversion will show a placeholder`)
       continue
     }
     let bytes: Buffer
@@ -761,7 +737,7 @@ async function stageXrefs(options: {
     }
     const relative = xrefLayoutPath(
       record.path ?? record.basename ?? `${targetItemId}.dwg`,
-      dwgRow.originalFileName,
+      dwgRow.originalFileName ?? 'xref.dwg',
     )
     const staged = path.join(stageRoot, relative)
     await fs.mkdir(path.dirname(staged), { recursive: true })
@@ -962,11 +938,7 @@ async function convertAndStore(
     let xrefStage: StagedXrefs | null = null
     if (operation === 'dwg') {
       try {
-        xrefStage = await stageXrefs({
-          itemId: source.itemId,
-          temporaryDir,
-          storage,
-        })
+        xrefStage = await stageXrefs({ itemId: source.itemId, temporaryDir, storage })
         await context.log.info('DWG xref staging', xrefStage.counters)
         for (const warning of xrefStage.warnings) {
           await context.log.warn(warning)

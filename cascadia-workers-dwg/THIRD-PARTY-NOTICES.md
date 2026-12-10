@@ -10,27 +10,19 @@ The built image carries this file and the licence texts below at
 
 ## Direct dependencies
 
-| crate        | pinned version                                                                                                                                       | licence           | upstream                                |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------- |
-| `acadrust`   | `0.6.9` (exact `=0.6.9`; **vendored patched copy** in `vendor/acadrust/` — upstream crate SHA-256 `A0DCAB7F…5FD84F`, one-file patch `EF0975D4…EEF5`) | MPL-2.0           | <https://github.com/hakanaktt/acadrust> |
-| `serde_json` | `1.0.157` (lock checksum `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`)                                                         | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json>   |
+| crate        | pinned version                                                                                                             | licence           | upstream                                |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------- |
+| `acadrust`   | `0.6.9` (git revision `3814f46096cb1b82b27675c93f5439165d7a4ef4`, features `export`) | MPL-2.0 | <https://github.com/hakanaktt/acadrust> |
+| `serde_json` | `1.0.157` (lock checksum `debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`)                               | MIT OR Apache-2.0 | <https://crates.io/crates/serde_json>   |
 
-### acadrust 0.6.9 â€” Mozilla Public License 2.0
+### acadrust 0.6.9 (upstream git revision 3814f46096cb1b82b27675c93f5439165d7a4ef4) -- Mozilla Public License 2.0
 
-The DWG/DXF reader and the ACIS/ASM tessellator used for the GLB export come from
-`acadrust` 0.6.9. It is used **unmodified** as a Cargo dependency; the corresponding
-source is the published crate release
-<https://static.crates.io/crates/acadrust/acadrust-0.6.9.crate> (4,393,179 B).
-
-- Full MPL-2.0 text: [`licenses/acadrust-0.6.9/LICENSE`](licenses/acadrust-0.6.9/LICENSE)
-  (copied from the crate release; SHA-256 `9e83d639d5f01d42bd019923d48cc485155f10d20c81f6294902976fe2715fca`).
-- The upstream third-party notice bundled by acadrust is copied verbatim to
-  [`licenses/acadrust-0.6.9/THIRD_PARTY_NOTICES.md`](licenses/acadrust-0.6.9/THIRD_PARTY_NOTICES.md)
-  (SHA-256 `1d2aefa0d656aafe286d8601a35d078ddc43bbae72bd40706e3adc8bb57aa9c2`): the DWG
-  reader/writer includes code ported from **ACadSharp**, MIT, Copyright (c) 2021
-  Albert Domenech; DWG layout references are the Open Design Alliance specification.
-- MPL-2.0 is a file-level copyleft licence and is compatible with distributing this
-  package under AGPL-3.0-or-later. acadrust's own files stay under MPL-2.0.
+The DWG/DXF reader and ACIS/ASM tessellator are the upstream acadrust crate, pinned by git
+revision (feature branch merge of the tee trimmed-cone and torus half-band fixes). It is used
+**unmodified** from <https://github.com/hakanaktt/acadrust>; no vendored copy and no
+`[patch.crates-io]`. MPL-2.0 is a file-level copyleft and is compatible with distributing
+this package under AGPL-3.0-or-later; acadrust's own files stay under MPL-2.0. Upstream
+LICENSE/THIRD_PARTY_NOTICES apply as published in the repository at that revision.
 
 ### serde_json 1.0.157 â€” MIT OR Apache-2.0
 

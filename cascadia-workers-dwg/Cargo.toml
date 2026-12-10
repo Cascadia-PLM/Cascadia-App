@@ -1,16 +1,13 @@
-﻿[package]
+[package]
 name = "cascadia-dwg-converter"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
-description = "Test-only DWG/DXF to GLB converter built on acadrust."
+description = "DWG/DXF to GLB converter built on acadrust."
 
 [dependencies]
-acadrust = { version = "=0.6.9", features = ["export"] }
+# Upstream acadrust with the tessellation fixes merged (PR #1098): trimmed
+# periodic cone bands (tee runs) and signed torus/cone normals. Pinned to the
+# merge revision so `cargo build --locked` is reproducible; no vendored copy.
+acadrust = { git = "https://github.com/hakanaktt/acadrust", rev = "3814f46096cb1b82b27675c93f5439165d7a4ef4", features = ["export"] }
 serde_json = "1"
-
-# The tessellator fix for trimmed periodic cone bands (a tee's run faces) is a
-# one-file patch against crates.io acadrust 0.6.9; the vendored copy carries it.
-# See vendor/acadrust/PATCHES.md.
-[patch.crates-io]
-acadrust = { path = "vendor/acadrust" }

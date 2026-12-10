@@ -1,11 +1,10 @@
-#!/bin/sh
+﻿#!/bin/sh
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (c) 2026 Cascadia PLM LLC
 #
 # Regression checks for the two validated native-DWG converter fixes:
-#  1. vendored+patched acadrust 0.6.9: a DN80x50 tee tessellates as a tee
-#     (~3315 triangles, <=3 open boundary edges); the tree is otherwise the
-#     upstream 0.6.9 crate with only src/render/tess.rs patched.
+#  1. upstream acadrust (git pin): a DN80x50 tee tessellates as a tee
+#     (~3,305 triangles, <=3 welded open boundary edges); tee/PN colours as below.
 #  2. the structure path copies the DWG layer table into each leaf's scratch
 #     document, so ByLayer colours resolve (STD_PARTS_THREAD_ZONE = #00BFFF,
 #     layer 0 = #DFDFDF) instead of white.
@@ -26,19 +25,15 @@ TEE=${TEE_FIXTURE_DWG:?set TEE_FIXTURE_DWG to the DN80x50 tee DWG}
 OUT=${REGRESSION_OUT:-"$(mktemp -d)"}
 mkdir -p "$OUT"
 
-PATCH_SHA_EXPECTED=EF0975D489751B4C8F7F0A39442CA975E78E62B1A60A5F4C1A8734349C11EEF5
-UPSTREAM_SHA_EXPECTED=A0DCAB7F550953DFF02252A0B941A47918142097D50071311135253F0C5FD84F
 fail=0
 if [ "$(id -u)" = 0 ]; then DOCKER="docker"; else DOCKER="sudo docker"; fi
 note() { printf '%s\n' "$*"; }
 check() { if [ "$1" = 0 ]; then note "PASS $2"; else note "FAIL $2"; fail=1; fi; }
 
-# ---- static checks: the vendored crate is the pinned crate + exactly one patch ----
-patch_sha=$(sha256sum "$PKG/vendor/acadrust-0.6.9-tee-fix.patch" | cut -d' ' -f1 | tr 'a-f' 'A-F')
-[ "$patch_sha" = "$PATCH_SHA_EXPECTED" ]; check $? "patch sha256 matches ($patch_sha)"
-grep -q 'facet_trimmed_cone_band' "$PKG/vendor/acadrust/src/render/tess.rs"; check $? "vendor contains facet_trimmed_cone_band"
-grep -q '^\[patch.crates-io\]' "$PKG/Cargo.toml"; check $? "Cargo.toml has [patch.crates-io]"
-grep -A2 'name = "acadrust"' "$PKG/Cargo.lock" | grep -q 'source ='; [ $? -ne 0 ]; check $? "Cargo.lock acadrust is a path dependency"
+# ---- static checks: the converter pins the merged upstream acadrust ----
+grep -q 'acadrust = { git = "https://github.com/hakanaktt/acadrust", rev = "3814f46096cb1b82b27675c93f5439165d7a4ef4"' "$PKG/Cargo.toml"; check $? "Cargo.toml pins upstream acadrust git rev"
+grep -q '^version = "0.2.0"' "$PKG/Cargo.toml"; check $? "converter version is 0.2.0"
+grep -q 'acadrust?rev=3814f46096cb1b82b27675c93f5439165d7a4ef4\|acadrust#3814f46096cb1b82b27675c93f5439165d7a4ef4' "$PKG/Cargo.lock"; check $? "Cargo.lock records the acadrust git revision"
 grep -q 'scratch.layers = document.layers.clone();' "$PKG/src/structure.rs"; check $? "structure.rs copies the layer table"
 
 # ---- runtime check: convert the tee, assert geometry and colours ----
@@ -133,8 +128,8 @@ print(f'INFO geometry triangles={triangles} open_edges={open_edges}')
 for material in materials:
     print('INFO material ' + json.dumps(material, ensure_ascii=False))
 failures = 0
-if not (3300 <= triangles <= 3330):
-    print(f'FAIL tee triangles {triangles}, expected ~3315'); failures += 1
+if not (3295 <= triangles <= 3315):
+    print(f'FAIL tee triangles {triangles}, expected ~3305 (upstream acadrust)'); failures += 1
 if open_edges > 3:
     print(f'FAIL tee open boundary edges {open_edges}, expected <=3'); failures += 1
 thread = next((m for m in materials if 'STD_PARTS_THREAD_ZONE' in m['name']), None)

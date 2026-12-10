@@ -223,11 +223,7 @@ fn parse_args() -> Result<Args, String> {
                 xref.missing = match value.as_str() {
                     "placeholder" => xref::MissingMode::Placeholder,
                     "skip" => xref::MissingMode::Skip,
-                    other => {
-                        return Err(format!(
-                            "--xref-missing needs placeholder|skip, got {other:?}"
-                        ))
-                    }
+                    other => return Err(format!("--xref-missing needs placeholder|skip, got {other:?}")),
                 };
             }
             other if other.starts_with("--") => {
@@ -454,9 +450,7 @@ fn dump_structure(path: &Path) -> Result<Value, String> {
                 entry.values.insert(attribute.value.clone());
             }
             for xdata_record in insert.common.extended_data.records() {
-                entry
-                    .xdata_apps
-                    .insert(xdata_record.application_name.clone());
+                entry.xdata_apps.insert(xdata_record.application_name.clone());
             }
         }
     }
@@ -579,17 +573,10 @@ fn entity_summary(
         "layer": common.layer,
     });
     if !chain.is_empty() {
-        summary["insert_chain"] = json!(chain
-            .iter()
-            .map(|handle| handle_json(*handle))
-            .collect::<Vec<_>>());
+        summary["insert_chain"] = json!(chain.iter().map(|handle| handle_json(*handle)).collect::<Vec<_>>());
     }
     let xdata = xdata_json(&common.extended_data);
-    if xdata
-        .as_array()
-        .map(|items| !items.is_empty())
-        .unwrap_or(false)
-    {
+    if xdata.as_array().map(|items| !items.is_empty()).unwrap_or(false) {
         summary["xdata"] = xdata;
     }
     if let Some(dictionary) = common.xdictionary_handle {
@@ -631,8 +618,7 @@ fn entity_summary(
             summary["attributes"] = json!(attributes);
         }
         if depth < 3 {
-            summary["child_entity_count"] =
-                json!(doc.entities_in_block(&insert.block_name).count());
+            summary["child_entity_count"] = json!(doc.entities_in_block(&insert.block_name).count());
             let mut child_chain = chain.to_vec();
             child_chain.push(insert.common.handle);
             let mut children = Vec::new();

@@ -1,9 +1,9 @@
-# Native DWG converter (`cascadia-dwg-converter`)
+﻿# Native DWG converter (`cascadia-dwg-converter`)
 
 A small, self-contained Rust CLI that reads a DWG/DXF drawing directly through
 [`acadrust`](https://crates.io/crates/acadrust) and writes a glTF binary (GLB) plus a machine-readable
-node/report sidecar. It is the native DWG → GLB path used by Cascadia PLM, replacing the
-`DWG → STEP → OCCT` detour for DWG inputs. No BricsCAD and no OCCT are involved.
+node/report sidecar. It is the native DWG â†’ GLB path used by Cascadia PLM, replacing the
+`DWG â†’ STEP â†’ OCCT` detour for DWG inputs. No BricsCAD and no OCCT are involved.
 
 This directory is packaged to become its **own repository**: it carries its build, image, tests,
 contracts and licence notices, and its Docker build context is this directory (the future repository
@@ -20,7 +20,7 @@ Dockerfile                 # static-musl build + non-root runtime image
 docker-compose.yml         # standalone CLI composition (no monorepo dependency)
 build.sh, test.sh          # docker build / smoke conversion
 scripts/verify_output.py   # GLB + sidecar validator used by test.sh
-docs/native-dwg-node-contract.md   # authoritative converter ↔ PDM contract
+docs/native-dwg-node-contract.md   # authoritative converter â†” PDM contract
 docs/node-manifest-schema.md       # <stem>.nodes.json schema v1
 docs/consumer-integration.md       # how Cascadia-App consumes the binary
 docs/SPLIT.md                      # git subtree split + registry checklist
@@ -105,11 +105,11 @@ cascadia-dwg-converter <input .dwg/.dxf or folder> <output folder>
 | `<output>`              | output folder; created if missing                                                                                                      |
 | `--recursive`           | with a folder input, walk subfolders (mirrors the relative layout under the output folder)                                             |
 | `--flat`                | write the single flattened acadrust scene instead of the recursive node tree; **no** `.nodes.json` sidecar and no PDM-joinable handles |
-| `--tolerance <n>`       | tessellation chord tolerance in drawing units; use **0.5** for production drawings (the acadrust default is far too fine — see Limits) |
+| `--tolerance <n>`       | tessellation chord tolerance in drawing units; use **0.5** for production drawings (the acadrust default is far too fine â€” see Limits) |
 | `--unit <INSUNITS>`     | override the drawing's INSUNITS code for the export                                                                                    |
-| `--xref-map <json>`     | map of xref path/basename/block name → staged DWG file (see Xref staging)                                                              |
+| `--xref-map <json>`     | map of xref path/basename/block name â†’ staged DWG file (see Xref staging)                                                              |
 | `--xref-root <dir>`     | fallback root for relative xref paths when no map entry matches                                                                        |
-| `--xref-depth <1-4>`    | xref recursion depth; default 1, clamped to 1–4                                                                                        |
+| `--xref-depth <1-4>`    | xref recursion depth; default 1, clamped to 1â€“4                                                                                        |
 | `--xref-missing <mode>` | `placeholder` (default) keeps a zero-polygon node for an unresolved xref; `skip` omits it                                              |
 | `--version`, `-V`       | print `cascadia-dwg-converter <crate version>` and exit 0                                                                              |
 
@@ -144,15 +144,15 @@ A folder input mirrors its relative layout under the output folder; a single-fil
 worker for the native path (unlike the OCCT route).
 
 The report is the source of the counters the worker logs; the `xref*` counters are listed in
-[Counters](#counters) and described in the contract (§7.1, §13).
+[Counters](#counters) and described in the contract (Â§7.1, Â§13).
 
 ## Frame and orientation contract
 
-- acadrust exports vertices in **glTF Y-up metres** (drawing `(x,y,z)` is written as `(x,z,−y)`).
+- acadrust exports vertices in **glTF Y-up metres** (drawing `(x,y,z)` is written as `(x,z,âˆ’y)`).
 - The converter adds a uniform root scale of **1000** to the GLB scene root and **no rotation**,
   so the stored model is in the canonical Cascadia frame: CAD-authored coordinates in
   **millimetres**, Y-up.
-- Leaf extras carry the source `bbox_mm`; the verification checks that root-scale × vertex bounds
+- Leaf extras carry the source `bbox_mm`; the verification checks that root-scale Ã— vertex bounds
   reproduces it. The axis swap is already baked into the vertices, so adding the OCCT-frame rotation
   would tip the model. Consumers that need CAD Z-up millimetres (for example an STL writer) must
   convert back explicitly.
@@ -167,10 +167,10 @@ references and **stages the target DWGs** into a temporary directory, then passe
 
 - `--xref-map` accepts `{"<key>": "<absolute staged file>", ...}` or
   `{"root": "<dir>", "map": {...}}`. Keys are matched case-insensitively against the raw xref path,
-  its normalised (`\`→`/`) form, the basename, the block name and `<block>.dwg`, so a Windows path
+  its normalised (`\`â†’`/`) form, the basename, the block name and `<block>.dwg`, so a Windows path
   only needs its basename mapped.
 - `--xref-root` is the fallback for relative paths only (basename/normalised path joined to the
-  root); absolute paths (`H:\…`) are never resolved against it.
+  root); absolute paths (`H:\â€¦`) are never resolved against it.
 - `--xref-depth` defaults to 1 (the drawing's own references); nested references need depth 2. Up
   to 64 documents are loaded per conversion, shared targets are loaded once, and deeper/cyclic
   references are marked truncated instead of followed.
@@ -258,7 +258,7 @@ published image as described in [`docs/consumer-integration.md`](docs/consumer-i
   truncated and counted, never silently expanded.
 - STL export and thumbnail generation are not part of this binary (the 2026-12 workstream dropped
   STL for the native path; the GLB is the only output, plus the report/sidecar).
-- Insert blocks with no 3D faces produce no leaf node (documented, not guessed) — they remain
+- Insert blocks with no 3D faces produce no leaf node (documented, not guessed) â€” they remain
   visible in the BOM snapshot but have no glTF mesh.
 
 ## Verification
@@ -269,26 +269,18 @@ published image as described in [`docs/consumer-integration.md`](docs/consumer-i
   sum equals triangles, leaf count).
 - The 2026-12 acceptance reference for the 10271 drawing: 47 manifest entries (34 chains of length 2,
   13 of length 1), 7,560 triangles, 47 materials, 422,868-byte GLB. It is the basis of the B1/B2
-  acceptance in the contract (§13) and was reproduced when this packaging change was verified
+  acceptance in the contract (Â§13) and was reproduced when this packaging change was verified
   (the only source change is `--version`; the conversion path is untouched).
 
 ## Related documents
 
-- [`docs/native-dwg-node-contract.md`](docs/native-dwg-node-contract.md) — authoritative
-  converter ↔ PDM contract (node/manifest shape, handle join, xref semantics, frame, counters).
-- [`docs/node-manifest-schema.md`](docs/node-manifest-schema.md) — `<stem>.nodes.json` schema v1.
-- [`docs/consumer-integration.md`](docs/consumer-integration.md) — how Cascadia-App consumes the
+- [`docs/native-dwg-node-contract.md`](docs/native-dwg-node-contract.md) â€” authoritative
+  converter â†” PDM contract (node/manifest shape, handle join, xref semantics, frame, counters).
+- [`docs/node-manifest-schema.md`](docs/node-manifest-schema.md) â€” `<stem>.nodes.json` schema v1.
+- [`docs/consumer-integration.md`](docs/consumer-integration.md) â€” how Cascadia-App consumes the
   binary today and after the split.
-- [`docs/SPLIT.md`](docs/SPLIT.md) — repository split steps.
+- [`docs/SPLIT.md`](docs/SPLIT.md) â€” repository split steps.
 
-## Vendored acadrust and regression checks
+## Upstream acadrust and regression checks (0.2.0)
 
-The converter pins acadrust 0.6.9 through a **vendored patched copy** (endor/acadrust/,
-[patch.crates-io] in Cargo.toml). The patch is one file, src/render/tess.rs, and fixes the
-tessellation of trimmed periodic cone bands (a butt-weld tee's run faces) — see
-endor/acadrust/PATCHES.md. Version 0.1.1 also copies the DWG layer table into the
-per-leaf scratch document, restoring ByLayer colours in the structure path.
-
-scripts/check-regressions.sh asserts the tee triangle count and the layer-colour
-materials; fixtures are passed in via TEE_FIXTURE_DWG (and optional PARTS_DIR) and are
-not committed.
+The converter pins the merged upstream acadrust at git revision `3814f46096cb1b82b27675c93f5439165d7a4ef4` (MPL-2.0, <https://github.com/hakanaktt/acadrust>): the tee trimmed-cone fix and the U-bolt torus half-band fix are upstream, so there is no vendored copy and no `[patch.crates-io]`. Rotationally symmetric surfaces (torus/cone) additionally carry signed normals, and every GLB gets a triangle-winding repair pass (`src/winding.rs`) before it is written: weld by exact f32 position bits, BFS-orient triangles per component, orient components outward by signed volume (area-weighted-normal fallback for open shells), rewrite indices and area-weighted normals in place. Triangle/vertex counts, the JSON chunk, node hierarchy, extras and materials are unchanged; report JSON gains a `winding` object. The regression script asserts a DN80x50 tee at **3,305 triangles** (<=3 welded open edges), the layer colours (layer 0 `#DFDFDF`, `STD_PARTS_THREAD_ZONE` `#00BFFF`) and that winding did not change triangle counts.

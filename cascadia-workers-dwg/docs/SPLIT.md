@@ -1,4 +1,4 @@
-# Repository split — checklist
+﻿# Repository split â€” checklist
 
 The converter package is ready to become its own repository. This document is the exact
 procedure. The GitHub repository creation and the push are deliberately **not** done by the
@@ -7,7 +7,7 @@ first push. Nothing here is executed by the packaging session; no push, no deplo
 
 The resulting repository is the current `cascadia-workers-dwg/` directory as its root, so
 `Dockerfile`, `docker-compose.yml`, `README.md`, `docs/`, `.github/workflows/` all become the
-repository's own files. No path inside the package has to change for the split — the Dockerfile
+repository's own files. No path inside the package has to change for the split â€” the Dockerfile
 already builds from a package-root context, and monorepo paths in the contract are explicitly
 marked `monorepo`.
 
@@ -17,7 +17,7 @@ marked `monorepo`.
   (local, unpushed) and `git status` is clean.
 - Full repository history is present locally (`git log --oneline | head` works; a shallow clone
   makes `git subtree split` refuse/truncate).
-- The package itself builds and passes its smoke test (see `README.md` → Verification).
+- The package itself builds and passes its smoke test (see `README.md` â†’ Verification).
 
 ## 1. Split the folder's history into a branch
 
@@ -61,7 +61,7 @@ test.sh
 ```
 
 and `git show split/cascadia-workers-dwg:README.md` must show the standalone README. If the tree
-is empty or misses files, the packaging commit was not made on the branch — fix that first, do not
+is empty or misses files, the packaging commit was not made on the branch â€” fix that first, do not
 push.
 
 Useful check that the working tree of the split branch is exactly the package:
@@ -78,7 +78,7 @@ docker compose config       # standalone compose parses
 
 - GitHub organisation/owner: `Cascadia-PLM` (owner of the Cascadia-App repository).
 - Proposed name: `cascadia-dwg-converter` (adjust if the owner prefers).
-- Create an **empty** repository: no README, no `.gitignore`, no licence template — the split
+- Create an **empty** repository: no README, no `.gitignore`, no licence template â€” the split
   branch already carries those. Private until the first review.
 - Suggested description: `Native DWG/DXF -> GLB converter for Cascadia PLM (acadrust; AGPL-3.0-or-later)`.
 - Suggested topics: `cascadia`, `dwg`, `gltf`, `rust`, `acadrust`.
@@ -115,7 +115,7 @@ docs are historical/consumer references, explicitly marked.
   (`cascadia/dwg-converter:<DWGCONV_VERSION>`, plus an OCI `org.opencontainers.image.source` label
   updated to the new repository URL), with `packages: write` scoped to that job only.
 - **Versioning:** tag releases `v<semver>`; `DWGCONV_VERSION` is the image version and must match the
-  tag (`DWGCONV_VERSION=0.1.0 docker build …` / compose). `--version` reports the crate version from
+  tag (`DWGCONV_VERSION=0.1.0 docker build â€¦` / compose). `--version` reports the crate version from
   `Cargo.toml`; keep the two in step at release time.
 - **Licence inventory:** run `cargo metadata`/`cargo deny` (or `cargo license`) to generate the full
   transitive third-party inventory named as a release gate in `THIRD-PARTY-NOTICES.md`; commit the
@@ -129,14 +129,14 @@ docs are historical/consumer references, explicitly marked.
 
 ## 5. Switch the Cascadia-App consumer
 
-Follow [`consumer-integration.md`](consumer-integration.md) §5. Short form:
+Follow [`consumer-integration.md`](consumer-integration.md) Â§5. Short form:
 
 1. Pin the published image tag + digest in the monorepo.
-2. Replace `cascadia-workers-job/Dockerfile` stage 4b (`FROM rust:1.90-alpine … cargo build …`) with
+2. Replace `cascadia-workers-job/Dockerfile` stage 4b (`FROM rust:1.90-alpine â€¦ cargo build â€¦`) with
    `FROM <registry>/cascadia/dwg-converter:<pinned> AS dwg-converter` and keep
    `COPY --from=dwg-converter /usr/local/bin/cascadia-dwg-converter /app/dwg-converter` plus
    `ENV DWG_CONVERTER_PATH=/app/dwg-converter`.
-3. Run the §6 acceptance checks (10271 `47 / 34 / 13 / 7560 / 47`, 10272 depth-1 16/16 handles, a
+3. Run the Â§6 acceptance checks (10271 `47 / 34 / 13 / 7560 / 47`, 10272 depth-1 16/16 handles, a
    real worker job with the part tree) before removing the source-build stage.
 4. Remove `cascadia-workers-dwg/` from the monorepo in a follow-up commit once the consumer builds
    from the published image and the deployment record has the new image digest.
@@ -150,16 +150,14 @@ image is verified; keep it until one release cycle has passed.
 - [ ] `git subtree split --prefix=cascadia-workers-dwg -b split/cascadia-workers-dwg`
 - [ ] split tree inspected (`ls-tree`, README/compose/build present), worktree build green
 - [ ] empty GitHub repository created by Lead/user (private, no template files)
-- [ ] `git remote add dwg-converter …` and `git push … split/cascadia-workers-dwg:main`
+- [ ] `git remote add dwg-converter â€¦` and `git push â€¦ split/cascadia-workers-dwg:main`
 - [ ] fresh clone: `docker compose build` + `./test.sh <drawing>` green without the monorepo
 - [ ] release tag `v<semver>`, `DWGCONV_VERSION` set, image pushed and pinned by digest
 - [ ] generated transitive licence inventory committed/attached
 - [ ] monorepo consumer switched to the published binary; source-build stage removed
 - [ ] monorepo pointer stub removed; deployment record updated with the new image digest
 
-## Vendored dependency
+## Dependency
 
-acadrust 0.6.9 is vendored under endor/acadrust/ (MPL-2.0, upstream LICENSE/NOTICE kept)
-and patched in src/render/tess.rs; either copy endor/ into the split repository or
-replace it with a fork/published crate at 0.1.1+. Cargo.toml's [patch.crates-io] and the
-Dockerfiles' COPY vendor lines are the only integration points.
+acadrust 0.6.9 is pinned by git revision `3814f46096cb1b82b27675c93f5439165d7a4ef4` in
+`Cargo.toml`; the upstream fixes are merged, so the split repository needs no vendor directory.

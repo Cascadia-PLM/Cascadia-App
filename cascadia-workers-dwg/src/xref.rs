@@ -59,14 +59,19 @@ impl XrefPlan {
         };
         let mut plan = Self::default();
         let mut entries = object;
-        if let Some(root) = entries.remove("root").and_then(|root| root.as_str().map(str::to_string)) {
+        if let Some(root) = entries
+            .remove("root")
+            .and_then(|root| root.as_str().map(str::to_string))
+        {
             plan.root = Some(PathBuf::from(root));
         }
         if let Some(Value::Object(map)) = entries.remove("map") {
             entries = map;
         }
         for (key, target) in entries {
-            let Some(target) = target.as_str() else { continue };
+            let Some(target) = target.as_str() else {
+                continue;
+            };
             for variant in key_variants(&key) {
                 plan.map.insert(variant, PathBuf::from(target));
             }
@@ -176,7 +181,9 @@ impl XrefResolver {
                 if self.docs.iter().any(|doc| doc.canonical == canonical) {
                     // Already loaded (shared target) -> reuse; a true cycle is
                     // caught by the depth limit below.
-                    if let Some(target) = self.docs.iter().position(|doc| doc.canonical == canonical) {
+                    if let Some(target) =
+                        self.docs.iter().position(|doc| doc.canonical == canonical)
+                    {
                         self.by_block.insert(key, target);
                         self.resolved += 1;
                         continue;
@@ -210,9 +217,7 @@ impl XrefResolver {
 
     /// Target document for an xref block occurrence, if it was resolved.
     pub fn target(&self, owner: usize, block_name: &str) -> Option<usize> {
-        self.by_block
-            .get(&(owner, block_name.to_string()))
-            .copied()
+        self.by_block.get(&(owner, block_name.to_string())).copied()
     }
 
     /// Why an xref block occurrence has no target (for placeholders).

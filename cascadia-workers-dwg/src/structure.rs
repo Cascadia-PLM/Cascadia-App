@@ -1,4 +1,4 @@
-﻿// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
 //! Native DWG node tree (Phase B1/B2).
@@ -203,9 +203,15 @@ impl<'a> Builder<'a> {
                 self.stack.push((owner, block.clone()));
                 let mut children = Vec::new();
                 for child in self.resolver.docs[target].doc.model_space_entities() {
-                    if let Some(tree) =
-                        self.expand(target, child, &world, &path, &chain, depth + 1, missing_mode)
-                    {
+                    if let Some(tree) = self.expand(
+                        target,
+                        child,
+                        &world,
+                        &path,
+                        &chain,
+                        depth + 1,
+                        missing_mode,
+                    ) {
                         children.push(tree);
                     }
                 }
@@ -498,10 +504,7 @@ fn patch_root_scale(glb: &[u8], scale: f64) -> Vec<u8> {
         Ok(document) => document,
         Err(_) => return glb.to_vec(),
     };
-    let scene_index = document
-        .get("scene")
-        .and_then(Value::as_u64)
-        .unwrap_or(0) as usize;
+    let scene_index = document.get("scene").and_then(Value::as_u64).unwrap_or(0) as usize;
     let roots: Vec<usize> = document
         .get("scenes")
         .and_then(|scenes| scenes.get(scene_index))
@@ -515,7 +518,10 @@ fn patch_root_scale(glb: &[u8], scale: f64) -> Vec<u8> {
                 .collect()
         })
         .unwrap_or_default();
-    if let Some(nodes) = document.get_mut("nodes").and_then(|nodes| nodes.as_array_mut()) {
+    if let Some(nodes) = document
+        .get_mut("nodes")
+        .and_then(|nodes| nodes.as_array_mut())
+    {
         for root in roots {
             if let Some(node) = nodes.get_mut(root) {
                 node["scale"] = json!([scale, scale, scale]);

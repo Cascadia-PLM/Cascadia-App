@@ -4,8 +4,7 @@
 
 - Pin the merged upstream acadrust git revision (replaces the vendored 0.6.9 copy): tee
   trimmed-cone fix and U-bolt torus half-band fix are upstream; tee regression 3,305 tris.
-- Signed normals on rotationally symmetric torus/cone surfaces and GLB triangle-winding
-  repair post-process (both structured and --flat paths).
+- Signed normals on rotationally symmetric torus/cone surfaces (upstream acadrust).
 
 ## 0.1.3
 

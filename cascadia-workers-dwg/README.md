@@ -99,19 +99,19 @@ cascadia-dwg-converter <input .dwg/.dxf or folder> <output folder>
     [--xref-missing placeholder|skip]
 ```
 
-| argument                | meaning                                                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `<input>`               | one `.dwg`/`.dxf` file, or a folder of drawings                                                                                        |
-| `<output>`              | output folder; created if missing                                                                                                      |
-| `--recursive`           | with a folder input, walk subfolders (mirrors the relative layout under the output folder)                                             |
-| `--flat`                | write the single flattened acadrust scene instead of the recursive node tree; **no** `.nodes.json` sidecar and no PDM-joinable handles |
+| argument                | meaning                                                                                                                                  |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `<input>`               | one `.dwg`/`.dxf` file, or a folder of drawings                                                                                          |
+| `<output>`              | output folder; created if missing                                                                                                        |
+| `--recursive`           | with a folder input, walk subfolders (mirrors the relative layout under the output folder)                                               |
+| `--flat`                | write the single flattened acadrust scene instead of the recursive node tree; **no** `.nodes.json` sidecar and no PDM-joinable handles   |
 | `--tolerance <n>`       | tessellation chord tolerance in drawing units; use **0.5** for production drawings (the acadrust default is far too fine â€” see Limits) |
-| `--unit <INSUNITS>`     | override the drawing's INSUNITS code for the export                                                                                    |
+| `--unit <INSUNITS>`     | override the drawing's INSUNITS code for the export                                                                                      |
 | `--xref-map <json>`     | map of xref path/basename/block name â†’ staged DWG file (see Xref staging)                                                              |
-| `--xref-root <dir>`     | fallback root for relative xref paths when no map entry matches                                                                        |
+| `--xref-root <dir>`     | fallback root for relative xref paths when no map entry matches                                                                          |
 | `--xref-depth <1-4>`    | xref recursion depth; default 1, clamped to 1â€“4                                                                                        |
-| `--xref-missing <mode>` | `placeholder` (default) keeps a zero-polygon node for an unresolved xref; `skip` omits it                                              |
-| `--version`, `-V`       | print `cascadia-dwg-converter <crate version>` and exit 0                                                                              |
+| `--xref-missing <mode>` | `placeholder` (default) keeps a zero-polygon node for an unresolved xref; `skip` omits it                                                |
+| `--version`, `-V`       | print `cascadia-dwg-converter <crate version>` and exit 0                                                                                |
 
 Two probe modes are accepted as the **first** argument instead of a conversion:
 
@@ -283,4 +283,4 @@ published image as described in [`docs/consumer-integration.md`](docs/consumer-i
 
 ## Upstream acadrust and regression checks (0.2.0)
 
-The converter pins the merged upstream acadrust at git revision `3814f46096cb1b82b27675c93f5439165d7a4ef4` (MPL-2.0, <https://github.com/hakanaktt/acadrust>): the tee trimmed-cone fix and the U-bolt torus half-band fix are upstream, so there is no vendored copy and no `[patch.crates-io]`. Rotationally symmetric surfaces (torus/cone) additionally carry signed normals, and every GLB gets a triangle-winding repair pass (`src/winding.rs`) before it is written: weld by exact f32 position bits, BFS-orient triangles per component, orient components outward by signed volume (area-weighted-normal fallback for open shells), rewrite indices and area-weighted normals in place. Triangle/vertex counts, the JSON chunk, node hierarchy, extras and materials are unchanged; report JSON gains a `winding` object. The regression script asserts a DN80x50 tee at **3,305 triangles** (<=3 welded open edges), the layer colours (layer 0 `#DFDFDF`, `STD_PARTS_THREAD_ZONE` `#00BFFF`) and that winding did not change triangle counts.
+The converter pins the merged upstream acadrust at git revision `3814f46096cb1b82b27675c93f5439165d7a4ef4` (MPL-2.0, <https://github.com/hakanaktt/acadrust>): the tee trimmed-cone fix (#1067), the trimmed torus half-band fix (#1073) and the signed torus/cone surface-orientation fix (#1098) are all upstream, so there is no vendored copy and no `[patch.crates-io]`. No local winding post-process exists in this tree. The regression script asserts a DN80x50 tee at **3,305 triangles** (<=3 welded open edges) and the layer colours (layer 0 `#DFDFDF`, `STD_PARTS_THREAD_ZONE` `#00BFFF`); the PN-010328 acceptance checks the bought-part signed volumes against the BricsCAD STEP exports.

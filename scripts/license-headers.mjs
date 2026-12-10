@@ -30,17 +30,6 @@ import {
 
 const CHECK = process.argv.includes('--check')
 
-/**
- * Vendored third-party source keeps its upstream headers.
- *
- * `cascadia-workers-dwg/vendor/acadrust` is the published acadrust 0.6.9 crate
- * (MPL-2.0), vendored byte-faithfully except one patched file; its files carry
- * upstream's own SPDX/notice headers (or none) and must not be restamped under
- * Cascadia's AGPL header. The crate, its LICENSE/NOTICE and the patch are listed
- * in `cascadia-workers-dwg/THIRD-PARTY-NOTICES.md` and `vendor/acadrust/PATCHES.md`.
- */
-const VENDORED = /^cascadia-workers-dwg\/vendor\//
-
 /** Comment prefix per extension. Extensions absent here are not stamped. */
 const COMMENT = {
   '.ts': '//',
@@ -121,7 +110,6 @@ let stamped = 0
 let scanned = 0
 
 for (const file of candidateFiles()) {
-  if (VENDORED.test(file)) continue
   const prefix = COMMENT[extensionOf(file)]
   if (!prefix) continue
   scanned++

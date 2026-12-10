@@ -24,7 +24,6 @@ RUN apk add --no-cache musl-dev && \
 WORKDIR /src
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
-COPY vendor ./vendor
 RUN cargo build --release --locked --target x86_64-unknown-linux-musl
 
 # =============================================================================

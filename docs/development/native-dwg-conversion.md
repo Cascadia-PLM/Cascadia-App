@@ -92,14 +92,14 @@ For now, expect the model to render without the BOM part tree.
 
 Corpus: 36 files from `DWGTESTFILES`, both paths at 0.5 mm deflection.
 
-| | acadrust DWG→GLB | BricsCAD STEP → OCCT |
-|---|---:|---:|
-| Files | 36/36 | 35/35 |
-| Conversion | 27.5 s | 189.0 s |
-| STEP export | — | 355.0 s |
-| End-to-end | 27.5 s | 544.0 s |
-| Peak memory (large) | ≈96 MB | ≈1.3 GB |
-| GLB output | 68.2 MB | 31.2 MB |
+|                     | acadrust DWG→GLB | BricsCAD STEP → OCCT |
+| ------------------- | ---------------: | -------------------: |
+| Files               |            36/36 |                35/35 |
+| Conversion          |           27.5 s |              189.0 s |
+| STEP export         |                — |              355.0 s |
+| End-to-end          |           27.5 s |              544.0 s |
+| Peak memory (large) |           ≈96 MB |              ≈1.3 GB |
+| GLB output          |          68.2 MB |              31.2 MB |
 
 Important: the acadrust default tessellation is far too fine for production
 exports. Always pass `--tolerance 0.5` (or a selected quality) to the native

@@ -108,7 +108,6 @@ RUN apk add --no-cache musl-dev && \
 WORKDIR /src
 COPY cascadia-workers-dwg/Cargo.toml cascadia-workers-dwg/Cargo.lock ./
 COPY cascadia-workers-dwg/src ./src
-COPY cascadia-workers-dwg/vendor ./vendor
 RUN cargo build --release --locked --target x86_64-unknown-linux-musl
 
 # =============================================================================

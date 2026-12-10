@@ -9,4 +9,3 @@
 ## 0.1.3
 
 - U-bolt torus half-band fix, regression pin, signed torus/cone normals (vendored acadrust).
-

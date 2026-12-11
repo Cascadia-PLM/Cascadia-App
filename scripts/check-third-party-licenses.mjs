@@ -118,20 +118,12 @@ const POLICY = {
  * reported: a list nobody prunes is a list nobody trusts.
  */
 const ACKNOWLEDGED = {
-  'buffers@0.1.1': {
-    elect: 'MIT',
-    why:
-      'substack/node-buffers. No `license` field in the published metadata. ' +
-      'Reached only via exceljs -> unzipper -> binary. Redistributed with no ' +
-      'express grant; treated as MIT on the author’s uniform practice, ' +
-      'which is inference, not a licence. Tracked for removal with exceljs.',
-  },
   'webgl-constants@1.1.1': {
     elect: 'MIT',
     why:
       'No `license` field in the registry metadata and no repository URL to ' +
-      'check. Reached only via @react-three/drei -> detect-gpu. Same standing ' +
-      'as buffers: redistributed on inference rather than on a grant.',
+      'check. Reached only via @react-three/drei -> detect-gpu. Redistributed ' +
+      'with no express grant; treated as MIT on inference, not a licence.',
   },
 }
 

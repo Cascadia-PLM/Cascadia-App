@@ -151,9 +151,13 @@ export const designs = pgTable(
   ],
 )
 
-/** Pins the hand-written wire row in commons to this table. */
+/**
+ * Pins the hand-written wire row in commons to this table. `workflowPolicies`
+ * is the exception: it is not a column here, it is the design's rows in
+ * `design_workflow_policies`, attached by DesignService on read.
+ */
 export type _DesignRowMatches = Expect<
-  Equal<typeof designs.$inferSelect, DesignRow>
+  Equal<typeof designs.$inferSelect, Omit<DesignRow, 'workflowPolicies'>>
 >
 
 export const designsRelations = relations(designs, ({ one, many }) => ({

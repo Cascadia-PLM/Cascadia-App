@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import type { ChangeOrderType } from '../items/types/change-order'
+
 /** How a Manufacturing design was resolved from its source (product variants). */
 export interface DesignConfiguration {
   /** The configurable part the selections were resolved against. */
@@ -10,6 +12,15 @@ export interface DesignConfiguration {
   /** Option family code → value code. */
   selections: Record<string, string>
 }
+
+/**
+ * Design-scoped change-order workflow choices: `changeType -> workflow
+ * definition`. A missing key (or a `null` value) keeps the ChangeOrder type's
+ * global mapping for that change type.
+ */
+export type DesignWorkflowPolicies = Partial<
+  Record<ChangeOrderType, string | null>
+>
 
 /**
  * A `designs` row. Hand-written here so the web can name it without the
@@ -29,6 +40,8 @@ export interface DesignRow {
   sourceCommitId: string | null
   configuration: DesignConfiguration | null
   plannedQuantity: number | null
+  /** Served by DesignService; optional because list rows do not load it. */
+  workflowPolicies?: DesignWorkflowPolicies
   defaultBranchId: string | null
   isArchived: boolean | null
   sysmlProjectId: string | null
@@ -50,6 +63,7 @@ export type CreateDesignInput = {
   parentDesignId?: string | null
   plannedQuantity?: number
   attributes?: Record<string, unknown>
+  workflowPolicies?: DesignWorkflowPolicies
 }
 
 export type UpdateDesignInput = Partial<Omit<CreateDesignInput, 'designType'>>

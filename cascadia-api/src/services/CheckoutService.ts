@@ -282,7 +282,8 @@ async function getChangeOrderService() {
 }
 
 /**
- * Refuse to put a NEW item onto an ECO branch whose scope is locked.
+ * Refuse to put a NEW item onto an ECO branch whose scope is locked, or whose
+ * change order runs a different workflow than the branch's design requires.
  *
  * Scope locking is enforced on the change-order service methods, but the
  * branch itself is reachable directly (POST /items/:id/checkout, batch
@@ -326,6 +327,14 @@ async function assertBranchAcceptsNewItems(
       'Cannot add items to this ECO branch: the change order workflow has been completed.',
     )
   }
+
+  // An ECO branch exists on every design that uses a revised part, including
+  // designs whose own parts belong on another workflow
+  const ChangeOrderService = await getChangeOrderService()
+  await ChangeOrderService.assertScopeWorkflowCompatible(
+    branch.changeOrderItemId,
+    branch.designId,
+  )
 }
 
 /**

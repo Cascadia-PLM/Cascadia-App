@@ -1196,12 +1196,26 @@ export class FileService {
     tx?: TransactionClient,
   ): Promise<number> {
     const client = tx ?? db
-    // A branch can carry a newer version of a file that also has a head on
-    // main (the branch copy was made from the main file). Promoting the branch
-    // row to branchless without demoting the main head leaves two rows claiming
-    // to be the latest version of one file: the list shows the same drawing
-    // twice and "latest" depends on row order. Demote the existing main head
-    // first, then promote the branch version.
+
+    // Checkout copies every file onto the branch, keeping its original upload
+    // time and flags. A file genuinely uploaded on the branch therefore has an
+    // `uploadedAt` newer than the branch itself; a plain copy does not. That is
+    // how a released file is told apart from one nobody touched.
+    const branchRow = await client
+      .select({ createdAt: branches.createdAt })
+      .from(branches)
+      .where(eq(branches.id, branchId))
+      .limit(1)
+      .then((rows) => rows.at(0))
+    if (!branchRow) {
+      throw new NotFoundError('Branch', branchId, {
+        operation: 'promoteFilesToMain',
+      })
+    }
+    const branchCreatedAt = branchRow.createdAt
+
+    // Latest rows of the branch, grouped by (item, filename, applicability):
+    // the copies and the branch uploads of one file are one group.
     const branchFiles = await client
       .select({
         id: vaultFiles.id,
@@ -1209,6 +1223,8 @@ export class FileService {
         originalFileName: vaultFiles.originalFileName,
         applicability: vaultFiles.applicability,
         uploadedAt: vaultFiles.uploadedAt,
+        isPrimaryModel: vaultFiles.isPrimaryModel,
+        isItemThumbnail: vaultFiles.isItemThumbnail,
       })
       .from(vaultFiles)
       .where(
@@ -1222,18 +1238,19 @@ export class FileService {
 
     const keyOf = (file: (typeof branchFiles)[number]) =>
       `${file.itemId}\u0000${file.originalFileName.toLowerCase()}\u0000${JSON.stringify(file.applicability ?? null)}`
-    const winnerByKey = new Map<string, string>()
+    const groups = new Map<string, Array<(typeof branchFiles)[number]>>()
     for (const file of branchFiles) {
-      if (!winnerByKey.has(keyOf(file))) winnerByKey.set(keyOf(file), file.id)
+      const key = keyOf(file)
+      const group = groups.get(key)
+      if (group) {
+        group.push(file)
+      } else {
+        groups.set(key, [file])
+      }
     }
 
-    // A branch working copy can inherit more than one latest row of the same
-    // file (for example, the main head copied onto the branch plus a later
-    // branch upload). Promotion cannot leave those duplicates: only the
-    // newest branch upload is the new main head, the rest become history.
-    for (const file of branchFiles) {
-      if (winnerByKey.get(keyOf(file)) === file.id) continue
-      await client
+    const demote = (id: string) =>
+      client
         .update(vaultFiles)
         .set({
           isLatestVersion: false,
@@ -1243,80 +1260,91 @@ export class FileService {
           isItemThumbnail: false,
           isPrimaryModel: false,
         })
-        .where(
-          and(eq(vaultFiles.id, file.id), eq(vaultFiles.isLatestVersion, true)),
-        )
-    }
+        .where(and(eq(vaultFiles.id, id), eq(vaultFiles.isLatestVersion, true)))
 
-    // Demote the existing branchless head before promoting the branch winner.
-    // Without this, the promoted row leaves two rows marked latest for the
-    // same item, filename and applicability variant. The primary-model and
-    // user-thumbnail flags belong to the item, not to the row that happened to
-    // carry them, so remember them and re-apply them to the winner below.
+    // The primary-model and user-thumbnail flags belong to the item, not to
+    // the row that happens to carry them. Checkout copies them onto the branch,
+    // so the flag usually comes from a demoted branch row; collect it from every
+    // row demoted anywhere and put it back on each winner below.
     const carriedFlags = new Map<
       string,
       { isPrimaryModel: boolean; isItemThumbnail: boolean }
     >()
-    for (const file of branchFiles) {
-      if (winnerByKey.get(keyOf(file)) !== file.id) continue
+    const carryFlags = (
+      winnerId: string,
+      isPrimaryModel: boolean | null,
+      isItemThumbnail: boolean | null,
+    ) => {
+      const current = carriedFlags.get(winnerId) ?? {
+        isPrimaryModel: false,
+        isItemThumbnail: false,
+      }
+      carriedFlags.set(winnerId, {
+        isPrimaryModel: current.isPrimaryModel || isPrimaryModel === true,
+        isItemThumbnail: current.isItemThumbnail || isItemThumbnail === true,
+      })
+    }
+
+    for (const group of groups.values()) {
+      const winner = group[0]!
+      const revisedOnBranch =
+        winner.uploadedAt.getTime() > branchCreatedAt.getTime()
+
+      if (!revisedOnBranch) {
+        // Nothing was uploaded for this file on the branch: these are the
+        // checkout copies. Leave main's heads untouched - an item may
+        // legitimately hold two current files with the same name - and demote
+        // the copies so the promotion below moves them into history instead of
+        // hiding a file nobody changed.
+        for (const file of group) {
+          await demote(file.id)
+        }
+        continue
+      }
+
+      // A genuine branch upload becomes the new main head. Demote the other
+      // branch rows of the group (the inherited copy that may still carry the
+      // old primary flag) and every branchless head for the key, carrying their
+      // item flags onto the winner.
+      for (const file of group) {
+        if (file.id === winner.id) continue
+        carryFlags(winner.id, file.isPrimaryModel, file.isItemThumbnail)
+        await demote(file.id)
+      }
+
       const headRows = await client
         .select({
+          id: vaultFiles.id,
           isPrimaryModel: vaultFiles.isPrimaryModel,
           isItemThumbnail: vaultFiles.isItemThumbnail,
         })
         .from(vaultFiles)
         .where(
           and(
-            eq(vaultFiles.itemId, file.itemId),
-            sql`lower(${vaultFiles.originalFileName}) = lower(${file.originalFileName})`,
-            file.applicability
-              ? eq(vaultFiles.applicability, file.applicability)
+            eq(vaultFiles.itemId, winner.itemId),
+            sql`lower(${vaultFiles.originalFileName}) = lower(${winner.originalFileName})`,
+            winner.applicability
+              ? eq(vaultFiles.applicability, winner.applicability)
               : isNull(vaultFiles.applicability),
             eq(vaultFiles.isLatestVersion, true),
             isNull(vaultFiles.branchId),
             isNull(vaultFiles.deletedAt),
-            ne(vaultFiles.id, file.id),
           ),
         )
-        .limit(1)
-      const head = headRows.at(0)
-      if (!head) continue
-      carriedFlags.set(file.id, {
-        isPrimaryModel: head.isPrimaryModel === true,
-        isItemThumbnail: head.isItemThumbnail === true,
-      })
-      await client
-        .update(vaultFiles)
-        .set({
-          isLatestVersion: false,
-          isCheckedOut: false,
-          checkedOutBy: null,
-          checkedOutAt: null,
-          isItemThumbnail: false,
-          isPrimaryModel: false,
-        })
-        .where(
-          and(
-            eq(vaultFiles.itemId, file.itemId),
-            sql`lower(${vaultFiles.originalFileName}) = lower(${file.originalFileName})`,
-            file.applicability
-              ? eq(vaultFiles.applicability, file.applicability)
-              : isNull(vaultFiles.applicability),
-            eq(vaultFiles.isLatestVersion, true),
-            isNull(vaultFiles.branchId),
-            isNull(vaultFiles.deletedAt),
-            ne(vaultFiles.id, file.id),
-          ),
-        )
+      for (const head of headRows) {
+        carryFlags(winner.id, head.isPrimaryModel, head.isItemThumbnail)
+        await demote(head.id)
+      }
+
+      carryFlags(winner.id, winner.isPrimaryModel, winner.isItemThumbnail)
     }
+
     const result = await client
       .update(vaultFiles)
       .set({ branchId: null })
       .where(eq(vaultFiles.branchId, branchId))
       .returning({ id: vaultFiles.id })
 
-    // Re-apply the flags the demoted head carried: otherwise a release leaves
-    // the item with no primary model, and the list loses its thumbnail.
     for (const [winnerId, flags] of carriedFlags) {
       if (!flags.isPrimaryModel && !flags.isItemThumbnail) continue
       await client

@@ -7,11 +7,10 @@
  * Data-integrity gate. A converter records the file it generated a derivative
  * from; an upload may now record it too, so a connector exporting STEP from the
  * native DWG completes the chain without a converter in the middle. What the
- * link promises: it points at a current, undeleted file of the *same item*, it
- * names that file's version at upload time, and it survives the paths that copy
- * or replace the row (check-in, machine rewrite, checkout onto a branch) with
- * the ids remapped to the copies — otherwise the release of a revision would
- * leave every derivative pointing at the superseded version's rows.
+ * link promises: it points at an undeleted file of the *same item*, it names
+ * the version that file had, and a new version of the derivative claims only
+ * what somebody said about it. What happens to links when a change order copies
+ * and releases the rows is in `FileService.provenance.race.test.ts`.
  *
  * Bytes go to a throwaway directory under the OS temp dir, never the dev vault.
  *
@@ -106,6 +105,24 @@ describe('FileService — derivative provenance from an upload', () => {
     })
   }
 
+  async function checkIn(
+    fileId: string,
+    name: string,
+    derivativeSourceFileId?: string,
+  ): Promise<FileRecord> {
+    const data = bytesFor(name)
+    await FileService.checkOutFile(fileId, user.id)
+    const next = await FileService.checkInFile(
+      fileId,
+      user.id,
+      data,
+      { originalFileName: name, mimeType: MIME, size: data.length },
+      derivativeSourceFileId,
+    )
+    if (!next) throw new Error('check-in with new bytes made no version')
+    return next
+  }
+
   it('records the source and its version at upload time', async () => {
     const dwg = await upload(itemId, 'PN.dwg')
     const step = await upload(itemId, 'PN.step', dwg.id)
@@ -155,49 +172,83 @@ describe('FileService — derivative provenance from an upload', () => {
     )
   })
 
-  it('keeps the chain when the derivative is checked in as a new version', async () => {
+  it('accepts an older version, and records that version', async () => {
     const dwg = await upload(itemId, 'PN.dwg')
-    const step = await upload(itemId, 'PN.step', dwg.id)
+    const next = await checkIn(dwg.id, 'PN.dwg')
 
-    await FileService.checkOutFile(step.id, user.id)
-    const data = bytesFor('PN.step v2')
-    const next = await FileService.checkInFile(step.id, user.id, data, {
-      originalFileName: 'PN.step',
-      mimeType: MIME,
-      size: data.length,
-    })
-    if (!next) throw new Error('check-in with new bytes made no version')
+    const late = await upload(itemId, 'PN.step', dwg.id)
+    const current = await upload(itemId, 'PN.igs', next.id)
 
-    expect(next.derivativeSourceFileId).toBe(dwg.id)
-    expect(next.derivativeSourceFileVersion).toBe(dwg.fileVersion)
+    expect(late.derivativeSourceFileVersion).toBe(1)
+    expect(current.derivativeSourceFileVersion).toBe(2)
   })
 
-  it('remaps the link to the copies a new item version receives', async () => {
-    const dwg = await upload(itemId, 'PN.dwg')
-    await upload(itemId, 'PN.step', dwg.id)
+  describe('a derivative checked in as a new version', () => {
+    async function convertedStep() {
+      const dwg = await upload(itemId, 'PN.dwg')
+      const step = await upload(itemId, 'PN.step', dwg.id)
+      await testDb.db
+        .update(vaultFiles)
+        .set({ derivativeConverter: 'tool', derivativeConverterVersion: '1' })
+        .where(eq(vaultFiles.id, step.id))
+      return { dwg, step }
+    }
 
-    await FileService.copyFilesToItem({
-      sourceItemId: itemId,
-      targetItemId: otherItemId,
+    it('records the source it was checked in with', async () => {
+      const { dwg, step } = await convertedStep()
+      const dwg2 = await checkIn(dwg.id, 'PN.dwg')
+
+      const next = await checkIn(step.id, 'PN.step', dwg2.id)
+
+      expect(next).toMatchObject({
+        derivativeSourceFileId: dwg2.id,
+        derivativeSourceFileVersion: 2,
+        derivativeConverter: null,
+        derivativeConverterVersion: null,
+      })
     })
 
-    const copies = await testDb.db
-      .select({
-        id: vaultFiles.id,
-        originalFileName: vaultFiles.originalFileName,
-        derivativeSourceFileId: vaultFiles.derivativeSourceFileId,
-        derivativeSourceFileVersion: vaultFiles.derivativeSourceFileVersion,
-      })
-      .from(vaultFiles)
-      .where(eq(vaultFiles.itemId, otherItemId))
-    expect(copies).toHaveLength(2)
+    it('keeps the source but claims no version or converter when nobody says', async () => {
+      const { dwg, step } = await convertedStep()
 
-    const copiedDwg = copies.find((file) => file.originalFileName === 'PN.dwg')
-    const copiedStep = copies.find(
-      (file) => file.originalFileName === 'PN.step',
-    )
-    expect(copiedDwg).toBeDefined()
-    expect(copiedStep?.derivativeSourceFileId).toBe(copiedDwg?.id)
-    expect(copiedStep?.derivativeSourceFileVersion).toBe(1)
+      const next = await checkIn(step.id, 'PN.step')
+
+      expect(next).toMatchObject({
+        derivativeSourceFileId: dwg.id,
+        derivativeSourceFileVersion: null,
+        derivativeConverter: null,
+        derivativeConverterVersion: null,
+      })
+    })
+
+    it('refuses a bad source and leaves the file checked out and unchanged', async () => {
+      const step = await upload(itemId, 'PN.step')
+      const foreign = await upload(otherItemId, 'OTHER.dwg')
+
+      for (const source of [step.id, foreign.id]) {
+        await expect(
+          checkIn(step.id, 'PN.step', source),
+        ).rejects.toBeInstanceOf(ValidationError)
+        const row = await FileService.getFileMetadata(step.id)
+        expect(row).toMatchObject({ isLatestVersion: true, isCheckedOut: true })
+        await FileService.checkInFile(step.id, user.id)
+      }
+    })
+  })
+
+  it('keeps everything when a machine rewrites the same content', async () => {
+    const dwg = await upload(itemId, 'PN.dwg')
+    const pdf = await upload(itemId, 'PN.pdf', dwg.id)
+
+    const stamped = await FileService.replaceContent({
+      fileId: pdf.id,
+      data: bytesFor('stamped'),
+      userId: user.id,
+      action: 'watermark',
+    })
+
+    expect(stamped.fileVersion).toBe(2)
+    expect(stamped.derivativeSourceFileId).toBe(dwg.id)
+    expect(stamped.derivativeSourceFileVersion).toBe(1)
   })
 })

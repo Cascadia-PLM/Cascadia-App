@@ -20,13 +20,8 @@ import {
 } from 'lucide-react'
 import { isDisplayableImage } from '@cascadia/commons/vault/image-files'
 import {
-  primarySourceFileId,
-  provenanceDepthByFileId,
-} from '@cascadia/commons/vault/file-provenance'
-import {
   FILE_CATEGORY_DEFINITIONS,
   FILE_CATEGORY_OPTIONS,
-  FILE_CATEGORY_VALUES,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
 import { isPreviewable } from '@cascadia/commons/vault/preview'
@@ -56,107 +51,12 @@ import { useInvalidateResources } from '@/query'
 import { itemFilesQuery } from '@/query/options/item-files'
 import { FileCategoryMenu } from '@/components/vault/FileCategoryMenu'
 import { FilePreviewDialog } from '@/components/vault/FilePreviewDialog'
+import { orderFilesForDisplay } from '@/components/vault/file-order'
 import { FileApplicabilityPicker } from '@/components/vault/FileApplicabilityPicker'
 import { OptionConditionChips } from '@/components/variants/OptionConditionChips'
 import { Slot } from '@/ui/slot-registry'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
-
-/**
- * Category order comes from the shared vocabulary, not from file extensions.
- * A deployment that wants DWG before STEP changes the category definition or
- * the stored category, not this comparator.
- */
-const categoryOrderRank = (file: FileRecord): number => {
-  if (!isFileCategory(file.fileCategory)) return FILE_CATEGORY_VALUES.length
-  return FILE_CATEGORY_VALUES.indexOf(file.fileCategory)
-}
-
-/**
- * Workshop order: native DWG/DXF first, then STEP/IGES exchange models, then
- * PDF drawings, then thumbnails/previews.
- */
-const extensionOrderRank = (file: FileRecord): number => {
-  const name = file.originalFileName.toLowerCase()
-  const ext = name.split('.').pop() ?? ''
-  if (ext === 'dwg' || ext === 'dxf') return 0
-  if (ext === 'step' || ext === 'stp' || ext === 'iges' || ext === 'igs')
-    return 1
-  if (ext === 'pdf') return 2
-  if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) return 3
-  return 4
-}
-
-/** The native CAD formats. Everything else in the vault is a derivative of one of these. */
-const NATIVE_CAD_EXTENSIONS = ['dwg', 'dxf']
-
-const fileExtension = (file: FileRecord): string =>
-  file.originalFileName.toLowerCase().split('.').pop() ?? ''
-
-const isNativeCadFile = (file: FileRecord): boolean =>
-  NATIVE_CAD_EXTENSIONS.includes(fileExtension(file))
-
-/**
- * The file the list marks `Primary`.
- *
- * Legacy rows carry `isPrimaryModel` on the exported GLB, not on the DWG: that flag is what the CAD
- * viewer uses to pick the model it renders, so it is deliberately left alone here. For *display* the
- * native DWG/DXF wins whenever the item has one — the native file is the model the workshop opens,
- * and every STEP/GLB/PDF beside it was generated from it — with the newest native version winning
- * among its own versions. Only an item with no native file falls back to the stored flag.
- */
-export const displayPrimaryFileId = (
-  files: Array<FileRecord>,
-): string | null => {
-  // Provenance first: the root of a derivative chain is the model, whatever
-  // format it has. The native-format fallback below still covers lists with no
-  // provenance at all (legacy rows, no converter, plain attachments).
-  const derivedFrom = primarySourceFileId(files)
-  if (derivedFrom) return derivedFrom
-
-  const natives = files.filter(isNativeCadFile)
-  if (natives.length > 0) {
-    const latest = natives.filter((file) => file.isLatestVersion)
-    const pool = latest.length > 0 ? latest : natives
-    return pool.reduce((best, file) =>
-      file.fileVersion > best.fileVersion ? file : best,
-    ).id
-  }
-  return files.find((file) => file.isPrimaryModel)?.id ?? null
-}
-
-/**
- * Display order: a source leads its derivatives, then the workshop order.
- *
- * Depth comes from provenance and is format-neutral, so the source of a chain
- * leads even when it is not a DWG — the hardcoded native check only remains as
- * the tie-break and fallback for lists with no provenance.
- */
-const compareFilesForDisplay =
-  (depthByFileId: Map<string, number>) =>
-  (a: FileRecord, b: FileRecord): number => {
-    const depth =
-      (depthByFileId.get(a.id) ?? 0) - (depthByFileId.get(b.id) ?? 0)
-    if (depth !== 0) return depth
-
-    // DWG/DXF is the native model and must lead even when legacy data marks a
-    // STEP file as primary. Within a format group the primary file still leads.
-    const extensionRank = extensionOrderRank(a) - extensionOrderRank(b)
-    if (extensionRank !== 0) return extensionRank
-
-    if (Boolean(a.isPrimaryModel) !== Boolean(b.isPrimaryModel)) {
-      return a.isPrimaryModel ? -1 : 1
-    }
-
-    const rank = categoryOrderRank(a) - categoryOrderRank(b)
-    if (rank !== 0) return rank
-
-    const version = b.fileVersion - a.fileVersion
-    if (version !== 0) return version
-    const uploaded = String(b.uploadedAt).localeCompare(String(a.uploadedAt))
-    if (uploaded !== 0) return uploaded
-    return String(a.originalFileName).localeCompare(String(b.originalFileName))
-  }
 
 export interface FileRecord {
   id: string
@@ -177,9 +77,8 @@ export interface FileRecord {
   categorySource?: string
   isPrimaryModel?: boolean
   isItemThumbnail?: boolean
-  /** The file this row was derived from, and that file's version then. */
+  /** The file this one was derived from. */
   derivativeSourceFileId?: string | null
-  derivativeSourceFileVersion?: number | null
 }
 
 interface FileListProps {
@@ -251,13 +150,8 @@ export function FileList({
         applicabilityMatches(file.applicability, selectedMake.selections),
       )
     : files
-  const depthByFileId = provenanceDepthByFileId(effectiveFiles)
-  const orderedFiles = effectiveFiles
-    .slice()
-    .sort(compareFilesForDisplay(depthByFileId))
-  // Which row the list calls "primary". The stored `isPrimaryModel` flag is not the answer for
-  // items whose rows mark the GLB: see displayPrimaryFileId.
-  const displayPrimaryId = displayPrimaryFileId(effectiveFiles)
+  const { files: orderedFiles, primaryIds } =
+    orderFilesForDisplay(effectiveFiles)
 
   const loadFiles = () => invalidate('files')
 
@@ -463,15 +357,13 @@ export function FileList({
   }
 
   const getCategoryBadge = (file: FileRecord) => {
-    // The same answer the viewer and the sort use: a source leads its
-    // derivatives, whatever format it has. The stored flag remains the
-    // fallback inside displayPrimaryFileId.
-    const primary =
-      displayPrimaryId === file.id ? (
-        <Badge variant="success" className="text-xs">
-          Primary
-        </Badge>
-      ) : null
+    // Not the stored flag: the converter puts that on the GLB, and the list
+    // marks the file the GLB was made from.
+    const primary = primaryIds.has(file.id) ? (
+      <Badge variant="success" className="text-xs">
+        Primary
+      </Badge>
+    ) : null
 
     // The stored category is the user's or the server's classification. It is
     // deliberately not overridden by an extension rule here: the category

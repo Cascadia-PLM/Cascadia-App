@@ -2,91 +2,210 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { describe, expect, it } from 'vitest'
-import { primarySourceFileId, provenanceDepthByFileId } from './file-provenance'
+import {
+  currentVersionOf,
+  primaryFileIds,
+  provenanceDepthByFileId,
+} from './file-provenance'
+import type { FileProvenanceRow } from './file-provenance'
 
 /**
- * Derivative provenance ordering.
+ * Derivative provenance: what a list shows as primary, and what it calls a
+ * source.
  *
- * The rule that matters is CAD-neutral: a native DWG exported to STEP and
- * converted to GLB is a chain of three files, and whichever format the source
- * happens to have, it is the source. The old hardcoded "DWG first, else the
- * flag" rule breaks as soon as the native format is not DWG — and the row that
- * carries `isPrimaryModel` is usually the GLB the viewer renders, not the file
- * the workshop opens.
+ * Two facts shape every case. A link names one *version* of its source while a
+ * list holds them all, and `isPrimaryModel` usually sits on the GLB, because
+ * the converter puts it there for the viewer.
  */
 const row = (
   id: string,
-  overrides: Partial<{
-    derivativeSourceFileId: string | null
-    fileVersion: number
-    isLatestVersion: boolean
-  }> = {},
-) => ({ id, ...overrides })
+  overrides: Partial<FileProvenanceRow> = {},
+): FileProvenanceRow => ({
+  id,
+  itemId: 'item',
+  fileName: id,
+  originalFileName: overrides.fileName ?? id,
+  fileVersion: 1,
+  isLatestVersion: true,
+  uploadedAt: '2026-01-01T00:00:00Z',
+  ...overrides,
+})
+
+const from = (derivativeSourceFileId: string) => ({ derivativeSourceFileId })
+const primary = (...files: Array<FileProvenanceRow>) => [
+  ...primaryFileIds(files),
+]
 
 describe('provenanceDepthByFileId', () => {
+  const depths = (...files: Array<FileProvenanceRow>) =>
+    Object.fromEntries(provenanceDepthByFileId(files))
+
   it('counts the steps from the root of the chain', () => {
-    const files = [
-      row('dwg'),
-      row('step', { derivativeSourceFileId: 'dwg' }),
-      row('glb', { derivativeSourceFileId: 'step' }),
-    ]
-    expect(Object.fromEntries(provenanceDepthByFileId(files))).toEqual({
-      dwg: 0,
-      step: 1,
-      glb: 2,
-    })
+    expect(
+      depths(row('dwg'), row('step', from('dwg')), row('glb', from('step'))),
+    ).toEqual({ dwg: 0, step: 1, glb: 2 })
   })
 
-  it('does not inherit a depth from a source that is not in the list', () => {
-    const files = [
-      row('glb', { derivativeSourceFileId: 'deleted-source' }),
-      row('pdf'),
-    ]
-    expect(Object.fromEntries(provenanceDepthByFileId(files))).toEqual({
-      glb: 0,
+  it('still calls a file derived when its source is not in the list', () => {
+    expect(depths(row('glb', from('deleted-source')), row('pdf'))).toEqual({
+      glb: 1,
       pdf: 0,
     })
   })
 
   it('stops at a cycle instead of recursing', () => {
-    const files = [
-      row('a', { derivativeSourceFileId: 'b' }),
-      row('b', { derivativeSourceFileId: 'a' }),
-    ]
-    expect(provenanceDepthByFileId(files).get('a')).toBe(1)
-    expect(provenanceDepthByFileId(files).get('b')).toBe(1)
+    expect(depths(row('a', from('b')), row('b', from('a')))).toEqual({
+      a: 1,
+      b: 1,
+    })
   })
 })
 
-describe('primarySourceFileId', () => {
-  it('answers the root of a chain, not the row the flag happens to be on', () => {
-    const files = [
-      row('glb', { derivativeSourceFileId: 'step', fileVersion: 1 }),
-      row('step', { derivativeSourceFileId: 'dwg', fileVersion: 1 }),
-      row('dwg', { fileVersion: 2 }),
-    ]
-    expect(primarySourceFileId(files)).toBe('dwg')
+describe('currentVersionOf', () => {
+  const old = row('old', { fileName: 'a.step', isLatestVersion: false })
+
+  it('finds the version that replaced an older one', () => {
+    const next = row('new', { fileName: 'a.step', fileVersion: 2 })
+    expect(currentVersionOf([old, next], old)).toBe(next)
   })
 
-  it('works with a non-DWG native format', () => {
-    const files = [
-      row('glb', { derivativeSourceFileId: 'sldprt', fileVersion: 1 }),
-      row('sldprt', { fileVersion: 1 }),
-    ]
-    expect(primarySourceFileId(files)).toBe('sldprt')
+  it('finds a fresh upload that replaced it, which starts at version 1 again', () => {
+    const v3 = { ...old, fileVersion: 3 }
+    const fresh = row('new', { fileName: 'A.step' })
+    expect(currentVersionOf([v3, fresh], v3)).toBe(fresh)
   })
 
-  it('answers null when nothing in the list is a source', () => {
-    expect(primarySourceFileId([row('dwg'), row('pdf')])).toBeNull()
+  it('stays with the same executions when two files share a name', () => {
+    const forLong = { any: [{ option: 'length', value: 'long' }] }
+    const other = row('other', { fileName: 'a.step', fileVersion: 9 })
+    const same = row('same', {
+      fileName: 'a.step',
+      fileVersion: 2,
+      applicability: forLong,
+    })
+    const oldLong = { ...old, applicability: forLong }
+    expect(currentVersionOf([oldLong, other, same], oldLong)).toBe(same)
   })
 
-  it('picks the newest current root when a list holds two chains', () => {
-    const files = [
-      row('glb-a', { derivativeSourceFileId: 'dwg-a', fileVersion: 1 }),
-      row('dwg-a', { fileVersion: 1 }),
-      row('glb-b', { derivativeSourceFileId: 'dwg-b', fileVersion: 1 }),
-      row('dwg-b', { fileVersion: 2 }),
-    ]
-    expect(primarySourceFileId(files)).toBe('dwg-b')
+  it('answers null when there is none', () => {
+    expect(currentVersionOf([old, row('b.step')], old)).toBeNull()
+  })
+})
+
+describe('primaryFileIds', () => {
+  it('follows the flagged GLB back to the native file, whatever its format', () => {
+    for (const native of ['a.dwg', 'a.sldprt', 'a.FCStd']) {
+      expect(
+        primary(
+          row('glb', { ...from('step'), isPrimaryModel: true }),
+          row('step', from(native)),
+          row(native),
+        ),
+      ).toEqual([native])
+    }
+  })
+
+  it('answers the current version of a source that was checked in again', () => {
+    expect(
+      primary(
+        row('glb', { ...from('v1'), isPrimaryModel: true }),
+        row('v1', { fileName: 'a.sldprt', isLatestVersion: false }),
+        row('v2', { fileName: 'a.sldprt', fileVersion: 2 }),
+      ),
+    ).toEqual(['v2'])
+  })
+
+  it('answers the current version when the flag stayed on an older one', () => {
+    expect(
+      primary(
+        row('v1', {
+          fileName: 'a.sldprt',
+          isLatestVersion: false,
+          isPrimaryModel: true,
+        }),
+        row('v2', { fileName: 'a.sldprt', fileVersion: 2 }),
+        row('flat.dxf'),
+      ),
+    ).toEqual(['v2'])
+  })
+
+  it('stops at the last file it can still see', () => {
+    expect(
+      primary(
+        row('glb', { ...from('step'), isPrimaryModel: true }),
+        row('step', from('deleted-native')),
+      ),
+    ).toEqual(['step'])
+  })
+
+  it('never picks an old version when the current one is gone', () => {
+    expect(
+      primary(
+        row('glb', { ...from('v1'), isPrimaryModel: true }),
+        row('v1', { fileName: 'a.sldprt', isLatestVersion: false }),
+      ),
+    ).toEqual(['glb'])
+  })
+
+  it('follows the flagged chain, not the one with the higher version', () => {
+    expect(
+      primary(
+        row('glb', { ...from('a.sldprt'), isPrimaryModel: true }),
+        row('a.sldprt'),
+        row('a.pdf', from('a.slddrw')),
+        row('a.slddrw', { fileVersion: 7 }),
+      ),
+    ).toEqual(['a.sldprt'])
+  })
+
+  it('answers one file per flagged set of executions', () => {
+    expect(
+      primary(
+        row('short', { isPrimaryModel: true }),
+        row('long.glb', { ...from('long'), isPrimaryModel: true }),
+        row('long'),
+      ).sort(),
+    ).toEqual(['long', 'short'])
+  })
+
+  it('ends on a cycle', () => {
+    expect(
+      primary(
+        row('a', { ...from('b'), isPrimaryModel: true }),
+        row('b', from('a')),
+      ),
+    ).toHaveLength(1)
+  })
+
+  describe('a drawing format', () => {
+    it('does not outrank a flagged file', () => {
+      expect(
+        primary(
+          row('a.sldprt', { isPrimaryModel: true }),
+          row('flat.dxf', { fileVersion: 5 }),
+          row('a.dwg'),
+        ),
+      ).toEqual(['a.sldprt'])
+    })
+
+    it('is primary when nothing is flagged, DWG before DXF', () => {
+      expect(primary(row('a.pdf'), row('a.dxf'), row('a.DWG'))).toEqual([
+        'a.DWG',
+      ])
+      expect(primary(row('a.pdf'), row('a.dxf'))).toEqual(['a.dxf'])
+    })
+
+    it('is taken at its current version', () => {
+      expect(
+        primary(
+          row('v1', { fileName: 'a.dwg', isLatestVersion: false }),
+          row('v2', { fileName: 'a.dwg', fileVersion: 2 }),
+        ),
+      ).toEqual(['v2'])
+    })
+  })
+
+  it('answers nothing for a list with no model and no drawing', () => {
+    expect(primary(row('spec.docx'), row('spec.pdf'))).toEqual([])
   })
 })

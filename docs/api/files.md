@@ -72,11 +72,18 @@ curl -X POST /api/v1/items/ITEM_UUID/files/upload \
 
 ### Form Fields
 
-| Field               | Type   | Required | Description                              |
-| ------------------- | ------ | -------- | ---------------------------------------- |
-| `<key>` (File)      | File   | Yes      | One or more file uploads                 |
-| `<key>_description` | string | No       | Description for each file (matching key) |
-| `branchId`          | UUID   | No       | Branch context for version tracking      |
+| Field                          | Type   | Required | Description                                    |
+| ------------------------------ | ------ | -------- | ---------------------------------------------- |
+| `<key>` (File)                 | File   | Yes      | One or more file uploads                       |
+| `<key>_description`            | string | No       | Description for each file (matching key)       |
+| `<key>_derivativeSourceFileId` | UUID   | No       | The file this one was derived from (see below) |
+| `branchId`                     | UUID   | No       | Branch context for version tracking            |
+
+### Derived Files
+
+A connector that exports a file from another one, such as a STEP from the native CAD file, can say so with `<key>_derivativeSourceFileId`. The source's id and version are stored with the new file, and the CAD converter does the same for the GLB it makes. The file list then puts the source first and marks it `Primary`.
+
+The source may be any version of a file of the same item, on main or on the branch being uploaded to. Upload the source first, since the link needs its id.
 
 ### Response
 
@@ -312,6 +319,8 @@ Response:
   }
 }
 ```
+
+Add `derivativeSourceFileId` to say which file the new version was derived from, as on an upload. A connector that checks in a new native version and then a new STEP of it should send the id of the new native version. Without it, the file keeps the source it had, but the source version is cleared because it is no longer known.
 
 ## File Lock Status
 

@@ -486,8 +486,9 @@ const fileUploadFormSchema = z
       .uuid()
       .optional()
       .describe(
-        'The file `file0` was derived from, recorded with its version at upload time. ' +
-          'Must be a current file of the same item. Repeat for file1, file2, …',
+        'The file `file0` was derived from, recorded with its version. Any ' +
+          'version of a file of the same item, on main or on the branch being ' +
+          'uploaded to. Repeat for file1, file2, …',
       ),
     branchId: z
       .string()
@@ -517,7 +518,7 @@ app.post(
             '`<name>_applicability` (JSON; omitted means common to every execution), ' +
             'and `<name>_derivativeSourceFileId` (the file this one was ' +
             'derived from — a STEP exported from the drawing, say — recorded ' +
-            "with that file's version at upload time). " +
+            "with that file's version). " +
             'A single `branchId` part applies to the whole request. ' +
             'Uploading a STEP or IGES file does not convert it — call ' +
             'POST /api/v1/files/:fileId/convert with the returned id.',

@@ -66,6 +66,7 @@ import {
 import { NotFoundError, ValidationError } from '@/errors'
 import { takeFirst } from '@/db/take-first'
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
+import { DesignService } from '@/services/DesignService'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -3503,6 +3504,138 @@ describe('ChangeOrderService', () => {
       )
       expect(instance?.currentState).toBe('Draft')
       expect(instance?.completedAt).toBeUndefined()
+    })
+  })
+  describe('design-scoped workflow policy', () => {
+    const ecoInput = (name: string) => ({
+      revision: 'A',
+      name,
+      changeType: 'ECO',
+      priority: 'medium',
+      reasonForChange: 'Policy test',
+    })
+
+    async function designWithEcoPolicy(suffix: string, workflowId: string) {
+      const id = await createDesign(suffix)
+      await DesignService.update(
+        id,
+        { workflowPolicies: { ECO: workflowId } },
+        user.id,
+      )
+      return id
+    }
+
+    it('adds an item from a design that resolves to the change order workflow', async () => {
+      const matchingDesign = await designWithEcoPolicy(
+        'MATCH',
+        TEST_WORKFLOW_ID,
+      )
+      const changeOrder = await ChangeOrderService.create(
+        ecoInput('Matching ECO'),
+        [designId],
+        user.id,
+      )
+      const part = await createPart({
+        state: 'Released',
+        designId: matchingDesign,
+      })
+
+      const affected = await ChangeOrderService.addAffectedItem(
+        changeOrder.id!,
+        { affectedItemId: part.id, changeAction: 'revise' },
+        user.id,
+      )
+      expect(affected).toBeDefined()
+    })
+
+    it('refuses an item whose design resolves to another workflow, naming both workflows', async () => {
+      const flexibleDesign = await designWithEcoPolicy(
+        'FLEX',
+        FLEXIBLE_WORKFLOW_ID,
+      )
+      const changeOrder = await ChangeOrderService.create(
+        ecoInput('Standard ECO'),
+        [designId],
+        user.id,
+      )
+      const part = await createPart({
+        state: 'Released',
+        designId: flexibleDesign,
+      })
+
+      const error = await ChangeOrderService.addAffectedItem(
+        changeOrder.id!,
+        { affectedItemId: part.id, changeAction: 'revise' },
+        user.id,
+      ).catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(ValidationError)
+      expect((error as Error).message).toContain('ECO - CO Test Workflow')
+      expect((error as Error).message).toContain(
+        'XCO - CO Test Flexible Workflow',
+      )
+    })
+
+    it('refuses adding a design that resolves to another workflow', async () => {
+      const flexibleDesign = await designWithEcoPolicy(
+        'ADDFLEX',
+        FLEXIBLE_WORKFLOW_ID,
+      )
+      const changeOrder = await ChangeOrderService.create(
+        ecoInput('Design Add ECO'),
+        [designId],
+        user.id,
+      )
+
+      const error = await ChangeOrderService.addDesign(
+        changeOrder.id!,
+        flexibleDesign,
+        user.id,
+      ).catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(ValidationError)
+      expect((error as Error).message).toContain('ECO - CO Test Workflow')
+      expect((error as Error).message).toContain(
+        'XCO - CO Test Flexible Workflow',
+      )
+    })
+
+    it('allows adding a design whose policy matches the change order workflow', async () => {
+      const matchingDesign = await designWithEcoPolicy(
+        'ADDMATCH',
+        TEST_WORKFLOW_ID,
+      )
+      const changeOrder = await ChangeOrderService.create(
+        ecoInput('Design Match ECO'),
+        [designId],
+        user.id,
+      )
+
+      const association = await ChangeOrderService.addDesign(
+        changeOrder.id!,
+        matchingDesign,
+        user.id,
+      )
+      expect(association.designId).toBe(matchingDesign)
+    })
+
+    it('names the workflows when creation spans designs set to different workflows', async () => {
+      const flexibleDesign = await designWithEcoPolicy(
+        'SPAN',
+        FLEXIBLE_WORKFLOW_ID,
+      )
+
+      const error = await ChangeOrderService.create(
+        ecoInput('Mixed Creation ECO'),
+        [designId, flexibleDesign],
+        user.id,
+      ).catch((caught: unknown) => caught)
+
+      expect(error).toBeInstanceOf(ValidationError)
+      const message = (error as Error).message
+      expect(message).toContain('spans designs')
+      expect(message).toContain('ECO - CO Test Workflow')
+      expect(message).toContain('XCO - CO Test Flexible Workflow')
     })
   })
 })

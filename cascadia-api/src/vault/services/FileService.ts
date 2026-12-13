@@ -1428,22 +1428,36 @@ export class FileService {
    * Only the latest non-deleted version of each file comes across. Superseded
    * file versions stay with the row they happened on; the new item version
    * starts from the file as it stands, not its editing history.
+   *
+   * And only files the new version may have. Until an item is first saved on
+   * a branch, that branch works on main's own row, so an unreleased upload
+   * from any open change order or workspace can be on the source row, told
+   * apart only by its `branchId`. Copied, it would become the new version's
+   * file and be released with it. `visibleOn` is required so that every
+   * caller says whose files it means.
    */
   static async copyFilesToItem(args: {
     sourceItemId: string
     targetItemId: string
+    /**
+     * The branch the source row is read from: its own files and main's come
+     * across, and those of any other branch stay behind. A null `branchId`
+     * takes main's alone. 'every-branch' is only for a row that a single
+     * branch has ever worked on.
+     */
+    visibleOn: { branchId: string | null } | 'every-branch'
     /** Where the copies are visible; null means everywhere (i.e. released). */
     branchId?: string | null
     tx?: TransactionClient
   }): Promise<number> {
-    const { sourceItemId, targetItemId, branchId = null, tx } = args
+    const { sourceItemId, targetItemId, visibleOn, branchId = null, tx } = args
 
     // Promotion in place - the files already hang off the target.
     if (sourceItemId === targetItemId) return 0
 
     const client = tx ?? db
 
-    const sourceFiles = await client
+    const currentFiles = await client
       .select()
       .from(vaultFiles)
       .where(
@@ -1453,6 +1467,10 @@ export class FileService {
           isNull(vaultFiles.deletedAt),
         ),
       )
+    const sourceFiles =
+      visibleOn === 'every-branch'
+        ? currentFiles
+        : await this.filesVisibleOn(currentFiles, visibleOn.branchId, client)
 
     if (sourceFiles.length === 0) return 0
 
@@ -1497,6 +1515,55 @@ export class FileService {
     )
 
     return sourceFiles.length
+  }
+
+  /**
+   * The files of one item row that a reader of the given branch may see: those
+   * on no branch, on a main branch, or on that branch itself.
+   *
+   * A generated preview goes with the file it depicts, whatever its own tag.
+   * Converting main's model from a change order tags the preview with that
+   * change order but links it from main's file, which would otherwise lose it.
+   */
+  private static async filesVisibleOn(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    branchId: string | null,
+    client: TransactionClient | typeof db,
+  ): Promise<Array<typeof vaultFiles.$inferSelect>> {
+    const otherBranchIds = [
+      ...new Set(
+        files
+          .map((file) => file.branchId)
+          .filter((id): id is string => id !== null && id !== branchId),
+      ),
+    ]
+    if (otherBranchIds.length === 0) return files
+
+    const mainBranchIds = new Set(
+      (
+        await client
+          .select({ id: branches.id })
+          .from(branches)
+          .where(
+            and(
+              inArray(branches.id, otherBranchIds),
+              eq(branches.branchType, 'main'),
+            ),
+          )
+      ).map((row) => row.id),
+    )
+    const visible = files.filter(
+      (file) =>
+        file.branchId === null ||
+        file.branchId === branchId ||
+        mainBranchIds.has(file.branchId),
+    )
+    const kept = new Set(
+      visible.flatMap((file) =>
+        file.thumbnailFileId ? [file.id, file.thumbnailFileId] : [file.id],
+      ),
+    )
+    return files.filter((file) => kept.has(file.id))
   }
 
   /**

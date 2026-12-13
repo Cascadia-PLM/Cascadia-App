@@ -1225,6 +1225,7 @@ export class CheckoutService {
         await FileService.copyFilesToItem({
           sourceItemId: item.id,
           targetItemId: newItem.id,
+          visibleOn: { branchId: validated.branchId },
           branchId: validated.branchId,
           tx,
         })

@@ -2157,9 +2157,12 @@ export class ChangeOrderMergeService {
                 // row - without carrying them the part's CAD and attachments are
                 // invisible on main, because listings resolve the item to the
                 // released row and look files up by it. Released, so branchless.
+                // Every file on the row is this branch's: the item was created
+                // here, and nothing else can check it out before it is released.
                 await FileService.copyFilesToItem({
                   sourceItemId: currentItem.id,
                   targetItemId: releasedItem.id,
+                  visibleOn: 'every-branch',
                   branchId: null,
                   tx,
                 })
@@ -2290,10 +2293,12 @@ export class ChangeOrderMergeService {
                   )
 
                   // Same new-row problem as the added path: a revision created
-                  // here would otherwise be released with no files at all.
+                  // here would otherwise be released with no files at all. The
+                  // row may be main's own, so only this branch's files ship.
                   await FileService.copyFilesToItem({
                     sourceItemId: currentItem.id,
                     targetItemId: releasedItem.id,
+                    visibleOn: { branchId },
                     branchId: null,
                     tx,
                   })

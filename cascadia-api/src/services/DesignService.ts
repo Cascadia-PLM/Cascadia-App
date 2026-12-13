@@ -77,14 +77,20 @@ function toDesignWorkflowPolicies(
  * Every supplied workflow must be an existing, active Driving workflow: a
  * designed workflow policy points at a change-order workflow, and a Driven/Free
  * lifecycle cannot drive a change order.
+ *
+ * An entry that repeats `current` is not a new choice and is not checked: the
+ * detail form submits the whole map with every edit, so a workflow deactivated
+ * after it was chosen would otherwise block every other change to the design.
  */
 async function validateDesignWorkflowPolicies(
   policies: DesignWorkflowPolicies | undefined,
+  current?: DesignWorkflowPolicies,
 ): Promise<void> {
   if (!policies) return
   for (const changeType of WORKFLOW_POLICY_CHANGE_TYPES) {
     const workflowDefinitionId = policies[changeType]
     if (!workflowDefinitionId) continue
+    if (workflowDefinitionId === current?.[changeType]) continue
     const definition =
       await LifecycleDefinitionService.getById(workflowDefinitionId)
     if (!definition) {
@@ -544,12 +550,15 @@ export class DesignService {
    */
   static async update(id: string, data: UpdateDesignInput, userId: string) {
     const validated = designUpdateSchema.parse(data)
-    await validateDesignWorkflowPolicies(validated.workflowPolicies)
 
     const existing = await this.getById(id)
     if (!existing) {
       throw new NotFoundError('Design', id, { operation: 'update' })
     }
+    await validateDesignWorkflowPolicies(
+      validated.workflowPolicies,
+      existing.workflowPolicies,
+    )
 
     // Check for duplicate code if code is being changed (system-wide unique)
     if (validated.code && validated.code !== existing.code) {

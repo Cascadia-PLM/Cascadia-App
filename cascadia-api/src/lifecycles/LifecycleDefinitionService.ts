@@ -11,6 +11,7 @@ import {
   lifecycleDefinitions,
   lifecycleInstances,
 } from '../db/schema/lifecycles'
+import { designWorkflowPolicies } from '../db/schema/design-workflow-policies'
 import { items } from '../db/schema/items'
 import { ItemTypeRegistry } from '../items/registry'
 import { notDeleted } from '../db/filters'
@@ -335,6 +336,21 @@ export class LifecycleDefinitionService {
         `Cannot delete lifecycle '${existing.name}': ` +
           `It is assigned to item types: ${itemTypesUsingLifecycle.join(', ')}. ` +
           `Remove the lifecycle assignment from these item types first.`,
+      )
+    }
+
+    // The foreign key refuses this too, but as a bare database error with
+    // nothing for the admin to act on. A count, not the codes: whoever may
+    // manage lifecycles need not have access to every program's designs.
+    const designsUsingWorkflow = await db
+      .selectDistinct({ designId: designWorkflowPolicies.designId })
+      .from(designWorkflowPolicies)
+      .where(eq(designWorkflowPolicies.workflowDefinitionId, id))
+    if (designsUsingWorkflow.length > 0) {
+      throw new ConflictError(
+        `Cannot delete lifecycle '${existing.name}': ` +
+          `It is set as a change order workflow on ${designsUsingWorkflow.length} design(s). ` +
+          `Choose another workflow for them first.`,
       )
     }
 

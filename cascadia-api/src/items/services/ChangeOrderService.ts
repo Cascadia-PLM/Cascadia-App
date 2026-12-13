@@ -251,6 +251,12 @@ async function getItemTypeRegistry() {
 }
 
 /**
+ * Set in a workflow instance's context when a design's workflow policy, not
+ * the global change-type mapping, chose the workflow.
+ */
+const DESIGN_POLICY_CONTEXT_KEY = 'startedByDesignPolicy'
+
+/**
  * Service layer for change order operations
  * Handles lifecycle management, affected items, and workflow transitions
  */
@@ -2232,6 +2238,7 @@ export class ChangeOrderService {
     changeOrderId: string,
     workflowDefinitionId: string,
     userId: string,
+    context?: Record<string, unknown>,
   ) {
     const LifecycleDefinitionService = await getLifecycleDefinitionService()
     const LifecycleInstanceService = await getLifecycleInstanceService()
@@ -2251,7 +2258,7 @@ export class ChangeOrderService {
       const instance = await LifecycleInstanceService.startInstance(
         workflowDefinitionId,
         changeOrderId,
-        { actorId: userId },
+        { ...context, actorId: userId },
         tx,
       )
       const before = (
@@ -3239,15 +3246,22 @@ export class ChangeOrderService {
   }
 
   /**
-   * A design may only join a change order that runs the workflow its
-   * change-type policy resolves to. Creation adds its designs before the
-   * workflow starts, so there is nothing to compare yet; every later scope
-   * addition (an item from another design, a design linked explicitly) is
+   * A design's content may only join a change order that runs the workflow
+   * the design resolves to. Creation adds its designs before the workflow
+   * starts, so there is nothing to compare yet; every later scope addition is
    * checked here. Without it a part from a standard-workflow design can be
    * added to a flexible-workflow change order and silently skip standard
    * review.
+   *
+   * Asked by each way in: `addAffectedItem`, `addDesign`,
+   * `adoptWorkspaceItems`, and `assertBranchAcceptsNewItems` for content that
+   * reaches the branch directly (checkout, create and delete on branch). The
+   * last one matters because a revise links every design that uses the part
+   * (`associateRelatedDesigns`). Those links are deliberately not checked, or
+   * a library part could never take the library workflow, so the branches they
+   * create must not accept those designs' own parts unasked.
    */
-  private static async assertScopeWorkflowCompatible(
+  static async assertScopeWorkflowCompatible(
     changeOrderId: string,
     designId: string,
     tx?: TransactionClient,
@@ -3264,6 +3278,7 @@ export class ChangeOrderService {
     const instance = await client
       .select({
         workflowDefinitionId: lifecycleInstances.workflowDefinitionId,
+        context: lifecycleInstances.context,
       })
       .from(lifecycleInstances)
       .where(
@@ -3277,10 +3292,6 @@ export class ChangeOrderService {
     if (!instance?.workflowDefinitionId) return
 
     const changeType = changeOrderRow.changeType as ChangeOrderType
-    // Only an EXPLICIT design policy can conflict with the running workflow. A
-    // design without one inherits whatever the global mapping says, and the
-    // change order is already running; comparing the drifted default would
-    // refuse ordinary scope additions after an admin changes the mapping.
     const explicitPolicy = await client
       .select({
         workflowDefinitionId: designWorkflowPolicies.workflowDefinitionId,
@@ -3294,8 +3305,45 @@ export class ChangeOrderService {
       )
       .limit(1)
       .then((rows) => rows.at(0)?.workflowDefinitionId ?? null)
-    if (!explicitPolicy) return
-    if (explicitPolicy === instance.workflowDefinitionId) return
+
+    // A design without a policy inherits the global mapping. When a design's
+    // policy moved this change order off that mapping, such a design belongs
+    // on the default workflow and is refused, as creation refuses the same
+    // pair. Otherwise the change order started on the mapping itself, and a
+    // difference only means an admin has changed the mapping since: comparing
+    // against it would refuse ordinary additions to every open change order.
+    const startedByDesignPolicy =
+      (instance.context as Record<string, unknown> | null)?.[
+        DESIGN_POLICY_CONTEXT_KEY
+      ] === true
+    const expectedWorkflowId =
+      explicitPolicy ??
+      (startedByDesignPolicy
+        ? await this.getDefaultWorkflowId(changeType)
+        : null)
+    if (
+      !expectedWorkflowId ||
+      expectedWorkflowId === instance.workflowDefinitionId
+    ) {
+      return
+    }
+
+    // A policy change applies to new change orders. One that already carries
+    // this design's parts is reviewing them under the workflow it started
+    // with, and can take more of them.
+    const alreadyInScope = await client
+      .select({ id: changeOrderAffectedItems.id })
+      .from(changeOrderAffectedItems)
+      .innerJoin(items, eq(items.id, changeOrderAffectedItems.affectedItemId))
+      .where(
+        and(
+          eq(changeOrderAffectedItems.changeOrderId, changeOrderId),
+          eq(items.designId, designId),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.length > 0)
+    if (alreadyInScope) return
 
     const designCode =
       (
@@ -3307,11 +3355,11 @@ export class ChangeOrderService {
           .then((rows) => rows.at(0))
       )?.code ?? designId
     const names = await this.workflowNames(
-      [explicitPolicy, instance.workflowDefinitionId],
+      [expectedWorkflowId, instance.workflowDefinitionId],
       tx,
     )
     throw new ValidationError(
-      `This change order runs the ${changeType} workflow '${names.get(instance.workflowDefinitionId) ?? instance.workflowDefinitionId}', but design ${designCode} is set to '${names.get(explicitPolicy) ?? explicitPolicy}'. Create a separate change order or align the design workflow settings.`,
+      `This change order runs the ${changeType} workflow '${names.get(instance.workflowDefinitionId) ?? instance.workflowDefinitionId}', but design ${designCode} ${explicitPolicy ? 'is set to' : 'uses the default,'} '${names.get(expectedWorkflowId) ?? expectedWorkflowId}'. Create a separate change order or align the design workflow settings.`,
     )
   }
 
@@ -3343,8 +3391,17 @@ export class ChangeOrderService {
       designIds,
     )
 
-    // Start the workflow
-    return this.startWorkflow(changeOrderId, workflowId, userId)
+    // Start the workflow, recording when a design's policy chose it over the
+    // default: `assertScopeWorkflowCompatible` needs to know later, when the
+    // policy or the default may both have changed
+    return this.startWorkflow(
+      changeOrderId,
+      workflowId,
+      userId,
+      workflowId === defaultWorkflowId
+        ? undefined
+        : { [DESIGN_POLICY_CONTEXT_KEY]: true },
+    )
   }
 
   /**
@@ -3652,6 +3709,10 @@ export class ChangeOrderService {
     if (workspaceRows.length === 0) {
       throw new ValidationError('Workspace has no items to adopt')
     }
+
+    // Adoption moves branch rows itself, so neither `addAffectedItem` nor the
+    // branch gate asks this for it
+    await this.assertScopeWorkflowCompatible(changeOrderId, workspace.designId)
 
     let itemsAdopted = 0
     let itemsSkipped = 0

@@ -19,7 +19,12 @@
 import { eq } from 'drizzle-orm'
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 import { db } from '../db'
-import { lifecycleDefinitions } from '../db/schema/lifecycles'
+import { designWorkflowPolicies } from '../db/schema/design-workflow-policies'
+import { items } from '../db/schema/items'
+import {
+  lifecycleDefinitions,
+  lifecycleInstances,
+} from '../db/schema/lifecycles'
 import { ItemTypeRegistry } from '../items/registry'
 import { InternalError, ValidationError } from '../errors'
 import { RevisionService } from './RevisionService'
@@ -724,7 +729,10 @@ export class LifecycleService {
   /**
    * Every state an item of this type can hold, for rendering: the governing
    * definition's states plus, for a type whose change types map to further
-   * Driving definitions (`lifecyclesByChangeType`), those definitions' states.
+   * Driving definitions (`lifecyclesByChangeType`), those definitions' states,
+   * and those of the workflows design policies name or existing change orders
+   * run. The last two differ once a policy is changed: the change orders it
+   * started keep their workflow.
    * A list of change orders spans all of them, and a badge that knew only the
    * type's `lifecycleDefinitionId` could not name an XCO's states at all.
    * First seen wins on id, so the governing definition's colours and flags
@@ -746,7 +754,23 @@ export class LifecycleService {
 
     const { LifecycleDefinitionService } =
       await import('../lifecycles/LifecycleDefinitionService')
-    const definitionIds = [...new Set(Object.values(mapped))].filter(
+    const [policyWorkflows, runningWorkflows] = await Promise.all([
+      db
+        .selectDistinct({ id: designWorkflowPolicies.workflowDefinitionId })
+        .from(designWorkflowPolicies),
+      db
+        .selectDistinct({ id: lifecycleInstances.workflowDefinitionId })
+        .from(lifecycleInstances)
+        .innerJoin(items, eq(items.id, lifecycleInstances.itemId))
+        .where(eq(items.itemType, itemType)),
+    ])
+    const definitionIds = [
+      ...new Set([
+        ...Object.values(mapped),
+        ...policyWorkflows.map((row) => row.id),
+        ...runningWorkflows.map((row) => row.id),
+      ]),
+    ].filter(
       (id): id is string => typeof id === 'string' && id !== governing?.id,
     )
     for (const definitionId of definitionIds) {

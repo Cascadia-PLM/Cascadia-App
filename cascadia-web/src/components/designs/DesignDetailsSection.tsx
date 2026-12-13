@@ -308,8 +308,9 @@ export const DesignDetailsSection = forwardRef<
                     </h3>
                     <p className="text-sm text-slate-500 dark:text-slate-400">
                       The workflow chosen here applies to new change orders for
-                      this design. Leave a type on Default to use the Change
-                      Order type setting.
+                      this design. Change orders that already contain its parts
+                      keep the workflow they started with. Leave a type on
+                      Default to use the Change Order type setting.
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

@@ -37,7 +37,8 @@ import {
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { asPostgresError } from '@/errors/pg'
-import { ValidationError } from '@/errors'
+import { ConflictError, ValidationError } from '@/errors'
+import { LifecycleDefinitionService } from '@/lifecycles/LifecycleDefinitionService'
 import { DesignService } from '@/services/DesignService'
 
 // ON DELETE RESTRICT raises restrict_violation (23001), not foreign_key_violation.
@@ -204,6 +205,42 @@ describe('DesignService workflow policies', () => {
     }
   })
 
+  it('lets an unchanged entry through after its workflow is deactivated', async () => {
+    const id = randomUUID()
+    await testDb.db.insert(lifecycleDefinitions).values({
+      id,
+      name: `Policy Test Retired ${unique}`,
+      version: 1,
+      workflowType: 'strict',
+      definition: seededDefinition,
+      isActive: true,
+      lifecycleType: 'Driving',
+    })
+    const design = await createDesign({ ECO: id })
+    await testDb.db
+      .update(lifecycleDefinitions)
+      .set({ isActive: false })
+      .where(eq(lifecycleDefinitions.id, id))
+
+    // The detail form sends the whole map with every edit
+    const updated = await DesignService.update(
+      design.id,
+      { description: 'Plain edit', workflowPolicies: { ECO: id, ECN: null } },
+      user.id,
+    )
+    expect(updated.description).toBe('Plain edit')
+    expect(updated.workflowPolicies.ECO).toBe(id)
+
+    // Choosing it anew is still refused
+    await expect(
+      DesignService.update(
+        design.id,
+        { workflowPolicies: { ECO: id, ECN: id } },
+        user.id,
+      ),
+    ).rejects.toThrow('is not active')
+  })
+
   it('refuses to delete a workflow a design still points at', async () => {
     // Its own row: the shared shipped definitions are referenced by workflow
     // instances this suite did not create, and that FK would fire first.
@@ -218,6 +255,13 @@ describe('DesignService workflow policies', () => {
       lifecycleType: 'Driving',
     })
     await createDesign({ ECO: ownWorkflowId })
+
+    // The service says why; the foreign key is what guarantees it
+    const refusal = await LifecycleDefinitionService.delete(
+      ownWorkflowId,
+    ).catch((error: unknown) => error)
+    expect(refusal).toBeInstanceOf(ConflictError)
+    expect((refusal as Error).message).toContain('on 1 design(s)')
 
     let caught: unknown
     try {

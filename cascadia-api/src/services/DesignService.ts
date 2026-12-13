@@ -20,13 +20,125 @@ import { db } from '../db'
 import { DESIGN_CREATED, publishDomainEvent } from '../events'
 import { likeContains } from '../db/like-pattern'
 import { notDeleted } from '../db/filters'
-import { branches, commits, designs, items, tags } from '../db/schema'
+import {
+  branches,
+  commits,
+  designWorkflowPolicies,
+  designs,
+  items,
+  tags,
+} from '../db/schema'
 import { NotFoundError, ValidationError } from '../errors'
 import { paginatedOrderBy } from '../db/paginated-order'
 import { LifecycleDefinitionService } from '../lifecycles/LifecycleDefinitionService'
 import type { SQL } from 'drizzle-orm'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
+import type { DesignWorkflowPolicies } from '@cascadia/commons/types/design'
+import type { ChangeOrderType } from '@cascadia/commons/items/types/change-order'
+import type { TransactionClient } from '../db'
 import { takeFirst } from '@/db/take-first'
+
+/**
+ * Design-scoped change-order workflow policy. Keys are the change-order types;
+ * a `null` value means "use the ChangeOrder type's global mapping", and a
+ * missing key means the same (the DB row is simply absent).
+ */
+const designWorkflowPoliciesSchema = z
+  .object({
+    ECO: z.string().uuid().nullable(),
+    ECN: z.string().uuid().nullable(),
+    MCO: z.string().uuid().nullable(),
+    Deviation: z.string().uuid().nullable(),
+    XCO: z.string().uuid().nullable(),
+  })
+  .partial()
+  .optional()
+
+const WORKFLOW_POLICY_CHANGE_TYPES = [
+  'ECO',
+  'ECN',
+  'MCO',
+  'Deviation',
+  'XCO',
+] as const satisfies ReadonlyArray<ChangeOrderType>
+
+/** Canonical wire shape: every change type present, `null` when unset. */
+function toDesignWorkflowPolicies(
+  policies: DesignWorkflowPolicies | undefined,
+): DesignWorkflowPolicies {
+  const result: DesignWorkflowPolicies = {}
+  for (const changeType of WORKFLOW_POLICY_CHANGE_TYPES) {
+    result[changeType] = policies?.[changeType] ?? null
+  }
+  return result
+}
+
+/**
+ * Every supplied workflow must be an existing, active Driving workflow: a
+ * designed workflow policy points at a change-order workflow, and a Driven/Free
+ * lifecycle cannot drive a change order.
+ */
+async function validateDesignWorkflowPolicies(
+  policies: DesignWorkflowPolicies | undefined,
+): Promise<void> {
+  if (!policies) return
+  for (const changeType of WORKFLOW_POLICY_CHANGE_TYPES) {
+    const workflowDefinitionId = policies[changeType]
+    if (!workflowDefinitionId) continue
+    const definition =
+      await LifecycleDefinitionService.getById(workflowDefinitionId)
+    if (!definition) {
+      throw new ValidationError(
+        `Workflow definition '${workflowDefinitionId}' not found`,
+        undefined,
+        { field: `workflowPolicies.${changeType}` },
+      )
+    }
+    if (!definition.isActive) {
+      throw new ValidationError(
+        `Workflow definition '${definition.name}' is not active`,
+        undefined,
+        { field: `workflowPolicies.${changeType}` },
+      )
+    }
+    if (resolveLifecycleType(definition) !== 'Driving') {
+      throw new ValidationError(
+        `'${definition.name}' is not a change-order workflow (Driving lifecycle)`,
+        undefined,
+        { field: `workflowPolicies.${changeType}` },
+      )
+    }
+  }
+}
+
+/** Replace every policy row of the design with the supplied map (inside `tx`). */
+async function replaceDesignWorkflowPolicies(
+  tx: TransactionClient,
+  designId: string,
+  policies: DesignWorkflowPolicies | undefined,
+  userId: string,
+): Promise<void> {
+  await tx
+    .delete(designWorkflowPolicies)
+    .where(eq(designWorkflowPolicies.designId, designId))
+  if (!policies) return
+  const now = new Date()
+  const rows = WORKFLOW_POLICY_CHANGE_TYPES.flatMap((changeType) => {
+    const workflowDefinitionId = policies[changeType]
+    return workflowDefinitionId ? [{ changeType, workflowDefinitionId }] : []
+  })
+  if (rows.length === 0) return
+  await tx.insert(designWorkflowPolicies).values(
+    rows.map((row) => ({
+      designId,
+      changeType: row.changeType,
+      workflowDefinitionId: row.workflowDefinitionId,
+      createdBy: userId,
+      updatedAt: now,
+      updatedBy: userId,
+    })),
+  )
+}
 
 // Zod schemas for validation
 export const designCreateSchema = z.object({
@@ -46,53 +158,8 @@ export const designCreateSchema = z.object({
   cloneSourceDesignId: z.string().uuid().optional().nullable(),
   plannedQuantity: z.number().int().positive().optional().nullable(),
   attributes: z.record(z.string(), z.unknown()).optional(),
-  ecoWorkflowDefinitionId: z.string().uuid().optional().nullable(),
-  ecnWorkflowDefinitionId: z.string().uuid().optional().nullable(),
-  mcoWorkflowDefinitionId: z.string().uuid().optional().nullable(),
-  deviationWorkflowDefinitionId: z.string().uuid().optional().nullable(),
-  xcoWorkflowDefinitionId: z.string().uuid().optional().nullable(),
+  workflowPolicies: designWorkflowPoliciesSchema,
 })
-
-const DESIGN_WORKFLOW_FIELDS = [
-  'ecoWorkflowDefinitionId',
-  'ecnWorkflowDefinitionId',
-  'mcoWorkflowDefinitionId',
-  'deviationWorkflowDefinitionId',
-  'xcoWorkflowDefinitionId',
-] as const
-
-async function validateDesignWorkflowAssignments(
-  data: Partial<
-    Record<(typeof DESIGN_WORKFLOW_FIELDS)[number], string | null | undefined>
-  >,
-): Promise<void> {
-  for (const field of DESIGN_WORKFLOW_FIELDS) {
-    const id = data[field]
-    if (!id) continue
-    const definition = await LifecycleDefinitionService.getById(id)
-    if (!definition) {
-      throw new ValidationError(
-        `Workflow definition '${id}' not found`,
-        undefined,
-        { field },
-      )
-    }
-    if (!definition.isActive) {
-      throw new ValidationError(
-        `Workflow definition '${definition.name}' is not active`,
-        undefined,
-        { field },
-      )
-    }
-    if (resolveLifecycleType(definition) !== 'Driving') {
-      throw new ValidationError(
-        `'${definition.name}' is not a change-order workflow (Driving lifecycle)`,
-        undefined,
-        { field },
-      )
-    }
-  }
-}
 
 export const designUpdateSchema = designCreateSchema
   .partial()
@@ -247,7 +314,7 @@ export class DesignService {
     }
 
     const designType = validated.designType
-    await validateDesignWorkflowAssignments(validated)
+    await validateDesignWorkflowPolicies(validated.workflowPolicies)
 
     // Family designs don't have branches/commits - they're just containers
     if (designType === 'Family') {
@@ -269,19 +336,16 @@ export class DesignService {
               cloneSourceDesignId: validated.cloneSourceDesignId,
               plannedQuantity: validated.plannedQuantity,
               attributes: validated.attributes || {},
-              ecoWorkflowDefinitionId:
-                validated.ecoWorkflowDefinitionId ?? null,
-              ecnWorkflowDefinitionId:
-                validated.ecnWorkflowDefinitionId ?? null,
-              mcoWorkflowDefinitionId:
-                validated.mcoWorkflowDefinitionId ?? null,
-              deviationWorkflowDefinitionId:
-                validated.deviationWorkflowDefinitionId ?? null,
-              xcoWorkflowDefinitionId:
-                validated.xcoWorkflowDefinitionId ?? null,
               createdBy: userId,
             })
             .returning(),
+        )
+
+        await replaceDesignWorkflowPolicies(
+          tx,
+          design.id,
+          validated.workflowPolicies,
+          userId,
         )
 
         await publishDomainEvent(tx, DESIGN_CREATED, {
@@ -308,6 +372,9 @@ export class DesignService {
           ...design,
           mainBranch: null,
           initialCommit: null,
+          workflowPolicies: toDesignWorkflowPolicies(
+            validated.workflowPolicies,
+          ),
         }
       })
     }
@@ -328,15 +395,16 @@ export class DesignService {
             cloneSourceDesignId: validated.cloneSourceDesignId,
             plannedQuantity: validated.plannedQuantity,
             attributes: validated.attributes || {},
-            ecoWorkflowDefinitionId: validated.ecoWorkflowDefinitionId ?? null,
-            ecnWorkflowDefinitionId: validated.ecnWorkflowDefinitionId ?? null,
-            mcoWorkflowDefinitionId: validated.mcoWorkflowDefinitionId ?? null,
-            deviationWorkflowDefinitionId:
-              validated.deviationWorkflowDefinitionId ?? null,
-            xcoWorkflowDefinitionId: validated.xcoWorkflowDefinitionId ?? null,
             createdBy: userId,
           })
           .returning(),
+      )
+
+      await replaceDesignWorkflowPolicies(
+        tx,
+        design.id,
+        validated.workflowPolicies,
+        userId,
       )
 
       // 2. Create the main branch first, head unset. The old order created
@@ -417,6 +485,7 @@ export class DesignService {
         ...updatedDesign,
         mainBranch,
         initialCommit,
+        workflowPolicies: toDesignWorkflowPolicies(validated.workflowPolicies),
       }
     })
   }
@@ -431,7 +500,30 @@ export class DesignService {
       .where(eq(designs.id, id))
       .limit(1)
 
-    return result.at(0) || null
+    const design = result.at(0)
+    if (!design) return null
+    return {
+      ...design,
+      workflowPolicies: await this.loadWorkflowPolicies(id),
+    }
+  }
+
+  /** The design's change-type -> workflow map, loaded from its policy rows. */
+  private static async loadWorkflowPolicies(
+    designId: string,
+  ): Promise<DesignWorkflowPolicies> {
+    const rows = await db
+      .select({
+        changeType: designWorkflowPolicies.changeType,
+        workflowDefinitionId: designWorkflowPolicies.workflowDefinitionId,
+      })
+      .from(designWorkflowPolicies)
+      .where(eq(designWorkflowPolicies.designId, designId))
+    const policies: DesignWorkflowPolicies = {}
+    for (const row of rows) {
+      policies[row.changeType as ChangeOrderType] = row.workflowDefinitionId
+    }
+    return policies
   }
 
   /**
@@ -452,7 +544,7 @@ export class DesignService {
    */
   static async update(id: string, data: UpdateDesignInput, userId: string) {
     const validated = designUpdateSchema.parse(data)
-    await validateDesignWorkflowAssignments(validated)
+    await validateDesignWorkflowPolicies(validated.workflowPolicies)
 
     const existing = await this.getById(id)
     if (!existing) {
@@ -474,17 +566,34 @@ export class DesignService {
       }
     }
 
-    const [updated] = await db
-      .update(designs)
-      .set({
-        ...validated,
-        updatedBy: userId,
-        updatedAt: new Date(),
-      })
-      .where(eq(designs.id, id))
-      .returning()
+    const { workflowPolicies, ...designFields } = validated
+    return db.transaction(async (tx) => {
+      const updatedRows = await tx
+        .update(designs)
+        .set({
+          ...designFields,
+          updatedBy: userId,
+          updatedAt: new Date(),
+        })
+        .where(eq(designs.id, id))
+        .returning()
+      const updated = updatedRows.at(0)
+      if (!updated) {
+        throw new NotFoundError('Design', id, { operation: 'update' })
+      }
 
-    return updated
+      if (workflowPolicies !== undefined) {
+        await replaceDesignWorkflowPolicies(tx, id, workflowPolicies, userId)
+      }
+
+      return {
+        ...updated,
+        workflowPolicies:
+          workflowPolicies === undefined
+            ? toDesignWorkflowPolicies(existing.workflowPolicies)
+            : toDesignWorkflowPolicies(workflowPolicies),
+      }
+    })
   }
 
   /**

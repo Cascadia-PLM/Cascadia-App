@@ -9,6 +9,7 @@ import type { Program } from '@cascadia/commons/types/program'
 import { apiFetch } from '@/api/client'
 import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { usePermission } from '@/hooks/usePermissions'
 import {
   Badge,
   Card,
@@ -62,11 +63,11 @@ export const DesignDetailsSection = forwardRef<
     programId: design.programId || '',
     parentDesignId: design.parentDesignId || '',
     plannedQuantity: design.plannedQuantity?.toString() || '',
-    ecoWorkflowDefinitionId: design.ecoWorkflowDefinitionId || '',
-    ecnWorkflowDefinitionId: design.ecnWorkflowDefinitionId || '',
-    mcoWorkflowDefinitionId: design.mcoWorkflowDefinitionId || '',
-    deviationWorkflowDefinitionId: design.deviationWorkflowDefinitionId || '',
-    xcoWorkflowDefinitionId: design.xcoWorkflowDefinitionId || '',
+    ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+    ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+    mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+    deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+    xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
   })
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     design.attributes || {},
@@ -84,12 +85,11 @@ export const DesignDetailsSection = forwardRef<
         programId: design.programId || '',
         parentDesignId: design.parentDesignId || '',
         plannedQuantity: design.plannedQuantity?.toString() || '',
-        ecoWorkflowDefinitionId: design.ecoWorkflowDefinitionId || '',
-        ecnWorkflowDefinitionId: design.ecnWorkflowDefinitionId || '',
-        mcoWorkflowDefinitionId: design.mcoWorkflowDefinitionId || '',
-        deviationWorkflowDefinitionId:
-          design.deviationWorkflowDefinitionId || '',
-        xcoWorkflowDefinitionId: design.xcoWorkflowDefinitionId || '',
+        ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+        ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+        mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+        deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+        xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
       })
       setAttributes(design.attributes || {})
     }
@@ -137,16 +137,13 @@ export const DesignDetailsSection = forwardRef<
               plannedQuantity: editValues.plannedQuantity
                 ? parseInt(editValues.plannedQuantity, 10)
                 : null,
-              ecoWorkflowDefinitionId:
-                editValues.ecoWorkflowDefinitionId || null,
-              ecnWorkflowDefinitionId:
-                editValues.ecnWorkflowDefinitionId || null,
-              mcoWorkflowDefinitionId:
-                editValues.mcoWorkflowDefinitionId || null,
-              deviationWorkflowDefinitionId:
-                editValues.deviationWorkflowDefinitionId || null,
-              xcoWorkflowDefinitionId:
-                editValues.xcoWorkflowDefinitionId || null,
+              workflowPolicies: workflowFields.reduce<
+                Record<string, string | null>
+              >((policies, workflowField) => {
+                policies[workflowField.changeType] =
+                  editValues[workflowField.key] || null
+                return policies
+              }, {}),
               attributes,
             }),
           })
@@ -173,13 +170,38 @@ export const DesignDetailsSection = forwardRef<
   // Don't show parent family selector for family or library types
   const showParentSelector =
     design.designType !== 'Family' && design.designType !== 'Library'
-  const showWorkflowSelectors = design.designType !== 'Family'
+  // Workflow configuration, offered only to a workflow manager (the server
+  // enforces the same permission; this keeps the form from offering a change
+  // that would be refused).
+  const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
+  const showWorkflowSelectors =
+    design.designType !== 'Family' && canManageWorkflows
   const workflowFields = [
-    { key: 'ecoWorkflowDefinitionId', label: 'ECO workflow' },
-    { key: 'ecnWorkflowDefinitionId', label: 'ECN workflow' },
-    { key: 'mcoWorkflowDefinitionId', label: 'MCO workflow' },
-    { key: 'deviationWorkflowDefinitionId', label: 'Deviation workflow' },
-    { key: 'xcoWorkflowDefinitionId', label: 'XCO workflow' },
+    {
+      key: 'ecoWorkflowDefinitionId',
+      changeType: 'ECO',
+      label: 'ECO workflow',
+    },
+    {
+      key: 'ecnWorkflowDefinitionId',
+      changeType: 'ECN',
+      label: 'ECN workflow',
+    },
+    {
+      key: 'mcoWorkflowDefinitionId',
+      changeType: 'MCO',
+      label: 'MCO workflow',
+    },
+    {
+      key: 'deviationWorkflowDefinitionId',
+      changeType: 'Deviation',
+      label: 'Deviation workflow',
+    },
+    {
+      key: 'xcoWorkflowDefinitionId',
+      changeType: 'XCO',
+      label: 'XCO workflow',
+    },
   ] as const
 
   const attributeCount = Object.keys(design.attributes || {}).length
@@ -298,7 +320,9 @@ export const DesignDetailsSection = forwardRef<
                         value={
                           (isEditing
                             ? editValues[workflowField.key]
-                            : design[workflowField.key]) || 'default'
+                            : design.workflowPolicies?.[
+                                workflowField.changeType
+                              ]) || 'default'
                         }
                         onChange={(value) =>
                           updateField(

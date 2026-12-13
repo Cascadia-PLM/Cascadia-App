@@ -9749,15 +9749,17 @@ export interface operations {
                      * @enum {string}
                      */
                     designType?: "Engineering" | "Library" | "Family";
-                    deviationWorkflowDefinitionId?: string | null;
-                    ecnWorkflowDefinitionId?: string | null;
-                    ecoWorkflowDefinitionId?: string | null;
-                    mcoWorkflowDefinitionId?: string | null;
                     name: string;
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
-                    xcoWorkflowDefinitionId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };
@@ -10441,15 +10443,17 @@ export interface operations {
                     cloneSourceDesignId?: string | null;
                     code?: string;
                     description?: string | null;
-                    deviationWorkflowDefinitionId?: string | null;
-                    ecnWorkflowDefinitionId?: string | null;
-                    ecoWorkflowDefinitionId?: string | null;
-                    mcoWorkflowDefinitionId?: string | null;
                     name?: string;
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
-                    xcoWorkflowDefinitionId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };

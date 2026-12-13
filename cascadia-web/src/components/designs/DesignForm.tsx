@@ -8,6 +8,7 @@ import { z } from 'zod'
 import type { CreateDesignInput, Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { zodValidator } from '@/form-validation'
+import { usePermission } from '@/hooks/usePermissions'
 import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import {
   Button,
@@ -89,12 +90,11 @@ export function DesignForm({
       programId: design?.programId || defaultProgramId || '',
       parentDesignId: design?.parentDesignId || '',
       plannedQuantity: design?.plannedQuantity?.toString() || '',
-      ecoWorkflowDefinitionId: design?.ecoWorkflowDefinitionId || '',
-      ecnWorkflowDefinitionId: design?.ecnWorkflowDefinitionId || '',
-      mcoWorkflowDefinitionId: design?.mcoWorkflowDefinitionId || '',
-      deviationWorkflowDefinitionId:
-        design?.deviationWorkflowDefinitionId || '',
-      xcoWorkflowDefinitionId: design?.xcoWorkflowDefinitionId || '',
+      ecoWorkflowDefinitionId: design?.workflowPolicies?.ECO || '',
+      ecnWorkflowDefinitionId: design?.workflowPolicies?.ECN || '',
+      mcoWorkflowDefinitionId: design?.workflowPolicies?.MCO || '',
+      deviationWorkflowDefinitionId: design?.workflowPolicies?.Deviation || '',
+      xcoWorkflowDefinitionId: design?.workflowPolicies?.XCO || '',
     },
     validators: {
       onSubmit: zodValidator(designFormSchema),
@@ -113,12 +113,15 @@ export function DesignForm({
         plannedQuantity: value.plannedQuantity
           ? parseInt(value.plannedQuantity, 10)
           : undefined,
-        ecoWorkflowDefinitionId: value.ecoWorkflowDefinitionId || null,
-        ecnWorkflowDefinitionId: value.ecnWorkflowDefinitionId || null,
-        mcoWorkflowDefinitionId: value.mcoWorkflowDefinitionId || null,
-        deviationWorkflowDefinitionId:
-          value.deviationWorkflowDefinitionId || null,
-        xcoWorkflowDefinitionId: value.xcoWorkflowDefinitionId || null,
+        // The wire shape is one changeType -> workflow map (the DB stores a
+        // row per type); the five selects stay as the form's own state.
+        workflowPolicies: {
+          ECO: value.ecoWorkflowDefinitionId || null,
+          ECN: value.ecnWorkflowDefinitionId || null,
+          MCO: value.mcoWorkflowDefinitionId || null,
+          Deviation: value.deviationWorkflowDefinitionId || null,
+          XCO: value.xcoWorkflowDefinitionId || null,
+        },
       }
       await onSubmit(submissionData)
     },
@@ -147,7 +150,10 @@ export function DesignForm({
 
   const isEditMode = !!design?.id
   const showParentSelector = designType !== 'Family' && designType !== 'Library'
-  const showWorkflowSelectors = designType !== 'Family'
+  // Which workflow a design's change orders run is workflow configuration: only
+  // offer the selectors to someone who could also edit the workflows themselves.
+  const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
+  const showWorkflowSelectors = designType !== 'Family' && canManageWorkflows
 
   return (
     <form

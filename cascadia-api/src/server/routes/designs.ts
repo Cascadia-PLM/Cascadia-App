@@ -14,6 +14,7 @@ import {
   requireTagOfDesign,
 } from './design-context'
 import type { ScopeGraphEdge, ScopeGraphNode } from '@/api/scope-graph'
+import type { DesignWorkflowPolicies } from '@cascadia/commons/types/design'
 import type { BOMTreeNode, OrphanItem } from '@cascadia/commons/types/bom'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
 import {
@@ -128,6 +129,39 @@ async function requireDesignManageOrPermission(
     if (member?.canManageDesigns) return
   }
   await requirePermission(request, 'designs', action)
+}
+
+const DESIGN_WORKFLOW_CHANGE_TYPES = [
+  'ECO',
+  'ECN',
+  'MCO',
+  'Deviation',
+  'XCO',
+] as const
+
+/**
+ * Choosing a design's change-order workflow is workflow configuration, so it
+ * needs `lifecycles:manage` in addition to the design edit permission — but
+ * only when the map actually changes: the detail form submits the current map
+ * with every edit, and an ordinary description change must not start failing
+ * for users who cannot edit workflows.
+ */
+async function requireWorkflowPolicyPermissionIfChanged(
+  request: Request,
+  designId: string,
+  workflowPolicies: DesignWorkflowPolicies | undefined,
+): Promise<void> {
+  if (workflowPolicies === undefined) return
+  const existing = await DesignService.getById(designId)
+  const current = existing?.workflowPolicies
+  const changed = DESIGN_WORKFLOW_CHANGE_TYPES.some(
+    (changeType) =>
+      (workflowPolicies[changeType] ?? null) !==
+      (current?.[changeType] ?? null),
+  )
+  if (changed) {
+    await requirePermission(request, 'lifecycles', 'manage')
+  }
 }
 
 /**
@@ -507,6 +541,16 @@ app.post(
           await requirePermission(request, 'designs', 'create')
         }
 
+        // Which workflow a design's change orders run is workflow
+        // configuration, so setting one at creation needs the same permission
+        // as editing workflows themselves.
+        if (
+          data.workflowPolicies &&
+          Object.values(data.workflowPolicies).some(Boolean)
+        ) {
+          await requirePermission(request, 'lifecycles', 'manage')
+        }
+
         const design = await DesignService.create(data, user.id)
 
         return created({ design })
@@ -717,7 +761,15 @@ app.put(
           ),
         body: designUpdateSchema,
       },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
+        // Changing which workflow a design's change orders run needs the
+        // workflow configuration permission; submitting the unchanged map with
+        // an ordinary edit does not.
+        await requireWorkflowPolicyPermissionIfChanged(
+          request,
+          params.id,
+          body.workflowPolicies,
+        )
         const updated = await DesignService.update(params.id, body, user.id)
         return { design: updated }
       },

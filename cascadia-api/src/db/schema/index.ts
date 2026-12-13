@@ -5,6 +5,7 @@
 export * from './users'
 export * from './programs'
 export * from './designs'
+export * from './design-workflow-policies'
 export * from './versioning'
 export * from './items'
 export * from './software'

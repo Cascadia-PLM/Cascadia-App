@@ -1250,9 +1250,41 @@ export class FileService {
 
     // Demote the existing branchless head before promoting the branch winner.
     // Without this, the promoted row leaves two rows marked latest for the
-    // same item, filename and applicability variant.
+    // same item, filename and applicability variant. The primary-model and
+    // user-thumbnail flags belong to the item, not to the row that happened to
+    // carry them, so remember them and re-apply them to the winner below.
+    const carriedFlags = new Map<
+      string,
+      { isPrimaryModel: boolean; isItemThumbnail: boolean }
+    >()
     for (const file of branchFiles) {
       if (winnerByKey.get(keyOf(file)) !== file.id) continue
+      const headRows = await client
+        .select({
+          isPrimaryModel: vaultFiles.isPrimaryModel,
+          isItemThumbnail: vaultFiles.isItemThumbnail,
+        })
+        .from(vaultFiles)
+        .where(
+          and(
+            eq(vaultFiles.itemId, file.itemId),
+            sql`lower(${vaultFiles.originalFileName}) = lower(${file.originalFileName})`,
+            file.applicability
+              ? eq(vaultFiles.applicability, file.applicability)
+              : isNull(vaultFiles.applicability),
+            eq(vaultFiles.isLatestVersion, true),
+            isNull(vaultFiles.branchId),
+            isNull(vaultFiles.deletedAt),
+            ne(vaultFiles.id, file.id),
+          ),
+        )
+        .limit(1)
+      const head = headRows.at(0)
+      if (!head) continue
+      carriedFlags.set(file.id, {
+        isPrimaryModel: head.isPrimaryModel === true,
+        isItemThumbnail: head.isItemThumbnail === true,
+      })
       await client
         .update(vaultFiles)
         .set({
@@ -1282,6 +1314,19 @@ export class FileService {
       .set({ branchId: null })
       .where(eq(vaultFiles.branchId, branchId))
       .returning({ id: vaultFiles.id })
+
+    // Re-apply the flags the demoted head carried: otherwise a release leaves
+    // the item with no primary model, and the list loses its thumbnail.
+    for (const [winnerId, flags] of carriedFlags) {
+      if (!flags.isPrimaryModel && !flags.isItemThumbnail) continue
+      await client
+        .update(vaultFiles)
+        .set({
+          ...(flags.isPrimaryModel ? { isPrimaryModel: true } : {}),
+          ...(flags.isItemThumbnail ? { isItemThumbnail: true } : {}),
+        })
+        .where(eq(vaultFiles.id, winnerId))
+    }
 
     return result.length
   }

@@ -76,7 +76,7 @@ describe('vault_files thumbnail constraints', () => {
     return {
       itemId,
       fileName: `${hash}.png`,
-      originalFileName: `${hash}.png`,
+      originalFileName: 'photo.png',
       fileSize: 1024,
       mimeType: 'image/png',
       fileHash: hash,

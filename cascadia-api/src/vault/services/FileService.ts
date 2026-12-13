@@ -32,6 +32,7 @@ import {
   publishDomainEvent,
 } from '../../events'
 import {
+  branchItems,
   branches,
   designs,
   items,
@@ -1190,18 +1191,222 @@ export class FileService {
   /**
    * Promote files from a branch to main (set branchId to null)
    * Called when an ECO is released/merged to make branch files visible everywhere
+   *
+   * A file uploaded on the branch under the name of one the item already had
+   * replaces it: the older file becomes history and the new one takes over its
+   * primary-model and thumbnail designations. Every other file is released as
+   * it stands. See `findBranchReplacements` for what counts as which.
    */
   static async promoteFilesToMain(
     branchId: string,
     tx?: TransactionClient,
   ): Promise<number> {
-    const result = await (tx ?? db)
+    const client = tx ?? db
+    const replacements = await this.findBranchReplacements(branchId, client)
+
+    const replacedIds = replacements.flatMap((r) => r.replacedIds)
+    if (replacedIds.length > 0) {
+      await client
+        .update(vaultFiles)
+        .set({
+          isLatestVersion: false,
+          isPrimaryModel: false,
+          isItemThumbnail: false,
+          isCheckedOut: false,
+          checkedOutBy: null,
+          checkedOutAt: null,
+        })
+        .where(inArray(vaultFiles.id, replacedIds))
+    }
+
+    const result = await client
       .update(vaultFiles)
       .set({ branchId: null })
       .where(eq(vaultFiles.branchId, branchId))
       .returning({ id: vaultFiles.id })
 
+    // After the demote, never before: `uq_vault_files_item_thumbnail` allows an
+    // item one designated thumbnail at a time.
+    for (const { fileId, isPrimaryModel, isItemThumbnail } of replacements) {
+      if (!isPrimaryModel && !isItemThumbnail) continue
+      await client
+        .update(vaultFiles)
+        .set({
+          ...(isPrimaryModel ? { isPrimaryModel } : {}),
+          ...(isItemThumbnail ? { isItemThumbnail } : {}),
+        })
+        .where(eq(vaultFiles.id, fileId))
+    }
+
     return result.length
+  }
+
+  /**
+   * The files uploaded on a branch that replace one their item already had,
+   * with the files each replaces and the designations it takes over.
+   *
+   * **An upload is told from a copy by its bytes' path, not by its date.** The
+   * first save on a branch mints a new item row and copies the item's files
+   * onto it, so most rows on a branch were never uploaded there. A copy shares
+   * its `storagePath` with the row it came from, and every upload writes a
+   * fresh one. `uploadedAt` cannot answer this: a copy keeps the original's,
+   * which is later than the branch for a file that reached main after the
+   * change order was opened.
+   *
+   * **A check-in alone replaces nothing here.** It already demoted the version
+   * it was checked in over, and an item may hold two separate files of one
+   * name, so a second one is not its predecessor. Only a file that started as
+   * an upload on the branch (its first version is there) takes a name over.
+   *
+   * **Only the row the branch releases is considered.** A file uploaded before
+   * the item was first saved sits on main's own row. Once a save has minted a
+   * working copy, that row is the prior revision, and its files stay its own.
+   *
+   * Generated previews are left out: the converter names every one of them
+   * `thumbnail.png`, so a shared name says nothing about what they show.
+   */
+  private static async findBranchReplacements(
+    branchId: string,
+    client: TransactionClient | typeof db,
+  ): Promise<
+    Array<{
+      fileId: string
+      replacedIds: Array<string>
+      isPrimaryModel: boolean
+      isItemThumbnail: boolean
+    }>
+  > {
+    const columns = {
+      id: vaultFiles.id,
+      itemId: vaultFiles.itemId,
+      masterId: items.masterId,
+      originalFileName: vaultFiles.originalFileName,
+      applicability: vaultFiles.applicability,
+      storagePath: vaultFiles.storagePath,
+      fileVersion: vaultFiles.fileVersion,
+      isLatestVersion: vaultFiles.isLatestVersion,
+      uploadedAt: vaultFiles.uploadedAt,
+      isPrimaryModel: vaultFiles.isPrimaryModel,
+      isItemThumbnail: vaultFiles.isItemThumbnail,
+    }
+    const replaceable = and(
+      isNull(vaultFiles.deletedAt),
+      or(
+        isNull(vaultFiles.fileCategory),
+        ne(vaultFiles.fileCategory, THUMBNAIL_FILE_CATEGORY),
+      ),
+    )
+
+    const branchFiles = await client
+      .select({ ...columns, releasedItemId: branchItems.currentItemId })
+      .from(vaultFiles)
+      .innerJoin(items, eq(items.id, vaultFiles.itemId))
+      .leftJoin(
+        branchItems,
+        and(
+          eq(branchItems.branchId, branchId),
+          eq(branchItems.itemMasterId, items.masterId),
+        ),
+      )
+      .where(and(eq(vaultFiles.branchId, branchId), replaceable))
+    if (branchFiles.length === 0) return []
+
+    // Reached through the items' own versions rather than by path alone: the
+    // release runs SERIALIZABLE, and a scan of every file in the vault would
+    // make it conflict with any upload anywhere.
+    const copiedPaths = new Set(
+      (
+        await client
+          .select({ storagePath: vaultFiles.storagePath })
+          .from(vaultFiles)
+          .innerJoin(items, eq(items.id, vaultFiles.itemId))
+          .where(
+            and(
+              inArray(items.masterId, [
+                ...new Set(branchFiles.map((file) => file.masterId)),
+              ]),
+              sql`${vaultFiles.branchId} IS DISTINCT FROM ${branchId}`,
+            ),
+          )
+      ).map((row) => row.storagePath),
+    )
+    const uploads = branchFiles.filter(
+      (file) => !copiedPaths.has(file.storagePath),
+    )
+    if (uploads.length === 0) return []
+
+    const nameOf = (file: {
+      originalFileName: string
+      applicability: OptionApplicability | null
+    }) =>
+      `${file.originalFileName.toLowerCase()}\u0000${JSON.stringify(file.applicability)}`
+
+    // By master, not by item row: a rebase or a first save carries only an
+    // upload's latest version onto the new row and leaves its first behind.
+    const startedOnBranch = new Set(
+      uploads
+        .filter((file) => file.fileVersion === 1)
+        .map((file) => `${file.masterId}\u0000${nameOf(file)}`),
+    )
+
+    const newestUploads = new Map<string, (typeof uploads)[number]>()
+    for (const file of uploads) {
+      if (!file.isLatestVersion) continue
+      if (file.releasedItemId && file.releasedItemId !== file.itemId) continue
+      if (!startedOnBranch.has(`${file.masterId}\u0000${nameOf(file)}`)) {
+        continue
+      }
+      const key = `${file.itemId}\u0000${nameOf(file)}`
+      const newest = newestUploads.get(key)
+      if (!newest || file.uploadedAt > newest.uploadedAt) {
+        newestUploads.set(key, file)
+      }
+    }
+    if (newestUploads.size === 0) return []
+
+    // An item not yet saved on the branch is still main's row, so what an
+    // upload replaces there is main's own file: one on no branch, or one
+    // uploaded in the main branch's context.
+    const mainFiles = await client
+      .select(columns)
+      .from(vaultFiles)
+      .innerJoin(items, eq(items.id, vaultFiles.itemId))
+      .where(
+        and(
+          inArray(vaultFiles.itemId, [
+            ...new Set([...newestUploads.values()].map((file) => file.itemId)),
+          ]),
+          or(
+            isNull(vaultFiles.branchId),
+            inArray(
+              vaultFiles.branchId,
+              client
+                .select({ id: designs.defaultBranchId })
+                .from(branches)
+                .innerJoin(designs, eq(designs.id, branches.designId))
+                .where(eq(branches.id, branchId)),
+            ),
+          ),
+          replaceable,
+        ),
+      )
+
+    const replaced = new Map<string, Array<(typeof mainFiles)[number]>>()
+    for (const file of [...branchFiles, ...mainFiles]) {
+      const key = `${file.itemId}\u0000${nameOf(file)}`
+      const upload = newestUploads.get(key)
+      if (!upload || !file.isLatestVersion || file.id === upload.id) continue
+      // Something that arrived after the upload is not what it replaced.
+      if (file.uploadedAt > upload.uploadedAt) continue
+      replaced.set(key, [...(replaced.get(key) ?? []), file])
+    }
+
+    return [...replaced].map(([key, files]) => ({
+      fileId: newestUploads.get(key)!.id,
+      replacedIds: files.map((file) => file.id),
+      isPrimaryModel: files.some((file) => file.isPrimaryModel === true),
+      isItemThumbnail: files.some((file) => file.isItemThumbnail),
+    }))
   }
 
   /**

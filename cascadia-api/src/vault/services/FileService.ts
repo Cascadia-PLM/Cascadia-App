@@ -116,6 +116,17 @@ export interface UploadFileOptions {
   isItemThumbnail?: boolean
   /** Null/omitted means common to every execution of the owning Part. */
   applicability?: OptionApplicability | null
+  /**
+   * The file this upload was derived from, when the uploader knows.
+   *
+   * A converter records this when it writes a GLB; an upload lets a connector
+   * record it for a file it exported without a converter in the middle (a STEP
+   * exported from the native DWG, say), so the provenance chain reaches the
+   * source instead of starting at the export. The source's version at upload
+   * time is recorded with it. Must be a current, undeleted file of the same
+   * item — a cross-item edge would chain two items' files together.
+   */
+  derivativeSourceFileId?: string
 }
 
 export interface CheckoutInfo {
@@ -336,6 +347,7 @@ export class FileService {
       allowDuplicates = true, // Opt-in: set false to reject files with duplicate SHA-256 hashes per item
       isItemThumbnail = false,
       applicability = null,
+      derivativeSourceFileId,
     } = options
 
     // Validate file size
@@ -373,6 +385,55 @@ export class FileService {
 
     if (!item) {
       throw new NotFoundError('Item', itemId)
+    }
+
+    // Provenance the uploader supplied. Read before the bytes are stored, so a
+    // bad source fails the request instead of leaving an unlinked row behind.
+    // Same-item is a data-integrity rule, not a preference: a derivative edge
+    // points into one item's file history, and the release/checkout copies
+    // follow it within that item.
+    let derivativeSource: { id: string; fileVersion: number } | null = null
+    if (derivativeSourceFileId) {
+      const source = await db
+        .select({
+          id: vaultFiles.id,
+          itemId: vaultFiles.itemId,
+          fileVersion: vaultFiles.fileVersion,
+          deletedAt: vaultFiles.deletedAt,
+        })
+        .from(vaultFiles)
+        .where(eq(vaultFiles.id, derivativeSourceFileId))
+        .limit(1)
+        .then((rows) => rows.at(0))
+
+      if (!source) {
+        throw new NotFoundError('File', derivativeSourceFileId)
+      }
+      if (source.deletedAt) {
+        throw new ValidationError(
+          'A derivative cannot point at a deleted source file',
+          [
+            {
+              field: 'derivativeSourceFileId',
+              message: 'The source file has been deleted',
+              code: 'DERIVATIVE_SOURCE_DELETED',
+            },
+          ],
+        )
+      }
+      if (source.itemId !== itemId) {
+        throw new ValidationError(
+          'The derivative source must be a file of the same item',
+          [
+            {
+              field: 'derivativeSourceFileId',
+              message: 'The source file belongs to another item',
+              code: 'DERIVATIVE_SOURCE_OTHER_ITEM',
+            },
+          ],
+        )
+      }
+      derivativeSource = { id: source.id, fileVersion: source.fileVersion }
     }
 
     // The submitted name, unless this deployment names native CAD files
@@ -539,6 +600,9 @@ export class FileService {
                 fileCategory,
                 isPrimaryModel,
                 isItemThumbnail,
+                derivativeSourceFileId: derivativeSource?.id ?? null,
+                derivativeSourceFileVersion:
+                  derivativeSource?.fileVersion ?? null,
               })
               .returning(),
           ),
@@ -560,6 +624,8 @@ export class FileService {
         mimeType: metadata.mimeType,
         isItemThumbnail,
         applicability: normalizedApplicability,
+        derivativeSourceFileId: derivativeSource?.id ?? null,
+        derivativeSourceFileVersion: derivativeSource?.fileVersion ?? null,
       },
     })
 
@@ -1288,6 +1354,17 @@ export class FileService {
         thumbnailFileId: file.thumbnailFileId
           ? (newIds.get(file.thumbnailFileId) ?? null)
           : null,
+        // Provenance follows the copy: a derivative checked out onto a branch
+        // must point at the branch's copy of its source, not back at the old
+        // item version's row. A source that is not part of this copy set keeps
+        // its recorded id, so the chain still reaches a row that exists.
+        derivativeSourceFileId: file.derivativeSourceFileId
+          ? (newIds.get(file.derivativeSourceFileId) ??
+            file.derivativeSourceFileId)
+          : null,
+        derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+        derivativeConverter: file.derivativeConverter,
+        derivativeConverterVersion: file.derivativeConverterVersion,
       })),
     )
 
@@ -1849,6 +1926,12 @@ export class FileService {
                     stored.originalFileName,
                     stored.mimeType,
                   ),
+                // New bytes of the same logical file keep the chain they
+                // belong to; a check-in is not a new source.
+                derivativeSourceFileId: file.derivativeSourceFileId,
+                derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+                derivativeConverter: file.derivativeConverter,
+                derivativeConverterVersion: file.derivativeConverterVersion,
               })
               .returning(),
           ),
@@ -2030,6 +2113,10 @@ export class FileService {
               categorySource: file.categorySource,
               isItemThumbnail: file.isItemThumbnail,
               thumbnailFileId: file.thumbnailFileId,
+              derivativeSourceFileId: file.derivativeSourceFileId,
+              derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+              derivativeConverter: file.derivativeConverter,
+              derivativeConverterVersion: file.derivativeConverterVersion,
             })
             .returning(),
         ),
@@ -2831,6 +2918,11 @@ export class FileService {
         categorySource: vaultFiles.categorySource,
         isPrimaryModel: vaultFiles.isPrimaryModel,
         isItemThumbnail: vaultFiles.isItemThumbnail,
+        // Derivative provenance (additive): null everywhere it is unknown.
+        derivativeSourceFileId: vaultFiles.derivativeSourceFileId,
+        derivativeSourceFileVersion: vaultFiles.derivativeSourceFileVersion,
+        derivativeConverter: vaultFiles.derivativeConverter,
+        derivativeConverterVersion: vaultFiles.derivativeConverterVersion,
         cadMetadata: vaultFiles.cadMetadata,
         deletedAt: vaultFiles.deletedAt,
         deletedBy: vaultFiles.deletedBy,

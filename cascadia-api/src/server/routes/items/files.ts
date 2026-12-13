@@ -481,6 +481,14 @@ const fileUploadFormSchema = z
       .describe(
         'JSON OptionApplicability for `file0`; omit for a common file. Repeat for file1, file2, …',
       ),
+    file0_derivativeSourceFileId: z
+      .string()
+      .uuid()
+      .optional()
+      .describe(
+        'The file `file0` was derived from, recorded with its version at upload time. ' +
+          'Must be a current file of the same item. Repeat for file1, file2, …',
+      ),
     branchId: z
       .string()
       .uuid()
@@ -506,7 +514,10 @@ app.post(
             'the part name is free, and the client uses `file0`, `file1`, ' +
             'and so on. Optional parts hang off each file part by name: ' +
             '`<name>_description`, `<name>_isThumbnail` (the string `true`), ' +
-            'and `<name>_applicability` (JSON; omitted means common to every execution). ' +
+            '`<name>_applicability` (JSON; omitted means common to every execution), ' +
+            'and `<name>_derivativeSourceFileId` (the file this one was ' +
+            'derived from — a STEP exported from the drawing, say — recorded ' +
+            "with that file's version at upload time). " +
             'A single `branchId` part applies to the whole request. ' +
             'Uploading a STEP or IGES file does not convert it — call ' +
             'POST /api/v1/files/:fileId/convert with the returned id.',
@@ -568,6 +579,14 @@ app.post(
               size: value.size,
               description: formData.get(`${key}_description`)?.toString(),
             }
+            const derivativeSourceFileId = z
+              .string()
+              .uuid()
+              .optional()
+              .parse(
+                formData.get(`${key}_derivativeSourceFileId`)?.toString() ||
+                  undefined,
+              )
 
             // Upload file with branch context
             const fileRecord = await FileService.uploadFile({
@@ -579,6 +598,7 @@ app.post(
               isItemThumbnail:
                 formData.get(`${key}_isThumbnail`)?.toString() === 'true',
               applicability: applicabilityFromForm(formData, key),
+              derivativeSourceFileId,
             })
 
             uploadedFiles.push(fileRecord)

@@ -340,6 +340,31 @@ async function withProgressHeartbeat<T>(
 // ============================================================================
 
 /**
+ * The source a converted derivative was generated from.
+ *
+ * The row's provenance columns record all four: which file, its version at
+ * conversion time, and which converter release wrote the bytes. The version
+ * matters as much as the id — the source may be uploaded again later, and the
+ * derivative was still generated from the older bytes.
+ */
+export interface DerivativeSource {
+  sourceFileId: string
+  sourceFileVersion: number
+  converter: string
+  converterVersion: string | null
+}
+
+/** `id@version` for a log line; `unknown` when the source cannot be named. */
+export function derivativeSourceLabel(
+  sourceFileId: string | null,
+  sourceFileVersion: number | null,
+): string {
+  return sourceFileId
+    ? `${sourceFileId}@${sourceFileVersion ?? 'unknown'}`
+    : 'unknown'
+}
+
+/**
  * Store one generated file and insert its vault row — or, on a retried
  * attempt, bring the row the earlier attempt wrote up to date.
  *
@@ -349,7 +374,7 @@ async function withProgressHeartbeat<T>(
  * hash are rewritten with the bytes they describe, because a retry is a fresh
  * conversion and nothing promises it is byte-identical to the last one.
  */
-async function storeGeneratedFile(options: {
+export async function storeGeneratedFile(options: {
   itemId: string
   branchId: string | null
   storagePath: string
@@ -361,6 +386,8 @@ async function storeGeneratedFile(options: {
   applicability: OptionApplicability | null
   metadata: Record<string, unknown>
   cadMetadata?: VaultCadMetadata
+  /** Present for a converted derivative: what it was generated from. */
+  derivative?: DerivativeSource
   storage: VaultStorage
 }): Promise<{ fileId: string; reused: boolean }> {
   await options.storage.store(options.storagePath, options.data)
@@ -371,6 +398,12 @@ async function storeGeneratedFile(options: {
     mimeType: options.mimeType,
     metadata: options.metadata,
     cadMetadata: options.cadMetadata ?? null,
+    // A retry is a fresh conversion of the same source, so the provenance is
+    // rewritten with the bytes it describes rather than left stale.
+    derivativeSourceFileId: options.derivative?.sourceFileId ?? null,
+    derivativeSourceFileVersion: options.derivative?.sourceFileVersion ?? null,
+    derivativeConverter: options.derivative?.converter ?? null,
+    derivativeConverterVersion: options.derivative?.converterVersion ?? null,
   }
 
   const existing = await db
@@ -622,6 +655,12 @@ async function convertAndStore(
             : {}),
           ...(nodeManifest.length > 0 ? { nodes: nodeManifest } : {}),
         },
+        derivative: {
+          sourceFileId: source.id,
+          sourceFileVersion: source.fileVersion,
+          converter: 'occt-wasm',
+          converterVersion: converter.release,
+        },
         storage,
       })
       glbFileId = stored.fileId
@@ -664,6 +703,12 @@ async function convertAndStore(
           applicability,
           metadata: { ...commonMetadata, format: 'stl' },
           cadMetadata: { software, polygonCount: stlTriangles },
+          derivative: {
+            sourceFileId: source.id,
+            sourceFileVersion: source.fileVersion,
+            converter: 'occt-wasm',
+            converterVersion: converter.release,
+          },
           storage,
         })
         stlFileId = stored.fileId

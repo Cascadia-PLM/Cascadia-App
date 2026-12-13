@@ -3533,7 +3533,7 @@ export interface paths {
         put?: never;
         /**
          * Upload one or more files to an item
-         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), and `<name>_applicability` (JSON; omitted means common to every execution). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
+         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), `<name>_applicability` (JSON; omitted means common to every execution), and `<name>_derivativeSourceFileId` (the file this one was derived from — a STEP exported from the drawing, say — recorded with that file's version at upload time). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
          */
         post: operations["postApiV1ItemsByItemIdFilesUpload"];
         delete?: never;
@@ -14246,6 +14246,11 @@ export interface operations {
                     file0?: string;
                     /** @description JSON OptionApplicability for `file0`; omit for a common file. Repeat for file1, file2, … */
                     file0_applicability?: string;
+                    /**
+                     * Format: uuid
+                     * @description The file `file0` was derived from, recorded with its version at upload time. Must be a current file of the same item. Repeat for file1, file2, …
+                     */
+                    file0_derivativeSourceFileId?: string;
                     /** @description Description stored against `file0`. */
                     file0_description?: string;
                     /**

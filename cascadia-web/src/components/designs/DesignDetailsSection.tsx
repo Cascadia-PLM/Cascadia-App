@@ -7,8 +7,9 @@ import { Tags } from 'lucide-react'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { apiFetch } from '@/api/client'
-import { designFamiliesQuery } from '@/query'
+import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { usePermission } from '@/hooks/usePermissions'
 import {
   Badge,
   Card,
@@ -62,6 +63,11 @@ export const DesignDetailsSection = forwardRef<
     programId: design.programId || '',
     parentDesignId: design.parentDesignId || '',
     plannedQuantity: design.plannedQuantity?.toString() || '',
+    ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+    ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+    mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+    deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+    xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
   })
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     design.attributes || {},
@@ -79,6 +85,11 @@ export const DesignDetailsSection = forwardRef<
         programId: design.programId || '',
         parentDesignId: design.parentDesignId || '',
         plannedQuantity: design.plannedQuantity?.toString() || '',
+        ecoWorkflowDefinitionId: design.workflowPolicies?.ECO || '',
+        ecnWorkflowDefinitionId: design.workflowPolicies?.ECN || '',
+        mcoWorkflowDefinitionId: design.workflowPolicies?.MCO || '',
+        deviationWorkflowDefinitionId: design.workflowPolicies?.Deviation || '',
+        xcoWorkflowDefinitionId: design.workflowPolicies?.XCO || '',
       })
       setAttributes(design.attributes || {})
     }
@@ -91,6 +102,18 @@ export const DesignDetailsSection = forwardRef<
     enabled: isEditing,
   })
   const families = allFamilies.filter((f) => f.id !== design.id)
+
+  const { data: workflows = [] } = useQuery(lifecycleListQuery())
+  const drivingWorkflows = workflows
+    .filter((workflow) => workflow.lifecycleType === 'Driving')
+    .sort((left, right) => left.name.localeCompare(right.name))
+  const workflowOptions = [
+    { value: 'default', label: 'Use default' },
+    ...drivingWorkflows.map((workflow) => ({
+      value: workflow.id,
+      label: workflow.name,
+    })),
+  ]
 
   // Expose save to parent via ref
   useImperativeHandle(
@@ -114,6 +137,13 @@ export const DesignDetailsSection = forwardRef<
               plannedQuantity: editValues.plannedQuantity
                 ? parseInt(editValues.plannedQuantity, 10)
                 : null,
+              workflowPolicies: workflowFields.reduce<
+                Record<string, string | null>
+              >((policies, workflowField) => {
+                policies[workflowField.changeType] =
+                  editValues[workflowField.key] || null
+                return policies
+              }, {}),
               attributes,
             }),
           })
@@ -140,6 +170,39 @@ export const DesignDetailsSection = forwardRef<
   // Don't show parent family selector for family or library types
   const showParentSelector =
     design.designType !== 'Family' && design.designType !== 'Library'
+  // Workflow configuration, offered only to a workflow manager (the server
+  // enforces the same permission; this keeps the form from offering a change
+  // that would be refused).
+  const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
+  const showWorkflowSelectors =
+    design.designType !== 'Family' && canManageWorkflows
+  const workflowFields = [
+    {
+      key: 'ecoWorkflowDefinitionId',
+      changeType: 'ECO',
+      label: 'ECO workflow',
+    },
+    {
+      key: 'ecnWorkflowDefinitionId',
+      changeType: 'ECN',
+      label: 'ECN workflow',
+    },
+    {
+      key: 'mcoWorkflowDefinitionId',
+      changeType: 'MCO',
+      label: 'MCO workflow',
+    },
+    {
+      key: 'deviationWorkflowDefinitionId',
+      changeType: 'Deviation',
+      label: 'Deviation workflow',
+    },
+    {
+      key: 'xcoWorkflowDefinitionId',
+      changeType: 'XCO',
+      label: 'XCO workflow',
+    },
+  ] as const
 
   const attributeCount = Object.keys(design.attributes || {}).length
 
@@ -234,6 +297,46 @@ export const DesignDetailsSection = forwardRef<
                       <LoadingSpinner size="sm" />
                     </div>
                   )}
+                </div>
+              )}
+
+              {showWorkflowSelectors && (
+                <div className="md:col-span-2 space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+                  <div>
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                      Change Order Workflows
+                    </h3>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                      The workflow chosen here applies to new change orders for
+                      this design. Change orders that already contain its parts
+                      keep the workflow they started with. Leave a type on
+                      Default to use the Change Order type setting.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {workflowFields.map((workflowField) => (
+                      <ViewEditSelect
+                        key={workflowField.key}
+                        label={workflowField.label}
+                        value={
+                          (isEditing
+                            ? editValues[workflowField.key]
+                            : design.workflowPolicies?.[
+                                workflowField.changeType
+                              ]) || 'default'
+                        }
+                        onChange={(value) =>
+                          updateField(
+                            workflowField.key,
+                            value === 'default' ? '' : value,
+                          )
+                        }
+                        isEditing={isEditing}
+                        options={workflowOptions}
+                        emptyText="Use default"
+                      />
+                    ))}
+                  </div>
                 </div>
               )}
             </dl>

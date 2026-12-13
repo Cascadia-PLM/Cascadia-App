@@ -9753,6 +9753,13 @@ export interface operations {
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };
@@ -10440,6 +10447,13 @@ export interface operations {
                     parentDesignId?: string | null;
                     plannedQuantity?: number | null;
                     programId?: string | null;
+                    workflowPolicies?: {
+                        Deviation?: string | null;
+                        ECN?: string | null;
+                        ECO?: string | null;
+                        MCO?: string | null;
+                        XCO?: string | null;
+                    };
                 };
             };
         };

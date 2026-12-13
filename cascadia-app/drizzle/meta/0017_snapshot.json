@@ -1,5 +1,5 @@
 {
-  "id": "f0136e98-3e30-4e79-a5f2-01c912aa6429",
+  "id": "d01b2ba7-5c1f-48d8-b276-2ad95779c58e",
   "prevId": "72f2d3c3-cdff-417f-8777-10b678ae3ac9",
   "version": "7",
   "dialect": "postgresql",
@@ -1018,6 +1018,140 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.design_workflow_policies": {
+      "name": "design_workflow_policies",
+      "schema": "",
+      "columns": {
+        "design_id": {
+          "name": "design_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "change_type": {
+          "name": "change_type",
+          "type": "varchar(20)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "workflow_definition_id": {
+          "name": "workflow_definition_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "idx_design_workflow_policies_workflow": {
+          "name": "idx_design_workflow_policies_workflow",
+          "columns": [
+            {
+              "expression": "workflow_definition_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "fk_design_wf_policies_design": {
+          "name": "fk_design_wf_policies_design",
+          "tableFrom": "design_workflow_policies",
+          "tableTo": "designs",
+          "columnsFrom": [
+            "design_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "fk_design_wf_policies_workflow": {
+          "name": "fk_design_wf_policies_workflow",
+          "tableFrom": "design_workflow_policies",
+          "tableTo": "workflow_definitions",
+          "columnsFrom": [
+            "workflow_definition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "fk_design_wf_policies_created_by": {
+          "name": "fk_design_wf_policies_created_by",
+          "tableFrom": "design_workflow_policies",
+          "tableTo": "users",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "fk_design_wf_policies_updated_by": {
+          "name": "fk_design_wf_policies_updated_by",
+          "tableFrom": "design_workflow_policies",
+          "tableTo": "users",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "design_workflow_policies_pk": {
+          "name": "design_workflow_policies_pk",
+          "columns": [
+            "design_id",
+            "change_type"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -6211,30 +6345,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "derivative_source_file_id": {
-          "name": "derivative_source_file_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "derivative_source_file_version": {
-          "name": "derivative_source_file_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "derivative_converter": {
-          "name": "derivative_converter",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "derivative_converter_version": {
-          "name": "derivative_converter_version",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "deleted_at": {
           "name": "deleted_at",
           "type": "timestamp with time zone",
@@ -6391,21 +6501,6 @@
           "columns": [
             {
               "expression": "thumbnail_file_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "idx_vault_files_derivative_source": {
-          "name": "idx_vault_files_derivative_source",
-          "columns": [
-            {
-              "expression": "derivative_source_file_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"

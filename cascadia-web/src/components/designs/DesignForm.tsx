@@ -8,7 +8,8 @@ import { z } from 'zod'
 import type { CreateDesignInput, Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { zodValidator } from '@/form-validation'
-import { designFamiliesQuery } from '@/query'
+import { usePermission } from '@/hooks/usePermissions'
+import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import {
   Button,
   FormField,
@@ -54,6 +55,11 @@ const designFormSchema = z.object({
       (val) => val === null || (Number.isInteger(val) && val > 0),
       'Must be a positive integer',
     ),
+  ecoWorkflowDefinitionId: z.string().optional().nullable(),
+  ecnWorkflowDefinitionId: z.string().optional().nullable(),
+  mcoWorkflowDefinitionId: z.string().optional().nullable(),
+  deviationWorkflowDefinitionId: z.string().optional().nullable(),
+  xcoWorkflowDefinitionId: z.string().optional().nullable(),
 })
 
 interface DesignFormProps {
@@ -84,6 +90,11 @@ export function DesignForm({
       programId: design?.programId || defaultProgramId || '',
       parentDesignId: design?.parentDesignId || '',
       plannedQuantity: design?.plannedQuantity?.toString() || '',
+      ecoWorkflowDefinitionId: design?.workflowPolicies?.ECO || '',
+      ecnWorkflowDefinitionId: design?.workflowPolicies?.ECN || '',
+      mcoWorkflowDefinitionId: design?.workflowPolicies?.MCO || '',
+      deviationWorkflowDefinitionId: design?.workflowPolicies?.Deviation || '',
+      xcoWorkflowDefinitionId: design?.workflowPolicies?.XCO || '',
     },
     validators: {
       onSubmit: zodValidator(designFormSchema),
@@ -102,6 +113,15 @@ export function DesignForm({
         plannedQuantity: value.plannedQuantity
           ? parseInt(value.plannedQuantity, 10)
           : undefined,
+        // The wire shape is one changeType -> workflow map (the DB stores a
+        // row per type); the five selects stay as the form's own state.
+        workflowPolicies: {
+          ECO: value.ecoWorkflowDefinitionId || null,
+          ECN: value.ecnWorkflowDefinitionId || null,
+          MCO: value.mcoWorkflowDefinitionId || null,
+          Deviation: value.deviationWorkflowDefinitionId || null,
+          XCO: value.xcoWorkflowDefinitionId || null,
+        },
       }
       await onSubmit(submissionData)
     },
@@ -116,6 +136,10 @@ export function DesignForm({
   const { data: families = [], isLoading: loadingFamilies } = useQuery(
     designFamiliesQuery(programId || undefined),
   )
+  const { data: workflows = [] } = useQuery(lifecycleListQuery())
+  const drivingWorkflows = workflows
+    .filter((workflow) => workflow.lifecycleType === 'Driving')
+    .sort((left, right) => left.name.localeCompare(right.name))
 
   // Clear parentDesignId when changing to family type
   useEffect(() => {
@@ -126,6 +150,10 @@ export function DesignForm({
 
   const isEditMode = !!design?.id
   const showParentSelector = designType !== 'Family' && designType !== 'Library'
+  // Which workflow a design's change orders run is workflow configuration: only
+  // offer the selectors to someone who could also edit the workflows themselves.
+  const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
+  const showWorkflowSelectors = designType !== 'Family' && canManageWorkflows
 
   return (
     <form
@@ -304,6 +332,57 @@ export function DesignForm({
             </FormField>
           )}
         </form.Field>
+
+        {showWorkflowSelectors && (
+          <div className="md:col-span-2 space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Change Order Workflows
+              </h3>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Choose the workflow used when a change order of each type is
+                created for this design. Leave on Default to use the Change
+                Order type setting.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(
+                [
+                  ['ecoWorkflowDefinitionId', 'ECO workflow'],
+                  ['ecnWorkflowDefinitionId', 'ECN workflow'],
+                  ['mcoWorkflowDefinitionId', 'MCO workflow'],
+                  ['deviationWorkflowDefinitionId', 'Deviation workflow'],
+                  ['xcoWorkflowDefinitionId', 'XCO workflow'],
+                ] as const
+              ).map(([fieldName, label]) => (
+                <form.Field key={fieldName} name={fieldName}>
+                  {(field) => (
+                    <FormField label={label}>
+                      <Select
+                        value={field.state.value || 'default'}
+                        onValueChange={(value) =>
+                          field.handleChange(value === 'default' ? '' : value)
+                        }
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Use default" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="default">Use default</SelectItem>
+                          {drivingWorkflows.map((workflow) => (
+                            <SelectItem key={workflow.id} value={workflow.id}>
+                              {workflow.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+                  )}
+                </form.Field>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Description */}
         <form.Field name="description">

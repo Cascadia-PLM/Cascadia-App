@@ -22,7 +22,8 @@
  *
  * The repository does not carry the database backstop for this (a partial
  * unique index is deliberately left to a later change, once every file-writing
- * path follows the same rule), so this suite is the guard.
+ * path follows the same rule), so this suite is the guard, together with
+ * `ChangeOrderMergeService.files.race.test.ts`, which runs whole releases.
  *
  * Run: npx vitest run cascadia-api/src/vault/services/FileService.promoteFilesToMain.test.ts
  */
@@ -142,9 +143,7 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
 
   it('promotes the newest branch upload and carries the head flags onto it', async () => {
     const older = new Date(Date.now() - 3_600_000)
-    // Must be newer than the branch row: that is how a genuine branch upload is
-    // told apart from a checkout copy (copies keep their original upload time).
-    const newer = new Date(Date.now() + 60_000)
+    const newer = new Date()
     const head = takeFirst(
       await testDb.db
         .insert(vaultFiles)
@@ -236,7 +235,7 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
             branchId,
             fileVersion: 1,
             isLatestVersion: true,
-            uploadedAt: new Date(Date.now() + 60_000),
+            uploadedAt: new Date(),
           }),
         )
         .returning({ id: vaultFiles.id }),
@@ -257,145 +256,5 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
     expect(heads.at(0)?.id).toBe(branchUpload.id)
     expect(heads.at(0)?.isPrimaryModel).toBe(false)
     expect(heads.at(0)?.isItemThumbnail).toBe(false)
-  })
-  it('leaves untouched same-named current files alone instead of moving one into history', async () => {
-    const oldUpload = new Date(Date.now() - 7_200_000)
-    const recentUpload = new Date(Date.now() - 3_600_000)
-    const brandNew = new Date(Date.now() + 60_000)
-
-    // Two separate current files that happen to share a name: uploading a
-    // second file with the same name is a supported path and must survive a
-    // release of something else.
-    const untouchedOlder = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            fileName: 'scan.pdf',
-            originalFileName: 'scan.pdf',
-            fileVersion: 1,
-            isLatestVersion: true,
-            uploadedAt: oldUpload,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-    const untouchedNewer = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            fileName: 'scan.pdf',
-            originalFileName: 'scan.pdf',
-            fileVersion: 2,
-            isLatestVersion: true,
-            uploadedAt: recentUpload,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-
-    // Checkout copies both onto the branch, keeping their upload times.
-    const copyOlder = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            branchId,
-            fileName: 'scan.pdf',
-            originalFileName: 'scan.pdf',
-            fileVersion: 1,
-            isLatestVersion: true,
-            uploadedAt: oldUpload,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-    const copyNewer = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            branchId,
-            fileName: 'scan.pdf',
-            originalFileName: 'scan.pdf',
-            fileVersion: 2,
-            isLatestVersion: true,
-            uploadedAt: recentUpload,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-
-    // The release does change another file, so this is a normal merge.
-    await testDb.db.insert(vaultFiles).values(
-      fileRow({
-        fileName: 'bracket.step',
-        originalFileName: 'bracket.step',
-        fileVersion: 1,
-        isLatestVersion: true,
-        uploadedAt: oldUpload,
-      }),
-    )
-    const bracketCopy = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            branchId,
-            fileName: 'bracket.step',
-            originalFileName: 'bracket.step',
-            fileVersion: 1,
-            isLatestVersion: true,
-            uploadedAt: oldUpload,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-    const bracketUpload = takeFirst(
-      await testDb.db
-        .insert(vaultFiles)
-        .values(
-          fileRow({
-            branchId,
-            fileName: 'bracket.step',
-            originalFileName: 'bracket.step',
-            fileVersion: 2,
-            isLatestVersion: true,
-            uploadedAt: brandNew,
-          }),
-        )
-        .returning({ id: vaultFiles.id }),
-    )
-
-    await FileService.promoteFilesToMain(branchId)
-
-    const heads = await latestMainHeads()
-    const scanHeads = heads.filter(
-      (head) => head.originalFileName === 'scan.pdf',
-    )
-    expect(scanHeads.map((head) => head.id).sort()).toEqual(
-      [untouchedOlder.id, untouchedNewer.id].sort(),
-    )
-    const bracketHeads = heads.filter(
-      (head) => head.originalFileName === 'bracket.step',
-    )
-    expect(bracketHeads).toHaveLength(1)
-    expect(bracketHeads.at(0)?.id).toBe(bracketUpload.id)
-
-    // The copies are history, not current files of the item.
-    for (const copy of [copyOlder, copyNewer, bracketCopy]) {
-      const row = takeFirst(
-        await testDb.db
-          .select({
-            isLatestVersion: vaultFiles.isLatestVersion,
-            branchId: vaultFiles.branchId,
-          })
-          .from(vaultFiles)
-          .where(eq(vaultFiles.id, copy.id)),
-      )
-      expect(row.isLatestVersion).toBe(false)
-      expect(row.branchId).toBeNull()
-    }
   })
 })

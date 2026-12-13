@@ -236,16 +236,14 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
         )
         .returning({ id: vaultFiles.id }),
     )
-    await testDb.db
-      .insert(vaultFiles)
-      .values(
-        fileRow({
-          branchId,
-          fileVersion: 1,
-          isLatestVersion: true,
-          uploadedAt: older,
-        }),
-      )
+    await testDb.db.insert(vaultFiles).values(
+      fileRow({
+        branchId,
+        fileVersion: 1,
+        isLatestVersion: true,
+        uploadedAt: older,
+      }),
+    )
 
     await FileService.promoteFilesToMain(branchId)
 

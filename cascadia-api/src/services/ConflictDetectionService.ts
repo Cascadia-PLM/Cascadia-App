@@ -22,11 +22,13 @@ import { ItemService } from '../items/services/ItemService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { getTypeHandler } from '../items/type-handlers'
 import { FileService } from '../vault/services/FileService'
+import { chosenSide } from '../vault/services/file-merge'
 import { bomStructureOf, describeBomStructure } from './item-structure'
 import '../items/type-handlers/init'
 import { BranchService } from './BranchService'
 import { RevisionService } from './RevisionService'
 import type { TransactionClient } from '../db'
+import type { FileChange } from '../vault/services/file-merge'
 import type {
   ConflictDetectionResult,
   FieldConflict,
@@ -111,6 +113,10 @@ const IGNORED_COMPARISON_FIELDS = [
   'state', // Lifecycle state changes are managed by workflow, not user-editable
   'draftManifestId', // Uncommitted editor state - only committed manifests conflict
 ] as const
+
+/** The files both sides changed, in the form the item's fields conflict in. */
+const fileConflictsIn = (changes: Array<FileChange>): Array<FieldConflict> =>
+  changes.filter((change) => change.conflict).map((change) => change.display)
 
 // ============================================
 // ConflictDetectionService
@@ -323,6 +329,15 @@ export class ConflictDetectionService {
           latestMainItem.id,
         )
 
+        // Nor does a file, which hangs off the item version. A release that
+        // only added one was reported as no change at all.
+        const fileChanges = await FileService.planMergeFromMain({
+          baseItemId: branchItem.baseItemId,
+          ourItemId: ourFullItem.id,
+          theirItemId: latestMainItem.id,
+          branchId: branch.id,
+        })
+
         // Check if main actually has meaningful changes (not just revision)
         // If the only change on main is revision, skip conflict detection entirely
         const mainChangesFromBase = this.getChangesFromBase(
@@ -331,7 +346,8 @@ export class ConflictDetectionService {
         )
         if (
           Object.keys(mainChangesFromBase).length === 0 &&
-          !structureConflict.mainDiverged
+          !structureConflict.mainDiverged &&
+          fileChanges.length === 0
         ) {
           // No meaningful changes on main (only revision changed) - skip conflict
           continue
@@ -352,6 +368,7 @@ export class ConflictDetectionService {
         if (structureConflict.conflict) {
           fieldConflicts.push(structureConflict.conflict)
         }
+        fieldConflicts.push(...fileConflictsIn(fileChanges))
 
         const hasFieldConflicts = fieldConflicts.length > 0
 
@@ -359,11 +376,14 @@ export class ConflictDetectionService {
         // This helps users understand what they'll get when rebasing
         let displayFieldChanges = fieldConflicts
         if (!hasFieldConflicts) {
-          displayFieldChanges = this.getFieldDifferences(
-            baseItem as unknown as Record<string, unknown> | null,
-            ourFullItem as unknown as Record<string, unknown>,
-            latestMainItem as unknown as Record<string, unknown>,
-          )
+          displayFieldChanges = [
+            ...this.getFieldDifferences(
+              baseItem as unknown as Record<string, unknown> | null,
+              ourFullItem as unknown as Record<string, unknown>,
+              latestMainItem as unknown as Record<string, unknown>,
+            ),
+            ...fileChanges.map((change) => change.display),
+          ]
         }
 
         const conflict: ItemConflict = {
@@ -1033,13 +1053,25 @@ export class ConflictDetectionService {
     }
 
     // Detect field conflicts using three-way comparison
-    const fieldConflicts = await this.detectFieldConflicts(
+    const fieldConflicts = this.detectFieldConflicts(
       oldBase as unknown as Record<string, unknown> | null,
       ourItem as unknown as Record<string, unknown>,
       newBase as unknown as Record<string, unknown>,
     )
+    const fileChanges = await FileService.planMergeFromMain({
+      baseItemId: bi.baseItemId,
+      ourItemId: ourItem.id,
+      theirItemId: newBaseItemId,
+      branchId: bi.branchId,
+    })
+    fieldConflicts.push(...fileConflictsIn(fileChanges))
 
-    if (fieldConflicts.length > 0 && !resolutions) {
+    // A field left out of the resolutions takes main's value. A file may not:
+    // whichever one that dropped, nobody would have been asked.
+    const unansweredFile = fileChanges.some(
+      (change) => change.conflict && !chosenSide(change, resolutions),
+    )
+    if (fieldConflicts.length > 0 && (!resolutions || unansweredFile)) {
       // Conflicts exist and no resolutions provided - return for manual resolution
       return {
         success: false,
@@ -1085,9 +1117,18 @@ export class ConflictDetectionService {
         if (this.isBranchWorkingCopy(bi, ourItem)) {
           await this.applyMergedDataInPlace(tx, ourItem, mergedData, userId)
 
-          // No file or relationship copy: the working copy already owns the
-          // branch's files and edges, and copying them from itself is both
-          // wrong and a no-op at best.
+          // The working copy already owns the branch's files and edges, so
+          // only what main released since is brought in.
+          await FileService.mergeFilesFromMain({
+            baseItemId: bi.baseItemId,
+            ourItemId: ourItem.id,
+            theirItemId: newBaseItemId,
+            targetItemId: ourItem.id,
+            branchId: bi.branchId,
+            userId,
+            sideOf: (change) => chosenSide(change, resolutions),
+            tx,
+          })
 
           // currentItemId is unchanged — the row it names is the row just
           // written. Only the base moves.
@@ -1144,14 +1185,24 @@ export class ConflictDetectionService {
 
         // Rebase mints a version row like every other step that does, so the
         // copy starts with no files unless they are carried. They come from
-        // the copy being rebased rather than the new base, because the branch
-        // copy is the authority on branch content - sourcing them from the new
-        // base would silently discard files uploaded during the ECO.
+        // the copy being rebased, because sourcing them from the new base
+        // would silently discard files uploaded during the ECO. What main
+        // released since is then merged in on top.
         await FileService.copyFilesToItem({
           sourceItemId: ourItem.id,
           targetItemId: newWorkingCopy.id,
           visibleOn: { branchId: bi.branchId },
           branchId: bi.branchId,
+          tx,
+        })
+        await FileService.mergeFilesFromMain({
+          baseItemId: bi.baseItemId,
+          ourItemId: ourItem.id,
+          theirItemId: newBaseItemId,
+          targetItemId: newWorkingCopy.id,
+          branchId: bi.branchId,
+          userId,
+          sideOf: (change) => chosenSide(change, resolutions),
           tx,
         })
 
@@ -1246,6 +1297,24 @@ export class ConflictDetectionService {
       }
     }
 
+    // Main wins on fields, and nothing is lost by it that main does not have.
+    // A file changed on both sides is different: either answer drops one.
+    const contested = fileConflictsIn(
+      await FileService.planMergeFromMain({
+        baseItemId: bi.baseItemId,
+        ourItemId: ourItem.id,
+        theirItemId: mainItemId,
+        branchId: bi.branchId,
+      }),
+    )
+    if (contested.length > 0) {
+      return {
+        success: false,
+        itemMasterId: bi.itemMasterId,
+        error: `Changed on main and on this branch: ${contested.map((conflict) => conflict.fieldName).join(', ')}. Rebase instead, and choose which to keep.`,
+      }
+    }
+
     // Apply pull within a transaction (repeatable read to prevent phantom reads)
     return await db.transaction(
       async (tx) => {
@@ -1262,7 +1331,18 @@ export class ConflictDetectionService {
         if (this.isBranchWorkingCopy(bi, ourItem)) {
           await this.applyMergedDataInPlace(tx, ourItem, mergedData, userId)
 
-          // Files and relationships stay where they are — see rebaseItem.
+          // Relationships stay where they are, and main's files are merged in
+          // — see rebaseItem.
+          await FileService.mergeFilesFromMain({
+            baseItemId: bi.baseItemId,
+            ourItemId: ourItem.id,
+            theirItemId: mainItemId,
+            targetItemId: ourItem.id,
+            branchId: bi.branchId,
+            userId,
+            sideOf: () => null,
+            tx,
+          })
           await tx
             .update(branchItems)
             .set({ baseItemId: mainItemId })
@@ -1305,14 +1385,24 @@ export class ConflictDetectionService {
           await typeHandler.copyChildren?.(ourItem.id, newWorkingCopy.id, tx)
         }
 
-        // Main wins on fields here, but not on files: they are not part of the
-        // three-way field comparison, so taking main's would delete whatever
-        // was uploaded on the branch with no way to get it back.
+        // Main wins on fields here, but not on files: taking main's alone
+        // would delete whatever was uploaded on the branch with no way to get
+        // it back. The branch's come across, and main's are merged in.
         await FileService.copyFilesToItem({
           sourceItemId: ourItem.id,
           targetItemId: newWorkingCopy.id,
           visibleOn: { branchId: bi.branchId },
           branchId: bi.branchId,
+          tx,
+        })
+        await FileService.mergeFilesFromMain({
+          baseItemId: bi.baseItemId,
+          ourItemId: ourItem.id,
+          theirItemId: mainItemId,
+          targetItemId: newWorkingCopy.id,
+          branchId: bi.branchId,
+          userId,
+          sideOf: () => null,
           tx,
         })
 

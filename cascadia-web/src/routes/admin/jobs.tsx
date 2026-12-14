@@ -433,7 +433,7 @@ function JobsPage() {
       </div>
 
       {/* DataGrid */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700">
+      <div className="bg-white dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700 p-6">
         <DataGrid
           data={jobs}
           columns={columns}

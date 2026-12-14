@@ -1411,6 +1411,7 @@ export class ItemService {
       await FileService.copyFilesToItem({
         sourceItemId: currentItem.id,
         targetItemId: newItem.id,
+        visibleOn: { branchId: null },
         branchId: null,
         tx,
       })

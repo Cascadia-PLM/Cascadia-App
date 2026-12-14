@@ -44,6 +44,7 @@ import {
   items,
   lifecycleDefinitions,
   lifecycleInstances,
+  vaultFiles,
 } from '../../db/schema'
 import { changeOrderAccessScopeCondition, notDeleted } from '../../db/filters'
 import { BranchService } from '../../services/BranchService'
@@ -963,6 +964,7 @@ export class ChangeOrderService {
       await FileService.copyFilesToItem({
         sourceItemId: sourceItem.id,
         targetItemId: wc.id,
+        visibleOn: { branchId },
         branchId,
         tx,
       })
@@ -3665,7 +3667,9 @@ export class ChangeOrderService {
    * machinery (scope assertion, branch merge, revision assignment, main
    * bookkeeping) sees the workspace's work exactly as if it had been done
    * on the ECO branch. Content is never copied, so nothing is lost in the
-   * transfer and the emptied workspace can be deleted safely.
+   * transfer and the emptied workspace can be deleted safely. The files move
+   * the same way: they keep their rows and take the ECO branch's id, without
+   * which neither the ECO nor the release would see them.
    *
    * A master already on the ECO branch or in its affected-item scope is
    * skipped, not merged — reconciling two working copies of one item is
@@ -3779,6 +3783,26 @@ export class ChangeOrderService {
           .set({ branchId: changeOrderBranchId })
           .where(eq(branchItems.id, row.id))
           .returning()
+
+        // Every version of the item, not only the current one: a file uploaded
+        // before the workspace's first save stays on main's row, and left with
+        // the workspace's id it would read as main's copy at release. Old and
+        // deleted versions are part of the same history.
+        await tx
+          .update(vaultFiles)
+          .set({ branchId: changeOrderBranchId })
+          .where(
+            and(
+              eq(vaultFiles.branchId, workspaceBranchId),
+              inArray(
+                vaultFiles.itemId,
+                tx
+                  .select({ id: items.id })
+                  .from(items)
+                  .where(eq(items.masterId, row.itemMasterId)),
+              ),
+            ),
+          )
 
         // A held lock moves with its row: the holder keeps their claim, on
         // the change order's branch now. Read from the moved row rather than

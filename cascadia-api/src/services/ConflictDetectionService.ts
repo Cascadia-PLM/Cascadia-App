@@ -1150,6 +1150,7 @@ export class ConflictDetectionService {
         await FileService.copyFilesToItem({
           sourceItemId: ourItem.id,
           targetItemId: newWorkingCopy.id,
+          visibleOn: { branchId: bi.branchId },
           branchId: bi.branchId,
           tx,
         })
@@ -1310,6 +1311,7 @@ export class ConflictDetectionService {
         await FileService.copyFilesToItem({
           sourceItemId: ourItem.id,
           targetItemId: newWorkingCopy.id,
+          visibleOn: { branchId: bi.branchId },
           branchId: bi.branchId,
           tx,
         })

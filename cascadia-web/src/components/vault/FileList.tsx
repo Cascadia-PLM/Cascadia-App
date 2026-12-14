@@ -22,7 +22,6 @@ import { isDisplayableImage } from '@cascadia/commons/vault/image-files'
 import {
   FILE_CATEGORY_DEFINITIONS,
   FILE_CATEGORY_OPTIONS,
-  FILE_CATEGORY_VALUES,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
 import { isPreviewable } from '@cascadia/commons/vault/preview'
@@ -52,37 +51,12 @@ import { useInvalidateResources } from '@/query'
 import { itemFilesQuery } from '@/query/options/item-files'
 import { FileCategoryMenu } from '@/components/vault/FileCategoryMenu'
 import { FilePreviewDialog } from '@/components/vault/FilePreviewDialog'
+import { orderFilesForDisplay } from '@/components/vault/file-order'
 import { FileApplicabilityPicker } from '@/components/vault/FileApplicabilityPicker'
 import { OptionConditionChips } from '@/components/variants/OptionConditionChips'
 import { Slot } from '@/ui/slot-registry'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
-
-/**
- * Category order comes from the shared vocabulary, not from file extensions.
- * A deployment that wants DWG before STEP changes the category definition or
- * the stored category, not this comparator.
- */
-const categoryOrderRank = (file: FileRecord): number => {
-  if (!isFileCategory(file.fileCategory)) return FILE_CATEGORY_VALUES.length
-  return FILE_CATEGORY_VALUES.indexOf(file.fileCategory)
-}
-
-const compareFilesForDisplay = (a: FileRecord, b: FileRecord): number => {
-  // The primary file is the one the user cares about, whatever the CAD system.
-  if (Boolean(a.isPrimaryModel) !== Boolean(b.isPrimaryModel)) {
-    return a.isPrimaryModel ? -1 : 1
-  }
-
-  const rank = categoryOrderRank(a) - categoryOrderRank(b)
-  if (rank !== 0) return rank
-
-  const version = b.fileVersion - a.fileVersion
-  if (version !== 0) return version
-  const uploaded = String(b.uploadedAt).localeCompare(String(a.uploadedAt))
-  if (uploaded !== 0) return uploaded
-  return String(a.originalFileName).localeCompare(String(b.originalFileName))
-}
 
 export interface FileRecord {
   id: string
@@ -103,6 +77,8 @@ export interface FileRecord {
   categorySource?: string
   isPrimaryModel?: boolean
   isItemThumbnail?: boolean
+  /** The file this one was derived from. */
+  derivativeSourceFileId?: string | null
 }
 
 interface FileListProps {
@@ -174,7 +150,8 @@ export function FileList({
         applicabilityMatches(file.applicability, selectedMake.selections),
       )
     : files
-  const orderedFiles = effectiveFiles.slice().sort(compareFilesForDisplay)
+  const { files: orderedFiles, primaryIds } =
+    orderFilesForDisplay(effectiveFiles)
 
   const loadFiles = () => invalidate('files')
 
@@ -380,7 +357,9 @@ export function FileList({
   }
 
   const getCategoryBadge = (file: FileRecord) => {
-    const primary = file.isPrimaryModel ? (
+    // Not the stored flag: the converter puts that on the GLB, and the list
+    // marks the file the GLB was made from.
+    const primary = primaryIds.has(file.id) ? (
       <Badge variant="success" className="text-xs">
         Primary
       </Badge>

@@ -110,6 +110,26 @@ export const vaultFiles = pgTable(
       { onDelete: 'set null' },
     ),
 
+    // Derivative provenance: which file a converter (or a connector export)
+    // generated this row from, and that file's version at the time.
+    //
+    // NULL on every row written before the columns existed and on every row
+    // that is not a generated file (native uploads, check-ins, attachments):
+    // the source of an old derivative is not knowable from the row, and a
+    // guessed value would be worse than an honest NULL.
+    //
+    // `derivativeSourceFileId` is a soft pointer, not a foreign key, on
+    // purpose. The source is normally still there (files are soft-deleted),
+    // but a derivative may outlive its source row's hard deletion; a dangling
+    // id is recorded rather than a delete the FK would refuse, and a reader
+    // that cannot find the source treats the provenance as unknown.
+    derivativeSourceFileId: uuid('derivative_source_file_id'),
+    derivativeSourceFileVersion: integer('derivative_source_file_version'),
+    derivativeConverter: varchar('derivative_converter', { length: 100 }),
+    derivativeConverterVersion: varchar('derivative_converter_version', {
+      length: 100,
+    }),
+
     deletedAt: timestamp('deleted_at', { withTimezone: true }), // Soft delete
     deletedBy: uuid('deleted_by').references(() => users.id),
   },
@@ -136,6 +156,9 @@ export const vaultFiles = pgTable(
     // On the pointer column, and kept: it is what the self-FK's SET NULL scan
     // reads when a thumbnail file is hard-deleted.
     index('idx_vault_files_thumbnail').on(table.thumbnailFileId),
+    // "Which derivatives came from this source". Plain, not unique: a
+    // superseded row may share a source with the live one.
+    index('idx_vault_files_derivative_source').on(table.derivativeSourceFileId),
     // Partial and unique, on itemId: "at most one thumbnail per item" was a
     // comment the database did nothing about, and the index that stood here
     // was a bare whole-table boolean btree — two values over every row, which

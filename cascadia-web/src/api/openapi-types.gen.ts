@@ -2545,6 +2545,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Check in a file, with or without a new version
+         * @description With no body, releases your checkout. As `multipart/form-data` with a `file` part, stores it as the next version and releases the checkout.
+         */
         post: operations["postApiV1FilesByFileIdCheckin"];
         delete?: never;
         options?: never;
@@ -3533,7 +3537,7 @@ export interface paths {
         put?: never;
         /**
          * Upload one or more files to an item
-         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), and `<name>_applicability` (JSON; omitted means common to every execution). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
+         * @description `multipart/form-data`. Every part carrying a file is uploaded; the part name is free, and the client uses `file0`, `file1`, and so on. Optional parts hang off each file part by name: `<name>_description`, `<name>_isThumbnail` (the string `true`), `<name>_applicability` (JSON; omitted means common to every execution), and `<name>_derivativeSourceFileId` (the file this one was derived from — a STEP exported from the drawing, say — recorded with that file's version). A single `branchId` part applies to the whole request. Uploading a STEP or IGES file does not convert it — call POST /api/v1/files/:fileId/convert with the returned id.
          */
         post: operations["postApiV1ItemsByItemIdFilesUpload"];
         delete?: never;
@@ -11858,7 +11862,23 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: uuid
+                     * @description The file this version was derived from, recorded with its version: the native file a STEP was exported from, say. Any version of a file of the same item, on main or on the same branch. Omitted, the file keeps the source it had, with the source version unknown.
+                     */
+                    derivativeSourceFileId?: string;
+                    description?: string;
+                    /**
+                     * Format: binary
+                     * @description The new version. Omit only to unlock.
+                     */
+                    file?: string;
+                };
+            };
+        };
         responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
@@ -14260,6 +14280,11 @@ export interface operations {
                     file0?: string;
                     /** @description JSON OptionApplicability for `file0`; omit for a common file. Repeat for file1, file2, … */
                     file0_applicability?: string;
+                    /**
+                     * Format: uuid
+                     * @description The file `file0` was derived from, recorded with its version. Any version of a file of the same item, on main or on the branch being uploaded to. Repeat for file1, file2, …
+                     */
+                    file0_derivativeSourceFileId?: string;
                     /** @description Description stored against `file0`. */
                     file0_description?: string;
                     /**

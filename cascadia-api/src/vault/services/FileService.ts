@@ -23,6 +23,8 @@ import {
   findUndeclared,
   optionApplicabilitySchema,
 } from '@cascadia/commons/types/variants'
+import { currentVersionOf } from '@cascadia/commons/vault/file-provenance'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../../db'
 import {
   FILE_CHECKED_IN,
@@ -117,6 +119,16 @@ export interface UploadFileOptions {
   isItemThumbnail?: boolean
   /** Null/omitted means common to every execution of the owning Part. */
   applicability?: OptionApplicability | null
+  /**
+   * The file this upload was derived from, when the uploader knows.
+   *
+   * A converter records this when it writes a GLB; an upload lets a connector
+   * record it for a file it exported without a converter in the middle (a STEP
+   * exported from the native DWG, say), so the provenance chain reaches the
+   * source instead of starting at the export. The source's version is recorded
+   * with it. See `resolveDerivativeSource` for which files it may name.
+   */
+  derivativeSourceFileId?: string
 }
 
 export interface CheckoutInfo {
@@ -337,6 +349,7 @@ export class FileService {
       allowDuplicates = true, // Opt-in: set false to reject files with duplicate SHA-256 hashes per item
       isItemThumbnail = false,
       applicability = null,
+      derivativeSourceFileId,
     } = options
 
     // Validate file size
@@ -375,6 +388,16 @@ export class FileService {
     if (!item) {
       throw new NotFoundError('Item', itemId)
     }
+
+    // Provenance the uploader supplied. Read before the bytes are stored, so a
+    // bad source fails the request instead of leaving an unlinked row behind.
+    const derivativeSource = derivativeSourceFileId
+      ? await this.resolveDerivativeSource({
+          sourceFileId: derivativeSourceFileId,
+          itemId,
+          branchId: branchId ?? null,
+        })
+      : null
 
     // The submitted name, unless this deployment names native CAD files
     // after their item (VAULT_NATIVE_CAD_NAMING=itemNumber).
@@ -540,6 +563,9 @@ export class FileService {
                 fileCategory,
                 isPrimaryModel,
                 isItemThumbnail,
+                derivativeSourceFileId: derivativeSource?.id ?? null,
+                derivativeSourceFileVersion:
+                  derivativeSource?.fileVersion ?? null,
               })
               .returning(),
           ),
@@ -561,6 +587,8 @@ export class FileService {
         mimeType: metadata.mimeType,
         isItemThumbnail,
         applicability: normalizedApplicability,
+        derivativeSourceFileId: derivativeSource?.id ?? null,
+        derivativeSourceFileVersion: derivativeSource?.fileVersion ?? null,
       },
     })
 
@@ -1481,6 +1509,30 @@ export class FileService {
       newIds.set(file.id, crypto.randomUUID())
     }
 
+    // A link names one version, and only current versions are copied. One to an
+    // older version goes to the copy of that file's current version instead,
+    // which is the only row of it the target has. `derivativeSourceFileVersion`
+    // still says which version it really was.
+    const olderSourceIds = sourceFiles
+      .map((file) => file.derivativeSourceFileId)
+      .filter((id): id is string => id !== null && !newIds.has(id))
+    const copyOfSource = new Map(newIds)
+    if (olderSourceIds.length > 0) {
+      const olderSources = await client
+        .select()
+        .from(vaultFiles)
+        .where(
+          and(
+            inArray(vaultFiles.id, olderSourceIds),
+            eq(vaultFiles.itemId, sourceItemId),
+          ),
+        )
+      for (const older of olderSources) {
+        const current = currentVersionOf(sourceFiles, older)
+        if (current) copyOfSource.set(older.id, newIds.get(current.id)!)
+      }
+    }
+
     await client.insert(vaultFiles).values(
       sourceFiles.map((file) => ({
         id: newIds.get(file.id)!,
@@ -1511,6 +1563,17 @@ export class FileService {
         thumbnailFileId: file.thumbnailFileId
           ? (newIds.get(file.thumbnailFileId) ?? null)
           : null,
+        // Provenance follows the copy: a derivative checked out onto a branch
+        // must point at the branch's copy of its source, not back at the old
+        // item version's row. A source that is not part of this copy set keeps
+        // its recorded id, so the chain still reaches a row that exists.
+        derivativeSourceFileId: file.derivativeSourceFileId
+          ? (copyOfSource.get(file.derivativeSourceFileId) ??
+            file.derivativeSourceFileId)
+          : null,
+        derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+        derivativeConverter: file.derivativeConverter,
+        derivativeConverterVersion: file.derivativeConverterVersion,
       })),
     )
 
@@ -1979,13 +2042,84 @@ export class FileService {
   }
 
   /**
+   * The file a new version says it was derived from, checked.
+   *
+   * It must be a file of the same item, because the copies made for a working
+   * version and a release follow the link within that item. It must also be
+   * visible where the new version goes: on no branch, on main, or on the same
+   * branch. Otherwise a file on main could name one that exists only on an
+   * open change order.
+   *
+   * Any version will do. An export of version 1 can arrive after version 2 was
+   * checked in, and version 1 is then the truth.
+   */
+  private static async resolveDerivativeSource(args: {
+    sourceFileId: string
+    itemId: string
+    branchId: string | null
+  }): Promise<{ id: string; fileVersion: number }> {
+    const { sourceFileId, itemId, branchId } = args
+    const source = await db
+      .select({
+        id: vaultFiles.id,
+        itemId: vaultFiles.itemId,
+        fileVersion: vaultFiles.fileVersion,
+        deletedAt: vaultFiles.deletedAt,
+        branchId: vaultFiles.branchId,
+        branchType: branches.branchType,
+      })
+      .from(vaultFiles)
+      .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
+      .where(eq(vaultFiles.id, sourceFileId))
+      .limit(1)
+      .then((rows) => rows.at(0))
+
+    if (!source) {
+      throw new NotFoundError('File', sourceFileId)
+    }
+    const refuse = (message: string, code: string) =>
+      new ValidationError(message, [
+        { field: 'derivativeSourceFileId', message, code },
+      ])
+    if (source.itemId !== itemId) {
+      throw refuse(
+        'The derivative source must be a file of the same item',
+        'DERIVATIVE_SOURCE_OTHER_ITEM',
+      )
+    }
+    if (source.deletedAt) {
+      throw refuse(
+        'A derivative cannot point at a deleted source file',
+        'DERIVATIVE_SOURCE_DELETED',
+      )
+    }
+    if (
+      source.branchId !== null &&
+      source.branchId !== branchId &&
+      source.branchType !== BRANCH_TYPES.main
+    ) {
+      throw refuse(
+        'The derivative source is on another branch',
+        'DERIVATIVE_SOURCE_OTHER_BRANCH',
+      )
+    }
+    return { id: source.id, fileVersion: source.fileVersion }
+  }
+
+  /**
    * Check in a file (unlock and optionally upload new version)
+   *
+   * `derivativeSourceFileId` says what the new version was derived from, as it
+   * does on an upload. Without it the file is still derived from what it was
+   * derived from, but nobody has said from which version, or that a converter
+   * wrote these bytes, so neither is claimed.
    */
   static async checkInFile(
     fileId: string,
     userId: string,
     newFileData?: Buffer,
     metadata?: FileUploadMetadata,
+    derivativeSourceFileId?: string,
   ): Promise<FileRecord | null> {
     const file = await this.getFileMetadata(fileId)
 
@@ -2017,6 +2151,23 @@ export class FileService {
       if (!item) {
         throw new NotFoundError('Item', file.itemId)
       }
+
+      if (derivativeSourceFileId === fileId) {
+        throw new ValidationError('A file cannot be derived from itself', [
+          {
+            field: 'derivativeSourceFileId',
+            message: 'The source is the file being checked in',
+            code: 'DERIVATIVE_SOURCE_SELF',
+          },
+        ])
+      }
+      const derivativeSource = derivativeSourceFileId
+        ? await this.resolveDerivativeSource({
+            sourceFileId: derivativeSourceFileId,
+            itemId: file.itemId,
+            branchId: file.branchId,
+          })
+        : null
 
       // The same naming rule as an upload, with the chain being extended
       // excluded from the clash check: a new version of `10298.sldprt` stays
@@ -2121,6 +2272,10 @@ export class FileService {
                     stored.originalFileName,
                     stored.mimeType,
                   ),
+                derivativeSourceFileId:
+                  derivativeSource?.id ?? file.derivativeSourceFileId,
+                derivativeSourceFileVersion:
+                  derivativeSource?.fileVersion ?? null,
               })
               .returning(),
           ),
@@ -2156,6 +2311,13 @@ export class FileService {
       details: {
         originalFileName: file.originalFileName,
         newVersion: newVersion ? newVersion.fileVersion : null,
+        ...(derivativeSourceFileId && newVersion
+          ? {
+              derivativeSourceFileId: newVersion.derivativeSourceFileId,
+              derivativeSourceFileVersion:
+                newVersion.derivativeSourceFileVersion,
+            }
+          : {}),
       },
     })
 
@@ -2302,6 +2464,12 @@ export class FileService {
               categorySource: file.categorySource,
               isItemThumbnail: file.isItemThumbnail,
               thumbnailFileId: file.thumbnailFileId,
+              // The same content, stamped or signed: still made from what it
+              // was made from.
+              derivativeSourceFileId: file.derivativeSourceFileId,
+              derivativeSourceFileVersion: file.derivativeSourceFileVersion,
+              derivativeConverter: file.derivativeConverter,
+              derivativeConverterVersion: file.derivativeConverterVersion,
             })
             .returning(),
         ),
@@ -3103,6 +3271,11 @@ export class FileService {
         categorySource: vaultFiles.categorySource,
         isPrimaryModel: vaultFiles.isPrimaryModel,
         isItemThumbnail: vaultFiles.isItemThumbnail,
+        // Derivative provenance (additive): null everywhere it is unknown.
+        derivativeSourceFileId: vaultFiles.derivativeSourceFileId,
+        derivativeSourceFileVersion: vaultFiles.derivativeSourceFileVersion,
+        derivativeConverter: vaultFiles.derivativeConverter,
+        derivativeConverterVersion: vaultFiles.derivativeConverterVersion,
         cadMetadata: vaultFiles.cadMetadata,
         deletedAt: vaultFiles.deletedAt,
         deletedBy: vaultFiles.deletedBy,

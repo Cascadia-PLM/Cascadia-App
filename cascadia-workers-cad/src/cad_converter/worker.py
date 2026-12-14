@@ -50,6 +50,7 @@ from .models import (
     JobMessage,
     ManifestPart,
     MeshQuality,
+    VaultFileRecord,
 )
 from .output_formats import GLB, STL, plan_storage, stl_fallback_reason
 
@@ -502,7 +503,9 @@ def _execute_conversion(job_id: str, payload: CadConversionPayload) -> CadConver
 
         # Store output STL files in vault
         for output in outputs if plan.store_stl else []:
-            file_id = _store_stl(job_id, payload, output, output_applicability)
+            file_id = _store_stl(
+                job_id, payload, output, output_applicability, vault_file
+            )
             output_file_ids.append(file_id)
 
             if payload.decompose:
@@ -559,6 +562,9 @@ def _execute_conversion(job_id: str, payload: CadConversionPayload) -> CadConver
                     file_category="cad_model",
                     cad_metadata=glb_cad_meta,
                     applicability=output_applicability,
+                    derivative_source_file_id=vault_file.id,
+                    derivative_source_file_version=vault_file.file_version,
+                    derivative_converter="pythonocc-core",
                 )
 
                 glb_file_ids.append(glb_file_id)
@@ -602,7 +608,9 @@ def _execute_conversion(job_id: str, payload: CadConversionPayload) -> CadConver
             )
             for output in outputs:
                 output_file_ids.append(
-                    _store_stl(job_id, payload, output, output_applicability)
+                    _store_stl(
+                        job_id, payload, output, output_applicability, vault_file
+                    )
                 )
 
         stored_formats = [
@@ -682,6 +690,7 @@ def _store_stl(
     payload: CadConversionPayload,
     output: ConversionOutput,
     applicability: Optional[dict],
+    vault_file: VaultFileRecord,
 ) -> str:
     """Copy one converted STL into the vault and record it; returns its id."""
     file_size = os.path.getsize(output.stl_path)
@@ -718,6 +727,9 @@ def _store_stl(
         file_category="cad_model",
         cad_metadata=cad_meta,
         applicability=applicability,
+        derivative_source_file_id=vault_file.id,
+        derivative_source_file_version=vault_file.file_version,
+        derivative_converter="pythonocc-core",
     )
 
 

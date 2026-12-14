@@ -480,12 +480,46 @@ app.patch(
   ),
 )
 
+/** The multipart contract of a check-in that stores a new version. */
+const fileCheckinFormSchema = z.object({
+  file: z.file().optional().describe('The new version. Omit only to unlock.'),
+  description: z.string().optional(),
+  derivativeSourceFileId: z
+    .string()
+    .uuid()
+    .optional()
+    .describe(
+      'The file this version was derived from, recorded with its version: the ' +
+        'native file a STEP was exported from, say. Any version of a file of ' +
+        'the same item, on main or on the same branch. Omitted, the file keeps ' +
+        'the source it had, with the source version unknown.',
+    ),
+})
+
 // POST /api/files/:fileId/checkin
 app.post(
   '/:fileId/checkin',
   adapt(
     apiHandler<{ fileId: string }>(
-      { rateLimit: 'upload' },
+      {
+        rateLimit: 'upload',
+        openapi: {
+          summary: 'Check in a file, with or without a new version',
+          description:
+            'With no body, releases your checkout. As `multipart/form-data` ' +
+            'with a `file` part, stores it as the next version and releases ' +
+            'the checkout.',
+          request: {
+            params: z.object({ fileId: z.string().uuid() }),
+            // documented-not-enforced: multipart, not JSON, and optional.
+            body: {
+              schema: fileCheckinFormSchema,
+              mediaType: 'multipart/form-data',
+              required: false,
+            },
+          },
+        },
+      },
       async ({ request, params, user }) => {
         const { fileId } = params
 
@@ -516,12 +550,20 @@ app.post(
               size: file.size,
               description: formData.get('description')?.toString(),
             }
+            const derivativeSourceFileId = z
+              .string()
+              .uuid()
+              .optional()
+              .parse(
+                formData.get('derivativeSourceFileId')?.toString() || undefined,
+              )
 
             const newVersion = await FileService.checkInFile(
               fileId,
               user.id,
               buffer,
               metadata,
+              derivativeSourceFileId,
             )
 
             return {

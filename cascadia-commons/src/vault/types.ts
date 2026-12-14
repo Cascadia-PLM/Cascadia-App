@@ -88,6 +88,22 @@ export interface FileRecord {
   thumbnailFileId: string | null
   deletedAt: Date | null
   deletedBy: string | null
+
+  /**
+   * Provenance of a generated file (a converted `.dwg.glb`, an exported
+   * STEP, …): the vault row it was made from and that row's version at the
+   * time. A chain of exports points step by step back to the native file.
+   *
+   * Null on native uploads and on rows written before the columns existed —
+   * unknown provenance is honest, never guessed. Additive fields: readers
+   * that predate them ignore them.
+   */
+  derivativeSourceFileId?: string | null
+  derivativeSourceFileVersion?: number | null
+  /** Converter or exporter that wrote the bytes, when it reports one. */
+  derivativeConverter?: string | null
+  /** That converter's release, when it reports one. */
+  derivativeConverterVersion?: string | null
 }
 
 export interface FileRecordWithItem extends FileRecord {

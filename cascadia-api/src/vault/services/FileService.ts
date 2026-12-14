@@ -62,6 +62,7 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
 import type {
   CategorySource,
   FileCategory,
@@ -69,6 +70,7 @@ import type {
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
 import type { FileUploadMetadata, VaultStorage } from '../storage'
+import type { FileChange, FileMergeSide, VaultFileRow } from './file-merge'
 import type { AccessScope } from '@/db/filters'
 import type {
   FileRecord,
@@ -1366,8 +1368,7 @@ export class FileService {
     const nameOf = (file: {
       originalFileName: string
       applicability: OptionApplicability | null
-    }) =>
-      `${file.originalFileName.toLowerCase()}\u0000${JSON.stringify(file.applicability)}`
+    }) => fileKey(file.originalFileName, file.applicability)
 
     // By master, not by item row: a rebase or a first save carries only an
     // upload's latest version onto the new row and leaves its first behind.
@@ -1476,9 +1477,22 @@ export class FileService {
     visibleOn: { branchId: string | null } | 'every-branch'
     /** Where the copies are visible; null means everywhere (i.e. released). */
     branchId?: string | null
+    /**
+     * Copy these files and their previews alone, onto a version that has
+     * files already. Its primary model and thumbnail are then decided by the
+     * caller, so the copies come without those marks.
+     */
+    only?: ReadonlySet<string>
     tx?: TransactionClient
   }): Promise<number> {
-    const { sourceItemId, targetItemId, visibleOn, branchId = null, tx } = args
+    const {
+      sourceItemId,
+      targetItemId,
+      visibleOn,
+      branchId = null,
+      only,
+      tx,
+    } = args
 
     // Promotion in place - the files already hang off the target.
     if (sourceItemId === targetItemId) return 0
@@ -1495,10 +1509,22 @@ export class FileService {
           isNull(vaultFiles.deletedAt),
         ),
       )
-    const sourceFiles =
+    const visibleFiles =
       visibleOn === 'every-branch'
         ? currentFiles
         : await this.filesVisibleOn(currentFiles, visibleOn.branchId, client)
+    const previews = new Set(
+      visibleFiles.flatMap((file) =>
+        only?.has(file.id) && file.thumbnailFileId
+          ? [file.thumbnailFileId]
+          : [],
+      ),
+    )
+    const sourceFiles = only
+      ? visibleFiles.filter(
+          (file) => only.has(file.id) || previews.has(file.id),
+        )
+      : visibleFiles
 
     if (sourceFiles.length === 0) return 0
 
@@ -1557,8 +1583,8 @@ export class FileService {
         applicability: file.applicability,
         fileCategory: file.fileCategory,
         categorySource: file.categorySource,
-        isPrimaryModel: file.isPrimaryModel,
-        isItemThumbnail: file.isItemThumbnail,
+        isPrimaryModel: only ? false : file.isPrimaryModel,
+        isItemThumbnail: only ? false : file.isItemThumbnail,
         cadMetadata: file.cadMetadata,
         thumbnailFileId: file.thumbnailFileId
           ? (newIds.get(file.thumbnailFileId) ?? null)
@@ -1627,6 +1653,298 @@ export class FileService {
       ),
     )
     return files.filter((file) => kept.has(file.id))
+  }
+
+  /**
+   * What a branch's working copy has to take in because main released other
+   * files meanwhile; empty when there is nothing. Conflict detection and the
+   * release ask, `mergeFilesFromMain` acts.
+   */
+  static async planMergeFromMain(args: {
+    baseItemId: string | null
+    /** The branch's version: its working copy, or still main's own row. */
+    ourItemId: string
+    theirItemId: string
+    branchId: string
+    tx?: TransactionClient
+  }): Promise<Array<FileChange>> {
+    return planFileMerge(await this.filesToMerge(args))
+  }
+
+  /**
+   * Bring the files main released onto a branch's working copy, as a rebase
+   * brings the fields.
+   *
+   * A file only one side changed is settled by that change, deletions included.
+   * One that both changed needs a side, and without it nothing is written: the
+   * callers put the question before they open their transaction, so reaching
+   * here without an answer means main moved in between.
+   *
+   * `targetItemId` is the row to write. It differs from `ourItemId` when the
+   * rebase has just minted the working copy from main's old row.
+   */
+  static async mergeFilesFromMain(args: {
+    baseItemId: string | null
+    ourItemId: string
+    theirItemId: string
+    targetItemId: string
+    branchId: string
+    userId: string
+    sideOf: (change: FileChange) => FileMergeSide | null
+    tx: TransactionClient
+  }): Promise<void> {
+    const { theirItemId, targetItemId, branchId, userId, sideOf, tx } = args
+    const versions = await this.filesToMerge(args)
+    const changes = planFileMerge(versions)
+
+    const unanswered = changes.find(
+      (change) => change.conflict && !sideOf(change),
+    )
+    if (unanswered) {
+      throw new ConflictError(
+        `${unanswered.display.fieldName} was changed on main and on the branch; choose which one to keep`,
+        { operation: 'FileService.mergeFilesFromMain' },
+      )
+    }
+    const { take, keepAsHistory, demote, remove } = fileMergeActions(
+      changes,
+      sideOf,
+    )
+
+    // Rows are found by path, because the target's are not always `ours`.
+    const currentAt = (files: Array<VaultFileRow>) =>
+      and(
+        eq(vaultFiles.itemId, targetItemId),
+        inArray(
+          vaultFiles.storagePath,
+          files.map((file) => file.storagePath),
+        ),
+        eq(vaultFiles.isLatestVersion, true),
+        isNull(vaultFiles.deletedAt),
+      )
+
+    const dropped = [...demote, ...remove]
+    if (dropped.length > 0) {
+      const locked = (
+        await tx
+          .select({ name: vaultFiles.originalFileName })
+          .from(vaultFiles)
+          .where(and(currentAt(dropped), eq(vaultFiles.isCheckedOut, true)))
+          .limit(1)
+      ).at(0)
+      if (locked) {
+        throw new ResourceLockedError(
+          locked.name,
+          'checked out for editing, and main has changed it; check it in or cancel the checkout first',
+          { operation: 'FileService.mergeFilesFromMain' },
+        )
+      }
+    }
+    if (demote.length > 0) {
+      await tx
+        .update(vaultFiles)
+        .set({ isLatestVersion: false, isItemThumbnail: false })
+        .where(currentAt(demote))
+    }
+    if (remove.length > 0) {
+      await tx
+        .update(vaultFiles)
+        .set({
+          deletedAt: new Date(),
+          deletedBy: userId,
+          isItemThumbnail: false,
+        })
+        .where(currentAt(remove))
+    }
+
+    const copy = (files: Array<VaultFileRow>) =>
+      this.copyFilesToItem({
+        sourceItemId: theirItemId,
+        targetItemId,
+        visibleOn: { branchId: null },
+        branchId,
+        only: new Set(files.map((file) => file.id)),
+        tx,
+      })
+    if (keepAsHistory.length > 0) {
+      await copy(keepAsHistory)
+      await tx
+        .update(vaultFiles)
+        .set({ isLatestVersion: false })
+        .where(currentAt(keepAsHistory))
+    }
+    if (take.length > 0) await copy(take)
+
+    await this.relinkDerivatives(theirItemId, targetItemId, tx)
+    await this.mergeDesignations({ ...versions, targetItemId, tx })
+  }
+
+  /**
+   * Point the source links that name a file of one item version at the other's
+   * own row for it.
+   *
+   * A file taken over alone arrives naming its source on main's version,
+   * because the source was not copied with it: the branch had it already. The
+   * same content is the same file. Failing that, when both sides uploaded the
+   * source, it is the one of that name. A link to another item's file, as a
+   * converter writes when it splits an assembly, is right as it is.
+   */
+  private static async relinkDerivatives(
+    fromItemId: string,
+    itemId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const files = await tx
+      .select()
+      .from(vaultFiles)
+      .where(eq(vaultFiles.itemId, itemId))
+    const own = new Set(files.map((file) => file.id))
+    const strays = files.flatMap((file) =>
+      file.derivativeSourceFileId && !own.has(file.derivativeSourceFileId)
+        ? [{ id: file.id, sourceId: file.derivativeSourceFileId }]
+        : [],
+    )
+    if (strays.length === 0) return
+
+    const sources = await tx
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, fromItemId),
+          inArray(
+            vaultFiles.id,
+            strays.map((stray) => stray.sourceId),
+          ),
+        ),
+      )
+    const present = files.filter((file) => file.deletedAt === null)
+    for (const { id, sourceId } of strays) {
+      const source = sources.find((file) => file.id === sourceId)
+      if (!source) continue
+      const ownSource =
+        files.find((file) => file.storagePath === source.storagePath) ??
+        currentVersionOf(present, { ...source, itemId, isLatestVersion: false })
+      if (!ownSource) continue
+      await tx
+        .update(vaultFiles)
+        .set({ derivativeSourceFileId: ownSource.id })
+        .where(eq(vaultFiles.id, id))
+    }
+  }
+
+  /**
+   * The primary model and the item thumbnail after a merge: main's choice if
+   * the branch made none of its own, or if the file it chose is gone.
+   *
+   * A choice is a path, like the files themselves. A dead row counts, because
+   * a check-in leaves the primary mark on the version it replaced.
+   */
+  private static async mergeDesignations(args: {
+    base: Array<VaultFileRow>
+    ours: Array<VaultFileRow>
+    theirs: Array<VaultFileRow>
+    targetItemId: string
+    tx: TransactionClient
+  }): Promise<void> {
+    const { base, ours, theirs, targetItemId, tx } = args
+    const merged = await tx
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, targetItemId),
+          eq(vaultFiles.isLatestVersion, true),
+          isNull(vaultFiles.deletedAt),
+        ),
+      )
+
+    for (const flag of ['isPrimaryModel', 'isItemThumbnail'] as const) {
+      const scopes = new Map(
+        [...theirs, ...base]
+          .filter((file) => file[flag])
+          .map((file) => [JSON.stringify(file.applicability), file]),
+      )
+      for (const [scope, { applicability }] of scopes) {
+        const chosenIn = (files: Array<VaultFileRow>) =>
+          files
+            .filter(
+              (file) =>
+                file[flag] && JSON.stringify(file.applicability) === scope,
+            )
+            .map((file) => file.storagePath)
+            .sort()
+        const branchChose =
+          chosenIn(ours).join('\n') !== chosenIn(base).join('\n')
+        if (branchChose && chosenIn(merged).length > 0) continue
+
+        // Nothing to take over when main's choice is a file the branch did not
+        // take. No choice at all is one: the thumbnail was cleared.
+        const theirChoice = chosenIn(theirs)
+        const target = merged.find(
+          (file) =>
+            theirChoice.includes(file.storagePath) &&
+            JSON.stringify(file.applicability) === scope,
+        )
+        if (target?.[flag] || (!target && theirChoice.length > 0)) continue
+        await tx
+          .update(vaultFiles)
+          .set({ [flag]: false })
+          .where(
+            and(
+              eq(vaultFiles.itemId, targetItemId),
+              eq(vaultFiles[flag], true),
+              applicability
+                ? eq(vaultFiles.applicability, applicability)
+                : isNull(vaultFiles.applicability),
+            ),
+          )
+        if (!target) continue
+        await tx
+          .update(vaultFiles)
+          .set({ [flag]: true })
+          .where(eq(vaultFiles.id, target.id))
+      }
+    }
+  }
+
+  /**
+   * The rows of the three versions a merge compares, dead ones included, each
+   * as its own reader sees it. Nothing without a base: there is no telling who
+   * changed what.
+   */
+  private static async filesToMerge(args: {
+    baseItemId: string | null
+    ourItemId: string
+    theirItemId: string
+    branchId: string
+    tx?: TransactionClient
+  }): Promise<{
+    base: Array<VaultFileRow>
+    ours: Array<VaultFileRow>
+    theirs: Array<VaultFileRow>
+    shared: boolean
+  }> {
+    const { baseItemId, ourItemId, theirItemId, branchId, tx } = args
+    const shared = ourItemId === baseItemId
+    if (!baseItemId) return { base: [], ours: [], theirs: [], shared }
+    const client = tx ?? db
+    const rows = await client
+      .select()
+      .from(vaultFiles)
+      .where(inArray(vaultFiles.itemId, [baseItemId, ourItemId, theirItemId]))
+    const seenFrom = (itemId: string, reader: string | null) =>
+      this.filesVisibleOn(
+        rows.filter((file) => file.itemId === itemId),
+        reader,
+        client,
+      )
+    return {
+      base: await seenFrom(baseItemId, null),
+      ours: await seenFrom(ourItemId, branchId),
+      theirs: await seenFrom(theirItemId, null),
+      shared,
+    }
   }
 
   /**

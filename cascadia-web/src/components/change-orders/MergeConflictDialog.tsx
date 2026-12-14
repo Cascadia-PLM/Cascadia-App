@@ -10,6 +10,7 @@ import {
   RefreshCw,
   X,
 } from 'lucide-react'
+import { formatConflictName } from './conflict-name'
 import type {
   FieldConflict,
   MergeConflict,
@@ -46,14 +47,6 @@ export interface ExtendedMergeConflict extends Omit<
     | 'field_conflict'
     | 'no_changes'
     | 'branch_not_found'
-}
-
-// Helper to format field names for display
-function formatFieldName(fieldName: string): string {
-  return fieldName
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (str) => str.toUpperCase())
-    .trim()
 }
 
 // Helper to format values for display
@@ -120,7 +113,7 @@ function FieldConflictResolver({
               <div key={idx} className="p-3 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-medium text-sm text-slate-700 dark:text-slate-200">
-                    {formatFieldName(fc.fieldName)}
+                    {formatConflictName(fc.fieldName)}
                   </span>
                   <div className="flex items-center gap-2">
                     <button

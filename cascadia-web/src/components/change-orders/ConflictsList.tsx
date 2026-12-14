@@ -19,6 +19,7 @@ import {
 } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { MergeConflictDialog } from './MergeConflictDialog'
+import { formatConflictName } from './conflict-name'
 import type {
   ExtendedMergeConflict,
   ResolvedConflict,
@@ -37,6 +38,7 @@ import {
   CardTitle,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useInvalidateResources } from '@/query/hooks'
 import { changeOrderConflictsQuery } from '@/query/options/change-orders'
 
@@ -55,14 +57,6 @@ interface ConflictsListProps {
   ecoId: string
   ecoNumber?: string
   onResolve?: () => void
-}
-
-// Helper to format field names for display
-function formatFieldName(fieldName: string): string {
-  return fieldName
-    .replace(/([A-Z])/g, ' $1')
-    .replace(/^./, (str) => str.toUpperCase())
-    .trim()
 }
 
 // Helper to format values for display
@@ -114,7 +108,7 @@ function FieldConflictsTable({
           {conflicts.map((fc, idx) => (
             <tr key={idx}>
               <td className="px-3 py-2 font-medium">
-                {formatFieldName(fc.fieldPath || fc.fieldName)}
+                {formatConflictName(fc.fieldPath || fc.fieldName)}
               </td>
               <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
                 {formatValue(fc.baseValue)}
@@ -150,26 +144,33 @@ function ConflictCard({
   const [collapsed, setCollapsed] = useState(isReviewedAndValid)
   const [fieldExpanded, setFieldExpanded] = useState(false)
   const [resolving, setResolving] = useState(false)
+  const { alert } = useAlertDialog()
   const [markingReviewed, setMarkingReviewed] = useState(false)
 
+  // A rebase, not the pull endpoint: a pull takes every field from main, so the
+  // changes this change order made to other fields were lost with it.
   const handlePullFromMain = async () => {
     if (!conflict.theirItemId || !conflict.ourBranchItemId) return
 
     setResolving(true)
     try {
       await apiFetch(
-        `/api/v1/branch-items/${conflict.ourBranchItemId}/pull-from-main`,
+        `/api/v1/branch-items/${conflict.ourBranchItemId}/rebase`,
         {
           method: 'POST',
           body: JSON.stringify({
-            mainItemId: conflict.theirItemId,
+            newBaseItemId: conflict.theirItemId,
           }),
         },
       )
 
       onResolve?.()
-    } catch {
-      // Pull failed silently
+    } catch (error) {
+      alert({
+        title: 'Could Not Pull Changes',
+        description:
+          error instanceof Error ? error.message : 'Please try again.',
+      })
     } finally {
       setResolving(false)
     }

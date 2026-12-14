@@ -758,6 +758,17 @@ For each field (excluding metadata fields like `id`, `masterId`, `revision`, tim
 - If **both** changed the same field to **different** values: `field_conflict` (blocking).
 - If **both** changed the same field to the **same** value: no conflict.
 
+### Files
+
+Files hang off an item _version_, not the item, so they are compared separately (`planFileMerge()` in `cascadia-api/src/vault/services/file-merge.ts`), by name and applicability, across the same three versions:
+
+- **Only main changed the file** — added, replaced or deleted it: `concurrent_modification`, and the rebase takes main's.
+- **Only we changed it:** no conflict, ours stays.
+- **Both changed it**, or one changed what the other deleted: `field_conflict`, under the name `File <name>`, answered like any other field. The version not chosen is kept in the working copy's file history.
+- **Both uploaded the same content:** no conflict.
+
+A model the CAD converter made (`bracket.step.glb`) raises no conflict of its own. It goes with the file it was made from.
+
 ### Cross-change-order Conflict Detection
 
 `detectCrossChangeOrderConflicts()` finds other active change orders (lifecycle instance not completed) that affect the same items:
@@ -769,9 +780,9 @@ For each field (excluding metadata fields like `id`, `masterId`, `revision`, tim
 
 ### Resolution
 
-**Rebase** (`ConflictDetectionService.rebaseItem()`): Creates a new working copy that starts from main's current version and applies our non-conflicting changes. For conflicting fields, accepts resolution values passed by the user.
+**Rebase** (`ConflictDetectionService.rebaseItem()`): Creates a new working copy that starts from main's current version and applies our non-conflicting changes. For conflicting fields, accepts resolution values passed by the user. Main's files are merged in as described under [Files](#files); a file both sides changed must be given a resolution, or nothing is rebased. A file somebody has checked out on the branch is never replaced: the rebase is refused until it is checked in or the checkout is cancelled.
 
-**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Creates a new working copy based on main's current item and updates `branch_items.baseItemId` to main's current.
+**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Creates a new working copy based on main's current item and updates `branch_items.baseItemId` to main's current. Files are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same file.
 
 Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution.
 

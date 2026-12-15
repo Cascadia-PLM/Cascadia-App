@@ -32,6 +32,7 @@ The file vault is Cascadia's enterprise file management system. It provides PDM-
   - [Audit History](#audit-history)
 - [Branch-Aware Storage](#branch-aware-storage)
 - [File Promotion on Merge](#file-promotion-on-merge)
+- [CAD Structure Snapshots](#cad-structure-snapshots)
 - [Storage Abstraction](#storage-abstraction)
   - [Local Filesystem](#local-filesystem)
   - [S3-Compatible Storage](#s3-compatible-storage)
@@ -1001,6 +1002,29 @@ instead of duplicating bytes, which is safe because a rewrite
 in place.
 
 ---
+
+## CAD Structure Snapshots
+
+A native CAD file version can carry the drawing's own BOM structure: the rows
+the BricsCAD connector reads from the drawing's blocks, attributes and XREFs. It
+is stored per file version (`cad_file_structures`, one row per
+`vault_files.id`; migration `0019`) and written by a connector through
+`PUT /api/v1/files/:fileId/structure`; `GET` returns it verbatim (or `null`);
+`GET ?resolve=true` resolves its references without storing the result.
+
+The contract (`schemaVersion: 2`) is a flat, pre-ordered `rows` list whose
+nesting is `parentRowKey` only, plus `references`; `properties` values are
+strings. A snapshot is copied with its file row through change-order working
+copies, design clones and checkpoint copies (references inside the copy set are
+rewritten, references outside keep the recorded id), and it travels with the
+branch version to `main` on release. A released version's snapshot cannot be
+changed without a change order; a superseded version refuses writes; a new
+version starts empty. The **BOM Structure** tab shows it read-only in a separate
+**CAD STRUCTURE** section beside the linked PDM tree; files without a snapshot
+leave the tab unchanged.
+
+The full contract, field mapping from BricsCAD, error table and lifecycle are in
+[CAD structure snapshots](../connectors/cad-structure-snapshots.md).
 
 ## Storage Abstraction
 

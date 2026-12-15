@@ -457,12 +457,6 @@ Item Lock (highest - blocks ALL operations)
         +-- File Lock (blocks file operations only)
 ```
 
-**Rules:**
-
-1. If an item has an **item lock**, no checkouts or edits are allowed on any branch.
-2. If an item is **checked out** on a branch, other users cannot checkout that item on the same branch. Edits on other branches are unaffected.
-3. If a file has a **file lock**, the file cannot be modified, but item metadata changes may still be allowed.
-
 ### Item Lock API
 
 ```
@@ -572,3 +566,101 @@ Recommended workflow for CAD tools integrating with Cascadia:
 3. **Always release locks** -- implement automatic release on session timeout for external tools.
 4. **Batch operations for CAD** -- use batch checkout/checkin for assembly edits.
 5. **Check lock status first** -- before attempting modifications, verify lock status to provide better UX.
+
+## CAD Structure Snapshots
+
+A native CAD file version can carry the drawing's own BOM rows — the structure a
+CAD connector read from the drawing's blocks, attributes and XREFs. One snapshot
+exists per file version; it is written by a connector only and is displayed
+read-only in the BOM tab's **CAD STRUCTURE** section. The full contract, field
+mapping, reference-resolution rules and lifecycle are in
+[CAD structure snapshots](../connectors/cad-structure-snapshots.md).
+
+```
+GET /api/v1/files/:fileId/structure[?resolve=true]
+PUT /api/v1/files/:fileId/structure
+```
+
+| Request                                            | Result                                                                              |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `GET` without a snapshot                           | `200 { data: { fileId, snapshot: null } }`                                          |
+| `GET` with `resolve=true`                          | same, plus `resolvedReferences` (empty array when `snapshot` is `null`)             |
+| `GET` deleted file                                 | `400 VALIDATION_FAILED` (file has been deleted)                                     |
+| `GET` unknown/inaccessible file                    | `404 RESOURCE_NOT_FOUND`                                                            |
+| `GET` without session/API key                      | `401`                                                                               |
+| `PUT` valid contract                               | `200 { data: { fileId, snapshot } }` — replaces the whole snapshot for this version |
+| `PUT` non-native file (STEP, STL, GLB, PDF, …)     | `400 VALIDATION_FAILED`, field `fileId`, code `STRUCTURE_FILE_NOT_NATIVE`           |
+| `PUT` invalid body / unknown key / field cap       | `400 VALIDATION_FAILED`, field errors (strict schema)                               |
+| `PUT` valid fields but serialized snapshot > 8 MiB | `400 VALIDATION_FAILED`, field `snapshot`, code `SNAPSHOT_TOO_LARGE`                |
+| `PUT` superseded version (`isLatestVersion=false`) | `409 RESOURCE_CONFLICT`                                                             |
+| `PUT` non-current or branch/lock state refused     | `403 BRANCH_PROTECTED` / `409 ITEM_CHECKOUT_REQUIRED` / `423 RESOURCE_LOCKED`       |
+| `PUT` without update permission                    | `403 PERMISSION_DENIED`                                                             |
+
+`PUT` uses the same gate as a file content mutation (item RBAC such as
+`parts:update`, design release protection, branch context, the item's checkout
+lock); a route-level `documents:update` is not separately required. The snapshot
+is not a replacement for `PATCH /api/v1/files/:fileId/metadata` or for
+`/cad-nodes`; the `.bom.json` sidecar and `CAD_BOM` attribute remain untouched
+and unread by this feature.
+
+Example `PUT` body (abridged; full sample in the connector guide):
+
+```json
+{
+  "schemaVersion": 2,
+  "cadSystem": "BricsCAD V27.1",
+  "generator": "cascadia-bricscad-connector/1.5.15",
+  "rows": [
+    {
+      "rowKey": "r1",
+      "cadLine": "1",
+      "parentRowKey": null,
+      "class": "external",
+      "name": "10271",
+      "label": "10271",
+      "quantity": 1,
+      "occurrencePaths": [["499"]],
+      "properties": {}
+    }
+  ],
+  "references": [
+    {
+      "path": "..\\01 Parts\\10271.dwg",
+      "fileName": "10271.dwg",
+      "occurrencePaths": [["499"]]
+    }
+  ]
+}
+```
+
+`GET …?resolve=true` response shape (reference entries mirror the stored ones
+plus resolution fields):
+
+```json
+{
+  "data": {
+    "fileId": "189b99ef-6424-41cb-ae75-a8c736476a50",
+    "snapshot": { "schemaVersion": 2, "rows": [], "references": [] },
+    "resolvedReferences": [
+      {
+        "path": "..\\01 Parts\\10271.dwg",
+        "fileName": "10271.dwg",
+        "occurrencePaths": [["499"]],
+        "requestedFileId": null,
+        "resolved": true,
+        "resolvedFileId": "753ca7e2-fcad-4f74-ad65-aee1ae5ed547",
+        "itemId": "6dfe757f-1b6f-4fa5-9538-6a4e6cc71ddc",
+        "itemNumber": "10271",
+        "itemName": "Stativ f. 3MW rev2 Cyklon",
+        "fileVersion": 3
+      }
+    ]
+  }
+}
+```
+
+**Rules:**
+
+1. If an item has an **item lock**, no checkouts or edits are allowed on any branch.
+2. If an item is **checked out** on a branch, other users cannot checkout that item on the same branch. Edits on other branches are unaffected.
+3. If a file has a **file lock**, the file cannot be modified, but item metadata changes may still be allowed.

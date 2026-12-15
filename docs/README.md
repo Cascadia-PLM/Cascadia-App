@@ -53,6 +53,12 @@ This documentation covers the Cascadia PLM application architecture, features, A
 | [Extensibility](./features/extensibility.md)                                                | The domain event log and the three-phase extension layer — how to change what the system does without forking it                                             |
 | [Webhooks](./features/webhooks.md)                                                          | Delivering domain events to an external endpoint, for whoever builds the receiver                                                                            |
 
+## Connectors
+
+| Document                                                           | Description                                                                                                         |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| [CAD structure snapshots](./connectors/cad-structure-snapshots.md) | The BricsCAD drawing-structure contract: `schemaVersion: 2`, the per-version endpoints and how the BOM tab shows it |
+
 ## Administration
 
 | Document                                      | Description                                                 |

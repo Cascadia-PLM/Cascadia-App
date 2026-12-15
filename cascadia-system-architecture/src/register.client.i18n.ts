@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+import { bundle } from '@/i18n/bundle'
+
+export const systemArchitectureNav_i18n_namespace = bundle(
+  'modules.systemArchitecture.nav',
+  {
+    en: {
+      group: 'System Architecture',
+      systemElements: 'System Elements',
+      interfaces: 'Interfaces',
+    },
+    'zh-CN': {
+      group: '系统架构',
+      systemElements: '系统元素',
+      interfaces: '接口',
+    },
+  },
+)

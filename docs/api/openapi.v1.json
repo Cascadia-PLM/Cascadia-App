@@ -14738,6 +14738,761 @@
         ]
       }
     },
+    "/api/v1/files/{fileId}/structure": {
+      "get": {
+        "description": "One snapshot describes one file version: its own BOM rows and direct references, with no nested snapshots. Returns `snapshot: null` when the connector has not sent one yet. `resolve=true` resolves references to exact item and file versions (ambiguous path-only references stay unresolved).",
+        "operationId": "getApiV1FilesByFileIdStructure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolve",
+            "required": false,
+            "schema": {
+              "description": "When `true`, also resolve each reference to its exact item and file version. The stored snapshot is unchanged.",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fileId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "resolvedReferences": {
+                          "description": "Present when `resolve=true`; empty when there is no snapshot.",
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "fileName": {
+                                "type": "string"
+                              },
+                              "fileVersion": {
+                                "anyOf": [
+                                  {
+                                    "maximum": 9007199254740991,
+                                    "minimum": -9007199254740991,
+                                    "type": "integer"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "itemId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "itemName": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "itemNumber": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "occurrencePaths": {
+                                "items": {
+                                  "items": {
+                                    "maxLength": 256,
+                                    "type": "string"
+                                  },
+                                  "maxItems": 64,
+                                  "minItems": 1,
+                                  "type": "array"
+                                },
+                                "maxItems": 1000,
+                                "type": "array"
+                              },
+                              "path": {
+                                "type": "string"
+                              },
+                              "reason": {
+                                "enum": [
+                                  "file-not-found",
+                                  "file-deleted",
+                                  "file-other-branch",
+                                  "reference-not-found",
+                                  "reference-ambiguous"
+                                ],
+                                "type": "string"
+                              },
+                              "requestedFileId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              },
+                              "resolved": {
+                                "type": "boolean"
+                              },
+                              "resolvedFileId": {
+                                "anyOf": [
+                                  {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "path",
+                              "fileName",
+                              "occurrencePaths",
+                              "requestedFileId",
+                              "resolved",
+                              "resolvedFileId",
+                              "itemId",
+                              "itemNumber",
+                              "itemName",
+                              "fileVersion"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "snapshot": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "cadSystem": {
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "generator": {
+                                  "maxLength": 200,
+                                  "type": "string"
+                                },
+                                "references": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "fileId": {
+                                        "format": "uuid",
+                                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                        "type": "string"
+                                      },
+                                      "fileName": {
+                                        "maxLength": 500,
+                                        "type": "string"
+                                      },
+                                      "occurrencePaths": {
+                                        "items": {
+                                          "items": {
+                                            "maxLength": 256,
+                                            "type": "string"
+                                          },
+                                          "maxItems": 64,
+                                          "minItems": 1,
+                                          "type": "array"
+                                        },
+                                        "maxItems": 1000,
+                                        "type": "array"
+                                      },
+                                      "path": {
+                                        "maxLength": 2000,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "path",
+                                      "fileName",
+                                      "occurrencePaths"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 5000,
+                                  "type": "array"
+                                },
+                                "rows": {
+                                  "items": {
+                                    "additionalProperties": false,
+                                    "properties": {
+                                      "cadLine": {
+                                        "maxLength": 64,
+                                        "type": "string"
+                                      },
+                                      "class": {
+                                        "enum": [
+                                          "external",
+                                          "library",
+                                          "local"
+                                        ],
+                                        "type": "string"
+                                      },
+                                      "itemName": {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                      },
+                                      "itemNumber": {
+                                        "maxLength": 200,
+                                        "type": "string"
+                                      },
+                                      "label": {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                      },
+                                      "name": {
+                                        "maxLength": 1000,
+                                        "type": "string"
+                                      },
+                                      "occurrencePaths": {
+                                        "items": {
+                                          "items": {
+                                            "maxLength": 256,
+                                            "type": "string"
+                                          },
+                                          "maxItems": 64,
+                                          "minItems": 1,
+                                          "type": "array"
+                                        },
+                                        "maxItems": 1000,
+                                        "type": "array"
+                                      },
+                                      "parentRowKey": {
+                                        "anyOf": [
+                                          {
+                                            "maxLength": 128,
+                                            "type": "string"
+                                          },
+                                          {
+                                            "type": "null"
+                                          }
+                                        ]
+                                      },
+                                      "properties": {
+                                        "additionalProperties": {
+                                          "maxLength": 4000,
+                                          "type": "string"
+                                        },
+                                        "propertyNames": {
+                                          "maxLength": 128,
+                                          "type": "string"
+                                        },
+                                        "type": "object"
+                                      },
+                                      "quantity": {
+                                        "exclusiveMinimum": 0,
+                                        "maximum": 1000000000,
+                                        "type": "number"
+                                      },
+                                      "rowKey": {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      "unit": {
+                                        "maxLength": 32,
+                                        "type": "string"
+                                      }
+                                    },
+                                    "required": [
+                                      "rowKey",
+                                      "class",
+                                      "name",
+                                      "label",
+                                      "quantity",
+                                      "occurrencePaths"
+                                    ],
+                                    "type": "object"
+                                  },
+                                  "maxItems": 20000,
+                                  "type": "array"
+                                },
+                                "schemaVersion": {
+                                  "const": 2,
+                                  "type": "number"
+                                }
+                              },
+                              "required": [
+                                "schemaVersion",
+                                "cadSystem",
+                                "generator",
+                                "rows",
+                                "references"
+                              ],
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "required": [
+                        "fileId",
+                        "snapshot"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Read a file version's CAD structure snapshot",
+        "tags": [
+          "Files"
+        ]
+      },
+      "put": {
+        "description": "Atomic replace (one row per native-file version). Follows check-in rules: a released file, locked branch, another user’s checkout or a superseded version refuses the write. Reference `fileId`s must name a known, undeleted file version visible on main, branchless, or on the same branch as this file; any version and any item are allowed.",
+        "operationId": "putApiV1FilesByFileIdStructure",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "fileId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cadSystem": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "generator": {
+                    "maxLength": 200,
+                    "type": "string"
+                  },
+                  "references": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fileId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "fileName": {
+                          "maxLength": 500,
+                          "type": "string"
+                        },
+                        "occurrencePaths": {
+                          "items": {
+                            "items": {
+                              "maxLength": 256,
+                              "type": "string"
+                            },
+                            "maxItems": 64,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "maxItems": 1000,
+                          "type": "array"
+                        },
+                        "path": {
+                          "maxLength": 2000,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "fileName",
+                        "occurrencePaths"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 5000,
+                    "type": "array"
+                  },
+                  "rows": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cadLine": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "class": {
+                          "enum": [
+                            "external",
+                            "library",
+                            "local"
+                          ],
+                          "type": "string"
+                        },
+                        "itemName": {
+                          "maxLength": 1000,
+                          "type": "string"
+                        },
+                        "itemNumber": {
+                          "maxLength": 200,
+                          "type": "string"
+                        },
+                        "label": {
+                          "maxLength": 1000,
+                          "type": "string"
+                        },
+                        "name": {
+                          "maxLength": 1000,
+                          "type": "string"
+                        },
+                        "occurrencePaths": {
+                          "items": {
+                            "items": {
+                              "maxLength": 256,
+                              "type": "string"
+                            },
+                            "maxItems": 64,
+                            "minItems": 1,
+                            "type": "array"
+                          },
+                          "maxItems": 1000,
+                          "type": "array"
+                        },
+                        "parentRowKey": {
+                          "anyOf": [
+                            {
+                              "maxLength": 128,
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "properties": {
+                          "additionalProperties": {
+                            "maxLength": 4000,
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "quantity": {
+                          "exclusiveMinimum": 0,
+                          "maximum": 1000000000,
+                          "type": "number"
+                        },
+                        "rowKey": {
+                          "maxLength": 128,
+                          "type": "string"
+                        },
+                        "unit": {
+                          "maxLength": 32,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "rowKey",
+                        "class",
+                        "name",
+                        "label",
+                        "quantity",
+                        "occurrencePaths"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 20000,
+                    "type": "array"
+                  },
+                  "schemaVersion": {
+                    "const": 2,
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "schemaVersion",
+                  "cadSystem",
+                  "generator",
+                  "rows",
+                  "references"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "data": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "fileId": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "snapshot": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "cadSystem": {
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "generator": {
+                              "maxLength": 200,
+                              "type": "string"
+                            },
+                            "references": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "fileId": {
+                                    "format": "uuid",
+                                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                    "type": "string"
+                                  },
+                                  "fileName": {
+                                    "maxLength": 500,
+                                    "type": "string"
+                                  },
+                                  "occurrencePaths": {
+                                    "items": {
+                                      "items": {
+                                        "maxLength": 256,
+                                        "type": "string"
+                                      },
+                                      "maxItems": 64,
+                                      "minItems": 1,
+                                      "type": "array"
+                                    },
+                                    "maxItems": 1000,
+                                    "type": "array"
+                                  },
+                                  "path": {
+                                    "maxLength": 2000,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "path",
+                                  "fileName",
+                                  "occurrencePaths"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 5000,
+                              "type": "array"
+                            },
+                            "rows": {
+                              "items": {
+                                "additionalProperties": false,
+                                "properties": {
+                                  "cadLine": {
+                                    "maxLength": 64,
+                                    "type": "string"
+                                  },
+                                  "class": {
+                                    "enum": [
+                                      "external",
+                                      "library",
+                                      "local"
+                                    ],
+                                    "type": "string"
+                                  },
+                                  "itemName": {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                  },
+                                  "itemNumber": {
+                                    "maxLength": 200,
+                                    "type": "string"
+                                  },
+                                  "label": {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                  },
+                                  "name": {
+                                    "maxLength": 1000,
+                                    "type": "string"
+                                  },
+                                  "occurrencePaths": {
+                                    "items": {
+                                      "items": {
+                                        "maxLength": 256,
+                                        "type": "string"
+                                      },
+                                      "maxItems": 64,
+                                      "minItems": 1,
+                                      "type": "array"
+                                    },
+                                    "maxItems": 1000,
+                                    "type": "array"
+                                  },
+                                  "parentRowKey": {
+                                    "anyOf": [
+                                      {
+                                        "maxLength": 128,
+                                        "type": "string"
+                                      },
+                                      {
+                                        "type": "null"
+                                      }
+                                    ]
+                                  },
+                                  "properties": {
+                                    "additionalProperties": {
+                                      "maxLength": 4000,
+                                      "type": "string"
+                                    },
+                                    "propertyNames": {
+                                      "maxLength": 128,
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "quantity": {
+                                    "exclusiveMinimum": 0,
+                                    "maximum": 1000000000,
+                                    "type": "number"
+                                  },
+                                  "rowKey": {
+                                    "maxLength": 128,
+                                    "type": "string"
+                                  },
+                                  "unit": {
+                                    "maxLength": 32,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "rowKey",
+                                  "class",
+                                  "name",
+                                  "label",
+                                  "quantity",
+                                  "occurrencePaths"
+                                ],
+                                "type": "object"
+                              },
+                              "maxItems": 20000,
+                              "type": "array"
+                            },
+                            "schemaVersion": {
+                              "const": 2,
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "schemaVersion",
+                            "cadSystem",
+                            "generator",
+                            "rows",
+                            "references"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "required": [
+                        "fileId",
+                        "snapshot"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "summary": "Replace a file version's CAD structure snapshot",
+        "tags": [
+          "Files"
+        ]
+      }
+    },
     "/api/v1/files/{fileId}/thumbnail": {
       "get": {
         "operationId": "getApiV1FilesByFileIdThumbnail",

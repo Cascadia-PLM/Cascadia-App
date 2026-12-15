@@ -21,6 +21,10 @@ import {
   resetNodeLinkSchema,
   setNodeLinkSchema,
 } from '@cascadia/commons/vault/cad-nodes'
+import {
+  cadFileStructureSchema,
+  resolvedCadFileStructureReferenceSchema,
+} from '@cascadia/commons/vault/file-structure'
 import { tagged } from '../adapter'
 import { FileService } from '@/vault/services/FileService'
 import { JobService } from '@/jobs/JobService'
@@ -48,6 +52,7 @@ import {
 } from '@/api/schemas'
 import { AnnotationService } from '@/vault/services/AnnotationService'
 import { CadModelNodeService } from '@/vault/services/CadModelNodeService'
+import { FileStructureService } from '@/vault/services/FileStructureService'
 import { WATERMARK_POSITIONS } from '@/vault/pdf/watermark'
 import {
   requireFileMutation,
@@ -1066,6 +1071,128 @@ app.post(
             input.nodeKey,
           ),
         }
+      },
+    ),
+  ),
+)
+
+// ============================================
+// CAD structure snapshots
+// ============================================
+
+const fileStructureQuerySchema = z.object({
+  resolve: z
+    .enum(['true', 'false'])
+    .optional()
+    .describe(
+      'When `true`, also resolve each reference to its exact item and ' +
+        'file version. The stored snapshot is unchanged.',
+    ),
+})
+
+const fileStructureResponseSchema = z.object({
+  fileId: z.string().uuid(),
+  snapshot: cadFileStructureSchema.nullable(),
+  resolvedReferences: z
+    .array(resolvedCadFileStructureReferenceSchema)
+    .optional()
+    .describe('Present when `resolve=true`; empty when there is no snapshot.'),
+})
+
+const fileStructurePutResponseSchema = z.object({
+  fileId: z.string().uuid(),
+  snapshot: cadFileStructureSchema,
+})
+
+// GET /api/files/:fileId/structure
+//
+// The CAD structure snapshot bound to this exact file version, or null when
+// the connector has not sent one (normal for legacy files and for every
+// checked-in version until the connector PUTs its snapshot). Branch
+// visibility follows the file row: the row itself is the version the caller
+// is looking at. `?resolve=true` adds exact item/version resolution of the
+// references for conversion jobs; nothing resolved is stored.
+app.get(
+  '/:fileId/structure',
+  adapt(
+    apiHandler<
+      { fileId: string },
+      unknown,
+      z.infer<typeof fileStructureQuerySchema>
+    >(
+      {
+        permission: ['documents', 'read'],
+        query: fileStructureQuerySchema,
+        access: ({ params, user }) => requireFileAccess(params.fileId, user.id),
+        openapi: {
+          summary: "Read a file version's CAD structure snapshot",
+          description:
+            'One snapshot describes one file version: its own BOM rows and ' +
+            'direct references, with no nested snapshots. Returns ' +
+            '`snapshot: null` when the connector has not sent one yet. ' +
+            '`resolve=true` resolves references to exact item and file ' +
+            'versions (ambiguous path-only references stay unresolved).',
+          request: { params: z.object({ fileId: z.string().uuid() }) },
+          responses: { 200: { schema: fileStructureResponseSchema } },
+        },
+      },
+      async ({ params, query }) => {
+        const snapshot = await FileStructureService.getStructure(params.fileId)
+        if (query.resolve === 'true') {
+          const resolvedReferences = snapshot
+            ? await FileStructureService.resolveReferences(
+                params.fileId,
+                snapshot,
+              )
+            : []
+          return { fileId: params.fileId, snapshot, resolvedReferences }
+        }
+        return { fileId: params.fileId, snapshot }
+      },
+    ),
+  ),
+)
+
+// PUT /api/files/:fileId/structure
+//
+// Replace the snapshot for the current version of a native CAD file. Follows
+// the same editability rules as checking in new content: released files and
+// locked branches refuse it, branch working copies need the branch checkout,
+// and a superseded version is a 409 (its snapshot belongs to history). The
+// connector sends this after an upload/check-in returned the new file id.
+app.put(
+  '/:fileId/structure',
+  adapt(
+    apiHandler<{ fileId: string }, z.infer<typeof cadFileStructureSchema>>(
+      {
+        body: cadFileStructureSchema,
+        // Same gate as content mutations (check-in/upload): owning item RBAC,
+        // design editability/release lock, branch context. Declared as `access`
+        // so it runs before the body is read.
+        access: ({ request, params, user }) =>
+          requireFileMutation(request, params.fileId, user.id, {
+            requireEditable: true,
+          }),
+        openapi: {
+          summary: "Replace a file version's CAD structure snapshot",
+          description:
+            'Atomic replace (one row per native-file version). Follows ' +
+            'check-in rules: a released file, locked branch, another user’s ' +
+            'checkout or a superseded version refuses the write. Reference ' +
+            '`fileId`s must name a known, undeleted file version visible on ' +
+            'main, branchless, or on the same branch as this file; any ' +
+            'version and any item are allowed.',
+          request: { params: z.object({ fileId: z.string().uuid() }) },
+          responses: { 200: { schema: fileStructurePutResponseSchema } },
+        },
+      },
+      async ({ body, params, user }) => {
+        const snapshot = await FileStructureService.putStructure({
+          fileId: params.fileId,
+          snapshot: body,
+          userId: user.id,
+        })
+        return { fileId: params.fileId, snapshot }
       },
     ),
   ),

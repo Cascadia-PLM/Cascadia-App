@@ -60,6 +60,7 @@ import {
   validateFileSize,
 } from '../utils'
 import { CommitService } from '../../services/CommitService'
+import { copyFileStructuresForRows } from './file-structure-copy'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
 import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
@@ -1602,6 +1603,20 @@ export class FileService {
         derivativeConverterVersion: file.derivativeConverterVersion,
       })),
     )
+
+    // A CAD structure snapshot belongs to the file version it describes, so a
+    // copied file row carries its snapshot too — otherwise the snapshot would
+    // disappear on the first save on a change order or on a part revision.
+    // References inside the snapshot follow the copy set the same way source
+    // links do above.
+    await copyFileStructuresForRows({
+      pairs: sourceFiles.map((file) => ({
+        sourceFileId: file.id,
+        targetFileId: newIds.get(file.id)!,
+      })),
+      oldToNew: copyOfSource,
+      tx: client,
+    })
 
     return sourceFiles.length
   }

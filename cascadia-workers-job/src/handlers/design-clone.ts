@@ -17,6 +17,7 @@ import { LifecycleService } from '@cascadia/api/services/LifecycleService'
 import { BranchService } from '@cascadia/api/services/BranchService'
 import { CommitService } from '@cascadia/api/services/CommitService'
 import { UsageService } from '@cascadia/api/services/UsageService'
+import { copyFileStructuresForRows } from '@cascadia/api/vault/services/file-structure-copy'
 import { VersionResolver } from '@cascadia/api/services/VersionResolver'
 import type {
   CloneDesignPayload,
@@ -159,6 +160,13 @@ export const cloneDesignHandler: JobHandler<
       const masterIdMap = new Map<string, string>() // sourceMasterId -> targetMasterId
       let usagesCreated = 0
       let filesReferenced = 0
+      // CAD structure snapshots follow copied file rows; the map spans every
+      // batch so a reference to a file cloned later still follows its copy.
+      const fileCopyPairs: Array<{
+        sourceFileId: string
+        targetFileId: string
+      }> = []
+      const fileIdMap = new Map<string, string>() // sourceFileId -> targetFileId
 
       for (let i = 0; i < sourceItems.length; i += BATCH_SIZE) {
         // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted may change between batches
@@ -246,24 +254,35 @@ export const cloneDesignHandler: JobHandler<
               // Skip deleted files
               if (file.deletedAt) continue
 
-              await tx.insert(vaultFiles).values({
-                itemId: newUsage.id,
-                fileName: file.fileName,
-                originalFileName: file.originalFileName,
-                mimeType: file.mimeType,
-                fileSize: file.fileSize,
-                storagePath: file.storagePath, // Same vault file
-                storageType: file.storageType,
-                fileHash: file.fileHash,
-                fileVersion: 1, // Start fresh version numbering
-                isLatestVersion: true,
-                uploadedBy: userId,
-                fileCategory: file.fileCategory,
-                isPrimaryModel: file.isPrimaryModel,
-                isItemThumbnail: file.isItemThumbnail,
-                cadMetadata: file.cadMetadata,
-                metadata: file.metadata,
+              const newFile = takeFirst(
+                await tx
+                  .insert(vaultFiles)
+                  .values({
+                    itemId: newUsage.id,
+                    fileName: file.fileName,
+                    originalFileName: file.originalFileName,
+                    mimeType: file.mimeType,
+                    fileSize: file.fileSize,
+                    storagePath: file.storagePath, // Same vault file
+                    storageType: file.storageType,
+                    fileHash: file.fileHash,
+                    fileVersion: 1, // Start fresh version numbering
+                    isLatestVersion: true,
+                    uploadedBy: userId,
+                    fileCategory: file.fileCategory,
+                    isPrimaryModel: file.isPrimaryModel,
+                    isItemThumbnail: file.isItemThumbnail,
+                    cadMetadata: file.cadMetadata,
+                    metadata: file.metadata,
+                  })
+                  .returning({ id: vaultFiles.id }),
+                'cloned file row',
+              )
+              fileCopyPairs.push({
+                sourceFileId: file.id,
+                targetFileId: newFile.id,
               })
+              fileIdMap.set(file.id, newFile.id)
               filesReferenced++
             }
 
@@ -288,6 +307,23 @@ export const cloneDesignHandler: JobHandler<
       }
 
       await context.log.info(`Created ${usagesCreated} usage items`)
+
+      // =========================================================================
+      // 4a. Copy CAD structure snapshots for the cloned file rows
+      // =========================================================================
+      // A snapshot belongs to its file version; cloned file rows are new rows,
+      // so their snapshots are copied too (all batches first, so a reference
+      // to a file cloned in a later batch can follow its copy). Done after the
+      // per-batch item transactions so the old→new map is complete.
+      if (fileCopyPairs.length > 0) {
+        await db.transaction(async (tx) => {
+          await copyFileStructuresForRows({
+            pairs: fileCopyPairs,
+            oldToNew: fileIdMap,
+            tx,
+          })
+        })
+      }
 
       // =========================================================================
       // 4b. Re-point the hierarchy columns inside the clone

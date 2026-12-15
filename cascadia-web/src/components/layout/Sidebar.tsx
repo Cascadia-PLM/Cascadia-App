@@ -3,8 +3,10 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import { Menu, Pin, PinOff } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { SidebarNav } from './SidebarNav'
 import { BuildStamp } from './BuildStamp'
+import { sidebar_i18n_namespace } from './Sidebar.i18n'
 import type { SidebarProps } from './types'
 import {
   SIDEBAR_MAX_WIDTH,
@@ -24,6 +26,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
     collapsedWidth,
   } = useSidebar()
   const sidebarRef = useRef<HTMLElement>(null)
+  const { t } = useTranslation(sidebar_i18n_namespace)
 
   // Icon size: larger when collapsed for better visibility
   const iconSize = isOpen ? 20 : 24
@@ -77,7 +80,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
           isOpen ? 'justify-between px-4' : 'justify-center px-2'
         }`}
       >
-        {isOpen && <h2 className="text-xl font-bold">Navigation</h2>}
+        {isOpen && <h2 className="text-xl font-bold">{t('navigation')}</h2>}
         <div className="flex items-center gap-1">
           {isOpen && (
             <button
@@ -87,8 +90,8 @@ export function Sidebar({ currentPath }: SidebarProps) {
                   ? 'bg-accent-soft text-accent-fg'
                   : 'hover:bg-surface-muted'
               }`}
-              aria-label={isPinned ? 'Unpin menu' : 'Pin menu'}
-              title={isPinned ? 'Unpin menu' : 'Pin menu open'}
+              aria-label={isPinned ? t('unpinMenu') : t('pinMenu')}
+              title={isPinned ? t('unpinMenu') : t('pinMenu')}
             >
               {isPinned ? <Pin size={20} /> : <PinOff size={20} />}
             </button>
@@ -96,8 +99,8 @@ export function Sidebar({ currentPath }: SidebarProps) {
           <button
             onClick={() => setIsOpen(!isOpen)}
             className="p-1.5 hover:bg-surface-muted rounded-lg transition-colors"
-            aria-label={isOpen ? 'Collapse menu' : 'Expand menu'}
-            title={isOpen ? 'Collapse menu' : 'Expand menu'}
+            aria-label={isOpen ? t('collapseMenu') : t('expandMenu')}
+            title={isOpen ? t('collapseMenu') : t('expandMenu')}
             data-testid="menu-button"
           >
             <Menu size={20} />

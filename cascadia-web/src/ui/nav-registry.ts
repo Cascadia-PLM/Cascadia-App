@@ -17,10 +17,17 @@ import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
  * A group tied to a feature module (`module`) is left out entirely when the
  * deployment has that module switched off.
  */
+/** A navigation label resolved from an i18next namespace at render time. */
+export interface NavLabel {
+  /** i18next namespace registered by a bundle. */
+  ns: string
+  key: string
+}
+
 export interface NavItemDef {
   /** Route path. A plain string: a module's routes are not in core's tree. */
   to: string
-  label: string
+  label: NavLabel
   icon: LucideIcon
   testId?: string
 }
@@ -28,7 +35,7 @@ export interface NavItemDef {
 export interface NavGroupDef {
   /** Stable id: the key collapse state is remembered under. */
   id: string
-  label: string
+  label: NavLabel
   /** Groups render in ascending order; ties keep registration order. */
   order: number
   /** The feature module this group belongs to, if it is not core's. */

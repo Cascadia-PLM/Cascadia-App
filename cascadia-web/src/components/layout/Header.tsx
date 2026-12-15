@@ -5,6 +5,7 @@ import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import cascadiaLogo from '/cascadia-plm-logo-icon.svg'
 import { ThemeToggle } from './ThemeToggle'
+import { LanguageSwitcher } from './LanguageSwitcher'
 import { Sidebar } from './Sidebar'
 import type { UserInfo } from './types'
 import { authSessionQuery, invalidateEverything } from '@/query'
@@ -84,6 +85,7 @@ export function Header() {
           <div className="w-px h-5 bg-surface-stronger" />
           <StartTourButton />
           <ThemeToggle />
+          <LanguageSwitcher />
           {user && <ProfileDropdown user={user} onLogout={handleLogout} />}
         </div>
       </header>

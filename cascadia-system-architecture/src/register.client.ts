@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Cable, Network } from 'lucide-react'
+import { systemArchitectureNav_i18n_namespace } from './register.client.i18n'
 import { ArchitectureTab } from '@/components/designs/ArchitectureTab'
 import { registerSystemArchitectureResources } from '@/query/system-architecture-resources'
 import {
@@ -29,15 +30,19 @@ export function registerSystemArchitectureClient(): void {
 
   defineSystemArchitecture()
   registerSystemArchitectureResources()
+  const label = (key: string) => ({
+    ns: systemArchitectureNav_i18n_namespace,
+    key,
+  })
   registerNavGroup({
     id: SYSTEM_ARCHITECTURE_MODULE,
-    label: 'System Architecture',
+    label: label('group'),
     // Between Requirements (20) and MES (30).
     order: 25,
     module: SYSTEM_ARCHITECTURE_MODULE,
     items: [
-      { to: '/system-elements', label: 'System Elements', icon: Network },
-      { to: '/interfaces', label: 'Interfaces', icon: Cable },
+      { to: '/system-elements', label: label('systemElements'), icon: Network },
+      { to: '/interfaces', label: label('interfaces'), icon: Cable },
     ],
   })
   registerDesignTab({

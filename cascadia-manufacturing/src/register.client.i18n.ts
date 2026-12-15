@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+import { bundle } from '@/i18n/bundle'
+
+export const manufacturingNav_i18n_namespace = bundle(
+  'modules.manufacturing.nav',
+  {
+    en: {
+      group: 'Manufacturing',
+      workOrders: 'Work Orders',
+      workInstructions: 'Work Instructions',
+      physicalParts: 'Physical Parts',
+      tools: 'Tools',
+    },
+    'zh-CN': {
+      group: '制造',
+      workOrders: '工单',
+      workInstructions: '作业指导书',
+      physicalParts: '实物零件',
+      tools: '工具',
+    },
+  },
+)

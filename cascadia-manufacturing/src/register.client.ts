@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ClipboardCheck, Hammer, PackageCheck, Wrench } from 'lucide-react'
+import { manufacturingNav_i18n_namespace } from './register.client.i18n'
 import {
   CreateMbomFromConfigurationAction,
   ReleaseToManufacturingAction,
@@ -44,32 +45,41 @@ export function registerManufacturingClient(): void {
 
   defineManufacturing()
   registerManufacturingResources()
+  const label = (key: string) => ({
+    ns: manufacturingNav_i18n_namespace,
+    key,
+  })
   registerNavGroup({
     id: MANUFACTURING_MODULE,
-    label: 'Manufacturing',
+    label: label('group'),
     // After System Architecture (25).
     order: 30,
     module: MANUFACTURING_MODULE,
     items: [
       {
         to: '/work-orders',
-        label: 'Work Orders',
+        label: label('workOrders'),
         icon: Wrench,
         testId: 'nav-work-orders',
       },
       {
         to: '/work-instructions',
-        label: 'Work Instructions',
+        label: label('workInstructions'),
         icon: ClipboardCheck,
         testId: 'nav-work-instructions',
       },
       {
         to: '/physical-parts',
-        label: 'Physical Parts',
+        label: label('physicalParts'),
         icon: PackageCheck,
         testId: 'nav-physical-parts',
       },
-      { to: '/tools', label: 'Tools', icon: Hammer, testId: 'nav-tools' },
+      {
+        to: '/tools',
+        label: label('tools'),
+        icon: Hammer,
+        testId: 'nav-tools',
+      },
     ],
   })
   registerPartTab({

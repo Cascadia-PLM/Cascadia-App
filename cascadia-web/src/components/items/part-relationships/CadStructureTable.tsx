@@ -3,6 +3,7 @@
 
 import { useMemo, useState } from 'react'
 import { Columns3, CornerDownRight } from 'lucide-react'
+import { flattenStructureRows } from './structure-files'
 import type {
   CadFileStructure,
   CadFileStructureRow,
@@ -19,7 +20,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui'
-import { flattenStructureRows } from './structure-files'
 
 const MISSING = '\u2014'
 
@@ -77,8 +77,8 @@ const CLASS_STYLE: Record<CadFileStructureRow['class'], string> = {
 /** A string property value, or null when the row has none / an empty one. */
 function propertyText(row: CadFileStructureRow, key: string): string | null {
   const value = row.properties?.[key]
-  if (value === undefined || value === null) return null
-  const text = String(value)
+  if (value === undefined) return null
+  const text = value
   return text.trim() === '' ? null : text
 }
 
@@ -331,19 +331,15 @@ export function CadStructureTable({
     column.hideable ? (visibility[column.id] ?? column.defaultVisible) : true
   const visibleColumns = columns.filter(isVisible)
 
-  const gridColumns = useMemo<Array<DataGridColumn<(typeof rows)[number]>>>(
-    () =>
-      visibleColumns.map((column) => ({
-        id: column.id,
-        header: column.label,
-        accessorFn: (entry) => columnText(entry.row, column),
-        meta: { width: column.width, align: column.align },
-        cell: ({ row }) =>
-          renderCell(row.original.row, row.original.depth, column),
-      })),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [visibleColumns],
-  )
+  const gridColumns: Array<DataGridColumn<(typeof rows)[number]>> =
+    visibleColumns.map((column) => ({
+      id: column.id,
+      header: column.label,
+      accessorFn: (entry) => columnText(entry.row, column),
+      meta: { width: column.width, align: column.align },
+      cell: ({ row }) =>
+        renderCell(row.original.row, row.original.depth, column),
+    }))
 
   const toggleColumn = (columnId: string) => {
     const column = columns.find((entry) => entry.id === columnId)

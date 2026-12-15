@@ -34,12 +34,12 @@ import itemFilesRoutes from './items/files'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import type { FileRecord } from '@cascadia/commons/vault/types'
+import type { TestUser } from '@/__tests__/fixtures/users'
 import {
   REFERENCE_FILE_ID,
   structure10272Fixture,
 } from '@/vault/__fixtures__/cad-structure-10272'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
-import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { permissionService } from '@/auth/permission-service'
 import { SessionManager } from '@/auth/session'
@@ -48,8 +48,8 @@ import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { LocalFileStorage, StorageFactory } from '@/vault/storage'
 import {
-  cadFileStructures,
   branches,
+  cadFileStructures,
   items,
   programMembers,
   vaultFiles,
@@ -233,7 +233,7 @@ async function checkIn(
     headers: { Cookie: cookie, Origin: 'http://localhost' },
     body: form,
   })
-  const body = (await response.json()) as any
+  const body = await response.json()
   expect(response.status).toBe(200)
   return body.data.newVersion as FileRecord
 }
@@ -295,8 +295,8 @@ describe('CAD structure snapshots over HTTP', () => {
         .from(cadFileStructures)
         .where(eq(cadFileStructures.vaultFileId, native.id)),
     )
-    expect(row?.createdBy).toBe(admin.id)
-    expect(row?.updatedBy).toBe(admin.id)
+    expect(row.createdBy).toBe(admin.id)
+    expect(row.updatedBy).toBe(admin.id)
   })
 
   it('replaces the snapshot as a whole and keeps created audit fields', async () => {
@@ -323,7 +323,7 @@ describe('CAD structure snapshots over HTTP', () => {
       .where(eq(cadFileStructures.vaultFileId, native.id))
     expect(rows).toHaveLength(1)
     expect(rows[0]!.createdBy).toBe(admin.id)
-    expect(rows[0]!.createdAt.getTime()).toBe(created!.createdAt.getTime())
+    expect(rows[0]!.createdAt.getTime()).toBe(created.createdAt.getTime())
     expect(rows[0]!.updatedBy).toBe(powerUser.id)
   })
 
@@ -339,7 +339,7 @@ describe('CAD structure snapshots over HTTP', () => {
         },
       ],
     }
-    const legacyRes = await putStructure(native.id, legacy as never)
+    const legacyRes = await putStructure(native.id, legacy)
     expect(legacyRes.status).toBe(400)
     expect(legacyRes.body.error.code).toBe('VALIDATION_FAILED')
 
@@ -459,7 +459,7 @@ describe('CAD structure snapshots over HTTP', () => {
         .from(vaultFiles)
         .where(eq(vaultFiles.id, native.id)),
     )
-    expect(old?.originalFileName).toBe('old-name.dwg')
+    expect(old.originalFileName).toBe('old-name.dwg')
     expect((await getStructure(native.id)).body.data.snapshot).toEqual(first)
     expect((await getStructure(renamed.id)).body.data.snapshot).toBeNull()
     expect(

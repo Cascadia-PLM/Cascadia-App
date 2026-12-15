@@ -198,14 +198,16 @@ describe('FileService + structure snapshots', () => {
         .from(cadFileStructures)
         .where(eq(cadFileStructures.vaultFileId, targetB.id)),
     )
-    expect(copiedA?.snapshot.references.map((r) => r.fileId)).toEqual([
+    expect(copiedA.snapshot.references.map((r) => r.fileId)).toEqual([
       targetB.id, // followed its copy
       sourceOther.id, // outside the set keeps the recorded id
       undefined,
     ])
-    expect(copiedB?.snapshot.references[0]?.fileId).toBe(targetA.id)
+    expect(copiedB.snapshot.references.map((r) => r.fileId)).toEqual([
+      targetA.id,
+    ])
     // Audit columns travel with the copied snapshot.
-    expect(copiedA?.createdBy).toBe(user.id)
+    expect(copiedA.createdBy).toBe(user.id)
 
     // Only the two copied file rows have snapshots.
     const allSnapshots = await testDb.db
@@ -223,7 +225,7 @@ describe('FileService + structure snapshots', () => {
         .from(cadFileStructures)
         .where(eq(cadFileStructures.vaultFileId, sourceA.id)),
     )
-    expect(sourceSnapshotA?.snapshot).toEqual(snapshotA)
+    expect(sourceSnapshotA.snapshot).toEqual(snapshotA)
   })
 
   it('a subset copy keeps the recorded reference id for files not copied', async () => {
@@ -272,9 +274,11 @@ describe('FileService + structure snapshots', () => {
       await testDb.db
         .select()
         .from(cadFileStructures)
-        .where(eq(cadFileStructures.vaultFileId, targetA!.id)),
+        .where(eq(cadFileStructures.vaultFileId, targetA.id)),
     )
-    expect(copiedA?.snapshot.references[0]?.fileId).toBe(sourceB.id)
+    expect(copiedA.snapshot.references.map((r) => r.fileId)).toEqual([
+      sourceB.id,
+    ])
   })
 
   it('rejects a snapshot whose serialized payload exceeds the cap', async () => {
@@ -306,7 +310,7 @@ describe('FileService + structure snapshots', () => {
     let caught: unknown
     try {
       await FileStructureService.putStructure({
-        fileId: native!.id,
+        fileId: native.id,
         snapshot: huge,
         userId: user.id,
       })
@@ -324,7 +328,7 @@ describe('FileService + structure snapshots', () => {
       await testDb.db
         .select()
         .from(cadFileStructures)
-        .where(eq(cadFileStructures.vaultFileId, native!.id)),
+        .where(eq(cadFileStructures.vaultFileId, native.id)),
     ).toHaveLength(0)
   })
 })

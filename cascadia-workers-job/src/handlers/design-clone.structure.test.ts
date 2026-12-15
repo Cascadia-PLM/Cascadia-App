@@ -38,10 +38,10 @@ import { takeFirst } from '@cascadia/api/db/take-first'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
 import { DesignService } from '@cascadia/api/services/DesignService'
 import { LifecycleService } from '@cascadia/api/services/LifecycleService'
+import { cloneDesignHandler } from './design-clone'
 import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import type { TestUser } from '@test/fixtures/users'
 import type { JobContext } from '@cascadia/api/jobs/types'
-import { cloneDesignHandler } from './design-clone'
 
 import '@cascadia/api/items/registerItemTypes.server'
 
@@ -301,7 +301,7 @@ describe('cloneDesignHandler — structure snapshots', () => {
             eq(vaultFiles.originalFileName, '10272.dwg'),
           ),
         ),
-    )!
+    )
     const clonedXrefFile = takeFirst(
       await testDb.db
         .select()
@@ -312,7 +312,7 @@ describe('cloneDesignHandler — structure snapshots', () => {
             eq(vaultFiles.originalFileName, '10271.dwg'),
           ),
         ),
-    )!
+    )
 
     const copiedAssembly = takeFirst(
       await testDb.db
@@ -331,10 +331,10 @@ describe('cloneDesignHandler — structure snapshots', () => {
 
     // References inside the clone set follow the copies; the external file and
     // the path-only reference keep what the connector recorded.
-    expect(
-      copiedAssembly!.snapshot.references.map((ref) => ref.fileId),
-    ).toEqual([clonedXrefFile.id, externalFile.id, undefined])
-    expect(copiedXref!.snapshot.references[0]?.fileId).toBe(
+    expect(copiedAssembly.snapshot.references.map((ref) => ref.fileId)).toEqual(
+      [clonedXrefFile.id, externalFile.id, undefined],
+    )
+    expect(copiedXref.snapshot.references[0]?.fileId).toBe(
       clonedAssemblyFile.id,
     )
 
@@ -388,7 +388,7 @@ describe('cloneDesignHandler — structure snapshots', () => {
         .from(cadFileStructures)
         .where(eq(cadFileStructures.vaultFileId, assemblyFile.id)),
     )
-    expect(originalAssembly!.snapshot.references[0]?.fileId).toBe(xrefFile.id)
+    expect(originalAssembly.snapshot.references[0]?.fileId).toBe(xrefFile.id)
     const externalSnapshots = await testDb.db
       .select()
       .from(cadFileStructures)

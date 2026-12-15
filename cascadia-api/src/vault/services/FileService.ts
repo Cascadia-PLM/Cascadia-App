@@ -60,9 +60,9 @@ import {
   validateFileSize,
 } from '../utils'
 import { CommitService } from '../../services/CommitService'
-import { copyFileStructuresForRows } from './file-structure-copy'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { copyFileStructuresForRows } from './file-structure-copy'
 import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
 import type {
   CategorySource,

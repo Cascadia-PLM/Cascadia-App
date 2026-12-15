@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { queryOptions } from '@tanstack/react-query'
+import { qk } from '../keys'
 import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import { apiFetch } from '@/api/client'
-import { qk } from '../keys'
 
 export interface FileStructureSnapshot {
   snapshot: CadFileStructure | null

@@ -9,11 +9,11 @@
  */
 
 import { describe, expect, it } from 'vitest'
-import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import {
   flattenStructureRows,
   pickStructureCandidates,
 } from './structure-files'
+import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import type { StructureFileRow } from './structure-files'
 
 function file(
@@ -97,7 +97,7 @@ describe('pickStructureCandidates', () => {
 })
 
 describe('flattenStructureRows', () => {
-  function row(
+  function makeRow(
     rowKey: string,
     parentRowKey: string | null = null,
   ): CadFileStructure['rows'][number] {
@@ -115,7 +115,15 @@ describe('flattenStructureRows', () => {
   it('keeps snapshot order and derives depth from parentRowKey', () => {
     const snapshot: CadFileStructure = {
       schemaVersion: 2,
-      rows: [row('r1'), row('r2'), row('r3', 'r2'), row('r4', 'r3'), row('r5')],
+      cadSystem: 'BricsCAD V27.1',
+      generator: 'test',
+      rows: [
+        makeRow('r1'),
+        makeRow('r2'),
+        makeRow('r3', 'r2'),
+        makeRow('r4', 'r3'),
+        makeRow('r5'),
+      ],
       references: [],
     }
     expect(
@@ -135,7 +143,9 @@ describe('flattenStructureRows', () => {
   it('falls back to depth 0 for a defensive missing or forward parent', () => {
     const snapshot: CadFileStructure = {
       schemaVersion: 2,
-      rows: [row('child', 'parent'), row('parent')],
+      cadSystem: 'BricsCAD V27.1',
+      generator: 'test',
+      rows: [makeRow('child', 'parent'), makeRow('parent')],
       references: [],
     }
     expect(

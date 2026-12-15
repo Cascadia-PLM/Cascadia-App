@@ -5,14 +5,15 @@ import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { isNativeCadFile } from '@cascadia/commons/vault/native-cad-formats'
 import { validateCadFileStructure } from '@cascadia/commons/vault/file-structure'
+import { db } from '../../db'
+import { branches, cadFileStructures, items, vaultFiles } from '../../db/schema'
+import { ConflictError, NotFoundError, ValidationError } from '../../errors'
+import type { TransactionClient } from '../../db'
 import type {
   CadFileStructure,
   CadFileStructureIssue,
   ResolvedCadFileStructureReference,
 } from '@cascadia/commons/vault/file-structure'
-import { db, type TransactionClient } from '../../db'
-import { branches, cadFileStructures, items, vaultFiles } from '../../db/schema'
-import { ConflictError, NotFoundError, ValidationError } from '../../errors'
 
 interface FileContextRow {
   id: string

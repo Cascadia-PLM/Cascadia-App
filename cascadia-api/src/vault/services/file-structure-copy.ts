@@ -3,8 +3,8 @@
 
 import { inArray } from 'drizzle-orm'
 import { remapCadFileStructureReferenceFileIds } from '@cascadia/commons/vault/file-structure'
-import type { DbInstance, TransactionClient } from '../../db'
 import { cadFileStructures } from '../../db/schema'
+import type { DbInstance, TransactionClient } from '../../db'
 
 /**
  * Copy CAD structure snapshots for a set of copied vault file rows.

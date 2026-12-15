@@ -16,11 +16,11 @@
  * Run: npx vitest run cascadia-web/src/components/items/part-relationships/BomView.structure.test.tsx
  */
 
-import React from 'react'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import { BomView } from './BomView'
+import type React from 'react'
+import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 import type { BomStructureView } from './BomView'
 
 vi.mock('@tanstack/react-router', () => ({
@@ -152,7 +152,7 @@ describe('BomView — CAD structure section', () => {
     expect(depth('r1')).toBe('0')
     expect(depth('r4')).toBe('1')
 
-    const text = table.textContent ?? ''
+    const text = table.textContent
     expect(text).toContain('Flange EN 1092-1 type 11 DN80 PN16 1.4307')
     expect(text).toContain('External')
     expect(text).toContain('Library')
@@ -164,7 +164,7 @@ describe('BomView — CAD structure section', () => {
     // Default columns: identity, class, qty, type and the well-known
     // properties; optional connector fields stay in the Columns menu.
     const headers = Array.from(table.querySelectorAll('thead th')).map((th) =>
-      th.textContent?.trim(),
+      th.textContent.trim(),
     )
     expect(headers).toEqual([
       'Name',
@@ -231,7 +231,7 @@ describe('BomView — CAD structure section', () => {
         }),
       }),
     )
-    const select = screen.getByTestId('cad-structure-file') as HTMLSelectElement
+    const select = screen.getByTestId<HTMLSelectElement>('cad-structure-file')
     expect(select.value).toBe('file-1')
     expect(
       Array.from(select.options).map((option) => option.textContent),

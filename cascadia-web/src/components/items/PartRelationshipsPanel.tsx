@@ -15,15 +15,13 @@ import { AddRelationshipDialog } from './AddRelationshipDialog'
 import { EditRelationshipDialog } from './EditRelationshipDialog'
 import { NewRelationshipTypeDialog } from './NewRelationshipTypeDialog'
 import { BomView } from './part-relationships/BomView'
-import type { BomStructureView } from './part-relationships/BomView'
-import {
-  pickStructureCandidates,
-  type StructureFileRow,
-} from './part-relationships/structure-files'
+import { pickStructureCandidates } from './part-relationships/structure-files'
 import { GraphView } from './part-relationships/GraphView'
 import { TableView } from './part-relationships/TableView'
 import { WhereUsedView } from './part-relationships/WhereUsedView'
 import { useRelationshipGraph } from './part-relationships/useRelationshipGraph'
+import type { StructureFileRow } from './part-relationships/structure-files'
+import type { BomStructureView } from './part-relationships/BomView'
 import type {
   ItemUsageInfo,
   Relationship,

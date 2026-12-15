@@ -326,13 +326,14 @@ export function remapCadFileStructureReferenceFileIds(
   snapshot: CadFileStructure,
   idMap: ReadonlyMap<string, string>,
 ): CadFileStructure {
-  let changed = false
   const references = snapshot.references.map((reference) => {
     const mapped = reference.fileId ? idMap.get(reference.fileId) : undefined
     if (mapped === undefined || mapped === reference.fileId) return reference
-    changed = true
     return { ...reference, fileId: mapped }
   })
+  const changed = references.some(
+    (reference, index) => reference !== snapshot.references[index],
+  )
   if (!changed) return snapshot
   return { ...snapshot, references }
 }

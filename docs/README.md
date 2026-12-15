@@ -135,6 +135,15 @@ Ready-to-use configurations, each with the compose file or manifests alongside i
 | [UI Components](./development/ui-components.md)                   | Component library, forms, DataGrid, common pitfalls                          |
 | [Demo Datasets](./development/demo-datasets.md)                   | Seeding the robot-arm and FreeCAD/KiCad demos, and baking                    |
 
+## Connectors
+
+The data contracts between Cascadia and the CAD systems that write into it. A
+connector is a client: it reports what a drawing says and never invents PDM data.
+
+| Document                           | Description                                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------- |
+| [CAD_BOM](./connectors/cad-bom.md) | Local CAD parts on the assembly item: the attribute contract and connector how-to |
+
 ## Design Proposals
 
 Work that is proposed but not finished. **A proposal leaves this section when it

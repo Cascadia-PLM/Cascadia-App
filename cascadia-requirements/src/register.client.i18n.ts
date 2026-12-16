@@ -3,20 +3,28 @@
 
 import { bundle } from '@/i18n/bundle'
 
+const messages = {
+  en: {
+    group: 'Requirements',
+    requirements: 'Requirements',
+    testPlans: 'Test Plans',
+    testCases: 'Test Cases',
+  },
+  'zh-CN': {
+    group: '需求',
+    requirements: '需求',
+    testPlans: '测试计划',
+    testCases: '测试用例',
+  },
+}
+
 export const requirementsNav_i18n_namespace = bundle(
   'modules.requirements.nav',
-  {
-    en: {
-      group: 'Requirements',
-      requirements: 'Requirements',
-      testPlans: 'Test Plans',
-      testCases: 'Test Cases',
-    },
-    'zh-CN': {
-      group: '需求',
-      requirements: '需求',
-      testPlans: '测试计划',
-      testCases: '测试用例',
-    },
-  },
+  messages,
 )
+
+declare global {
+  interface I18nResources {
+    'modules.requirements.nav': typeof messages.en
+  }
+}

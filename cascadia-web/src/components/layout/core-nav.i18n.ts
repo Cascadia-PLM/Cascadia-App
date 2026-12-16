@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-export const coreNav_i18n_namespace = bundle('layout.coreNav', {
+const messages = {
   en: {
     group: 'PLM',
     changeOrders: 'Change Orders',
@@ -24,4 +24,12 @@ export const coreNav_i18n_namespace = bundle('layout.coreNav', {
     issues: '问题',
     tasks: '任务',
   },
-})
+}
+
+export const coreNav_i18n_namespace = bundle('layout.coreNav', messages)
+
+declare global {
+  interface I18nResources {
+    'layout.coreNav': typeof messages.en
+  }
+}

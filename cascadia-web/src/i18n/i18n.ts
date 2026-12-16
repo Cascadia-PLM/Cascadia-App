@@ -16,7 +16,14 @@ if (!i18next.isInitialized) {
     .init({
       resources: {},
       supportedLngs,
-      fallbackLng: 'en',
+      fallbackLng: {
+        // A browser that reports plain "zh" (or a non-CN Chinese tag) should
+        // land on the simplified-Chinese bundle rather than English.
+        zh: ['zh-CN'],
+        'zh-Hans': ['zh-CN'],
+        'zh-SG': ['zh-CN'],
+        default: ['en'],
+      },
       defaultNS: 'common',
       // No async backend: init synchronously so a module-level `bundle()`
       // can call addResourceBundle while the app module graph is loading.

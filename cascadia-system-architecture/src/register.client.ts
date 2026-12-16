@@ -10,7 +10,7 @@ import {
   defineSystemArchitecture,
 } from '@/system-architecture/definitions'
 import { registerDesignTab } from '@/ui/design-tabs'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 
 let done = false
 
@@ -30,19 +30,23 @@ export function registerSystemArchitectureClient(): void {
 
   defineSystemArchitecture()
   registerSystemArchitectureResources()
-  const label = (key: string) => ({
-    ns: systemArchitectureNav_i18n_namespace,
-    key,
-  })
   registerNavGroup({
     id: SYSTEM_ARCHITECTURE_MODULE,
-    label: label('group'),
+    label: navLabel(systemArchitectureNav_i18n_namespace, 'group'),
     // Between Requirements (20) and MES (30).
     order: 25,
     module: SYSTEM_ARCHITECTURE_MODULE,
     items: [
-      { to: '/system-elements', label: label('systemElements'), icon: Network },
-      { to: '/interfaces', label: label('interfaces'), icon: Cable },
+      {
+        to: '/system-elements',
+        label: navLabel(systemArchitectureNav_i18n_namespace, 'systemElements'),
+        icon: Network,
+      },
+      {
+        to: '/interfaces',
+        label: navLabel(systemArchitectureNav_i18n_namespace, 'interfaces'),
+        icon: Cable,
+      },
     ],
   })
   registerDesignTab({

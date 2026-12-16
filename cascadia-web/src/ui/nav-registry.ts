@@ -3,6 +3,28 @@
 
 import type { LucideIcon } from 'lucide-react'
 import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
+import type {} from '@/i18n/bundle'
+
+type I18nNamespace = keyof I18nResources & string
+type I18nKey<TNamespace extends I18nNamespace> =
+  keyof I18nResources[TNamespace] & string
+
+/** A navigation label resolved from an i18next namespace at render time. */
+export type NavLabel = {
+  [TNamespace in I18nNamespace]: {
+    /** i18next namespace registered by a bundle. */
+    ns: TNamespace
+    key: I18nKey<TNamespace>
+  }
+}[I18nNamespace]
+
+/** Build a NavLabel; both namespace and key are checked against I18nResources. */
+export function navLabel<TNamespace extends I18nNamespace>(
+  ns: TNamespace,
+  key: I18nKey<TNamespace>,
+): NavLabel {
+  return { ns, key } as NavLabel
+}
 
 /**
  * The sidebar's item groups — PLM, and each module package's — as data.
@@ -17,13 +39,6 @@ import type { FeatureModuleId } from '@cascadia/commons/modules/feature-modules'
  * A group tied to a feature module (`module`) is left out entirely when the
  * deployment has that module switched off.
  */
-/** A navigation label resolved from an i18next namespace at render time. */
-export interface NavLabel {
-  /** i18next namespace registered by a bundle. */
-  ns: string
-  key: string
-}
-
 export interface NavItemDef {
   /** Route path. A plain string: a module's routes are not in core's tree. */
   to: string

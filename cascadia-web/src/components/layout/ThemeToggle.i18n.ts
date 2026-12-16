@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-export const themeToggle_i18n_namespace = bundle('layout.themeToggle', {
+const messages = {
   en: {
     toggleTheme: 'Toggle theme',
     switchToDark: 'Switch to dark mode',
@@ -14,4 +14,12 @@ export const themeToggle_i18n_namespace = bundle('layout.themeToggle', {
     switchToDark: '切换到深色模式',
     switchToLight: '切换到浅色模式',
   },
-})
+}
+
+export const themeToggle_i18n_namespace = bundle('layout.themeToggle', messages)
+
+declare global {
+  interface I18nResources {
+    'layout.themeToggle': typeof messages.en
+  }
+}

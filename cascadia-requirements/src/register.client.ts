@@ -15,7 +15,7 @@ import {
   defineRequirements,
 } from '@/requirements/definitions'
 import { registerDesignTab } from '@/ui/design-tabs'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 import { registerSlot } from '@/ui/slot-registry'
 
 let done = false
@@ -38,27 +38,27 @@ export function registerRequirementsClient(): void {
 
   defineRequirements()
   registerRequirementsResources()
-  const label = (key: string) => ({
-    ns: requirementsNav_i18n_namespace,
-    key,
-  })
   registerNavGroup({
     id: REQUIREMENTS_MODULE,
-    label: label('group'),
+    label: navLabel(requirementsNav_i18n_namespace, 'group'),
     // Between core's Engineering group and System Architecture (25).
     order: 20,
     module: REQUIREMENTS_MODULE,
     items: [
-      { to: '/requirements', label: label('requirements'), icon: ListChecks },
+      {
+        to: '/requirements',
+        label: navLabel(requirementsNav_i18n_namespace, 'requirements'),
+        icon: ListChecks,
+      },
       {
         to: '/test-plans',
-        label: label('testPlans'),
+        label: navLabel(requirementsNav_i18n_namespace, 'testPlans'),
         icon: ClipboardList,
         testId: 'nav-test-plans',
       },
       {
         to: '/test-cases',
-        label: label('testCases'),
+        label: navLabel(requirementsNav_i18n_namespace, 'testCases'),
         icon: FlaskConical,
         testId: 'nav-test-cases',
       },

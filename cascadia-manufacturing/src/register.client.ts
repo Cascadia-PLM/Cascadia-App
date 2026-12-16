@@ -18,7 +18,7 @@ import {
   defineManufacturing,
 } from '@/manufacturing/definitions'
 import { registerManufacturingResources } from '@/query/manufacturing-resources'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 import { registerPartTab } from '@/ui/part-tabs'
 import { registerSetupStep } from '@/ui/setup-steps'
 import { registerSlot } from '@/ui/slot-registry'
@@ -45,38 +45,34 @@ export function registerManufacturingClient(): void {
 
   defineManufacturing()
   registerManufacturingResources()
-  const label = (key: string) => ({
-    ns: manufacturingNav_i18n_namespace,
-    key,
-  })
   registerNavGroup({
     id: MANUFACTURING_MODULE,
-    label: label('group'),
+    label: navLabel(manufacturingNav_i18n_namespace, 'group'),
     // After System Architecture (25).
     order: 30,
     module: MANUFACTURING_MODULE,
     items: [
       {
         to: '/work-orders',
-        label: label('workOrders'),
+        label: navLabel(manufacturingNav_i18n_namespace, 'workOrders'),
         icon: Wrench,
         testId: 'nav-work-orders',
       },
       {
         to: '/work-instructions',
-        label: label('workInstructions'),
+        label: navLabel(manufacturingNav_i18n_namespace, 'workInstructions'),
         icon: ClipboardCheck,
         testId: 'nav-work-instructions',
       },
       {
         to: '/physical-parts',
-        label: label('physicalParts'),
+        label: navLabel(manufacturingNav_i18n_namespace, 'physicalParts'),
         icon: PackageCheck,
         testId: 'nav-physical-parts',
       },
       {
         to: '/tools',
-        label: label('tools'),
+        label: navLabel(manufacturingNav_i18n_namespace, 'tools'),
         icon: Hammer,
         testId: 'nav-tools',
       },

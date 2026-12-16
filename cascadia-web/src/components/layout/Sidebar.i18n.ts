@@ -5,7 +5,9 @@ import { bundle } from '@/i18n/bundle'
 
 export const sidebar_i18n_namespace = bundle('layout.sidebar', {
   en: {
+    navigation: 'Navigation',
     pinMenu: 'Pin menu open',
+    pinMenuAria: 'Pin menu',
     unpinMenu: 'Unpin menu',
     collapseMenu: 'Collapse menu',
     expandMenu: 'Expand menu',
@@ -31,7 +33,9 @@ export const sidebar_i18n_namespace = bundle('layout.sidebar', {
     aiAssistant: 'AI Assistant',
   },
   'zh-CN': {
+    navigation: '导航',
     pinMenu: '固定菜单',
+    pinMenuAria: '固定菜单',
     unpinMenu: '取消固定',
     collapseMenu: '收起菜单',
     expandMenu: '展开菜单',

@@ -90,7 +90,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
                   ? 'bg-accent-soft text-accent-fg'
                   : 'hover:bg-surface-muted'
               }`}
-              aria-label={isPinned ? t('unpinMenu') : t('pinMenu')}
+              aria-label={isPinned ? t('unpinMenu') : t('pinMenuAria')}
               title={isPinned ? t('unpinMenu') : t('pinMenu')}
             >
               {isPinned ? <Pin size={20} /> : <PinOff size={20} />}

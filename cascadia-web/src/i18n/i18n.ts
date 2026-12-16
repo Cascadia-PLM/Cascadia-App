@@ -9,6 +9,12 @@ import type { Locale } from './locales'
 
 const supportedLngs = Object.keys(LOCALE_NAMES) as Array<Locale>
 
+function applyDocumentLang(lng: string | undefined): void {
+  if (typeof document !== 'undefined' && lng) {
+    document.documentElement.lang = lng
+  }
+}
+
 if (!i18next.isInitialized) {
   void i18next
     .use(LanguageDetector)
@@ -36,11 +42,8 @@ if (!i18next.isInitialized) {
       },
     })
 
-  i18next.on('languageChanged', (lng) => {
-    if (typeof document !== 'undefined') {
-      document.documentElement.lang = lng
-    }
-  })
+  i18next.on('languageChanged', applyDocumentLang)
+  applyDocumentLang(i18next.resolvedLanguage ?? i18next.language)
 }
 
 export default i18next

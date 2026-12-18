@@ -6,17 +6,10 @@ import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { Tool } from '@/items/types/tool'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { ToolTable } from '@/components/tools/ToolTable'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -28,7 +21,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation (drives useServerDataGrid state sync)
 const toolsSearchSchema = z.object({
@@ -72,11 +65,7 @@ function ToolsListPage() {
   const invalidate = useInvalidateResources()
 
   // Server-side DataGrid with URL state sync
-  const {
-    items: tools,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<Tool>({
+  const { items: tools, dataGridProps } = useServerDataGrid<Tool>({
     query: itemGridQuery<Tool>(TOOL_FILTERS),
   })
 
@@ -112,60 +101,37 @@ function ToolsListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-fg">Tools</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manufacturing tools and equipment inventory
-          </p>
-        </div>
+      <PageHeader title="Tools">
         <Link to="/tools/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />
             Create Tool
           </Button>
         </Link>
-      </div>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="Tool"
-        filters={TOOL_FILTERS}
-        total={total}
-        totalLabel="Total Tools"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="Tool" filters={TOOL_FILTERS} />
+
+      <ToolTable
+        items={tools}
+        onEdit={handleEditTool}
+        onDelete={handleDeleteTool}
+        // Server-side operations with URL state sync
+        serverSidePagination={dataGridProps.serverSidePagination}
+        serverSideOperations={dataGridProps.serverSideOperations}
+        totalRows={dataGridProps.totalRows}
+        isLoading={dataGridProps.isLoading}
+        sorting={dataGridProps.sorting}
+        onSortingChange={dataGridProps.onSortingChange}
+        columnFilters={dataGridProps.columnFilters}
+        onColumnFiltersChange={dataGridProps.onColumnFiltersChange}
+        globalFilter={dataGridProps.globalFilter}
+        onGlobalFilterChange={dataGridProps.onGlobalFilterChange}
+        pagination={dataGridProps.pagination}
+        onPaginationChange={dataGridProps.onPaginationChange}
+        onPageChange={dataGridProps.onPageChange}
       />
-
-      {/* Tools Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Tools</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'tool' : 'tools'} in the system
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ToolTable
-            items={tools}
-            onEdit={handleEditTool}
-            onDelete={handleDeleteTool}
-            // Server-side operations with URL state sync
-            serverSidePagination={dataGridProps.serverSidePagination}
-            serverSideOperations={dataGridProps.serverSideOperations}
-            totalRows={dataGridProps.totalRows}
-            isLoading={dataGridProps.isLoading}
-            sorting={dataGridProps.sorting}
-            onSortingChange={dataGridProps.onSortingChange}
-            columnFilters={dataGridProps.columnFilters}
-            onColumnFiltersChange={dataGridProps.onColumnFiltersChange}
-            globalFilter={dataGridProps.globalFilter}
-            onGlobalFilterChange={dataGridProps.onGlobalFilterChange}
-            pagination={dataGridProps.pagination}
-            onPaginationChange={dataGridProps.onPaginationChange}
-            onPageChange={dataGridProps.onPageChange}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

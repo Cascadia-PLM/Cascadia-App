@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { InterfaceItem } from '@/items/types/interface'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { InterfaceTable } from '@/components/interfaces/InterfaceTable'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -31,7 +22,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation
 const interfacesSearchSchema = z.object({
@@ -98,17 +89,13 @@ function InterfacesListPage() {
   const searchParams = Route.useSearch()
   const filters = interfaceFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-  const {
-    items: interfaces,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<InterfaceItem>({
-    query: itemGridQuery<InterfaceItem>(filters),
-  })
+  const { items: interfaces, dataGridProps } = useServerDataGrid<InterfaceItem>(
+    {
+      query: itemGridQuery<InterfaceItem>(filters),
+    },
+  )
 
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
   const { context, contextLabel, isEditable } =
     useVersionContext(selectedDesignId)
 
@@ -157,24 +144,16 @@ function InterfacesListPage() {
 
   return (
     <PageContainer>
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">Interfaces</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            What joins the system elements: buses, networks, mounts and loops,
-            each an item in its own right
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
+      <PageHeader
+        title="Interfaces"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
         <Link
           to="/interfaces/new"
           search={selectedDesignId ? { designId: selectedDesignId } : {}}
@@ -184,40 +163,20 @@ function InterfacesListPage() {
             Create Interface
           </Button>
         </Link>
-      </div>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="Interface"
-        filters={filters}
-        total={total}
-        totalLabel="Total Interfaces"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="Interface" filters={filters} />
+
+      <InterfaceTable
+        interfaces={interfaces}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        serverSidePagination={dataGridProps.serverSidePagination}
+        totalRows={dataGridProps.totalRows}
+        onPageChange={dataGridProps.onPageChange}
+        isLoading={dataGridProps.isLoading}
       />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>All Interfaces</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'interface' : 'interfaces'} in the system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <InterfaceTable
-            interfaces={interfaces}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            serverSidePagination={dataGridProps.serverSidePagination}
-            totalRows={dataGridProps.totalRows}
-            onPageChange={dataGridProps.onPageChange}
-            isLoading={dataGridProps.isLoading}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

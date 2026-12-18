@@ -2,12 +2,11 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { TestPlan } from '@/items/types/testplan'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { TestPlanTable } from '@/components/tests'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
@@ -24,7 +23,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -95,18 +94,11 @@ function TestPlansListPage() {
 
   const filters = testPlanFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-
-  const {
-    items: testPlans,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<TestPlan>({
+  const { items: testPlans, dataGridProps } = useServerDataGrid<TestPlan>({
     query: itemGridQuery<TestPlan>(filters),
   })
 
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
 
   const { context, contextLabel, isEditable } =
     useVersionContext(selectedDesignId)
@@ -158,24 +150,16 @@ function TestPlansListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">Test Plans</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            Organise test cases into verification campaigns
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
+      <PageHeader
+        title="Test Plans"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
         <Link
           to="/test-plans/new"
           search={selectedDesignId ? { designId: selectedDesignId } : undefined}
@@ -185,15 +169,10 @@ function TestPlansListPage() {
             Create Test Plan
           </Button>
         </Link>
-      </div>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="TestPlan"
-        filters={filters}
-        total={total}
-        totalLabel="Total"
-      />
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="TestPlan" filters={filters} />
 
       {/* Table */}
       <Card>

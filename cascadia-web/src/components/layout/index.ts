@@ -18,3 +18,4 @@ export type {
   SidebarProps,
   ThemeToggleProps,
 } from './types'
+export { PageHeader } from './PageHeader'

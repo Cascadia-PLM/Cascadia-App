@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { LayoutGrid, List as ListIcon, Plus } from 'lucide-react'
 import type { Task } from '@cascadia/commons/items/types/task'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
 import {
@@ -22,7 +22,7 @@ import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { itemCollectionQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 const TASK_FILTERS: ItemFilters = { itemType: 'Task' }
 
@@ -123,44 +123,33 @@ function TasksListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-fg">Tasks</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manage your tasks with the kanban board
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant={viewMode === 'kanban' ? 'default' : 'outline'}
-            onClick={() => setViewMode('kanban')}
-          >
-            <LayoutGrid className="h-4 w-4 mr-2" />
-            Kanban
+      <PageHeader title="Tasks">
+        <Button
+          variant={viewMode === 'kanban' ? 'default' : 'outline'}
+          onClick={() => setViewMode('kanban')}
+        >
+          <LayoutGrid className="h-4 w-4 mr-2" />
+          Kanban
+        </Button>
+        <Button
+          variant={viewMode === 'list' ? 'default' : 'outline'}
+          onClick={() => setViewMode('list')}
+        >
+          <ListIcon className="h-4 w-4 mr-2" />
+          List
+        </Button>
+        <Link to="/tasks/new">
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Task
           </Button>
-          <Button
-            variant={viewMode === 'list' ? 'default' : 'outline'}
-            onClick={() => setViewMode('list')}
-          >
-            <ListIcon className="h-4 w-4 mr-2" />
-            List
-          </Button>
-          <Link to="/tasks/new">
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Create Task
-            </Button>
-          </Link>
-        </div>
-      </div>
+        </Link>
+      </PageHeader>
 
       {/* Stats - one card per Task lifecycle state, from configuration */}
-      <LifecycleStateCards
+      <LifecycleStateChips
         itemType="Task"
         filters={TASK_FILTERS}
-        total={tasks.length}
-        totalLabel="Total Tasks"
         counts={taskCountsByState}
       />
 

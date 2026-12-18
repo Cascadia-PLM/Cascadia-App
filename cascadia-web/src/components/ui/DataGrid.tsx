@@ -865,7 +865,7 @@ export function DataGrid<T>({
       )}
 
       {/* Table */}
-      <div className="rounded-md border border-border-strong">
+      <div className="overflow-hidden rounded-md border border-border-strong bg-surface">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (

@@ -2,25 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { IssueTable } from '@/components/issues/IssueTable'
 import { ImportButton } from '@/components/import/ImportButton'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -33,7 +24,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -106,19 +97,12 @@ function IssuesListPage() {
 
   const filters = issueFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-
-  const {
-    items: issues,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<Issue>({
+  const { items: issues, dataGridProps } = useServerDataGrid<Issue>({
     query: itemGridQuery<Issue>(filters),
   })
 
   // Get selected design from URL
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
 
   // Version context management
   const { context, contextLabel } = useVersionContext(selectedDesignId)
@@ -171,78 +155,45 @@ function IssuesListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">Issues</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            Track and manage quality issues, defects, and problems
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ImportButton
-            itemType="Issue"
-            onImportComplete={() => {
-              void invalidate('issues')
-            }}
-          />
-          <Link
-            to="/issues/new"
-            search={
-              selectedDesignId ? { designId: selectedDesignId } : undefined
-            }
-          >
-            <Button>
-              <Plus className="h-4 w-4 mr-2" />
-              Create Issue
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Issues"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
+        <ImportButton
+          itemType="Issue"
+          onImportComplete={() => {
+            void invalidate('issues')
+          }}
+        />
+        <Link
+          to="/issues/new"
+          search={selectedDesignId ? { designId: selectedDesignId } : undefined}
+        >
+          <Button>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Issue
+          </Button>
+        </Link>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="Issue"
-        filters={filters}
-        total={total}
-        totalLabel="Total Issues"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="Issue" filters={filters} />
+
+      <IssueTable
+        items={issues}
+        onEdit={handleEditIssue}
+        onDelete={handleDeleteIssue}
+        serverSidePagination={dataGridProps.serverSidePagination}
+        totalRows={dataGridProps.totalRows}
+        onPageChange={dataGridProps.onPageChange}
+        isLoading={dataGridProps.isLoading}
       />
-
-      {/* Issues Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Issues</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'issue' : 'issues'} in the system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <IssueTable
-            items={issues}
-            onEdit={handleEditIssue}
-            onDelete={handleDeleteIssue}
-            serverSidePagination={dataGridProps.serverSidePagination}
-            totalRows={dataGridProps.totalRows}
-            onPageChange={dataGridProps.onPageChange}
-            isLoading={dataGridProps.isLoading}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

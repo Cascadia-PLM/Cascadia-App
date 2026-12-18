@@ -41,13 +41,13 @@ export function RetryPrompt({
     <div
       className={cn(
         'flex items-center gap-3 p-4 rounded-lg',
-        'bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800',
+        'bg-danger-soft border border-danger-border',
         className,
       )}
       role="alert"
     >
-      <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 flex-shrink-0" />
-      <p className="text-sm text-red-600 dark:text-red-400 flex-1">{message}</p>
+      <AlertCircle className="h-5 w-5 text-danger-fg flex-shrink-0" />
+      <p className="text-sm text-danger-fg flex-1">{message}</p>
       <Button
         size="sm"
         variant="outline"
@@ -83,7 +83,7 @@ export function RetryPromptInline({
   return (
     <div
       className={cn(
-        'flex items-center gap-2 text-sm text-red-600 dark:text-red-400',
+        'flex items-center gap-2 text-sm text-danger-fg',
         className,
       )}
       role="alert"

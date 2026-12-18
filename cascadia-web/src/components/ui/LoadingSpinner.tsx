@@ -130,9 +130,7 @@ export function LoadingSpinner({
       </svg>
 
       {label && (
-        <p className="text-sm text-gray-600 dark:text-gray-400 animate-pulse">
-          {label}
-        </p>
+        <p className="text-sm text-fg-secondary animate-pulse">{label}</p>
       )}
     </div>
   )

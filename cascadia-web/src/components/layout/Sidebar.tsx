@@ -58,7 +58,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
   return (
     <aside
       ref={sidebarRef}
-      className="fixed top-0 left-0 h-full bg-white dark:bg-slate-950 text-gray-900 dark:text-white shadow-lg z-50 flex flex-col transition-all duration-300 ease-in-out"
+      className="fixed top-0 left-0 h-full bg-surface text-fg shadow-lg z-50 flex flex-col transition-all duration-300 ease-in-out"
       style={{ width: currentWidth }}
     >
       {/* Resize handle on right edge - only when open */}
@@ -73,7 +73,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
       )}
 
       <div
-        className={`flex items-center border-b border-gray-300 dark:border-gray-700 h-12 ${
+        className={`flex items-center border-b border-border-strong h-12 ${
           isOpen ? 'justify-between px-4' : 'justify-center px-2'
         }`}
       >
@@ -84,8 +84,8 @@ export function Sidebar({ currentPath }: SidebarProps) {
               onClick={() => setIsPinned(!isPinned)}
               className={`p-1.5 rounded-lg transition-colors ${
                 isPinned
-                  ? 'bg-cyan-100 dark:bg-cyan-900/50 text-cyan-600 dark:text-cyan-400'
-                  : 'hover:bg-gray-100 dark:hover:bg-gray-800'
+                  ? 'bg-accent-soft text-accent-fg'
+                  : 'hover:bg-surface-muted'
               }`}
               aria-label={isPinned ? 'Unpin menu' : 'Pin menu'}
               title={isPinned ? 'Unpin menu' : 'Pin menu open'}
@@ -95,7 +95,7 @@ export function Sidebar({ currentPath }: SidebarProps) {
           )}
           <button
             onClick={() => setIsOpen(!isOpen)}
-            className="p-1.5 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors"
+            className="p-1.5 hover:bg-surface-muted rounded-lg transition-colors"
             aria-label={isOpen ? 'Collapse menu' : 'Expand menu'}
             title={isOpen ? 'Collapse menu' : 'Expand menu'}
             data-testid="menu-button"

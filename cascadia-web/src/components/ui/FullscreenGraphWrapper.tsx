@@ -55,7 +55,7 @@ export function FullscreenGraphWrapper({
           <Button
             variant="outline"
             size="icon"
-            className="absolute top-2 right-2 z-10 bg-white/90 dark:bg-slate-800/90 hover:bg-white dark:hover:bg-slate-800 shadow-sm"
+            className="absolute top-2 right-2 z-10 bg-surface/90 hover:bg-surface shadow-sm"
             onClick={() => setIsFullscreen(true)}
             disabled={disabled}
             aria-label="Open fullscreen view"
@@ -71,26 +71,26 @@ export function FullscreenGraphWrapper({
       {/* Fullscreen dialog */}
       <DialogPrimitive.Root open={isFullscreen} onOpenChange={setIsFullscreen}>
         <DialogPrimitive.Portal>
-          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+          <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-overlay data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
           <DialogPrimitive.Content
             className={cn(
               'fixed inset-4 z-50 flex flex-col',
-              'bg-white dark:bg-slate-950',
-              'border border-slate-300 dark:border-slate-800 rounded-lg shadow-2xl',
+              'bg-surface',
+              'border border-border-strong rounded-lg shadow-2xl',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
               'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
             )}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-300 dark:border-slate-800 shrink-0">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-border-strong shrink-0">
               <div className="flex items-center gap-4">
                 <div>
-                  <DialogPrimitive.Title className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+                  <DialogPrimitive.Title className="text-lg font-semibold text-fg">
                     {title}
                   </DialogPrimitive.Title>
                   {subtitle && (
-                    <DialogPrimitive.Description className="text-sm text-slate-500 dark:text-slate-400">
+                    <DialogPrimitive.Description className="text-sm text-fg-muted">
                       {subtitle}
                     </DialogPrimitive.Description>
                   )}
@@ -128,7 +128,7 @@ export function FullscreenGraphWrapper({
 
             {/* Footer */}
             {footer && (
-              <div className="px-4 py-3 border-t border-slate-300 dark:border-slate-800 shrink-0">
+              <div className="px-4 py-3 border-t border-border-strong shrink-0">
                 {footer}
               </div>
             )}

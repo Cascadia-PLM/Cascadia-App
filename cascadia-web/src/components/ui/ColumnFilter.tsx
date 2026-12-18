@@ -66,8 +66,8 @@ export function ColumnFilterPopover({
       <PopoverTrigger asChild>
         <button
           className={cn(
-            'p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800',
-            isActive && 'text-cyan-600 dark:text-cyan-400',
+            'p-0.5 rounded hover:bg-surface-muted',
+            isActive && 'text-accent-fg',
           )}
           onClick={(e) => e.stopPropagation()}
           aria-label={`Filter ${columnHeader}`}
@@ -82,7 +82,7 @@ export function ColumnFilterPopover({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="space-y-3">
-          <div className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          <div className="text-sm font-medium text-fg-secondary">
             Filter {columnHeader}
           </div>
 
@@ -128,7 +128,7 @@ export function ColumnFilterPopover({
             <Button
               variant="ghost"
               size="sm"
-              className="w-full h-8 text-xs text-slate-500"
+              className="w-full h-8 text-xs text-fg-muted"
               onClick={() => {
                 onChange(
                   filterType === 'multiSelect'
@@ -189,7 +189,7 @@ export function TextFilterContent({
       {localValue && (
         <button
           onClick={() => handleChange('')}
-          className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+          className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
           aria-label="Clear filter text"
         >
           <X className="h-3.5 w-3.5" />
@@ -254,7 +254,7 @@ export function MultiSelectFilterContent({
       {options.map((option) => (
         <label
           key={option.value}
-          className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer text-sm"
+          className="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-surface-muted cursor-pointer text-sm"
         >
           <Checkbox
             checked={value.includes(option.value)}
@@ -295,7 +295,7 @@ export function RangeFilterContent({
   return (
     <div className="space-y-3">
       <div>
-        <label className="text-xs text-slate-500 mb-1 block">Min</label>
+        <label className="text-xs text-fg-muted mb-1 block">Min</label>
         <Input
           type="number"
           value={localMin}
@@ -305,7 +305,7 @@ export function RangeFilterContent({
         />
       </div>
       <div>
-        <label className="text-xs text-slate-500 mb-1 block">Max</label>
+        <label className="text-xs text-fg-muted mb-1 block">Max</label>
         <Input
           type="number"
           value={localMax}

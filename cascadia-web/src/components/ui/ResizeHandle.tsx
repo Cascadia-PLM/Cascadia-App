@@ -91,8 +91,8 @@ export function ResizeHandle({
       onMouseDown={handleMouseDown}
       className={cn(
         'absolute top-0 bottom-0 w-1 cursor-col-resize z-50',
-        'hover:bg-cyan-500/50 transition-colors',
-        isDragging && 'bg-cyan-500',
+        'hover:bg-accent/50 transition-colors',
+        isDragging && 'bg-accent',
         side === 'left' ? 'left-0' : 'right-0',
       )}
       role="separator"

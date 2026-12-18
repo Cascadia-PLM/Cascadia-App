@@ -18,8 +18,8 @@ export function SidebarNavItem({
     isOpen ? 'gap-3 p-3' : 'justify-center p-3'
   }`
 
-  const inactiveClasses = `${baseClasses} hover:bg-gray-100 dark:hover:bg-gray-800`
-  const activeClasses = `${baseClasses} bg-cyan-500 dark:bg-cyan-600 hover:bg-cyan-600 dark:hover:bg-cyan-700 text-white`
+  const inactiveClasses = `${baseClasses} hover:bg-surface-muted`
+  const activeClasses = `${baseClasses} bg-accent hover:bg-accent text-on-accent`
 
   return (
     <Link

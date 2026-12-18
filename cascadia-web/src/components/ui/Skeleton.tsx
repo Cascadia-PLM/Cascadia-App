@@ -24,7 +24,7 @@ const Skeleton = forwardRef<HTMLDivElement, SkeletonProps>(
       <div
         ref={ref}
         className={cn(
-          'animate-pulse bg-slate-200 dark:bg-slate-700',
+          'animate-pulse bg-surface-strong',
           variant === 'circular' && 'rounded-full',
           variant === 'text' && 'rounded h-4',
           variant === 'rectangular' && 'rounded',

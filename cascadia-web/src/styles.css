@@ -25,67 +25,253 @@
 @variant dark (.dark &);
 
 /*
- * ── Light-mode palette ──────────────────────────────────────────────────────
+ * ── Cascadia palette and design tokens ──────────────────────────────────────
  *
- * Light mode used to render on paper-white: `bg-white` cards sat on a
- * `bg-slate-50` page only 1.6% apart in perceptual lightness, so the layering
- * was invisible and the whole UI read as one glaring sheet. This block dims the
- * light end of every scale and, in doing so, opens the gaps between layers.
+ * Two colour ramps belong to Cascadia: `graphite` (the neutrals) and
+ * `blueprint` (the one accent). Everything else in the UI is named for what it
+ * is FOR — `bg-surface`, `text-fg-muted`, `border-border`, `bg-accent` — and
+ * those names are the only colours a component should reach for. The full
+ * list is the `@theme inline` block below; the direction behind it is in
+ * docs/development/ui-components.md ("Design tokens").
  *
- * HOW IT WORKS. Tailwind v4 compiles colour utilities to `var(--color-*)`
- * lookups — `.bg-white` is `background-color: var(--color-white)`, never a
- * literal. Redefining those variables here therefore recolours every existing
- * utility across the app with no class churn. The `:not(.dark)` scope is what
- * keeps it light-mode only: dark mode reads Tailwind's stock values, untouched.
- * (This block is unlayered and more specific than Tailwind's `@layer theme`
- * `:root, :host`, so it wins on both counts regardless of import order.)
+ * HOW THE TOKENS WORK. Each token is a CSS variable with a light value on
+ * `:root` and a dark value on `:root.dark`. `@theme inline` hands the variable
+ * to Tailwind, so `bg-surface` compiles to `background-color: var(--surface)`
+ * and follows the theme by itself. A component that uses tokens therefore
+ * needs no `dark:` variant for colour at all.
  *
- * THE RULES. Values are the stock Tailwind colours with lightness capped —
- * hue and chroma are preserved, and a step already darker than its cap is left
- * alone, so nothing here makes anything lighter.
+ * THE STOCK-PALETTE BRIDGE. Most screens still say `bg-slate-100` and
+ * `text-cyan-600`. Tailwind v4 compiles those to `var(--color-*)` lookups, so
+ * pointing `--color-slate-*`, `--color-gray-*` and `--color-zinc-*` at
+ * graphite, and `--color-cyan-*` and `--color-blue-*` at blueprint, recolours
+ * every one of them with no class churn. The bridge is what lets the palette
+ * land in one change; it is not a licence to keep writing stock classes. New
+ * code uses the tokens, and the bridge shrinks as screens move over.
  *
- *   surfaces   50 → 95.2%   100 → 92.8%   200 → 89.0%   300 → 84.5%
- *   white      → 97.6%, with a trace of the slate hue so cards sit in-family
- *   neutral muted   400 → 68.0%   500 → 53.5%
- *   accent text     600/700 → 3% darker
+ * `bg-white` is pure white in light mode again. It was dimmed to 97.6% when
+ * the page behind it was near-white; the graphite page (`canvas`) is now the
+ * darker layer, and white is the top surface that sits on it.
+ */
+:root {
+  --graphite-50: #f4f5f6;
+  --graphite-100: #ebedef;
+  --graphite-200: #dcdfe3;
+  --graphite-300: #c5cad0;
+  --graphite-400: #9299a1;
+  --graphite-500: #5e666f;
+  --graphite-600: #454c54;
+  --graphite-700: #363c43;
+  --graphite-800: #272d33;
+  --graphite-900: #15191d;
+  --graphite-950: #0e1114;
+
+  --blueprint-50: #f0f5fc;
+  --blueprint-100: #e0eaf8;
+  --blueprint-200: #c2d5f0;
+  --blueprint-300: #94b4e3;
+  --blueprint-400: #6a94d6;
+  --blueprint-500: #3f71c2;
+  --blueprint-600: #1d4f9e;
+  --blueprint-700: #173f80;
+  --blueprint-800: #133365;
+  --blueprint-900: #10294f;
+  --blueprint-950: #0a1a33;
+
+  /* The bridge: stock neutrals and stock blues resolve to the two ramps. */
+  --color-slate-50: var(--graphite-50);
+  --color-slate-100: var(--graphite-100);
+  --color-slate-200: var(--graphite-200);
+  --color-slate-300: var(--graphite-300);
+  --color-slate-400: var(--graphite-400);
+  --color-slate-500: var(--graphite-500);
+  --color-slate-600: var(--graphite-600);
+  --color-slate-700: var(--graphite-700);
+  --color-slate-800: var(--graphite-800);
+  --color-slate-900: var(--graphite-900);
+  --color-slate-950: var(--graphite-950);
+
+  --color-gray-50: var(--graphite-50);
+  --color-gray-100: var(--graphite-100);
+  --color-gray-200: var(--graphite-200);
+  --color-gray-300: var(--graphite-300);
+  --color-gray-400: var(--graphite-400);
+  --color-gray-500: var(--graphite-500);
+  --color-gray-600: var(--graphite-600);
+  --color-gray-700: var(--graphite-700);
+  --color-gray-800: var(--graphite-800);
+  --color-gray-900: var(--graphite-900);
+  --color-gray-950: var(--graphite-950);
+
+  --color-zinc-50: var(--graphite-50);
+  --color-zinc-100: var(--graphite-100);
+  --color-zinc-200: var(--graphite-200);
+  --color-zinc-300: var(--graphite-300);
+  --color-zinc-400: var(--graphite-400);
+  --color-zinc-500: var(--graphite-500);
+  --color-zinc-600: var(--graphite-600);
+  --color-zinc-700: var(--graphite-700);
+  --color-zinc-800: var(--graphite-800);
+  --color-zinc-900: var(--graphite-900);
+  --color-zinc-950: var(--graphite-950);
+
+  --color-cyan-50: var(--blueprint-50);
+  --color-cyan-100: var(--blueprint-100);
+  --color-cyan-200: var(--blueprint-200);
+  --color-cyan-300: var(--blueprint-300);
+  --color-cyan-400: var(--blueprint-400);
+  --color-cyan-500: var(--blueprint-500);
+  --color-cyan-600: var(--blueprint-600);
+  --color-cyan-700: var(--blueprint-700);
+  --color-cyan-800: var(--blueprint-800);
+  --color-cyan-900: var(--blueprint-900);
+  --color-cyan-950: var(--blueprint-950);
+
+  --color-blue-50: var(--blueprint-50);
+  --color-blue-100: var(--blueprint-100);
+  --color-blue-200: var(--blueprint-200);
+  --color-blue-300: var(--blueprint-300);
+  --color-blue-400: var(--blueprint-400);
+  --color-blue-500: var(--blueprint-500);
+  --color-blue-600: var(--blueprint-600);
+  --color-blue-700: var(--blueprint-700);
+  --color-blue-800: var(--blueprint-800);
+  --color-blue-900: var(--blueprint-900);
+  --color-blue-950: var(--blueprint-950);
+
+  /* ── Tokens, light ── */
+  --canvas: var(--graphite-50);
+  --surface: #ffffff;
+  --surface-muted: var(--graphite-100);
+  --surface-strong: var(--graphite-200);
+  --surface-stronger: var(--graphite-300);
+  --surface-inverse: var(--graphite-900);
+  --overlay: rgb(0 0 0 / 0.8);
+
+  --fg: var(--graphite-900);
+  --fg-secondary: var(--graphite-600);
+  --fg-muted: var(--graphite-500);
+  --fg-subtle: var(--graphite-400);
+  --fg-inverse: var(--graphite-50);
+
+  --border: var(--graphite-200);
+  --border-strong: var(--graphite-300);
+
+  --accent: var(--blueprint-600);
+  --accent-hover: var(--blueprint-700);
+  --accent-fg: var(--blueprint-600);
+  --accent-soft: var(--blueprint-100);
+  --on-accent: #ffffff;
+  --ring: var(--blueprint-600);
+
+  --danger: var(--color-red-600);
+  --danger-hover: var(--color-red-700);
+  --danger-fg: var(--color-red-600);
+  --danger-soft: var(--color-red-50);
+  --danger-border: var(--color-red-200);
+  --success: var(--color-green-600);
+  --success-hover: var(--color-green-700);
+  --success-fg: var(--color-green-600);
+  --success-soft: var(--color-green-50);
+  --success-border: var(--color-green-200);
+  --warning: var(--color-yellow-600);
+  --warning-hover: var(--color-yellow-700);
+  --warning-fg: var(--color-yellow-600);
+  --warning-soft: var(--color-yellow-50);
+  --warning-border: var(--color-yellow-200);
+}
+
+/* ── Tokens, dark ── Cards sit darker than the page, as they always have. */
+:root.dark {
+  --canvas: var(--graphite-900);
+  --surface: var(--graphite-950);
+  --surface-muted: var(--graphite-800);
+  --surface-strong: var(--graphite-700);
+  --surface-stronger: var(--graphite-600);
+  --surface-inverse: var(--graphite-50);
+
+  --fg: var(--graphite-50);
+  --fg-secondary: var(--graphite-300);
+  --fg-muted: var(--graphite-400);
+  --fg-subtle: var(--graphite-500);
+  --fg-inverse: var(--graphite-900);
+
+  --border: var(--graphite-800);
+  --border-strong: var(--graphite-700);
+
+  --accent: var(--blueprint-500);
+  --accent-hover: var(--blueprint-600);
+  --accent-fg: var(--blueprint-400);
+  --accent-soft: color-mix(in oklab, var(--blueprint-900) 50%, transparent);
+  --ring: var(--blueprint-400);
+
+  --danger-fg: var(--color-red-400);
+  --danger-soft: var(--color-red-950);
+  --danger-border: var(--color-red-800);
+  --success-fg: var(--color-green-400);
+  --success-soft: var(--color-green-950);
+  --success-border: var(--color-green-800);
+  --warning-fg: var(--color-yellow-400);
+  --warning-soft: var(--color-yellow-950);
+  --warning-border: var(--color-yellow-800);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-surface-strong: var(--surface-strong);
+  --color-surface-stronger: var(--surface-stronger);
+  --color-surface-inverse: var(--surface-inverse);
+  --color-overlay: var(--overlay);
+
+  --color-fg: var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-muted: var(--fg-muted);
+  --color-fg-subtle: var(--fg-subtle);
+  --color-fg-inverse: var(--fg-inverse);
+
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-ring: var(--ring);
+
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-success: var(--success);
+  --color-success-hover: var(--success-hover);
+  --color-success-fg: var(--success-fg);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-hover: var(--warning-hover);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-border: var(--warning-border);
+}
+
+/*
+ * ── Light-mode tuning of the remaining stock hues ───────────────────────────
  *
- * The last two lines are not decoration: dimming a surface costs contrast
- * against the text on it, and the muted/accent steps are where that mattered.
- * Dropping them buys it back — every pairing the app actually uses (body and
- * muted text on all three surfaces, `text-*-700` on `bg-*-100` chips,
- * `text-*-800` on `bg-*-100`, accent text on cards, white on filled buttons)
- * measures at or above where it sat before, and the warm-hue chips that used to
- * scrape AA at 4.50:1 now clear it. Chroma is trimmed only where darkening
- * pushed a colour outside sRGB, since clipping would have read as *more* vivid.
+ * The status and decorative hues (red, amber, green, purple, …) are still
+ * stock Tailwind, with the light end of each scale capped so chips and tinted
+ * panels do not glare on the graphite page:
  *
- * CAVEAT: in light mode `bg-white` is no longer #ffffff. That is the point —
- * treat it as "the top surface", not as the literal colour. To retune the
- * theme, move the caps here; do not reach for one-off colours in components.
+ *   50 → 95.2%   100 → 92.8%   200 → 89.0%   300 → 84.5%   600/700 → 3% darker
+ *
+ * Hue and chroma are preserved, and the darker accent steps buy back the
+ * contrast the dimmer surfaces cost: `text-*-700` on `bg-*-100` chips measure
+ * at or above stock. `:not(.dark)` keeps this light-mode only. The neutrals
+ * and the blues are not here — they are graphite and blueprint, above.
  */
 :root:not(.dark) {
-  --color-white: oklch(97.6% 0.003 250);
-
-  --color-slate-50: oklch(95.2% 0.003 247.858);
-  --color-slate-100: oklch(92.8% 0.007 247.896);
-  --color-slate-200: oklch(89% 0.013 255.508);
-  --color-slate-300: oklch(84.5% 0.022 252.894);
-  --color-slate-400: oklch(68% 0.04 256.788);
-  --color-slate-500: oklch(53.5% 0.046 257.417);
-
-  --color-gray-50: oklch(95.2% 0.002 247.839);
-  --color-gray-100: oklch(92.8% 0.003 264.542);
-  --color-gray-200: oklch(89% 0.006 264.531);
-  --color-gray-300: oklch(84.5% 0.01 258.338);
-  --color-gray-400: oklch(68% 0.022 261.325);
-  --color-gray-500: oklch(53.5% 0.027 264.364);
-
-  --color-zinc-50: oklch(95.2% 0 0);
-  --color-zinc-100: oklch(92.8% 0.001 286.375);
-  --color-zinc-200: oklch(89% 0.004 286.32);
-  --color-zinc-300: oklch(84.5% 0.006 286.286);
-  --color-zinc-400: oklch(68% 0.015 286.067);
-  --color-zinc-500: oklch(53.5% 0.016 285.938);
-
   --color-neutral-50: oklch(95.2% 0 0);
   --color-neutral-100: oklch(92.8% 0 0);
   --color-neutral-200: oklch(89% 0 0);
@@ -152,23 +338,11 @@
   --color-teal-600: oklch(57% 0.1 184.704);
   --color-teal-700: oklch(48.1% 0.084 186.391);
 
-  --color-cyan-50: oklch(95.2% 0.019 200.873);
-  --color-cyan-100: oklch(92.8% 0.045 203.388);
-  --color-cyan-200: oklch(89% 0.08 205.041);
-  --color-cyan-300: oklch(84.5% 0.127 207.078);
-  --color-cyan-600: oklch(57.9% 0.106 221.723);
-  --color-cyan-700: oklch(49% 0.091 223.128);
-
   --color-sky-50: oklch(95.2% 0.013 236.62);
   --color-sky-100: oklch(92.8% 0.026 236.824);
   --color-sky-200: oklch(89% 0.058 230.902);
   --color-sky-600: oklch(55.8% 0.132 241.966);
   --color-sky-700: oklch(47% 0.113 242.749);
-
-  --color-blue-50: oklch(95.2% 0.014 254.604);
-  --color-blue-100: oklch(92.8% 0.032 255.585);
-  --color-blue-600: oklch(51.6% 0.245 262.881);
-  --color-blue-700: oklch(45.8% 0.243 264.376);
 
   --color-indigo-50: oklch(95.2% 0.018 272.314);
   --color-indigo-100: oklch(92.8% 0.034 272.788);
@@ -212,11 +386,11 @@
    * the library's documented override hooks — it reads them ahead of its
    * `-default` values, so setting them here inherits into every <ReactFlow>.
    */
-  --xy-controls-button-background-color: var(--color-white);
-  --xy-controls-button-background-color-hover: var(--color-slate-100);
-  --xy-controls-button-border-color: var(--color-slate-200);
-  --xy-minimap-background-color: var(--color-white);
-  --xy-edge-label-background-color: var(--color-white);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--surface-muted);
+  --xy-controls-button-border-color: var(--border);
+  --xy-minimap-background-color: var(--surface);
+  --xy-edge-label-background-color: var(--surface);
 }
 
 /*
@@ -233,20 +407,16 @@
   /*
    * Chart tooltip surface. Recharts renders tooltips through inline styles, so
    * Tailwind's dark: variants can't reach them — these custom properties are
-   * how DashboardCharts stays theme-aware. Keep in sync with the slate scale
-   * as resolved above, not with stock Tailwind.
+   * how DashboardCharts stays theme-aware. They read the tokens, so they
+   * follow the theme with no dark override.
    */
-  --tooltip-bg: #f6f7f9; /* white */
-  --tooltip-border: #d5dbe3; /* slate-200 */
-  --tooltip-fg: #0f172a; /* slate-900 */
+  --tooltip-bg: var(--surface);
+  --tooltip-border: var(--border);
+  --tooltip-fg: var(--fg);
 }
 
 :root.dark {
   color-scheme: dark;
-
-  --tooltip-bg: #1e293b; /* slate-800 */
-  --tooltip-border: #334155; /* slate-700 */
-  --tooltip-fg: #f1f5f9; /* slate-100 */
 }
 
 body {
@@ -512,7 +682,7 @@ code {
 
 .bom-item-hover:hover {
   transform: translateX(4px);
-  box-shadow: -4px 0 0 0 #0891b2;
+  box-shadow: -4px 0 0 0 var(--accent);
 }
 
 /* Progress bar animation */

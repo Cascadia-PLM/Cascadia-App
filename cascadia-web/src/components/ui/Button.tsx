@@ -36,15 +36,13 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95 hover:scale-[1.02] hover:shadow-md [&_svg]:shrink-0'
 
     const variants = {
-      default: 'bg-cyan-600 text-white hover:bg-cyan-700',
-      destructive: 'bg-red-600 text-white hover:bg-red-700',
+      default: 'bg-accent text-on-accent hover:bg-accent-hover',
+      destructive: 'bg-danger text-on-accent hover:bg-danger-hover',
       outline:
-        'border border-slate-400 bg-transparent text-slate-900 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-100 dark:hover:bg-slate-800',
-      secondary:
-        'bg-slate-200 text-slate-900 hover:bg-slate-300 dark:bg-slate-700 dark:text-slate-100 dark:hover:bg-slate-600',
-      ghost:
-        'text-slate-900 hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800',
-      link: 'text-cyan-600 underline-offset-4 hover:underline dark:text-cyan-400',
+        'border border-border-strong bg-transparent text-fg hover:bg-surface-muted',
+      secondary: 'bg-surface-strong text-fg hover:bg-surface-stronger',
+      ghost: 'text-fg hover:bg-surface-muted',
+      link: 'text-accent-fg underline-offset-4 hover:underline',
     }
 
     const sizes = {

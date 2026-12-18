@@ -22,13 +22,13 @@ const Progress = forwardRef<HTMLDivElement, ProgressProps>(
         aria-valuemax={max}
         aria-valuenow={value}
         className={cn(
-          'relative h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700',
+          'relative h-2 w-full overflow-hidden rounded-full bg-surface-strong',
           className,
         )}
         {...props}
       >
         <div
-          className="h-full bg-cyan-600 transition-all duration-300 ease-in-out"
+          className="h-full bg-accent transition-all duration-300 ease-in-out"
           style={{ width: `${percentage}%` }}
         />
       </div>

@@ -4,13 +4,13 @@
   
   <defs>
     <linearGradient id="iconGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" style="stop-color:#475569;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#334155;stop-opacity:1" />
+      <stop offset="0%" style="stop-color:#454c54;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#272d33;stop-opacity:1" />
     </linearGradient>
     
     <linearGradient id="waveGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-      <stop offset="0%" style="stop-color:#0ea5e9;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#0284c7;stop-opacity:1" />
+      <stop offset="0%" style="stop-color:#3f71c2;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1d4f9e;stop-opacity:1" />
     </linearGradient>
     
     <clipPath id="hexClip">
@@ -48,6 +48,6 @@
   </g>
   
   <!-- Text -->
-  <text x="130" y="55" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="700" fill="#334155">CASCADIA</text>
-  <text x="130" y="85" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="500" fill="#0ea5e9" letter-spacing="6">PLM</text>
+  <text x="130" y="55" font-family="system-ui, -apple-system, sans-serif" font-size="42" font-weight="700" fill="#272d33">CASCADIA</text>
+  <text x="130" y="85" font-family="system-ui, -apple-system, sans-serif" font-size="18" font-weight="500" fill="#3f71c2" letter-spacing="6">PLM</text>
 </svg>

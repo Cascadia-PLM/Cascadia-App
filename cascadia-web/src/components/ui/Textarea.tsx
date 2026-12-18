@@ -14,12 +14,11 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <textarea
         className={cn(
-          'flex min-h-[80px] w-full rounded-md border border-slate-400 bg-white px-3 py-2 text-sm text-slate-900 ring-offset-white',
-          'placeholder:text-slate-500',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 focus-visible:ring-offset-2',
+          'flex min-h-[80px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-fg ring-offset-surface',
+          'placeholder:text-fg-muted',
+          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-50',
-          'dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:ring-offset-slate-950 dark:placeholder:text-slate-400',
-          error && 'border-red-500 focus-visible:ring-red-500',
+          error && 'border-danger focus-visible:ring-danger',
           className,
         )}
         ref={ref}

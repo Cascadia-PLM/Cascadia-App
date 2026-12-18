@@ -252,7 +252,7 @@ function EditableCell<T>({
     <div
       className={cn(
         enableEditing &&
-          'cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 -m-2 p-2 rounded',
+          'cursor-pointer hover:bg-surface-muted -m-2 p-2 rounded',
       )}
       onDoubleClick={() => enableEditing && setIsEditing(true)}
     >
@@ -532,7 +532,7 @@ export function DataGrid<T>({
           return (
             <button
               onClick={() => row.toggleExpanded()}
-              className="p-0.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded"
+              className="p-0.5 hover:bg-surface-muted rounded"
               aria-label={row.getIsExpanded() ? 'Collapse row' : 'Expand row'}
               aria-expanded={row.getIsExpanded()}
             >
@@ -582,7 +582,7 @@ export function DataGrid<T>({
               {/* Sort button */}
               {canSort && (
                 <button
-                  className="p-0.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="p-0.5 rounded hover:bg-surface-muted"
                   onClick={() =>
                     column.toggleSorting(column.getIsSorted() === 'asc')
                   }
@@ -625,12 +625,8 @@ export function DataGrid<T>({
           : ({ getValue }) => {
               const value = getValue()
               if (value === null || value === undefined)
-                return <span className="text-slate-400">-</span>
-              return (
-                <span className="text-slate-700 dark:text-slate-300">
-                  {String(value)}
-                </span>
-              )
+                return <span className="text-fg-subtle">-</span>
+              return <span className="text-fg-secondary">{String(value)}</span>
             },
         enableSorting: col.enableSorting !== false && enableSorting,
         filterFn,
@@ -815,7 +811,7 @@ export function DataGrid<T>({
           {enableGlobalFilter && (
             <div className="relative w-48">
               <Search
-                className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-slate-400"
+                className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-fg-subtle"
                 aria-hidden="true"
               />
               <Input
@@ -828,7 +824,7 @@ export function DataGrid<T>({
               {localSearchValue && (
                 <button
                   onClick={handleClearSearch}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
                   aria-label="Clear search"
                 >
                   <X className="h-3 w-3" />
@@ -843,7 +839,7 @@ export function DataGrid<T>({
               variant="ghost"
               size="sm"
               onClick={clearAllFilters}
-              className="h-7 px-2 text-xs text-slate-500"
+              className="h-7 px-2 text-xs text-fg-muted"
             >
               <X className="h-3 w-3 mr-1" />
               Clear
@@ -859,7 +855,7 @@ export function DataGrid<T>({
               variant="outline"
               size="sm"
               onClick={exportToCsv}
-              className="h-7 px-2 text-xs text-slate-600 dark:text-slate-400"
+              className="h-7 px-2 text-xs text-fg-secondary"
             >
               <Download className="h-3 w-3 mr-1" />
               Export
@@ -869,7 +865,7 @@ export function DataGrid<T>({
       )}
 
       {/* Table */}
-      <div className="rounded-md border border-slate-300 dark:border-slate-700">
+      <div className="rounded-md border border-border-strong">
         <Table>
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
@@ -904,9 +900,9 @@ export function DataGrid<T>({
                   colSpan={tableColumns.length}
                   className="h-12 text-center"
                 >
-                  <div className="flex flex-col items-center justify-center text-slate-500">
+                  <div className="flex flex-col items-center justify-center text-fg-muted">
                     <p className="text-xs font-medium">{emptyMessage}</p>
-                    <p className="text-[11px] text-slate-400">
+                    <p className="text-[11px] text-fg-subtle">
                       {emptyDescription}
                     </p>
                   </div>
@@ -988,10 +984,10 @@ export function DataGrid<T>({
 
       {/* Pagination */}
       {enablePagination && (
-        <div className="flex items-center justify-between text-[11px] text-slate-500">
+        <div className="flex items-center justify-between text-[11px] text-fg-muted">
           <div className="flex items-center gap-1">
             {isLoading ? (
-              <span className="text-slate-400">Loading...</span>
+              <span className="text-fg-subtle">Loading...</span>
             ) : (
               <span>
                 {(serverSidePagination && totalRows !== undefined
@@ -1047,7 +1043,7 @@ export function DataGrid<T>({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-border-strong text-fg-secondary hover:bg-surface-muted disabled:opacity-40 disabled:pointer-events-none"
               onClick={() => table.setPageIndex(0)}
               disabled={!table.getCanPreviousPage() || isLoading}
               aria-label="Go to first page"
@@ -1056,20 +1052,20 @@ export function DataGrid<T>({
             </button>
             <button
               type="button"
-              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-border-strong text-fg-secondary hover:bg-surface-muted disabled:opacity-40 disabled:pointer-events-none"
               onClick={() => table.previousPage()}
               disabled={!table.getCanPreviousPage() || isLoading}
               aria-label="Go to previous page"
             >
               <ChevronLeft className="h-4 w-4" strokeWidth={2.5} />
             </button>
-            <span className="px-1.5 text-slate-600 dark:text-slate-400 tabular-nums">
+            <span className="px-1.5 text-fg-secondary tabular-nums">
               {table.getState().pagination.pageIndex + 1}/
               {table.getPageCount() || 1}
             </span>
             <button
               type="button"
-              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-border-strong text-fg-secondary hover:bg-surface-muted disabled:opacity-40 disabled:pointer-events-none"
               onClick={() => table.nextPage()}
               disabled={!table.getCanNextPage() || isLoading}
               aria-label="Go to next page"
@@ -1078,7 +1074,7 @@ export function DataGrid<T>({
             </button>
             <button
               type="button"
-              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-border-strong text-fg-secondary hover:bg-surface-muted disabled:opacity-40 disabled:pointer-events-none"
               onClick={() => table.setPageIndex(table.getPageCount() - 1)}
               disabled={!table.getCanNextPage() || isLoading}
               aria-label="Go to last page"

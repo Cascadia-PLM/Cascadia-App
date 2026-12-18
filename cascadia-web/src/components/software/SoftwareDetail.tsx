@@ -499,7 +499,7 @@ export function SoftwareDetail({
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+              <h1 className="text-xl font-semibold text-fg">
                 {isCreateMode ? 'Create Software Item' : current.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (

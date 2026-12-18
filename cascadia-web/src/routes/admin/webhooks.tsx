@@ -211,9 +211,7 @@ function WebhooksPage() {
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Webhook size={32} className="text-cyan-600 dark:text-cyan-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            Webhooks
-          </h1>
+          <h1 className="text-xl font-semibold text-fg">Webhooks</h1>
         </div>
         <div className="flex items-center gap-2">
           <Button

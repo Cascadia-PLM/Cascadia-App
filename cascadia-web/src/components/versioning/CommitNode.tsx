@@ -124,7 +124,7 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
       className={`
         relative rounded-lg border-2 shadow-sm
         transition-all duration-200 cursor-pointer
-        hover:shadow-md hover:scale-[1.02]
+        hover:shadow-md
         ${colors.bg} ${colors.border}
         ${selected ? 'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900' : ''}
       `}

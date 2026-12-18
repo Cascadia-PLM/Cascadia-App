@@ -361,8 +361,8 @@ export function DataGrid<T>({
   defaultSorting = [],
   defaultColumnFilters = [],
   defaultGlobalFilter = '',
-  defaultPageSize = 10,
-  pageSizeOptions = [10, 20, 50, 100],
+  defaultPageSize = 50,
+  pageSizeOptions = [10, 25, 50, 100],
 }: DataGridProps<T>) {
   // Internal state (for uncontrolled mode) - initialized with defaults
   const [internalSorting, setInternalSorting] =
@@ -929,6 +929,9 @@ export function DataGrid<T>({
                         <TableCell
                           key={cell.id}
                           className={cn(
+                            // One line per row: long values end in an
+                            // ellipsis instead of doubling the row height.
+                            'max-w-[32rem] truncate',
                             meta?.align === 'right' && 'text-right',
                             meta?.align === 'center' && 'text-center',
                           )}
@@ -985,7 +988,7 @@ export function DataGrid<T>({
       {/* Pagination */}
       {enablePagination && (
         <div className="flex items-center justify-between text-[11px] text-fg-muted">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 whitespace-nowrap">
             {isLoading ? (
               <span className="text-fg-subtle">Loading...</span>
             ) : (
@@ -997,7 +1000,7 @@ export function DataGrid<T>({
                   : table.getState().pagination.pageIndex *
                       table.getState().pagination.pageSize +
                     1}
-                -
+                –
                 {Math.min(
                   (table.getState().pagination.pageIndex + 1) *
                     table.getState().pagination.pageSize,
@@ -1027,11 +1030,18 @@ export function DataGrid<T>({
               }}
               disabled={isLoading}
             >
-              <SelectTrigger className="w-14 h-6 text-[11px] px-1.5">
+              <SelectTrigger className="w-16 h-6! px-1.5! text-[11px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {pageSizeOptions.map((size) => (
+                {/* A caller's page size that is not among the options still
+                    has to show as the current value. */}
+                {(pageSizeOptions.includes(pagination.pageSize)
+                  ? pageSizeOptions
+                  : [...pageSizeOptions, pagination.pageSize].sort(
+                      (a, b) => a - b,
+                    )
+                ).map((size) => (
                   <SelectItem key={size} value={String(size)}>
                     {size}
                   </SelectItem>
@@ -1060,7 +1070,7 @@ export function DataGrid<T>({
               <ChevronLeft className="h-4 w-4" strokeWidth={2.5} />
             </button>
             <span className="px-1.5 text-fg-secondary tabular-nums">
-              {table.getState().pagination.pageIndex + 1}/
+              Page {table.getState().pagination.pageIndex + 1} of{' '}
               {table.getPageCount() || 1}
             </span>
             <button

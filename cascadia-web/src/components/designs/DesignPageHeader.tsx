@@ -108,9 +108,7 @@ export function DesignPageHeader({
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-                {design.code}
-              </h1>
+              <h1 className="text-xl font-semibold text-fg">{design.code}</h1>
               <Badge
                 className="text-base"
                 variant={

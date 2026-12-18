@@ -181,10 +181,10 @@ function ItemTypeConfigEditPage() {
             </Button>
           </Link>
           <div>
-            <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
+            <h1 className="text-xl font-semibold text-fg">
               Configure {codeConfig?.label ?? itemType}
             </h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-sm text-fg-muted mt-0.5">
               Type: <code className="text-sm">{itemType}</code>
             </p>
           </div>

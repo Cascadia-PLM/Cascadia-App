@@ -130,10 +130,8 @@ function WorkInstructionsListPage() {
             <ClipboardCheck className="h-6 w-6 text-sky-600 dark:text-sky-400" />
           </div>
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-              Work Instructions
-            </h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <h1 className="text-xl font-semibold text-fg">Work Instructions</h1>
+            <p className="text-sm text-fg-muted mt-0.5">
               Step-by-step manufacturing procedures
             </p>
           </div>

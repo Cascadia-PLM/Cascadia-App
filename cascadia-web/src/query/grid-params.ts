@@ -40,7 +40,7 @@ export interface GridParams {
   globalSearch?: string
 }
 
-export const DEFAULT_PAGE_SIZE = 10
+export const DEFAULT_PAGE_SIZE = 50
 
 /**
  * Grid state as it exists in the URL.

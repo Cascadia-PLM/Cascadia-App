@@ -45,7 +45,7 @@ const Input = forwardRef<HTMLInputElement, InputProps>(
           type={type}
           aria-invalid={ariaInvalid}
           className={cn(
-            'flex h-10 w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-fg ring-offset-surface transition-all',
+            'flex h-8 w-full rounded-md border border-border-strong bg-surface px-2.5 py-1 text-sm text-fg ring-offset-surface transition-all',
             'file:border-0 file:bg-transparent file:text-sm file:font-medium',
             'placeholder:text-fg-muted',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',

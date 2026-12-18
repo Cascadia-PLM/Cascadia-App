@@ -38,10 +38,10 @@ export function PageContainer({
 }: PageContainerProps) {
   return (
     <div
-      className={cn('min-h-screen bg-canvas p-8', className)}
+      className={cn('min-h-screen bg-canvas px-6 py-4', className)}
       data-testid={testId}
     >
-      <div className={cn(maxWidthClasses[maxWidth], 'mx-auto space-y-6')}>
+      <div className={cn(maxWidthClasses[maxWidth], 'mx-auto space-y-4')}>
         {children}
       </div>
     </div>

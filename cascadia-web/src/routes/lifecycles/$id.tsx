@@ -195,7 +195,7 @@ function EditLifecyclePage() {
               </Button>
               <div>
                 <div className="flex items-center gap-2">
-                  <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+                  <h1 className="text-xl font-semibold text-fg">
                     {definition.name}
                   </h1>
                   {getLifecycleTypeBadge()}

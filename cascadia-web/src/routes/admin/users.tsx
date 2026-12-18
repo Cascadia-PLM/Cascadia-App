@@ -49,9 +49,7 @@ function UsersPage() {
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
         <div className="flex items-center gap-2 mb-6">
           <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            User Management
-          </h1>
+          <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <p className="text-muted-foreground">Loading users...</p>
       </div>
@@ -63,9 +61,7 @@ function UsersPage() {
       <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
         <div className="flex items-center gap-2 mb-6">
           <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            User Management
-          </h1>
+          <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
           {error.message}
@@ -79,9 +75,7 @@ function UsersPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
-          <h1 className="text-3xl font-bold text-slate-900 dark:text-white">
-            User Management
-          </h1>
+          <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <Badge variant="secondary">
           {users.length} {users.length === 1 ? 'User' : 'Users'}

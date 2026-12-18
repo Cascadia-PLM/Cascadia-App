@@ -91,7 +91,6 @@ test.describe('Authentication - Smoke Tests', () => {
       )
 
       // Should redirect to dashboard (home page)
-      // Note: Login page has an 800ms animation delay before redirect
       await page.waitForURL('/', {
         timeout: 30000,
         waitUntil: 'domcontentloaded',

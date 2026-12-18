@@ -91,12 +91,10 @@ function ComponentCatalogPage() {
     <PageContainer>
       {/* Header */}
       <div className="flex items-center gap-3">
-        <Database className="w-8 h-8 text-slate-700 dark:text-slate-300" />
+        <Database className="w-5 h-5 text-fg-secondary" />
         <div>
-          <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-            Component Catalog
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
+          <h1 className="text-xl font-semibold text-fg">Component Catalog</h1>
+          <p className="text-sm text-fg-muted mt-0.5">
             Manage the reference library of real, purchasable components and raw
             stock materials
           </p>

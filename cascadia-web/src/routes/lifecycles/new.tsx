@@ -144,7 +144,7 @@ function NewLifecyclePage() {
                 <ArrowLeft className="h-5 w-5" />
               </Button>
               <div>
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+                <h1 className="text-xl font-semibold text-fg">
                   Create New Lifecycle
                 </h1>
                 <p className="text-sm text-slate-600 dark:text-slate-400">

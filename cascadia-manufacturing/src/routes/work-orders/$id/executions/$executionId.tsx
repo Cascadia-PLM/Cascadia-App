@@ -112,9 +112,7 @@ function ExecutionDetailContent({
             <ClipboardCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Execution Record
-            </h1>
+            <h1 className="text-xl font-semibold text-fg">Execution Record</h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
               {instruction.title}
               {execution.workOrder &&

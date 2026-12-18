@@ -107,9 +107,7 @@ export function ViewEditText({
             data-testid={testId}
           />
         ) : (
-          <span className="text-lg text-fg bg-surface-muted px-3 py-1.5 rounded-md">
-            {value || emptyText}
-          </span>
+          <span className="text-sm text-fg">{value || emptyText}</span>
         )}
       </dd>
     </div>
@@ -157,7 +155,7 @@ export function ViewEditTextarea({
             className="w-full"
           />
         ) : (
-          <span className="text-fg whitespace-pre-wrap bg-surface-muted px-3 py-1.5 rounded-md block">
+          <span className="text-sm text-fg whitespace-pre-wrap block">
             {value || emptyText}
           </span>
         )}
@@ -219,7 +217,7 @@ export function ViewEditSelect({
             </SelectContent>
           </Select>
         ) : (
-          <span className="text-lg text-fg bg-surface-muted px-3 py-1.5 rounded-md">
+          <span className="text-sm text-fg">
             {selectedOption?.label || emptyText}
           </span>
         )}
@@ -309,9 +307,7 @@ export function ViewEditNumber({
             ) : null}
           </div>
         ) : (
-          <span className="text-lg text-fg bg-surface-muted px-3 py-1.5 rounded-md">
-            {displayValue}
-          </span>
+          <span className="text-sm text-fg">{displayValue}</span>
         )}
       </dd>
     </div>
@@ -392,9 +388,7 @@ export function ViewEditCurrency({
             />
           </div>
         ) : (
-          <span className="text-lg font-semibold text-fg bg-surface-muted px-3 py-1.5 rounded-md">
-            {displayValue}
-          </span>
+          <span className="text-sm font-medium text-fg">{displayValue}</span>
         )}
       </dd>
     </div>
@@ -484,7 +478,7 @@ export function ViewEditStatic({
       <FieldLabel label={label} isEditing={false} />
       <dd
         className={cn(
-          'mt-1 text-fg bg-surface-muted px-3 py-1.5 rounded-md inline-block',
+          'mt-1 text-sm text-fg inline-block',
           mono && 'text-sm font-mono text-fg-secondary',
         )}
       >

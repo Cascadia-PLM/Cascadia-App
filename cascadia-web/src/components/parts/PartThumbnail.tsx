@@ -11,6 +11,7 @@ import {
 import { cn } from '@/utils'
 
 const sizeMap = {
+  xs: 24,
   sm: 32,
   md: 48,
   lg: 64,

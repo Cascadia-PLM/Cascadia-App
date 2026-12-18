@@ -24,7 +24,10 @@ const TableHeader = forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn('[&_tr]:border-b [&_tr]:border-border-strong', className)}
+    className={cn(
+      'bg-surface-muted [&_tr]:border-b [&_tr]:border-border-strong',
+      className,
+    )}
     {...props}
   />
 ))
@@ -94,7 +97,7 @@ const TableCell = forwardRef<
   <td
     ref={ref}
     className={cn(
-      'h-6 py-0 px-2 align-middle text-sm [&:has([role=checkbox])]:pr-0',
+      'h-7 py-0 px-2 align-middle text-[13px] [&:has([role=checkbox])]:pr-0',
       className,
     )}
     {...props}

@@ -83,10 +83,8 @@ function WorkOrdersListPage() {
             <Wrench className="h-6 w-6 text-orange-600 dark:text-orange-400" />
           </div>
           <div>
-            <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-              Work Orders
-            </h1>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <h1 className="text-xl font-semibold text-fg">Work Orders</h1>
+            <p className="text-sm text-fg-muted mt-0.5">
               Manufacturing execution and tracking
             </p>
           </div>

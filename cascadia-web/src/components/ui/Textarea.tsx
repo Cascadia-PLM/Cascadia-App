@@ -14,7 +14,7 @@ const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <textarea
         className={cn(
-          'flex min-h-[80px] w-full rounded-md border border-border-strong bg-surface px-3 py-2 text-sm text-fg ring-offset-surface',
+          'flex min-h-[64px] w-full rounded-md border border-border-strong bg-surface px-2.5 py-1.5 text-sm text-fg ring-offset-surface',
           'placeholder:text-fg-muted',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
           'disabled:cursor-not-allowed disabled:opacity-50',

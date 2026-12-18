@@ -76,7 +76,7 @@ function NewWorkInstructionPage() {
             <ClipboardCheck className="h-6 w-6 text-sky-600 dark:text-sky-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+            <h1 className="text-xl font-semibold text-fg">
               New Work Instruction
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">

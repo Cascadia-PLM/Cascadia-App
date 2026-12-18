@@ -80,7 +80,6 @@ setup('global setup', async ({ page, context }) => {
   })
   await page.getByRole('button', { name: 'Sign in', exact: true }).click()
 
-  // The login page animates for 800ms before redirecting.
   await page.waitForURL('/', { timeout: 30000, waitUntil: 'domcontentloaded' })
   console.log('  ✓ Signed in')
 

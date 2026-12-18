@@ -74,7 +74,7 @@ function WorkOrderDetailPage() {
             </div>
             <div>
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
+                <h1 className="text-xl font-semibold text-fg">
                   {workOrder.workOrderNumber}
                 </h1>
                 <WorkOrderStatusBadge status={workOrder.status} />

@@ -133,9 +133,7 @@ function WorkspaceDetailPage() {
           <div>
             <div className="flex items-center gap-3">
               <GitBranch className="h-8 w-8 text-cyan-500" />
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-                {displayName}
-              </h1>
+              <h1 className="text-xl font-semibold text-fg">{displayName}</h1>
               <Badge variant="secondary" className="text-base">
                 Workspace
               </Badge>

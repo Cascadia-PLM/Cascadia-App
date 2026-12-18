@@ -92,7 +92,7 @@ export function PartTable({
       meta: { width: '48px' },
       cell: ({ row }) =>
         row.original.id ? (
-          <PartThumbnail itemId={row.original.id} size="sm" preview />
+          <PartThumbnail itemId={row.original.id} size="xs" preview />
         ) : null,
     },
     {

@@ -69,10 +69,8 @@ function NewProgramPage() {
           </Button>
         </Link>
         <div>
-          <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-            Create New Program
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-1">
+          <h1 className="text-xl font-semibold text-fg">Create New Program</h1>
+          <p className="text-sm text-fg-muted mt-0.5">
             Enter the details for the new program
           </p>
         </div>

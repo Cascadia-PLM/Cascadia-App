@@ -116,12 +116,8 @@ function DashboardPage() {
     <PageContainer>
       {/* Header */}
       <div>
-        <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-          Dashboard
-        </h1>
-        <p className="text-slate-600 dark:text-slate-400 mt-2">
-          Welcome to Cascadia PLM
-        </p>
+        <h1 className="text-xl font-semibold text-fg">Dashboard</h1>
+        <p className="text-sm text-fg-muted mt-0.5">Welcome to Cascadia PLM</p>
       </div>
 
       {/* Dashboard Cards */}

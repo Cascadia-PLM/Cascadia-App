@@ -92,10 +92,8 @@ function LifecyclesListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-            Lifecycles
-          </h1>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
+          <h1 className="text-xl font-semibold text-fg">Lifecycles</h1>
+          <p className="text-sm text-fg-muted mt-0.5">
             Unified lifecycle management for all item types
           </p>
         </div>

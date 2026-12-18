@@ -45,9 +45,7 @@ export function CadGenerationPanel({
           <div
             className={cn(
               'h-full rounded-full transition-all duration-500',
-              failed > 0
-                ? 'bg-gradient-to-r from-cyan-500 to-amber-500'
-                : 'bg-cyan-500',
+              failed > 0 ? 'bg-accent' : 'bg-cyan-500',
             )}
             style={{ width: `${progress}%` }}
           />

@@ -33,7 +33,7 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     // icon-only button squeezes its glyph to the leftover width — to nothing
     // at all once the padding exceeds the button.
     const baseStyles =
-      'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-95 hover:scale-[1.02] hover:shadow-md [&_svg]:shrink-0'
+      'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium ring-offset-surface transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:shrink-0'
 
     const variants = {
       default: 'bg-accent text-on-accent hover:bg-accent-hover',
@@ -46,10 +46,10 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     }
 
     const sizes = {
-      default: 'h-10 px-4 py-2',
-      sm: 'h-9 rounded-md px-3',
-      lg: 'h-11 rounded-md px-8',
-      icon: 'h-10 w-10',
+      default: 'h-8 px-3',
+      sm: 'h-7 rounded-md px-2.5 text-xs',
+      lg: 'h-9 rounded-md px-5',
+      icon: 'h-8 w-8',
     }
 
     return (

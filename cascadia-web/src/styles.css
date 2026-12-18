@@ -469,59 +469,6 @@ code {
   background-color: rgba(107, 114, 128, 0.5);
 }
 
-/* Gear animations */
-@keyframes gear-slow-cw {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes gear-slow-ccw {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(-360deg);
-  }
-}
-
-@keyframes gear-fast-cw {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes gear-fast-ccw {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(-360deg);
-  }
-}
-
-.animate-gear-slow-cw {
-  animation: gear-slow-cw 20s linear infinite;
-}
-
-.animate-gear-slow-ccw {
-  animation: gear-slow-ccw 20s linear infinite;
-}
-
-.animate-gear-fast-cw {
-  animation: gear-fast-cw 1s linear infinite;
-}
-
-.animate-gear-fast-ccw {
-  animation: gear-fast-ccw 1s linear infinite;
-}
-
 /* Loading spinner animation */
 @keyframes spin-smooth {
   from {

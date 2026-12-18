@@ -163,9 +163,7 @@ function TestCasesListPage() {
       <div className="flex items-center justify-between">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
-              Test Cases
-            </h1>
+            <h1 className="text-xl font-semibold text-fg">Test Cases</h1>
             {selectedDesignId && (
               <Badge variant={getContextBadgeVariant()} className="text-sm">
                 {contextLabel}

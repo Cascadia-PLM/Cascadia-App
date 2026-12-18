@@ -160,7 +160,7 @@ function UserDetailPage() {
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <h1 className="text-4xl font-bold text-slate-900 dark:text-white">
+              <h1 className="text-xl font-semibold text-fg">
                 {user.name || user.email}
               </h1>
               <Badge variant={user.active ? 'success' : 'destructive'}>

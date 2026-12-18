@@ -78,9 +78,7 @@ function NewWorkOrderPage() {
             <Wrench className="h-6 w-6 text-orange-600 dark:text-orange-400" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">
-              New Work Order
-            </h1>
+            <h1 className="text-xl font-semibold text-fg">New Work Order</h1>
             <p className="text-sm text-slate-600 dark:text-slate-400">
               Create a manufacturing work order
             </p>

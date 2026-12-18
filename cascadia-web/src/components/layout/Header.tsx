@@ -58,7 +58,7 @@ export function Header() {
   return (
     <>
       <header
-        className="sticky top-0 z-40 h-12 px-4 flex items-center justify-between gap-4 bg-surface/95 backdrop-blur-sm text-fg shadow-md border-b border-border-strong transition-[margin] duration-300 ease-in-out"
+        className="sticky top-0 z-40 h-12 px-4 flex items-center justify-between gap-4 bg-surface text-fg border-b border-border-strong transition-[margin] duration-300 ease-in-out"
         style={{
           marginLeft: sidebarOpen ? sidebarWidth : sidebarCollapsedWidth,
           marginRight: chatPanelOpen ? chatPanelWidth : 0,

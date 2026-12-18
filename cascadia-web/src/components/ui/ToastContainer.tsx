@@ -7,23 +7,17 @@ import { useToast } from '@/hooks/useToast'
 import { cn } from '@/utils'
 
 const variantStyles: Record<ToastVariant, string> = {
-  default: 'bg-white border-gray-300 dark:bg-gray-800 dark:border-gray-700',
-  success:
-    'bg-green-50 border-green-200 dark:bg-green-950 dark:border-green-800',
-  warning:
-    'bg-yellow-50 border-yellow-200 dark:bg-yellow-950 dark:border-yellow-800',
-  destructive: 'bg-red-50 border-red-200 dark:bg-red-950 dark:border-red-800',
+  default: 'bg-surface border-border-strong',
+  success: 'bg-success-soft border-success-border',
+  warning: 'bg-warning-soft border-warning-border',
+  destructive: 'bg-danger-soft border-danger-border',
 }
 
 const variantIcons: Record<ToastVariant, React.ReactNode> = {
-  default: <Info className="h-5 w-5 text-gray-500 dark:text-gray-400" />,
-  success: (
-    <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
-  ),
-  warning: (
-    <AlertTriangle className="h-5 w-5 text-yellow-600 dark:text-yellow-400" />
-  ),
-  destructive: <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />,
+  default: <Info className="h-5 w-5 text-fg-muted" />,
+  success: <CheckCircle2 className="h-5 w-5 text-success-fg" />,
+  warning: <AlertTriangle className="h-5 w-5 text-warning-fg" />,
+  destructive: <XCircle className="h-5 w-5 text-danger-fg" />,
 }
 
 /**
@@ -55,11 +49,9 @@ export function ToastContainer() {
               {variantIcons[toast.variant]}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="font-medium text-sm text-gray-900 dark:text-white">
-                {toast.title}
-              </p>
+              <p className="font-medium text-sm text-fg">{toast.title}</p>
               {toast.description && (
-                <p className="text-sm text-gray-600 dark:text-gray-300 mt-1">
+                <p className="text-sm text-fg-secondary mt-1">
                   {toast.description}
                 </p>
               )}
@@ -67,7 +59,7 @@ export function ToastContainer() {
                 <button
                   type="button"
                   onClick={toast.action.onClick}
-                  className="text-sm font-medium text-cyan-600 dark:text-cyan-400 mt-2 hover:underline focus:outline-none focus:ring-2 focus:ring-cyan-600 focus:ring-offset-2 rounded"
+                  className="text-sm font-medium text-accent-fg mt-2 hover:underline focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded"
                 >
                   {toast.action.label}
                 </button>
@@ -76,7 +68,7 @@ export function ToastContainer() {
             <button
               type="button"
               onClick={() => removeToast(toast.id)}
-              className="flex-shrink-0 text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white focus:outline-none focus:ring-2 focus:ring-cyan-600 focus:ring-offset-2 rounded"
+              className="flex-shrink-0 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded"
               aria-label="Dismiss notification"
             >
               <X className="h-4 w-4" />

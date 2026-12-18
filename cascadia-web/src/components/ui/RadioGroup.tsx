@@ -26,12 +26,10 @@ const RadioGroupItem = forwardRef<
   <RadioGroupPrimitive.Item
     ref={ref}
     className={cn(
-      'aspect-square h-4 w-4 rounded-full border border-slate-300 ring-offset-white',
-      'focus:outline-none focus-visible:ring-2 focus-visible:ring-slate-950 focus-visible:ring-offset-2',
+      'aspect-square h-4 w-4 rounded-full border border-border-strong ring-offset-surface',
+      'focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
       'disabled:cursor-not-allowed disabled:opacity-50',
-      'data-[state=checked]:border-slate-900 data-[state=checked]:text-slate-900',
-      'dark:border-slate-600 dark:ring-offset-slate-950 dark:focus-visible:ring-slate-300',
-      'dark:data-[state=checked]:border-slate-50 dark:data-[state=checked]:text-slate-50',
+      'data-[state=checked]:border-fg data-[state=checked]:text-fg',
       className,
     )}
     {...props}

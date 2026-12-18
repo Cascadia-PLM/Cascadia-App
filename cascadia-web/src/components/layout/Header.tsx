@@ -58,7 +58,7 @@ export function Header() {
   return (
     <>
       <header
-        className="sticky top-0 z-40 h-12 px-4 flex items-center justify-between gap-4 bg-white/95 dark:bg-gray-800/95 backdrop-blur-sm text-gray-900 dark:text-white shadow-md border-b border-gray-300 dark:border-gray-700 transition-[margin] duration-300 ease-in-out"
+        className="sticky top-0 z-40 h-12 px-4 flex items-center justify-between gap-4 bg-surface/95 backdrop-blur-sm text-fg shadow-md border-b border-border-strong transition-[margin] duration-300 ease-in-out"
         style={{
           marginLeft: sidebarOpen ? sidebarWidth : sidebarCollapsedWidth,
           marginRight: chatPanelOpen ? chatPanelWidth : 0,
@@ -79,11 +79,9 @@ export function Header() {
           >
             <img src={cascadiaLogo} alt="Cascadia PLM" className="h-6 w-6" />
             <span className="text-base font-bold">Cascadia</span>
-            <span className="text-xs text-gray-500 dark:text-gray-400 font-normal">
-              PLM
-            </span>
+            <span className="text-xs text-fg-muted font-normal">PLM</span>
           </Link>
-          <div className="w-px h-5 bg-gray-300 dark:bg-gray-600" />
+          <div className="w-px h-5 bg-surface-stronger" />
           <StartTourButton />
           <ThemeToggle />
           {user && <ProfileDropdown user={user} onLogout={handleLogout} />}

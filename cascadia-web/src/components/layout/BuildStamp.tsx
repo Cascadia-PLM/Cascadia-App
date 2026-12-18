@@ -29,12 +29,12 @@ export function BuildStamp({ isOpen }: { isOpen: boolean }) {
 
   return (
     <div
-      className={`shrink-0 border-t border-gray-300 dark:border-gray-700 ${
+      className={`shrink-0 border-t border-border-strong ${
         isOpen ? 'px-4 py-2' : 'px-1 py-2'
       }`}
     >
       <p
-        className={`select-all truncate font-mono text-[11px] leading-none text-gray-500 dark:text-gray-500 ${
+        className={`select-all truncate font-mono text-[11px] leading-none text-fg-muted ${
           isOpen ? '' : 'text-center'
         }`}
         title={title}

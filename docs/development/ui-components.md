@@ -60,6 +60,53 @@ Or from the barrel export:
 import { Button, Input, Card } from '@/components/ui'
 ```
 
+## Design tokens
+
+Colour in the UI comes from a small set of named tokens defined in
+`cascadia-web/src/styles.css`. A token is named for what it is for, has a light
+value and a dark value, and switches with the theme by itself, so a component
+that uses tokens needs no `dark:` variant for colour.
+
+```tsx
+// Wrong: a raw palette class, plus a second class for dark mode
+<div className="bg-white text-slate-900 border-slate-300 dark:bg-slate-950 dark:text-slate-50 dark:border-slate-700" />
+
+// Correct: tokens
+<div className="bg-surface text-fg border-border-strong" />
+```
+
+| Token                                                 | Use for                                                    |
+| ----------------------------------------------------- | ---------------------------------------------------------- |
+| `canvas`                                              | The page behind everything                                 |
+| `surface`                                             | Cards, tables, dialogs, inputs: whatever sits on the page  |
+| `surface-muted`, `surface-strong`, `surface-stronger` | Hover and selected rows, chips, tracks, in rising emphasis |
+| `surface-inverse` with `fg-inverse`                   | Tooltips and other dark-on-light reversals                 |
+| `fg`, `fg-secondary`, `fg-muted`, `fg-subtle`         | Text, from primary down to placeholder-level               |
+| `border`, `border-strong`                             | Dividers; edges of controls and cards                      |
+| `accent`, `accent-hover` with `on-accent`             | The primary button and the selected state                  |
+| `accent-fg`, `accent-soft`                            | Links and accent-coloured text; a tinted accent background |
+| `ring`                                                | Focus rings                                                |
+| `danger`, `success`, `warning` (+ `-hover`)           | Solid status fills, with `on-accent` text                  |
+| `…-fg`, `…-soft`, `…-border` for each status          | Status text and icons; a tinted status panel and its edge  |
+| `overlay`                                             | The scrim behind a dialog                                  |
+
+Each works with any colour utility: `bg-surface`, `text-fg-muted`,
+`border-border`, `ring-ring`, `bg-accent/50`.
+
+Two ramps sit under the tokens: `graphite` (the neutrals) and `blueprint` (the
+one accent). Components do not use the ramps directly.
+
+**The bridge.** Screens that have not moved yet still say `bg-slate-100` or
+`text-cyan-600`. `styles.css` points the stock `slate`, `gray` and `zinc`
+scales at graphite, and `cyan` and `blue` at blueprint, so those screens took
+the new palette without being edited. That is a migration aid. New code, and
+any class list a pull request is already rewriting, uses the tokens. The base
+components in `components/ui/` and the shell in `components/layout/` are fully
+on tokens and are the reference.
+
+Colours handed to a library as a literal (chart series, graph edges, the CAD
+viewer) are not covered by either mechanism and are still stock values.
+
 ## The cn() Utility
 
 Use `cn()` from `@/utils` to merge class names. It wraps `clsx` for conditional and composable class strings:

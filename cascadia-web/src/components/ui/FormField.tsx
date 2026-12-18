@@ -94,7 +94,7 @@ export function FormField({
         <Label htmlFor={fieldId}>
           {label}
           {required && (
-            <span className="text-red-500 ml-1" aria-hidden="true">
+            <span className="text-danger-fg ml-1" aria-hidden="true">
               *
             </span>
           )}
@@ -102,16 +102,12 @@ export function FormField({
       )}
       {childrenWithAriaProps}
       {helpText && !error && (
-        <p id={helpId} className="text-sm text-slate-500 dark:text-slate-400">
+        <p id={helpId} className="text-sm text-fg-muted">
           {helpText}
         </p>
       )}
       {error && (
-        <p
-          id={errorId}
-          role="alert"
-          className="text-sm text-red-600 dark:text-red-400"
-        >
+        <p id={errorId} role="alert" className="text-sm text-danger-fg">
           {error}
         </p>
       )}

@@ -85,14 +85,14 @@ function NavGroup({
           type="button"
           onClick={onToggle}
           aria-expanded={!collapsed}
-          className="mt-6 mb-2 w-full flex items-center justify-between px-3 text-xs font-semibold text-gray-500 uppercase tracking-wider hover:text-gray-700 dark:hover:text-gray-300"
+          className="mt-6 mb-2 w-full flex items-center justify-between px-3 text-xs font-semibold text-fg-muted uppercase tracking-wider hover:text-fg-secondary"
           data-testid={`nav-group-toggle-${group.id}`}
         >
           <span>{group.label}</span>
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
         </button>
       ) : (
-        <div className="my-2 border-t border-gray-300 dark:border-gray-700" />
+        <div className="my-2 border-t border-border-strong" />
       )}
       {!collapsed &&
         group.items.map((item) => (
@@ -114,12 +114,12 @@ function NavGroup({
 function SectionHeader({ label, isOpen }: { label: string; isOpen: boolean }) {
   if (isOpen) {
     return (
-      <div className="mt-6 mb-2 px-3 text-xs font-semibold text-gray-500 dark:text-gray-500 uppercase tracking-wider">
+      <div className="mt-6 mb-2 px-3 text-xs font-semibold text-fg-muted uppercase tracking-wider">
         {label}
       </div>
     )
   }
-  return <div className="my-2 border-t border-gray-300 dark:border-gray-700" />
+  return <div className="my-2 border-t border-border-strong" />
 }
 
 export function SidebarNav({

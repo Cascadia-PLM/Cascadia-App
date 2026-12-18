@@ -14,8 +14,8 @@ export function NavSubItem({
 }: NavSubItemProps) {
   const baseClasses =
     'flex items-center gap-3 p-2 rounded-lg transition-colors mb-1 text-sm'
-  const inactiveClasses = `${baseClasses} hover:bg-gray-100 dark:hover:bg-gray-800`
-  const activeClasses = `${baseClasses} bg-cyan-100 dark:bg-cyan-900/50 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-900/50`
+  const inactiveClasses = `${baseClasses} hover:bg-surface-muted`
+  const activeClasses = `${baseClasses} bg-accent-soft text-accent-fg hover:bg-accent-soft`
 
   return (
     <Link

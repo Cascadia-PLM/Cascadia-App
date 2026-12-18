@@ -9,7 +9,7 @@ import { cn } from '@/utils'
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?:
     'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
-  size?: 'default' | 'sm' | 'lg' | 'icon'
+  size?: 'default' | 'sm' | 'lg' | 'icon' | 'icon-sm'
   asChild?: boolean
 }
 
@@ -50,6 +50,8 @@ const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       sm: 'h-7 rounded-md px-2.5 text-xs',
       lg: 'h-9 rounded-md px-5',
       icon: 'h-8 w-8',
+      // For a control inside a table row, where 32px would set the row height.
+      'icon-sm': 'h-6 w-6',
     }
 
     return (

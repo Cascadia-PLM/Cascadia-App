@@ -2,25 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { DocumentTable } from '@/components/documents/DocumentTable'
 import { ImportButton } from '@/components/import/ImportButton'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -33,7 +24,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -105,19 +96,12 @@ function DocumentsListPage() {
 
   const filters = documentFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-
-  const {
-    items: documents,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<Document>({
+  const { items: documents, dataGridProps } = useServerDataGrid<Document>({
     query: itemGridQuery<Document>(filters),
   })
 
   // Get selected design from URL
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
 
   // Version context management
   const { context, contextLabel, isEditable } =
@@ -175,83 +159,50 @@ function DocumentsListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">Documents</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            Manage your document library
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ImportButton
-            itemType="Document"
-            designId={selectedDesignId}
-            onImportComplete={() => {
-              void invalidate('documents')
-            }}
-          />
-          <Link
-            to="/documents/new"
-            search={
-              selectedDesignId ? { designId: selectedDesignId } : undefined
-            }
-            data-testid="create-document-link"
+      <PageHeader
+        title="Documents"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
+        <ImportButton
+          itemType="Document"
+          designId={selectedDesignId}
+          onImportComplete={() => {
+            void invalidate('documents')
+          }}
+        />
+        <Link
+          to="/documents/new"
+          search={selectedDesignId ? { designId: selectedDesignId } : undefined}
+          data-testid="create-document-link"
+        >
+          <Button
+            disabled={!isEditable && context.type !== 'main'}
+            data-testid="create-document-button"
           >
-            <Button
-              disabled={!isEditable && context.type !== 'main'}
-              data-testid="create-document-button"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Document
-            </Button>
-          </Link>
-        </div>
-      </div>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Document
+          </Button>
+        </Link>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="Document"
-        filters={filters}
-        total={total}
-        totalLabel="Total Documents"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="Document" filters={filters} />
+
+      <DocumentTable
+        documents={documents}
+        onEdit={handleEditDocument}
+        onDelete={handleDeleteDocument}
+        serverSidePagination={dataGridProps.serverSidePagination}
+        totalRows={dataGridProps.totalRows}
+        onPageChange={dataGridProps.onPageChange}
+        isLoading={dataGridProps.isLoading}
       />
-
-      {/* Documents Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Documents</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'document' : 'documents'} in the system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DocumentTable
-            documents={documents}
-            onEdit={handleEditDocument}
-            onDelete={handleDeleteDocument}
-            serverSidePagination={dataGridProps.serverSidePagination}
-            totalRows={dataGridProps.totalRows}
-            onPageChange={dataGridProps.onPageChange}
-            isLoading={dataGridProps.isLoading}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

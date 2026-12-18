@@ -2,25 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { Requirement } from '@/items/types/requirement'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { RequirementTable } from '@/components/requirements/RequirementTable'
 import { ImportButton } from '@/components/import/ImportButton'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -33,7 +24,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -106,19 +97,14 @@ function RequirementsListPage() {
 
   const filters = requirementFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-
-  const {
-    items: requirements,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<Requirement>({
-    query: itemGridQuery<Requirement>(filters),
-  })
+  const { items: requirements, dataGridProps } = useServerDataGrid<Requirement>(
+    {
+      query: itemGridQuery<Requirement>(filters),
+    },
+  )
 
   // Get selected design from URL
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
 
   // Version context management
   const { context, contextLabel, isEditable } =
@@ -176,79 +162,46 @@ function RequirementsListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">Requirements</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            Manage your requirements library
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <ImportButton
-            itemType="Requirement"
-            designId={selectedDesignId}
-            onImportComplete={() => {
-              void invalidate('requirements')
-            }}
-          />
-          <Link
-            to="/requirements/new"
-            search={
-              selectedDesignId ? { designId: selectedDesignId } : undefined
-            }
-          >
-            <Button disabled={!isEditable && context.type !== 'main'}>
-              <Plus className="h-4 w-4 mr-2" />
-              Create Requirement
-            </Button>
-          </Link>
-        </div>
-      </div>
+      <PageHeader
+        title="Requirements"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
+        <ImportButton
+          itemType="Requirement"
+          designId={selectedDesignId}
+          onImportComplete={() => {
+            void invalidate('requirements')
+          }}
+        />
+        <Link
+          to="/requirements/new"
+          search={selectedDesignId ? { designId: selectedDesignId } : undefined}
+        >
+          <Button disabled={!isEditable && context.type !== 'main'}>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Requirement
+          </Button>
+        </Link>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="Requirement"
-        filters={filters}
-        total={total}
-        totalLabel="Total Requirements"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="Requirement" filters={filters} />
+
+      <RequirementTable
+        requirements={requirements}
+        onEdit={handleEditRequirement}
+        onDelete={handleDeleteRequirement}
+        serverSidePagination={dataGridProps.serverSidePagination}
+        totalRows={dataGridProps.totalRows}
+        onPageChange={dataGridProps.onPageChange}
+        isLoading={dataGridProps.isLoading}
       />
-
-      {/* Requirements Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Requirements</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'requirement' : 'requirements'} in the system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <RequirementTable
-            requirements={requirements}
-            onEdit={handleEditRequirement}
-            onDelete={handleDeleteRequirement}
-            serverSidePagination={dataGridProps.serverSidePagination}
-            totalRows={dataGridProps.totalRows}
-            onPageChange={dataGridProps.onPageChange}
-            isLoading={dataGridProps.isLoading}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

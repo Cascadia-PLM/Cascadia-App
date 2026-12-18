@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { SystemElement } from '@/items/types/system-element'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { SystemElementTable } from '@/components/system-elements/SystemElementTable'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -31,7 +22,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation
 const systemElementsSearchSchema = z.object({
@@ -98,17 +89,11 @@ function SystemElementsListPage() {
   const searchParams = Route.useSearch()
   const filters = elementFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-  const {
-    items: elements,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<SystemElement>({
+  const { items: elements, dataGridProps } = useServerDataGrid<SystemElement>({
     query: itemGridQuery<SystemElement>(filters),
   })
 
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
   const { context, contextLabel, isEditable } =
     useVersionContext(selectedDesignId)
 
@@ -157,24 +142,16 @@ function SystemElementsListPage() {
 
   return (
     <PageContainer>
-      <div className="flex items-center justify-between">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-xl font-semibold text-fg">System Elements</h1>
-            {selectedDesignId && (
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {contextLabel}
-              </Badge>
-            )}
-          </div>
-          <p className="text-slate-600 dark:text-slate-400 mt-2">
-            The logical architecture: what requirements are allocated to before
-            any part exists
-            {selectedDesign && (
-              <span className="text-slate-500"> in {selectedDesign.name}</span>
-            )}
-          </p>
-        </div>
+      <PageHeader
+        title="System Elements"
+        badge={
+          selectedDesignId && (
+            <Badge variant={getContextBadgeVariant()} className="text-sm">
+              {contextLabel}
+            </Badge>
+          )
+        }
+      >
         <Link
           to="/system-elements/new"
           search={selectedDesignId ? { designId: selectedDesignId } : {}}
@@ -184,41 +161,20 @@ function SystemElementsListPage() {
             Create System Element
           </Button>
         </Link>
-      </div>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
-        itemType="SystemElement"
-        filters={filters}
-        total={total}
-        totalLabel="Total System Elements"
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips itemType="SystemElement" filters={filters} />
+
+      <SystemElementTable
+        elements={elements}
+        onEdit={handleEdit}
+        onDelete={handleDelete}
+        serverSidePagination={dataGridProps.serverSidePagination}
+        totalRows={dataGridProps.totalRows}
+        onPageChange={dataGridProps.onPageChange}
+        isLoading={dataGridProps.isLoading}
       />
-
-      <Card>
-        <CardHeader>
-          <CardTitle>All System Elements</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'system element' : 'system elements'} in the
-            system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SystemElementTable
-            elements={elements}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-            serverSidePagination={dataGridProps.serverSidePagination}
-            totalRows={dataGridProps.totalRows}
-            onPageChange={dataGridProps.onPageChange}
-            isLoading={dataGridProps.isLoading}
-          />
-        </CardContent>
-      </Card>
     </PageContainer>
   )
 }

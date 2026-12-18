@@ -159,7 +159,7 @@ export function TaskTable({ items, onEdit, onDelete }: TaskTableProps) {
     return (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button size="icon" variant="ghost" className="h-8 w-8">
+          <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
             <span className="sr-only">Open menu</span>
           </Button>

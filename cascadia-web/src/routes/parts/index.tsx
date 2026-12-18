@@ -2,25 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { ItemFilters } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { PartTable } from '@/components/parts/PartTable'
 import { ImportButton } from '@/components/import'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
-import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Badge, Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -33,7 +24,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateCards } from '@/components/items/LifecycleStateCards'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation
 const partsSearchSchema = z.object({
@@ -101,22 +96,15 @@ function PartsListPage() {
 
   const filters = partFilters(searchParams)
 
-  const { data: designs = [] } = useQuery(designListQuery())
-
   // Get selected design from URL
   const selectedDesignId = searchParams.designId
-  const selectedDesign = designs.find((d) => d.id === selectedDesignId)
 
   // Version context management
   const { context, contextLabel, isEditable } =
     useVersionContext(selectedDesignId)
 
   // Server-side DataGrid with URL state sync
-  const {
-    items: parts,
-    total,
-    dataGridProps,
-  } = useServerDataGrid<Part>({
+  const { items: parts, dataGridProps } = useServerDataGrid<Part>({
     query: itemGridQuery<Part>(filters),
   })
 
@@ -169,84 +157,68 @@ function PartsListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <h1 className="text-xl font-semibold text-fg">Parts</h1>
-          {selectedDesignId && (
+      <PageHeader
+        title="Parts"
+        badge={
+          selectedDesignId && (
             <Badge variant={getContextBadgeVariant()} className="text-sm">
               {contextLabel}
             </Badge>
-          )}
-        </div>
-        <div className="flex items-center gap-2 mt-4">
-          <ImportButton
-            designId={selectedDesignId}
-            onImportComplete={() => {
-              void invalidate('parts')
-            }}
-          />
-          <Link
-            to="/parts/new"
-            search={
-              selectedDesignId ? { designId: selectedDesignId } : undefined
-            }
-            data-testid="create-part-link"
+          )
+        }
+      >
+        <ImportButton
+          designId={selectedDesignId}
+          onImportComplete={() => {
+            void invalidate('parts')
+          }}
+        />
+        <Link
+          to="/parts/new"
+          search={selectedDesignId ? { designId: selectedDesignId } : undefined}
+          data-testid="create-part-link"
+        >
+          <Button
+            disabled={!isEditable && context.type !== 'main'}
+            data-testid="create-part-button"
           >
-            <Button
-              disabled={!isEditable && context.type !== 'main'}
-              data-testid="create-part-button"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Create Part
-            </Button>
-          </Link>
-        </div>
-      </div>
+            <Plus className="h-4 w-4 mr-2" />
+            Create Part
+          </Button>
+        </Link>
+      </PageHeader>
 
-      {/* Stats — one card per lifecycle state, from configuration */}
-      <LifecycleStateCards
+      {/* One chip per lifecycle state that has rows, from configuration */}
+      <LifecycleStateChips
         itemType="Part"
         filters={filters}
-        total={total}
-        totalLabel="Total Parts"
+        selected={selectedStateIds(dataGridProps.columnFilters)}
+        onSelectedChange={(stateIds) =>
+          dataGridProps.onColumnFiltersChange(
+            withSelectedStateIds(dataGridProps.columnFilters, stateIds),
+          )
+        }
       />
 
-      {/* Parts Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>All Parts</CardTitle>
-          <CardDescription>
-            {total} {total === 1 ? 'part' : 'parts'} in the system
-            {selectedDesign && context.type !== 'main' && (
-              <span className="ml-2 text-amber-600 dark:text-amber-400">
-                (viewing {contextLabel})
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <PartTable
-            items={parts}
-            onEdit={handleEditPart}
-            onDelete={handleDeletePart}
-            // Server-side operations with URL state sync
-            serverSidePagination={dataGridProps.serverSidePagination}
-            serverSideOperations={dataGridProps.serverSideOperations}
-            totalRows={dataGridProps.totalRows}
-            isLoading={dataGridProps.isLoading}
-            sorting={dataGridProps.sorting}
-            onSortingChange={dataGridProps.onSortingChange}
-            columnFilters={dataGridProps.columnFilters}
-            onColumnFiltersChange={dataGridProps.onColumnFiltersChange}
-            globalFilter={dataGridProps.globalFilter}
-            onGlobalFilterChange={dataGridProps.onGlobalFilterChange}
-            pagination={dataGridProps.pagination}
-            onPaginationChange={dataGridProps.onPaginationChange}
-            onPageChange={dataGridProps.onPageChange}
-          />
-        </CardContent>
-      </Card>
+      <PartTable
+        items={parts}
+        onEdit={handleEditPart}
+        onDelete={handleDeletePart}
+        // Server-side operations with URL state sync
+        serverSidePagination={dataGridProps.serverSidePagination}
+        serverSideOperations={dataGridProps.serverSideOperations}
+        totalRows={dataGridProps.totalRows}
+        isLoading={dataGridProps.isLoading}
+        sorting={dataGridProps.sorting}
+        onSortingChange={dataGridProps.onSortingChange}
+        columnFilters={dataGridProps.columnFilters}
+        onColumnFiltersChange={dataGridProps.onColumnFiltersChange}
+        globalFilter={dataGridProps.globalFilter}
+        onGlobalFilterChange={dataGridProps.onGlobalFilterChange}
+        pagination={dataGridProps.pagination}
+        onPaginationChange={dataGridProps.onPaginationChange}
+        onPageChange={dataGridProps.onPageChange}
+      />
     </PageContainer>
   )
 }

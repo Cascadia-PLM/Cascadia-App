@@ -339,8 +339,11 @@ Column widths use `meta.width` as an inline style, not `size`/`minSize`/`maxSize
 
 A `DataGrid` given a `layoutKey` lets a person resize columns and choose which
 ones show (`enableColumnLayout` turns it on or off explicitly). Dragging a header's right edge resizes
-the column, double-clicking it fits the widest value on the page, and the
-**Columns** menu in the toolbar hides columns and resets the layout.
+the column, double-clicking it fits the widest value on the page, and dragging
+a header's label moves the column. The **Columns** menu in the toolbar hides
+columns, moves them with its up and down buttons (the keyboard way to reorder)
+and resets the layout. The expand column stays first and the row actions last;
+a column with an empty header stays where it is declared.
 
 `meta.width` is the starting width only. Until a column is resized the browser
 lays the table out; from the first resize every column has a stated width.

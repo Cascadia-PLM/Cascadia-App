@@ -181,11 +181,12 @@ test.describe('ECO Release Journey', () => {
 
     await ecoPage.transition('Approve')
     // Approved is final with finalKind 'release': the transition runs the
-    // merge before the state write — once the page reads Approved, the
-    // release has happened.
-    await expect(page.locator('main')).toContainText('Approved', {
-      timeout: 30000,
-    })
+    // merge before the state write — once the header's state badge reads
+    // Approved, the release has happened. The badge, not the page text: the
+    // properties panel names an "Approval date" field on every change order.
+    await expect(
+      page.locator('main').getByTestId('state-badge').first(),
+    ).toHaveText('Approved', { timeout: 30000 })
 
     // ---- The release outcome, asserted hard ----
     // API: main's current version of the part carries the next revision

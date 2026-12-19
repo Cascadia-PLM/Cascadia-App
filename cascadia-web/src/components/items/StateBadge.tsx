@@ -119,7 +119,7 @@ export function StateBadge({
     : getStateBadgeVariant(match?.id ?? state)
 
   return (
-    <Badge variant={variant} className={className}>
+    <Badge variant={variant} className={className} data-testid="state-badge">
       {match?.name ?? state}
     </Badge>
   )

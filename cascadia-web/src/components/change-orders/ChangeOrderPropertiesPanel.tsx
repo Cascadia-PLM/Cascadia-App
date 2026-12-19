@@ -41,10 +41,10 @@ export function ChangeOrderPropertiesPanel({
         <Property label="Last modified">
           {formatDate(changeOrder.modifiedAt)}
         </Property>
-        <Property label="Submitted">
+        <Property label="Submission date">
           {formatDate(changeOrder.submittedAt)}
         </Property>
-        <Property label="Approved">
+        <Property label="Approval date">
           {formatDate(changeOrder.approvedAt)}
         </Property>
       </PropertyList>

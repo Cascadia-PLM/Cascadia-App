@@ -3,3 +3,5 @@
 
 export * from './CadModelNodeService'
 export * from './FileService'
+export * from './FileStructureService'
+export * from './file-structure-copy'

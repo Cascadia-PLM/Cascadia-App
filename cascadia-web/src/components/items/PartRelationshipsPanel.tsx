@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
+import { useQueries, useQuery } from '@tanstack/react-query'
 import {
   ArrowUpFromLine,
   FolderTree,
@@ -15,10 +15,13 @@ import { AddRelationshipDialog } from './AddRelationshipDialog'
 import { EditRelationshipDialog } from './EditRelationshipDialog'
 import { NewRelationshipTypeDialog } from './NewRelationshipTypeDialog'
 import { BomView } from './part-relationships/BomView'
+import { pickStructureCandidates } from './part-relationships/structure-files'
 import { GraphView } from './part-relationships/GraphView'
 import { TableView } from './part-relationships/TableView'
 import { WhereUsedView } from './part-relationships/WhereUsedView'
 import { useRelationshipGraph } from './part-relationships/useRelationshipGraph'
+import type { StructureFileRow } from './part-relationships/structure-files'
+import type { BomStructureView } from './part-relationships/BomView'
 import type {
   ItemUsageInfo,
   Relationship,
@@ -46,6 +49,8 @@ import {
   itemRelationshipsQuery,
   itemWhereUsedQuery,
 } from '@/query/options/relationships'
+import { itemFilesQuery } from '@/query/options/item-files'
+import { fileStructureQuery } from '@/query/options/file-structure'
 
 interface PartRelationshipsPanelProps {
   itemId: string
@@ -120,6 +125,28 @@ export function PartRelationshipsPanel({
   const bomQuery = useQuery(
     itemBomTreeQuery(itemId, branchId, activeView === 'bom'),
   )
+
+  // CAD structure section on the BOM tab: the item's current native CAD files,
+  // one snapshot query per candidate, and the drawing selector's choice. The
+  // snapshot belongs to the file version, so it is fetched per candidate file
+  // id in the same branch context as the tree. Nothing is read until the BOM
+  // tab is active.
+  const { data: itemFiles = [] } = useQuery(
+    itemFilesQuery<StructureFileRow>(itemId, { branchId }),
+  )
+  const structureCandidates = useMemo(
+    () => pickStructureCandidates(itemFiles),
+    [itemFiles],
+  )
+  const structureQueries = useQueries({
+    queries: structureCandidates.map((candidate) =>
+      fileStructureQuery(candidate.id, activeView === 'bom'),
+    ),
+  })
+  const [selectedStructureFileId, setSelectedStructureFileId] = useState<
+    string | null
+  >(null)
+
   const graph = useRelationshipGraph({
     itemId,
     branchId,
@@ -127,6 +154,59 @@ export function PartRelationshipsPanel({
     relationships,
     itemUsage,
   })
+
+  // Default to the first candidate that actually has a snapshot, so a legacy
+  // drawing alongside a captured one opens on the captured structure; fall
+  // back to the primary candidate when none has one (the section stays off).
+  const structureSnapshots = structureQueries.map(
+    (query) => query.data?.snapshot ?? null,
+  )
+  const preferredStructureFileId =
+    structureCandidates.find((_, index) => structureSnapshots[index])?.id ??
+    structureCandidates[0]?.id ??
+    null
+  const activeStructureFileId =
+    selectedStructureFileId &&
+    structureCandidates.some(
+      (candidate) => candidate.id === selectedStructureFileId,
+    )
+      ? selectedStructureFileId
+      : preferredStructureFileId
+  const activeStructureIndex = activeStructureFileId
+    ? structureCandidates.findIndex(
+        (candidate) => candidate.id === activeStructureFileId,
+      )
+    : -1
+  const activeStructureFile =
+    activeStructureIndex >= 0 ? structureCandidates[activeStructureIndex] : null
+  const activeStructureQuery =
+    activeStructureIndex >= 0
+      ? structureQueries[activeStructureIndex]
+      : undefined
+  const structureView: BomStructureView | null =
+    activeStructureFile && activeStructureQuery
+      ? {
+          snapshot: structureSnapshots[activeStructureIndex] ?? null,
+          anySnapshot: structureSnapshots.some((snapshot) => snapshot !== null),
+          fileName: activeStructureFile.originalFileName,
+          fileVersion: activeStructureFile.fileVersion,
+          candidates: structureCandidates.map((candidate) => ({
+            id: candidate.id,
+            originalFileName: candidate.originalFileName,
+            fileVersion: candidate.fileVersion,
+          })),
+          selectedFileId: activeStructureFile.id,
+          onSelectFile: setSelectedStructureFileId,
+          loading:
+            activeStructureQuery.isPending || activeStructureQuery.isFetching,
+          error: activeStructureQuery.isError,
+        }
+      : null
+
+  const refreshBom = () => {
+    void bomQuery.refetch()
+    for (const query of structureQueries) void query.refetch()
+  }
 
   const groupedRelationships = relationships.reduce(
     (acc, rel) => {
@@ -263,7 +343,8 @@ export function PartRelationshipsPanel({
               loading={bomQuery.isPending || bomQuery.isFetching}
               expandedNodes={expandedBomNodes}
               onToggle={handleBomToggle}
-              onRefresh={() => void bomQuery.refetch()}
+              onRefresh={refreshBom}
+              structure={structureView}
             />
           </TabsContent>
 

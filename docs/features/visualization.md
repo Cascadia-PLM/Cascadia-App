@@ -59,6 +59,19 @@ interface BOMTreeNode {
 - **ECO Affected Items** -- `ChangeOrderTreeTable` wraps `BomTreeView` with ECO-specific columns (state, change action) and context menu actions.
 - **ECO Design Structure** -- `ChangeOrderDesignStructureTree` shows the full design BOM with ECO annotations, expand/collapse-all buttons, and a "Show Affected" button that expands only the paths to affected items.
 
+### CAD structure on the BOM tab
+
+The BOM Structure view on a Part's Relationships tab has two sections: **LINKED
+PARTS** (the PDM BOM tree above) and, when a current native CAD file carries a
+snapshot, **CAD STRUCTURE** — the drawing's own rows, in the drawing's order,
+with class badges (`External` / `Library` / `Local`), nesting, quantity + unit,
+`Type`, well-known property columns and a **Columns** menu for the remaining
+properties and connector fields (`CAD name`, `Line`, `Item #`, `Item name`).
+With more than one native drawing on the item, a **Drawing** selector picks
+which one to show; an item with no snapshot keeps the pre-existing BOM view
+unchanged. The rows are not merged with the linked tree yet (no row-identity
+join). See [CAD structure snapshots](../connectors/cad-structure-snapshots.md).
+
 ## Relationship Graph
 
 **Component:** `cascadia-web/src/components/items/GraphNavigator.tsx`

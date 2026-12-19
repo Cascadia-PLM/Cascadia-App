@@ -2680,6 +2680,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{fileId}/structure": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a file version's CAD structure snapshot
+         * @description One snapshot describes one file version: its own BOM rows and direct references, with no nested snapshots. Returns `snapshot: null` when the connector has not sent one yet. `resolve=true` resolves references to exact item and file versions (ambiguous path-only references stay unresolved). A path-only reference matches the file on the item version current in this file's context; a reference to a file the caller may not read is reported as `file-not-found`.
+         */
+        get: operations["getApiV1FilesByFileIdStructure"];
+        /**
+         * Replace a file version's CAD structure snapshot
+         * @description Atomic replace (one row per native-file version). Follows check-in rules: a released file, locked branch, another user’s checkout or a superseded version refuses the write. Reference `fileId`s must name a known, undeleted file version the caller may read, visible on main, branchless, or on the same branch as this file; any version and any item are allowed.
+         */
+        put: operations["putApiV1FilesByFileIdStructure"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{fileId}/thumbnail": {
         parameters: {
             query?: never;
@@ -12051,6 +12075,180 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    getApiV1FilesByFileIdStructure: {
+        parameters: {
+            query?: {
+                resolve?: "true" | "false";
+            };
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            fileId: string;
+                            /** @description Present when `resolve=true`; empty when there is no snapshot. */
+                            resolvedReferences?: {
+                                fileName: string;
+                                fileVersion: number | null;
+                                itemId: string | null;
+                                itemName: string | null;
+                                itemNumber: string | null;
+                                occurrencePaths: string[][];
+                                path: string;
+                                /** @enum {string} */
+                                reason?: "file-not-found" | "file-deleted" | "file-other-branch" | "reference-not-found" | "reference-ambiguous";
+                                requestedFileId: string | null;
+                                resolved: boolean;
+                                resolvedFileId: string | null;
+                            }[];
+                            snapshot: {
+                                cadSystem: string;
+                                generator: string;
+                                references: {
+                                    /** Format: uuid */
+                                    fileId?: string;
+                                    fileName: string;
+                                    occurrencePaths: string[][];
+                                    path: string;
+                                }[];
+                                rows: {
+                                    cadLine?: string;
+                                    /** @enum {string} */
+                                    class: "external" | "library" | "local";
+                                    itemName?: string;
+                                    itemNumber?: string;
+                                    label: string;
+                                    name: string;
+                                    occurrencePaths: string[][];
+                                    parentRowKey?: string | null;
+                                    properties?: {
+                                        [key: string]: string;
+                                    };
+                                    quantity: number;
+                                    rowKey: string;
+                                    unit?: string;
+                                }[];
+                                /** @constant */
+                                schemaVersion: 2;
+                            } | null;
+                        };
+                    };
+                };
+            };
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    putApiV1FilesByFileIdStructure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    cadSystem: string;
+                    generator: string;
+                    references: {
+                        /** Format: uuid */
+                        fileId?: string;
+                        fileName: string;
+                        occurrencePaths: string[][];
+                        path: string;
+                    }[];
+                    rows: {
+                        cadLine?: string;
+                        /** @enum {string} */
+                        class: "external" | "library" | "local";
+                        itemName?: string;
+                        itemNumber?: string;
+                        label: string;
+                        name: string;
+                        occurrencePaths: string[][];
+                        parentRowKey?: string | null;
+                        properties?: {
+                            [key: string]: string;
+                        };
+                        quantity: number;
+                        rowKey: string;
+                        unit?: string;
+                    }[];
+                    /** @constant */
+                    schemaVersion: 2;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: {
+                            /** Format: uuid */
+                            fileId: string;
+                            snapshot: {
+                                cadSystem: string;
+                                generator: string;
+                                references: {
+                                    /** Format: uuid */
+                                    fileId?: string;
+                                    fileName: string;
+                                    occurrencePaths: string[][];
+                                    path: string;
+                                }[];
+                                rows: {
+                                    cadLine?: string;
+                                    /** @enum {string} */
+                                    class: "external" | "library" | "local";
+                                    itemName?: string;
+                                    itemNumber?: string;
+                                    label: string;
+                                    name: string;
+                                    occurrencePaths: string[][];
+                                    parentRowKey?: string | null;
+                                    properties?: {
+                                        [key: string]: string;
+                                    };
+                                    quantity: number;
+                                    rowKey: string;
+                                    unit?: string;
+                                }[];
+                                /** @constant */
+                                schemaVersion: 2;
+                            };
+                        };
+                    };
+                };
+            };
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];

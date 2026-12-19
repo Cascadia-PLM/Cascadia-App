@@ -20,6 +20,7 @@ import { items } from './items'
 import { branches } from './versioning'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { OptionApplicability } from '@cascadia/commons/types/variants'
+import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
 
 export const vaultFiles = pgTable(
   'vault_files',
@@ -390,6 +391,56 @@ export const cadModelNodeLinksRelations = relations(
   ({ one }) => ({
     creator: one(users, {
       fields: [cadModelNodeLinks.createdBy],
+      references: [users.id],
+    }),
+  }),
+)
+
+/**
+ * One CAD structure snapshot per native-file **version**.
+ *
+ * Keyed by `vault_files.id` — not a separate branch/name key — so branch
+ * visibility, history, copies, soft-delete/restore and promotion follow the
+ * file row exactly as the file itself does. A snapshot describes the bytes of
+ * that version and nothing else: a checked-in version starts without one until
+ * the connector sends it, and old versions keep theirs.
+ *
+ * The row is a serialized {@link CadFileStructure} validated on write; readers
+ * receive it verbatim. Copying a file row (`copyFilesToItem`, design clone)
+ * copies this row too and remaps reference file ids inside the copy set.
+ */
+export const cadFileStructures = pgTable('cad_file_structures', {
+  vaultFileId: uuid('vault_file_id')
+    .primaryKey()
+    .references(() => vaultFiles.id, { onDelete: 'cascade' }),
+  snapshot: jsonb('snapshot').$type<CadFileStructure>().notNull(),
+  createdBy: uuid('created_by').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  createdAt: timestamp('created_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  updatedBy: uuid('updated_by').references(() => users.id, {
+    onDelete: 'set null',
+  }),
+  updatedAt: timestamp('updated_at', { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+})
+
+export const cadFileStructuresRelations = relations(
+  cadFileStructures,
+  ({ one }) => ({
+    vaultFile: one(vaultFiles, {
+      fields: [cadFileStructures.vaultFileId],
+      references: [vaultFiles.id],
+    }),
+    creator: one(users, {
+      fields: [cadFileStructures.createdBy],
+      references: [users.id],
+    }),
+    updater: one(users, {
+      fields: [cadFileStructures.updatedBy],
       references: [users.id],
     }),
   }),

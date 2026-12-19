@@ -20554,6 +20554,69 @@
         ]
       }
     },
+    "/api/v1/items/{id}/move-design": {
+      "post": {
+        "operationId": "postApiV1ItemsByIdMoveDesign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "childPolicy": {
+                    "enum": [
+                      "refuse",
+                      "detach"
+                    ],
+                    "type": "string"
+                  },
+                  "targetDesignId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "targetDesignId",
+                  "childPolicy"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "400": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "500": {
+            "$ref": "#/components/responses/ServerError"
+          }
+        },
+        "tags": [
+          "Items"
+        ]
+      }
+    },
     "/api/v1/items/{id}/relationships": {
       "get": {
         "operationId": "getApiV1ItemsByIdRelationships",

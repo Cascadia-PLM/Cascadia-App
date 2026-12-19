@@ -42,6 +42,7 @@ import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { CheckoutService } from '@/services/CheckoutService'
+import { DesignTransferService } from '@/services/DesignTransferService'
 import { apiHandler, created, parseQuery } from '@/api/handler'
 import { itemUpdateSchemaFor } from '@/api/schemas'
 import { itemReadEchoFields } from '@/api/item-read-echo'
@@ -1347,6 +1348,57 @@ app.put(
         return {
           item: result.item,
           commit: result.commit,
+        }
+      },
+    ),
+  ),
+)
+
+/**
+ * Move an item from its design into another design of the same program,
+ * preserving its identity (id/masterId), files and history continuity.
+ *
+ * `childPolicy` is required and never defaults: `refuse` refuses when the item
+ * has outgoing BOM children; `detach` deletes outgoing BOM edges only, leaving
+ * the children unchanged in their own designs. Subtree moves are not offered.
+ */
+const moveDesignSchema = z.object({
+  targetDesignId: z.string().uuid(),
+  childPolicy: z.enum(['refuse', 'detach']),
+})
+
+app.post(
+  '/:id/move-design',
+  adapt(
+    apiHandler<{ id: string }, z.infer<typeof moveDesignSchema>>(
+      { body: moveDesignSchema },
+      async ({ request, params, user, body }) => {
+        await requireItemAccess(user.id, params.id)
+        const item = await ItemService.findById(params.id)
+        if (!item) {
+          throw new NotFoundError('Item', params.id)
+        }
+
+        await requirePermission(
+          request,
+          getResourceType(item.itemType),
+          'update',
+        )
+        // The target design is named in the body, not the path, so charge its
+        // access explicitly — the move publishes the item into that program.
+        await requireDesignAccess(user.id, body.targetDesignId)
+
+        const result = await DesignTransferService.moveDesign(
+          params.id,
+          body.targetDesignId,
+          body.childPolicy,
+          user.id,
+        )
+
+        return {
+          item: result.item,
+          commit: result.commit,
+          detachedRelationships: result.detachedRelationshipIds,
         }
       },
     ),

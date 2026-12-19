@@ -15,13 +15,6 @@ export interface StructureFileRow extends FileProvenanceRow {
   fileCategory?: string | null
 }
 
-function drawingRank(file: StructureFileRow): number {
-  const name = file.originalFileName.toLowerCase()
-  if (name.endsWith('.dwg')) return 0
-  if (name.endsWith('.dxf')) return 1
-  return 2
-}
-
 function uploadedTime(file: StructureFileRow): number {
   const time = new Date(file.uploadedAt).getTime()
   return Number.isFinite(time) ? time : 0
@@ -33,9 +26,9 @@ function uploadedTime(file: StructureFileRow): number {
  * Only current, undeleted native CAD authoring documents qualify: a STEP/PDF
  * or an old version cannot have a snapshot, so offering it in the drawing
  * selector would only ever produce an empty section. The item's primary file
- * comes first, then the newest drawing (DWG before DXF), then the most
- * recently uploaded native file, then name — deterministic for the same file
- * list.
+ * comes first, then the most recently uploaded native file, then name —
+ * deterministic for the same file list. No CAD format outranks another: which
+ * file is the model is what the primary designation says.
  */
 export function pickStructureCandidates<T extends StructureFileRow>(
   files: ReadonlyArray<T>,
@@ -51,7 +44,6 @@ export function pickStructureCandidates<T extends StructureFileRow>(
     .sort(
       (a, b) =>
         Number(primaryIds.has(b.id)) - Number(primaryIds.has(a.id)) ||
-        drawingRank(a) - drawingRank(b) ||
         uploadedTime(b) - uploadedTime(a) ||
         a.originalFileName.localeCompare(b.originalFileName),
     )

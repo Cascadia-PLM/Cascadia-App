@@ -28,7 +28,8 @@ import {
   vi,
 } from 'vitest'
 import { Hono } from 'hono'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
+import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import filesRoutes from './files'
 import itemFilesRoutes from './items/files'
 import type { Part } from '@cascadia/commons/items/types/part'
@@ -44,12 +45,17 @@ import { TestDatabase } from '@/__tests__/helpers/db'
 import { permissionService } from '@/auth/permission-service'
 import { SessionManager } from '@/auth/session'
 import { ItemService } from '@/items/services/ItemService'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { LocalFileStorage, StorageFactory } from '@/vault/storage'
 import {
+  branchItems,
   branches,
   cadFileStructures,
+  changeOrderDesigns,
   items,
   programMembers,
   vaultFiles,
@@ -114,6 +120,7 @@ beforeEach(async () => {
       name: `Structures ${code}`,
       code: `SD${code}`,
       designType: 'Engineering',
+      workflowPolicies: { ECO: LIFECYCLE_IDS.changeOrder },
     },
     admin.id,
   )
@@ -519,7 +526,7 @@ describe('CAD structure snapshots over HTTP', () => {
 
     const afterDelete = await getStructure(native.id)
     expect(afterDelete.status).toBe(400)
-    expect(afterDelete.body.error.message).toContain('deleted')
+    expect(afterDelete.body.error.code).toBe('VALIDATION_FAILED')
 
     const row = takeFirst(
       await testDb.db
@@ -681,5 +688,263 @@ describe('CAD structure snapshots over HTTP', () => {
       snapshot: null,
       resolvedReferences: [],
     })
+  })
+})
+
+/** A change order on the test design; returns it and its branch. */
+async function changeOrder(
+  name: string,
+): Promise<{ id: string; branchId: string }> {
+  const co = await ChangeOrderService.create(
+    { revision: 'A', changeType: 'ECO', name },
+    [designId],
+    admin.id,
+  )
+  const link = takeFirst(
+    await testDb.db
+      .select({ branchId: changeOrderDesigns.branchId })
+      .from(changeOrderDesigns)
+      .where(eq(changeOrderDesigns.changeOrderId, co.id!)),
+  )
+  return { id: co.id!, branchId: link.branchId! }
+}
+
+async function masterOf(itemId: string): Promise<string> {
+  return takeFirst(
+    await testDb.db
+      .select({ masterId: items.masterId })
+      .from(items)
+      .where(eq(items.id, itemId)),
+  ).masterId
+}
+
+/** Check out and save an item on a branch; returns the working copy's id. */
+async function workOn(branchId: string, itemId: string): Promise<string> {
+  const itemMasterId = await masterOf(itemId)
+  const tracked = async () =>
+    takeFirst(
+      await testDb.db
+        .select()
+        .from(branchItems)
+        .where(
+          and(
+            eq(branchItems.branchId, branchId),
+            eq(branchItems.itemMasterId, itemMasterId),
+          ),
+        ),
+    ).currentItemId!
+  await CheckoutService.checkout({ branchId, itemMasterId }, admin.id)
+  await CheckoutService.saveChanges(
+    {
+      branchId,
+      itemId: await tracked(),
+      changes: { name: `Edited ${randomUUID().slice(0, 6)}` },
+      commitMessage: 'edit',
+    },
+    admin.id,
+  )
+  return tracked()
+}
+
+/** The item version main currently serves for this item's master. */
+async function currentOnMain(itemId: string): Promise<string> {
+  return takeFirst(
+    await testDb.db
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(
+          eq(items.masterId, await masterOf(itemId)),
+          eq(items.isCurrent, true),
+        ),
+      ),
+  ).id
+}
+
+/** The head of the named file's chain on one item version. */
+async function fileOn(itemId: string, name: string) {
+  return takeFirst(
+    await testDb.db
+      .select()
+      .from(vaultFiles)
+      .where(
+        and(
+          eq(vaultFiles.itemId, itemId),
+          eq(vaultFiles.originalFileName, name),
+          eq(vaultFiles.isLatestVersion, true),
+        ),
+      ),
+  )
+}
+
+const pathOnlyTo = (fileName: string) =>
+  structure({
+    references: [
+      {
+        path: `..\\01 Parts\\${fileName}`,
+        fileName,
+        occurrencePaths: [['499']],
+      },
+    ],
+  })
+
+async function firstResolved(fileId: string, cookie?: string) {
+  const response = await getStructure(fileId, { resolve: true, cookie })
+  expect(response.status).toBe(200)
+  return response.body.data.resolvedReferences[0]
+}
+
+describe('CAD structure reference resolution across versions and programs', () => {
+  // Every earlier revision keeps its file rows at the head of their chain
+  // (`isLatestVersion` is per item version, not item currency), and a release
+  // copies them onto the new revision. A path-only reference must still name
+  // one file: the one on the version the snapshot's context sees.
+  it('a path-only reference on main follows the part a change order released', async () => {
+    const assembly = await upload('10272.dwg')
+    const xrefPart = await createPart(admin.id)
+    await upload('10271.dwg', xrefPart)
+    expect(
+      (await putStructure(assembly.id, pathOnlyTo('10271.dwg'))).status,
+    ).toBe(200)
+
+    const co = await changeOrder('Revise the referenced part')
+    await workOn(co.branchId, xrefPart)
+    await ChangeOrderMergeService.merge(co.id, admin.id)
+
+    const released = await currentOnMain(xrefPart)
+    expect(await firstResolved(assembly.id)).toMatchObject({
+      resolved: true,
+      itemId: released,
+      resolvedFileId: (await fileOn(released, '10271.dwg')).id,
+    })
+  })
+
+  it("on a change-order branch a path-only reference names the branch's working copy, and main keeps main's", async () => {
+    const assembly = await upload('10272.dwg')
+    const xrefPart = await createPart(admin.id)
+    const mainXref = await upload('10271.dwg', xrefPart)
+    expect(
+      (await putStructure(assembly.id, pathOnlyTo('10271.dwg'))).status,
+    ).toBe(200)
+
+    const co = await changeOrder('Edit the assembly and its xref together')
+    const assemblyCopy = await workOn(co.branchId, partId)
+    const xrefCopy = await workOn(co.branchId, xrefPart)
+    const branchAssembly = await fileOn(assemblyCopy, '10272.dwg')
+    expect(branchAssembly.branchId).toBe(co.branchId)
+
+    expect(await firstResolved(branchAssembly.id)).toMatchObject({
+      resolved: true,
+      itemId: xrefCopy,
+      resolvedFileId: (await fileOn(xrefCopy, '10271.dwg')).id,
+    })
+    // Main's snapshot cannot see the branch, so nothing changed for it.
+    expect(await firstResolved(assembly.id)).toMatchObject({
+      resolved: true,
+      itemId: xrefPart,
+      resolvedFileId: mainXref.id,
+    })
+  })
+
+  it('two different parts with the file name are still ambiguous on a branch', async () => {
+    const assembly = await upload('10272.dwg')
+    const first = await createPart(admin.id)
+    const second = await createPart(admin.id)
+    await upload('10271.dwg', first)
+    await upload('10271.dwg', second)
+    expect(
+      (await putStructure(assembly.id, pathOnlyTo('10271.dwg'))).status,
+    ).toBe(200)
+
+    const co = await changeOrder('Edit one of them')
+    const assemblyCopy = await workOn(co.branchId, partId)
+    await workOn(co.branchId, first)
+    const branchAssembly = await fileOn(assemblyCopy, '10272.dwg')
+
+    expect(await firstResolved(branchAssembly.id)).toMatchObject({
+      resolved: false,
+      resolvedFileId: null,
+      reason: 'reference-ambiguous',
+    })
+  })
+
+  // An explicit `fileId` may name any item, which makes it a way to reach
+  // across a program boundary unless both ends are charged: the writer must be
+  // able to read the file they name, and the reader only learns what they may
+  // read.
+  it('refuses an explicit reference to a file the writer cannot read, without confirming it exists', async () => {
+    const code = randomUUID().slice(0, 8).toUpperCase()
+    const otherProgram = await ProgramService.create(
+      { name: `Other ${code}`, code: `OT${code}` },
+      admin.id,
+    )
+    const otherDesign = await DesignService.create(
+      {
+        programId: otherProgram.id,
+        name: `Other ${code}`,
+        code: `OD${code}`,
+        designType: 'Engineering',
+      },
+      admin.id,
+    )
+    const secretPart = await ItemService.create<Part>(
+      'Part',
+      {
+        itemType: 'Part',
+        designId: otherDesign.id,
+        name: 'Confidential bracket',
+        partType: 'Manufacture',
+      },
+      admin.id,
+    )
+    const secret = await upload('secret.dwg', secretPart.id)
+    const deletedSecret = await upload('gone.dwg', secretPart.id)
+    expect(
+      (await request(`/files/${deletedSecret.id}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(200)
+
+    const assembly = await upload('10272.dwg', partId, powerCookie)
+    for (const target of [secret.id, deletedSecret.id, UUID_B_REF]) {
+      const response = await putStructure(
+        assembly.id,
+        withReferenceFileId(structure(), target),
+        powerCookie,
+      )
+      expect(response.status).toBe(400)
+      expect(response.body.error.fieldErrors).toEqual([
+        expect.objectContaining({
+          field: 'references[0].fileId',
+          code: 'REFERENCE_FILE_NOT_FOUND',
+        }),
+      ])
+    }
+
+    // Someone who can read both may record the reference; a reader outside
+    // the other program is told only that it does not resolve.
+    expect(
+      (
+        await putStructure(
+          assembly.id,
+          withReferenceFileId(structure(), secret.id),
+        )
+      ).status,
+    ).toBe(200)
+    expect(await firstResolved(assembly.id)).toMatchObject({
+      resolved: true,
+      resolvedFileId: secret.id,
+    })
+    expect(await firstResolved(assembly.id, viewerCookie)).toEqual(
+      expect.objectContaining({
+        resolved: false,
+        requestedFileId: secret.id,
+        resolvedFileId: null,
+        itemId: null,
+        itemNumber: null,
+        itemName: null,
+        fileVersion: null,
+        reason: 'file-not-found',
+      }),
+    )
   })
 })

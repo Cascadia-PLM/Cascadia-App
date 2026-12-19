@@ -7,7 +7,15 @@ import { isNativeCadFile } from '@cascadia/commons/vault/native-cad-formats'
 import { validateCadFileStructure } from '@cascadia/commons/vault/file-structure'
 import { db } from '../../db'
 import { branches, cadFileStructures, items, vaultFiles } from '../../db/schema'
-import { ConflictError, NotFoundError, ValidationError } from '../../errors'
+import {
+  ConflictError,
+  NotFoundError,
+  PermissionDeniedError,
+  ResourceForbiddenError,
+  ValidationError,
+} from '../../errors'
+import { requireItemAccess } from '../../auth/access'
+import { VersionResolver } from '../../services/VersionResolver'
 import type { TransactionClient } from '../../db'
 import type {
   CadFileStructure,
@@ -27,11 +35,14 @@ interface FileContextRow {
 interface SourceContext {
   file: FileContextRow
   designId: string | null
+  /** Type of the snapshot file's branch; null for a branchless row. */
+  branchType: string | null
 }
 
 interface ReferenceFileRow {
   id: string
   itemId: string
+  itemMasterId: string | null
   fileVersion: number
   originalFileName: string
   deletedAt: Date | null
@@ -78,6 +89,41 @@ function referenceField(index: number): string {
 }
 
 /**
+ * The ids, among `itemIds`, of the items `userId` may read.
+ *
+ * Each item goes through `requireItemAccess`, so the types whose reach is not
+ * their design (ChangeOrder, Issue, module types) keep their own rules. A
+ * refusal is an answer here, not an error: callers report such a file exactly
+ * as they report one that does not exist, so naming a UUID can neither reach
+ * across a program boundary nor confirm that the file is there.
+ */
+async function readableItemIds(
+  userId: string,
+  itemIds: Iterable<string>,
+): Promise<Set<string>> {
+  const ids = [...new Set(itemIds)]
+  const readable = new Set<string>()
+  if (ids.length === 0) return readable
+  const rows = await db.select().from(items).where(inArray(items.id, ids))
+  for (const row of rows) {
+    try {
+      await requireItemAccess(userId, row)
+      readable.add(row.id)
+    } catch (error) {
+      if (
+        error instanceof PermissionDeniedError ||
+        error instanceof ResourceForbiddenError ||
+        error instanceof NotFoundError
+      ) {
+        continue
+      }
+      throw error
+    }
+  }
+  return readable
+}
+
+/**
  * Structure snapshots: one per native-file version, bound to the file row.
  *
  * Reads return the stored snapshot verbatim; writes validate the shared
@@ -89,8 +135,9 @@ function referenceField(index: number): string {
  *
  * Reference resolution is the contract the DWG worker consumes: explicit
  * `fileId`s name an exact vault row (any version, any item, visible in the
- * snapshot's branch context); path-only references match a unique basename in
- * the same design, and anything missing or ambiguous stays unresolved.
+ * snapshot's branch context, and readable by the caller); path-only references
+ * match the file of that name on the item version current in the snapshot's
+ * context, and anything missing or ambiguous stays unresolved.
  */
 export class FileStructureService {
   /** The stored snapshot for one file version, or null when none was sent. */
@@ -109,9 +156,12 @@ export class FileStructureService {
    * The stored snapshot plus every reference resolved against the current
    * database, for `GET ?resolve=true` and for conversion jobs (slice 4).
    * Nothing resolved is persisted: the stored snapshot keeps only what the
-   * connector sent.
+   * connector sent. `viewerId` as for {@link resolveReferences}.
    */
-  static async getResolvedStructure(fileId: string): Promise<{
+  static async getResolvedStructure(
+    fileId: string,
+    viewerId: string | null,
+  ): Promise<{
     snapshot: CadFileStructure | null
     resolvedReferences: Array<ResolvedCadFileStructureReference>
   }> {
@@ -119,7 +169,11 @@ export class FileStructureService {
     if (!snapshot) return { snapshot: null, resolvedReferences: [] }
     return {
       snapshot,
-      resolvedReferences: await this.resolveReferences(fileId, snapshot),
+      resolvedReferences: await this.resolveReferences(
+        fileId,
+        snapshot,
+        viewerId,
+      ),
     }
   }
 
@@ -129,8 +183,9 @@ export class FileStructureService {
    * Preconditions (beyond the route's access gate): the row must still be the
    * current, undeleted version (`409` when a newer version exists) and a
    * native CAD authoring document (`400` otherwise). Every explicit reference
-   * `fileId` must exist, be undeleted and be visible in the snapshot file's
-   * branch context.
+   * `fileId` must exist, be readable by the writer, be undeleted and be
+   * visible in the snapshot file's branch context. A file the writer may not
+   * read is reported as not found.
    */
   static async putStructure(args: {
     fileId: string
@@ -194,6 +249,7 @@ export class FileStructureService {
         tx,
         snapshot,
         file.branchId,
+        userId,
       )
       if (referenceIssues.length > 0) {
         throw new ValidationError(
@@ -230,27 +286,76 @@ export class FileStructureService {
    *   the snapshot's branch context and not deleted. No path fallback — the
    *   connector named a version, and guessing another is worse than
    *   unresolved.
-   * - path-only: `fileName` matched case-insensitively against current,
-   *   undeleted files visible in the same design (or the same item for a
-   *   design-less item) and branch context. Exactly one → resolved; none or
-   *   more than one → unresolved.
+   * - path-only: `fileName` matched case-insensitively against the current,
+   *   undeleted files of the item versions current in the snapshot's context
+   *   (main's released version, or on a change-order branch its working copy
+   *   where it has one), in the same design (or the same item for a
+   *   design-less item). Exactly one → resolved; none or more than one →
+   *   unresolved. An earlier revision, or main's row while the branch has its
+   *   own copy, is not a second candidate.
+   *
+   * `viewerId` is the reader: a reference to a file whose item they may not
+   * read comes back as `file-not-found`, with no identity. `null` is only for
+   * system callers (conversion jobs) that act with no user.
    *
    * Pure read; the stored snapshot is never rewritten.
    */
   static async resolveReferences(
     fileId: string,
     snapshot: CadFileStructure,
+    viewerId: string | null,
   ): Promise<Array<ResolvedCadFileStructureReference>> {
     const context = await this.sourceContext(db, fileId)
     if (!context) throw new NotFoundError('File', fileId)
-    return this.resolveReferencesWithContext(context, snapshot, db)
+    return this.resolveReferencesWithContext(context, snapshot, viewerId)
+  }
+
+  /**
+   * The ids of the item versions current in the snapshot's context, for the
+   * given masters of its design. Asked of `VersionResolver`, the one answer to
+   * "which version of this item does this context see", rather than read off
+   * `isCurrent` or `vault_files.isLatestVersion`: a revision keeps the earlier
+   * version's file rows current on that version, and a change-order working
+   * copy is never `isCurrent`.
+   */
+  private static async currentItemIdsInContext(
+    context: SourceContext,
+    masterIds: ReadonlyArray<string>,
+  ): Promise<Set<string>> {
+    const current = new Set<string>()
+    const designId = context.designId
+    if (!designId) return current
+    const branchId =
+      context.file.branchId !== null && context.branchType !== BRANCH_TYPES.main
+        ? context.file.branchId
+        : null
+    for (const masterId of masterIds) {
+      const item = branchId
+        ? await VersionResolver.getWorkingVersion(masterId, branchId)
+        : await VersionResolver.getReleasedVersion(masterId, designId)
+      if (item) current.add(item.id)
+    }
+    return current
   }
 
   private static async resolveReferencesWithContext(
     context: SourceContext,
     snapshot: CadFileStructure,
-    client: TransactionClient | typeof db,
+    viewerId: string | null,
   ): Promise<Array<ResolvedCadFileStructureReference>> {
+    const referenceColumns = {
+      id: vaultFiles.id,
+      itemId: vaultFiles.itemId,
+      itemMasterId: items.masterId,
+      fileVersion: vaultFiles.fileVersion,
+      originalFileName: vaultFiles.originalFileName,
+      deletedAt: vaultFiles.deletedAt,
+      branchId: vaultFiles.branchId,
+      branchType: branches.branchType,
+      itemNumber: items.itemNumber,
+      itemName: items.name,
+    }
+
     const explicitIds = [
       ...new Set(
         snapshot.references
@@ -260,29 +365,32 @@ export class FileStructureService {
     ]
     const explicitById = new Map<string, ReferenceFileRow>()
     if (explicitIds.length > 0) {
-      const rows = await client
-        .select({
-          id: vaultFiles.id,
-          itemId: vaultFiles.itemId,
-          fileVersion: vaultFiles.fileVersion,
-          originalFileName: vaultFiles.originalFileName,
-          deletedAt: vaultFiles.deletedAt,
-          branchId: vaultFiles.branchId,
-          branchType: branches.branchType,
-          itemNumber: items.itemNumber,
-          itemName: items.name,
-        })
+      const rows = await db
+        .select(referenceColumns)
         .from(vaultFiles)
         .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
         .leftJoin(items, eq(items.id, vaultFiles.itemId))
         .where(inArray(vaultFiles.id, explicitIds))
-      for (const row of rows) explicitById.set(row.id, row)
+      // Before any reason is chosen: a file the reader may not see is not
+      // found, not deleted or on another branch, which would confirm it.
+      const readable =
+        viewerId === null
+          ? null
+          : await readableItemIds(
+              viewerId,
+              rows.map((row) => row.itemId),
+            )
+      for (const row of rows) {
+        if (readable && !readable.has(row.itemId)) continue
+        explicitById.set(row.id, row)
+      }
     }
 
     // Path-only references: one query for every distinct file name, scoped to
     // the same design (or item when design-less) and the source's branch
-    // context. `fileName` is the match key; any directory part of `path` is
-    // opaque to core and ignored.
+    // context, then narrowed to the item versions that context sees.
+    // `fileName` is the match key; any directory part of `path` is opaque to
+    // core and ignored.
     const pathOnlyKeys = [
       ...new Set(
         snapshot.references
@@ -295,18 +403,8 @@ export class FileStructureService {
       const scope = context.designId
         ? eq(items.designId, context.designId)
         : eq(vaultFiles.itemId, context.file.itemId)
-      const rows = await client
-        .select({
-          id: vaultFiles.id,
-          itemId: vaultFiles.itemId,
-          fileVersion: vaultFiles.fileVersion,
-          originalFileName: vaultFiles.originalFileName,
-          deletedAt: vaultFiles.deletedAt,
-          branchId: vaultFiles.branchId,
-          branchType: branches.branchType,
-          itemNumber: items.itemNumber,
-          itemName: items.name,
-        })
+      const candidates = await db
+        .select(referenceColumns)
         .from(vaultFiles)
         .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
         .leftJoin(items, eq(items.id, vaultFiles.itemId))
@@ -319,7 +417,31 @@ export class FileStructureService {
             inArray(sql`lower(${vaultFiles.originalFileName})`, pathOnlyKeys),
           ),
         )
-      for (const row of rows) {
+      // A design-less snapshot is scoped to its own item, which has no
+      // versions to choose between.
+      const currentItemIds = context.designId
+        ? await this.currentItemIdsInContext(context, [
+            ...new Set(
+              candidates.flatMap((row) =>
+                row.itemMasterId ? [row.itemMasterId] : [],
+              ),
+            ),
+          ])
+        : null
+      const versioned = currentItemIds
+        ? candidates.filter((row) => currentItemIds.has(row.itemId))
+        : candidates
+      // Same design as the snapshot, which the reader can already see; the
+      // check still runs for item types whose reach is their own rule.
+      const readable =
+        viewerId === null
+          ? null
+          : await readableItemIds(
+              viewerId,
+              versioned.map((row) => row.itemId),
+            )
+      for (const row of versioned) {
+        if (readable && !readable.has(row.itemId)) continue
         const key = row.originalFileName.toLowerCase()
         const list = pathRowsByKey.get(key)
         if (list) list.push(row)
@@ -375,11 +497,18 @@ export class FileStructureService {
     })
   }
 
-  /** State the write path must check for every explicit reference `fileId`. */
+  /**
+   * State the write path must check for every explicit reference `fileId`.
+   * The writer must be able to read the referenced file's item: one they may
+   * not read is `REFERENCE_FILE_NOT_FOUND`, checked before deletion and
+   * branch, so the codes cannot confirm that a file outside their reach
+   * exists.
+   */
   private static async validateReferenceFileIds(
     tx: TransactionClient,
     snapshot: CadFileStructure,
     contextBranchId: string | null,
+    userId: string,
   ): Promise<Array<CadFileStructureIssue>> {
     const entries = snapshot.references
       .map((reference, index) => ({ reference, index }))
@@ -392,6 +521,7 @@ export class FileStructureService {
     const rows = await tx
       .select({
         id: vaultFiles.id,
+        itemId: vaultFiles.itemId,
         deletedAt: vaultFiles.deletedAt,
         branchId: vaultFiles.branchId,
         branchType: branches.branchType,
@@ -399,7 +529,15 @@ export class FileStructureService {
       .from(vaultFiles)
       .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
       .where(inArray(vaultFiles.id, ids))
-    const byId = new Map(rows.map((row) => [row.id, row]))
+    const readable = await readableItemIds(
+      userId,
+      rows.map((row) => row.itemId),
+    )
+    const byId = new Map(
+      rows
+        .filter((row) => readable.has(row.itemId))
+        .map((row) => [row.id, row]),
+    )
 
     const issues: Array<CadFileStructureIssue> = []
     for (const { reference, index } of entries) {
@@ -446,9 +584,11 @@ export class FileStructureService {
           isLatestVersion: vaultFiles.isLatestVersion,
           deletedAt: vaultFiles.deletedAt,
           designId: items.designId,
+          branchType: branches.branchType,
         })
         .from(vaultFiles)
         .leftJoin(items, eq(items.id, vaultFiles.itemId))
+        .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
         .where(eq(vaultFiles.id, fileId))
         .limit(1)
     ).at(0)
@@ -463,6 +603,7 @@ export class FileStructureService {
         deletedAt: row.deletedAt,
       },
       designId: row.designId ?? null,
+      branchType: row.branchType ?? null,
     }
   }
 }

@@ -595,6 +595,7 @@ PUT /api/v1/files/:fileId/structure
 | `PUT` superseded version (`isLatestVersion=false`) | `409 RESOURCE_CONFLICT`                                                             |
 | `PUT` non-current or branch/lock state refused     | `403 BRANCH_PROTECTED` / `409 ITEM_CHECKOUT_REQUIRED` / `423 RESOURCE_LOCKED`       |
 | `PUT` without update permission                    | `403 PERMISSION_DENIED`                                                             |
+| `PUT` reference `fileId` the writer cannot read    | `400 VALIDATION_FAILED`, code `REFERENCE_FILE_NOT_FOUND` (same as a missing file)   |
 
 `PUT` uses the same gate as a file content mutation (item RBAC such as
 `parts:update`, design release protection, branch context, the item's checkout
@@ -602,6 +603,13 @@ lock); a route-level `documents:update` is not separately required. The snapshot
 is not a replacement for `PATCH /api/v1/files/:fileId/metadata` or for
 `/cad-nodes`; the `.bom.json` sidecar and `CAD_BOM` attribute remain untouched
 and unread by this feature.
+
+`resolve=true` answers as the caller sees it: a reference to a file whose item
+the caller may not read comes back `resolved: false`, `file-not-found`, with no
+item identity. A path-only reference matches the file on the item version
+current in the snapshot's context (the released version on `main`, the working
+copy on a change-order branch), so an earlier revision never makes it
+ambiguous. See the [connector guide](../connectors/cad-structure-snapshots.md#reference-resolution).
 
 Example `PUT` body (abridged; full sample in the connector guide):
 

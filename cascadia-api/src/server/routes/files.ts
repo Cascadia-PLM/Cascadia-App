@@ -1131,18 +1131,24 @@ app.get(
             'direct references, with no nested snapshots. Returns ' +
             '`snapshot: null` when the connector has not sent one yet. ' +
             '`resolve=true` resolves references to exact item and file ' +
-            'versions (ambiguous path-only references stay unresolved).',
+            'versions (ambiguous path-only references stay unresolved). ' +
+            'A path-only reference matches the file on the item version ' +
+            "current in this file's context; a reference to a file the " +
+            'caller may not read is reported as `file-not-found`.',
           request: { params: z.object({ fileId: z.string().uuid() }) },
           responses: { 200: { schema: fileStructureResponseSchema } },
         },
       },
-      async ({ params, query }) => {
+      async ({ params, query, user }) => {
         const snapshot = await FileStructureService.getStructure(params.fileId)
         if (query.resolve === 'true') {
+          // Resolved as this reader sees it: a reference to an item they may
+          // not read comes back unresolved, without its identity.
           const resolvedReferences = snapshot
             ? await FileStructureService.resolveReferences(
                 params.fileId,
                 snapshot,
+                user.id,
               )
             : []
           return { fileId: params.fileId, snapshot, resolvedReferences }
@@ -1166,6 +1172,8 @@ app.put(
     apiHandler<{ fileId: string }, z.infer<typeof cadFileStructureSchema>>(
       {
         body: cadFileStructureSchema,
+        // A snapshot can be megabytes, like the uploads check-in limits.
+        rateLimit: 'upload',
         // Same gate as content mutations (check-in/upload): owning item RBAC,
         // design editability/release lock, branch context. Declared as `access`
         // so it runs before the body is read.
@@ -1179,9 +1187,9 @@ app.put(
             'Atomic replace (one row per native-file version). Follows ' +
             'check-in rules: a released file, locked branch, another user’s ' +
             'checkout or a superseded version refuses the write. Reference ' +
-            '`fileId`s must name a known, undeleted file version visible on ' +
-            'main, branchless, or on the same branch as this file; any ' +
-            'version and any item are allowed.',
+            '`fileId`s must name a known, undeleted file version the caller ' +
+            'may read, visible on main, branchless, or on the same branch ' +
+            'as this file; any version and any item are allowed.',
           request: { params: z.object({ fileId: z.string().uuid() }) },
           responses: { 200: { schema: fileStructurePutResponseSchema } },
         },

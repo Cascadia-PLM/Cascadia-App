@@ -76,24 +76,24 @@ connector fields (`level`, `childRowKeys`, `paths`, `number`, `source`,
 ```jsonc
 {
   "schemaVersion": 2, // required, literal 2
-  "cadSystem": "BricsCAD V27.1", // required, non-blank, ≤ 120 chars
-  "generator": "cascadia-bricscad-connector/1.5.15", // required, ≤ 120 chars
+  "cadSystem": "BricsCAD V27.1", // required, non-blank, ≤ 200 chars
+  "generator": "cascadia-bricscad-connector/1.5.15", // required, ≤ 200 chars
   "rows": [
     // required; 0..20000 rows, in display order
     {
-      "rowKey": "r1", // required, unique, ≤ 64 chars; stable row identity
-      "cadLine": "1", // optional, ≤ 32 chars
+      "rowKey": "r1", // required, unique, ≤ 128 chars; stable row identity
+      "cadLine": "1", // optional, ≤ 64 chars
       "parentRowKey": null, // required (null for top level); must name an EARLIER row
       "class": "external", // "external" | "library" | "local"
-      "name": "10271", // required, non-blank, ≤ 500 chars — the CAD/block name
-      "label": "10271", // required, non-blank, ≤ 500 chars — finished human label
+      "name": "10271", // required, non-blank, ≤ 1000 chars — the CAD/block name
+      "label": "10271", // required, non-blank, ≤ 1000 chars — finished human label
       "quantity": 1, // required number > 0
       "unit": "pcs", // optional, non-blank, ≤ 32 chars
-      "occurrencePaths": [["499"]], // optional; ≤ 1000 paths, ≤ 64 tokens each, token 1..128 chars
-      "itemNumber": "10273", // optional, non-blank, ≤ 100 chars — only when the connector knows the PDM identity
-      "itemName": "Flange EN 1092-1 type 11 DN80 PN16", // optional, non-blank, ≤ 500 chars
+      "occurrencePaths": [["499"]], // required (may be []); ≤ 1000 paths, ≤ 64 tokens each, token 1..256 chars
+      "itemNumber": "10273", // optional, non-blank, ≤ 200 chars — only when the connector knows the PDM identity
+      "itemName": "Flange EN 1092-1 type 11 DN80 PN16", // optional, non-blank, ≤ 1000 chars
       "properties": {
-        // optional; string values only, ≤ 500 keys, key ≤ 100 chars, value ≤ 4000 chars
+        // optional; string values only, ≤ 500 keys, key ≤ 128 chars, value ≤ 4000 chars
         "Type": "SheetMetal",
         "Material": "1.4307",
       },
@@ -102,9 +102,9 @@ connector fields (`level`, `childRowKeys`, `paths`, `number`, `source`,
   "references": [
     // optional; 0..5000 direct references to other drawings
     {
-      "path": "..\\01 Parts\\10271.dwg", // required, non-blank, ≤ 1000 chars; opaque to core
-      "fileName": "10271.dwg", // required, non-blank, ≤ 255 chars; basename / match key
-      "occurrencePaths": [["499"]], // same shape as a row's
+      "path": "..\\01 Parts\\10271.dwg", // required, non-blank, ≤ 2000 chars; opaque to core
+      "fileName": "10271.dwg", // required, non-blank, ≤ 500 chars; basename / match key
+      "occurrencePaths": [["499"]], // required (may be []); same shape as a row's
       "fileId": "…uuid…", // optional exact vault_files.id
     },
   ],
@@ -174,10 +174,10 @@ A reference either names an exact `fileId` or is path-only. Core never guesses
 a version for an explicit id, and never guesses between two files with the same
 basename.
 
-| Reference              | `PUT` validation                                                                                                                                                                                                                                         | `GET ?resolve=true`                                                                                                                                                                                                                                                                                                                                   |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| explicit `fileId`      | must exist (`REFERENCE_FILE_NOT_FOUND`), be undeleted (`REFERENCE_FILE_DELETED`) and be visible in the snapshot file's branch context (`REFERENCE_FILE_OTHER_BRANCH`). Any version and any item are allowed — cross-design references must use `fileId`. | resolves to that exact file version, or `resolved: false` with `file-not-found` / `file-deleted` / `file-other-branch`. **No path fallback.**                                                                                                                                                                                                         |
-| path-only (`fileName`) | accepted as recorded (path-only cannot be validated at write time; it may legitimately point at a file not created yet)                                                                                                                                  | matched case-insensitively on `fileName` (= `originalFileName`) against **current, undeleted** files visible in the same design as the snapshot's item (for a design-less item: the same item) and in the same branch context. Exactly one → resolved to its exact item/version. None → `reference-not-found`. More than one → `reference-ambiguous`. |
+| Reference              | `PUT` validation                                                                                                                                                                                                                                                                                                                                                                            | `GET ?resolve=true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| explicit `fileId`      | must exist and be readable by the writer (`REFERENCE_FILE_NOT_FOUND` — a file whose item the writer may not read is reported exactly as a missing one), be undeleted (`REFERENCE_FILE_DELETED`) and be visible in the snapshot file's branch context (`REFERENCE_FILE_OTHER_BRANCH`). Any version and any item the writer can read are allowed — cross-design references must use `fileId`. | resolves to that exact file version, or `resolved: false` with `file-not-found` / `file-deleted` / `file-other-branch`. A file the **reader** may not read is `file-not-found`, with no item identity. **No path fallback.**                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| path-only (`fileName`) | accepted as recorded (path-only cannot be validated at write time; it may legitimately point at a file not created yet)                                                                                                                                                                                                                                                                     | matched case-insensitively on `fileName` (= `originalFileName`) against the current, undeleted files of the **item versions current in the snapshot's context**, in the same design as the snapshot's item (for a design-less item: the same item). On `main` that is each item's released version; on a change-order branch, the branch's working copy where it has one and main's version otherwise. An earlier revision, or main's copy of an item the branch has checked out, is never a second candidate. Exactly one → resolved to its exact item/version. None → `reference-not-found`. More than one (two different items with that file name) → `reference-ambiguous`. |
 
 Branch context: a snapshot file on `main`/branchless sees `main`, branchless
 files and its own branch (if any); a **branch** snapshot sees branchless files,

@@ -50,7 +50,7 @@ describe('pickStructureCandidates', () => {
     expect(rows.map((row) => row.id)).toEqual(['dwg'])
   })
 
-  it('leads with the primary file, then newest drawing, then newest upload', () => {
+  it('leads with the primary file, then newest upload, whatever the format', () => {
     const rows = pickStructureCandidates([
       file({
         id: 'newer-dxf',
@@ -76,9 +76,9 @@ describe('pickStructureCandidates', () => {
     ])
     expect(rows.map((row) => row.id)).toEqual([
       'primary-fcstd',
+      'newer-dxf',
       'newest-dwg',
       'older-dwg',
-      'newer-dxf',
     ])
   })
 

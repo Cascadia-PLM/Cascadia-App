@@ -750,10 +750,14 @@ export function DocumentDetail({
               )}
             </div>
 
-            {/* Right column: properties while reading, then files */}
-            <div className="space-y-4">
+            {/* Right column: properties while reading, then files. Below lg
+                it dissolves into the page's one column, so the properties
+                lead and the files follow the main content. */}
+            <div className="contents lg:block lg:space-y-4">
               {!showForm && (
-                <DocumentPropertiesPanel document={currentDocument} />
+                <div className="order-first lg:order-none">
+                  <DocumentPropertiesPanel document={currentDocument} />
+                </div>
               )}
               {/* Vault Files (only for existing documents) */}
               {!isCreateMode && currentDocument.id && (

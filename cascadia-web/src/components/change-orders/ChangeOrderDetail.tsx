@@ -747,10 +747,16 @@ export function ChangeOrderDetail({
               )}
             </div>
 
-            {/* Right column: properties while reading, then files and the rest */}
-            <div className="space-y-4">
+            {/* Right column: properties while reading, then files and the
+                rest. Below lg it dissolves into the page's one column, so the
+                properties lead and the rest follows the main content. */}
+            <div className="contents lg:block lg:space-y-4">
               {!isEditing && !isCreateMode && (
-                <ChangeOrderPropertiesPanel changeOrder={currentChangeOrder} />
+                <div className="order-first lg:order-none">
+                  <ChangeOrderPropertiesPanel
+                    changeOrder={currentChangeOrder}
+                  />
+                </div>
               )}
               {/* Files (only for existing change orders) */}
               {!isCreateMode && currentChangeOrder.id && (

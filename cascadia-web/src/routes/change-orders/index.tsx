@@ -21,7 +21,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -34,6 +38,14 @@ const changeOrdersSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
+  filter_changeType: z.coerce.string().optional(),
+  filter_priority: z.coerce.string().optional(),
+  filter_state: z.coerce.string().optional(),
+  filter_riskLevel: z.coerce.string().optional(),
   programId: z.string().uuid().optional(),
   designId: z.string().uuid().optional(),
   createNew: z.boolean().optional(),
@@ -138,16 +150,22 @@ function ChangeOrdersListPage() {
       </PageHeader>
 
       {/* One chip per lifecycle state that has rows, from configuration */}
-      <LifecycleStateChips itemType="ChangeOrder" filters={filters} />
+      <LifecycleStateChips
+        itemType="ChangeOrder"
+        filters={filters}
+        selected={selectedStateIds(dataGridProps.columnFilters)}
+        onSelectedChange={(stateIds) =>
+          dataGridProps.onColumnFiltersChange(
+            withSelectedStateIds(dataGridProps.columnFilters, stateIds),
+          )
+        }
+      />
 
       <ChangeOrderTable
         items={changeOrders}
         onEdit={handleEditChangeOrder}
         onDelete={handleDeleteChangeOrder}
-        serverSidePagination={dataGridProps.serverSidePagination}
-        totalRows={dataGridProps.totalRows}
-        onPageChange={dataGridProps.onPageChange}
-        isLoading={dataGridProps.isLoading}
+        grid={dataGridProps}
       />
     </PageContainer>
   )

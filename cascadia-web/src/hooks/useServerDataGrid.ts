@@ -72,6 +72,13 @@ export interface UseServerDataGridReturn<T> {
 }
 
 /**
+ * What a list table takes from its page to run on the server: spread it onto
+ * `DataGrid`.
+ */
+export type ServerDataGridProps =
+  UseServerDataGridReturn<unknown>['dataGridProps']
+
+/**
  * Server-side DataGrid state, synced to the URL and backed by the shared
  * query cache.
  *

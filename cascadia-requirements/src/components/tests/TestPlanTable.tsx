@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { TestPlan } from '@/items/types/testplan'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -25,21 +26,18 @@ interface TestPlanTableProps {
   testPlans: Array<TestPlan>
   onEdit?: (testPlan: TestPlan) => void
   onDelete?: (testPlan: TestPlan) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 export function TestPlanTable({
   testPlans,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: TestPlanTableProps) {
   // State filter options and badges come from the TestPlan lifecycle's
   // configuration, not from a list in code
@@ -190,6 +188,7 @@ export function TestPlanTable({
 
   return (
     <DataGrid
+      layoutKey="test-plans"
       data={testPlans}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}
@@ -201,10 +200,7 @@ export function TestPlanTable({
       emptyMessage="No test plans found"
       emptyDescription="Create your first test plan to get started"
       exportFilename="test-plans"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

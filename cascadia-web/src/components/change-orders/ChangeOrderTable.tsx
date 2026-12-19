@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import { AlertCircle, Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -25,11 +26,11 @@ interface ChangeOrderTableProps {
   items: Array<ChangeOrder>
   onEdit?: (changeOrder: ChangeOrder) => void
   onDelete?: (changeOrder: ChangeOrder) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 const priorityColors: Record<
@@ -63,10 +64,7 @@ export function ChangeOrderTable({
   items,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: ChangeOrderTableProps) {
   // State filter options and badges come from the ChangeOrder lifecycle's
   // configuration, not from a list in code
@@ -293,6 +291,7 @@ export function ChangeOrderTable({
 
   return (
     <DataGrid
+      layoutKey="change-orders"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}
@@ -304,10 +303,7 @@ export function ChangeOrderTable({
       emptyMessage="No change orders found"
       emptyDescription="Create your first change order to get started"
       exportFilename="change-orders"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

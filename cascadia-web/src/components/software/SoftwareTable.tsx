@@ -278,6 +278,7 @@ export function SoftwareTable({
 
   return (
     <DataGrid
+      layoutKey="software"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

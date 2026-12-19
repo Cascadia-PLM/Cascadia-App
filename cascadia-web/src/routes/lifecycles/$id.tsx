@@ -69,7 +69,7 @@ function EditLifecyclePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-surface-muted flex items-center justify-center">
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
         <span className="ml-2 text-fg-secondary">Loading lifecycle...</span>
       </div>
@@ -78,7 +78,7 @@ function EditLifecyclePage() {
 
   if (!definition) {
     return (
-      <div className="min-h-screen bg-surface-muted flex items-center justify-center">
+      <div className="min-h-screen bg-canvas flex items-center justify-center">
         <Card className="w-96">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-4 text-center">
@@ -178,7 +178,7 @@ function EditLifecyclePage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted">
+    <div className="min-h-screen bg-canvas">
       <div className="h-screen flex flex-col">
         {/* Header */}
         <div className="border-b bg-surface px-6 py-4">

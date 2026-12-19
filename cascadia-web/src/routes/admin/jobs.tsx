@@ -330,7 +330,7 @@ function JobsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-surface-muted p-6">
+      <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Activity size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
@@ -343,7 +343,7 @@ function JobsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted p-6">
+    <div className="min-h-screen bg-canvas p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Activity size={32} className="text-accent-fg" />

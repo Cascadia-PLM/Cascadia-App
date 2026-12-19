@@ -338,7 +338,7 @@ function CommitGraphViewInner({
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={true}
-          className="bg-surface-muted"
+          className="bg-canvas"
         >
           <Background gap={20} size={1} />
           <Controls showInteractive={false} />

@@ -127,7 +127,7 @@ function EventsPage() {
   const behind = consumers.filter((consumer) => consumer.lag > 0).length
 
   return (
-    <div className="min-h-screen bg-surface-muted p-6">
+    <div className="min-h-screen bg-canvas p-6">
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Radio size={32} className="text-accent-fg" />

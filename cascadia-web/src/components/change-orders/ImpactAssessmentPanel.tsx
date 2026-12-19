@@ -483,7 +483,9 @@ export function ImpactAssessmentPanel({
     try {
       await apiFetch(
         `/api/v1/change-orders/${changeOrderId}/impact-assessment`,
-        { method: 'POST' },
+        // Every option has a server-side default, but the route still
+        // requires a JSON object: no body at all is a 400.
+        { method: 'POST', body: JSON.stringify({}) },
       )
       await invalidate('change-orders')
     } finally {

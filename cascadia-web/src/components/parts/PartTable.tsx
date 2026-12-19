@@ -339,6 +339,7 @@ export function PartTable({
     // skipDelayDuration 0 means each row re-arms that delay independently.
     <TooltipProvider delayDuration={400} skipDelayDuration={0}>
       <DataGrid
+        layoutKey="parts"
         data={items}
         columns={columns}
         getRowId={(row) => row.id ?? row.itemNumber ?? ''}

@@ -36,7 +36,14 @@ const softwareSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
   filter_softwareType: z.coerce.string().optional(),
+  filter_version: z.coerce.string().optional(),
+  filter_targetHardware: z.coerce.string().optional(),
+  filter_sourceMode: z.coerce.string().optional(),
   filter_state: z.coerce.string().optional(),
   programId: z.string().uuid().optional(),
   designId: z.string().uuid().optional(),

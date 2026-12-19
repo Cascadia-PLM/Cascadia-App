@@ -58,9 +58,13 @@ export interface SlotProps {
    */
   'designs-nav-items': { onNavClick: () => void }
   /**
-   * Extra actions in the part detail header, alongside Edit and Delete.
+   * Extra actions in the part page's "More actions" menu, above Delete.
    * Rendered only when viewing an existing part, never while creating one.
-   * A contribution owns its own trigger, state, and any dialog it opens.
+   * A contribution renders each action as a `MoreActionsItem` (from
+   * `@/components/layout`) and owns its state and any dialog it opens: the
+   * contribution itself is mounted beside the menu and stays mounted while
+   * the menu is closed, so a dialog rendered next to the item survives the
+   * click that opened it. It does not render a trigger of its own.
    */
   'part-detail-actions': { part: Part }
   /**

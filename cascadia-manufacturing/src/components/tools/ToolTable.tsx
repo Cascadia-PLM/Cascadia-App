@@ -25,6 +25,7 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
 } from '@/components/ui/ContextMenu'
+import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
 
 interface ToolTableProps {
   items: Array<Tool>
@@ -89,6 +90,14 @@ export function ToolTable({
   pagination,
   onPaginationChange,
 }: ToolTableProps) {
+  // State filter options come from the Tool lifecycle's configuration, not
+  // from a list in code
+  const { data: lifecycle } = useLifecyclePhases('Tool')
+  const stateFilterOptions = (lifecycle?.states ?? []).map((state) => ({
+    label: state.name,
+    value: state.id,
+  }))
+
   const columns: Array<DataGridColumn<Tool>> = [
     {
       id: 'itemNumber',
@@ -170,8 +179,8 @@ export function ToolTable({
       header: 'State',
       accessorKey: 'state',
       enableFiltering: true,
-      filterType: 'text',
-      filterPlaceholder: 'Filter state...',
+      filterType: 'multiSelect',
+      filterOptions: stateFilterOptions,
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         if (!value) return '-'
@@ -274,6 +283,7 @@ export function ToolTable({
 
   return (
     <DataGrid
+      layoutKey="tools"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

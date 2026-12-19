@@ -335,6 +335,24 @@ interface DataGridColumn<T> {
 
 Column widths use `meta.width` as an inline style, not `size`/`minSize`/`maxSize`.
 
+### Column layout
+
+A `DataGrid` given a `layoutKey` lets a person resize columns and choose which
+ones show (`enableColumnLayout` turns it on or off explicitly). Dragging a header's right edge resizes
+the column, double-clicking it fits the widest value on the page, and dragging
+a header's label moves the column. The **Columns** menu in the toolbar hides
+columns, moves them with its up and down buttons (the keyboard way to reorder)
+and resets the layout. The expand column stays first and the row actions last;
+a column with an empty header stays where it is declared.
+
+`meta.width` is the starting width only. Until a column is resized the browser
+lays the table out; from the first resize every column has a stated width.
+
+The layout is kept between visits in the browser's local storage under the
+`layoutKey`, so use one key per list (`parts`, `documents`, …). Small grids
+inside a panel (a part's files, say) pass no key and get neither control. A column with an empty `header` (a thumbnail) can be neither
+resized nor hidden. The logic lives in `DataGridLayout.tsx`.
+
 ### DataGrid Features
 
 | Feature           | Prop                 | Description                  |

@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import { PhaseBadge } from '@/components/items/PhaseBadge'
 import {
@@ -26,11 +27,11 @@ interface DocumentTableProps {
   documents: Array<Document>
   onEdit?: (document: Document) => void
   onDelete?: (document: Document) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 const formatFileSize = (bytes?: number) => {
@@ -50,10 +51,7 @@ export function DocumentTable({
   documents,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: DocumentTableProps) {
   // State filter options and badges come from the Document lifecycle's
   // configuration, not from a list in code
@@ -246,6 +244,7 @@ export function DocumentTable({
 
   return (
     <DataGrid
+      layoutKey="documents"
       data={documents}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}
@@ -257,10 +256,7 @@ export function DocumentTable({
       emptyMessage="No documents found"
       emptyDescription="Create your first document to get started"
       exportFilename="documents"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

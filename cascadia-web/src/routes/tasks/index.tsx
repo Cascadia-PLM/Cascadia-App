@@ -7,22 +7,20 @@ import { useState } from 'react'
 import { LayoutGrid, List as ListIcon, Plus } from 'lucide-react'
 import type { Task } from '@cascadia/commons/items/types/task'
 import type { ItemFilters } from '@/query'
+import type { ColumnFiltersState } from '@/components/ui'
 import { PageContainer, PageHeader } from '@/components/layout'
 import { TaskTable } from '@/components/tasks/TaskTable'
 import { KanbanBoard } from '@/components/tasks/KanbanBoard'
-import {
-  Button,
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { Button } from '@/components/ui'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { itemCollectionQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 const TASK_FILTERS: ItemFilters = { itemType: 'Task' }
 
@@ -45,6 +43,9 @@ function TasksListPage() {
   const invalidate = useInvalidateResources()
   const queryClient = useQueryClient()
   const [viewMode, setViewMode] = useState<'kanban' | 'list'>('kanban')
+  // The list filters in the browser; the page holds the filters so the state
+  // chips and the State column are one filter.
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
 
   const { data: tasks = [] } = useQuery(
     itemCollectionQuery<Task>(TASK_FILTERS, TASK_LIMIT),
@@ -146,48 +147,34 @@ function TasksListPage() {
         </Link>
       </PageHeader>
 
-      {/* Stats - one card per Task lifecycle state, from configuration */}
+      {/* One chip per lifecycle state that has rows. On the board the columns
+          are the states already, so the chips only filter the list. */}
       <LifecycleStateChips
         itemType="Task"
         filters={TASK_FILTERS}
         counts={taskCountsByState}
+        {...(viewMode === 'list' && {
+          selected: selectedStateIds(columnFilters),
+          onSelectedChange: (stateIds: Array<string>) =>
+            setColumnFilters(withSelectedStateIds(columnFilters, stateIds)),
+        })}
       />
 
-      {/* Content - Kanban or List */}
       {viewMode === 'kanban' ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Kanban Board</CardTitle>
-            <CardDescription>
-              Drag and drop tasks between columns to update their status
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <KanbanBoard
-              tasks={tasks}
-              onTaskUpdate={handleTaskUpdate}
-              onTaskEdit={handleEditTask}
-              onTaskDelete={handleDeleteTask}
-            />
-          </CardContent>
-        </Card>
+        <KanbanBoard
+          tasks={tasks}
+          onTaskUpdate={handleTaskUpdate}
+          onTaskEdit={handleEditTask}
+          onTaskDelete={handleDeleteTask}
+        />
       ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>All Tasks</CardTitle>
-            <CardDescription>
-              {tasks.length} {tasks.length === 1 ? 'task' : 'tasks'} in the
-              system
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <TaskTable
-              items={tasks}
-              onEdit={handleEditTask}
-              onDelete={handleDeleteTask}
-            />
-          </CardContent>
-        </Card>
+        <TaskTable
+          items={tasks}
+          onEdit={handleEditTask}
+          onDelete={handleDeleteTask}
+          columnFilters={columnFilters}
+          onColumnFiltersChange={setColumnFilters}
+        />
       )}
     </PageContainer>
   )

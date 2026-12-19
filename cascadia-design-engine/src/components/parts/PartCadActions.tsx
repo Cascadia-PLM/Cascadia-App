@@ -2,24 +2,17 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
-import { Box, MoreVertical } from 'lucide-react'
+import { Box } from 'lucide-react'
 import { GenerateCadDialog } from './GenerateCadDialog'
 import type { SlotProps } from '@/ui/slot-registry'
-import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui'
+import { MoreActionsItem } from '@/components/layout'
 
 /**
- * Generative CAD actions on the part detail page.
+ * Generative CAD actions on the part detail page: one item in the page's
+ * "More actions" menu, and the dialog it opens.
  *
- * Core used to hold all of this: the open state, the overflow menu that exists
- * for no other reason, and the dialog itself. It now renders a slot and this
- * fills it, so an instance without the package gets no menu rather than an
- * empty one.
+ * Core renders the menu and a slot beside it; this fills the slot, so an
+ * instance without the package gets no item.
  *
  * The `Manufacture` check lives here because it is a rule about generative CAD,
  * not about parts. The server enforces it independently in `parts-cad.ts`;
@@ -32,22 +25,13 @@ export function PartCadActions({ part }: SlotProps['part-detail-actions']) {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button aria-label="More actions" variant="outline" size="icon">
-            <MoreVertical className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => setOpen(true)}>
-            <Box className="h-4 w-4 mr-2" />
-            Generate CAD
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <MoreActionsItem onClick={() => setOpen(true)}>
+        <Box className="h-4 w-4 mr-2" />
+        Generate CAD
+      </MoreActionsItem>
 
-      {/* Radix portals this to the body, so rendering it beside the trigger
-          rather than at the page root changes nothing visually. */}
+      {/* Beside the item, not inside the menu: the menu's content unmounts
+          when it closes, and the dialog has to outlive that. */}
       <GenerateCadDialog open={open} onOpenChange={setOpen} part={part} />
     </>
   )

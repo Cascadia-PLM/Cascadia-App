@@ -24,7 +24,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 // The states behind the stat cards, counted in one request rather than one
 // probe request each.
@@ -35,9 +39,13 @@ const requirementsSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
-  filter_state: z.coerce.string().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
+  filter_type: z.coerce.string().optional(),
   filter_priority: z.coerce.string().optional(),
-  filter_reqType: z.coerce.string().optional(),
+  filter_state: z.coerce.string().optional(),
   programId: z.string().uuid().optional(),
   designId: z.string().uuid().optional(),
   // Version context params
@@ -191,16 +199,22 @@ function RequirementsListPage() {
       </PageHeader>
 
       {/* One chip per lifecycle state that has rows, from configuration */}
-      <LifecycleStateChips itemType="Requirement" filters={filters} />
+      <LifecycleStateChips
+        itemType="Requirement"
+        filters={filters}
+        selected={selectedStateIds(dataGridProps.columnFilters)}
+        onSelectedChange={(stateIds) =>
+          dataGridProps.onColumnFiltersChange(
+            withSelectedStateIds(dataGridProps.columnFilters, stateIds),
+          )
+        }
+      />
 
       <RequirementTable
         requirements={requirements}
         onEdit={handleEditRequirement}
         onDelete={handleDeleteRequirement}
-        serverSidePagination={dataGridProps.serverSidePagination}
-        totalRows={dataGridProps.totalRows}
-        onPageChange={dataGridProps.onPageChange}
-        isLoading={dataGridProps.isLoading}
+        grid={dataGridProps}
       />
     </PageContainer>
   )

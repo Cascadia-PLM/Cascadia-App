@@ -97,7 +97,7 @@ export function DesignMultiSelector({
         >
           <div className="flex flex-wrap gap-1 items-center flex-1">
             {selectedDesigns.length === 0 ? (
-              <span className="text-muted-foreground">{placeholder}</span>
+              <span className="text-fg-muted">{placeholder}</span>
             ) : (
               selectedDesigns.map((design) => (
                 <Badge
@@ -108,7 +108,7 @@ export function DesignMultiSelector({
                   {design.code}
                   {!disabled && (
                     <X
-                      className="h-3 w-3 cursor-pointer hover:text-destructive"
+                      className="h-3 w-3 cursor-pointer hover:text-danger-fg"
                       onClick={(e) => handleRemove(design.id, e)}
                     />
                   )}
@@ -122,7 +122,7 @@ export function DesignMultiSelector({
       <PopoverContent className="w-[300px] p-0" align="start">
         <div className="max-h-[300px] overflow-y-auto p-2">
           {designs.length === 0 ? (
-            <div className="py-6 text-center text-sm text-muted-foreground">
+            <div className="py-6 text-center text-sm text-fg-muted">
               No designs available
             </div>
           ) : (
@@ -139,7 +139,7 @@ export function DesignMultiSelector({
 
               {/* Library designs (if any) - shown separately */}
               {libraryDesigns.length > 0 && regularDesigns.length > 0 && (
-                <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground border-t mt-2 pt-2">
+                <div className="px-2 py-1.5 text-xs font-semibold text-fg-muted border-t mt-2 pt-2">
                   Libraries
                 </div>
               )}
@@ -181,11 +181,9 @@ function DesignCheckboxItem({
       <Checkbox checked={checked} onCheckedChange={onToggle} />
       <div className="flex-1 min-w-0">
         <span className="font-medium">{design.code}</span>
-        <span className="ml-2 text-muted-foreground truncate">
-          {design.name}
-        </span>
+        <span className="ml-2 text-fg-muted truncate">{design.name}</span>
       </div>
-      {checked && <Check className="h-4 w-4 text-primary shrink-0" />}
+      {checked && <Check className="h-4 w-4 text-accent-fg shrink-0" />}
     </label>
   )
 }

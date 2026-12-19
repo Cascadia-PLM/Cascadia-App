@@ -13,6 +13,14 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog'
 import { adminApiKeyActivityQuery, myApiKeyActivityQuery } from '@/query'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface ApiKeyActivityDialogProps {
   apiKey: Pick<ApiKeyRecord, 'id' | 'name' | 'keyPrefix'> | null
@@ -93,12 +101,12 @@ function ActivityBody({
   )
 
   if (isPending) {
-    return <p className="text-sm text-muted-foreground">Loading activity…</p>
+    return <p className="text-sm text-fg-muted">Loading activity…</p>
   }
 
   if (error) {
     return (
-      <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded text-sm">
+      <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded text-sm">
         {error.message}
       </div>
     )
@@ -106,7 +114,7 @@ function ActivityBody({
 
   return (
     <div className="space-y-3">
-      <div className="flex items-start gap-2 text-xs text-muted-foreground">
+      <div className="flex items-start gap-2 text-xs text-fg-muted">
         <Info className="w-3.5 h-3.5 mt-0.5 shrink-0" />
         <span>
           Successful requests are sampled at most once a minute, so this is a
@@ -116,58 +124,58 @@ function ActivityBody({
       </div>
 
       {events.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-fg-muted">
           No activity recorded for this key yet.
         </p>
       ) : (
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border text-left">
-                <th className="py-2 pr-4 font-medium">When</th>
-                <th className="py-2 pr-4 font-medium">Outcome</th>
-                <th className="py-2 pr-4 font-medium">Request</th>
-                <th className="py-2 pr-4 font-medium">Source</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>When</TableHead>
+                <TableHead>Outcome</TableHead>
+                <TableHead>Request</TableHead>
+                <TableHead>Source</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {events.map((event: ApiKeyEvent) => (
-                <tr key={event.id} className="border-b border-border">
-                  <td className="py-2 pr-4 whitespace-nowrap">
+                <TableRow key={event.id}>
+                  <TableCell className="whitespace-nowrap">
                     {formatTimestamp(event.occurredAt)}
-                  </td>
-                  <td className="py-2 pr-4">
+                  </TableCell>
+                  <TableCell>
                     <Badge
                       variant={outcomeVariant(event.outcome)}
                       className="text-xs"
                     >
                       {OUTCOME_LABELS[event.outcome] ?? event.outcome}
                     </Badge>
-                  </td>
-                  <td className="py-2 pr-4">
+                  </TableCell>
+                  <TableCell>
                     {event.method || event.path ? (
                       <code className="text-xs">
                         {event.method} {event.path}
                       </code>
                     ) : (
-                      <span className="text-muted-foreground">—</span>
+                      <span className="text-fg-muted">—</span>
                     )}
-                  </td>
-                  <td className="py-2 pr-4">
+                  </TableCell>
+                  <TableCell>
                     <div className="text-xs">{event.ipAddress ?? '—'}</div>
                     {event.userAgent && (
                       <div
-                        className="text-xs text-muted-foreground truncate max-w-[16rem]"
+                        className="text-xs text-fg-muted truncate max-w-[16rem]"
                         title={event.userAgent}
                       >
                         {event.userAgent}
                       </div>
                     )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       )}
     </div>

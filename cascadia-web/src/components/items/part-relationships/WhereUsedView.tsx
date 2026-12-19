@@ -6,6 +6,14 @@ import type { WhereUsedNode } from './types'
 import { Badge, Card, CardContent } from '@/components/ui'
 import { ItemLink } from '@/components/items/ItemLink'
 import { StateBadge } from '@/components/items/StateBadge'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 /**
  * The where-used tab: every assembly this item appears in, by depth.
@@ -35,41 +43,38 @@ export function WhereUsedView({
       <CardContent className="pt-6">
         {whereUsedLoading ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            <span className="ml-2 text-muted-foreground">
+            <Loader2 className="h-6 w-6 animate-spin text-fg-muted" />
+            <span className="ml-2 text-fg-muted">
               Loading where-used data...
             </span>
           </div>
         ) : whereUsedData.length === 0 ? (
-          <div className="text-center py-12 text-muted-foreground">
+          <div className="text-center py-12 text-fg-muted">
             This item is not used in any assemblies.
           </div>
         ) : (
           <div className="space-y-2">
-            <p className="text-sm text-muted-foreground mb-4">
+            <p className="text-sm text-fg-muted mb-4">
               Found in {whereUsedData.length} parent assembl
               {whereUsedData.length === 1 ? 'y' : 'ies'}
             </p>
             <div className="border rounded-md">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-muted/50">
-                    <th className="text-left p-3 font-medium">Item Number</th>
-                    <th className="text-left p-3 font-medium">Name</th>
-                    <th className="text-left p-3 font-medium">Type</th>
-                    <th className="text-left p-3 font-medium">Rev</th>
-                    <th className="text-left p-3 font-medium">State</th>
-                    <th className="text-left p-3 font-medium">Depth</th>
-                    <th className="text-left p-3 font-medium">Design</th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Item Number</TableHead>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Rev</TableHead>
+                    <TableHead>State</TableHead>
+                    <TableHead>Depth</TableHead>
+                    <TableHead>Design</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {whereUsedData.map((node) => (
-                    <tr
-                      key={`${node.itemId}-${node.depth}`}
-                      className="border-b last:border-b-0 hover:bg-muted/30"
-                    >
-                      <td className="p-3">
+                    <TableRow key={`${node.itemId}-${node.depth}`}>
+                      <TableCell>
                         <ItemLink
                           itemType={node.itemType}
                           itemId={node.itemId}
@@ -77,28 +82,30 @@ export function WhereUsedView({
                         >
                           {node.itemNumber}
                         </ItemLink>
-                      </td>
-                      <td className="p-3">{node.name}</td>
-                      <td className="p-3">
+                      </TableCell>
+                      <TableCell>{node.name}</TableCell>
+                      <TableCell>
                         <Badge variant="outline">{node.itemType}</Badge>
-                      </td>
-                      <td className="p-3 font-mono text-xs">{node.revision}</td>
-                      <td className="p-3">
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">
+                        {node.revision}
+                      </TableCell>
+                      <TableCell>
                         <StateBadge
                           itemType={node.itemType}
                           state={node.state}
                         />
-                      </td>
-                      <td className="p-3 text-muted-foreground">
+                      </TableCell>
+                      <TableCell className="text-fg-muted">
                         {node.depth}
-                      </td>
-                      <td className="p-3 text-muted-foreground text-xs">
+                      </TableCell>
+                      <TableCell className="text-fg-muted text-xs">
                         {node.designName ?? '—'}
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             </div>
           </div>
         )}

@@ -94,7 +94,7 @@ export function RetryPromptInline({
         type="button"
         onClick={onRetry}
         disabled={retrying}
-        className="inline-flex items-center font-medium hover:underline focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 rounded disabled:opacity-50"
+        className="inline-flex items-center font-medium hover:underline focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded disabled:opacity-50"
       >
         {retrying ? <RefreshCw className="h-3 w-3 animate-spin" /> : 'Retry'}
       </button>

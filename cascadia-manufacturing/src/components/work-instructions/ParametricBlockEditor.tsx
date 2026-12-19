@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link2, Loader2, Search, Trash2, Variable } from 'lucide-react'
 import type { StepContentBlock } from '@/items/types/work-instruction'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Button, Input } from '@/components/ui'
 import { entityQuery, entitySubQuery, itemTextSearchQuery } from '@/query'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
@@ -179,8 +180,8 @@ export function ParametricBlockEditor({
                 Loading attributes...
               </div>
             ) : (
-              <select
-                className="w-full border rounded px-3 py-2 text-sm bg-surface border-border-strong"
+              <NativeSelect
+                className="w-full"
                 value={block.attributePath || ''}
                 onChange={(e) => handleSelectAttribute(e.target.value)}
               >
@@ -191,7 +192,7 @@ export function ParametricBlockEditor({
                     {attr.value != null ? ` (${attr.value})` : ''}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             )}
           </div>
         )}

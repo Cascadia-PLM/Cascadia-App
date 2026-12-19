@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { FormInput, Trash2 } from 'lucide-react'
 import type { StepContentBlock } from '@/items/types/work-instruction'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Button, Input } from '@/components/ui'
 
 interface DataFieldBlockEditorProps {
@@ -39,8 +40,8 @@ export function DataFieldBlockEditor({
           <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Field Type
           </label>
-          <select
-            className="w-full border rounded px-3 py-2 text-sm bg-surface border-border-strong"
+          <NativeSelect
+            className="w-full"
             value={block.fieldType || 'text'}
             onChange={(e) =>
               onUpdate({
@@ -58,7 +59,7 @@ export function DataFieldBlockEditor({
             <option value="numeric">Numeric</option>
             <option value="checkbox">Checkbox</option>
             <option value="passFail">Pass / Fail</option>
-          </select>
+          </NativeSelect>
         </div>
 
         {/* Label */}

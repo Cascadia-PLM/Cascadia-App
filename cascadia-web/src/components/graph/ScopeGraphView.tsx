@@ -34,6 +34,7 @@ import {
   itemGraphQuery,
   programScopeGraphQuery,
 } from '@/query'
+import { FilterChip } from '@/components/ui/FilterChip'
 
 /**
  * ScopeGraphView — drill-down graph over the organizational hierarchy:
@@ -745,24 +746,17 @@ export function ScopeGraphView({
           </div>
           <div className="flex flex-wrap gap-2">
             {availableItemTypes.map(({ itemType, count }) => (
-              <button
+              <FilterChip
                 key={itemType}
-                type="button"
                 onClick={() => handleTypeToggle(itemType)}
+                selected={
+                  selectedItemTypes.length === 0 ||
+                  selectedItemTypes.includes(itemType)
+                }
                 disabled={loading}
-                className={`
-                  px-3 py-1 text-xs rounded-full border transition-colors
-                  ${
-                    selectedItemTypes.length === 0 ||
-                    selectedItemTypes.includes(itemType)
-                      ? 'bg-accent-soft border-accent text-accent-fg'
-                      : 'bg-surface-muted border-border-strong text-fg-muted'
-                  }
-                  ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
-                `}
               >
                 {itemType} ({count})
-              </button>
+              </FilterChip>
             ))}
           </div>
         </div>

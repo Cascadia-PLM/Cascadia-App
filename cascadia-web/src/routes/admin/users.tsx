@@ -10,6 +10,14 @@ import { Badge, Button, Card, Input } from '@/components/ui'
 import { PasswordResetDialog } from '@/components/users/PasswordResetDialog'
 import { adminUserListQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 export const Route = createFileRoute('/admin/users')({
   component: UsersPage,
@@ -51,7 +59,7 @@ function UsersPage() {
           <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
-        <p className="text-muted-foreground">Loading users...</p>
+        <p className="text-fg-muted">Loading users...</p>
       </div>
     )
   }
@@ -63,7 +71,7 @@ function UsersPage() {
           <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
-        <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
+        <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           {error.message}
         </div>
       </div>
@@ -85,7 +93,7 @@ function UsersPage() {
       {/* Search */}
       <div className="mb-6 max-w-sm">
         <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-muted" />
           <Input
             placeholder="Search by name or email..."
             value={searchQuery}
@@ -98,37 +106,26 @@ function UsersPage() {
       {/* Users table */}
       <Card>
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left p-4 font-medium text-fg-secondary">
-                  Name
-                </th>
-                <th className="text-left p-4 font-medium text-fg-secondary">
-                  Email
-                </th>
-                <th className="text-left p-4 font-medium text-fg-secondary">
-                  Status
-                </th>
-                <th className="text-left p-4 font-medium text-fg-secondary">
-                  Roles
-                </th>
-                <th className="text-right p-4 font-medium text-fg-secondary">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Roles</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {users.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b border-border hover:bg-surface-muted"
-                >
-                  <td className="p-4 font-medium text-fg">
+                <TableRow key={user.id}>
+                  <TableCell className="font-medium text-fg">
                     {user.name || '(no name)'}
-                  </td>
-                  <td className="p-4 text-fg-secondary">{user.email}</td>
-                  <td className="p-4">
+                  </TableCell>
+                  <TableCell className="text-fg-secondary">
+                    {user.email}
+                  </TableCell>
+                  <TableCell>
                     {isLocked(user) ? (
                       <Badge variant="destructive" className="gap-1">
                         <Lock className="h-3 w-3" />
@@ -144,8 +141,8 @@ function UsersPage() {
                     ) : (
                       <Badge variant="secondary">Inactive</Badge>
                     )}
-                  </td>
-                  <td className="p-4">
+                  </TableCell>
+                  <TableCell>
                     <div className="flex flex-wrap gap-1">
                       {user.roles.map((role) => (
                         <Badge
@@ -157,8 +154,8 @@ function UsersPage() {
                         </Badge>
                       ))}
                     </div>
-                  </td>
-                  <td className="p-4 text-right">
+                  </TableCell>
+                  <TableCell className="text-right">
                     <Button
                       variant="outline"
                       size="sm"
@@ -167,21 +164,21 @@ function UsersPage() {
                       <KeyRound className="h-3.5 w-3.5 mr-1.5" />
                       Reset Password
                     </Button>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
               {users.length === 0 && (
-                <tr>
-                  <td
+                <TableRow>
+                  <TableCell
                     colSpan={5}
-                    className="p-8 text-center text-muted-foreground"
+                    className="p-8 text-center text-fg-muted"
                   >
                     No users found.
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </Card>
 

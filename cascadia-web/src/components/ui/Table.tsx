@@ -5,16 +5,31 @@ import { forwardRef } from 'react'
 import type { HTMLAttributes, TdHTMLAttributes, ThHTMLAttributes } from 'react'
 import { cn } from '@/utils'
 
-const Table = forwardRef<HTMLTableElement, HTMLAttributes<HTMLTableElement>>(
-  ({ className, ...props }, ref) => (
-    <div className="relative w-full overflow-auto">
+interface TableProps extends HTMLAttributes<HTMLTableElement> {
+  /**
+   * Wrap the table in its own scrolling box (the default). Pass `false` when
+   * the table already sits inside a box that scrolls: a sticky header sticks
+   * to the nearest scrolling ancestor, and a second one in between would pin
+   * it to a box that never moves.
+   */
+  scrollContainer?: boolean
+}
+
+const Table = forwardRef<HTMLTableElement, TableProps>(
+  ({ className, scrollContainer = true, ...props }, ref) => {
+    const table = (
       <table
         ref={ref}
         className={cn('w-full caption-bottom text-sm', className)}
         {...props}
       />
-    </div>
-  ),
+    )
+    return scrollContainer ? (
+      <div className="relative w-full overflow-auto">{table}</div>
+    ) : (
+      table
+    )
+  },
 )
 Table.displayName = 'Table'
 

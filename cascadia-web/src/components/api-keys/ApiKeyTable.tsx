@@ -20,6 +20,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 const STATUS_VARIANT: Record<
   ApiKeyStatus,
@@ -78,7 +86,7 @@ export function ApiKeyTable({
 }: ApiKeyTableProps) {
   if (keys.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm text-fg-muted">
         No API keys yet. Create one to let a headless client authenticate.
       </p>
     )
@@ -86,20 +94,20 @@ export function ApiKeyTable({
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-border text-left">
-            <th className="py-2 pr-4 font-medium">Name</th>
-            {showOwner && <th className="py-2 pr-4 font-medium">Owner</th>}
-            <th className="py-2 pr-4 font-medium">Permissions</th>
-            <th className="py-2 pr-4 font-medium">Roles</th>
-            <th className="py-2 pr-4 font-medium">Expires</th>
-            <th className="py-2 pr-4 font-medium">Last used</th>
-            <th className="py-2 pr-4 font-medium">Status</th>
-            <th className="py-2 font-medium text-right">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Name</TableHead>
+            {showOwner && <TableHead>Owner</TableHead>}
+            <TableHead>Permissions</TableHead>
+            <TableHead>Roles</TableHead>
+            <TableHead>Expires</TableHead>
+            <TableHead>Last used</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead className="text-right">Actions</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {keys.map((key) => {
             const remaining = daysUntil(key.expiresAt)
             const isRevoked = key.status === 'revoked'
@@ -108,35 +116,35 @@ export function ApiKeyTable({
               : null
 
             return (
-              <tr key={key.id} className="border-b border-border">
-                <td className="py-2 pr-4">
+              <TableRow key={key.id}>
+                <TableCell>
                   <div className="font-medium">{key.name}</div>
-                  <code className="text-xs text-muted-foreground">
+                  <code className="text-xs text-fg-muted">
                     {key.keyPrefix}…
                   </code>
                   {key.rotatedAt && (
-                    <div className="text-xs text-muted-foreground">
+                    <div className="text-xs text-fg-muted">
                       Rotated {formatDate(key.rotatedAt)}
                     </div>
                   )}
-                </td>
+                </TableCell>
 
                 {showOwner && (
-                  <td className="py-2 pr-4">
+                  <TableCell>
                     {hasOwner(key) ? (
                       <>
                         <div>{key.userName ?? '—'}</div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-xs text-fg-muted">
                           {key.userEmail}
                         </div>
                       </>
                     ) : (
                       '—'
                     )}
-                  </td>
+                  </TableCell>
                 )}
 
-                <td className="py-2 pr-4">
+                <TableCell>
                   {permissionCount === null ? (
                     <Badge variant="outline" className="text-xs">
                       All owner permissions
@@ -147,9 +155,9 @@ export function ApiKeyTable({
                       {permissionCount === 1 ? '' : 's'}
                     </span>
                   )}
-                </td>
+                </TableCell>
 
-                <td className="py-2 pr-4">
+                <TableCell>
                   {key.roles === null ? (
                     <span
                       className="inline-flex items-center gap-1 text-xs text-warning-fg"
@@ -175,29 +183,29 @@ export function ApiKeyTable({
                       ))}
                     </div>
                   )}
-                </td>
+                </TableCell>
 
-                <td className="py-2 pr-4">
+                <TableCell>
                   <div>{formatDate(key.expiresAt)}</div>
                   {remaining !== null && remaining <= 14 && (
                     <div className="text-xs text-warning-fg">
                       {remaining}d left
                     </div>
                   )}
-                </td>
+                </TableCell>
 
-                <td className="py-2 pr-4">{formatDate(key.lastUsedAt)}</td>
+                <TableCell>{formatDate(key.lastUsedAt)}</TableCell>
 
-                <td className="py-2 pr-4">
+                <TableCell>
                   <Badge
                     variant={STATUS_VARIANT[key.status]}
                     className="text-xs capitalize"
                   >
                     {key.status}
                   </Badge>
-                </td>
+                </TableCell>
 
-                <td className="py-2 text-right">
+                <TableCell className="text-right">
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button
@@ -245,7 +253,7 @@ export function ApiKeyTable({
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
                             onClick={() => onRevoke(key)}
-                            className="text-destructive focus:text-destructive"
+                            className="text-danger-fg focus:text-danger-fg"
                           >
                             <Ban className="w-4 h-4 mr-2" />
                             Revoke permanently
@@ -254,12 +262,12 @@ export function ApiKeyTable({
                       )}
                     </DropdownMenuContent>
                   </DropdownMenu>
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             )
           })}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   )
 }

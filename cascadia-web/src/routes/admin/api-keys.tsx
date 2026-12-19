@@ -128,7 +128,7 @@ function AdminApiKeysPage() {
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative flex-1 min-w-[16rem]">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-muted" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -152,11 +152,9 @@ function AdminApiKeysPage() {
             </div>
           </div>
 
-          {isPending && (
-            <p className="text-sm text-muted-foreground">Loading keys…</p>
-          )}
+          {isPending && <p className="text-sm text-fg-muted">Loading keys…</p>}
           {error && (
-            <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
+            <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
               {error.message}
             </div>
           )}

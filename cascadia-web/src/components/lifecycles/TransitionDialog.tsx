@@ -184,8 +184,8 @@ export function TransitionDialog({
                         isSelected
                           ? 'border-success bg-success/10 ring-2 ring-success/30 ring-offset-1 ring-offset-background'
                           : canTransition
-                            ? 'border-border-strong hover:border-border-strong hover:bg-muted/50'
-                            : 'border-muted bg-muted/50 opacity-60 cursor-not-allowed',
+                            ? 'border-border-strong hover:border-border-strong hover:bg-surface-muted'
+                            : 'border-border bg-surface-muted opacity-60 cursor-not-allowed',
                       )}
                     >
                       {isSelected && (
@@ -224,7 +224,7 @@ export function TransitionDialog({
 
                     {/* Show guard failures */}
                     {failedGuards.length > 0 && (
-                      <div className="mt-1 ml-2 text-xs text-destructive">
+                      <div className="mt-1 ml-2 text-xs text-danger-fg">
                         {failedGuards.map((g, idx) => (
                           <div key={idx}>
                             {g.errorMessage || `Guard "${g.guardName}" failed`}

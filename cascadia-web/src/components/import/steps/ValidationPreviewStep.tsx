@@ -23,6 +23,14 @@ import type {
 } from '@cascadia/commons/import'
 import { Badge, Button } from '@/components/ui'
 import { cn } from '@/utils'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface ValidationPreviewStepProps {
   itemType?: ImportItemType
@@ -279,39 +287,30 @@ export function ValidationPreviewStep({
       {/* Data Preview Table */}
       <div className="border rounded-lg overflow-hidden">
         <div className="overflow-x-auto max-h-[300px] overflow-y-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-muted sticky top-0">
-              <tr>
-                <th className="px-3 py-2 text-left text-fg-secondary font-medium w-16">
-                  Row
-                </th>
-                <th className="px-3 py-2 text-left text-fg-secondary font-medium w-20">
-                  Status
-                </th>
+          <Table scrollContainer={false}>
+            <TableHeader className="sticky top-0">
+              <TableRow>
+                <TableHead className="w-16">Row</TableHead>
+                <TableHead className="w-20">Status</TableHead>
                 {displayColumns.map((col) => (
-                  <th
-                    key={col}
-                    className="px-3 py-2 text-left text-fg-secondary font-medium"
-                  >
-                    {col}
-                  </th>
+                  <TableHead key={col}>{col}</TableHead>
                 ))}
-                <th className="px-3 py-2 text-left text-fg-secondary font-medium">
-                  Issues
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
+                <TableHead>Issues</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {shownRows.map((row) => (
-                <tr
+                <TableRow
                   key={row.rowNumber}
                   className={cn(
                     'hover:bg-surface-muted',
                     !row.isValid && 'bg-danger-soft/50',
                   )}
                 >
-                  <td className="px-3 py-2 text-fg-muted">{row.rowNumber}</td>
-                  <td className="px-3 py-2">
+                  <TableCell className="text-fg-muted">
+                    {row.rowNumber}
+                  </TableCell>
+                  <TableCell>
                     {row.isValid ? (
                       <Badge variant="default" className="bg-success">
                         <CheckCircle2 className="h-3 w-3 mr-1" />
@@ -323,18 +322,18 @@ export function ValidationPreviewStep({
                         Error
                       </Badge>
                     )}
-                  </td>
+                  </TableCell>
                   {displayColumns.map((col) => (
-                    <td
+                    <TableCell
                       key={col}
-                      className="px-3 py-2 text-fg-secondary max-w-[150px] truncate"
+                      className="text-fg-secondary max-w-[150px] truncate"
                     >
                       {row.mappedData[col] !== undefined
                         ? String(row.mappedData[col])
                         : '-'}
-                    </td>
+                    </TableCell>
                   ))}
-                  <td className="px-3 py-2">
+                  <TableCell>
                     <div className="flex flex-col gap-1">
                       {row.errors.map((error, i) => (
                         <span key={i} className="text-xs text-danger-fg">
@@ -347,11 +346,11 @@ export function ValidationPreviewStep({
                         </span>
                       ))}
                     </div>
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </div>
 

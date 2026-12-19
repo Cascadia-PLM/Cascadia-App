@@ -281,15 +281,15 @@ export function MergeConflictDialog({
           {/* Other conflicts (checkout, no changes, etc.) - shown as blockers */}
           {otherConflicts.length > 0 && (
             <div className="space-y-2">
-              <h4 className="text-sm font-medium text-destructive">
+              <h4 className="text-sm font-medium text-danger-fg">
                 Blocking Issues
               </h4>
               {otherConflicts.map((conflict, index) => (
                 <div
                   key={`other-${index}`}
-                  className="flex items-center gap-2 p-3 rounded-md border border-destructive/50 bg-destructive/10"
+                  className="flex items-center gap-2 p-3 rounded-md border border-danger-border bg-danger-soft"
                 >
-                  <X className="h-4 w-4 text-destructive" />
+                  <X className="h-4 w-4 text-danger-fg" />
                   <span className="text-sm">
                     {conflict.itemNumber && (
                       <span className="font-mono font-medium">
@@ -315,7 +315,7 @@ export function MergeConflictDialog({
                 return (
                   <div
                     key={conflict.itemId}
-                    className="p-4 rounded-md border border-border-strong bg-muted/50 space-y-3"
+                    className="p-4 rounded-md border border-border-strong bg-surface-muted space-y-3"
                   >
                     <div className="flex items-center justify-between">
                       <div>
@@ -404,7 +404,7 @@ export function MergeConflictDialog({
           )}
 
           {conflicts.length === 0 && (
-            <p className="text-center text-muted-foreground py-4">
+            <p className="text-center text-fg-muted py-4">
               No conflicts to resolve.
             </p>
           )}

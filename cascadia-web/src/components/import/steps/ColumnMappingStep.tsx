@@ -28,6 +28,14 @@ import {
 } from '@/components/ui/Select'
 import { Badge } from '@/components/ui'
 import { cn } from '@/utils'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface ColumnMappingStepProps {
   itemType?: ImportItemType
@@ -173,22 +181,16 @@ export function ColumnMappingStep({
 
       {/* Mapping Table */}
       <div className="border rounded-lg max-h-[40vh] overflow-y-auto">
-        <table className="w-full">
-          <thead className="bg-surface-muted sticky top-0 z-10">
-            <tr>
-              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary w-1/3">
-                Source Column
-              </th>
-              <th className="px-2 py-3 w-10"></th>
-              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary w-1/3">
-                Target Field
-              </th>
-              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary">
-                Sample Data
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border">
+        <Table scrollContainer={false}>
+          <TableHeader className="sticky top-0 z-10">
+            <TableRow>
+              <TableHead className="w-1/3">Source Column</TableHead>
+              <TableHead className="w-10"></TableHead>
+              <TableHead className="w-1/3">Target Field</TableHead>
+              <TableHead>Sample Data</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {mappings.map((mapping) => {
               const { itemFields: availableItemFields, bomFields } =
                 getAvailableFields(mapping)
@@ -203,11 +205,8 @@ export function ColumnMappingStep({
                 .find((v) => v !== undefined && v !== '')
 
               return (
-                <tr
-                  key={mapping.sourceIndex}
-                  className="hover:bg-surface-muted"
-                >
-                  <td className="px-4 py-3">
+                <TableRow key={mapping.sourceIndex}>
+                  <TableCell>
                     <div className="flex items-center gap-2">
                       <span className="font-medium text-fg">
                         {mapping.sourceColumn}
@@ -219,11 +218,11 @@ export function ColumnMappingStep({
                         </Badge>
                       )}
                     </div>
-                  </td>
-                  <td className="px-2 py-3">
+                  </TableCell>
+                  <TableCell>
                     <ArrowRight className="h-4 w-4 text-fg-subtle" />
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
                     <Select
                       value={mapping.targetField || 'skip'}
                       onValueChange={(val) =>
@@ -283,8 +282,8 @@ export function ColumnMappingStep({
                         )}
                       </SelectContent>
                     </Select>
-                  </td>
-                  <td className="px-4 py-3">
+                  </TableCell>
+                  <TableCell>
                     <span className="text-sm text-fg-muted truncate block max-w-[200px]">
                       {sampleValue !== undefined ? String(sampleValue) : '-'}
                     </span>
@@ -294,12 +293,12 @@ export function ColumnMappingStep({
                           Expected: {fieldConfig.enumValues?.join(', ')}
                         </span>
                       )}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </div>
 
       {/* Field Legend */}

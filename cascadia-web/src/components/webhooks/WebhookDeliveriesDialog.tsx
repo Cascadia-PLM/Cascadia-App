@@ -14,6 +14,14 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog'
 import { webhookDeliveriesQuery } from '@/query'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface WebhookDeliveriesDialogProps {
   subscription: WebhookSubscription | null
@@ -118,47 +126,47 @@ export function WebhookDeliveriesDialog({
           </p>
         ) : (
           <div className="max-h-[28rem] overflow-auto rounded border border-border-strong">
-            <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-surface-muted text-left text-xs text-fg-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">Seq</th>
-                  <th className="px-3 py-2 font-medium">Event</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-3 py-2 font-medium">Attempts</th>
-                  <th className="px-3 py-2 font-medium">Response</th>
-                  <th className="px-3 py-2 font-medium">When</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table scrollContainer={false}>
+              <TableHeader className="sticky top-0">
+                <TableRow>
+                  <TableHead>Seq</TableHead>
+                  <TableHead>Event</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Attempts</TableHead>
+                  <TableHead>Response</TableHead>
+                  <TableHead>When</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {deliveries.map((delivery) => (
-                  <tr key={delivery.id} className="border-t border-border">
-                    <td className="px-3 py-2 font-mono text-xs">
+                  <TableRow key={delivery.id}>
+                    <TableCell className="font-mono text-xs">
                       {delivery.eventSeq}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-xs">
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">
                       {delivery.eventType}
-                    </td>
-                    <td className="px-3 py-2">
+                    </TableCell>
+                    <TableCell>
                       <StatusBadge delivery={delivery} />
-                    </td>
-                    <td className="px-3 py-2 tabular-nums">
+                    </TableCell>
+                    <TableCell className="tabular-nums">
                       {delivery.attemptCount}
-                    </td>
-                    <td
-                      className="px-3 py-2 text-xs text-fg-secondary"
+                    </TableCell>
+                    <TableCell
+                      className="text-xs text-fg-secondary"
                       title={delivery.error ?? delivery.responseSnippet ?? ''}
                     >
                       {delivery.responseStatus ?? '—'}
-                    </td>
-                    <td className="px-3 py-2 text-xs text-fg-muted">
+                    </TableCell>
+                    <TableCell className="text-xs text-fg-muted">
                       {new Date(
                         delivery.deliveredAt ?? delivery.createdAt,
                       ).toLocaleString()}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         )}
 

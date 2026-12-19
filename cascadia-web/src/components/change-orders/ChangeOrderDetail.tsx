@@ -527,7 +527,7 @@ export function ChangeOrderDetail({
                           <ViewEditStatic
                             label="Change Order Number"
                             value={
-                              <span className="text-muted-foreground">
+                              <span className="text-fg-muted">
                                 Auto-generated on creation
                               </span>
                             }

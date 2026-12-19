@@ -13,6 +13,8 @@ import {
   CardContent,
   FullscreenGraphWrapper,
 } from '@/components/ui'
+import { NativeSelect } from '@/components/ui/NativeSelect'
+import { FilterChip } from '@/components/ui/FilterChip'
 
 /**
  * The relationship graph tab: filters, then a React Flow canvas.
@@ -36,26 +38,24 @@ export function GraphView({
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
               <label className="text-sm text-fg-secondary">Mode:</label>
-              <select
+              <NativeSelect
                 value={graph.direction}
                 onChange={(e) =>
                   graph.setDirection(e.target.value as DirectionMode)
                 }
                 disabled={graph.loading}
-                className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
               >
                 <option value="all">All relationships</option>
                 <option value="outgoing">Uses (outgoing)</option>
                 <option value="incoming">Where-used (incoming)</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="flex items-center gap-2">
               <label className="text-sm text-fg-secondary">Depth:</label>
-              <select
+              <NativeSelect
                 value={graph.depth}
                 onChange={(e) => graph.setDepth(parseInt(e.target.value, 10))}
                 disabled={graph.loading}
-                className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
               >
                 <option value={0}>This item only</option>
                 <option value={1}>1 level</option>
@@ -63,7 +63,7 @@ export function GraphView({
                 <option value={3}>3 levels</option>
                 <option value={4}>4 levels</option>
                 <option value={5}>5 levels</option>
-              </select>
+              </NativeSelect>
             </div>
           </div>
           <Button
@@ -110,24 +110,17 @@ export function GraphView({
             </div>
             <div className="flex flex-wrap gap-2">
               {graph.availableTypes.map((type) => (
-                <button
+                <FilterChip
                   key={type}
-                  type="button"
                   onClick={() => graph.toggleType(type)}
+                  selected={
+                    graph.selectedTypes.length === 0 ||
+                    graph.selectedTypes.includes(type)
+                  }
                   disabled={graph.loading}
-                  className={`
-                    px-3 py-1 text-xs rounded-full border transition-colors
-                    ${
-                      graph.selectedTypes.length === 0 ||
-                      graph.selectedTypes.includes(type)
-                        ? 'bg-accent-soft border-accent text-accent-fg'
-                        : 'bg-surface-muted border-border-strong text-fg-muted'
-                    }
-                    ${graph.loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
-                  `}
                 >
                   {type}
-                </button>
+                </FilterChip>
               ))}
             </div>
           </div>

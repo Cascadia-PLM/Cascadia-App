@@ -417,33 +417,33 @@ export function ChangeOrderDesignStructureTree({
   const activeFilterCount = Object.keys(columnFilters).length
 
   return (
-    <Card className="mb-4">
+    <Card>
       {/* Design Header */}
       <div
-        className="flex items-center gap-3 p-4 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+        className="flex h-9 items-center gap-2 px-3 cursor-pointer hover:bg-surface-muted"
         onClick={() => setIsCollapsed(!isCollapsed)}
       >
         <button className="p-0.5">
           {isCollapsed ? (
-            <ChevronRight className="h-5 w-5 text-slate-500" />
+            <ChevronRight className="h-4 w-4 text-fg-muted" />
           ) : (
-            <ChevronDown className="h-5 w-5 text-slate-500" />
+            <ChevronDown className="h-4 w-4 text-fg-muted" />
           )}
         </button>
         <div className="flex items-center gap-2">
-          <h3 className="font-semibold text-lg text-slate-900 dark:text-slate-100">
+          <h3 className="text-sm font-semibold text-fg">
             {designName || designCode || 'Untitled Design'}
           </h3>
           {designCode && designName && designCode !== designName && (
-            <span className="text-sm text-slate-500 dark:text-slate-400">
-              ({designCode})
+            <span className="font-mono text-xs text-fg-muted">
+              {designCode}
             </span>
           )}
         </div>
         {changeOrderBranch && (
-          <Badge variant="outline" className="text-xs">
-            {changeOrderBranch.itemsAffected} items affected
-          </Badge>
+          <span className="ml-auto text-xs text-fg-muted">
+            {changeOrderBranch.itemsAffected} affected
+          </span>
         )}
       </div>
 
@@ -452,10 +452,12 @@ export function ChangeOrderDesignStructureTree({
         <CardContent className="pt-0">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+              <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
             </div>
           ) : error ? (
-            <div className="text-center py-4 text-red-500">{error}</div>
+            <div className="text-center py-4 text-sm text-danger-fg">
+              {error}
+            </div>
           ) : (
             <>
               {structure?.hasRestricted && !changeOrderRestricted && (
@@ -463,7 +465,7 @@ export function ChangeOrderDesignStructureTree({
               )}
 
               {/* Toolbar */}
-              <div className="flex items-center justify-between gap-2 mb-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
                 {/* Selection toolbar + filter info (left) */}
                 <div className="flex items-center gap-2">
                   {showSelection && selection.selectedCount > 0 && (
@@ -498,7 +500,7 @@ export function ChangeOrderDesignStructureTree({
                         variant="ghost"
                         size="sm"
                         onClick={clearAllFilters}
-                        className="h-7 px-2 text-xs text-slate-500"
+                        className="text-fg-muted"
                       >
                         <X className="h-3 w-3 mr-1" />
                         Clear Filters
@@ -566,7 +568,7 @@ export function ChangeOrderDesignStructureTree({
                 />
               ) : hasActiveFilters ? (
                 filteredOrphanNodes.length === 0 ? (
-                  <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+                  <div className="text-center py-6 text-sm text-fg-muted">
                     <p className="mb-2">No items match the current filters.</p>
                     <Button
                       variant="outline"
@@ -579,7 +581,7 @@ export function ChangeOrderDesignStructureTree({
                   </div>
                 ) : null
               ) : (
-                <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+                <div className="text-center py-6 text-sm text-fg-muted">
                   No BOM structure found in this design.
                 </div>
               )}
@@ -590,7 +592,7 @@ export function ChangeOrderDesignStructureTree({
                   BOM membership is not a release prerequisite. */}
               {filteredOrphanNodes.length > 0 && (
                 <div className="mt-4">
-                  <h4 className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                  <h4 className="text-xs font-medium text-fg-secondary mb-1.5">
                     Other Items (not in the BOM tree)
                   </h4>
                   <ChangeOrderTreeTable

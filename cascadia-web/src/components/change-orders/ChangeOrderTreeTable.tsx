@@ -117,20 +117,20 @@ export function ChangeOrderTreeTable({
       filterPlaceholder: 'Filter by item number...',
       renderCell: (node) => (
         <>
-          <span className="font-medium text-slate-900 dark:text-white truncate">
+          <span className="font-mono text-xs font-medium text-fg truncate">
             {node.itemNumber}
           </span>
           {node.isExternal && node.designCode && (
             <Badge
               variant="outline"
-              className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600 flex-shrink-0"
+              className="font-mono text-xs text-warning-fg border-warning-border flex-shrink-0"
               title={`From ${node.designName || node.designCode}`}
             >
               {node.designCode}
             </Badge>
           )}
           {node.quantity && node.quantity > 1 && (
-            <span className="text-xs text-slate-400 flex-shrink-0">
+            <span className="text-xs text-fg-subtle flex-shrink-0">
               x{node.quantity}
             </span>
           )}
@@ -144,9 +144,7 @@ export function ChangeOrderTreeTable({
       filterType: 'text',
       filterPlaceholder: 'Filter by name...',
       renderCell: (node) => (
-        <span className="truncate text-slate-600 dark:text-slate-400">
-          {node.name}
-        </span>
+        <span className="truncate text-fg-secondary">{node.name}</span>
       ),
     },
     {
@@ -157,7 +155,7 @@ export function ChangeOrderTreeTable({
       filterType: 'text',
       filterPlaceholder: 'Filter by rev...',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">
+        <span className="font-mono text-xs text-fg-secondary">
           {formatRevision(node.revision)}
         </span>
       ),
@@ -204,7 +202,7 @@ export function ChangeOrderTreeTable({
             </Badge>
           )
         }
-        return <span className="text-slate-400 text-xs">—</span>
+        return <span className="text-fg-subtle text-xs">—</span>
       },
     },
   ]

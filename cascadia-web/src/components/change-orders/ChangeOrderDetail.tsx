@@ -4,10 +4,19 @@
 import { Link } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Box, Check, Edit, Save, Trash2, X } from 'lucide-react'
+import {
+  ArrowLeft,
+  Box,
+  Check,
+  Edit,
+  MoreHorizontal,
+  Save,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { changeOrderTypeSchema } from '@cascadia/commons/items/types/change-order'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
-import { PageContainer } from '@/components/layout'
+import { DetailHeader, PageContainer } from '@/components/layout'
 import {
   AttributesEditor,
   formatAttributeValue,
@@ -23,6 +32,10 @@ import { ChangeOrderAffectedItemsPanel } from '@/components/change-orders/Change
 import { ImpactAssessmentPanel } from '@/components/change-orders/ImpactAssessmentPanel'
 import { ChangeOrderSummaryDashboard as ChangeOrderSummaryDashboard } from '@/components/change-orders/ChangeOrderSummaryDashboard'
 import { ConflictsList } from '@/components/change-orders/ConflictsList'
+import {
+  ChangeOrderNarrative,
+  ChangeOrderPropertiesPanel,
+} from '@/components/change-orders/ChangeOrderPropertiesPanel'
 import { ApprovalStatusPanel } from '@/components/change-orders/ApprovalStatusPanel'
 import { TransitionActions } from '@/components/lifecycles/TransitionActions'
 import { LifecycleInstanceEditor } from '@/components/change-orders/LifecycleInstanceEditor'
@@ -37,6 +50,10 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Input,
   Label,
   Tabs,
@@ -357,106 +374,117 @@ export function ChangeOrderDetail({
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
+      <DetailHeader
+        back={
           <Link to="/change-orders">
-            <Button variant="outline" size="icon">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Back to change orders"
+            >
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-xl font-semibold text-fg">
-                {isCreateMode
-                  ? 'Create New Change Order'
-                  : currentChangeOrder.itemNumber || 'New Change Order'}
-              </h1>
-              {!isCreateMode && currentChangeOrder.state && (
-                <StateBadge
-                  itemType="ChangeOrder"
-                  state={currentChangeOrder.state}
-                  // The instance's own states: a change order runs whichever
-                  // definition its change type maps to, and a flexible one
-                  // may carry states of its own
-                  states={workflowStructure?.states}
-                  className="text-base"
-                />
-              )}
-              {!isCreateMode && currentChangeOrder.priority && (
-                <Badge
-                  className="text-base"
-                  variant={priorityVariant(currentChangeOrder.priority)}
-                >
-                  {currentChangeOrder.priority.toUpperCase()}
-                </Badge>
-              )}
-            </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {isCreateMode
-                ? 'Enter the details for the new change order'
-                : `Revision ${currentChangeOrder.revision} • ${currentChangeOrder.name || 'Unnamed'}`}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {!isCreateMode && !isEditing && currentChangeOrder.id && (
-            <TransitionActions
-              itemId={currentChangeOrder.id}
-              itemNumber={currentChangeOrder.itemNumber ?? ''}
-            />
-          )}
-          <div className="flex gap-2">
-            {isEditing ? (
+        }
+        title={
+          isCreateMode
+            ? 'Create New Change Order'
+            : currentChangeOrder.itemNumber || 'New Change Order'
+        }
+        badges={
+          <>
+            {!isCreateMode && currentChangeOrder.state && (
+              <StateBadge
+                itemType="ChangeOrder"
+                state={currentChangeOrder.state}
+                // The instance's own states: a change order runs whichever
+                // definition its change type maps to, and a flexible one
+                // may carry states of its own
+                states={workflowStructure?.states}
+              />
+            )}
+            {!isCreateMode && currentChangeOrder.priority && (
+              <Badge variant={priorityVariant(currentChangeOrder.priority)}>
+                {currentChangeOrder.priority.toUpperCase()}
+              </Badge>
+            )}
+          </>
+        }
+        summary={
+          isCreateMode
+            ? 'Enter the details for the new change order'
+            : `Revision ${currentChangeOrder.revision} · ${currentChangeOrder.name || 'Unnamed'}`
+        }
+      >
+        {!isCreateMode && !isEditing && currentChangeOrder.id && (
+          <TransitionActions
+            itemId={currentChangeOrder.id}
+            itemNumber={currentChangeOrder.itemNumber ?? ''}
+          />
+        )}
+        {isEditing ? (
+          <>
+            <Button
+              variant="outline"
+              onClick={handleCancelEdit}
+              disabled={isSubmitting}
+            >
+              <X className="h-4 w-4 mr-2" />
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={isSubmitting || !hasRequiredDesigns}
+              title={
+                hasRequiredDesigns
+                  ? undefined
+                  : 'Select at least one affected design'
+              }
+              data-testid="change-order-submit"
+            >
+              <Save className="h-4 w-4 mr-2" />
+              {isSubmitting
+                ? 'Saving...'
+                : isCreateMode
+                  ? 'Create Change Order'
+                  : 'Save Changes'}
+            </Button>
+          </>
+        ) : (
+          <>
+            {isEditable && (
               <>
-                <Button
-                  variant="outline"
-                  onClick={handleCancelEdit}
-                  disabled={isSubmitting}
-                >
-                  <X className="h-4 w-4 mr-2" />
-                  Cancel
+                <Button variant="outline" onClick={handleEdit}>
+                  <Edit className="h-4 w-4 mr-2" />
+                  Edit
                 </Button>
-                <Button
-                  onClick={handleSave}
-                  disabled={isSubmitting || !hasRequiredDesigns}
-                  title={
-                    hasRequiredDesigns
-                      ? undefined
-                      : 'Select at least one affected design'
-                  }
-                  data-testid="change-order-submit"
-                >
-                  <Save className="h-4 w-4 mr-2" />
-                  {isSubmitting
-                    ? 'Saving...'
-                    : isCreateMode
-                      ? 'Create Change Order'
-                      : 'Save Changes'}
-                </Button>
-              </>
-            ) : (
-              <>
-                {isEditable && (
-                  <>
-                    <Button variant="outline" onClick={handleEdit}>
-                      <Edit className="h-4 w-4 mr-2" />
-                      Edit
-                    </Button>
-                    {onDelete && isDeletable && (
-                      <Button variant="destructive" onClick={handleDelete}>
-                        <Trash2 className="h-4 w-4 mr-2" />
-                        Delete
+                {onDelete && isDeletable && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        aria-label="More actions"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
                       </Button>
-                    )}
-                  </>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onClick={handleDelete}
+                        className="text-danger-fg focus:text-danger-fg"
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        Delete
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        )}
+      </DetailHeader>
 
       {/* Tabs */}
       <Tabs
@@ -464,7 +492,7 @@ export function ChangeOrderDetail({
         onValueChange={(value) => onTabChange?.(value as ChangeOrderDetailTab)}
         className="w-full"
       >
-        <TabsList className={`grid w-full grid-cols-${tabs.length}`}>
+        <TabsList>
           {tabs.map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value}>
               {tab.label}
@@ -478,125 +506,114 @@ export function ChangeOrderDetail({
           className="mt-6"
           data-testid="change-order-form"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Main Content - Left 2 columns */}
-            <div className="lg:col-span-2 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle>Overview</CardTitle>
-                  <CardDescription>
-                    General information about this change order
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {isCreateMode ? (
-                      <ViewEditStatic
-                        label="Change Order Number"
-                        value={
-                          <span className="text-muted-foreground">
-                            Auto-generated on creation
-                          </span>
-                        }
-                      />
-                    ) : (
-                      <ViewEditText
-                        label="Item Number"
-                        value={currentChangeOrder.itemNumber}
-                        onChange={(v) => updateField('itemNumber', v)}
-                        isEditing={false}
-                        placeholder="ECO-001"
-                      />
-                    )}
-                    <ViewEditSelect
-                      label="Change Type"
-                      value={
-                        isEditing
-                          ? changeOrder.changeType
-                          : currentChangeOrder.changeType
-                      }
-                      onChange={(v) => updateField('changeType', v)}
-                      isEditing={isEditing}
-                      options={CHANGE_TYPE_OPTIONS}
-                      required
-                    />
-                    <ViewEditBadge
-                      label="Priority"
-                      value={
-                        isEditing
-                          ? changeOrder.priority
-                          : currentChangeOrder.priority
-                      }
-                      onChange={(v) => updateField('priority', v)}
-                      isEditing={isEditing}
-                      options={PRIORITY_OPTIONS}
-                      variant={priorityVariant}
-                    />
-                    <ViewEditStatic
-                      label="Risk Level"
-                      value={
-                        currentChangeOrder.riskLevel ? (
-                          <Badge
-                            variant={riskVariant(currentChangeOrder.riskLevel)}
-                          >
-                            {currentChangeOrder.riskLevel.toUpperCase()}
-                          </Badge>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {/* Main content */}
+            <div className="min-w-0 space-y-4">
+              {/* While reading, the properties panel carries the short fields
+                  and the three texts read as prose; the form card appears
+                  for editing. */}
+              {isEditing ? (
+                <>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Overview</CardTitle>
+                      <CardDescription>
+                        General information about this change order
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {isCreateMode ? (
+                          <ViewEditStatic
+                            label="Change Order Number"
+                            value={
+                              <span className="text-muted-foreground">
+                                Auto-generated on creation
+                              </span>
+                            }
+                          />
                         ) : (
-                          'Not Assessed'
-                        )
-                      }
-                    />
-                    <ViewEditText
-                      label="Name"
-                      value={
-                        isEditing ? changeOrder.name : currentChangeOrder.name
-                      }
-                      onChange={(v) => updateField('name', v)}
-                      isEditing={isEditing}
-                      placeholder="Change order name"
-                      required
-                      className="md:col-span-2"
-                      data-testid="change-order-name"
-                    />
-                    <ViewEditTextarea
-                      label="Description"
-                      value={
-                        isEditing
-                          ? changeOrder.description
-                          : currentChangeOrder.description
-                      }
-                      onChange={(v) => updateField('description', v)}
-                      isEditing={isEditing}
-                      placeholder="Describe the change..."
-                      className="md:col-span-2"
-                    />
-                    <ViewEditTextarea
-                      label="Reason for Change"
-                      value={
-                        isEditing
-                          ? changeOrder.reasonForChange
-                          : currentChangeOrder.reasonForChange
-                      }
-                      onChange={(v) => updateField('reasonForChange', v)}
-                      isEditing={isEditing}
-                      placeholder="Why is this change needed?"
-                      className="md:col-span-2"
-                    />
-                    <ViewEditTextarea
-                      label="Impact Description"
-                      value={
-                        isEditing
-                          ? changeOrder.impactDescription
-                          : currentChangeOrder.impactDescription
-                      }
-                      onChange={(v) => updateField('impactDescription', v)}
-                      isEditing={isEditing}
-                      placeholder="What will be affected?"
-                      className="md:col-span-2"
-                    />
-                  </dl>
-                </CardContent>
-              </Card>
+                          <ViewEditText
+                            label="Item Number"
+                            value={currentChangeOrder.itemNumber}
+                            onChange={(v) => updateField('itemNumber', v)}
+                            isEditing={false}
+                            placeholder="ECO-001"
+                          />
+                        )}
+                        <ViewEditSelect
+                          label="Change Type"
+                          value={changeOrder.changeType}
+                          onChange={(v) => updateField('changeType', v)}
+                          isEditing={isEditing}
+                          options={CHANGE_TYPE_OPTIONS}
+                          required
+                        />
+                        <ViewEditBadge
+                          label="Priority"
+                          value={changeOrder.priority}
+                          onChange={(v) => updateField('priority', v)}
+                          isEditing={isEditing}
+                          options={PRIORITY_OPTIONS}
+                          variant={priorityVariant}
+                        />
+                        <ViewEditStatic
+                          label="Risk Level"
+                          value={
+                            currentChangeOrder.riskLevel ? (
+                              <Badge
+                                variant={riskVariant(
+                                  currentChangeOrder.riskLevel,
+                                )}
+                              >
+                                {currentChangeOrder.riskLevel.toUpperCase()}
+                              </Badge>
+                            ) : (
+                              'Not Assessed'
+                            )
+                          }
+                        />
+                        <ViewEditText
+                          label="Name"
+                          value={changeOrder.name}
+                          onChange={(v) => updateField('name', v)}
+                          isEditing={isEditing}
+                          placeholder="Change order name"
+                          required
+                          className="md:col-span-2"
+                          data-testid="change-order-name"
+                        />
+                        <ViewEditTextarea
+                          label="Description"
+                          value={changeOrder.description}
+                          onChange={(v) => updateField('description', v)}
+                          isEditing={isEditing}
+                          placeholder="Describe the change..."
+                          className="md:col-span-2"
+                        />
+                        <ViewEditTextarea
+                          label="Reason for Change"
+                          value={changeOrder.reasonForChange}
+                          onChange={(v) => updateField('reasonForChange', v)}
+                          isEditing={isEditing}
+                          placeholder="Why is this change needed?"
+                          className="md:col-span-2"
+                        />
+                        <ViewEditTextarea
+                          label="Impact Description"
+                          value={changeOrder.impactDescription}
+                          onChange={(v) => updateField('impactDescription', v)}
+                          isEditing={isEditing}
+                          placeholder="What will be affected?"
+                          className="md:col-span-2"
+                        />
+                      </dl>
+                    </CardContent>
+                  </Card>
+                </>
+              ) : (
+                <ChangeOrderNarrative changeOrder={currentChangeOrder} />
+              )}
 
               {/* Design Selector (only for create mode) */}
               {isCreateMode && (
@@ -732,8 +749,11 @@ export function ChangeOrderDetail({
               )}
             </div>
 
-            {/* Sidebar - Right column */}
-            <div className="space-y-6">
+            {/* Right column: properties while reading, then files and the rest */}
+            <div className="space-y-4">
+              {!isEditing && !isCreateMode && (
+                <ChangeOrderPropertiesPanel changeOrder={currentChangeOrder} />
+              )}
               {/* Files (only for existing change orders) */}
               {!isCreateMode && currentChangeOrder.id && (
                 <Card>

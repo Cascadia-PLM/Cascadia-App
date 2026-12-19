@@ -46,7 +46,7 @@ function UsersPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen bg-surface-muted p-6">
+      <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
@@ -58,7 +58,7 @@ function UsersPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-surface-muted p-6">
+      <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
@@ -71,7 +71,7 @@ function UsersPage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted p-6">
+    <div className="min-h-screen bg-canvas p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Users size={32} className="text-accent-fg" />

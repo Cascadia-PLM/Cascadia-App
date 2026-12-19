@@ -757,7 +757,7 @@ function WorkflowBuilderInner({
         minZoom={0.25}
         maxZoom={2}
         deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
-        className="bg-surface-muted"
+        className="bg-canvas"
       >
         <Background gap={20} />
         <Controls />

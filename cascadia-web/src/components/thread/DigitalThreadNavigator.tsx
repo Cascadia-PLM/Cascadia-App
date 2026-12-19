@@ -527,7 +527,7 @@ export function DigitalThreadNavigator({
                 </div>
               }
             >
-              <div className="h-full border rounded-lg bg-surface-muted">
+              <div className="h-full rounded-lg border border-border bg-canvas">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}

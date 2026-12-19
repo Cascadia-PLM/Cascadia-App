@@ -130,7 +130,7 @@ function NewLifecyclePage() {
   }
 
   return (
-    <div className="min-h-screen bg-surface-muted">
+    <div className="min-h-screen bg-canvas">
       <div className="h-screen flex flex-col">
         {/* Header */}
         <div className="border-b bg-surface px-6 py-4">

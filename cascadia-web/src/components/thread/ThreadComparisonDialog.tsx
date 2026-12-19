@@ -409,7 +409,7 @@ export function ThreadComparisonDialog({
 
             {/* Thread visualization */}
             {nodes.length > 0 && (
-              <div className="h-[400px] border rounded-lg bg-surface-muted">
+              <div className="h-[400px] rounded-lg border border-border bg-canvas">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}

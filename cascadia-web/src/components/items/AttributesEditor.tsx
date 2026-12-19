@@ -141,9 +141,7 @@ export function AttributesEditor({
         <CollapsibleContent>
           <div className={cn('space-y-3', compact ? 'px-3 pb-3' : 'px-4 pb-4')}>
             {entries.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-2">
-                {emptyMessage}
-              </p>
+              <p className="text-sm text-fg-muted py-2">{emptyMessage}</p>
             ) : (
               <div className="space-y-2">
                 {entries.map(([key, val], index) => {
@@ -167,10 +165,7 @@ export function AttributesEditor({
                         value={formatAttributeValue(val)}
                         onChange={(e) => handleValueChange(key, e.target.value)}
                         placeholder="Value"
-                        className={cn(
-                          'flex-1',
-                          !isText && 'text-muted-foreground',
-                        )}
+                        className={cn('flex-1', !isText && 'text-fg-muted')}
                         disabled={disabled}
                         readOnly={!isText}
                         title={

@@ -98,7 +98,7 @@ export class ErrorBoundary extends Component<Props, State> {
       // Minimal error UI
       if (this.props.minimal) {
         return (
-          <div className="flex items-center gap-2 p-4 text-destructive">
+          <div className="flex items-center gap-2 p-4 text-danger-fg">
             <AlertTriangle className="h-5 w-5" />
             <span>Something went wrong</span>
             <Button size="sm" variant="ghost" onClick={this.handleRetry}>
@@ -113,22 +113,22 @@ export class ErrorBoundary extends Component<Props, State> {
         <div className="flex items-center justify-center min-h-[400px] p-4">
           <Card className="w-full max-w-md">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-destructive">
+              <CardTitle className="flex items-center gap-2 text-danger-fg">
                 <AlertTriangle className="h-5 w-5" />
                 Something went wrong
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-muted-foreground">
+              <p className="text-fg-muted">
                 An unexpected error occurred. Please try again or contact
                 support if the problem persists.
               </p>
               {process.env.NODE_ENV === 'development' && this.state.error && (
                 <div className="mt-4">
-                  <p className="text-sm font-medium text-destructive mb-2">
+                  <p className="text-sm font-medium text-danger-fg mb-2">
                     Error details:
                   </p>
-                  <pre className="p-3 bg-muted rounded-lg text-xs overflow-auto max-h-40">
+                  <pre className="p-3 bg-surface-muted rounded-lg text-xs overflow-auto max-h-40">
                     {this.state.error.message}
                     {'\n\n'}
                     {this.state.error.stack}
@@ -196,7 +196,7 @@ export class InlineErrorBoundary extends Component<
       }
 
       return (
-        <div className="flex items-center gap-2 p-2 text-sm text-destructive bg-destructive/10 rounded">
+        <div className="flex items-center gap-2 p-2 text-sm text-danger-fg bg-danger-soft rounded">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
           <span className="flex-1">Failed to load</span>
           <button

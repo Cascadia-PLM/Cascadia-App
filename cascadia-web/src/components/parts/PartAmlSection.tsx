@@ -206,9 +206,9 @@ export function PartAmlSection({
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading sources…</p>
+          <p className="text-sm text-fg-muted">Loading sources…</p>
         ) : sources.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-fg-muted">
             No approved sources yet. Purchased parts should list at least one
             manufacturer part.
           </p>
@@ -244,7 +244,7 @@ export function PartAmlSection({
                         className={
                           source.isPreferred
                             ? 'h-4 w-4 fill-warning text-warning-fg'
-                            : 'h-4 w-4 text-muted-foreground'
+                            : 'h-4 w-4 text-fg-muted'
                         }
                       />
                     </button>
@@ -270,7 +270,7 @@ export function PartAmlSection({
                       source.manufacturerPart.mpn
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-fg-muted">
                     {source.manufacturerPart.description}
                   </TableCell>
                   <TableCell>

@@ -41,6 +41,14 @@ import { apiFetch } from '@/api/client'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useInvalidateResources } from '@/query/hooks'
 import { changeOrderConflictsQuery } from '@/query/options/change-orders'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface EnrichedConflictDetectionResult extends Omit<
   ConflictDetectionResult,
@@ -95,34 +103,34 @@ function FieldConflictsTable({
 
   return (
     <div className="mt-3 border rounded-lg overflow-hidden">
-      <table className="w-full text-sm">
-        <thead className="bg-surface-muted">
-          <tr>
-            <th className="px-3 py-2 text-left font-medium">Field</th>
-            <th className="px-3 py-2 text-left font-medium">Base</th>
-            <th className="px-3 py-2 text-left font-medium">Ours</th>
-            <th className="px-3 py-2 text-left font-medium">Theirs</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Field</TableHead>
+            <TableHead>Base</TableHead>
+            <TableHead>Ours</TableHead>
+            <TableHead>Theirs</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
           {conflicts.map((fc, idx) => (
-            <tr key={idx}>
-              <td className="px-3 py-2 font-medium">
+            <TableRow key={idx}>
+              <TableCell className="font-medium">
                 {formatConflictName(fc.fieldPath || fc.fieldName)}
-              </td>
-              <td className="px-3 py-2 text-fg-muted">
+              </TableCell>
+              <TableCell className="text-fg-muted">
                 {formatValue(fc.baseValue)}
-              </td>
-              <td className="px-3 py-2 text-accent-fg">
+              </TableCell>
+              <TableCell className="text-accent-fg">
                 {formatValue(fc.ourValue)}
-              </td>
-              <td className="px-3 py-2 text-warning-fg">
+              </TableCell>
+              <TableCell className="text-warning-fg">
                 {formatValue(fc.theirValue)}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           ))}
-        </tbody>
-      </table>
+        </TableBody>
+      </Table>
     </div>
   )
 }

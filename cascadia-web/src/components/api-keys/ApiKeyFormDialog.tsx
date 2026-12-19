@@ -159,7 +159,7 @@ export function ApiKeyFormDialog({
                     : `Policy default: ${String(policy.defaultExpirationDays)}`
                 }
               />
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs text-fg-muted">
                 {effectiveLifetime === null
                   ? policy?.requireExpiration
                     ? 'The policy requires an expiry — enter one.'
@@ -180,7 +180,7 @@ export function ApiKeyFormDialog({
           </div>
 
           {errorMessage && (
-            <div className="flex items-center gap-2 text-sm text-destructive">
+            <div className="flex items-center gap-2 text-sm text-danger-fg">
               <AlertCircle className="w-4 h-4" />
               {errorMessage}
             </div>

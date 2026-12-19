@@ -240,7 +240,7 @@ export function WorkOrderMaterialsSection({
                     placeholder="Search part to consume…"
                   />
                   {suggestions.length > 0 && (
-                    <div className="absolute z-10 mt-1 w-full rounded-md border bg-popover shadow-md">
+                    <div className="absolute z-10 mt-1 w-full rounded-md border bg-surface shadow-md">
                       {suggestions.map((s) => (
                         <button
                           key={s.id}
@@ -250,9 +250,7 @@ export function WorkOrderMaterialsSection({
                         >
                           <span className="font-medium">{s.itemNumber}</span>
                           {s.name && (
-                            <span className="ml-2 text-muted-foreground">
-                              {s.name}
-                            </span>
+                            <span className="ml-2 text-fg-muted">{s.name}</span>
                           )}
                         </button>
                       ))}
@@ -264,9 +262,7 @@ export function WorkOrderMaterialsSection({
           )}
 
           {lines.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No materials recorded yet.
-            </p>
+            <p className="text-sm text-fg-muted">No materials recorded yet.</p>
           ) : (
             <Table>
               <TableHeader>
@@ -283,7 +279,7 @@ export function WorkOrderMaterialsSection({
                     <TableCell>
                       <span className="font-medium">{line.partItemNumber}</span>
                       {line.partName && (
-                        <span className="ml-2 text-muted-foreground">
+                        <span className="ml-2 text-fg-muted">
                           {line.partName}
                         </span>
                       )}
@@ -311,7 +307,7 @@ export function WorkOrderMaterialsSection({
                           Lot {line.lotNumber}
                         </Link>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-fg-muted">—</span>
                       )}
                     </TableCell>
                     <TableCell>{line.quantity}</TableCell>
@@ -408,7 +404,7 @@ function ProducedUnitsCard({
           </div>
         )}
         {units.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-fg-muted">
             No produced units recorded yet.
           </p>
         ) : (

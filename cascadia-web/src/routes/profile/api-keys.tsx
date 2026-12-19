@@ -70,11 +70,9 @@ function MyApiKeysPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isPending && (
-            <p className="text-sm text-muted-foreground">Loading keys…</p>
-          )}
+          {isPending && <p className="text-sm text-fg-muted">Loading keys…</p>}
           {error && (
-            <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
+            <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
               {error.message}
             </div>
           )}
@@ -101,7 +99,7 @@ function MyApiKeysPage() {
             {`curl -H "Authorization: Bearer csc_..." \\
   ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/parts`}
           </pre>
-          <p className="text-xs text-muted-foreground mt-3">
+          <p className="text-xs text-fg-muted mt-3">
             The same key authenticates the MCP endpoint at{' '}
             <code>/api/v1/mcp</code>, which accepts keys only — never browser
             sessions.

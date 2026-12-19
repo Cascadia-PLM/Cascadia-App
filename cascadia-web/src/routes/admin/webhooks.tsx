@@ -240,7 +240,7 @@ function WebhooksPage() {
       </div>
 
       {error && (
-        <div className="mb-6 rounded border border-destructive/20 bg-destructive/10 px-4 py-3 text-destructive">
+        <div className="mb-6 rounded border border-danger-border bg-danger-soft px-4 py-3 text-danger-fg">
           {error.message}
         </div>
       )}

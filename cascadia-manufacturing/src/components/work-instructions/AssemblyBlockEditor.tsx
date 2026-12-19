@@ -11,6 +11,7 @@ import type {
   AssemblyStepVec3,
   StepContentBlock,
 } from '@/items/types/work-instruction'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Button, Input } from '@/components/ui'
 import { cn } from '@/utils'
 import {
@@ -467,8 +468,8 @@ export function AssemblyBlockEditor({
           </p>
         ) : (
           <div className="flex gap-2">
-            <select
-              className="min-w-0 flex-1 rounded border bg-surface px-3 py-2 text-sm border-border-strong"
+            <NativeSelect
+              className="min-w-0 flex-1"
               value={partToAdd}
               onChange={(event) => setPartToAdd(event.target.value)}
               aria-label="Attached part to add"
@@ -480,7 +481,7 @@ export function AssemblyBlockEditor({
                   {attachment.part?.name ? ` — ${attachment.part.name}` : ''}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
             <Button
               variant="outline"
               size="sm"

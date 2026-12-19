@@ -73,7 +73,7 @@ export function SearchableSelect({
           aria-expanded={open}
           className={cn(
             'w-full justify-between font-normal',
-            !value && 'text-muted-foreground',
+            !value && 'text-fg-muted',
             className,
           )}
         >
@@ -96,14 +96,12 @@ export function SearchableSelect({
         </div>
         <div className="max-h-60 overflow-y-auto px-1 pb-1">
           {filtered.length === 0 && (
-            <p className="px-3 py-2 text-sm text-muted-foreground">
-              {emptyMessage}
-            </p>
+            <p className="px-3 py-2 text-sm text-fg-muted">{emptyMessage}</p>
           )}
           {[...groups.entries()].map(([group, items]) => (
             <div key={group}>
               {group && (
-                <div className="px-3 py-1.5 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                <div className="px-3 py-1.5 text-xs font-semibold text-fg-muted uppercase tracking-wider">
                   {group}
                 </div>
               )}
@@ -113,8 +111,8 @@ export function SearchableSelect({
                   type="button"
                   className={cn(
                     'relative flex w-full cursor-pointer select-none items-center rounded-sm px-3 py-1.5 text-sm outline-none',
-                    'hover:bg-accent hover:text-accent-foreground',
-                    value === opt.value && 'bg-accent text-accent-foreground',
+                    'hover:bg-accent hover:text-fg',
+                    value === opt.value && 'bg-accent text-fg',
                   )}
                   onClick={() => {
                     onValueChange(opt.value)

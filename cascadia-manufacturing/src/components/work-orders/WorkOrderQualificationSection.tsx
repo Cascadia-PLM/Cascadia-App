@@ -69,7 +69,7 @@ export function WorkOrderQualificationSection({
       )}
 
       {gaps.length === 0 && (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-fg-muted">
           Every consumed instance carries certification.
         </p>
       )}

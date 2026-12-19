@@ -15,6 +15,7 @@ import type { BOMTreeNode } from '@/components/bom/types'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { OptionModel } from '@cascadia/commons/types/variants'
 import type { CadFileStructure } from '@cascadia/commons/vault/file-structure'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Badge, Button, Card, CardContent } from '@/components/ui'
 import { ContextMenuItem } from '@/components/ui/ContextMenu'
 import { BomTreeView } from '@/components/bom/BomTreeView'
@@ -268,10 +269,11 @@ export function BomView({
                 {structure.candidates.length > 1 ? (
                   <label className="flex items-center gap-1.5 text-xs text-fg-muted">
                     <span>Drawing</span>
-                    <select
+                    <NativeSelect
                       aria-label="Drawing file"
                       data-testid="cad-structure-file"
-                      className="h-7 max-w-[18rem] rounded-md border border-border bg-surface px-2 text-xs text-fg-secondary"
+                      size="sm"
+                      className="max-w-[18rem]"
                       value={structure.selectedFileId ?? ''}
                       onChange={(event) =>
                         structure.onSelectFile(event.target.value)
@@ -282,7 +284,7 @@ export function BomView({
                           {candidate.originalFileName} v{candidate.fileVersion}
                         </option>
                       ))}
-                    </select>
+                    </NativeSelect>
                   </label>
                 ) : null}
               </div>

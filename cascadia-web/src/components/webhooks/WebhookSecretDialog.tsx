@@ -90,7 +90,7 @@ export function WebhookSecretDialog({
           </div>
 
           {copy === 'failed' && (
-            <p className="text-sm text-destructive">
+            <p className="text-sm text-danger-fg">
               Copying to the clipboard failed. Select the secret above and copy
               it by hand before closing this.
             </p>

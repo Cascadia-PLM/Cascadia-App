@@ -126,7 +126,7 @@ export function ApiKeyManager({
       </div>
 
       {errorMessage && (
-        <div className="flex items-center gap-2 text-sm text-destructive">
+        <div className="flex items-center gap-2 text-sm text-danger-fg">
           <AlertCircle className="w-4 h-4" />
           {errorMessage}
         </div>

@@ -18,6 +18,14 @@ import {
   useResourceMutation,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 export const Route = createFileRoute('/admin/events')({
   component: EventsPage,
@@ -147,7 +155,7 @@ function EventsPage() {
       </div>
 
       {error && (
-        <div className="mb-6 rounded border border-destructive/20 bg-destructive/10 px-4 py-3 text-destructive">
+        <div className="mb-6 rounded border border-danger-border bg-danger-soft px-4 py-3 text-danger-fg">
           {error.message}
         </div>
       )}
@@ -199,34 +207,34 @@ function EventsPage() {
           type nothing in this instance publishes.
         </p>
         <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
-          <table className="w-full text-sm">
-            <thead className="bg-surface-muted text-left text-xs text-fg-muted">
-              <tr>
-                <th className="px-4 py-2 font-medium">Type</th>
-                <th className="px-4 py-2 font-medium">Subject</th>
-                <th className="px-4 py-2 font-medium">v</th>
-                <th className="px-4 py-2 font-medium">Description</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Type</TableHead>
+                <TableHead>Subject</TableHead>
+                <TableHead>v</TableHead>
+                <TableHead>Description</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {types.map((type) => (
-                <tr key={type.type} className="border-t border-border">
-                  <td className="px-4 py-2 font-mono text-xs text-fg">
+                <TableRow key={type.type}>
+                  <TableCell className="font-mono text-xs text-fg">
                     {type.type}
-                  </td>
-                  <td className="px-4 py-2 text-fg-muted">
+                  </TableCell>
+                  <TableCell className="text-fg-muted">
                     {type.subjectType ?? '—'}
-                  </td>
-                  <td className="px-4 py-2 text-fg-muted">
+                  </TableCell>
+                  <TableCell className="text-fg-muted">
                     {type.schemaVersion}
-                  </td>
-                  <td className="px-4 py-2 text-fg-secondary">
+                  </TableCell>
+                  <TableCell className="text-fg-secondary">
                     {type.description}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </section>
     </div>

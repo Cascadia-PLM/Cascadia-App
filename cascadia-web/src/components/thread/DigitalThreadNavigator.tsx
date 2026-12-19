@@ -41,6 +41,7 @@ import { FullscreenGraphWrapper } from '@/components/ui/FullscreenGraphWrapper'
 import { itemThreadQuery } from '@/query'
 import { useTheme } from '@/theme'
 import { useThreadDomainEnabled } from '@/hooks/useFeatureModules'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 
 interface DigitalThreadNavigatorProps {
   itemId: string
@@ -252,49 +253,46 @@ export function DigitalThreadNavigator({
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Upstream:</label>
-                <select
+                <NativeSelect
                   value={upstreamDepth}
                   onChange={(e) =>
                     setUpstreamDepth(parseInt(e.target.value, 10))
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1</option>
                   <option value={2}>2</option>
                   <option value={3}>3</option>
                   <option value={5}>5</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Downstream:</label>
-                <select
+                <NativeSelect
                   value={downstreamDepth}
                   onChange={(e) =>
                     setDownstreamDepth(parseInt(e.target.value, 10))
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1</option>
                   <option value={2}>2</option>
                   <option value={3}>3</option>
                   <option value={5}>5</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">BOM Depth:</label>
-                <select
+                <NativeSelect
                   value={bomDepth}
                   onChange={(e) => setBomDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
-                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={0}>0</option>
                   <option value={1}>1</option>
                   <option value={2}>2</option>
                   <option value={3}>3</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="flex items-center rounded-md border border-border-strong">
                 <button

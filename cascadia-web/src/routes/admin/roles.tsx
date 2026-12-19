@@ -26,7 +26,7 @@ function RolesPage() {
           <Shield size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Role Management</h1>
         </div>
-        <p className="text-muted-foreground">Loading roles...</p>
+        <p className="text-fg-muted">Loading roles...</p>
       </div>
     )
   }
@@ -38,7 +38,7 @@ function RolesPage() {
           <Shield size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Role Management</h1>
         </div>
-        <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
+        <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           {error.message}
         </div>
       </div>
@@ -63,16 +63,16 @@ function RolesPage() {
             <div className="flex items-start justify-between mb-4">
               <div>
                 <h3 className="text-xl font-semibold mb-2">{role.name}</h3>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-sm text-fg-muted">
                   {role.description || 'No description'}
                 </p>
               </div>
-              <Users size={20} className="text-muted-foreground" />
+              <Users size={20} className="text-fg-muted" />
             </div>
 
             <div className="space-y-3">
               <div>
-                <h4 className="text-sm font-semibold text-foreground mb-2">
+                <h4 className="text-sm font-semibold text-fg mb-2">
                   Permissions:
                 </h4>
                 <div className="space-y-2">
@@ -81,7 +81,7 @@ function RolesPage() {
                       .filter(([resource]) => resourceEnabled(resource))
                       .map(([resource, actions]) => (
                         <div key={resource} className="text-sm">
-                          <span className="font-medium text-foreground capitalize">
+                          <span className="font-medium text-fg capitalize">
                             {resource.replace('_', ' ')}:
                           </span>
                           <div className="flex flex-wrap gap-1 mt-1">
@@ -98,7 +98,7 @@ function RolesPage() {
                         </div>
                       ))
                   ) : (
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-sm text-fg-muted">
                       No permissions defined
                     </p>
                   )}

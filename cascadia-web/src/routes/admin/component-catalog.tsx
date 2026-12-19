@@ -20,6 +20,7 @@ import {
 import type { ChangeEvent, DragEvent } from 'react'
 import type { CatalogCategory } from '@/query'
 import type { CatalogEntryWithCategory } from '@cascadia/commons/services/types/catalog'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { PageContainer } from '@/components/layout'
 import { Badge, Button, Input, Label, Textarea } from '@/components/ui'
 import {
@@ -28,6 +29,14 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 const PAGE_SIZE = 25
 
@@ -162,18 +171,17 @@ function ComponentCatalogPage() {
               />
             </div>
 
-            <select
+            <NativeSelect
               value={entryTypeFilter}
               onChange={(e) => {
                 setEntryTypeFilter(e.target.value)
                 setPage(0)
               }}
-              className="h-9 rounded-md border border-border bg-surface text-fg px-3 text-sm"
             >
               <option value="all">All Types</option>
               <option value="component">Components</option>
               <option value="raw_stock">Raw Stock</option>
-            </select>
+            </NativeSelect>
 
             <Button
               onClick={() => {
@@ -203,48 +211,36 @@ function ComponentCatalogPage() {
                 {searchQuery && 'Try a different search query.'}
               </div>
             ) : (
-              <table className="w-full text-sm">
-                <thead className="sticky top-0 bg-surface border-b border-border">
-                  <tr>
-                    <th className="text-left py-2 px-3 font-medium text-fg-secondary">
-                      Name
-                    </th>
-                    <th className="text-left py-2 px-3 font-medium text-fg-secondary">
-                      Type
-                    </th>
-                    <th className="text-left py-2 px-3 font-medium text-fg-secondary">
-                      Category
-                    </th>
-                    <th className="text-left py-2 px-3 font-medium text-fg-secondary">
-                      Suppliers
-                    </th>
-                    <th className="text-left py-2 px-3 font-medium text-fg-secondary">
-                      Verified
-                    </th>
-                    <th className="text-right py-2 px-3 font-medium text-fg-secondary">
-                      Actions
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
+              <Table scrollContainer={false}>
+                <TableHeader className="sticky top-0">
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Type</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead>Suppliers</TableHead>
+                    <TableHead>Verified</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
                   {entries.map((entry) => (
-                    <tr
+                    <TableRow
                       key={entry.id}
-                      className="border-b border-border hover:bg-surface-muted cursor-pointer"
+                      className="cursor-pointer"
                       onClick={() => {
                         setEditingEntry(entry)
                         setShowEntryDialog(true)
                       }}
                     >
-                      <td className="py-2 px-3">
+                      <TableCell>
                         <div className="font-medium text-fg">{entry.name}</div>
                         {entry.description && (
                           <div className="text-xs text-fg-muted truncate max-w-md">
                             {entry.description}
                           </div>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
+                      </TableCell>
+                      <TableCell>
                         <Badge
                           variant={
                             entry.entryType === 'raw_stock'
@@ -256,11 +252,11 @@ function ComponentCatalogPage() {
                             ? 'Raw Stock'
                             : 'Component'}
                         </Badge>
-                      </td>
-                      <td className="py-2 px-3 text-fg-secondary">
+                      </TableCell>
+                      <TableCell className="text-fg-secondary">
                         {entry.category.name}
-                      </td>
-                      <td className="py-2 px-3">
+                      </TableCell>
+                      <TableCell>
                         {entry.suppliers[0] ? (
                           <span className="text-fg-secondary">
                             {entry.suppliers[0].name}
@@ -271,15 +267,15 @@ function ComponentCatalogPage() {
                         ) : (
                           <span className="text-fg-subtle">-</span>
                         )}
-                      </td>
-                      <td className="py-2 px-3">
+                      </TableCell>
+                      <TableCell>
                         {entry.verified ? (
                           <Badge variant="default">Verified</Badge>
                         ) : (
                           <Badge variant="secondary">Unverified</Badge>
                         )}
-                      </td>
-                      <td className="py-2 px-3 text-right">
+                      </TableCell>
+                      <TableCell className="text-right">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -290,11 +286,11 @@ function ComponentCatalogPage() {
                         >
                           <Trash2 className="w-3.5 h-3.5 text-danger-fg" />
                         </Button>
-                      </td>
-                    </tr>
+                      </TableCell>
+                    </TableRow>
                   ))}
-                </tbody>
-              </table>
+                </TableBody>
+              </Table>
             )}
           </div>
 
@@ -539,10 +535,10 @@ function EntryDialog({
             </div>
             <div>
               <Label>Category *</Label>
-              <select
+              <NativeSelect
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
-                className="w-full h-9 rounded-md border border-border bg-surface text-fg px-3 text-sm"
+                className="w-full"
               >
                 <option value="">Select category...</option>
                 {categories.map((c) => (
@@ -550,7 +546,7 @@ function EntryDialog({
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
           </div>
 
@@ -567,16 +563,16 @@ function EntryDialog({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <Label>Entry Type</Label>
-              <select
+              <NativeSelect
                 value={entryType}
                 onChange={(e) =>
                   setEntryType(e.target.value as 'component' | 'raw_stock')
                 }
-                className="w-full h-9 rounded-md border border-border bg-surface text-fg px-3 text-sm"
+                className="w-full"
               >
                 <option value="component">Component</option>
                 <option value="raw_stock">Raw Stock</option>
-              </select>
+              </NativeSelect>
             </div>
             <div className="flex items-end gap-2">
               <label className="flex items-center gap-2 cursor-pointer">
@@ -1073,10 +1069,10 @@ function CategoryDialog({
           </div>
           <div>
             <Label>Parent Category</Label>
-            <select
+            <NativeSelect
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
-              className="w-full h-9 rounded-md border border-border bg-surface text-fg px-3 text-sm"
+              className="w-full"
             >
               <option value="">None (top-level)</option>
               {categories.map((c) => (
@@ -1084,7 +1080,7 @@ function CategoryDialog({
                   {c.name}
                 </option>
               ))}
-            </select>
+            </NativeSelect>
           </div>
         </div>
 

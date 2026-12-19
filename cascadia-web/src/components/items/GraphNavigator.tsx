@@ -29,6 +29,8 @@ import {
 } from '@/components/graph/edgeStyles'
 import { itemGraphQuery, itemRelationshipsQuery } from '@/query'
 import { useTheme } from '@/theme'
+import { NativeSelect } from '@/components/ui/NativeSelect'
+import { FilterChip } from '@/components/ui/FilterChip'
 
 interface GraphNavigatorProps {
   itemId: string
@@ -270,33 +272,31 @@ export function GraphNavigator({
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Mode:</label>
-                <select
+                <NativeSelect
                   value={direction}
                   onChange={(e) =>
                     setDirection(e.target.value as DirectionMode)
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value="all">All relationships</option>
                   <option value="outgoing">Uses (outgoing)</option>
                   <option value="incoming">Where-used (incoming)</option>
-                </select>
+                </NativeSelect>
               </div>
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Depth:</label>
-                <select
+                <NativeSelect
                   value={depth}
                   onChange={(e) => setDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
-                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1 level</option>
                   <option value={2}>2 levels</option>
                   <option value={3}>3 levels</option>
                   <option value={4}>4 levels</option>
                   <option value={5}>5 levels</option>
-                </select>
+                </NativeSelect>
               </div>
               <Button
                 type="button"
@@ -347,24 +347,16 @@ export function GraphNavigator({
               </div>
               <div className="flex flex-wrap gap-2">
                 {availableTypes.map((type) => (
-                  <button
+                  <FilterChip
                     key={type}
-                    type="button"
                     onClick={() => handleTypeToggle(type)}
+                    selected={
+                      selectedTypes.length === 0 || selectedTypes.includes(type)
+                    }
                     disabled={loading}
-                    className={`
-                      px-3 py-1 text-xs rounded-full border transition-colors
-                      ${
-                        selectedTypes.length === 0 ||
-                        selectedTypes.includes(type)
-                          ? 'bg-accent-soft border-accent text-accent-fg'
-                          : 'bg-surface-muted border-border-strong text-fg-muted'
-                      }
-                      ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
-                    `}
                   >
                     {type}
-                  </button>
+                  </FilterChip>
                 ))}
               </div>
               {selectedTypes.length > 0 && (

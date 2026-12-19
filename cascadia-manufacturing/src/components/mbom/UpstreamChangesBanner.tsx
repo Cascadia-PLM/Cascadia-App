@@ -18,6 +18,14 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useResourceMutation } from '@/query'
 import { upstreamChangesQuery } from '@/query/manufacturing-queries'
 import { cn } from '@/utils'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface UpstreamChangesBannerProps {
   designId: string
@@ -223,39 +231,29 @@ export function UpstreamChangesBanner({
 
               {/* Changed Items Table */}
               <div className="bg-surface rounded border border-warning-border overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead className="bg-surface-muted">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
-                        Item Number
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
-                        Name
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
-                        Type
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
-                        Change
-                      </th>
-                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
-                        Revision
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Item Number</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Change</TableHead>
+                      <TableHead>Revision</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
                     {change.changedItems.map((item) => (
-                      <tr key={item.masterId}>
-                        <td className="px-3 py-2 font-medium text-fg">
+                      <TableRow key={item.masterId}>
+                        <TableCell className="font-medium text-fg">
                           {item.itemNumber}
-                        </td>
-                        <td className="px-3 py-2 text-fg-secondary">
+                        </TableCell>
+                        <TableCell className="text-fg-secondary">
                           {item.name || '-'}
-                        </td>
-                        <td className="px-3 py-2 text-fg-secondary">
+                        </TableCell>
+                        <TableCell className="text-fg-secondary">
                           {item.itemType}
-                        </td>
-                        <td className="px-3 py-2">
+                        </TableCell>
+                        <TableCell>
                           <span
                             className={`
                               px-2 py-0.5 rounded text-xs font-medium
@@ -270,14 +268,14 @@ export function UpstreamChangesBanner({
                           >
                             {item.changeType}
                           </span>
-                        </td>
-                        <td className="px-3 py-2 text-fg-secondary">
+                        </TableCell>
+                        <TableCell className="text-fg-secondary">
                           {item.previousRevision} → {item.newRevision}
-                        </td>
-                      </tr>
+                        </TableCell>
+                      </TableRow>
                     ))}
-                  </tbody>
-                </table>
+                  </TableBody>
+                </Table>
               </div>
             </div>
           ))}

@@ -63,7 +63,7 @@ export function RequirementQualificationCard({
       </CardHeader>
       <CardContent>
         {rows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-fg-muted">
             No requirements in scope — link requirements to the built part or
             material parts to see the rollup.
           </p>
@@ -83,12 +83,12 @@ export function RequirementQualificationCard({
                   <TableCell>
                     <span className="font-medium">{row.requirementNumber}</span>
                     {row.requirementName && (
-                      <span className="ml-2 text-muted-foreground">
+                      <span className="ml-2 text-fg-muted">
                         {row.requirementName}
                       </span>
                     )}
                   </TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-fg-muted">
                     {row.viaPartNumber}
                   </TableCell>
                   <TableCell>

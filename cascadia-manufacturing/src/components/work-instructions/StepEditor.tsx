@@ -25,6 +25,7 @@ import type {
   WorkInstructionOperation,
   WorkInstructionStep,
 } from '@/items/types/work-instruction'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import {
   Button,
   Card,
@@ -492,8 +493,8 @@ function SingleStepEditor({
           <div className="flex items-center gap-1">
             {/* Move to Operation dropdown */}
             {operations && operations.length > 0 && onAssignToOperation && (
-              <select
-                className="text-xs border rounded px-2 py-1 bg-surface border-border-strong"
+              <NativeSelect
+                size="sm"
                 value={step.operationId || ''}
                 onChange={(e) => {
                   const value = e.target.value || null
@@ -507,7 +508,7 @@ function SingleStepEditor({
                     {op.title}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             )}
             <Button
               variant="ghost"

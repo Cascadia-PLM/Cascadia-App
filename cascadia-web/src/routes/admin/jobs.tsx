@@ -335,7 +335,7 @@ function JobsPage() {
           <Activity size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
         </div>
-        <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
+        <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           {error.message}
         </div>
       </div>

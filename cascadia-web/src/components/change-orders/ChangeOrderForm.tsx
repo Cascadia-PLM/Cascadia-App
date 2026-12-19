@@ -88,7 +88,7 @@ export function ChangeOrderForm({
           label="Change Order Number"
           helpText={getItemNumberHelpText('ChangeOrder')}
         >
-          <div className="flex items-center h-10 px-3 rounded-md border border-input bg-muted text-muted-foreground">
+          <div className="flex items-center h-10 px-3 rounded-md border border-border-strong bg-surface-muted text-fg-muted">
             Auto-generated on creation
           </div>
         </FormField>
@@ -303,7 +303,7 @@ export function ChangeOrderForm({
             }
           </form.Field>
 
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm text-fg-muted">
             When enabled, releasing this ECO will create a named baseline (tag)
             on all affected designs, marking the exact state of the design at
             the time of release.

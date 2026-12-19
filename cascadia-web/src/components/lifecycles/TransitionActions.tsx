@@ -114,7 +114,7 @@ export function TransitionActions({
     // Check if there are transitions that failed guards - show them disabled
     if (availableTransitions.length > 0 && executableTransitions.length === 0) {
       return (
-        <div className="text-sm text-muted-foreground">
+        <div className="text-sm text-fg-muted">
           No workflow actions available (guards not satisfied)
         </div>
       )
@@ -153,7 +153,7 @@ export function TransitionActions({
       return { className: 'bg-accent hover:bg-accent-hover', icon: Send }
     }
 
-    return { className: 'bg-primary', icon: ChevronRight }
+    return { className: 'bg-accent', icon: ChevronRight }
   }
 
   return (

@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { FileSearch } from 'lucide-react'
 import { isPreviewable, previewKindFor } from '@cascadia/commons/vault/preview'
 import type { FileRecord } from '@/components/vault/FileList'
+import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Card, CardContent } from '@/components/ui'
 import { cn } from '@/utils'
 import { itemFilesQuery } from '@/query/options/item-files'
@@ -158,18 +159,17 @@ export function ItemFilePreviewPanel({
           >
             File
           </label>
-          <select
+          <NativeSelect
             id="preview-file-select"
             value={selected?.id ?? ''}
             onChange={(event) => setSelectedId(event.target.value)}
-            className="rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-fg"
           >
             {previewable.map((file) => (
               <option key={file.id} value={file.id}>
                 {file.originalFileName}
               </option>
             ))}
-          </select>
+          </NativeSelect>
         </div>
       )}
       {selected && (

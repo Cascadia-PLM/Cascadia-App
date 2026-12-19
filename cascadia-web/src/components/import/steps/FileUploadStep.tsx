@@ -21,6 +21,14 @@ import { Badge, Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 
 interface FileUploadStepProps {
   itemType?: ImportItemType
@@ -236,42 +244,33 @@ export function FileUploadStep({
             <div className="text-sm font-medium text-fg-secondary mb-2">
               Preview (first 3 rows):
             </div>
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b">
+            <Table>
+              <TableHeader>
+                <TableRow>
                   {value.headers.slice(0, 6).map((header, i) => (
-                    <th
-                      key={i}
-                      className="px-2 py-1 text-left text-fg-secondary font-medium"
-                    >
-                      {header}
-                    </th>
+                    <TableHead key={i}>{header}</TableHead>
                   ))}
                   {value.headers.length > 6 && (
-                    <th className="px-2 py-1 text-left text-fg-subtle">
-                      +{value.headers.length - 6} more
-                    </th>
+                    <TableHead>+{value.headers.length - 6} more</TableHead>
                   )}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {value.rows.slice(0, 3).map((row, rowIdx) => (
-                  <tr key={rowIdx} className="border-b border-border-strong">
+                  <TableRow key={rowIdx}>
                     {value.headers.slice(0, 6).map((header, colIdx) => (
-                      <td
+                      <TableCell
                         key={colIdx}
-                        className="px-2 py-1 text-fg-secondary max-w-[150px] truncate"
+                        className="text-fg-secondary max-w-[150px] truncate"
                       >
                         {row[header] !== undefined ? String(row[header]) : '-'}
-                      </td>
+                      </TableCell>
                     ))}
-                    {value.headers.length > 6 && (
-                      <td className="px-2 py-1">...</td>
-                    )}
-                  </tr>
+                    {value.headers.length > 6 && <TableCell>...</TableCell>}
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

@@ -10,7 +10,6 @@ import {
   GitBranch,
   Loader2,
   Lock,
-  MoreHorizontal,
   Save,
   Search,
   Trash2,
@@ -21,7 +20,11 @@ import type { Design } from '@cascadia/commons/types/design'
 import type { EnrichmentResult } from '@/components/items/useDropEnrichment'
 import type { EnrichmentSources } from '@/components/items/enrichment-sources'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
-import { DetailHeader, PageContainer } from '@/components/layout'
+import {
+  DetailHeader,
+  MoreActionsMenu,
+  PageContainer,
+} from '@/components/layout'
 import { PartRelationshipsTab } from '@/components/parts/PartRelationshipsTab'
 import { PartVariantsTab } from '@/components/variants/PartVariantsTab'
 import { ImpactAnalysisDialog } from '@/components/impact'
@@ -68,10 +71,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuTrigger,
   Tabs,
   TabsContent,
   TabsList,
@@ -747,24 +747,18 @@ export function PartDetail({
                   {editButtonLabel}
                 </Button>
               )}
-              {!isCreateMode && (
-                <Slot
-                  name="part-detail-actions"
-                  props={{ part: currentPart }}
-                />
-              )}
               {onDelete && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="icon"
-                      aria-label="More actions"
-                    >
-                      <MoreHorizontal className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
+                <MoreActionsMenu
+                  contributions={
+                    !isCreateMode && (
+                      <Slot
+                        name="part-detail-actions"
+                        props={{ part: currentPart }}
+                      />
+                    )
+                  }
+                >
+                  <>
                     <DropdownMenuItem
                       onClick={handleDelete}
                       disabled={
@@ -785,8 +779,8 @@ export function PartDetail({
                             'Not available in this context')}
                       </p>
                     )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  </>
+                </MoreActionsMenu>
               )}
             </>
           )}

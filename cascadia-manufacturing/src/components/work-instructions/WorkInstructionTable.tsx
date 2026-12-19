@@ -4,7 +4,7 @@
 import { Link } from '@tanstack/react-router'
 import { Edit, Eye, MoreVertical, PlayCircle, Trash2 } from 'lucide-react'
 import type { WorkInstruction } from '@/items/types/work-instruction'
-import type { DataGridColumn } from '@/components/ui'
+import type { ColumnFiltersState, DataGridColumn } from '@/components/ui'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -21,6 +21,9 @@ interface WorkInstructionTableProps {
   onEdit?: (workInstruction: WorkInstruction) => void
   onDelete?: (workInstruction: WorkInstruction) => void
   onPresent?: (workInstruction: WorkInstruction) => void
+  /** Held by the page, so its state chips and the State column agree. */
+  columnFilters?: ColumnFiltersState
+  onColumnFiltersChange?: (filters: ColumnFiltersState) => void
 }
 
 const difficultyColors: Record<
@@ -45,6 +48,8 @@ export function WorkInstructionTable({
   onEdit,
   onDelete,
   onPresent,
+  columnFilters,
+  onColumnFiltersChange,
 }: WorkInstructionTableProps) {
   // State filter options and badges come from the WorkInstruction lifecycle's
   // configuration, not from a list in code
@@ -199,6 +204,8 @@ export function WorkInstructionTable({
       columns={columns}
       getRowId={(row) => row.id || row.itemNumber || ''}
       enablePagination
+      columnFilters={columnFilters}
+      onColumnFiltersChange={onColumnFiltersChange}
     />
   )
 }

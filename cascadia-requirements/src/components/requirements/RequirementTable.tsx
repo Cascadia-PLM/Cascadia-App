@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { Requirement } from '@/items/types/requirement'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -25,11 +26,11 @@ interface RequirementTableProps {
   requirements: Array<Requirement>
   onEdit?: (requirement: Requirement) => void
   onDelete?: (requirement: Requirement) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 const priorityColors: Record<
@@ -53,10 +54,7 @@ export function RequirementTable({
   requirements,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: RequirementTableProps) {
   // State filter options and badges come from the Requirement lifecycle's
   // configuration, not from a list in code
@@ -240,10 +238,7 @@ export function RequirementTable({
       emptyMessage="No requirements found"
       emptyDescription="Create your first requirement to get started"
       exportFilename="requirements"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

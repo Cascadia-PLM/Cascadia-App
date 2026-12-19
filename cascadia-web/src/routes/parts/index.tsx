@@ -37,8 +37,15 @@ const partsSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
-  filter_state: z.coerce.string().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
+  filter_configurable: z.coerce.string().optional(),
   filter_partType: z.coerce.string().optional(),
+  filter_material: z.coerce.string().optional(),
+  filter_state: z.coerce.string().optional(),
+  filter_cost: z.coerce.string().optional(),
   programId: z.string().uuid().optional(),
   designId: z.string().uuid().optional(),
   // Version context params

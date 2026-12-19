@@ -4,6 +4,8 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
+import { useState } from 'react'
+import type { ColumnFiltersState } from '@/components/ui'
 import type { WorkInstruction } from '@/items/types/work-instruction'
 import type { GridParams, ItemFilters } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
@@ -18,7 +20,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 const WORK_INSTRUCTION_FILTERS: ItemFilters = { itemType: 'WorkInstruction' }
 
@@ -67,6 +73,10 @@ function WorkInstructionsListPage() {
   )
 
   const workInstructions = page?.items ?? []
+
+  // The table filters in the browser; the page holds the filters so the
+  // state chips and the State column are one filter.
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
 
   const handleEdit = (workInstruction: WorkInstruction) => {
     if (workInstruction.id) {
@@ -128,6 +138,10 @@ function WorkInstructionsListPage() {
       <LifecycleStateChips
         itemType="WorkInstruction"
         filters={WORK_INSTRUCTION_FILTERS}
+        selected={selectedStateIds(columnFilters)}
+        onSelectedChange={(stateIds) =>
+          setColumnFilters(withSelectedStateIds(columnFilters, stateIds))
+        }
       />
 
       <WorkInstructionTable
@@ -135,6 +149,8 @@ function WorkInstructionsListPage() {
         onEdit={handleEdit}
         onDelete={handleDelete}
         onPresent={handlePresent}
+        columnFilters={columnFilters}
+        onColumnFiltersChange={setColumnFilters}
       />
     </PageContainer>
   )

@@ -21,7 +21,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation (drives useServerDataGrid state sync)
 const toolsSearchSchema = z.object({
@@ -30,8 +34,15 @@ const toolsSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
   filter_toolType: z.coerce.string().optional(),
+  filter_manufacturer: z.coerce.string().optional(),
+  filter_model: z.coerce.string().optional(),
   filter_state: z.coerce.string().optional(),
+  filter_location: z.coerce.string().optional(),
 })
 
 const TOOL_FILTERS: ItemFilters = { itemType: 'Tool' }
@@ -111,7 +122,16 @@ function ToolsListPage() {
       </PageHeader>
 
       {/* One chip per lifecycle state that has rows, from configuration */}
-      <LifecycleStateChips itemType="Tool" filters={TOOL_FILTERS} />
+      <LifecycleStateChips
+        itemType="Tool"
+        filters={TOOL_FILTERS}
+        selected={selectedStateIds(dataGridProps.columnFilters)}
+        onSelectedChange={(stateIds) =>
+          dataGridProps.onColumnFiltersChange(
+            withSelectedStateIds(dataGridProps.columnFilters, stateIds),
+          )
+        }
+      />
 
       <ToolTable
         items={tools}

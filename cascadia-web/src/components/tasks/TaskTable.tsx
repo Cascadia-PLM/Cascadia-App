@@ -5,7 +5,7 @@ import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { Task } from '@cascadia/commons/items/types/task'
-import type { DataGridColumn, Row } from '@/components/ui'
+import type { ColumnFiltersState, DataGridColumn, Row } from '@/components/ui'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -25,6 +25,9 @@ interface TaskTableProps {
   items: Array<Task>
   onEdit?: (task: Task) => void
   onDelete?: (task: Task) => void
+  /** Held by the page, so its state chips and the State column agree. */
+  columnFilters?: ColumnFiltersState
+  onColumnFiltersChange?: (filters: ColumnFiltersState) => void
 }
 
 const priorityColors: Record<
@@ -46,7 +49,13 @@ const formatDate = (date?: string | Date) => {
   }
 }
 
-export function TaskTable({ items, onEdit, onDelete }: TaskTableProps) {
+export function TaskTable({
+  items,
+  onEdit,
+  onDelete,
+  columnFilters,
+  onColumnFiltersChange,
+}: TaskTableProps) {
   // State filter options and badges come from the Task lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('Task')
@@ -245,6 +254,8 @@ export function TaskTable({ items, onEdit, onDelete }: TaskTableProps) {
       emptyMessage="No tasks found"
       emptyDescription="Create your first task to get started"
       exportFilename="tasks"
+      columnFilters={columnFilters}
+      onColumnFiltersChange={onColumnFiltersChange}
     />
   )
 }

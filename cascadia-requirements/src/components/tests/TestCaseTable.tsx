@@ -6,6 +6,7 @@ import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { TestCase } from '@/items/types/testcase'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -25,11 +26,11 @@ interface TestCaseTableProps {
   testCases: Array<TestCase>
   onEdit?: (testCase: TestCase) => void
   onDelete?: (testCase: TestCase) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 const executionColors: Record<
@@ -46,10 +47,7 @@ export function TestCaseTable({
   testCases,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: TestCaseTableProps) {
   // State filter options and badges come from the TestCase lifecycle's
   // configuration, not from a list in code
@@ -237,10 +235,7 @@ export function TestCaseTable({
       emptyMessage="No test cases found"
       emptyDescription="Create your first test case to get started"
       exportFilename="test-cases"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

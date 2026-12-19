@@ -22,7 +22,11 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
-import { LifecycleStateChips } from '@/components/items/LifecycleStateChips'
+import {
+  LifecycleStateChips,
+  selectedStateIds,
+  withSelectedStateIds,
+} from '@/components/items/LifecycleStateChips'
 
 // Search schema for URL validation
 const interfacesSearchSchema = z.object({
@@ -31,8 +35,12 @@ const interfacesSearchSchema = z.object({
   sortOrder: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().positive().optional(),
   pageSize: z.coerce.number().int().positive().optional(),
-  filter_state: z.coerce.string().optional(),
+  // One per filterable column of the table: a key the schema drops is a
+  // filter that cannot round-trip through the URL.
+  filter_itemNumber: z.coerce.string().optional(),
+  filter_name: z.coerce.string().optional(),
   filter_interfaceKind: z.coerce.string().optional(),
+  filter_state: z.coerce.string().optional(),
   programId: z.string().uuid().optional(),
   designId: z.string().uuid().optional(),
   // Version context params
@@ -166,16 +174,22 @@ function InterfacesListPage() {
       </PageHeader>
 
       {/* One chip per lifecycle state that has rows, from configuration */}
-      <LifecycleStateChips itemType="Interface" filters={filters} />
+      <LifecycleStateChips
+        itemType="Interface"
+        filters={filters}
+        selected={selectedStateIds(dataGridProps.columnFilters)}
+        onSelectedChange={(stateIds) =>
+          dataGridProps.onColumnFiltersChange(
+            withSelectedStateIds(dataGridProps.columnFilters, stateIds),
+          )
+        }
+      />
 
       <InterfaceTable
         interfaces={interfaces}
         onEdit={handleEdit}
         onDelete={handleDelete}
-        serverSidePagination={dataGridProps.serverSidePagination}
-        totalRows={dataGridProps.totalRows}
-        onPageChange={dataGridProps.onPageChange}
-        isLoading={dataGridProps.isLoading}
+        grid={dataGridProps}
       />
     </PageContainer>
   )

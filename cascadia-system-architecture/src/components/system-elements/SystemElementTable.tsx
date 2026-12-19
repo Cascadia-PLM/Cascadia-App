@@ -8,6 +8,7 @@ import type {
   SystemElementKind,
 } from '@/items/types/system-element'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import {
   SYSTEM_ELEMENT_KINDS,
   SYSTEM_ELEMENT_KIND_LABELS,
@@ -31,11 +32,11 @@ interface SystemElementTableProps {
   elements: Array<SystemElement>
   onEdit?: (element: SystemElement) => void
   onDelete?: (element: SystemElement) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 /** The kind as a label; an unknown value (a hand-edited row) shows as is. */
@@ -50,10 +51,7 @@ export function SystemElementTable({
   elements,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: SystemElementTableProps) {
   // State filter options and badges come from the type's lifecycle
   // configuration, not from a list in code
@@ -222,10 +220,7 @@ export function SystemElementTable({
       emptyMessage="No system elements found"
       emptyDescription="Create your first system element to get started"
       exportFilename="system-elements"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

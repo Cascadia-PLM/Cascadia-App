@@ -5,6 +5,7 @@ import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { InterfaceItem, InterfaceKind } from '@/items/types/interface'
 import type { DataGridColumn, Row } from '@/components/ui'
+import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
 import { INTERFACE_KINDS, INTERFACE_KIND_LABELS } from '@/items/types/interface'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
@@ -25,11 +26,11 @@ interface InterfaceTableProps {
   interfaces: Array<InterfaceItem>
   onEdit?: (iface: InterfaceItem) => void
   onDelete?: (iface: InterfaceItem) => void
-  // Server-side pagination
-  serverSidePagination?: boolean
-  totalRows?: number
-  onPageChange?: (page: number, pageSize: number) => void
-  isLoading?: boolean
+  /**
+   * The page's `useServerDataGrid().dataGridProps`: paging, sorting, filtering
+   * and search all run on the server and stay in the URL.
+   */
+  grid?: ServerDataGridProps
 }
 
 /** The kind as a label; an unknown value (a hand-edited row) shows as is. */
@@ -44,10 +45,7 @@ export function InterfaceTable({
   interfaces,
   onEdit,
   onDelete,
-  serverSidePagination,
-  totalRows,
-  onPageChange,
-  isLoading,
+  grid,
 }: InterfaceTableProps) {
   // State filter options and badges come from the type's lifecycle
   // configuration, not from a list in code
@@ -216,10 +214,7 @@ export function InterfaceTable({
       emptyMessage="No interfaces found"
       emptyDescription="Create your first interface to get started"
       exportFilename="interfaces"
-      serverSidePagination={serverSidePagination}
-      totalRows={totalRows}
-      onPageChange={onPageChange}
-      isLoading={isLoading}
+      {...grid}
     />
   )
 }

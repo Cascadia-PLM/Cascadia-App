@@ -120,10 +120,10 @@ export function BomDraftPanel({
   if (!bom) {
     return (
       <div className="space-y-3">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="text-sm font-semibold text-fg-secondary">
           Bill of Materials
         </h3>
-        <p className="text-xs text-slate-400 dark:text-slate-500 py-2">
+        <p className="text-xs text-fg-subtle py-2">
           BOM structure will appear here during the BOM stage
         </p>
       </div>
@@ -137,7 +137,7 @@ export function BomDraftPanel({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="text-sm font-semibold text-fg-secondary">
           Bill of Materials
         </h3>
         {canEdit && unresolvedCount > 0 && onAcceptAllNodes && (
@@ -157,8 +157,8 @@ export function BomDraftPanel({
       {diff?.hasChanges && <ArtifactDiffLegend />}
 
       {/* BOM Tree */}
-      <div className="border border-slate-200 dark:border-slate-700 rounded-lg overflow-hidden">
-        <div className="bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-400 flex">
+      <div className="border border-border rounded-lg overflow-hidden">
+        <div className="bg-surface-muted px-3 py-1.5 text-xs font-medium text-fg-secondary flex">
           <span className="flex-1">Item</span>
           <span className="w-12 text-center">Qty</span>
           <span className="w-16 text-center">Type</span>
@@ -189,15 +189,15 @@ export function BomDraftPanel({
             <div
               key={node.tempId}
               className={cn(
-                'border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 flex items-center gap-2',
+                'border border-border rounded-lg px-3 py-1.5 flex items-center gap-2',
                 DIFF_STATUS_STYLES.removed.row,
               )}
             >
-              <span className="text-xs text-slate-500 dark:text-slate-400 line-through truncate">
+              <span className="text-xs text-fg-muted line-through truncate">
                 {node.name}
               </span>
               {node.parentName && (
-                <span className="text-[10px] text-slate-400">
+                <span className="text-[10px] text-fg-subtle">
                   was under {node.parentName}
                 </span>
               )}
@@ -209,10 +209,10 @@ export function BomDraftPanel({
 
       {/* Rejected parts (tombstones fed back to the AI) */}
       {bomRejections && bomRejections.length > 0 && (
-        <div className="border border-slate-200 dark:border-slate-700 rounded-lg">
+        <div className="border border-border rounded-lg">
           <button
             onClick={() => setShowRejected(!showRejected)}
-            className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+            className="w-full flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-surface-muted"
           >
             {showRejected ? (
               <ChevronDown className="h-3 w-3" />
@@ -226,18 +226,16 @@ export function BomDraftPanel({
               {bomRejections.map((r) => (
                 <div
                   key={`${r.tempId}-${r.rejectedAt}`}
-                  className="text-xs text-slate-500 dark:text-slate-400"
+                  className="text-xs text-fg-muted"
                 >
                   <span className="line-through">{r.name}</span>
                   {r.partType && (
-                    <span className="ml-1.5 text-slate-400">
+                    <span className="ml-1.5 text-fg-subtle">
                       [{r.partType}]
                     </span>
                   )}
                   {r.reason && (
-                    <span className="ml-1.5 text-red-500 dark:text-red-400">
-                      — {r.reason}
-                    </span>
+                    <span className="ml-1.5 text-danger-fg">— {r.reason}</span>
                   )}
                 </div>
               ))}
@@ -255,10 +253,10 @@ export function BomDraftPanel({
               className={cn(
                 'text-xs px-2 py-1 rounded',
                 issue.severity === 'error'
-                  ? 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                  ? 'bg-danger-soft text-danger-fg'
                   : issue.severity === 'warning'
-                    ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
-                    : 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
+                    ? 'bg-warning-soft text-warning-fg'
+                    : 'bg-accent-soft text-accent-fg',
               )}
             >
               {issue.message}
@@ -298,7 +296,7 @@ export function BomDraftPanel({
             <Button
               variant="ghost"
               onClick={() => onConfirm?.({ force: true })}
-              className="w-full text-xs text-slate-500 dark:text-slate-400"
+              className="w-full text-xs text-fg-muted"
             >
               Confirm anyway — skip per-item review
             </Button>
@@ -376,7 +374,7 @@ function BomNodeRow({
     <>
       <div
         className={cn(
-          'group flex items-center px-3 py-1.5 text-sm border-t border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50',
+          'group flex items-center px-3 py-1.5 text-sm border-t border-border hover:bg-surface-muted',
           depth === 0 && 'font-medium',
           nodeDiff && DIFF_STATUS_STYLES[nodeDiff.status].row,
         )}
@@ -386,21 +384,19 @@ function BomNodeRow({
           {hasChildren ? (
             <button
               onClick={() => setExpanded(!expanded)}
-              className="p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded mr-1"
+              className="p-0.5 hover:bg-surface-strong rounded mr-1"
             >
               {expanded ? (
-                <ChevronDown className="h-3 w-3 text-slate-400" />
+                <ChevronDown className="h-3 w-3 text-fg-subtle" />
               ) : (
-                <ChevronRight className="h-3 w-3 text-slate-400" />
+                <ChevronRight className="h-3 w-3 text-fg-subtle" />
               )}
             </button>
           ) : (
             <div className="w-4 mr-1" />
           )}
-          <Package className="h-3.5 w-3.5 text-slate-400 mr-1.5 flex-shrink-0" />
-          <span className="truncate text-slate-800 dark:text-slate-200">
-            {node.name}
-          </span>
+          <Package className="h-3.5 w-3.5 text-fg-subtle mr-1.5 flex-shrink-0" />
+          <span className="truncate text-fg">{node.name}</span>
           {node.isNew && (
             <Badge
               variant="default"
@@ -421,7 +417,7 @@ function BomNodeRow({
           )}
           <InterfaceIndicator node={node} />
           {node.existingItemNumber && (
-            <span className="ml-1.5 text-xs text-slate-400 font-mono">
+            <span className="ml-1.5 text-xs text-fg-subtle font-mono">
               {node.existingItemNumber}
             </span>
           )}
@@ -451,7 +447,7 @@ function BomNodeRow({
             </span>
           )}
         </div>
-        <span className="w-12 text-center text-xs text-slate-600 dark:text-slate-400">
+        <span className="w-12 text-center text-xs text-fg-secondary">
           {node.quantity}
         </span>
         <span className="w-16 text-center">
@@ -480,7 +476,7 @@ function BomNodeRow({
                   variant="ghost"
                   size="sm"
                   onClick={() => onSetNodeReviewStatus(node.tempId, 'accepted')}
-                  className="h-6 w-6 p-0 text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300"
+                  className="h-6 w-6 p-0 text-success-fg hover:text-success-fg"
                   title="Accept"
                 >
                   <Check className="h-3 w-3" />
@@ -516,7 +512,7 @@ function BomNodeRow({
                 variant="ghost"
                 size="sm"
                 onClick={() => setRejecting(true)}
-                className="h-6 w-6 p-0 text-red-500 hover:text-red-700 dark:hover:text-red-300"
+                className="h-6 w-6 p-0 text-danger-fg hover:text-danger-fg"
                 title="Reject (removes the part; the AI is told not to re-propose it)"
               >
                 <XCircle className="h-3 w-3" />
@@ -527,7 +523,7 @@ function BomNodeRow({
       </div>
       {nodeDiff && nodeDiff.fieldChanges.length > 0 && (
         <div
-          className="px-3 py-1 border-t border-slate-100 dark:border-slate-800"
+          className="px-3 py-1 border-t border-border"
           style={{ paddingLeft: 12 + depth * 20 + 20 }}
         >
           <FieldChangeList changes={nodeDiff.fieldChanges} />
@@ -535,7 +531,7 @@ function BomNodeRow({
       )}
       {rejecting && (
         <div
-          className="flex items-center gap-1.5 px-3 py-1.5 border-t border-dashed border-red-200 dark:border-red-900 bg-red-50/40 dark:bg-red-900/10"
+          className="flex items-center gap-1.5 px-3 py-1.5 border-t border-dashed border-danger-border bg-danger-soft/40"
           style={{ paddingLeft: 12 + depth * 20 }}
         >
           <Input
@@ -634,7 +630,7 @@ function BomNodeEditRow({
   return (
     <div
       className={cn(
-        'flex items-start gap-2 px-3 py-2 border-t border-dashed border-cyan-300 dark:border-cyan-700 bg-cyan-50/40 dark:bg-cyan-900/10',
+        'flex items-start gap-2 px-3 py-2 border-t border-dashed border-accent bg-accent-soft/40',
       )}
     >
       <div style={{ width: depth * 20 }} className="flex-shrink-0" />

@@ -76,14 +76,14 @@ function DialogBody({
 } & Omit<ChatDialogProps, 'descriptor'>) {
   if (isLoading) {
     return (
-      <div className="flex h-full min-h-32 items-center justify-center text-slate-500">
+      <div className="flex h-full min-h-32 items-center justify-center text-fg-muted">
         <Loader2 className="h-6 w-6 animate-spin" />
       </div>
     )
   }
   if (isError || !dialog) {
     return (
-      <div className="flex items-center gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-900/20 dark:text-red-300">
+      <div className="flex items-center gap-2 rounded-lg bg-danger-soft p-3 text-sm text-danger-fg">
         <AlertCircle className="h-4 w-4 flex-shrink-0" />
         <span>This dialog could not be loaded. It may have been deleted.</span>
       </div>
@@ -156,13 +156,13 @@ export function ChatDialog({
         <DialogPortal>
           <DialogOverlay />
           <DialogPrimitive.Content
-            className="fixed inset-3 z-50 flex flex-col overflow-hidden rounded-lg border border-slate-300 bg-white shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 dark:border-slate-800 dark:bg-slate-950 md:inset-8"
+            className="fixed inset-3 z-50 flex flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 md:inset-8"
             aria-describedby={subtitle ? undefined : ''}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-4 dark:border-slate-800">
+            <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-4">
               <div className="min-w-0">
                 <DialogTitle className="flex items-center gap-2">
-                  <meta.Icon className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+                  <meta.Icon className="h-5 w-5 text-accent-fg" />
                   <span className="truncate">{descriptor.title}</span>
                 </DialogTitle>
                 {subtitle && (
@@ -171,7 +171,7 @@ export function ChatDialog({
                   </DialogDescription>
                 )}
               </div>
-              <DialogPrimitive.Close className="rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-cyan-600 focus:ring-offset-2">
+              <DialogPrimitive.Close className="rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
                 <X className="h-4 w-4" />
                 <span className="sr-only">Close</span>
               </DialogPrimitive.Close>
@@ -191,7 +191,7 @@ export function ChatDialog({
       >
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <meta.Icon className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+            <meta.Icon className="h-5 w-5 text-accent-fg" />
             {descriptor.title}
           </DialogTitle>
         </DialogHeader>

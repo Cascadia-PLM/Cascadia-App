@@ -48,9 +48,7 @@ export function InitialReleaseHelper({
   const status = initialStatus ?? fetchedStatus
 
   if (loading) {
-    return (
-      <div className="h-32 animate-pulse bg-slate-200 dark:bg-slate-700 rounded-lg" />
-    )
+    return <div className="h-32 animate-pulse bg-surface-strong rounded-lg" />
   }
 
   // Only show in pre-release phase
@@ -61,20 +59,18 @@ export function InitialReleaseHelper({
   const { draftItemCount, totalItemCount } = status.protection
 
   return (
-    <Card
-      className={`border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950 ${className ?? ''}`}
-    >
+    <Card className={`border-accent bg-accent-soft ${className ?? ''}`}>
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
-          <Info className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-          <CardTitle className="text-lg text-blue-900 dark:text-blue-100">
+          <Info className="h-5 w-5 text-accent-fg" />
+          <CardTitle className="text-lg text-accent-fg">
             Pre-Release Phase
           </CardTitle>
           <Badge variant="warning" className="ml-2">
             {draftItemCount} Draft Items
           </Badge>
         </div>
-        <CardDescription className="text-blue-700 dark:text-blue-300">
+        <CardDescription className="text-accent-fg">
           This design is in the initial development phase. You can create and
           edit items directly on the main branch. When your items are ready,
           create an ECO to release them with revision letters and enable change
@@ -83,7 +79,7 @@ export function InitialReleaseHelper({
       </CardHeader>
       <CardContent>
         <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-4 text-sm text-blue-600 dark:text-blue-400">
+          <div className="flex items-center gap-4 text-sm text-accent-fg">
             <div className="flex items-center gap-1">
               <FileText className="h-4 w-4" />
               <span>{totalItemCount} total items</span>
@@ -115,11 +111,11 @@ export function InitialReleaseHelper({
         </div>
 
         {/* Guidance steps */}
-        <div className="mt-4 pt-4 border-t border-blue-200 dark:border-blue-800">
-          <p className="text-sm font-medium text-blue-800 dark:text-blue-200 mb-2">
+        <div className="mt-4 pt-4 border-t border-accent">
+          <p className="text-sm font-medium text-accent-fg mb-2">
             Initial Release Steps:
           </p>
-          <ol className="list-decimal list-inside text-sm text-blue-700 dark:text-blue-300 space-y-1">
+          <ol className="list-decimal list-inside text-sm text-accent-fg space-y-1">
             <li>Create a new Change Order (ECO) with type "Initial Release"</li>
             <li>Add all draft items to the affected items list</li>
             <li>Submit for approval and release</li>

@@ -62,13 +62,10 @@ export function ChangeOrderSummaryDashboard({
           <div className="animate-pulse space-y-4">
             <div className="grid grid-cols-3 gap-4">
               {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-20 bg-slate-100 dark:bg-slate-800 rounded-lg"
-                />
+                <div key={i} className="h-20 bg-surface-muted rounded-lg" />
               ))}
             </div>
-            <div className="h-32 bg-slate-100 dark:bg-slate-800 rounded-lg" />
+            <div className="h-32 bg-surface-muted rounded-lg" />
           </div>
         </CardContent>
       </Card>
@@ -82,7 +79,7 @@ export function ChangeOrderSummaryDashboard({
           <CardTitle>Change Order Summary</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex items-center gap-2 text-slate-500">
+          <div className="flex items-center gap-2 text-fg-muted">
             <AlertCircle className="h-5 w-5" />
             <span>
               {isError
@@ -123,9 +120,9 @@ export function ChangeOrderSummaryDashboard({
           <CardHeader className="pb-3">
             <CardDescription className="flex items-center gap-2">
               {summary.canSubmit || summary.canRelease ? (
-                <CheckCircle2 className="h-4 w-4 text-green-500" />
+                <CheckCircle2 className="h-4 w-4 text-success-fg" />
               ) : (
-                <AlertCircle className="h-4 w-4 text-yellow-500" />
+                <AlertCircle className="h-4 w-4 text-warning-fg" />
               )}
               Status
             </CardDescription>
@@ -138,9 +135,9 @@ export function ChangeOrderSummaryDashboard({
 
       {/* Validation Issues */}
       {summary.validationIssues && summary.validationIssues.length > 0 && (
-        <Card className="border-yellow-200 dark:border-yellow-800">
+        <Card className="border-warning-border">
           <CardHeader className="pb-3">
-            <CardTitle className="text-base flex items-center gap-2 text-yellow-600 dark:text-yellow-400">
+            <CardTitle className="text-base flex items-center gap-2 text-warning-fg">
               <AlertCircle className="h-5 w-5" />
               Validation Issues
             </CardTitle>
@@ -148,7 +145,7 @@ export function ChangeOrderSummaryDashboard({
           <CardContent>
             <ul className="space-y-1 text-sm">
               {summary.validationIssues.map((issue, index) => (
-                <li key={index} className="text-slate-600 dark:text-slate-300">
+                <li key={index} className="text-fg-secondary">
                   • {issue}
                 </li>
               ))}
@@ -183,19 +180,19 @@ export function ChangeOrderSummaryDashboard({
               {summary.designs.map((design) => (
                 <div
                   key={design.designId}
-                  className="flex items-center justify-between p-4 rounded-lg border border-slate-300 dark:border-slate-700"
+                  className="flex items-center justify-between p-4 rounded-lg border border-border-strong"
                 >
                   <div className="flex items-center gap-4">
-                    <Box className="h-5 w-5 text-slate-400" />
+                    <Box className="h-5 w-5 text-fg-subtle" />
                     <div>
                       <Link
                         to="/designs/$id"
                         params={{ id: design.designId }}
-                        className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+                        className="font-medium text-accent-fg hover:underline"
                       >
                         {design.designCode}
                       </Link>
-                      <p className="text-sm text-slate-500 dark:text-slate-400">
+                      <p className="text-sm text-fg-muted">
                         {design.designName}
                       </p>
                     </div>
@@ -203,12 +200,12 @@ export function ChangeOrderSummaryDashboard({
 
                   <div className="flex items-center gap-4">
                     {design.branch?.name && (
-                      <div className="flex items-center gap-2 text-sm text-slate-500">
+                      <div className="flex items-center gap-2 text-sm text-fg-muted">
                         <GitBranch className="h-4 w-4" />
                         {design.branch.name}
                       </div>
                     )}
-                    <div className="text-sm text-slate-500">
+                    <div className="text-sm text-fg-muted">
                       {design.itemsAffected}{' '}
                       {design.itemsAffected === 1 ? 'item' : 'items'}
                     </div>
@@ -220,7 +217,7 @@ export function ChangeOrderSummaryDashboard({
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+            <div className="text-center py-8 text-fg-muted">
               <Package className="h-12 w-12 mx-auto mb-3 opacity-50" />
               <p className="font-medium">No designs affected yet</p>
               <p className="text-sm mt-1">

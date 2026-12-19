@@ -164,12 +164,10 @@ export function ProgramTeamCard({ program }: { program: Program }) {
               <TableRow key={member.id}>
                 <TableCell>
                   <div>
-                    <p className="font-medium text-slate-900 dark:text-white">
+                    <p className="font-medium text-fg">
                       {member.user.name ?? member.user.email}
                     </p>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      {member.user.email}
-                    </p>
+                    <p className="text-sm text-fg-muted">{member.user.email}</p>
                   </div>
                 </TableCell>
                 <TableCell>
@@ -184,7 +182,7 @@ export function ProgramTeamCard({ program }: { program: Program }) {
                     {flagBadge('Manage Designs', member.canManageDesigns)}
                   </div>
                 </TableCell>
-                <TableCell className="text-slate-500 dark:text-slate-400">
+                <TableCell className="text-fg-muted">
                   {new Date(member.joinedAt).toLocaleDateString()}
                 </TableCell>
                 {isProgramAdmin && (
@@ -204,7 +202,7 @@ export function ProgramTeamCard({ program }: { program: Program }) {
                         title="Remove from program"
                         onClick={() => removeMember(member)}
                       >
-                        <Trash2 className="h-4 w-4 text-red-500" />
+                        <Trash2 className="h-4 w-4 text-danger-fg" />
                       </Button>
                     </div>
                   </TableCell>
@@ -448,9 +446,7 @@ function EditMemberDialog({
                   checked={flag.value}
                   onCheckedChange={(checked) => flag.set(checked === true)}
                 />
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  {flag.label}
-                </span>
+                <span className="text-sm text-fg">{flag.label}</span>
               </label>
             ))}
           </div>

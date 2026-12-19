@@ -30,10 +30,8 @@ function Field({
 }) {
   return (
     <div>
-      <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">
-        {label}
-      </dt>
-      <dd className="text-sm text-slate-900 dark:text-slate-100">{children}</dd>
+      <dt className="text-xs font-medium text-fg-muted">{label}</dt>
+      <dd className="text-sm text-fg">{children}</dd>
     </div>
   )
 }
@@ -96,10 +94,10 @@ export function ConsumerErrorDialog({
             </dl>
 
             <div>
-              <div className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <div className="mb-1 text-xs font-medium text-fg-muted">
                 Error
               </div>
-              <pre className="max-h-64 overflow-auto rounded border border-slate-300 bg-slate-50 p-3 font-mono text-xs whitespace-pre-wrap text-red-700 dark:border-slate-700 dark:bg-slate-900 dark:text-red-400">
+              <pre className="max-h-64 overflow-auto rounded border border-border-strong bg-surface-muted p-3 font-mono text-xs whitespace-pre-wrap text-danger-fg">
                 {consumer.lastError ?? 'No error recorded.'}
               </pre>
             </div>

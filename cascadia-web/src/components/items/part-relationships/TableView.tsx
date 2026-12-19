@@ -152,7 +152,7 @@ export function TableView({
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => handleRemoveRelationship(row.original.id)}
-            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+            className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Remove
@@ -193,7 +193,7 @@ export function TableView({
             <ItemLink
               itemType={rel.targetItem.itemType}
               itemId={rel.targetItem.id}
-              className="font-medium text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:underline flex items-center gap-1"
+              className="font-medium text-accent-fg hover:text-accent-fg hover:underline flex items-center gap-1"
             >
               {rel.targetMakeCode
                 ? formatPartDesignation({
@@ -249,11 +249,7 @@ export function TableView({
         filterPlaceholder: 'Filter name...',
         cell: ({ getValue }) => {
           const value = getValue() as string | null
-          return (
-            <span className="text-slate-600 dark:text-slate-400">
-              {value || '-'}
-            </span>
-          )
+          return <span className="text-fg-secondary">{value || '-'}</span>
         },
       },
       {
@@ -312,7 +308,7 @@ export function TableView({
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return (
-            <span className="font-mono text-sm text-slate-600 dark:text-slate-400">
+            <span className="font-mono text-sm text-fg-secondary">
               {value || '-'}
             </span>
           )
@@ -369,7 +365,7 @@ export function TableView({
                 onClick={() => setEditingRelationship(row.original)}
                 aria-label="Edit relationship"
               >
-                <Pencil className="h-4 w-4 text-slate-600 dark:text-slate-400" />
+                <Pencil className="h-4 w-4 text-fg-secondary" />
               </Button>
               <Button
                 type="button"
@@ -378,7 +374,7 @@ export function TableView({
                 onClick={() => handleRemoveRelationship(row.original.id)}
                 aria-label="Remove relationship"
               >
-                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                <Trash2 className="h-4 w-4 text-danger-fg" />
               </Button>
             </div>
           )
@@ -401,10 +397,8 @@ export function TableView({
       <CardContent className="pt-6">
         {Object.keys(groupedRelationships).length === 0 ? (
           <div className="text-center py-8">
-            <TableIcon className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-            <p className="text-slate-500 dark:text-slate-400 mb-4">
-              No relationships yet
-            </p>
+            <TableIcon className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+            <p className="text-fg-muted mb-4">No relationships yet</p>
             {!readOnly && (
               <Button variant="outline" size="sm" onClick={onAddNewType}>
                 <Plus className="h-4 w-4 mr-1" />
@@ -416,9 +410,7 @@ export function TableView({
           <div className="space-y-4">
             {showOption && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Show BOM as
-                </span>
+                <span className="text-fg-muted">Show BOM as</span>
                 <Select value={viewMake} onValueChange={setViewMake}>
                   <SelectTrigger className="h-8 w-48 text-sm">
                     <SelectValue />
@@ -440,11 +432,11 @@ export function TableView({
             )}
             {Object.entries(groupedRelationships).map(([type, rels]) => (
               <div key={type} className="border rounded-lg overflow-hidden">
-                <div className="bg-slate-50 dark:bg-slate-900 px-4 py-3 flex items-center justify-between">
+                <div className="bg-surface-muted px-4 py-3 flex items-center justify-between">
                   <button
                     type="button"
                     onClick={() => toggleType(type)}
-                    className="flex items-center gap-2 text-sm font-medium hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+                    className="flex items-center gap-2 text-sm font-medium hover:text-accent-fg transition-colors"
                   >
                     <div
                       className={`chevron-rotate ${isTypeExpanded(type) ? 'chevron-rotate-down' : 'chevron-rotate-right'}`}

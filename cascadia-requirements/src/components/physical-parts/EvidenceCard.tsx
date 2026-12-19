@@ -102,19 +102,17 @@ export function EvidenceCard({ physicalPartId }: { physicalPartId: string }) {
               placeholder="Search requirement to evidence…"
             />
             {suggestions.length > 0 && (
-              <div className="absolute z-10 mt-1 w-full rounded-md border border-slate-300 bg-white shadow-md dark:border-slate-700 dark:bg-slate-950">
+              <div className="absolute z-10 mt-1 w-full rounded-md border border-border-strong bg-surface shadow-md">
                 {suggestions.map((s) => (
                   <button
                     key={s.id}
                     type="button"
-                    className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-muted"
                     onClick={() => handleAdd(s)}
                   >
                     <span className="font-medium">{s.itemNumber}</span>
                     {s.name && (
-                      <span className="ml-2 text-slate-500 dark:text-slate-400">
-                        {s.name}
-                      </span>
+                      <span className="ml-2 text-fg-muted">{s.name}</span>
                     )}
                   </button>
                 ))}
@@ -130,7 +128,7 @@ export function EvidenceCard({ physicalPartId }: { physicalPartId: string }) {
         </div>
 
         {links.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             No requirement evidence asserted yet.
           </p>
         ) : (
@@ -138,17 +136,17 @@ export function EvidenceCard({ physicalPartId }: { physicalPartId: string }) {
             {links.map((link) => (
               <li
                 key={link.edgeId}
-                className="flex items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"
+                className="flex items-center justify-between rounded-md border border-border-strong px-3 py-2 text-sm"
               >
                 <div>
                   <span className="font-medium">{link.requirementNumber}</span>
                   {link.requirementName && (
-                    <span className="ml-2 text-slate-500 dark:text-slate-400">
+                    <span className="ml-2 text-fg-muted">
                       {link.requirementName}
                     </span>
                   )}
                   {link.note && (
-                    <span className="ml-2 italic text-slate-500 dark:text-slate-400">
+                    <span className="ml-2 italic text-fg-muted">
                       — {link.note}
                     </span>
                   )}

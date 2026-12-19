@@ -73,8 +73,8 @@ export function MaterializationPreview({
   if (isLoading || !preview) {
     return (
       <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-        <span className="ml-2 text-sm text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
+        <span className="ml-2 text-sm text-fg-subtle">
           Generating preview...
         </span>
       </div>
@@ -85,19 +85,19 @@ export function MaterializationPreview({
 
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+      <h3 className="text-sm font-semibold text-fg-secondary">
         Materialization Preview
       </h3>
 
       {/* Blocked notice (e.g. target design requires an ECO) */}
       {blocked ? (
-        <div className="flex items-start gap-2 bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-800 rounded-lg p-3">
-          <GitBranch className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-0.5" />
+        <div className="flex items-start gap-2 bg-warning-soft border border-warning-border rounded-lg p-3">
+          <GitBranch className="h-4 w-4 text-warning-fg mt-0.5" />
           <div>
-            <p className="text-sm font-medium text-yellow-700 dark:text-yellow-400">
+            <p className="text-sm font-medium text-warning-fg">
               Materialization not available
             </p>
-            <p className="text-xs text-yellow-600 dark:text-yellow-500 mt-0.5">
+            <p className="text-xs text-warning-fg mt-0.5">
               {preview.plan.blockedReason ??
                 'This target design cannot be materialized into.'}
             </p>
@@ -105,14 +105,14 @@ export function MaterializationPreview({
         </div>
       ) : (
         /* What will happen */
-        <div className="bg-cyan-50 dark:bg-cyan-900/20 border border-cyan-200 dark:border-cyan-800 rounded-lg p-3 space-y-1.5">
+        <div className="bg-accent-soft border border-accent rounded-lg p-3 space-y-1.5">
           <div className="flex items-center gap-2">
-            <ListChecks className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-            <p className="text-sm font-medium text-cyan-800 dark:text-cyan-300">
+            <ListChecks className="h-4 w-4 text-accent-fg" />
+            <p className="text-sm font-medium text-accent-fg">
               What will happen
             </p>
           </div>
-          <ul className="text-xs text-cyan-700 dark:text-cyan-400 space-y-1 list-disc pl-5">
+          <ul className="text-xs text-accent-fg space-y-1 list-disc pl-5">
             {planSummary(preview).map((line, i) => (
               <li key={i}>{line}</li>
             ))}
@@ -126,43 +126,43 @@ export function MaterializationPreview({
           <CardContent className="p-3 flex items-center gap-2">
             <Package className="h-4 w-4 text-purple-500" />
             <div>
-              <p className="text-lg font-bold text-slate-800 dark:text-slate-200">
+              <p className="text-lg font-bold text-fg">
                 {preview.newPartsCount}
               </p>
-              <p className="text-xs text-slate-500">New Parts</p>
+              <p className="text-xs text-fg-muted">New Parts</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-2">
-            <Package className="h-4 w-4 text-cyan-500" />
+            <Package className="h-4 w-4 text-accent-fg" />
             <div>
-              <p className="text-lg font-bold text-slate-800 dark:text-slate-200">
+              <p className="text-lg font-bold text-fg">
                 {preview.reusedPartsCount}
               </p>
-              <p className="text-xs text-slate-500">Reused Parts</p>
+              <p className="text-xs text-fg-muted">Reused Parts</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-2">
-            <FileText className="h-4 w-4 text-green-500" />
+            <FileText className="h-4 w-4 text-success-fg" />
             <div>
-              <p className="text-lg font-bold text-slate-800 dark:text-slate-200">
+              <p className="text-lg font-bold text-fg">
                 {preview.newRequirementsCount}
               </p>
-              <p className="text-xs text-slate-500">Requirements</p>
+              <p className="text-xs text-fg-muted">Requirements</p>
             </div>
           </CardContent>
         </Card>
         <Card>
           <CardContent className="p-3 flex items-center gap-2">
-            <Link className="h-4 w-4 text-yellow-500" />
+            <Link className="h-4 w-4 text-warning-fg" />
             <div>
-              <p className="text-lg font-bold text-slate-800 dark:text-slate-200">
+              <p className="text-lg font-bold text-fg">
                 {preview.bomRelationshipsCount}
               </p>
-              <p className="text-xs text-slate-500">BOM Relationships</p>
+              <p className="text-xs text-fg-muted">BOM Relationships</p>
             </div>
           </CardContent>
         </Card>
@@ -170,16 +170,14 @@ export function MaterializationPreview({
 
       {/* Items to create */}
       <div className="space-y-1">
-        <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-400">
-          Items
-        </h4>
-        <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+        <h4 className="text-xs font-semibold text-fg-secondary">Items</h4>
+        <div className="border border-border rounded-lg divide-y divide-border">
           {preview.items.map((item) => (
             <div
               key={item.tempId}
               className="px-3 py-2 flex items-center gap-2 text-sm"
             >
-              <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
+              <span className="flex-1 truncate text-fg-secondary">
                 {item.name}
               </span>
               <Badge variant="outline" className="text-[10px] px-1.5 py-0">
@@ -215,9 +213,9 @@ export function MaterializationPreview({
             </Button>
           ) : (
             <div className="space-y-2">
-              <div className="flex items-start gap-2 bg-slate-50 dark:bg-slate-800 rounded-lg p-3">
-                <AlertTriangle className="h-4 w-4 text-yellow-500 mt-0.5" />
-                <p className="text-xs text-slate-600 dark:text-slate-400">
+              <div className="flex items-start gap-2 bg-surface-muted rounded-lg p-3">
+                <AlertTriangle className="h-4 w-4 text-warning-fg mt-0.5" />
+                <p className="text-xs text-fg-secondary">
                   {preview.plan.mode === 'create_design'
                     ? `This will create the design "${preview.plan.newDesignName ?? 'Collaborative Design'}" plus `
                     : preview.plan.mode === 'eco_required'

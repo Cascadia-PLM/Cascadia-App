@@ -132,11 +132,11 @@ function ReportsListPage() {
         <Card>
           <CardContent className="py-12">
             <div className="text-center">
-              <BarChart3 className="mx-auto h-12 w-12 text-gray-400" />
-              <h3 className="mt-4 text-lg font-medium text-gray-900 dark:text-white">
+              <BarChart3 className="mx-auto h-12 w-12 text-fg-subtle" />
+              <h3 className="mt-4 text-lg font-medium text-fg">
                 No reports yet
               </h3>
-              <p className="mt-2 text-sm text-gray-500">
+              <p className="mt-2 text-sm text-fg-muted">
                 Get started by creating your first report.
               </p>
               <div className="mt-6">

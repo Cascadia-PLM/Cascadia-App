@@ -453,11 +453,7 @@ export function AddPartFromDesignDialog({
         getValue: () => unknown
       }) => {
         const val = getValue() as string | null
-        return (
-          <span className="truncate text-slate-600 dark:text-slate-400">
-            {val || '-'}
-          </span>
-        )
+        return <span className="truncate text-fg-secondary">{val || '-'}</span>
       },
     },
     {
@@ -510,7 +506,7 @@ export function AddPartFromDesignDialog({
       {/* Search + count + select-all */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
           <Input
             placeholder="Search by item number or name..."
             value={searchQuery}
@@ -519,7 +515,7 @@ export function AddPartFromDesignDialog({
           />
         </div>
         {selectableOnPage.length > 0 && (
-          <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer whitespace-nowrap">
+          <label className="flex items-center gap-1.5 text-xs text-fg-muted cursor-pointer whitespace-nowrap">
             <Checkbox
               checked={allPageSelected}
               // Use string 'indeterminate' or boolean for indeterminate state
@@ -599,15 +595,15 @@ export function AddPartFromDesignDialog({
             /* Step 1 — Library Mode: Toggle between Add from Library / Import from Designs */
             <div className="space-y-3 py-2 overflow-hidden flex flex-col min-h-0">
               {/* Mode toggle */}
-              <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+              <div className="flex gap-1 p-1 bg-surface-muted rounded-lg">
                 <button
                   type="button"
                   onClick={() => switchLibraryMode('add')}
                   className={cn(
                     'flex-1 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                     libraryMode === 'add'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
+                      ? 'bg-surface text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg',
                   )}
                 >
                   Add from Library
@@ -618,8 +614,8 @@ export function AddPartFromDesignDialog({
                   className={cn(
                     'flex-1 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                     libraryMode === 'import'
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
+                      ? 'bg-surface text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg',
                   )}
                 >
                   Import from Designs
@@ -634,7 +630,7 @@ export function AddPartFromDesignDialog({
                     <Label className="text-sm font-medium mb-2 block">
                       Source
                     </Label>
-                    <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                    <div className="flex gap-1 p-1 bg-surface-muted rounded-lg">
                       {scopeOptions.map((option) => (
                         <button
                           key={option.value}
@@ -643,8 +639,8 @@ export function AddPartFromDesignDialog({
                           className={cn(
                             'flex-1 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                             importScope === option.value
-                              ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
+                              ? 'bg-surface text-fg shadow-sm'
+                              : 'text-fg-secondary hover:text-fg',
                           )}
                         >
                           {option.label}
@@ -656,7 +652,7 @@ export function AddPartFromDesignDialog({
                   {/* Search + count */}
                   <div className="flex items-center gap-2">
                     <div className="relative flex-1">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                       <Input
                         placeholder="Search by part number or name (min 2 characters)..."
                         value={searchQuery}
@@ -675,21 +671,21 @@ export function AddPartFromDesignDialog({
                   </div>
 
                   {/* Scrollable results */}
-                  <div className="border rounded-lg dark:border-slate-700 overflow-y-auto min-h-0 flex-1">
+                  <div className="border rounded-lg border-border overflow-y-auto min-h-0 flex-1">
                     {importSearching ? (
                       <div className="flex items-center justify-center py-12">
-                        <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                        <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
                       </div>
                     ) : searchQuery.length < 2 ? (
-                      <div className="text-center py-8 text-sm text-slate-500">
+                      <div className="text-center py-8 text-sm text-fg-muted">
                         Type at least 2 characters to search across designs.
                       </div>
                     ) : importResults.length === 0 ? (
-                      <div className="text-center py-8 text-sm text-slate-500">
+                      <div className="text-center py-8 text-sm text-fg-muted">
                         No parts found matching your search.
                       </div>
                     ) : (
-                      <div className="divide-y dark:divide-slate-700">
+                      <div className="divide-y divide-border">
                         {importResults.map((item) => {
                           const isAffected = affectedItemIds.has(item.id)
                           const isSelected = selectedIds.has(item.id)
@@ -698,7 +694,7 @@ export function AddPartFromDesignDialog({
                             <label
                               key={item.id}
                               className={cn(
-                                'flex items-center gap-3 px-3 py-1.5 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800',
+                                'flex items-center gap-3 px-3 py-1.5 text-sm cursor-pointer hover:bg-surface-muted',
                                 isAffected && 'opacity-50 cursor-not-allowed',
                               )}
                             >
@@ -709,13 +705,13 @@ export function AddPartFromDesignDialog({
                                 }
                                 disabled={isAffected}
                               />
-                              <span className="font-medium text-slate-900 dark:text-white min-w-[120px] truncate">
+                              <span className="font-medium text-fg min-w-[120px] truncate">
                                 {item.itemNumber}
                               </span>
-                              <span className="flex-1 text-slate-600 dark:text-slate-400 truncate">
+                              <span className="flex-1 text-fg-secondary truncate">
                                 {item.name || '-'}
                               </span>
-                              <span className="text-xs text-slate-500 w-10 text-center">
+                              <span className="text-xs text-fg-muted w-10 text-center">
                                 {formatRevision(item.revision)}
                               </span>
                               <StateBadge
@@ -755,13 +751,13 @@ export function AddPartFromDesignDialog({
           /* Step 2 — Import Mode Review */
           <div className="space-y-4 py-2 overflow-y-auto min-h-0">
             {/* Info banner */}
-            <div className="flex gap-3 p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
-              <Info className="h-5 w-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+            <div className="flex gap-3 p-3 bg-accent-soft border border-accent rounded-lg">
+              <Info className="h-5 w-5 text-accent-fg flex-shrink-0 mt-0.5" />
               <div className="text-sm">
-                <p className="font-medium text-blue-900 dark:text-blue-100">
+                <p className="font-medium text-accent-fg">
                   Importing as Usages
                 </p>
-                <p className="text-blue-700 dark:text-blue-300 mt-0.5">
+                <p className="text-accent-fg mt-0.5">
                   These parts will be imported as usages into the Library design
                   and registered as ECO affected items with action{' '}
                   <strong>Add</strong>.
@@ -769,10 +765,10 @@ export function AddPartFromDesignDialog({
               </div>
             </div>
 
-            <div className="border rounded-lg dark:border-slate-700">
+            <div className="border rounded-lg border-border">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
-                  <tr className="text-xs text-slate-600 dark:text-slate-400 font-medium">
+                <thead className="bg-surface-muted sticky top-0">
+                  <tr className="text-xs text-fg-secondary font-medium">
                     <th className="text-left px-3 py-1.5">Item</th>
                     <th className="text-left px-3 py-1.5">Name</th>
                     <th className="text-center px-3 py-1.5">Rev</th>
@@ -781,19 +777,16 @@ export function AddPartFromDesignDialog({
                     <th className="text-center px-3 py-1.5">Action</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y dark:divide-slate-700">
+                <tbody className="divide-y divide-border">
                   {selectedImportItems.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      <td className="px-3 py-1.5 font-medium text-slate-900 dark:text-white whitespace-nowrap">
+                    <tr key={item.id} className="hover:bg-surface-muted">
+                      <td className="px-3 py-1.5 font-medium text-fg whitespace-nowrap">
                         {item.itemNumber}
                       </td>
-                      <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400 truncate max-w-[150px]">
+                      <td className="px-3 py-1.5 text-fg-secondary truncate max-w-[150px]">
                         {item.name || '-'}
                       </td>
-                      <td className="px-3 py-1.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <td className="px-3 py-1.5 text-center text-xs text-fg-muted">
                         {formatRevision(item.revision)}
                       </td>
                       <td className="px-3 py-1.5 text-center">
@@ -837,10 +830,10 @@ export function AddPartFromDesignDialog({
         ) : (
           /* Step 2 — Normal Mode Review */
           <div className="space-y-4 py-2 overflow-y-auto min-h-0">
-            <div className="border rounded-lg dark:border-slate-700">
+            <div className="border rounded-lg border-border">
               <table className="w-full text-sm">
-                <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
-                  <tr className="text-xs text-slate-600 dark:text-slate-400 font-medium">
+                <thead className="bg-surface-muted sticky top-0">
+                  <tr className="text-xs text-fg-secondary font-medium">
                     <th className="text-left px-3 py-1.5">Item</th>
                     <th className="text-left px-3 py-1.5">Name</th>
                     <th className="text-center px-3 py-1.5">Rev</th>
@@ -849,7 +842,7 @@ export function AddPartFromDesignDialog({
                     <th className="text-center px-3 py-1.5">Target</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y dark:divide-slate-700">
+                <tbody className="divide-y divide-border">
                   {selectedItems.map((item) => {
                     const action = getItemAction(item)
                     const itemOptions = optionsByItemId.get(item.id)
@@ -857,17 +850,14 @@ export function AddPartFromDesignDialog({
                     const target = available.find((a) => a.action === action)
 
                     return (
-                      <tr
-                        key={item.id}
-                        className="hover:bg-slate-50 dark:hover:bg-slate-800"
-                      >
-                        <td className="px-3 py-1.5 font-medium text-slate-900 dark:text-white whitespace-nowrap">
+                      <tr key={item.id} className="hover:bg-surface-muted">
+                        <td className="px-3 py-1.5 font-medium text-fg whitespace-nowrap">
                           {item.itemNumber}
                         </td>
-                        <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400 truncate max-w-[150px]">
+                        <td className="px-3 py-1.5 text-fg-secondary truncate max-w-[150px]">
                           {item.name || '-'}
                         </td>
-                        <td className="px-3 py-1.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                        <td className="px-3 py-1.5 text-center text-xs text-fg-muted">
                           {formatRevision(item.revision)}
                         </td>
                         <td className="px-3 py-1.5 text-center">
@@ -879,7 +869,7 @@ export function AddPartFromDesignDialog({
                         </td>
                         <td className="px-3 py-1.5 text-center">
                           {loadingActionOptions ? (
-                            <Loader2 className="h-3 w-3 animate-spin mx-auto text-slate-400" />
+                            <Loader2 className="h-3 w-3 animate-spin mx-auto text-fg-subtle" />
                           ) : available.length > 1 ? (
                             <Select
                               value={action ?? undefined}
@@ -915,7 +905,7 @@ export function AddPartFromDesignDialog({
                             </Badge>
                           )}
                         </td>
-                        <td className="px-3 py-1.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                        <td className="px-3 py-1.5 text-center text-xs text-fg-muted">
                           {target?.targetState
                             ? target.targetRevision
                               ? `Rev ${target.targetRevision} (${target.targetState})`

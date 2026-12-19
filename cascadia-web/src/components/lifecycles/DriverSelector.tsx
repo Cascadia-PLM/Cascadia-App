@@ -37,7 +37,7 @@ export function DriverSelector({
 
   if (loading) {
     return (
-      <div className="flex items-center gap-2 text-slate-500 py-4">
+      <div className="flex items-center gap-2 text-fg-muted py-4">
         <Loader2 className="h-4 w-4 animate-spin" />
         <span className="text-sm">Loading available drivers...</span>
       </div>
@@ -46,7 +46,7 @@ export function DriverSelector({
 
   if (drivingLifecycles.length === 0) {
     return (
-      <div className="text-sm text-slate-500 dark:text-slate-400 py-4">
+      <div className="text-sm text-fg-muted py-4">
         No Driving lifecycles found. Create an ECO workflow first.
       </div>
     )
@@ -54,13 +54,13 @@ export function DriverSelector({
 
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+      <label className="text-sm font-medium text-fg-secondary">
         Allowed Drivers
       </label>
-      <p className="text-sm text-slate-500 dark:text-slate-400">
+      <p className="text-sm text-fg-muted">
         Select which ECO workflows can control items using this lifecycle.
         {selectedDriverIds.length === 0 && (
-          <span className="block mt-1 text-amber-600 dark:text-amber-400">
+          <span className="block mt-1 text-warning-fg">
             If none selected, any ECO can control items on this lifecycle.
           </span>
         )}
@@ -78,18 +78,16 @@ export function DriverSelector({
                 w-full p-3 rounded-lg border text-left transition-all flex items-center justify-between
                 ${
                   isSelected
-                    ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-950/30'
-                    : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                    ? 'border-accent bg-accent-soft'
+                    : 'border-border-strong hover:border-border-strong'
                 }
                 ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
               `}
             >
               <div>
-                <div className="font-medium text-slate-900 dark:text-white">
-                  {lifecycle.name}
-                </div>
+                <div className="font-medium text-fg">{lifecycle.name}</div>
                 {lifecycle.description && (
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
+                  <div className="text-sm text-fg-muted">
                     {lifecycle.description}
                   </div>
                 )}
@@ -109,8 +107,8 @@ export function DriverSelector({
                 h-5 w-5 rounded-full border-2 flex items-center justify-center
                 ${
                   isSelected
-                    ? 'border-cyan-500 bg-cyan-500 text-white'
-                    : 'border-slate-300 dark:border-slate-600'
+                    ? 'border-accent bg-accent text-white'
+                    : 'border-border-strong'
                 }
               `}
               >
@@ -131,7 +129,7 @@ export function DriverSelector({
                   type="button"
                   onClick={() => toggleDriver(id)}
                   disabled={disabled}
-                  className="hover:text-red-500"
+                  className="hover:text-danger-fg"
                 >
                   <X className="h-3 w-3" />
                 </button>

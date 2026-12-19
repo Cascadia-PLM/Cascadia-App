@@ -202,7 +202,7 @@ export function ArchitectureGraphView({
 
   if (nodes.length === 0) {
     return (
-      <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+      <div className="text-center py-8 text-fg-muted">
         No system elements to draw at this context.
       </div>
     )
@@ -214,7 +214,7 @@ export function ArchitectureGraphView({
       subtitle={`${nodes.length} item${nodes.length !== 1 ? 's' : ''}, ${edges.length} link${edges.length !== 1 ? 's' : ''}`}
       inlineHeight="600px"
       headerControls={
-        <label className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+        <label className="flex items-center gap-2 text-sm text-fg-secondary">
           <input
             type="checkbox"
             checked={showRequirements}
@@ -225,7 +225,7 @@ export function ArchitectureGraphView({
         </label>
       }
       footer={
-        <div className="text-sm text-slate-600 dark:text-slate-400">
+        <div className="text-sm text-fg-secondary">
           <EdgeDirectionLegend example="a System Element that Decomposes into a child points at the child, and one Realized by a Part points at the Part" />
           <p className="mt-1 text-xs">
             Use mouse wheel to zoom, drag to pan. Click item numbers to
@@ -234,7 +234,7 @@ export function ArchitectureGraphView({
         </div>
       }
     >
-      <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+      <div className="h-full border rounded-lg bg-surface-muted">
         <ReactFlow
           nodes={nodes}
           edges={edges}

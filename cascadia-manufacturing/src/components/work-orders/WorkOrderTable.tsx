@@ -23,10 +23,10 @@ interface WorkOrderTableProps {
 }
 
 const priorityColors: Record<string, string> = {
-  Low: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
-  Normal: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300',
-  High: 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-300',
-  Urgent: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-300',
+  Low: 'bg-surface-muted text-fg-secondary',
+  Normal: 'bg-accent-soft text-accent-fg',
+  High: 'bg-warning-soft text-warning-fg',
+  Urgent: 'bg-danger-soft text-danger-fg',
 }
 
 export function WorkOrderTable({
@@ -45,7 +45,7 @@ export function WorkOrderTable({
         <Link
           to="/work-orders/$id"
           params={{ id: row.original.id }}
-          className="font-medium text-sky-600 hover:text-sky-700 dark:text-sky-400 dark:hover:text-sky-300"
+          className="font-medium text-accent-fg hover:text-accent-fg"
         >
           {row.original.workOrderNumber}
         </Link>
@@ -61,13 +61,13 @@ export function WorkOrderTable({
           <span className="text-sm">
             <span className="font-medium">{row.original.part.itemNumber}</span>
             {row.original.part.name && (
-              <span className="text-slate-500 ml-1">
+              <span className="text-fg-muted ml-1">
                 {row.original.part.name}
               </span>
             )}
           </span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-fg-subtle">—</span>
         ),
     },
     {
@@ -108,18 +108,14 @@ export function WorkOrderTable({
       enableSorting: true,
       cell: ({ row }) => {
         const due = row.original.dueDate
-        if (!due) return <span className="text-slate-400">—</span>
+        if (!due) return <span className="text-fg-subtle">—</span>
         const d = new Date(due)
         const isOverdue =
           d < new Date() &&
           row.original.status !== 'Complete' &&
           row.original.status !== 'Cancelled'
         return (
-          <span
-            className={
-              isOverdue ? 'text-red-600 dark:text-red-400 font-medium' : ''
-            }
-          >
+          <span className={isOverdue ? 'text-danger-fg font-medium' : ''}>
             {d.toLocaleDateString()}
           </span>
         )
@@ -147,7 +143,7 @@ export function WorkOrderTable({
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem
-              className="text-red-600 dark:text-red-400"
+              className="text-danger-fg"
               onClick={() => onDelete?.(row.original)}
             >
               <Trash2 className="h-4 w-4 mr-2" />

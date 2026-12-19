@@ -93,11 +93,11 @@ export function RequirementQualificationCard({
                   </TableCell>
                   <TableCell>
                     {row.satisfied ? (
-                      <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300">
+                      <Badge className="bg-success-soft text-success-fg">
                         Satisfied
                       </Badge>
                     ) : (
-                      <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+                      <Badge className="bg-warning-soft text-warning-fg">
                         No evidence
                       </Badge>
                     )}

@@ -718,7 +718,7 @@ export function ArchitectureBlockDiagram({
 
   return (
     <div data-testid="architecture-block-diagram">
-      <div className="h-[680px] rounded-lg border bg-slate-50 dark:border-slate-700 dark:bg-slate-950">
+      <div className="h-[680px] rounded-lg border bg-surface-muted border-border">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -817,7 +817,7 @@ export function ArchitectureBlockDiagram({
         </ReactFlow>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-slate-600 dark:text-slate-400">
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs text-fg-secondary">
         <p className="max-w-3xl">
           {readOnly
             ? 'Read-only at this version. Use the mouse wheel to zoom and drag the canvas to pan.'

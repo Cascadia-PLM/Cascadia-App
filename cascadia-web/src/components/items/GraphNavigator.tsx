@@ -257,7 +257,7 @@ export function GraphNavigator({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="flex items-center gap-2 text-lg font-semibold hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+            className="flex items-center gap-2 text-lg font-semibold hover:text-accent-fg transition-colors"
           >
             {isExpanded ? (
               <ChevronDown className="h-5 w-5" />
@@ -269,16 +269,14 @@ export function GraphNavigator({
           {isExpanded && (
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <label className="text-sm text-slate-600 dark:text-slate-400">
-                  Mode:
-                </label>
+                <label className="text-sm text-fg-secondary">Mode:</label>
                 <select
                   value={direction}
                   onChange={(e) =>
                     setDirection(e.target.value as DirectionMode)
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value="all">All relationships</option>
                   <option value="outgoing">Uses (outgoing)</option>
@@ -286,14 +284,12 @@ export function GraphNavigator({
                 </select>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-slate-600 dark:text-slate-400">
-                  Depth:
-                </label>
+                <label className="text-sm text-fg-secondary">Depth:</label>
                 <select
                   value={depth}
                   onChange={(e) => setDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
-                  className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1 level</option>
                   <option value={2}>2 levels</option>
@@ -322,9 +318,9 @@ export function GraphNavigator({
         <CardContent>
           {/* Relationship Type Filter */}
           {availableTypes.length > 0 && (
-            <div className="mb-4 pb-4 border-b border-slate-300 dark:border-slate-700">
+            <div className="mb-4 pb-4 border-b border-border-strong">
               <div className="flex items-center justify-between mb-2">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-sm font-medium text-fg-secondary">
                   Relationship Types:
                 </label>
                 <div className="flex gap-2">
@@ -332,18 +328,18 @@ export function GraphNavigator({
                     type="button"
                     onClick={handleSelectAllTypes}
                     disabled={loading || selectedTypes.length === 0}
-                    className="text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     All
                   </button>
-                  <span className="text-xs text-slate-400">|</span>
+                  <span className="text-xs text-fg-subtle">|</span>
                   <button
                     type="button"
                     onClick={handleDeselectAllTypes}
                     disabled={
                       loading || selectedTypes.length === availableTypes.length
                     }
-                    className="text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     None
                   </button>
@@ -361,10 +357,10 @@ export function GraphNavigator({
                       ${
                         selectedTypes.length === 0 ||
                         selectedTypes.includes(type)
-                          ? 'bg-cyan-100 dark:bg-cyan-900 border-cyan-500 text-cyan-700 dark:text-cyan-300'
-                          : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400'
+                          ? 'bg-accent-soft border-accent text-accent-fg'
+                          : 'bg-surface-muted border-border-strong text-fg-muted'
                       }
-                      ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-cyan-600 cursor-pointer'}
+                      ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
                     `}
                   >
                     {type}
@@ -372,7 +368,7 @@ export function GraphNavigator({
                 ))}
               </div>
               {selectedTypes.length > 0 && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                <p className="text-xs text-fg-muted mt-2">
                   Showing {availableTypes.length - selectedTypes.length} of{' '}
                   {availableTypes.length} types
                 </p>
@@ -381,20 +377,20 @@ export function GraphNavigator({
           )}
 
           {loading && nodes.length === 0 && (
-            <div className="flex items-center justify-center py-12 text-slate-500">
+            <div className="flex items-center justify-center py-12 text-fg-muted">
               <RefreshCw className="h-6 w-6 animate-spin mr-2" />
               Loading graph...
             </div>
           )}
 
           {error && (
-            <div className="text-center py-8 text-red-600 dark:text-red-400">
+            <div className="text-center py-8 text-danger-fg">
               Error: {error}
             </div>
           )}
 
           {!loading && !error && nodes.length === 0 && (
-            <div className="text-center py-8 text-slate-500">
+            <div className="text-center py-8 text-fg-muted">
               No relationships found
             </div>
           )}
@@ -418,7 +414,7 @@ export function GraphNavigator({
                 </Button>
               }
               footer={
-                <div className="text-sm text-slate-600 dark:text-slate-400">
+                <div className="text-sm text-fg-secondary">
                   <p>
                     Showing {nodes.length} item{nodes.length !== 1 ? 's' : ''}{' '}
                     and {edges.length} relationship
@@ -435,7 +431,7 @@ export function GraphNavigator({
                       selectedTypes.includes('UsageOf')) && (
                       <div className="mt-2 flex flex-wrap gap-4 text-xs">
                         <div className="flex items-center gap-1">
-                          <span className="inline-block w-4 h-3 border-2 border-dashed border-blue-500 rounded" />
+                          <span className="inline-block w-4 h-3 border-2 border-dashed border-accent rounded" />
                           <span>Definition</span>
                         </div>
                         <div className="flex items-center gap-1">
@@ -448,7 +444,7 @@ export function GraphNavigator({
                           <span>Definition used by usage</span>
                         </div>
                         <div className="flex items-center gap-1">
-                          <span className="inline-block w-4 h-3 ring-2 ring-offset-1 ring-amber-400 rounded" />
+                          <span className="inline-block w-4 h-3 ring-2 ring-offset-1 ring-warning rounded" />
                           <span>Cross-design</span>
                         </div>
                       </div>
@@ -463,7 +459,7 @@ export function GraphNavigator({
                 </div>
               }
             >
-              <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+              <div className="h-full border rounded-lg bg-surface-muted">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}

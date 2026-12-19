@@ -115,9 +115,9 @@ export function UpstreamChangesBanner({
   // from good news. Say which it is.
   if (isError) {
     return (
-      <div className="mb-6 px-4 py-3 flex items-center gap-3 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg">
-        <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
-        <p className="text-sm text-amber-800 dark:text-amber-200">
+      <div className="mb-6 px-4 py-3 flex items-center gap-3 bg-warning-soft border border-warning-border rounded-lg">
+        <AlertTriangle className="h-5 w-5 shrink-0 text-warning-fg" />
+        <p className="text-sm text-warning-fg">
           Could not check for upstream engineering changes. This MBOM may have
           changes awaiting review that are not shown here.
         </p>
@@ -126,7 +126,7 @@ export function UpstreamChangesBanner({
           size="sm"
           onClick={() => void refetch()}
           disabled={isFetching}
-          className="ml-auto shrink-0 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900"
+          className="ml-auto shrink-0 border-warning-border text-warning-fg hover:bg-warning-soft"
         >
           <RefreshCw
             className={cn('h-4 w-4 mr-1', isFetching && 'animate-spin')}
@@ -148,16 +148,16 @@ export function UpstreamChangesBanner({
   )
 
   return (
-    <div className="mb-6 bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 rounded-lg">
+    <div className="mb-6 bg-warning-soft border border-warning-border rounded-lg">
       {/* Header */}
       <div className="px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+          <AlertTriangle className="h-5 w-5 text-warning-fg" />
           <div>
-            <h3 className="font-medium text-amber-800 dark:text-amber-200">
+            <h3 className="font-medium text-warning-fg">
               Upstream Engineering Changes Detected
             </h3>
-            <p className="text-sm text-amber-700 dark:text-amber-300">
+            <p className="text-sm text-warning-fg">
               {totalChangedItems} item{totalChangedItems !== 1 ? 's' : ''}{' '}
               changed in {changes.length} source design
               {changes.length !== 1 ? 's' : ''}
@@ -169,7 +169,7 @@ export function UpstreamChangesBanner({
             variant="outline"
             size="sm"
             onClick={() => setExpanded(!expanded)}
-            className="border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900"
+            className="border-warning-border text-warning-fg hover:bg-warning-soft"
           >
             {expanded ? (
               <ChevronDown className="h-4 w-4 mr-1" />
@@ -183,7 +183,7 @@ export function UpstreamChangesBanner({
             size="sm"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900"
+            className="border-warning-border text-warning-fg hover:bg-warning-soft"
           >
             <RefreshCw
               className={cn('h-4 w-4', isFetching && 'animate-spin')}
@@ -194,20 +194,20 @@ export function UpstreamChangesBanner({
 
       {/* Expanded Details */}
       {expanded && (
-        <div className="border-t border-amber-200 dark:border-amber-800 px-4 py-3 space-y-4">
+        <div className="border-t border-warning-border px-4 py-3 space-y-4">
           {changes.map((change) => (
             <div key={change.id} className="space-y-2">
               {/* Source Design Info */}
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {change.sourceDesignCode}
                   </span>
-                  <span className="text-sm text-slate-500 dark:text-slate-400">
+                  <span className="text-sm text-fg-muted">
                     {change.sourceDesignName}
                   </span>
                   {change.sourceEcoNumber && (
-                    <span className="text-xs bg-amber-200 dark:bg-amber-800 text-amber-800 dark:text-amber-200 px-2 py-0.5 rounded">
+                    <span className="text-xs bg-warning-border text-warning-fg px-2 py-0.5 rounded">
                       via {change.sourceEcoNumber}
                     </span>
                   )}
@@ -215,44 +215,44 @@ export function UpstreamChangesBanner({
                 <Link
                   to="/designs/$id"
                   params={{ id: change.sourceDesignId }}
-                  className="text-sm text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-1"
+                  className="text-sm text-accent-fg hover:underline flex items-center gap-1"
                 >
                   View Source <ExternalLink className="h-3 w-3" />
                 </Link>
               </div>
 
               {/* Changed Items Table */}
-              <div className="bg-white dark:bg-slate-900 rounded border border-amber-200 dark:border-amber-800 overflow-hidden">
+              <div className="bg-surface rounded border border-warning-border overflow-hidden">
                 <table className="w-full text-sm">
-                  <thead className="bg-slate-50 dark:bg-slate-800">
+                  <thead className="bg-surface-muted">
                     <tr>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
                         Item Number
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
                         Name
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
                         Type
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
                         Change
                       </th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600 dark:text-slate-400">
+                      <th className="px-3 py-2 text-left font-medium text-fg-secondary">
                         Revision
                       </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+                  <tbody className="divide-y divide-border">
                     {change.changedItems.map((item) => (
                       <tr key={item.masterId}>
-                        <td className="px-3 py-2 font-medium text-slate-900 dark:text-slate-100">
+                        <td className="px-3 py-2 font-medium text-fg">
                           {item.itemNumber}
                         </td>
-                        <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
+                        <td className="px-3 py-2 text-fg-secondary">
                           {item.name || '-'}
                         </td>
-                        <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
+                        <td className="px-3 py-2 text-fg-secondary">
                           {item.itemType}
                         </td>
                         <td className="px-3 py-2">
@@ -261,17 +261,17 @@ export function UpstreamChangesBanner({
                               px-2 py-0.5 rounded text-xs font-medium
                               ${
                                 item.changeType === 'added'
-                                  ? 'bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300'
+                                  ? 'bg-success-soft text-success-fg'
                                   : item.changeType === 'deleted'
-                                    ? 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300'
-                                    : 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300'
+                                    ? 'bg-danger-soft text-danger-fg'
+                                    : 'bg-warning-soft text-warning-fg'
                               }
                             `}
                           >
                             {item.changeType}
                           </span>
                         </td>
-                        <td className="px-3 py-2 text-slate-600 dark:text-slate-400">
+                        <td className="px-3 py-2 text-fg-secondary">
                           {item.previousRevision} → {item.newRevision}
                         </td>
                       </tr>
@@ -283,8 +283,8 @@ export function UpstreamChangesBanner({
           ))}
 
           {/* Actions */}
-          <div className="flex items-center gap-3 pt-2 border-t border-amber-200 dark:border-amber-800">
-            <p className="text-sm text-amber-700 dark:text-amber-300">
+          <div className="flex items-center gap-3 pt-2 border-t border-warning-border">
+            <p className="text-sm text-warning-fg">
               Dismissing records these changes as reviewed and clears the
               banner. It does not update the MBOM.
             </p>
@@ -293,7 +293,7 @@ export function UpstreamChangesBanner({
               size="sm"
               onClick={() => dismissAll.mutate(changes)}
               disabled={dismissAll.isPending}
-              className="ml-auto shrink-0 border-amber-300 dark:border-amber-700"
+              className="ml-auto shrink-0 border-warning-border"
             >
               {dismissAll.isPending ? 'Dismissing…' : 'Dismiss All'}
             </Button>

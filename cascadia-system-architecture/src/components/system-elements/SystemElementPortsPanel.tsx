@@ -79,9 +79,7 @@ export function SystemElementPortsPanel({
       </CardHeader>
       <CardContent>
         {sorted.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            This element has no ports yet
-          </p>
+          <p className="text-sm text-fg-muted">This element has no ports yet</p>
         ) : (
           <ul className="divide-y">
             {sorted.map((port) => (
@@ -95,7 +93,7 @@ export function SystemElementPortsPanel({
                     {SYSTEM_PORT_DIRECTION_LABELS[port.direction]}
                   </Badge>
                   {port.description && (
-                    <span className="text-sm text-slate-600 dark:text-slate-400">
+                    <span className="text-sm text-fg-secondary">
                       {port.description}
                     </span>
                   )}

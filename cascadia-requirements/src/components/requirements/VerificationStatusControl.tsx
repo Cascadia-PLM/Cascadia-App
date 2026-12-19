@@ -98,7 +98,7 @@ export function VerificationStatusControl({
 
   return (
     <div>
-      <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+      <div className="text-sm font-medium text-fg-secondary mb-1">
         Verification Status
       </div>
       <div className="flex flex-wrap items-center gap-2">
@@ -133,7 +133,7 @@ export function VerificationStatusControl({
             </Button>
           ))}
       </div>
-      <p className="mt-1 text-xs text-slate-500">
+      <p className="mt-1 text-xs text-fg-muted">
         {waiver
           ? `Waived ${new Date(waiver.waivedAt).toLocaleDateString()}: ${waiver.note}`
           : "Derived from the verifying tests' latest executions."}

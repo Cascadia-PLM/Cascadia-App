@@ -220,9 +220,7 @@ export function ImpactAnalysisDialog({
           </DialogTitle>
           <DialogDescription>
             Analyze the potential impact of changes to{' '}
-            <span className="font-medium text-slate-900 dark:text-slate-100">
-              {itemNumber}
-            </span>
+            <span className="font-medium text-fg">{itemNumber}</span>
             {itemName && <> ({itemName})</>}
           </DialogDescription>
         </DialogHeader>
@@ -244,21 +242,21 @@ export function ImpactAnalysisDialog({
                     className={cn(
                       'flex flex-col items-start p-3 rounded-lg border text-left transition-colors',
                       changeType === option.value
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong',
                     )}
                   >
                     <div className="flex items-center gap-2">
                       {changeType === option.value ? (
-                        <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                        <CheckCircle2 className="h-4 w-4 text-accent-fg" />
                       ) : (
-                        <div className="h-4 w-4 rounded-full border-2 border-slate-300 dark:border-slate-600" />
+                        <div className="h-4 w-4 rounded-full border-2 border-border-strong" />
                       )}
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         {option.label}
                       </span>
                     </div>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 ml-6">
+                    <span className="text-xs text-fg-muted mt-1 ml-6">
                       {option.description}
                     </span>
                   </button>
@@ -280,21 +278,21 @@ export function ImpactAnalysisDialog({
                     className={cn(
                       'flex flex-col items-start p-3 rounded-lg border text-left transition-colors',
                       direction === option.value
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong',
                     )}
                   >
                     <div className="flex items-center gap-2">
                       {direction === option.value ? (
-                        <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                        <CheckCircle2 className="h-4 w-4 text-accent-fg" />
                       ) : (
-                        <div className="h-4 w-4 rounded-full border-2 border-slate-300 dark:border-slate-600" />
+                        <div className="h-4 w-4 rounded-full border-2 border-border-strong" />
                       )}
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         {option.label}
                       </span>
                     </div>
-                    <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 ml-6">
+                    <span className="text-xs text-fg-muted mt-1 ml-6">
                       {option.description}
                     </span>
                   </button>
@@ -306,9 +304,7 @@ export function ImpactAnalysisDialog({
             <div className="space-y-3">
               <div className="flex justify-between">
                 <Label className="text-sm font-medium">Maximum Depth</Label>
-                <span className="text-sm text-slate-500">
-                  {maxDepth} levels
-                </span>
+                <span className="text-sm text-fg-muted">{maxDepth} levels</span>
               </div>
               <input
                 type="range"
@@ -317,9 +313,9 @@ export function ImpactAnalysisDialog({
                 min={1}
                 max={10}
                 step={1}
-                className="w-full h-2 bg-slate-200 dark:bg-slate-700 rounded-lg appearance-none cursor-pointer accent-cyan-600 dark:accent-cyan-400"
+                className="w-full h-2 bg-surface-strong rounded-lg appearance-none cursor-pointer accent-accent"
               />
-              <div className="flex justify-between text-xs text-slate-400">
+              <div className="flex justify-between text-xs text-fg-subtle">
                 <span>1 (direct only)</span>
                 <span>10 (full depth)</span>
               </div>
@@ -337,23 +333,21 @@ export function ImpactAnalysisDialog({
                       className={cn(
                         'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
                         includeDomains.includes(value)
-                          ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                          : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                          ? 'border-accent bg-accent-soft'
+                          : 'border-border-strong hover:border-border-strong',
                       )}
                     >
                       <Checkbox
                         checked={includeDomains.includes(value)}
                         onCheckedChange={() => toggleDomain(value)}
                       />
-                      <Icon className="h-4 w-4 text-slate-700 dark:text-slate-100" />
-                      <span className="text-sm text-slate-900 dark:text-slate-100">
-                        {label}
-                      </span>
+                      <Icon className="h-4 w-4 text-fg-secondary" />
+                      <span className="text-sm text-fg">{label}</span>
                     </label>
                   ))}
               </div>
               {includeDomains.length === 0 && (
-                <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+                <p className="text-sm text-warning-fg flex items-center gap-1">
                   <AlertCircle className="h-4 w-4" />
                   Select at least one domain
                 </p>
@@ -362,7 +356,7 @@ export function ImpactAnalysisDialog({
 
             {/* Error */}
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 text-sm flex items-center gap-2">
+              <div className="p-3 rounded-lg bg-danger-soft text-danger-fg text-sm flex items-center gap-2">
                 <AlertCircle className="h-4 w-4" />
                 {error}
               </div>
@@ -373,11 +367,9 @@ export function ImpactAnalysisDialog({
         {/* Analyzing Step */}
         {step === 'analyzing' && (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
-            <p className="text-slate-600 dark:text-slate-400">
-              Analyzing impact...
-            </p>
-            <p className="text-sm text-slate-500">
+            <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+            <p className="text-fg-secondary">Analyzing impact...</p>
+            <p className="text-sm text-fg-muted">
               Traversing relationships up to {maxDepth} levels deep
             </p>
           </div>
@@ -392,9 +384,7 @@ export function ImpactAnalysisDialog({
             {/* Detailed Results */}
             {result.impactedItems.length > 0 && (
               <div className="space-y-3 w-full max-w-full min-w-0">
-                <h3 className="text-lg font-medium text-slate-900 dark:text-slate-100">
-                  Impacted Items
-                </h3>
+                <h3 className="text-lg font-medium text-fg">Impacted Items</h3>
                 <ImpactResultsTable
                   items={result.impactedItems}
                   onSelectionChange={setSelectedItemIds}

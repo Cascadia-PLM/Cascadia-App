@@ -271,7 +271,7 @@ export function RequirementTraceLinksPanel({
                 </Select>
               )}
               <div className="relative flex-grow">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -279,7 +279,7 @@ export function RequirementTraceLinksPanel({
                   className="pl-10"
                 />
                 {searching && (
-                  <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-slate-400" />
+                  <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-fg-subtle" />
                 )}
               </div>
             </div>
@@ -288,13 +288,13 @@ export function RequirementTraceLinksPanel({
                 {searchResults.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between p-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="flex items-center justify-between p-2 hover:bg-surface-muted"
                   >
                     <div>
                       <span className="font-mono text-sm">
                         {item.itemNumber}
                       </span>
-                      <span className="ml-2 text-slate-600 dark:text-slate-400">
+                      <span className="ml-2 text-fg-secondary">
                         {item.name}
                       </span>
                     </div>
@@ -331,10 +331,10 @@ export function RequirementTraceLinksPanel({
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
           </div>
         ) : linked.length === 0 ? (
-          <div className="text-center py-8 text-slate-500">
+          <div className="text-center py-8 text-fg-muted">
             {config.emptyText}
           </div>
         ) : (
@@ -342,7 +342,7 @@ export function RequirementTraceLinksPanel({
             {linked.map((item) => (
               <div
                 key={item.relationshipId}
-                className="flex items-center justify-between gap-2 p-3 border rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="flex items-center justify-between gap-2 p-3 border rounded-lg hover:bg-surface-muted"
               >
                 <ItemLink
                   itemType={item.itemType}
@@ -353,7 +353,7 @@ export function RequirementTraceLinksPanel({
                     {getItemTypeLabel(item.itemType)}
                   </Badge>
                   <span className="font-mono text-sm">{item.itemNumber}</span>
-                  <span className="text-slate-600 dark:text-slate-400 truncate">
+                  <span className="text-fg-secondary truncate">
                     {item.name}
                   </span>
                   <StateBadge
@@ -382,7 +382,7 @@ export function RequirementTraceLinksPanel({
                     size="icon"
                     onClick={() => handleUnlink(item.id)}
                     disabled={busy === `unlink:${item.id}`}
-                    className="text-slate-400 hover:text-red-500"
+                    className="text-fg-subtle hover:text-danger-fg"
                     title="Remove link"
                   >
                     {busy === `unlink:${item.id}` ? (

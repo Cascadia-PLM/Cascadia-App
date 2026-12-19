@@ -112,7 +112,7 @@ export function AlertDialogProvider({ children }: { children: ReactNode }) {
               onClick={handleAction}
               className={
                 state.variant === 'destructive'
-                  ? 'bg-red-600 hover:bg-red-700 focus:ring-red-600 dark:bg-red-500 dark:hover:bg-red-600 dark:focus:ring-red-500'
+                  ? 'bg-danger hover:bg-danger-hover focus:ring-danger'
                   : undefined
               }
             >

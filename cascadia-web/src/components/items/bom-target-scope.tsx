@@ -316,13 +316,13 @@ export function BomScopeNotice({ scope }: { scope: BomTargetScope }) {
   if (!scope.active) return null
 
   return (
-    <div className="flex gap-3 p-3 bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg">
-      <Info className="h-5 w-5 text-cyan-600 dark:text-cyan-400 flex-shrink-0 mt-0.5" />
+    <div className="flex gap-3 p-3 bg-accent-soft border border-accent rounded-lg">
+      <Info className="h-5 w-5 text-accent-fg flex-shrink-0 mt-0.5" />
       <div className="text-sm">
-        <p className="font-medium text-cyan-900 dark:text-cyan-100">
+        <p className="font-medium text-accent-fg">
           BOM lines stay within one design
         </p>
-        <p className="text-cyan-700 dark:text-cyan-300 mt-0.5">
+        <p className="text-accent-fg mt-0.5">
           {scope.noDesign ? (
             <>
               This item belongs to no design, so only library parts can be

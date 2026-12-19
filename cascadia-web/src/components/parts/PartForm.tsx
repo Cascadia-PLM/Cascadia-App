@@ -170,7 +170,7 @@ export function PartForm({
               }
             />
             {branchRequired && (
-              <div className="flex items-start gap-2 mt-2 p-3 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-sm rounded-md">
+              <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <span>
                   This design is under change control. New parts must be created
@@ -179,7 +179,7 @@ export function PartForm({
               </div>
             )}
             {!branchRequired && !selectedBranchId && (
-              <div className="flex items-start gap-2 mt-2 p-3 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-sm rounded-md">
+              <div className="flex items-start gap-2 mt-2 p-3 bg-surface-muted text-fg-secondary text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
                 <span>
                   No branch selected - part will be created on the main branch.

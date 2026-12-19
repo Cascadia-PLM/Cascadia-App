@@ -45,8 +45,8 @@ export const HubNode = memo(function HubNode({
   return (
     <div
       className={cn(
-        'flex h-full w-full items-center justify-center rounded-full border-2 bg-white px-3 text-[11px] font-medium text-slate-800 shadow-sm dark:bg-slate-900 dark:text-slate-100',
-        selected && 'ring-2 ring-blue-500/40',
+        'flex h-full w-full items-center justify-center rounded-full border-2 bg-surface px-3 text-[11px] font-medium text-fg shadow-sm',
+        selected && 'ring-2 ring-ring/40',
       )}
       style={{ borderColor: color }}
       title={`${item.itemNumber}${item.name ? ` ${item.name}` : ''}`}

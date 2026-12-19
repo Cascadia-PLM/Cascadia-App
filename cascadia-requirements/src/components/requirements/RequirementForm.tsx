@@ -172,7 +172,7 @@ export function RequirementForm({
               showMainOption={false}
               placeholder="Select branch..."
             />
-            <div className="flex items-start gap-2 mt-2 p-3 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-sm rounded-md">
+            <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
               <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <span>
                 This design is under change control. New requirements must be

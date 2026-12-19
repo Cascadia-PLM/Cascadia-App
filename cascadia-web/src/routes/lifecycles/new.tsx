@@ -130,10 +130,10 @@ function NewLifecyclePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
+    <div className="min-h-screen bg-surface-muted">
       <div className="h-screen flex flex-col">
         {/* Header */}
-        <div className="border-b bg-white dark:bg-slate-950 px-6 py-4">
+        <div className="border-b bg-surface px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Button
@@ -147,7 +147,7 @@ function NewLifecyclePage() {
                 <h1 className="text-xl font-semibold text-fg">
                   Create New Lifecycle
                 </h1>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-fg-secondary">
                   Define states and transitions for item lifecycle management
                 </p>
               </div>
@@ -162,7 +162,7 @@ function NewLifecyclePage() {
         {/* Content */}
         <div className="flex-1 flex overflow-hidden">
           {/* Left Panel - Settings */}
-          <div className="w-96 border-r bg-white dark:bg-slate-950 overflow-y-auto p-4 space-y-4">
+          <div className="w-96 border-r bg-surface overflow-y-auto p-4 space-y-4">
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">Lifecycle Type</CardTitle>
@@ -217,7 +217,7 @@ function NewLifecyclePage() {
                       <SelectItem value="flexible">Flexible</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     Can&apos;t be changed after the lifecycle is created.
                   </p>
                 </div>
@@ -235,7 +235,7 @@ function NewLifecyclePage() {
                         description: e.target.value,
                       }))
                     }
-                    className="w-full h-20 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none"
+                    className="w-full h-20 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
                     placeholder="What types of items will use this lifecycle?"
                   />
                 </div>
@@ -277,7 +277,7 @@ function NewLifecyclePage() {
                     label="Default scheme"
                     allowNone={lifecycleType !== 'Driven'}
                   />
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     Used by every state unless its phase defines an override.
                   </p>
                 </CardContent>
@@ -305,34 +305,26 @@ function NewLifecyclePage() {
               </CardHeader>
               <CardContent className="text-sm space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    States
-                  </span>
+                  <span className="text-fg-secondary">States</span>
                   <span className="font-medium">
                     {definition.states?.length || 0}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Transitions
-                  </span>
+                  <span className="text-fg-secondary">Transitions</span>
                   <span className="font-medium">
                     {definition.transitions?.length || 0}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Initial State
-                  </span>
+                  <span className="text-fg-secondary">Initial State</span>
                   <span className="font-medium">
                     {definition.states?.find((s) => s.isInitial)?.name ||
                       'None'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Final States
-                  </span>
+                  <span className="text-fg-secondary">Final States</span>
                   <span className="font-medium">
                     {definition.states?.filter((s) => s.isFinal).length || 0}
                   </span>
@@ -344,7 +336,7 @@ function NewLifecyclePage() {
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">About Lifecycle Types</CardTitle>
               </CardHeader>
-              <CardContent className="text-xs text-slate-600 dark:text-slate-400 space-y-2">
+              <CardContent className="text-xs text-fg-secondary space-y-2">
                 {lifecycleType === 'Free' && (
                   <>
                     <p>
@@ -384,9 +376,9 @@ function NewLifecyclePage() {
           {/* Right Panel - Workflow Builder */}
           <div className="flex-1 flex flex-col overflow-hidden">
             {lifecycleType !== 'Driving' && (
-              <div className="p-4 border-b bg-white dark:bg-slate-950">
+              <div className="p-4 border-b bg-surface">
                 <h2 className="text-lg font-semibold">States</h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-fg-secondary">
                   {lifecycleType === 'Driven'
                     ? 'Define the valid states for this lifecycle. ECOs will transition items between these states.'
                     : 'Define the valid states for this lifecycle. Users can freely transition items between states.'}

@@ -133,7 +133,7 @@ export function BuildArtifactCard({ software }: { software: Software }) {
         />
         {artifactFileId ? (
           <div className="flex items-center justify-between gap-2">
-            <span className="truncate text-sm text-slate-700 dark:text-slate-300">
+            <span className="truncate text-sm text-fg-secondary">
               {displayedArtifactName ?? 'Attached artifact'}
             </span>
             <div className="flex shrink-0 gap-1">
@@ -149,15 +149,13 @@ export function BuildArtifactCard({ software }: { software: Software }) {
                   title="Detach"
                   onClick={handleRemove}
                 >
-                  <Trash2 className="h-4 w-4 text-red-500" />
+                  <Trash2 className="h-4 w-4 text-danger-fg" />
                 </Button>
               )}
             </div>
           </div>
         ) : (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            No build artifact attached.
-          </p>
+          <p className="text-sm text-fg-muted">No build artifact attached.</p>
         )}
         {!isReleased && (
           <Button

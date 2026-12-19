@@ -130,23 +130,21 @@ export function SetupWizard({ step }: SetupWizardProps) {
   if (statusQuery.isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-slate-500" />
+        <Loader2 className="w-6 h-6 animate-spin text-fg-muted" />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-white dark:bg-slate-950 flex flex-col">
-      <header className="border-b border-slate-200 dark:border-slate-800 px-6 py-4 flex items-center justify-between">
+    <div className="min-h-screen bg-surface flex flex-col">
+      <header className="border-b border-border px-6 py-4 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <img src={cascadiaLogo} alt="Cascadia" className="h-7 w-7" />
           <div>
-            <h1 className="text-lg font-semibold text-slate-900 dark:text-white">
+            <h1 className="text-lg font-semibold text-fg">
               {strings.pageTitle}
             </h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {strings.pageSubtitle}
-            </p>
+            <p className="text-xs text-fg-muted">{strings.pageSubtitle}</p>
           </div>
         </div>
         <Button

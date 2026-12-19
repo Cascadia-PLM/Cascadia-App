@@ -79,7 +79,7 @@ export function ChangeOrderConnectorEdge({
         height={20}
         rx={4}
         fill="white"
-        className="dark:fill-slate-800"
+        className="dark:fill-surface-muted"
         stroke="#f97316"
         strokeWidth={1}
       />
@@ -89,7 +89,7 @@ export function ChangeOrderConnectorEdge({
         x={labelX}
         y={labelY + 4}
         textAnchor="middle"
-        className="text-xs font-medium fill-orange-600 dark:fill-orange-400"
+        className="text-xs font-medium fill-warning"
         style={{ pointerEvents: 'none' }}
       >
         {edgeData?.ecoNumber || 'ECO'}

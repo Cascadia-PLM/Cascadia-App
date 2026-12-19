@@ -115,63 +115,57 @@ export function ValidationPreviewStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h3 className="text-lg font-semibold text-fg">
           Review validation results
         </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <p className="text-sm text-fg-secondary mt-1">
           Fix any errors before importing, or proceed with valid rows only
         </p>
       </div>
 
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-4">
-        <div className="p-4 rounded-lg bg-slate-100 dark:bg-slate-800">
-          <div className="text-3xl font-bold text-slate-900 dark:text-slate-100">
-            {summary.totalRows}
-          </div>
-          <div className="text-sm text-slate-600 dark:text-slate-400">
-            Total Rows
-          </div>
+        <div className="p-4 rounded-lg bg-surface-muted">
+          <div className="text-3xl font-bold text-fg">{summary.totalRows}</div>
+          <div className="text-sm text-fg-secondary">Total Rows</div>
         </div>
-        <div className="p-4 rounded-lg bg-green-100 dark:bg-green-900/30">
+        <div className="p-4 rounded-lg bg-success-soft">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
-            <span className="text-3xl font-bold text-green-700 dark:text-green-400">
+            <CheckCircle2 className="h-5 w-5 text-success-fg" />
+            <span className="text-3xl font-bold text-success-fg">
               {summary.validRows}
             </span>
           </div>
-          <div className="text-sm text-green-600 dark:text-green-400">
-            Valid
-          </div>
+          <div className="text-sm text-success-fg">Valid</div>
         </div>
-        <div className="p-4 rounded-lg bg-red-100 dark:bg-red-900/30">
+        <div className="p-4 rounded-lg bg-danger-soft">
           <div className="flex items-center gap-2">
-            <XCircle className="h-5 w-5 text-red-600 dark:text-red-400" />
-            <span className="text-3xl font-bold text-red-700 dark:text-red-400">
+            <XCircle className="h-5 w-5 text-danger-fg" />
+            <span className="text-3xl font-bold text-danger-fg">
               {summary.invalidRows}
             </span>
           </div>
-          <div className="text-sm text-red-600 dark:text-red-400">Invalid</div>
+          <div className="text-sm text-danger-fg">Invalid</div>
         </div>
       </div>
 
       {/* BOM Detection Info */}
       {bomFormat && bomFormat.format !== 'flat' && (
-        <div className="p-4 rounded-lg bg-blue-50 border border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
+        <div className="p-4 rounded-lg bg-accent-soft border border-accent">
           <div className="flex items-start gap-3">
-            <GitBranch className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-0.5" />
+            <GitBranch className="h-5 w-5 text-accent-fg mt-0.5" />
             <div>
-              <p className="font-medium text-blue-800 dark:text-blue-200">
+              <p className="font-medium text-accent-fg">
                 BOM Structure Detected
               </p>
-              <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
+              <p className="text-sm text-accent-fg mt-1">
                 Format:{' '}
                 {bomFormat.format === 'level-based'
                   ? 'Level-based (indented)'
                   : 'Parent-child references'}
               </p>
               {bomSummary && (
-                <p className="text-sm text-blue-700 dark:text-blue-300">
+                <p className="text-sm text-accent-fg">
                   {bomSummary.totalRelationships} parent-child relationship
                   {bomSummary.totalRelationships !== 1 ? 's' : ''} will be
                   created
@@ -190,14 +184,12 @@ export function ValidationPreviewStep({
 
       {/* BOM Validation Errors */}
       {bomValidation && bomValidation.errors.length > 0 && (
-        <div className="p-4 rounded-lg bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800">
+        <div className="p-4 rounded-lg bg-danger-soft border border-danger-border">
           <div className="flex items-start gap-3">
-            <XCircle className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5" />
+            <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
             <div>
-              <p className="font-medium text-red-800 dark:text-red-200">
-                BOM Structure Errors
-              </p>
-              <ul className="list-disc list-inside mt-2 text-sm text-red-700 dark:text-red-300">
+              <p className="font-medium text-danger-fg">BOM Structure Errors</p>
+              <ul className="list-disc list-inside mt-2 text-sm text-danger-fg">
                 {bomValidation.errors.map((error, i) => (
                   <li key={i}>
                     {error.message}
@@ -212,14 +204,12 @@ export function ValidationPreviewStep({
 
       {/* BOM Validation Warnings */}
       {bomValidation && bomValidation.warnings.length > 0 && (
-        <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
+        <div className="p-4 rounded-lg bg-warning-soft border border-warning-border">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-warning-fg mt-0.5" />
             <div>
-              <p className="font-medium text-amber-800 dark:text-amber-200">
-                BOM Warnings
-              </p>
-              <ul className="list-disc list-inside mt-2 text-sm text-amber-700 dark:text-amber-300">
+              <p className="font-medium text-warning-fg">BOM Warnings</p>
+              <ul className="list-disc list-inside mt-2 text-sm text-warning-fg">
                 {bomValidation.warnings.map((warning, i) => (
                   <li key={i}>{warning.message}</li>
                 ))}
@@ -231,15 +221,15 @@ export function ValidationPreviewStep({
 
       {/* Error Summary */}
       {summary.invalidRows > 0 && (
-        <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
+        <div className="p-4 rounded-lg bg-warning-soft border border-warning-border">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5" />
+            <AlertTriangle className="h-5 w-5 text-warning-fg mt-0.5" />
             <div>
-              <p className="font-medium text-amber-800 dark:text-amber-200">
+              <p className="font-medium text-warning-fg">
                 {summary.invalidRows} row{summary.invalidRows > 1 ? 's' : ''}{' '}
                 have errors
               </p>
-              <div className="mt-2 text-sm text-amber-700 dark:text-amber-300">
+              <div className="mt-2 text-sm text-warning-fg">
                 <p>Common issues:</p>
                 <ul className="list-disc list-inside mt-1">
                   {Object.entries(summary.errorsByField)
@@ -259,10 +249,8 @@ export function ValidationPreviewStep({
 
       {/* Filter Buttons */}
       <div className="flex items-center gap-2">
-        <Filter className="h-4 w-4 text-slate-400" />
-        <span className="text-sm text-slate-600 dark:text-slate-400 mr-2">
-          Show:
-        </span>
+        <Filter className="h-4 w-4 text-fg-subtle" />
+        <span className="text-sm text-fg-secondary mr-2">Show:</span>
         <div className="flex gap-1">
           <Button
             variant={filter === 'all' ? 'default' : 'outline'}
@@ -292,40 +280,40 @@ export function ValidationPreviewStep({
       <div className="border rounded-lg overflow-hidden">
         <div className="overflow-x-auto max-h-[300px] overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
+            <thead className="bg-surface-muted sticky top-0">
               <tr>
-                <th className="px-3 py-2 text-left text-slate-600 dark:text-slate-400 font-medium w-16">
+                <th className="px-3 py-2 text-left text-fg-secondary font-medium w-16">
                   Row
                 </th>
-                <th className="px-3 py-2 text-left text-slate-600 dark:text-slate-400 font-medium w-20">
+                <th className="px-3 py-2 text-left text-fg-secondary font-medium w-20">
                   Status
                 </th>
                 {displayColumns.map((col) => (
                   <th
                     key={col}
-                    className="px-3 py-2 text-left text-slate-600 dark:text-slate-400 font-medium"
+                    className="px-3 py-2 text-left text-fg-secondary font-medium"
                   >
                     {col}
                   </th>
                 ))}
-                <th className="px-3 py-2 text-left text-slate-600 dark:text-slate-400 font-medium">
+                <th className="px-3 py-2 text-left text-fg-secondary font-medium">
                   Issues
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+            <tbody className="divide-y divide-border">
               {shownRows.map((row) => (
                 <tr
                   key={row.rowNumber}
                   className={cn(
-                    'hover:bg-slate-50 dark:hover:bg-slate-800/50',
-                    !row.isValid && 'bg-red-50/50 dark:bg-red-900/10',
+                    'hover:bg-surface-muted',
+                    !row.isValid && 'bg-danger-soft/50',
                   )}
                 >
-                  <td className="px-3 py-2 text-slate-500">{row.rowNumber}</td>
+                  <td className="px-3 py-2 text-fg-muted">{row.rowNumber}</td>
                   <td className="px-3 py-2">
                     {row.isValid ? (
-                      <Badge variant="default" className="bg-green-500">
+                      <Badge variant="default" className="bg-success">
                         <CheckCircle2 className="h-3 w-3 mr-1" />
                         Valid
                       </Badge>
@@ -339,7 +327,7 @@ export function ValidationPreviewStep({
                   {displayColumns.map((col) => (
                     <td
                       key={col}
-                      className="px-3 py-2 text-slate-700 dark:text-slate-300 max-w-[150px] truncate"
+                      className="px-3 py-2 text-fg-secondary max-w-[150px] truncate"
                     >
                       {row.mappedData[col] !== undefined
                         ? String(row.mappedData[col])
@@ -349,18 +337,12 @@ export function ValidationPreviewStep({
                   <td className="px-3 py-2">
                     <div className="flex flex-col gap-1">
                       {row.errors.map((error, i) => (
-                        <span
-                          key={i}
-                          className="text-xs text-red-600 dark:text-red-400"
-                        >
+                        <span key={i} className="text-xs text-danger-fg">
                           {error.field}: {error.message}
                         </span>
                       ))}
                       {row.warnings.map((warning, i) => (
-                        <span
-                          key={i}
-                          className="text-xs text-amber-600 dark:text-amber-400"
-                        >
+                        <span key={i} className="text-xs text-warning-fg">
                           {warning.field}: {warning.message}
                         </span>
                       ))}
@@ -374,7 +356,7 @@ export function ValidationPreviewStep({
       </div>
 
       {/* Pagination info */}
-      <div className="text-sm text-slate-500 text-center">
+      <div className="text-sm text-fg-muted text-center">
         {shownRows.length < filteredRows.length
           ? `Showing the first ${shownRows.length.toLocaleString()} of ${filteredRows.length.toLocaleString()} rows. Every row is checked; filter by status to see the rows that need fixing.`
           : `Showing ${filteredRows.length.toLocaleString()} of ${summary.totalRows.toLocaleString()} rows`}
@@ -382,7 +364,7 @@ export function ValidationPreviewStep({
 
       {/* Info about what will be imported */}
       {summary.invalidRows > 0 && summary.validRows > 0 && (
-        <div className="text-sm text-slate-500 text-center">
+        <div className="text-sm text-fg-muted text-center">
           Will import {summary.validRows} valid{' '}
           {summary.validRows !== 1
             ? config.pluralLabel.toLowerCase()

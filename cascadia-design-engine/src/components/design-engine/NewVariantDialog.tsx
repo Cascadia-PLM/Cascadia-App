@@ -90,7 +90,7 @@ export function NewVariantDialog({
             aria-label="What is different about the variant"
           />
           {derive.error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-danger-fg" role="alert">
               {derive.error.message}
             </p>
           )}

@@ -72,12 +72,12 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Building2 className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+        <Building2 className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-fg">
             {strings.steps.org.title}
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-fg-secondary">
             {strings.steps.org.description}
           </p>
         </div>
@@ -119,17 +119,15 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
                 onChange={(e) =>
                   setForm({ ...form, brandingColor: e.target.value })
                 }
-                className="h-10 w-16 rounded border border-slate-300 dark:border-slate-700 cursor-pointer"
+                className="h-10 w-16 rounded border border-border-strong cursor-pointer"
               />
-              <span className="text-sm text-slate-600 dark:text-slate-400 font-mono">
+              <span className="text-sm text-fg-secondary font-mono">
                 {form.brandingColor}
               </span>
             </div>
           </div>
 
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          )}
+          {error && <p className="text-sm text-danger-fg">{error}</p>}
 
           <div className="flex items-center gap-3 pt-2">
             <Button onClick={handleSave} disabled={saving || !form.name.trim()}>
@@ -139,7 +137,7 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
               {saving ? strings.actions.saving : 'Save and continue'}
             </Button>
             {savedName && !saving && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
                 Saved as {savedName}
               </span>

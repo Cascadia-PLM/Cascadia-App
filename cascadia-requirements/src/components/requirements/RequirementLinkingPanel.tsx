@@ -243,7 +243,7 @@ export function RequirementLinkingPanel({
         cell: ({ row }) => (
           <Link
             to={`/requirements/${row.original.id}`}
-            className="font-medium text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:underline flex items-center gap-1"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline flex items-center gap-1"
           >
             {row.original.itemNumber}
             <ExternalLink className="h-3 w-3" />
@@ -256,7 +256,7 @@ export function RequirementLinkingPanel({
         accessorKey: 'name',
         enableSorting: true,
         cell: ({ getValue }) => (
-          <span className="text-slate-600 dark:text-slate-400">
+          <span className="text-fg-secondary">
             {(getValue() as string | null) || '-'}
           </span>
         ),
@@ -329,7 +329,7 @@ export function RequirementLinkingPanel({
                   onClick={() => handleRemoveLink(row.original.id)}
                   title="Remove link"
                 >
-                  <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                  <Trash2 className="h-4 w-4 text-danger-fg" />
                 </Button>
               ),
             },
@@ -348,7 +348,7 @@ export function RequirementLinkingPanel({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-slate-500">Loading requirements...</p>
+          <p className="text-sm text-fg-muted">Loading requirements...</p>
         </CardContent>
       </Card>
     )
@@ -392,7 +392,7 @@ export function RequirementLinkingPanel({
         <CardContent>
           {requirements.length === 0 ? (
             <div className="text-center py-6">
-              <p className="text-sm text-slate-500 mb-4">
+              <p className="text-sm text-fg-muted mb-4">
                 No requirements linked yet
               </p>
               {!readOnly && (
@@ -439,22 +439,20 @@ export function RequirementLinkingPanel({
             />
 
             {searchLoading ? (
-              <p className="text-sm text-slate-500">Searching...</p>
+              <p className="text-sm text-fg-muted">Searching...</p>
             ) : searchResults.length > 0 ? (
-              <div className="border border-slate-300 dark:border-slate-700 rounded-lg divide-y divide-slate-200 dark:divide-slate-700 max-h-80 overflow-auto">
+              <div className="border border-border-strong rounded-lg divide-y divide-border max-h-80 overflow-auto">
                 {searchResults.map((req) => (
                   <div
                     key={req.id}
-                    className={`p-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-900 cursor-pointer ${
-                      selectedIds.has(req.id)
-                        ? 'bg-cyan-50 dark:bg-cyan-950'
-                        : ''
+                    className={`p-3 flex items-center justify-between hover:bg-surface-muted cursor-pointer ${
+                      selectedIds.has(req.id) ? 'bg-accent-soft' : ''
                     }`}
                     onClick={() => toggleSelection(req.id)}
                   >
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
+                        <span className="font-medium text-fg">
                           {req.itemNumber}
                         </span>
                         <Badge variant="outline" className="text-xs">
@@ -470,7 +468,7 @@ export function RequirementLinkingPanel({
                         )}
                       </div>
                       {req.name && (
-                        <p className="text-sm text-slate-500 dark:text-slate-400 truncate">
+                        <p className="text-sm text-fg-muted truncate">
                           {req.name}
                         </p>
                       )}
@@ -487,19 +485,19 @@ export function RequirementLinkingPanel({
                 ))}
               </div>
             ) : searchQuery.length === 1 ? (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-fg-muted">
                 Type at least 2 characters to search
               </p>
             ) : searchQuery.length >= 2 ? (
-              <p className="text-sm text-slate-500">No requirements found</p>
+              <p className="text-sm text-fg-muted">No requirements found</p>
             ) : (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-fg-muted">
                 No requirements available to link
               </p>
             )}
 
             <div className="flex items-center justify-between pt-4 border-t">
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-fg-muted">
                 {selectedIds.size} requirement
                 {selectedIds.size !== 1 ? 's' : ''} selected
               </span>

@@ -32,8 +32,7 @@ export interface WebhookSubscriptionsTableProps {
   busyId?: string | null
 }
 
-const DESTRUCTIVE_ITEM =
-  'text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400'
+const DESTRUCTIVE_ITEM = 'text-danger-fg focus:text-danger-fg'
 
 function formatWhen(iso: string | null): string {
   if (!iso) return '—'
@@ -75,7 +74,7 @@ export function WebhookSubscriptionsTable({
       accessorKey: 'targetUrl',
       cell: ({ getValue }) => (
         <span
-          className="font-mono text-xs text-slate-600 dark:text-slate-300"
+          className="font-mono text-xs text-fg-secondary"
           title={getValue() as string}
         >
           {getValue() as string}
@@ -121,7 +120,7 @@ export function WebhookSubscriptionsTable({
         if (types.length === 0) {
           return (
             <span
-              className="text-slate-500 dark:text-slate-400"
+              className="text-fg-muted"
               title="Every type, including ones a future release adds"
             >
               all types
@@ -129,10 +128,7 @@ export function WebhookSubscriptionsTable({
           )
         }
         return (
-          <span
-            className="text-xs text-slate-600 dark:text-slate-300"
-            title={types.join('\n')}
-          >
+          <span className="text-xs text-fg-secondary" title={types.join('\n')}>
             {types.length === 1 ? types[0] : `${types.length} types`}
           </span>
         )
@@ -143,7 +139,7 @@ export function WebhookSubscriptionsTable({
       header: 'Signing',
       cell: ({ row }) =>
         row.original.secretPrefix ? (
-          <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+          <span className="font-mono text-xs text-fg-muted">
             {row.original.secretPrefix}…
           </span>
         ) : (
@@ -162,11 +158,9 @@ export function WebhookSubscriptionsTable({
       cell: ({ getValue }) => {
         const count = getValue() as number
         return count === 0 ? (
-          <span className="text-slate-500 dark:text-slate-400">—</span>
+          <span className="text-fg-muted">—</span>
         ) : (
-          <span className="font-medium text-red-600 dark:text-red-400">
-            {count}
-          </span>
+          <span className="font-medium text-danger-fg">{count}</span>
         )
       },
     },
@@ -175,7 +169,7 @@ export function WebhookSubscriptionsTable({
       header: 'Last delivered',
       accessorKey: 'lastSuccessAt',
       cell: ({ getValue }) => (
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-fg-muted">
           {formatWhen(getValue() as string | null)}
         </span>
       ),

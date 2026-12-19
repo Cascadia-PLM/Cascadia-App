@@ -26,7 +26,7 @@ export function SetupNav({
   if (current === 'summary') return null
 
   return (
-    <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-800 pt-6">
+    <div className="flex items-center justify-between border-t border-border pt-6">
       <Button
         variant="ghost"
         onClick={onSkipStep}

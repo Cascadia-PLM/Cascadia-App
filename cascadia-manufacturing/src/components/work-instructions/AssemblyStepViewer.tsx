@@ -440,10 +440,7 @@ function LegendList({
           <span>
             {row.name}
             {row.count > 1 && (
-              <span className="text-slate-500 dark:text-slate-400">
-                {' '}
-                × {row.count}
-              </span>
+              <span className="text-fg-muted"> × {row.count}</span>
             )}
           </span>
         </li>
@@ -595,7 +592,7 @@ export function AssemblyStepViewer({
   }
 
   const controlButton =
-    'inline-flex h-8 w-8 items-center justify-center rounded-md text-slate-700 hover:bg-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 dark:text-slate-200 dark:hover:bg-slate-700'
+    'inline-flex h-8 w-8 items-center justify-center rounded-md text-fg-secondary hover:bg-surface-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
   const addingLegend = tally(adding.map((part) => part.name || 'Unnamed part'))
   const missingLegend = tally(missing)
@@ -608,7 +605,7 @@ export function AssemblyStepViewer({
     >
       <div
         className={cn(
-          'relative w-full overflow-hidden rounded-lg border border-slate-200 bg-gradient-to-b from-slate-50 to-slate-200 dark:border-slate-700 dark:from-slate-800 dark:to-slate-900',
+          'relative w-full overflow-hidden rounded-lg border border-border bg-gradient-to-b from-surface-muted to-surface-strong',
           className ?? 'h-[420px]',
         )}
         ref={viewportRef}
@@ -616,7 +613,7 @@ export function AssemblyStepViewer({
         aria-label={caption || 'Assembly step 3D view'}
       >
         {view.parts.length === 0 ? (
-          <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex h-full items-center justify-center p-6 text-sm text-fg-muted">
             No parts in this assembly step yet.
           </div>
         ) : !inView ? null : bounds && groups.length > 0 ? (
@@ -624,8 +621,8 @@ export function AssemblyStepViewer({
             fallback={
               <div className="flex h-full items-center justify-center p-6 text-center">
                 <div>
-                  <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-amber-500" />
-                  <p className="text-sm text-slate-600 dark:text-slate-400">
+                  <AlertTriangle className="mx-auto mb-2 h-8 w-8 text-warning-fg" />
+                  <p className="text-sm text-fg-secondary">
                     3D view unavailable
                   </p>
                 </div>
@@ -641,7 +638,7 @@ export function AssemblyStepViewer({
             />
           </ErrorBoundary>
         ) : loading > 0 ? null : (
-          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="flex h-full items-center justify-center p-6 text-center text-sm text-fg-muted">
             None of the parts in this step has a 3D model to show.
           </div>
         )}
@@ -650,9 +647,9 @@ export function AssemblyStepViewer({
           <div
             role="status"
             className={cn(
-              'pointer-events-none absolute flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300',
+              'pointer-events-none absolute flex items-center gap-2 text-sm text-fg-secondary',
               groups.length > 0
-                ? 'left-3 top-3 rounded-md bg-white/80 px-2 py-1 dark:bg-slate-900/80'
+                ? 'left-3 top-3 rounded-md bg-surface/80 px-2 py-1'
                 : 'inset-0 justify-center',
             )}
           >
@@ -662,7 +659,7 @@ export function AssemblyStepViewer({
         )}
 
         {groups.length > 0 && (
-          <div className="absolute inset-x-2 bottom-2 flex items-center gap-1 rounded-md bg-white/85 px-1.5 py-1 shadow-sm backdrop-blur-sm dark:bg-slate-900/85">
+          <div className="absolute inset-x-2 bottom-2 flex items-center gap-1 rounded-md bg-surface/85 px-1.5 py-1 shadow-sm backdrop-blur-sm">
             {hasMotion && (
               <>
                 {!reducedMotion && (
@@ -703,7 +700,7 @@ export function AssemblyStepViewer({
                   }}
                   aria-label="Animation position"
                   aria-valuetext={`${Math.round(progress * 100)}% installed`}
-                  className="mx-1 h-1.5 min-w-0 flex-1 cursor-pointer accent-amber-500"
+                  className="mx-1 h-1.5 min-w-0 flex-1 cursor-pointer accent-warning"
                 />
                 {!reducedMotion && (
                   <button
@@ -711,7 +708,7 @@ export function AssemblyStepViewer({
                     className={cn(
                       controlButton,
                       loop &&
-                        'bg-amber-100 text-amber-700 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-300 dark:hover:bg-amber-900/60',
+                        'bg-warning-soft text-warning-fg hover:bg-warning-border',
                     )}
                     onClick={() => setLoop((value) => !value)}
                     aria-pressed={loop}
@@ -738,7 +735,7 @@ export function AssemblyStepViewer({
       </div>
 
       {view.parts.length > 0 && (
-        <div className="mt-2 space-y-1 text-sm text-slate-700 dark:text-slate-300">
+        <div className="mt-2 space-y-1 text-sm text-fg-secondary">
           {addingLegend.length > 0 && (
             <div className="flex flex-wrap items-baseline gap-x-2">
               <span className="font-medium">Adding:</span>
@@ -755,7 +752,7 @@ export function AssemblyStepViewer({
             </div>
           )}
           {installedCount > 0 && (
-            <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1.5 text-fg-muted">
               <span
                 aria-hidden
                 className="inline-block h-2.5 w-2.5 rounded-sm"
@@ -766,7 +763,7 @@ export function AssemblyStepViewer({
             </div>
           )}
           {missingLegend.length > 0 && (
-            <div className="flex flex-wrap items-baseline gap-x-2 text-amber-700 dark:text-amber-400">
+            <div className="flex flex-wrap items-baseline gap-x-2 text-warning-fg">
               <span className="font-medium">No 3D model:</span>
               <LegendList
                 rows={missingLegend}
@@ -775,7 +772,7 @@ export function AssemblyStepViewer({
             </div>
           )}
           {reducedMotion && hasMotion && groups.length > 0 && (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Animation is off because your system asks for reduced motion. Drag
               the slider to see the parts go in.
             </p>
@@ -784,7 +781,7 @@ export function AssemblyStepViewer({
       )}
 
       {caption && (
-        <figcaption className="mt-2 text-center text-slate-500 dark:text-slate-400">
+        <figcaption className="mt-2 text-center text-fg-muted">
           {caption}
         </figcaption>
       )}

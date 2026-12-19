@@ -74,7 +74,7 @@ export function MakesEditor({
         )}
       </div>
       {value.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           No executions yet. An execution is a named, complete set of
           selections; save one from the configurator or add one here.
         </p>
@@ -82,7 +82,7 @@ export function MakesEditor({
       {value.map((make, index) => (
         <div
           key={index}
-          className="rounded-md border border-slate-200 dark:border-slate-800 p-3 grid grid-cols-[6rem_1fr_auto] gap-3 items-start"
+          className="rounded-md border border-border p-3 grid grid-cols-[6rem_1fr_auto] gap-3 items-start"
         >
           <div className="space-y-2">
             {isEditing ? (
@@ -96,7 +96,7 @@ export function MakesEditor({
                 {make.code}
               </Badge>
             )}
-            <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <div className="text-[11px] font-mono text-fg-muted">
               {formatPartDesignation({
                 itemNumber,
                 revision,
@@ -128,9 +128,7 @@ export function MakesEditor({
             <div className="grid grid-cols-2 gap-2">
               {model.families.map((family) => (
                 <div key={family.code} className="text-xs">
-                  <div className="text-slate-500 dark:text-slate-400 mb-0.5">
-                    {family.name}
-                  </div>
+                  <div className="text-fg-muted mb-0.5">{family.name}</div>
                   {isEditing ? (
                     <Select
                       value={make.selections[family.code] ?? ''}
@@ -152,7 +150,7 @@ export function MakesEditor({
                       {family.values.find(
                         (v) => v.code === make.selections[family.code],
                       )?.label ?? (
-                        <span className="text-amber-600">not selected</span>
+                        <span className="text-warning-fg">not selected</span>
                       )}
                     </div>
                   )}
@@ -181,7 +179,7 @@ export function MakesEditor({
                 aria-label="Remove execution"
                 onClick={() => onChange(value.filter((_, i) => i !== index))}
               >
-                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                <Trash2 className="h-4 w-4 text-danger-fg" />
               </Button>
             )}
           </div>

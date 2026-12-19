@@ -28,7 +28,7 @@ export function PartRelationshipsTab({
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <p className="text-slate-500 dark:text-slate-400">
+          <p className="text-fg-muted">
             Save the part first to manage relationships
           </p>
         </CardContent>

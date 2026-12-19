@@ -46,10 +46,10 @@ function CapturedFieldValue({
           className={cn(
             'px-3 py-1 rounded-md text-sm font-semibold',
             value === 'pass'
-              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300'
+              ? 'bg-success-soft text-success-fg'
               : value === 'fail'
-                ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-                : 'bg-slate-100 text-slate-500',
+                ? 'bg-danger-soft text-danger-fg'
+                : 'bg-surface-muted text-fg-muted',
           )}
         >
           {value === 'pass' ? 'Pass' : value === 'fail' ? 'Fail' : 'N/A'}
@@ -60,7 +60,7 @@ function CapturedFieldValue({
         <span
           className={cn(
             'text-sm font-medium',
-            value ? 'text-green-600 dark:text-green-400' : 'text-slate-400',
+            value ? 'text-success-fg' : 'text-fg-subtle',
           )}
         >
           {value ? 'Checked' : 'Unchecked'}
@@ -91,32 +91,32 @@ export function ExecutionDetailView({
       {/* Summary */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div>
-          <span className="text-xs text-slate-500 block">Status</span>
+          <span className="text-xs text-fg-muted block">Status</span>
           <Badge
             variant="secondary"
             className={cn(
               'font-medium mt-1',
               execution.status === 'Complete' || execution.status === 'Approved'
-                ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
+                ? 'bg-success-soft text-success-fg'
                 : execution.status === 'Incomplete' ||
                     execution.status === 'Rejected'
-                  ? 'bg-red-100 text-red-700'
+                  ? 'bg-danger-soft text-danger-fg'
                   : execution.status === 'Pending Approval'
-                    ? 'bg-amber-100 text-amber-700'
-                    : 'bg-yellow-100 text-yellow-700',
+                    ? 'bg-warning-soft text-warning-fg'
+                    : 'bg-warning-soft text-warning-fg',
             )}
           >
             {execution.status}
           </Badge>
         </div>
         <div>
-          <span className="text-xs text-slate-500 block">Started</span>
+          <span className="text-xs text-fg-muted block">Started</span>
           <span className="text-sm font-medium">
             {new Date(execution.startedAt).toLocaleString()}
           </span>
         </div>
         <div>
-          <span className="text-xs text-slate-500 block">Duration</span>
+          <span className="text-xs text-fg-muted block">Duration</span>
           <span className="text-sm font-medium tabular-nums">
             {execution.duration
               ? execution.duration < 60
@@ -126,7 +126,7 @@ export function ExecutionDetailView({
           </span>
         </div>
         <div>
-          <span className="text-xs text-slate-500 block">
+          <span className="text-xs text-fg-muted block">
             {execution.unitLabel ? 'Unit' : 'Data Fields'}
           </span>
           <span className="text-sm font-medium">
@@ -141,7 +141,7 @@ export function ExecutionDetailView({
             <CardTitle className="text-sm">Notes</CardTitle>
           </CardHeader>
           <CardContent>
-            <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+            <p className="text-fg-secondary whitespace-pre-wrap">
               {execution.notes}
             </p>
           </CardContent>
@@ -164,7 +164,7 @@ export function ExecutionDetailView({
           <Card key={step.id}>
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
-                <span className="flex items-center justify-center h-7 w-7 rounded-full bg-slate-100 text-slate-600 text-sm font-medium dark:bg-slate-700 dark:text-slate-300">
+                <span className="flex items-center justify-center h-7 w-7 rounded-full bg-surface-muted text-fg-secondary text-sm font-medium">
                   {index + 1}
                 </span>
                 {step.title || `Step ${index + 1}`}
@@ -177,7 +177,7 @@ export function ExecutionDetailView({
                     key={block.id}
                     className="flex items-center justify-between py-2 border-b last:border-0"
                   >
-                    <span className="text-sm text-slate-600 dark:text-slate-400">
+                    <span className="text-sm text-fg-secondary">
                       {block.fieldLabel || 'Field'}
                     </span>
                     <CapturedFieldValue block={block} value={entry.value} />
@@ -190,7 +190,7 @@ export function ExecutionDetailView({
       })}
 
       {Object.keys(stepData).length === 0 && (
-        <p className="text-slate-500 text-center py-8">
+        <p className="text-fg-muted text-center py-8">
           No data was captured during this execution.
         </p>
       )}

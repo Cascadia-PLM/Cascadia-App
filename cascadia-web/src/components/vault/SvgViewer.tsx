@@ -127,12 +127,12 @@ export function SvgViewer({
     <div
       ref={containerRef}
       className={cn(
-        'flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-900',
+        'flex flex-col overflow-hidden rounded-lg border border-border bg-surface-muted',
         isFullscreen && 'h-screen rounded-none',
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-surface px-2 py-1.5">
         <Button
           variant="ghost"
           size="icon"
@@ -146,7 +146,7 @@ export function SvgViewer({
         <button
           type="button"
           onClick={resetView}
-          className="min-w-14 rounded px-1 text-sm text-slate-600 tabular-nums hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
+          className="min-w-14 rounded px-1 text-sm text-fg-secondary tabular-nums hover:bg-surface-muted"
           title="Reset view"
         >
           {Math.round(zoom * 100)}%
@@ -184,7 +184,7 @@ export function SvgViewer({
           )}
         </Button>
 
-        <span className="ml-1 hidden items-center gap-1 text-xs text-slate-500 sm:flex dark:text-slate-400">
+        <span className="ml-1 hidden items-center gap-1 text-xs text-fg-muted sm:flex">
           <Move className="h-3 w-3" />
           Drag to pan
         </span>

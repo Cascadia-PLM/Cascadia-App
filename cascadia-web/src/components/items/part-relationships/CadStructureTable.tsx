@@ -67,11 +67,9 @@ const CLASS_LABEL: Record<CadFileStructureRow['class'], string> = {
 }
 
 const CLASS_STYLE: Record<CadFileStructureRow['class'], string> = {
-  external:
-    'border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-300',
-  library: 'border-sky-300 text-sky-700 dark:border-sky-700 dark:text-sky-300',
-  local:
-    'border-amber-300 text-amber-700 dark:border-amber-700 dark:text-amber-300',
+  external: 'border-border-strong text-fg-secondary',
+  library: 'border-accent text-accent-fg',
+  local: 'border-warning-border text-warning-fg',
 }
 
 /** A string property value, or null when the row has none / an empty one. */
@@ -250,12 +248,12 @@ function renderCell(
       >
         {depth > 0 ? (
           <CornerDownRight
-            className="h-3 w-3 shrink-0 text-slate-400"
+            className="h-3 w-3 shrink-0 text-fg-subtle"
             aria-hidden="true"
           />
         ) : null}
         <span
-          className="truncate font-medium text-slate-900 dark:text-white"
+          className="truncate font-medium text-fg"
           title={
             row.name !== row.label ? `${row.label} (${row.name})` : row.label
           }
@@ -264,7 +262,7 @@ function renderCell(
         </span>
         {row.name !== row.label ? (
           <span
-            className="truncate text-[11px] text-slate-400 dark:text-slate-500"
+            className="truncate text-[11px] text-fg-subtle"
             title={row.name}
           >
             {row.name}
@@ -282,14 +280,12 @@ function renderCell(
   }
   if (column.kind === 'qty') {
     return (
-      <span className="text-xs tabular-nums text-slate-600 dark:text-slate-300">
-        {display}
-      </span>
+      <span className="text-xs tabular-nums text-fg-secondary">{display}</span>
     )
   }
   if (column.kind === 'type') {
     if (missing) {
-      return <span className="text-xs text-slate-400">{MISSING}</span>
+      return <span className="text-xs text-fg-subtle">{MISSING}</span>
     }
     return (
       <Badge variant="outline" className="text-xs">
@@ -299,10 +295,10 @@ function renderCell(
   }
   return (
     <span
-      className="block truncate text-xs text-slate-600 dark:text-slate-400"
+      className="block truncate text-xs text-fg-secondary"
       title={missing ? undefined : display}
     >
-      {missing ? <span className="text-slate-400">{MISSING}</span> : display}
+      {missing ? <span className="text-fg-subtle">{MISSING}</span> : display}
     </span>
   )
 }
@@ -353,7 +349,7 @@ export function CadStructureTable({
   return (
     <div className="space-y-1.5" data-testid="cad-structure-table">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+        <span className="text-[11px] text-fg-subtle">
           {rows.length} {rows.length === 1 ? 'row' : 'rows'} from the drawing
         </span>
         <DropdownMenu>
@@ -361,7 +357,7 @@ export function CadStructureTable({
             <Button
               variant="ghost"
               size="sm"
-              className="h-7 px-2 text-xs font-medium text-slate-500"
+              className="h-7 px-2 text-xs font-medium text-fg-muted"
               data-testid="cad-structure-columns"
             >
               <Columns3 className="mr-1 h-3.5 w-3.5" />
@@ -372,7 +368,7 @@ export function CadStructureTable({
             align="end"
             className="max-h-80 w-52 overflow-y-auto"
           >
-            <DropdownMenuLabel className="text-xs font-normal text-slate-500 dark:text-slate-400">
+            <DropdownMenuLabel className="text-xs font-normal text-fg-muted">
               Show columns
             </DropdownMenuLabel>
             <DropdownMenuSeparator />

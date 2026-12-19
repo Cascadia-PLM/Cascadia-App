@@ -135,14 +135,14 @@ export function WorkOrderForm({
     >
       {/* Part selection */}
       <div>
-        <label className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1 block">
+        <label className="text-sm font-medium text-fg-secondary mb-1 block">
           Part
         </label>
         {selectedPart ? (
-          <div className="flex items-center gap-2 p-3 bg-slate-50 dark:bg-slate-800 rounded border">
+          <div className="flex items-center gap-2 p-3 bg-surface-muted rounded border">
             <span className="font-medium">{selectedPart.itemNumber}</span>
-            <span className="text-slate-500">{selectedPart.name}</span>
-            <span className="text-xs text-slate-400">
+            <span className="text-fg-muted">{selectedPart.name}</span>
+            <span className="text-xs text-fg-subtle">
               Rev {selectedPart.revision}
             </span>
             <Button
@@ -161,7 +161,7 @@ export function WorkOrderForm({
           </div>
         ) : (
           <div className="relative">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-fg-subtle" />
             <Input
               value={partSearch}
               onChange={(e) => setPartSearch(e.target.value)}
@@ -169,15 +169,15 @@ export function WorkOrderForm({
               className="pl-9"
             />
             {searching && (
-              <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-slate-400" />
+              <Loader2 className="absolute right-3 top-2.5 h-4 w-4 animate-spin text-fg-subtle" />
             )}
             {searchResults.length > 0 && (
-              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-slate-800 border rounded-lg shadow-lg max-h-48 overflow-auto">
+              <div className="absolute z-10 w-full mt-1 bg-surface border rounded-lg shadow-lg max-h-48 overflow-auto">
                 {searchResults.map((part) => (
                   <button
                     key={part.id}
                     type="button"
-                    className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm"
+                    className="w-full text-left px-3 py-2 hover:bg-surface-muted text-sm"
                     onClick={() => {
                       setPickedPart(part)
                       setPartSearch('')
@@ -186,7 +186,7 @@ export function WorkOrderForm({
                   >
                     <span className="font-medium">{part.itemNumber}</span>
                     {part.name && (
-                      <span className="text-slate-500 ml-2">{part.name}</span>
+                      <span className="text-fg-muted ml-2">{part.name}</span>
                     )}
                   </button>
                 ))}
@@ -306,22 +306,22 @@ export function WorkOrderForm({
       {/* Requires Sign-off */}
       <form.Field name="requiresSignOff">
         {(field) => (
-          <div className="flex items-center gap-3 p-4 bg-slate-50 dark:bg-slate-800 rounded-lg border">
+          <div className="flex items-center gap-3 p-4 bg-surface-muted rounded-lg border">
             <input
               type="checkbox"
               id="requiresSignOff"
               checked={field.state.value}
               onChange={(e) => field.handleChange(e.target.checked)}
-              className="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-sky-600 dark:text-sky-400 focus:ring-sky-500"
+              className="h-5 w-5 rounded border-border-strong text-accent-fg focus:ring-ring"
             />
             <div>
               <label
                 htmlFor="requiresSignOff"
-                className="text-sm font-medium text-slate-700 dark:text-slate-300"
+                className="text-sm font-medium text-fg-secondary"
               >
                 Requires Sign-off
               </label>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fg-muted">
                 Completed executions will require supervisor approval before
                 being finalized
               </p>

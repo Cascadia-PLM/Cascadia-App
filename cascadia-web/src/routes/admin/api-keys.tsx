@@ -88,15 +88,15 @@ function AdminApiKeysPage() {
       </div>
 
       {unscopedRoleKeys > 0 && (
-        <div className="flex items-start gap-2 p-4 rounded border border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/40">
-          <ShieldAlert className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-2 p-4 rounded border border-warning-border bg-warning-soft">
+          <ShieldAlert className="w-5 h-5 text-warning-fg shrink-0 mt-0.5" />
           <div className="text-sm">
-            <p className="font-medium text-amber-900 dark:text-amber-200">
+            <p className="font-medium text-warning-fg">
               {unscopedRoleKeys} active{' '}
               {unscopedRoleKeys === 1 ? 'key inherits' : 'keys inherit'} every
               role their owner holds
             </p>
-            <p className="text-amber-800 dark:text-amber-300 mt-1">
+            <p className="text-warning-fg mt-1">
               Role scope is separate from permission scope, so these clear
               role-gated actions — such as bypassing branch protection on import
               — regardless of how narrow their permissions are. Edit a key to

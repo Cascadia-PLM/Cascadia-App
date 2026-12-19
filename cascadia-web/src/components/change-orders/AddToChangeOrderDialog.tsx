@@ -101,17 +101,13 @@ export function AddToChangeOrderDialog({
 
         <div className="space-y-4 py-4">
           {/* Item info */}
-          <div className="bg-slate-50 dark:bg-slate-800 p-3 rounded-lg">
+          <div className="bg-surface-muted p-3 rounded-lg">
             <div className="flex items-center gap-2 mb-2">
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {item.itemNumber}
-              </span>
+              <span className="font-semibold text-fg">{item.itemNumber}</span>
               <Badge variant="outline">{item.itemType}</Badge>
             </div>
-            <div className="text-sm text-slate-600 dark:text-slate-400">
-              {item.name}
-            </div>
-            <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+            <div className="text-sm text-fg-secondary">{item.name}</div>
+            <div className="text-sm text-fg-muted mt-1">
               Current: Rev {formatRevision(item.revision)} ({item.state})
             </div>
           </div>
@@ -120,7 +116,7 @@ export function AddToChangeOrderDialog({
           <div className="space-y-2">
             <Label>Change Action</Label>
             {loadingOptions ? (
-              <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Resolving available actions...
               </div>
@@ -141,7 +137,7 @@ export function AddToChangeOrderDialog({
                 </SelectContent>
               </Select>
             ) : (
-              <div className="text-sm text-slate-500 dark:text-slate-400">
+              <div className="text-sm text-fg-muted">
                 {itemOptions?.blockedReason ??
                   `No change action is available for items in ${item.state} state.`}
               </div>
@@ -152,10 +148,8 @@ export function AddToChangeOrderDialog({
               revision it is recomputed against main at release. */}
           {targetInfo?.targetState && (
             <div className="text-sm">
-              <span className="text-slate-500 dark:text-slate-400">
-                Target:{' '}
-              </span>
-              <span className="font-medium text-slate-900 dark:text-slate-100">
+              <span className="text-fg-muted">Target: </span>
+              <span className="font-medium text-fg">
                 {targetInfo.targetRevision
                   ? `Rev ${targetInfo.targetRevision} (${targetInfo.targetState})`
                   : targetInfo.targetState}

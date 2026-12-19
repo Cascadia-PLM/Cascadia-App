@@ -92,20 +92,17 @@ export function ChangeOrdersChart({ data }: { data: Array<WeeklyDataPoint> }) {
               data={data}
               margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                className="stroke-slate-200 dark:stroke-slate-700"
-              />
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatShortDate}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
               />
               <YAxis
                 allowDecimals={false}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
               />
               <Tooltip
                 labelFormatter={(value) => formatDate(String(value))}
@@ -141,20 +138,17 @@ export function PartsReleasedChart({ data }: { data: Array<WeeklyDataPoint> }) {
               data={data}
               margin={{ top: 10, right: 10, left: -10, bottom: 0 }}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                className="stroke-slate-200 dark:stroke-slate-700"
-              />
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 dataKey="date"
                 tickFormatter={formatShortDate}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
               />
               <YAxis
                 allowDecimals={false}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
               />
               <Tooltip
                 labelFormatter={(value) => formatDate(String(value))}
@@ -185,7 +179,7 @@ export function PartTypeChart({ data }: { data: Array<CategoryDataPoint> }) {
           <CardDescription>Distribution of part types</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="h-[200px] flex items-center justify-center text-slate-500 dark:text-slate-400">
+          <div className="h-[200px] flex items-center justify-center text-fg-muted">
             No parts data available
           </div>
         </CardContent>
@@ -263,7 +257,7 @@ export function TasksByPriorityChart({
           <CardDescription>Task distribution by priority level</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="h-[200px] flex items-center justify-center text-slate-500 dark:text-slate-400">
+          <div className="h-[200px] flex items-center justify-center text-fg-muted">
             No open tasks
           </div>
         </CardContent>
@@ -285,21 +279,18 @@ export function TasksByPriorityChart({
               layout="vertical"
               margin={{ top: 10, right: 30, left: 60, bottom: 0 }}
             >
-              <CartesianGrid
-                strokeDasharray="3 3"
-                className="stroke-slate-200 dark:stroke-slate-700"
-              />
+              <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
               <XAxis
                 type="number"
                 allowDecimals={false}
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
               />
               <YAxis
                 dataKey="name"
                 type="category"
                 tick={{ fill: 'currentColor', fontSize: 12 }}
-                className="text-slate-600 dark:text-slate-400"
+                className="text-fg-secondary"
                 width={50}
               />
               <Tooltip contentStyle={TOOLTIP_CONTENT_STYLE} />

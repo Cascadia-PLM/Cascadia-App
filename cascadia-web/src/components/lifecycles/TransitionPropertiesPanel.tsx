@@ -177,7 +177,7 @@ export function TransitionPropertiesPanel({
 
   return (
     <Card className="w-96 shadow-lg max-h-[80vh] overflow-y-auto">
-      <CardHeader className="pb-3 sticky top-0 bg-white dark:bg-slate-900 z-10">
+      <CardHeader className="pb-3 sticky top-0 bg-surface z-10">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Transition Properties</CardTitle>
           <Button
@@ -215,7 +215,7 @@ export function TransitionPropertiesPanel({
             id="transitionDescription"
             value={transition.description || ''}
             onChange={(e) => handleChange({ description: e.target.value })}
-            className="w-full h-16 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none"
+            className="w-full h-16 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
             placeholder="What happens during this transition?"
           />
         </div>
@@ -242,7 +242,7 @@ export function TransitionPropertiesPanel({
             }}
             className="h-8 text-sm"
           />
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fg-muted">
             Minimum distinct approvals recorded at the source state before this
             transition can fire. Applies on top of any named approvers on that
             state. 0 means named approvers alone decide.
@@ -264,23 +264,20 @@ export function TransitionPropertiesPanel({
               Add Guard
             </Button>
           </div>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fg-muted">
             Conditions that must be met before this transition can occur
           </p>
 
           {transition.guards?.map((guard, index) => (
-            <div
-              key={guard.id}
-              className="border rounded-md bg-slate-50 dark:bg-slate-900"
-            >
+            <div key={guard.id} className="border rounded-md bg-surface-muted">
               <button
                 type="button"
                 onClick={() => toggleGuardExpanded(guard.id)}
-                className="w-full flex items-center justify-between p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="w-full flex items-center justify-between p-2 hover:bg-surface-muted"
               >
                 <span className="text-sm font-medium">{guard.name}</span>
                 <div className="flex items-center gap-1">
-                  <span className="text-xs text-slate-500">{guard.type}</span>
+                  <span className="text-xs text-fg-muted">{guard.type}</span>
                   {expandedGuards.has(guard.id) ? (
                     <ChevronUp className="h-4 w-4" />
                   ) : (
@@ -418,7 +415,7 @@ export function TransitionPropertiesPanel({
                     variant="ghost"
                     size="sm"
                     onClick={() => removeGuard(index)}
-                    className="h-6 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+                    className="h-6 text-xs text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                   >
                     <Trash2 className="h-3 w-3 mr-1" />
                     Remove Guard
@@ -445,7 +442,7 @@ export function TransitionPropertiesPanel({
                 Add Action
               </Button>
             </div>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fg-muted">
               Operations to perform during the transition
             </p>
 
@@ -533,7 +530,7 @@ export function TransitionPropertiesPanel({
                         </div>
 
                         {/* Template (read-only for now) */}
-                        <div className="text-xs text-slate-600 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 p-2 rounded">
+                        <div className="text-xs text-fg-secondary bg-surface-muted p-2 rounded">
                           <span className="font-medium">Template:</span>{' '}
                           Workflow Transition Notification
                         </div>
@@ -582,7 +579,7 @@ export function TransitionPropertiesPanel({
                                 SendNotificationConfig | undefined
                             )?.recipients ?? []
                           ).length === 0 && (
-                            <p className="text-xs text-slate-500 italic">
+                            <p className="text-xs text-fg-muted italic">
                               No recipients configured
                             </p>
                           )}
@@ -734,7 +731,7 @@ export function TransitionPropertiesPanel({
                                     },
                                   })
                                 }}
-                                className="h-6 w-6 p-0 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+                                className="h-6 w-6 p-0 text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                               >
                                 <Trash2 className="h-3 w-3" />
                               </Button>
@@ -742,7 +739,7 @@ export function TransitionPropertiesPanel({
                           ))}
                         </div>
 
-                        <p className="text-xs text-slate-500">
+                        <p className="text-xs text-fg-muted">
                           Recipients will only be notified if they have
                           permission to view the item.
                         </p>
@@ -755,7 +752,7 @@ export function TransitionPropertiesPanel({
                       variant="ghost"
                       size="sm"
                       onClick={() => removeAction(index)}
-                      className="h-6 text-xs text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+                      className="h-6 text-xs text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                     >
                       <Trash2 className="h-3 w-3 mr-1" />
                       Remove Action
@@ -774,7 +771,7 @@ export function TransitionPropertiesPanel({
         {isWorkflow && (
           <div className="space-y-1">
             <Label className="text-xs font-semibold">Approvals</Label>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-fg-muted">
               Approvals are enforced through state approvers: open the source
               state&apos;s properties and add the required approvers there.
               Every required approver must approve before the workflow can leave
@@ -790,7 +787,7 @@ export function TransitionPropertiesPanel({
             variant="ghost"
             size="sm"
             onClick={() => onDelete(transition.id)}
-            className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+            className="text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
           >
             <Trash2 className="h-4 w-4 mr-1" />
             Delete Transition

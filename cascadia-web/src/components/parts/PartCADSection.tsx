@@ -134,10 +134,8 @@ export function PartCADHiddenPrompt({ viewer }: { viewer: CADViewerState }) {
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
           <div>
-            <p className="font-medium text-slate-900 dark:text-white">
-              3D CAD Model Available
-            </p>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="font-medium text-fg">3D CAD Model Available</p>
+            <p className="text-sm text-fg-secondary">
               {files.length} viewable CAD{' '}
               {files.length === 1 ? 'file' : 'files'}
               {files.some((f) => f.source === 'cad_doc')

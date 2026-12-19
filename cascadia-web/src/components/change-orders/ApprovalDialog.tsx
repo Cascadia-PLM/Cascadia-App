@@ -144,10 +144,10 @@ export function ApprovalDialog({
 
           {/* Single option display */}
           {!hasMultipleOptions && (
-            <div className="p-3 bg-slate-50 dark:bg-slate-800 rounded-md">
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+            <div className="p-3 bg-surface-muted rounded-md">
+              <p className="text-sm text-fg-secondary">
                 Approving as:{' '}
-                <span className="font-medium text-slate-900 dark:text-white">
+                <span className="font-medium text-fg">
                   {canApproveAsUser
                     ? 'Yourself'
                     : canApproveAsRoles[0]?.name || 'Unknown'}
@@ -164,7 +164,7 @@ export function ApprovalDialog({
               value={comments}
               onChange={(e) => setComments(e.target.value)}
               placeholder="Add any notes about your decision..."
-              className="w-full h-24 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none"
+              className="w-full h-24 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
             />
           </div>
 

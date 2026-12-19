@@ -154,7 +154,7 @@ export function GapResultsTable({
               <ItemLink
                 itemType={gap.itemType}
                 itemId={gap.itemId}
-                className="text-cyan-600 dark:text-cyan-400 hover:underline font-medium"
+                className="text-accent-fg hover:underline font-medium"
               >
                 {gap.itemNumber}
               </ItemLink>
@@ -162,7 +162,7 @@ export function GapResultsTable({
                 itemType={gap.itemType}
                 itemId={gap.itemId}
                 target="_blank"
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+                className="text-fg-subtle hover:text-fg-secondary"
               >
                 <ExternalLink className="h-3 w-3" />
               </ItemLink>
@@ -180,7 +180,7 @@ export function GapResultsTable({
         header: 'Name',
         accessorFn: (row) => row.itemName ?? '',
         cell: ({ row }) => (
-          <span className="text-slate-700 dark:text-slate-300 truncate max-w-[200px] block">
+          <span className="text-fg-secondary truncate max-w-[200px] block">
             {row.original.itemName || '-'}
           </span>
         ),
@@ -194,9 +194,7 @@ export function GapResultsTable({
         header: 'Item Type',
         accessorFn: (row) => row.itemType,
         cell: ({ row }) => (
-          <span className="text-slate-700 dark:text-slate-300">
-            {row.original.itemType}
-          </span>
+          <span className="text-fg-secondary">{row.original.itemType}</span>
         ),
         enableSorting: true,
         enableFiltering: true,
@@ -217,7 +215,7 @@ export function GapResultsTable({
           const domain = row.original.domain
           const Icon = domainIcons[domain]
           return (
-            <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300">
+            <div className="flex items-center gap-1.5 text-sm text-fg-secondary">
               <Icon className="h-3.5 w-3.5" />
               <span>{domainLabels[domain]}</span>
             </div>
@@ -276,7 +274,7 @@ export function GapResultsTable({
         accessorFn: (row) => row.priority ?? '',
         cell: ({ row }) => {
           const priority = row.original.priority
-          if (!priority) return <span className="text-slate-400">-</span>
+          if (!priority) return <span className="text-fg-subtle">-</span>
           return (
             <Badge
               variant={priority === 'MustHave' ? 'destructive' : 'secondary'}
@@ -302,7 +300,7 @@ export function GapResultsTable({
         header: 'Suggested Action',
         accessorFn: (row) => row.suggestion,
         cell: ({ row }) => (
-          <span className="text-sm text-slate-600 dark:text-slate-400">
+          <span className="text-sm text-fg-secondary">
             {row.original.suggestion}
           </span>
         ),
@@ -323,7 +321,7 @@ export function GapResultsTable({
             onCheckedChange={toggleAll}
             aria-label="Select all gaps"
           />
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-fg-muted">
             {selectedIds.size > 0
               ? `${selectedIds.size} of ${gaps.length} selected`
               : `${gaps.length} gaps`}

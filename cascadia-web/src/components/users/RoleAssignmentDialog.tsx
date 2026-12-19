@@ -78,12 +78,12 @@ export function RoleAssignmentDialog({
 
         <div className="py-6 space-y-4">
           {roles.length === 0 ? (
-            <p className="text-sm text-slate-500">No roles available</p>
+            <p className="text-sm text-fg-muted">No roles available</p>
           ) : (
             roles.map((role) => (
               <label
                 key={role.id}
-                className="flex items-start gap-3 p-3 rounded-lg border border-slate-300 dark:border-slate-700 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900"
+                className="flex items-start gap-3 p-3 rounded-lg border border-border-strong cursor-pointer hover:bg-surface-muted"
               >
                 <Checkbox
                   checked={selectedRoles.has(role.id)}
@@ -91,11 +91,9 @@ export function RoleAssignmentDialog({
                   className="mt-0.5"
                 />
                 <div className="flex-1">
-                  <div className="font-medium text-slate-900 dark:text-slate-100">
-                    {role.name}
-                  </div>
+                  <div className="font-medium text-fg">{role.name}</div>
                   {role.description && (
-                    <div className="text-sm text-slate-500 dark:text-slate-400">
+                    <div className="text-sm text-fg-muted">
                       {role.description}
                     </div>
                   )}

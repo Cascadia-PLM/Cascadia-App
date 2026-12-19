@@ -36,15 +36,13 @@ export function CadReviewPanel({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          CAD Review
-        </h3>
+        <h3 className="text-sm font-semibold text-fg-secondary">CAD Review</h3>
         <Badge variant="outline" className="text-xs">
           {completedParts.length}/{parts.length} generated
         </Badge>
       </div>
 
-      <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="border border-border rounded-lg divide-y divide-border">
         {parts.map((part) => (
           <PartReviewRow
             key={part.tempId}
@@ -56,7 +54,7 @@ export function CadReviewPanel({
       </div>
 
       {failedParts.length > 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-xs text-warning-fg">
           {failedParts.length} part(s) failed. Regenerate them or proceed
           without.
         </p>
@@ -92,16 +90,14 @@ function PartReviewRow({
     <div className="px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 text-sm">
         {status === 'complete' ? (
-          <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+          <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
         ) : status === 'failed' ? (
-          <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+          <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
         ) : (
-          <SkipForward className="h-4 w-4 text-slate-400 flex-shrink-0" />
+          <SkipForward className="h-4 w-4 text-fg-subtle flex-shrink-0" />
         )}
 
-        <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
-          {part.name}
-        </span>
+        <span className="flex-1 truncate text-fg-secondary">{part.name}</span>
 
         {/* Generation method badge */}
         {status === 'complete' && part.cadGeneration?.generationMethod && (
@@ -151,7 +147,7 @@ function PartReviewRow({
             value={feedbackText}
             onChange={(e) => setFeedbackText(e.target.value)}
             placeholder="Optional: describe what to change..."
-            className="flex-1 text-xs px-2 py-1 border border-slate-300 dark:border-slate-600 rounded bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300"
+            className="flex-1 text-xs px-2 py-1 border border-border-strong rounded bg-surface text-fg-secondary"
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 onRegenerate(part.tempId, feedbackText || undefined)

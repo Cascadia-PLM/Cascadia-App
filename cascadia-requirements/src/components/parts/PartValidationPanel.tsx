@@ -139,15 +139,13 @@ export function PartValidationPanel({
   const getStatusIcon = (status?: string) => {
     switch (status) {
       case 'Passed':
-        return <CheckCircle2 className="h-4 w-4 text-green-500" />
+        return <CheckCircle2 className="h-4 w-4 text-success-fg" />
       case 'Failed':
-        return <XCircle className="h-4 w-4 text-red-500" />
+        return <XCircle className="h-4 w-4 text-danger-fg" />
       case 'Blocked':
-        return <div className="h-4 w-4 rounded-full bg-yellow-500" />
+        return <div className="h-4 w-4 rounded-full bg-warning" />
       default:
-        return (
-          <div className="h-4 w-4 rounded-full bg-slate-300 dark:bg-slate-600" />
-        )
+        return <div className="h-4 w-4 rounded-full bg-surface-stronger" />
     }
   }
 
@@ -211,34 +209,34 @@ export function PartValidationPanel({
       <CardContent className="space-y-4">
         {/* Summary */}
         {validatingTests.length > 0 && (
-          <div className="flex gap-4 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg">
+          <div className="flex gap-4 p-3 bg-surface-muted rounded-lg">
             <div className="text-center">
               <div className="text-xl font-bold">{summary.total}</div>
-              <div className="text-xs text-slate-500">Total</div>
+              <div className="text-xs text-fg-muted">Total</div>
             </div>
             <div className="text-center">
-              <div className="text-xl font-bold text-green-600 dark:text-green-400">
+              <div className="text-xl font-bold text-success-fg">
                 {summary.passed}
               </div>
-              <div className="text-xs text-slate-500">Passed</div>
+              <div className="text-xs text-fg-muted">Passed</div>
             </div>
             <div className="text-center">
-              <div className="text-xl font-bold text-red-600 dark:text-red-400">
+              <div className="text-xl font-bold text-danger-fg">
                 {summary.failed}
               </div>
-              <div className="text-xs text-slate-500">Failed</div>
+              <div className="text-xs text-fg-muted">Failed</div>
             </div>
             <div className="text-center">
-              <div className="text-xl font-bold text-yellow-600 dark:text-yellow-400">
+              <div className="text-xl font-bold text-warning-fg">
                 {summary.blocked}
               </div>
-              <div className="text-xs text-slate-500">Blocked</div>
+              <div className="text-xs text-fg-muted">Blocked</div>
             </div>
             <div className="text-center">
-              <div className="text-xl font-bold text-slate-400">
+              <div className="text-xl font-bold text-fg-subtle">
                 {summary.notRun}
               </div>
-              <div className="text-xs text-slate-500">Not Run</div>
+              <div className="text-xs text-fg-muted">Not Run</div>
             </div>
           </div>
         )}
@@ -247,7 +245,7 @@ export function PartValidationPanel({
         {showSearch && isEditable && (
           <div className="space-y-2">
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-fg-subtle" />
               <Input
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -255,7 +253,7 @@ export function PartValidationPanel({
                 className="pl-10"
               />
               {searching && (
-                <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-slate-400" />
+                <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-fg-subtle" />
               )}
             </div>
             {searchResults.length > 0 && (
@@ -263,13 +261,11 @@ export function PartValidationPanel({
                 {searchResults.map((tc) => (
                   <div
                     key={tc.id}
-                    className="flex items-center justify-between p-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="flex items-center justify-between p-2 hover:bg-surface-muted"
                   >
                     <div>
                       <span className="font-mono text-sm">{tc.itemNumber}</span>
-                      <span className="ml-2 text-slate-600 dark:text-slate-400">
-                        {tc.name}
-                      </span>
+                      <span className="ml-2 text-fg-secondary">{tc.name}</span>
                     </div>
                     <Button
                       size="sm"
@@ -305,10 +301,10 @@ export function PartValidationPanel({
         {/* Test list */}
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
           </div>
         ) : validatingTests.length === 0 ? (
-          <div className="text-center py-8 text-slate-500">
+          <div className="text-center py-8 text-fg-muted">
             No test cases linked to this part
           </div>
         ) : (
@@ -316,7 +312,7 @@ export function PartValidationPanel({
             {validatingTests.map((test) => (
               <div
                 key={test.id}
-                className="flex items-center justify-between p-3 border rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="flex items-center justify-between p-3 border rounded-lg hover:bg-surface-muted"
               >
                 <Link
                   to="/test-cases/$id"
@@ -325,9 +321,7 @@ export function PartValidationPanel({
                 >
                   {getStatusIcon(test.executionStatus)}
                   <span className="font-mono text-sm">{test.itemNumber}</span>
-                  <span className="text-slate-600 dark:text-slate-400">
-                    {test.name}
-                  </span>
+                  <span className="text-fg-secondary">{test.name}</span>
                   <Badge
                     variant={getStatusVariant(test.executionStatus) as any}
                   >
@@ -354,7 +348,7 @@ export function PartValidationPanel({
                     size="icon"
                     onClick={() => handleUnlinkTest(test.id!)}
                     disabled={unlinking === test.id}
-                    className="text-slate-400 hover:text-red-500"
+                    className="text-fg-subtle hover:text-danger-fg"
                   >
                     {unlinking === test.id ? (
                       <Loader2 className="h-4 w-4 animate-spin" />

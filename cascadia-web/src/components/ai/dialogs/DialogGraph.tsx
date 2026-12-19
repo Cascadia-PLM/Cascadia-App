@@ -50,24 +50,22 @@ const ChatNodeView = memo(({ data }: NodeProps<ChatNode>) => {
   return (
     <div
       className={cn(
-        'rounded-lg border-2 bg-white px-3 py-2 shadow-sm dark:bg-slate-900',
-        isRoot
-          ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-950'
-          : 'border-slate-300 dark:border-slate-600',
+        'rounded-lg border-2 bg-surface px-3 py-2 shadow-sm',
+        isRoot ? 'border-accent bg-accent-soft' : 'border-border-strong',
       )}
       style={{ width: NODE_WIDTH }}
     >
       <Handle
         type="target"
         position={vertical ? Position.Top : Position.Left}
-        className="!bg-slate-400"
+        className="!bg-surface-stronger"
       />
       <div className="flex items-center justify-between gap-2">
         {data.href ? (
           <button
             type="button"
             onClick={() => data.href && data.onOpen(data.href)}
-            className="truncate font-mono text-sm font-semibold text-cyan-700 hover:underline dark:text-cyan-400"
+            className="truncate font-mono text-sm font-semibold text-accent-fg hover:underline"
           >
             {data.label}
           </button>
@@ -88,19 +86,19 @@ const ChatNodeView = memo(({ data }: NodeProps<ChatNode>) => {
         )}
       </div>
       {data.sublabel && (
-        <div className="truncate text-xs text-slate-600 dark:text-slate-300">
+        <div className="truncate text-xs text-fg-secondary">
           {data.sublabel}
         </div>
       )}
       {data.itemType && (
-        <div className="text-[10px] uppercase tracking-wide text-slate-400">
+        <div className="text-[10px] uppercase tracking-wide text-fg-subtle">
           {data.itemType}
         </div>
       )}
       <Handle
         type="source"
         position={vertical ? Position.Bottom : Position.Right}
-        className="!bg-slate-400"
+        className="!bg-surface-stronger"
       />
     </div>
   )
@@ -164,7 +162,7 @@ function GraphCanvas({ payload, onNavigate }: DialogGraphProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-border">
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -183,9 +181,7 @@ function GraphCanvas({ payload, onNavigate }: DialogGraphProps) {
         </ReactFlow>
       </div>
       {payload.legend && (
-        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-          {payload.legend}
-        </p>
+        <p className="mt-2 text-xs text-fg-muted">{payload.legend}</p>
       )}
     </div>
   )

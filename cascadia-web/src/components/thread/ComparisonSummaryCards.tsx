@@ -36,16 +36,16 @@ function CoverageIndicator({
 
   return (
     <div className="flex items-center justify-between py-1">
-      <span className="text-xs text-slate-500">{label}</span>
+      <span className="text-xs text-fg-muted">{label}</span>
       <div className="flex items-center gap-2">
-        <span className="text-xs text-slate-400">{change.before}%</span>
-        <ArrowRight className="h-3 w-3 text-slate-400" />
+        <span className="text-xs text-fg-subtle">{change.before}%</span>
+        <ArrowRight className="h-3 w-3 text-fg-subtle" />
         <span
           className={cn(
             'text-xs font-medium',
-            isPositive && 'text-green-600 dark:text-green-400',
-            isNegative && 'text-red-600',
-            isUnchanged && 'text-slate-600',
+            isPositive && 'text-success-fg',
+            isNegative && 'text-danger-fg',
+            isUnchanged && 'text-fg-secondary',
           )}
         >
           {change.after}%
@@ -54,8 +54,8 @@ function CoverageIndicator({
           <span
             className={cn(
               'text-xs flex items-center',
-              isPositive && 'text-green-600 dark:text-green-400',
-              isNegative && 'text-red-600',
+              isPositive && 'text-success-fg',
+              isNegative && 'text-danger-fg',
             )}
           >
             {isPositive ? (
@@ -88,50 +88,50 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
     <div className="space-y-4">
       {/* Node changes */}
       <div className="grid grid-cols-4 gap-3">
-        <div className="p-3 rounded-lg bg-green-50 dark:bg-green-950 border border-green-200 dark:border-green-800">
-          <div className="flex items-center gap-2 text-green-600 dark:text-green-400">
+        <div className="p-3 rounded-lg bg-success-soft border border-success-border">
+          <div className="flex items-center gap-2 text-success-fg">
             <Plus className="h-4 w-4" />
             <span className="text-sm font-medium">Added</span>
           </div>
-          <p className="text-2xl font-bold text-green-700 dark:text-green-300 mt-1">
+          <p className="text-2xl font-bold text-success-fg mt-1">
             {stats.nodesAdded}
           </p>
-          <p className="text-xs text-green-600 dark:text-green-500">nodes</p>
+          <p className="text-xs text-success-fg">nodes</p>
         </div>
 
-        <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800">
-          <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+        <div className="p-3 rounded-lg bg-danger-soft border border-danger-border">
+          <div className="flex items-center gap-2 text-danger-fg">
             <Minus className="h-4 w-4" />
             <span className="text-sm font-medium">Removed</span>
           </div>
-          <p className="text-2xl font-bold text-red-700 dark:text-red-300 mt-1">
+          <p className="text-2xl font-bold text-danger-fg mt-1">
             {stats.nodesRemoved}
           </p>
-          <p className="text-xs text-red-600 dark:text-red-500">nodes</p>
+          <p className="text-xs text-danger-fg">nodes</p>
         </div>
 
-        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800">
-          <div className="flex items-center gap-2 text-amber-600 dark:text-amber-400">
+        <div className="p-3 rounded-lg bg-warning-soft border border-warning-border">
+          <div className="flex items-center gap-2 text-warning-fg">
             <RefreshCw className="h-4 w-4" />
             <span className="text-sm font-medium">Modified</span>
           </div>
-          <p className="text-2xl font-bold text-amber-700 dark:text-amber-300 mt-1">
+          <p className="text-2xl font-bold text-warning-fg mt-1">
             {stats.nodesModified}
           </p>
-          <p className="text-xs text-amber-600 dark:text-amber-500">
+          <p className="text-xs text-warning-fg">
             nodes ({stats.totalFieldChanges} fields)
           </p>
         </div>
 
-        <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
-          <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+        <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
+          <div className="flex items-center gap-2 text-fg-secondary">
             <GitCompare className="h-4 w-4" />
             <span className="text-sm font-medium">Total</span>
           </div>
-          <p className="text-2xl font-bold text-slate-700 dark:text-slate-300 mt-1">
+          <p className="text-2xl font-bold text-fg-secondary mt-1">
             {stats.totalNodes}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fg-muted">
             {stats.nodesUnchanged} unchanged
           </p>
         </div>
@@ -159,24 +159,24 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
             return (
               <div
                 key={domain}
-                className="p-2 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700"
+                className="p-2 rounded-lg bg-surface-muted border border-border-strong"
               >
-                <p className="text-xs font-medium text-slate-500 uppercase mb-1">
+                <p className="text-xs font-medium text-fg-muted uppercase mb-1">
                   {domain}
                 </p>
                 <div className="flex gap-2 text-xs">
                   {domainStats.added > 0 && (
-                    <span className="text-green-600 dark:text-green-400">
+                    <span className="text-success-fg">
                       +{domainStats.added}
                     </span>
                   )}
                   {domainStats.removed > 0 && (
-                    <span className="text-red-600 dark:text-red-400">
+                    <span className="text-danger-fg">
                       -{domainStats.removed}
                     </span>
                   )}
                   {domainStats.modified > 0 && (
-                    <span className="text-amber-600 dark:text-amber-400">
+                    <span className="text-warning-fg">
                       ~{domainStats.modified}
                     </span>
                   )}
@@ -191,25 +191,25 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
       {(stats.relationshipsAdded > 0 ||
         stats.relationshipsRemoved > 0 ||
         stats.relationshipsModified > 0) && (
-        <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+        <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
+          <p className="text-sm font-medium text-fg-secondary mb-2">
             Relationship Changes
           </p>
           <div className="flex gap-4 text-sm">
             {stats.relationshipsAdded > 0 && (
-              <span className="text-green-600 dark:text-green-400 flex items-center gap-1">
+              <span className="text-success-fg flex items-center gap-1">
                 <Plus className="h-3 w-3" />
                 {stats.relationshipsAdded} added
               </span>
             )}
             {stats.relationshipsRemoved > 0 && (
-              <span className="text-red-600 dark:text-red-400 flex items-center gap-1">
+              <span className="text-danger-fg flex items-center gap-1">
                 <Minus className="h-3 w-3" />
                 {stats.relationshipsRemoved} removed
               </span>
             )}
             {stats.relationshipsModified > 0 && (
-              <span className="text-amber-600 dark:text-amber-400 flex items-center gap-1">
+              <span className="text-warning-fg flex items-center gap-1">
                 <RefreshCw className="h-3 w-3" />
                 {stats.relationshipsModified} modified
               </span>
@@ -219,8 +219,8 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
       )}
 
       {/* Coverage changes */}
-      <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
-        <p className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+      <div className="p-3 rounded-lg bg-surface-muted border border-border-strong">
+        <p className="text-sm font-medium text-fg-secondary mb-2">
           Coverage Changes
         </p>
         <div className="space-y-1">
@@ -241,10 +241,10 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
 
       {/* No changes message */}
       {!hasChanges && (
-        <div className="p-4 text-center text-slate-500 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-700">
-          <GitCompare className="h-8 w-8 mx-auto mb-2 text-slate-400" />
+        <div className="p-4 text-center text-fg-muted bg-surface-muted rounded-lg border border-border-strong">
+          <GitCompare className="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
           <p className="text-sm">No changes detected between these versions.</p>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-fg-subtle mt-1">
             The digital thread structure is identical.
           </p>
         </div>

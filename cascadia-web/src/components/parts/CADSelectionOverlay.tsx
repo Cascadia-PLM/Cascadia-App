@@ -56,27 +56,27 @@ export function CADSelectionCaption({
   if (!node.part && node.resolution === 'unmatched') return null
 
   return (
-    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 max-w-[min(32rem,calc(100%-2rem))] bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">
+    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 max-w-[min(32rem,calc(100%-2rem))] bg-surface/90 backdrop-blur-sm px-3 py-2 rounded-lg shadow-lg">
       {node.part ? (
         <div className="flex items-center gap-2 min-w-0">
-          <span className="text-xs font-semibold text-slate-900 dark:text-white shrink-0">
+          <span className="text-xs font-semibold text-fg shrink-0">
             {node.part.itemNumber}
           </span>
-          <span className="text-xs text-slate-600 dark:text-slate-400 truncate">
+          <span className="text-xs text-fg-secondary truncate">
             {node.part.name ?? node.name}
           </span>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+          <span className="text-[11px] text-fg-subtle shrink-0">
             Rev {node.part.revision}
           </span>
           <StateBadge itemType={node.part.itemType} state={node.part.state} />
         </div>
       ) : (
         <div className="flex items-center gap-2 min-w-0">
-          <HelpCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-          <span className="text-xs font-medium text-slate-700 dark:text-slate-300 truncate">
+          <HelpCircle className="h-3.5 w-3.5 text-warning-fg shrink-0" />
+          <span className="text-xs font-medium text-fg-secondary truncate">
             {node.name}
           </span>
-          <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+          <span className="text-[11px] text-fg-muted shrink-0">
             {node.resolution === 'excluded'
               ? 'not a BOM part'
               : 'no matching part'}

@@ -50,9 +50,7 @@ export function ConditionPicker({
 
   if (model.families.length === 0) {
     return (
-      <p className="text-xs text-slate-500 dark:text-slate-400">
-        No option families declared yet.
-      </p>
+      <p className="text-xs text-fg-muted">No option families declared yet.</p>
     )
   }
 
@@ -60,9 +58,9 @@ export function ConditionPicker({
     <div className="space-y-3">
       {model.families.map((family) => (
         <div key={family.code}>
-          <div className="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+          <div className="text-xs font-medium text-fg-secondary mb-1">
             {family.name}
-            <span className="ml-1 font-mono text-slate-400">{family.code}</span>
+            <span className="ml-1 font-mono text-fg-subtle">{family.code}</span>
           </div>
           <div className="flex flex-wrap gap-x-3 gap-y-1">
             {family.values.map((v) => (

@@ -112,10 +112,8 @@ export function ColumnMappingStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-6">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-          Map columns to fields
-        </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <h3 className="text-lg font-semibold text-fg">Map columns to fields</h3>
+        <p className="text-sm text-fg-secondary mt-1">
           Review auto-detected mappings and adjust as needed
         </p>
       </div>
@@ -123,25 +121,23 @@ export function ColumnMappingStep({
       {/* Stats */}
       <div className="flex items-center justify-center gap-6 text-sm">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-          <span className="text-slate-600 dark:text-slate-400">
+          <Sparkles className="h-4 w-4 text-accent-fg" />
+          <span className="text-fg-secondary">
             {stats.autoDetected} auto-detected
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
-          <span className="text-slate-600 dark:text-slate-400">
-            {stats.totalMapped} mapped
-          </span>
+          <Check className="h-4 w-4 text-success-fg" />
+          <span className="text-fg-secondary">{stats.totalMapped} mapped</span>
         </div>
       </div>
 
       {/* Required fields warning */}
       {!allMapped && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800">
+        <div className="p-3 rounded-lg bg-warning-soft border border-warning-border">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-            <span className="text-sm text-amber-800 dark:text-amber-200">
+            <AlertTriangle className="h-4 w-4 text-warning-fg" />
+            <span className="text-sm text-warning-fg">
               Required fields not mapped: {missingFields.join(', ')}
             </span>
           </div>
@@ -150,11 +146,11 @@ export function ColumnMappingStep({
 
       {/* Custom attributes info */}
       {unmappedForAttributes.length > 0 && (
-        <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
+        <div className="p-3 rounded-lg bg-accent-soft border border-accent">
           <div className="flex items-start gap-2">
-            <Info className="h-4 w-4 text-blue-600 dark:text-blue-400 mt-0.5" />
+            <Info className="h-4 w-4 text-accent-fg mt-0.5" />
             <div>
-              <span className="text-sm text-blue-800 dark:text-blue-200">
+              <span className="text-sm text-accent-fg">
                 {unmappedForAttributes.length} unmapped column
                 {unmappedForAttributes.length > 1 ? 's' : ''} will become custom
                 attributes:
@@ -164,7 +160,7 @@ export function ColumnMappingStep({
                   <Badge
                     key={sourceColumn}
                     variant="secondary"
-                    className="text-xs bg-blue-100 text-blue-700 dark:bg-blue-800 dark:text-blue-200"
+                    className="text-xs bg-accent-soft text-accent-fg"
                   >
                     {sourceColumn} → {attributeKey}
                   </Badge>
@@ -178,21 +174,21 @@ export function ColumnMappingStep({
       {/* Mapping Table */}
       <div className="border rounded-lg max-h-[40vh] overflow-y-auto">
         <table className="w-full">
-          <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0 z-10">
+          <thead className="bg-surface-muted sticky top-0 z-10">
             <tr>
-              <th className="px-4 py-3 text-left text-sm font-medium text-slate-600 dark:text-slate-400 w-1/3">
+              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary w-1/3">
                 Source Column
               </th>
               <th className="px-2 py-3 w-10"></th>
-              <th className="px-4 py-3 text-left text-sm font-medium text-slate-600 dark:text-slate-400 w-1/3">
+              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary w-1/3">
                 Target Field
               </th>
-              <th className="px-4 py-3 text-left text-sm font-medium text-slate-600 dark:text-slate-400">
+              <th className="px-4 py-3 text-left text-sm font-medium text-fg-secondary">
                 Sample Data
               </th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+          <tbody className="divide-y divide-border">
             {mappings.map((mapping) => {
               const { itemFields: availableItemFields, bomFields } =
                 getAvailableFields(mapping)
@@ -209,11 +205,11 @@ export function ColumnMappingStep({
               return (
                 <tr
                   key={mapping.sourceIndex}
-                  className="hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  className="hover:bg-surface-muted"
                 >
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-fg">
                         {mapping.sourceColumn}
                       </span>
                       {mapping.confidence >= 0.8 && mapping.targetField && (
@@ -225,7 +221,7 @@ export function ColumnMappingStep({
                     </div>
                   </td>
                   <td className="px-2 py-3">
-                    <ArrowRight className="h-4 w-4 text-slate-400" />
+                    <ArrowRight className="h-4 w-4 text-fg-subtle" />
                   </td>
                   <td className="px-4 py-3">
                     <Select
@@ -237,14 +233,14 @@ export function ColumnMappingStep({
                       <SelectTrigger
                         className={cn(
                           'w-full',
-                          !mapping.targetField && 'text-slate-400',
+                          !mapping.targetField && 'text-fg-subtle',
                         )}
                       >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="skip">
-                          <span className="text-slate-400">
+                          <span className="text-fg-subtle">
                             Skip this column
                           </span>
                         </SelectItem>
@@ -289,12 +285,12 @@ export function ColumnMappingStep({
                     </Select>
                   </td>
                   <td className="px-4 py-3">
-                    <span className="text-sm text-slate-500 dark:text-slate-400 truncate block max-w-[200px]">
+                    <span className="text-sm text-fg-muted truncate block max-w-[200px]">
                       {sampleValue !== undefined ? String(sampleValue) : '-'}
                     </span>
                     {fieldConfig?.type === 'enum' &&
                       sampleValue !== undefined && (
-                        <span className="text-xs text-slate-400">
+                        <span className="text-xs text-fg-subtle">
                           Expected: {fieldConfig.enumValues?.join(', ')}
                         </span>
                       )}
@@ -307,7 +303,7 @@ export function ColumnMappingStep({
       </div>
 
       {/* Field Legend */}
-      <div className="text-sm text-slate-600 dark:text-slate-400">
+      <div className="text-sm text-fg-secondary">
         <p className="font-medium mb-2">Field types:</p>
         <div className="flex flex-wrap gap-4">
           <div className="flex items-center gap-2">

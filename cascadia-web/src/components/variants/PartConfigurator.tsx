@@ -103,7 +103,7 @@ export function PartConfigurator({
       label: 'Item',
       width: 'flex-[2] min-w-[180px]',
       renderCell: (node) => (
-        <span className="font-medium text-slate-900 dark:text-white truncate">
+        <span className="font-medium text-fg truncate">
           {node.designation ?? node.itemNumber}
         </span>
       ),
@@ -113,9 +113,7 @@ export function PartConfigurator({
       label: 'Name',
       width: 'flex-[2] min-w-[140px]',
       renderCell: (node) => (
-        <span className="truncate text-slate-600 dark:text-slate-400">
-          {node.name}
-        </span>
+        <span className="truncate text-fg-secondary">{node.name}</span>
       ),
     },
     {
@@ -124,7 +122,7 @@ export function PartConfigurator({
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">{node.quantity ?? '—'}</span>
+        <span className="text-xs text-fg-muted">{node.quantity ?? '—'}</span>
       ),
     },
     {
@@ -145,7 +143,7 @@ export function PartConfigurator({
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">{node.revision}</span>
+        <span className="text-xs text-fg-muted">{node.revision}</span>
       ),
     },
     {
@@ -181,9 +179,9 @@ export function PartConfigurator({
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
         {model.families.map((family) => (
           <div key={family.code}>
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-1">
+            <div className="text-xs text-fg-muted mb-1">
               {family.name}
-              {family.required && <span className="text-red-500"> *</span>}
+              {family.required && <span className="text-danger-fg"> *</span>}
             </div>
             <Select
               value={selections[family.code] ?? ''}
@@ -212,7 +210,7 @@ export function PartConfigurator({
             {[...validation.errors, ...validation.warnings].map((issue, i) => (
               <li
                 key={i}
-                className={`flex items-center gap-2 text-sm ${issue.severity === 'error' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'}`}
+                className={`flex items-center gap-2 text-sm ${issue.severity === 'error' ? 'text-danger-fg' : 'text-warning-fg'}`}
               >
                 <AlertTriangle className="h-4 w-4 flex-shrink-0" />
                 {issue.message}
@@ -222,7 +220,7 @@ export function PartConfigurator({
         )}
 
       {resolved.data && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-fg-secondary">
           <Badge variant={validation?.valid ? 'success' : 'warning'}>
             {validation?.valid ? 'Valid configuration' : 'Incomplete'}
           </Badge>
@@ -236,7 +234,7 @@ export function PartConfigurator({
             </Badge>
           )}
           {resolved.data.findings.map((f, i) => (
-            <span key={i} className="text-amber-600 dark:text-amber-400">
+            <span key={i} className="text-warning-fg">
               {f.itemNumber}: {f.message}
             </span>
           ))}
@@ -244,7 +242,7 @@ export function PartConfigurator({
       )}
 
       {hasSelection ? (
-        <div className="rounded-md border border-slate-200 dark:border-slate-800">
+        <div className="rounded-md border border-border">
           <BomTreeView
             nodes={nodes}
             expandedNodes={expandedNodes}
@@ -262,7 +260,7 @@ export function PartConfigurator({
           />
         </div>
       ) : (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           Select options to preview the resolved BOM.
         </p>
       )}
@@ -271,7 +269,7 @@ export function PartConfigurator({
         {onSaveAsMake && (
           <>
             <div>
-              <div className="text-xs text-slate-500 mb-1">Execution code</div>
+              <div className="text-xs text-fg-muted mb-1">Execution code</div>
               <Input
                 className="h-8 w-28 text-sm font-mono"
                 placeholder="MK1"
@@ -280,7 +278,7 @@ export function PartConfigurator({
               />
             </div>
             <div>
-              <div className="text-xs text-slate-500 mb-1">Name</div>
+              <div className="text-xs text-fg-muted mb-1">Name</div>
               <Input
                 className="h-8 w-40 text-sm"
                 placeholder="Black"

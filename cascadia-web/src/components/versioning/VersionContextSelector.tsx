@@ -273,14 +273,14 @@ export function VersionContextSelector({
     if (variant === 'breadcrumb') {
       return (
         <div className={`flex items-center gap-1 ${className || ''}`}>
-          <div className="h-4 w-16 animate-pulse bg-slate-200 dark:bg-slate-700 rounded" />
+          <div className="h-4 w-16 animate-pulse bg-surface-strong rounded" />
         </div>
       )
     }
     return (
       <div className={`flex items-center gap-2 ${className || ''}`}>
-        {showLabel && <span className="text-sm text-slate-500">Version:</span>}
-        <div className="h-9 w-48 animate-pulse bg-slate-200 dark:bg-slate-700 rounded-md" />
+        {showLabel && <span className="text-sm text-fg-muted">Version:</span>}
+        <div className="h-9 w-48 animate-pulse bg-surface-strong rounded-md" />
       </div>
     )
   }
@@ -290,13 +290,11 @@ export function VersionContextSelector({
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors outline-none"
+          className="flex items-center gap-1 text-fg-secondary hover:text-fg transition-colors outline-none"
           disabled={disabled}
         >
           <GitBranch className="h-4 w-4" />
-          <span className="font-medium text-slate-900 dark:text-white">
-            {getDisplayLabel()}
-          </span>
+          <span className="font-medium text-fg">{getDisplayLabel()}</span>
           <ChevronDown className="h-4 w-4" />
         </DropdownMenuTrigger>
         <DropdownMenuContent
@@ -306,14 +304,14 @@ export function VersionContextSelector({
           {/* Main branch */}
           {mainBranch && (
             <>
-              <DropdownMenuLabel className="text-xs text-slate-500">
+              <DropdownMenuLabel className="text-xs text-fg-muted">
                 Main Branch
               </DropdownMenuLabel>
               <DropdownMenuItem
                 onClick={() => handleBreadcrumbSelect('main')}
                 className="cursor-pointer"
               >
-                <Check className="h-4 w-4 text-green-500 mr-2" />
+                <Check className="h-4 w-4 text-success-fg mr-2" />
                 <span>Main</span>
               </DropdownMenuItem>
             </>
@@ -323,7 +321,7 @@ export function VersionContextSelector({
           {changeOrderBranches.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">
+              <DropdownMenuLabel className="text-xs text-fg-muted">
                 Change Orders
               </DropdownMenuLabel>
               {changeOrderBranches.map((branch) => (
@@ -348,7 +346,7 @@ export function VersionContextSelector({
           {workspaceBranches.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">
+              <DropdownMenuLabel className="text-xs text-fg-muted">
                 Workspaces
               </DropdownMenuLabel>
               {workspaceBranches.map((branch) => (
@@ -368,7 +366,7 @@ export function VersionContextSelector({
           {releaseBranches.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">
+              <DropdownMenuLabel className="text-xs text-fg-muted">
                 Release Branches
               </DropdownMenuLabel>
               {releaseBranches.map((branch) => (
@@ -388,7 +386,7 @@ export function VersionContextSelector({
           {tags.length > 0 && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="text-xs text-slate-500">
+              <DropdownMenuLabel className="text-xs text-fg-muted">
                 Baselines / Tags
               </DropdownMenuLabel>
               {tags.map((tag) => (
@@ -397,7 +395,7 @@ export function VersionContextSelector({
                   onClick={() => handleBreadcrumbSelect('tag', tag.id)}
                   className="cursor-pointer"
                 >
-                  <Tag className="h-4 w-4 text-blue-500 mr-2" />
+                  <Tag className="h-4 w-4 text-accent-fg mr-2" />
                   <span>{tag.name}</span>
                 </DropdownMenuItem>
               ))}
@@ -411,7 +409,7 @@ export function VersionContextSelector({
   // Default variant - form-style select
   return (
     <div className={`flex items-center gap-2 ${className || ''}`}>
-      {showLabel && <span className="text-sm text-slate-500">Version:</span>}
+      {showLabel && <span className="text-sm text-fg-muted">Version:</span>}
       <Select
         value={selectValue}
         onValueChange={handleChange}
@@ -419,7 +417,7 @@ export function VersionContextSelector({
       >
         <SelectTrigger className="w-56">
           <div className="flex items-center gap-2">
-            <GitBranch className="h-4 w-4 text-slate-500" />
+            <GitBranch className="h-4 w-4 text-fg-muted" />
             <SelectValue>{getDisplayLabel()}</SelectValue>
           </div>
         </SelectTrigger>
@@ -433,7 +431,7 @@ export function VersionContextSelector({
             {mainBranch && (
               <SelectItem value="main">
                 <div className="flex items-center gap-2">
-                  <Check className="h-4 w-4 text-green-500" />
+                  <Check className="h-4 w-4 text-success-fg" />
                   <span>Main</span>
                 </div>
               </SelectItem>
@@ -509,7 +507,7 @@ export function VersionContextSelector({
               {tags.map((tag) => (
                 <SelectItem key={tag.id} value={`tag:${tag.id}`}>
                   <div className="flex items-center gap-2">
-                    <Tag className="h-4 w-4 text-blue-500" />
+                    <Tag className="h-4 w-4 text-accent-fg" />
                     <span>{tag.name}</span>
                   </div>
                 </SelectItem>

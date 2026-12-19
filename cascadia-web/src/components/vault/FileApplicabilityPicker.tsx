@@ -121,7 +121,7 @@ export function FileApplicabilityPicker({
         <div className="space-y-4">
           <div>
             <div className="text-sm font-medium">File applicability</div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Common files are used by every execution. Otherwise the file is
               used when any rule below matches the selected options.
             </p>
@@ -134,7 +134,7 @@ export function FileApplicabilityPicker({
 
           {activeMakes.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <div className="text-xs font-medium text-fg-secondary">
                 Execution shortcuts
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -143,7 +143,7 @@ export function FileApplicabilityPicker({
                   return (
                     <label
                       key={make.code}
-                      className="flex items-start gap-2 rounded-md border border-slate-200 dark:border-slate-800 p-2 text-sm cursor-pointer"
+                      className="flex items-start gap-2 rounded-md border border-border p-2 text-sm cursor-pointer"
                     >
                       <Checkbox
                         checked={hasCondition(condition)}
@@ -152,7 +152,7 @@ export function FileApplicabilityPicker({
                       <span className="min-w-0">
                         <span className="font-mono">{make.code}</span>
                         {make.name && (
-                          <span className="block truncate text-xs text-slate-500">
+                          <span className="block truncate text-xs text-fg-muted">
                             {make.name}
                           </span>
                         )}
@@ -166,13 +166,13 @@ export function FileApplicabilityPicker({
 
           {draft && (
             <div className="space-y-2">
-              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <div className="text-xs font-medium text-fg-secondary">
                 Current rules
               </div>
               {draft.any.map((condition, index) => (
                 <div
                   key={`${optionConditionKey(condition)}-${index}`}
-                  className="flex items-start justify-between gap-2 rounded-md bg-slate-50 dark:bg-slate-900 p-2"
+                  className="flex items-start justify-between gap-2 rounded-md bg-surface-muted p-2"
                 >
                   <OptionConditionChips condition={condition} model={model} />
                   <Button
@@ -190,8 +190,8 @@ export function FileApplicabilityPicker({
             </div>
           )}
 
-          <div className="space-y-2 rounded-md border border-slate-200 dark:border-slate-800 p-3">
-            <div className="text-xs font-medium text-slate-700 dark:text-slate-300">
+          <div className="space-y-2 rounded-md border border-border p-3">
+            <div className="text-xs font-medium text-fg-secondary">
               Add an option rule
             </div>
             <ConditionPicker

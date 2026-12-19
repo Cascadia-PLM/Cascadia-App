@@ -19,11 +19,11 @@ export function BreadcrumbLink({
       <Link
         to={to}
         params={params}
-        className="text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors"
+        className="text-fg-secondary hover:text-fg transition-colors"
       >
         {label}
       </Link>
-      {showChevron && <ChevronRight className="h-4 w-4 text-slate-400" />}
+      {showChevron && <ChevronRight className="h-4 w-4 text-fg-subtle" />}
     </>
   )
 }

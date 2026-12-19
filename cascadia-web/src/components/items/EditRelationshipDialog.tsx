@@ -167,12 +167,11 @@ export function EditRelationshipDialog({
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               className={cn(
-                quantityInvalid &&
-                  'border-red-500 focus-visible:ring-red-500 dark:border-red-500',
+                quantityInvalid && 'border-danger focus-visible:ring-danger',
               )}
             />
             {quantityInvalid && (
-              <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+              <p className="mt-1 text-xs text-danger-fg">
                 {isBom
                   ? 'A BOM line needs a decimal quantity, e.g. 4 or 2.5'
                   : 'Quantity must be a decimal, e.g. 4 or 2.5'}
@@ -222,7 +221,7 @@ export function EditRelationshipDialog({
                   ))}
               </SelectContent>
             </Select>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-fg-muted">
               Pins this BOM line to an execution of the target revision.
             </p>
           </div>
@@ -230,14 +229,12 @@ export function EditRelationshipDialog({
 
         {relationship.option && (
           <div className="text-sm">
-            <span className="text-slate-500 dark:text-slate-400 mr-2">
-              Option condition
-            </span>
+            <span className="text-fg-muted mr-2">Option condition</span>
             <OptionConditionChips
               condition={relationship.option}
               model={optionModel}
             />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs text-fg-muted">
               Change it from the option icon on the line.
             </p>
           </div>

@@ -107,11 +107,11 @@ export function ChangeAlertPanel({
   const getStatusIcon = (status: string) => {
     switch (status) {
       case 'pending':
-        return <Clock className="h-4 w-4 text-amber-500" />
+        return <Clock className="h-4 w-4 text-warning-fg" />
       case 'acknowledged':
-        return <Check className="h-4 w-4 text-green-500" />
+        return <Check className="h-4 w-4 text-success-fg" />
       case 'dismissed':
-        return <X className="h-4 w-4 text-slate-400" />
+        return <X className="h-4 w-4 text-fg-subtle" />
       default:
         return null
     }
@@ -123,7 +123,7 @@ export function ChangeAlertPanel({
         <div className="flex items-center justify-between">
           <div>
             <CardTitle className="flex items-center gap-2">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
+              <AlertTriangle className="h-5 w-5 text-warning-fg" />
               Change Alerts
               {counts.pending > 0 && (
                 <Badge variant="warning">{counts.pending} pending</Badge>
@@ -149,8 +149,8 @@ export function ChangeAlertPanel({
               className={cn(
                 'text-xs px-3 py-1 rounded-full transition-colors',
                 filter === f
-                  ? 'bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300'
-                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:hover:bg-slate-700 dark:bg-slate-800 dark:text-slate-400',
+                  ? 'bg-accent-soft text-accent-fg'
+                  : 'bg-surface-muted text-fg-secondary hover:bg-surface-strong',
               )}
               onClick={() => setFilter(f)}
             >
@@ -161,9 +161,9 @@ export function ChangeAlertPanel({
       </CardHeader>
       <CardContent>
         {loading ? (
-          <p className="text-slate-500 text-center py-4">Loading alerts...</p>
+          <p className="text-fg-muted text-center py-4">Loading alerts...</p>
         ) : alerts.length === 0 ? (
-          <p className="text-slate-500 text-center py-8">
+          <p className="text-fg-muted text-center py-8">
             {filter
               ? `No ${filter} alerts.`
               : 'No change alerts for this work instruction.'}
@@ -176,8 +176,8 @@ export function ChangeAlertPanel({
                 className={cn(
                   'flex items-start gap-3 p-3 rounded-lg border',
                   alert.status === 'pending'
-                    ? 'bg-amber-50 dark:bg-amber-900/10 border-amber-200 dark:border-amber-800'
-                    : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700',
+                    ? 'bg-warning-soft border-warning-border'
+                    : 'bg-surface border-border',
                 )}
               >
                 {getStatusIcon(alert.status)}
@@ -187,29 +187,29 @@ export function ChangeAlertPanel({
                       {getChangeTypeLabel(alert.changeType)}
                     </Badge>
                     {alert.part && (
-                      <span className="text-sm font-medium text-slate-900 dark:text-white">
+                      <span className="text-sm font-medium text-fg">
                         {alert.part.itemNumber}
                       </span>
                     )}
                     {alert.part?.name && (
-                      <span className="text-sm text-slate-500 truncate">
+                      <span className="text-sm text-fg-muted truncate">
                         {alert.part.name}
                       </span>
                     )}
                   </div>
                   {alert.changedFields && alert.changedFields.length > 0 && (
-                    <p className="text-xs text-slate-500 mb-1">
+                    <p className="text-xs text-fg-muted mb-1">
                       Changed: {alert.changedFields.join(', ')}
                     </p>
                   )}
                   {alert.eco && (
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-fg-subtle">
                       ECO: {alert.eco.itemNumber}
                       {alert.eco.name ? ` - ${alert.eco.name}` : ''}
                     </p>
                   )}
                   {alert.createdAt && (
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-xs text-fg-subtle mt-1">
                       {new Date(alert.createdAt).toLocaleString()}
                     </p>
                   )}
@@ -219,7 +219,7 @@ export function ChangeAlertPanel({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 text-green-600 dark:text-green-400 hover:text-green-700 dark:hover:text-green-300"
+                      className="h-7 text-success-fg hover:text-success-fg"
                       onClick={() => handleAction(alert.id, 'acknowledge')}
                     >
                       <Check className="h-3 w-3 mr-1" />
@@ -228,7 +228,7 @@ export function ChangeAlertPanel({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+                      className="h-7 text-fg-subtle hover:text-fg-secondary"
                       onClick={() => handleAction(alert.id, 'dismiss')}
                     >
                       <X className="h-3 w-3 mr-1" />

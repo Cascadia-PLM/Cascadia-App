@@ -153,11 +153,11 @@ export function SourceDiffDialog({
           </DialogDescription>
         </DialogHeader>
         {!contents ? (
-          <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="py-12 text-center text-sm text-fg-muted">
             Loading diff...
           </div>
         ) : contents.binary ? (
-          <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="py-12 text-center text-sm text-fg-muted">
             Binary file - line diff not available
           </div>
         ) : (

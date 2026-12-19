@@ -119,7 +119,7 @@ function LinkChips({
   empty: string
 }) {
   if (links.length === 0) {
-    return <span className="text-xs text-slate-400">{empty}</span>
+    return <span className="text-xs text-fg-subtle">{empty}</span>
   }
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -131,11 +131,11 @@ function LinkChips({
           <ItemLink
             itemType={link.itemType}
             itemId={link.itemId}
-            className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+            className="font-mono text-accent-fg hover:underline"
           >
             {link.itemNumber}
           </ItemLink>
-          <span className="text-slate-400">{link.revision}</span>
+          <span className="text-fg-subtle">{link.revision}</span>
           {link.suspect && (
             <SuspectBadge reasons={link.suspectReasons} labels={labels} />
           )}
@@ -211,13 +211,11 @@ export function ArchitectureTab({
             <ItemLink
               itemType="SystemElement"
               itemId={node.itemId}
-              className="font-medium font-mono text-blue-600 hover:underline dark:text-blue-400 truncate"
+              className="font-medium font-mono text-accent-fg hover:underline truncate"
             >
               {node.itemNumber}
             </ItemLink>
-            <span className="truncate text-slate-600 dark:text-slate-400">
-              {node.name}
-            </span>
+            <span className="truncate text-fg-secondary">{node.name}</span>
           </>
         ),
       },
@@ -261,7 +259,7 @@ export function ArchitectureTab({
         width: 'w-14 flex-shrink-0',
         align: 'center',
         renderCell: (node) => (
-          <span className="text-xs text-slate-500">{node.revision}</span>
+          <span className="text-xs text-fg-muted">{node.revision}</span>
         ),
       },
       {
@@ -283,7 +281,7 @@ export function ArchitectureTab({
               to="/system-elements/new"
               search={newElementSearch(node.itemId)}
               title={`Add a child element under ${node.itemNumber}`}
-              className="inline-flex h-6 w-6 items-center justify-center rounded text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:hover:bg-slate-700 dark:hover:text-white"
+              className="inline-flex h-6 w-6 items-center justify-center rounded text-fg-muted hover:bg-surface-strong hover:text-fg"
             >
               <Plus className="h-3.5 w-3.5" />
             </Link>
@@ -296,7 +294,7 @@ export function ArchitectureTab({
   if (isPending) {
     return (
       <Card>
-        <CardContent className="py-12 text-center text-slate-500">
+        <CardContent className="py-12 text-center text-fg-muted">
           Loading the architecture…
         </CardContent>
       </Card>
@@ -305,7 +303,7 @@ export function ArchitectureTab({
   if (isError) {
     return (
       <Card>
-        <CardContent className="py-12 text-center text-red-600 dark:text-red-400">
+        <CardContent className="py-12 text-center text-danger-fg">
           The architecture could not be loaded.
         </CardContent>
       </Card>
@@ -325,20 +323,20 @@ export function ArchitectureTab({
               {designCode} · {totals.realized} realized · {totals.allocated}{' '}
               with requirements
               {totals.suspect > 0 && (
-                <span className="ml-1 text-amber-600 dark:text-amber-400">
+                <span className="ml-1 text-warning-fg">
                   · {totals.suspect} suspect link
                   {totals.suspect === 1 ? '' : 's'}
                 </span>
               )}
               {versionContext.type !== 'main' && (
-                <span className="ml-2 text-amber-600 dark:text-amber-400">
+                <span className="ml-2 text-warning-fg">
                   (viewing {contextLabel})
                 </span>
               )}
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex rounded-md border dark:border-slate-700">
+            <div className="inline-flex rounded-md border border-border">
               <Button
                 variant={view === 'tree' ? 'secondary' : 'ghost'}
                 size="sm"
@@ -411,7 +409,7 @@ export function ArchitectureTab({
             readOnly={isHistoricalView}
           />
         ) : roots.length === 0 ? (
-          <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+          <div className="text-center py-8 text-fg-muted">
             {versionContext.type === 'main'
               ? 'This design has no system elements yet. Create the system, then decompose it into segments, subsystems and modules; allocate requirements to them before any part exists.'
               : 'This design has no system elements at this context.'}

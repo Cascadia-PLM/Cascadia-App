@@ -132,15 +132,13 @@ function WorkspaceDetailPage() {
           </Link>
           <div>
             <div className="flex items-center gap-3">
-              <GitBranch className="h-8 w-8 text-cyan-500" />
+              <GitBranch className="h-8 w-8 text-accent-fg" />
               <h1 className="text-xl font-semibold text-fg">{displayName}</h1>
               <Badge variant="secondary" className="text-base">
                 Workspace
               </Badge>
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {workspace.designName}
-            </p>
+            <p className="text-fg-secondary mt-1">{workspace.designName}</p>
           </div>
         </div>
 
@@ -192,41 +190,35 @@ function WorkspaceDetailPage() {
             <CardContent>
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                  <dt className="text-sm font-medium text-fg-muted">
                     Workspace Name
                   </dt>
-                  <dd className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">
+                  <dd className="mt-1 text-lg font-semibold text-fg">
                     {displayName}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Design
-                  </dt>
+                  <dt className="text-sm font-medium text-fg-muted">Design</dt>
                   <dd className="mt-1">
                     <Link
                       to="/designs/$id"
                       params={{ id: workspace.designId }}
-                      className="text-lg text-blue-600 hover:underline dark:text-blue-400"
+                      className="text-lg text-accent-fg hover:underline"
                     >
                       {workspace.designCode || workspace.designName}
                     </Link>
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Items
-                  </dt>
-                  <dd className="mt-1 text-lg text-slate-900 dark:text-white">
+                  <dt className="text-sm font-medium text-fg-muted">Items</dt>
+                  <dd className="mt-1 text-lg text-fg">
                     {workspace.itemCount} item
                     {workspace.itemCount !== 1 ? 's' : ''}
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                    Created
-                  </dt>
-                  <dd className="mt-1 text-lg text-slate-900 dark:text-white">
+                  <dt className="text-sm font-medium text-fg-muted">Created</dt>
+                  <dd className="mt-1 text-lg text-fg">
                     {new Date(workspace.createdAt).toLocaleDateString()}
                   </dd>
                 </div>
@@ -241,14 +233,12 @@ function WorkspaceDetailPage() {
               <CardDescription>Convert or merge this workspace</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="p-4 border border-slate-300 dark:border-slate-700 rounded-lg">
+              <div className="p-4 border border-border-strong rounded-lg">
                 <div className="flex items-start gap-3">
-                  <FileBox className="h-5 w-5 text-blue-600 dark:text-blue-400 mt-1" />
+                  <FileBox className="h-5 w-5 text-accent-fg mt-1" />
                   <div className="flex-1">
-                    <h3 className="font-medium text-slate-900 dark:text-white mb-1">
-                      Convert to ECO
-                    </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
+                    <h3 className="font-medium text-fg mb-1">Convert to ECO</h3>
+                    <p className="text-sm text-fg-secondary mb-3">
                       Create a new Engineering Change Order from all items in
                       this workspace. This will move all changes to a formal
                       change control process.
@@ -265,14 +255,14 @@ function WorkspaceDetailPage() {
                 </div>
               </div>
 
-              <div className="p-4 border border-slate-300 dark:border-slate-700 rounded-lg">
+              <div className="p-4 border border-border-strong rounded-lg">
                 <div className="flex items-start gap-3">
                   <GitMerge className="h-5 w-5 text-purple-600 dark:text-purple-400 mt-1" />
                   <div className="flex-1">
-                    <h3 className="font-medium text-slate-900 dark:text-white mb-1">
+                    <h3 className="font-medium text-fg mb-1">
                       Merge to Existing ECO
                     </h3>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
+                    <p className="text-sm text-fg-secondary mb-3">
                       Add all items from this workspace to an existing ECO. This
                       combines your workspace changes with other changes already
                       in the ECO.
@@ -309,16 +299,14 @@ function WorkspaceDetailPage() {
             </CardHeader>
             <CardContent>
               {loadingCommits ? (
-                <div className="text-center py-8 text-slate-500">
+                <div className="text-center py-8 text-fg-muted">
                   Loading commits...
                 </div>
               ) : commits.length === 0 ? (
                 <div className="text-center py-8 border rounded-lg">
-                  <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-                  <p className="text-slate-500 dark:text-slate-400">
-                    No commits yet
-                  </p>
-                  <p className="text-sm text-slate-400 dark:text-slate-500 mt-2">
+                  <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+                  <p className="text-fg-muted">No commits yet</p>
+                  <p className="text-sm text-fg-subtle mt-2">
                     Commits will appear here as you save changes to items
                   </p>
                 </div>
@@ -327,12 +315,12 @@ function WorkspaceDetailPage() {
                   {commits.map((commit) => (
                     <div
                       key={commit.id}
-                      className="p-4 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700"
+                      className="p-4 bg-surface-muted rounded-lg border border-border-strong"
                     >
-                      <div className="font-medium text-slate-900 dark:text-white">
+                      <div className="font-medium text-fg">
                         {commit.message || '(No message)'}
                       </div>
-                      <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                      <div className="text-sm text-fg-muted mt-1">
                         {commit.createdAt instanceof Date
                           ? commit.createdAt.toLocaleString()
                           : new Date(commit.createdAt).toLocaleString()}

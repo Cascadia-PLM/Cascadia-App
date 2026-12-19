@@ -207,10 +207,10 @@ function WebhooksPage() {
           DISPATCHER_STALE_MS))
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-900">
+    <div className="min-h-screen bg-surface-muted p-6">
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Webhook size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Webhook size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Webhooks</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -246,7 +246,7 @@ function WebhooksPage() {
       )}
 
       {workerMissing && (
-        <div className="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <div className="mb-6 rounded border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-fg">
           <strong>Nothing is being delivered.</strong>{' '}
           {dispatcher === undefined
             ? 'No jobs worker has run the webhook dispatcher on this instance yet.'
@@ -263,7 +263,7 @@ function WebhooksPage() {
         notice a badge in a table to learn it.
       */}
       {autoDisabled.length > 0 && (
-        <div className="mb-6 rounded border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+        <div className="mb-6 rounded border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-fg">
           <strong>
             {autoDisabled.length === 1
               ? 'One subscription was disabled automatically.'

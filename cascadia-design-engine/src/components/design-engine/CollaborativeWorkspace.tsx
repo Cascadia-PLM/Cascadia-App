@@ -473,12 +473,12 @@ export function CollaborativeWorkspace({
                     : null
 
   return (
-    <div className="h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-white dark:bg-slate-900">
+    <div className="h-[calc(100dvh-3rem)] flex flex-col overflow-hidden bg-surface">
       {/* Top bar */}
-      <div className="flex-shrink-0 flex items-center justify-between border-b border-slate-200 dark:border-slate-700 px-4 py-2">
+      <div className="flex-shrink-0 flex items-center justify-between border-b border-border px-4 py-2">
         <div className="flex items-center gap-3">
-          <Lightbulb className="h-5 w-5 text-cyan-500" />
-          <h1 className="text-sm font-semibold text-slate-800 dark:text-slate-200 truncate max-w-md">
+          <Lightbulb className="h-5 w-5 text-accent-fg" />
+          <h1 className="text-sm font-semibold text-fg truncate max-w-md">
             {initialSession.title ?? 'Design Session'}
           </h1>
         </div>
@@ -551,7 +551,7 @@ export function CollaborativeWorkspace({
       {/* Main content: two-panel layout */}
       <div className="flex-1 grid grid-cols-[3fr_2fr] min-h-0">
         {/* Left panel: Artifacts */}
-        <div className="border-r border-slate-200 dark:border-slate-700 overflow-hidden flex flex-col">
+        <div className="border-r border-border overflow-hidden flex flex-col">
           {stream.currentStage === 'toolset_establishment' ||
           stream.currentStage === 'toolset_review' ? (
             <div className="p-4 overflow-y-auto flex-1">
@@ -714,7 +714,7 @@ export function CollaborativeWorkspace({
         <div className="overflow-hidden flex flex-col">
           {/* Resume controls when toolset establishment paused mid-run */}
           {showResumeToolset && (
-            <div className="p-4 border-b border-slate-200 dark:border-slate-700 space-y-2">
+            <div className="p-4 border-b border-border space-y-2">
               <Button
                 variant="default"
                 onClick={handleResumeToolset}
@@ -726,7 +726,7 @@ export function CollaborativeWorkspace({
               <Button
                 variant="ghost"
                 onClick={handleStartRequirements}
-                className="w-full text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                className="w-full text-xs text-fg-muted hover:text-fg-secondary"
               >
                 Skip toolset — go straight to Requirements
               </Button>
@@ -735,7 +735,7 @@ export function CollaborativeWorkspace({
 
           {/* Start button for whichever stage is waiting to run */}
           {startButton && (
-            <div className="p-4 border-b border-slate-200 dark:border-slate-700 space-y-2">
+            <div className="p-4 border-b border-border space-y-2">
               <Button
                 variant="default"
                 onClick={startButton.onClick}
@@ -748,7 +748,7 @@ export function CollaborativeWorkspace({
                 <Button
                   variant="ghost"
                   onClick={handleStartRequirements}
-                  className="w-full text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                  className="w-full text-xs text-fg-muted hover:text-fg-secondary"
                 >
                   Skip toolset — go straight to Requirements
                 </Button>
@@ -778,7 +778,7 @@ export function CollaborativeWorkspace({
 
           {/* Error display */}
           {(stream.error || materializationError) && (
-            <div className="p-3 bg-red-50 dark:bg-red-900/20 border-t border-red-200 dark:border-red-800 text-xs text-red-600 dark:text-red-400">
+            <div className="p-3 bg-danger-soft border-t border-danger-border text-xs text-danger-fg">
               {stream.error || materializationError}
             </div>
           )}

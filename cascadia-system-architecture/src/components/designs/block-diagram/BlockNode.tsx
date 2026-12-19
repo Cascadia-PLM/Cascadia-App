@@ -57,9 +57,8 @@ export const BlockNode = memo(function BlockNode({
         'h-full w-full rounded-lg border-2 text-left shadow-sm',
         isContainer
           ? 'border-teal-600/50 bg-teal-50/60 dark:border-teal-500/40 dark:bg-teal-950/30'
-          : 'border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900',
-        selected &&
-          'border-blue-500 ring-2 ring-blue-500/30 dark:border-blue-400',
+          : 'border-border-strong bg-surface',
+        selected && 'border-accent ring-2 ring-ring/30',
       )}
       data-testid="architecture-block"
     >
@@ -68,16 +67,16 @@ export const BlockNode = memo(function BlockNode({
           <ItemLink
             itemType="SystemElement"
             itemId={element.itemId}
-            className="nodrag truncate font-mono text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+            className="nodrag truncate font-mono text-xs font-medium text-accent-fg hover:underline"
           >
             {element.itemNumber}
           </ItemLink>
-          <span className="shrink-0 text-[10px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <span className="shrink-0 text-[10px] uppercase tracking-wide text-fg-muted">
             {elementKindLabel(element.elementKind)}
           </span>
         </div>
         <div
-          className="truncate text-sm font-medium text-slate-900 dark:text-slate-100"
+          className="truncate text-sm font-medium text-fg"
           title={element.name ?? undefined}
         >
           {element.name || 'Unnamed element'}
@@ -92,7 +91,7 @@ export const BlockNode = memo(function BlockNode({
             position={POSITION[side]}
             isConnectable={editable}
             style={{ top: portRowY(row) }}
-            className="!h-2.5 !w-2.5 !rounded-sm !border-2 !border-white !bg-slate-700 dark:!border-slate-900 dark:!bg-slate-200"
+            className="!h-2.5 !w-2.5 !rounded-sm !border-2 !border-surface !bg-surface-inverse"
           />
           <button
             type="button"
@@ -109,9 +108,8 @@ export const BlockNode = memo(function BlockNode({
             data-testid="architecture-port"
             style={{ top: portRowY(row) }}
             className={cn(
-              'nodrag absolute flex max-w-[104px] -translate-y-1/2 items-center gap-1 rounded px-1 text-[11px] leading-4 text-slate-700 dark:text-slate-300',
-              editable &&
-                'cursor-pointer hover:bg-slate-200 dark:hover:bg-slate-700',
+              'nodrag absolute flex max-w-[104px] -translate-y-1/2 items-center gap-1 rounded px-1 text-[11px] leading-4 text-fg-secondary',
+              editable && 'cursor-pointer hover:bg-surface-strong',
               side === 'right' && 'flex-row-reverse',
               // A container's port names sit outside it, clear of its contents.
               isContainer
@@ -126,7 +124,7 @@ export const BlockNode = memo(function BlockNode({
             <span
               aria-hidden
               className={cn(
-                'text-[8px] text-slate-400',
+                'text-[8px] text-fg-subtle',
                 side === 'right' && port.direction !== 'inout' && 'rotate-180',
               )}
             >
@@ -149,7 +147,7 @@ export const BlockNode = memo(function BlockNode({
             style={{ top: portRowY(rows) }}
             title="Drag from here to connect through a new port"
             className={cn(
-              '!h-2.5 !w-2.5 !border-2 !border-dashed !border-teal-600 !bg-white dark:!bg-slate-900',
+              '!h-2.5 !w-2.5 !border-2 !border-dashed !border-teal-600 !bg-surface',
               !editable && '!opacity-0',
             )}
           />

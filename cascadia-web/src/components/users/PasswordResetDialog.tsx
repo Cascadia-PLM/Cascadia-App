@@ -124,11 +124,7 @@ export function PasswordResetDialog({
             />
           </FormField>
 
-          {error && (
-            <div className="text-sm text-red-600 dark:text-red-400">
-              {error}
-            </div>
-          )}
+          {error && <div className="text-sm text-danger-fg">{error}</div>}
         </div>
 
         <DialogFooter>

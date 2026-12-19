@@ -51,7 +51,7 @@ const columns: Array<DataGridColumn<DesignItem>> = [
       <ItemLink
         itemType={row.original.itemType}
         itemId={row.original.id}
-        className="text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 font-medium"
+        className="text-accent-fg hover:text-accent-fg font-medium"
       >
         {row.original.itemNumber}
       </ItemLink>
@@ -111,7 +111,7 @@ const columns: Array<DataGridColumn<DesignItem>> = [
     cell: ({ getValue }) => {
       const val = getValue() as string
       return (
-        <span className="text-slate-700 dark:text-slate-300">
+        <span className="text-fg-secondary">
           {val ? new Date(val).toLocaleDateString() : '-'}
         </span>
       )

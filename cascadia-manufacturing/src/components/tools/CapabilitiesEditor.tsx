@@ -153,7 +153,7 @@ function Section({
 }) {
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-zinc-400">{title}</p>
+      <p className="text-sm font-medium text-fg-subtle">{title}</p>
       {children}
     </div>
   )
@@ -792,14 +792,14 @@ function FreeformCapabilitiesEditor({
 
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-zinc-400">Capabilities</p>
+      <p className="text-sm font-medium text-fg-subtle">Capabilities</p>
       <Textarea
         rows={5}
         value={text}
         onChange={(e) => handleChange(e.target.value)}
         placeholder={FREEFORM_PLACEHOLDER}
       />
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-fg-muted">
         One capability per line, as{' '}
         <span className="font-medium">name: value</span>. Separate list values
         with commas (<span className="font-medium">PLA, PETG</span>), use{' '}
@@ -809,16 +809,16 @@ function FreeformCapabilitiesEditor({
         quotes or brackets needed.
       </p>
       {entries.length > 0 && (
-        <div className="rounded-md border border-slate-200 dark:border-slate-700 p-3">
-          <p className="text-xs font-medium text-slate-500 mb-2">
+        <div className="rounded-md border border-border p-3">
+          <p className="text-xs font-medium text-fg-muted mb-2">
             Saved as {entries.length}{' '}
             {entries.length === 1 ? 'capability' : 'capabilities'}
           </p>
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
             {entries.map(([key, value]) => (
               <div key={key} className="contents">
-                <dt className="text-slate-500">{humanizeCapabilityKey(key)}</dt>
-                <dd className="text-slate-800 dark:text-slate-200 break-words">
+                <dt className="text-fg-muted">{humanizeCapabilityKey(key)}</dt>
+                <dd className="text-fg break-words">
                   {displayCapabilityValue(value)}
                 </dd>
               </div>
@@ -849,7 +849,7 @@ export function CapabilitiesEditor({
 
   if (!subtype) {
     return (
-      <p className="text-sm text-slate-500">
+      <p className="text-sm text-fg-muted">
         Select a tool subtype to configure capabilities.
       </p>
     )
@@ -872,17 +872,17 @@ export function CapabilitiesView({
   const entries = Object.entries(capabilities)
 
   if (entries.length === 0) {
-    return <p className="text-sm text-slate-500">No capabilities recorded.</p>
+    return <p className="text-sm text-fg-muted">No capabilities recorded.</p>
   }
 
   return (
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3">
       {entries.map(([key, value]) => (
         <div key={key}>
-          <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+          <dt className="text-sm font-medium text-fg-muted">
             {humanizeCapabilityKey(key)}
           </dt>
-          <dd className="text-sm text-slate-900 dark:text-slate-100 break-words">
+          <dd className="text-sm text-fg break-words">
             {displayCapabilityValue(value)}
           </dd>
         </div>

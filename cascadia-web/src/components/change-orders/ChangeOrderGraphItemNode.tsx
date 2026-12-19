@@ -60,11 +60,10 @@ export const ChangeOrderGraphItemNode = memo(
     const isGreyedOut = !isEco && !isInEco
 
     const typeColors: Record<string, string> = {
-      Part: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300',
+      Part: 'bg-accent-soft text-accent-fg',
       Document:
         'bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300',
-      ChangeOrder:
-        'bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300',
+      ChangeOrder: 'bg-warning-soft text-warning-fg',
       Requirement:
         'bg-teal-100 text-teal-700 dark:bg-teal-900 dark:text-teal-300',
     }
@@ -74,21 +73,21 @@ export const ChangeOrderGraphItemNode = memo(
     // ECO center node styling
     if (isEco) {
       return (
-        <div className="px-4 py-3 rounded-lg border-2 shadow-md min-w-[180px] max-w-[240px] bg-orange-100 dark:bg-orange-900 border-orange-500 transition-all hover:shadow-lg">
+        <div className="px-4 py-3 rounded-lg border-2 shadow-md min-w-[180px] max-w-[240px] bg-warning-soft border-warning transition-all hover:shadow-lg">
           <Handle
             type="source"
             position={Position.Bottom}
-            className="!bg-orange-500"
+            className="!bg-warning"
           />
           <Handle
             type="source"
             position={Position.Left}
-            className="!bg-orange-500"
+            className="!bg-warning"
           />
           <Handle
             type="source"
             position={Position.Right}
-            className="!bg-orange-500"
+            className="!bg-warning"
           />
 
           <div className="flex items-center justify-between gap-2 mb-2">
@@ -96,7 +95,7 @@ export const ChangeOrderGraphItemNode = memo(
               itemType={itemType}
               itemId={itemId}
               search={routeSearch}
-              className="font-semibold text-sm text-slate-900 dark:text-white hover:text-orange-600 dark:hover:text-orange-400 transition-colors"
+              className="font-semibold text-sm text-fg hover:text-warning-fg transition-colors"
             >
               {itemNumber}
             </ItemLink>
@@ -106,12 +105,12 @@ export const ChangeOrderGraphItemNode = memo(
           </div>
 
           {name && (
-            <div className="text-xs text-slate-600 dark:text-slate-400 mb-2 line-clamp-2">
+            <div className="text-xs text-fg-secondary mb-2 line-clamp-2">
               {name}
             </div>
           )}
 
-          <div className="text-xs font-semibold text-orange-600 dark:text-orange-400">
+          <div className="text-xs font-semibold text-warning-fg">
             Change Order
           </div>
         </div>
@@ -124,29 +123,29 @@ export const ChangeOrderGraphItemNode = memo(
         className={cn(
           'px-3 py-2 rounded-lg border-2 shadow-sm min-w-[160px] max-w-[220px] transition-all hover:shadow-md',
           isGreyedOut
-            ? 'bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-700 opacity-60'
-            : 'bg-white dark:bg-slate-800 border-cyan-400 dark:border-cyan-600 shadow-md',
+            ? 'bg-surface-muted border-border-strong opacity-60'
+            : 'bg-surface border-accent shadow-md',
         )}
       >
         <Handle
           type="target"
           position={Position.Top}
-          className={cn('!bg-slate-400', isInEco && '!bg-cyan-500')}
+          className={cn('!bg-surface-stronger', isInEco && '!bg-accent')}
         />
         <Handle
           type="source"
           position={Position.Bottom}
-          className={cn('!bg-slate-400', isInEco && '!bg-cyan-500')}
+          className={cn('!bg-surface-stronger', isInEco && '!bg-accent')}
         />
         <Handle
           type="target"
           position={Position.Left}
-          className={cn('!bg-slate-400', isInEco && '!bg-cyan-500')}
+          className={cn('!bg-surface-stronger', isInEco && '!bg-accent')}
         />
         <Handle
           type="source"
           position={Position.Right}
-          className={cn('!bg-slate-400', isInEco && '!bg-cyan-500')}
+          className={cn('!bg-surface-stronger', isInEco && '!bg-accent')}
         />
 
         {/* Item header */}
@@ -158,8 +157,8 @@ export const ChangeOrderGraphItemNode = memo(
             className={cn(
               'font-semibold text-xs transition-colors',
               isGreyedOut
-                ? 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-300'
-                : 'text-slate-900 dark:text-white hover:text-cyan-600 dark:hover:text-cyan-400',
+                ? 'text-fg-muted hover:text-fg-secondary'
+                : 'text-fg hover:text-accent-fg',
             )}
           >
             {itemNumber}
@@ -168,8 +167,8 @@ export const ChangeOrderGraphItemNode = memo(
             className={cn(
               'text-[10px] px-1 py-0.5 rounded',
               isGreyedOut
-                ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500'
-                : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300',
+                ? 'bg-surface-muted text-fg-subtle'
+                : 'bg-surface-strong text-fg-secondary',
             )}
           >
             {formatRevision(revision)}
@@ -181,9 +180,7 @@ export const ChangeOrderGraphItemNode = memo(
           <div
             className={cn(
               'text-[10px] mb-1 line-clamp-1',
-              isGreyedOut
-                ? 'text-slate-400 dark:text-slate-500'
-                : 'text-slate-600 dark:text-slate-400',
+              isGreyedOut ? 'text-fg-subtle' : 'text-fg-secondary',
             )}
           >
             {name}
@@ -196,8 +193,8 @@ export const ChangeOrderGraphItemNode = memo(
             className={cn(
               'text-[10px] px-1.5 py-0.5 rounded',
               isGreyedOut
-                ? 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
-                : typeColors[itemType] || 'bg-gray-100 text-gray-700',
+                ? 'bg-surface-muted text-fg-subtle'
+                : typeColors[itemType] || 'bg-surface-muted text-fg-secondary',
             )}
           >
             {itemType}
@@ -223,9 +220,7 @@ export const ChangeOrderGraphItemNode = memo(
 
         {/* Design code if from external design */}
         {designCode && !isGreyedOut && (
-          <div className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-            {designCode}
-          </div>
+          <div className="mt-1 text-[10px] text-fg-muted">{designCode}</div>
         )}
       </div>
     )

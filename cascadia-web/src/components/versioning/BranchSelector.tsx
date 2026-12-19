@@ -154,7 +154,7 @@ export function BranchSelector({
 
   if (loading) {
     return (
-      <div className="h-9 w-48 animate-pulse bg-slate-200 dark:bg-slate-700 rounded-md" />
+      <div className="h-9 w-48 animate-pulse bg-surface-strong rounded-md" />
     )
   }
 
@@ -168,7 +168,7 @@ export function BranchSelector({
         >
           <SelectTrigger className="w-56">
             <div className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-slate-500" />
+              <GitBranch className="h-4 w-4 text-fg-muted" />
               <SelectValue placeholder={placeholder}>
                 {selectedBranch && (
                   <span className="flex items-center gap-2">
@@ -192,9 +192,9 @@ export function BranchSelector({
                 <SelectItem value={mainBranch.id} disabled={isProtected}>
                   <div className="flex items-center gap-2">
                     {isProtected ? (
-                      <Lock className="h-3 w-3 text-slate-400" />
+                      <Lock className="h-3 w-3 text-fg-subtle" />
                     ) : (
-                      <Unlock className="h-3 w-3 text-green-500" />
+                      <Unlock className="h-3 w-3 text-success-fg" />
                     )}
                     <span>main</span>
                     {isProtected && (
@@ -261,14 +261,14 @@ export function BranchSelector({
             <SelectGroup>
               <SelectLabel>Create New</SelectLabel>
               <SelectItem value="__create_workspace__">
-                <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400">
+                <div className="flex items-center gap-2 text-accent-fg">
                   <Plus className="h-3 w-3" />
                   New Workspace...
                 </div>
               </SelectItem>
               {onCreateChangeOrder && (
                 <SelectItem value="__create_eco__">
-                  <div className="flex items-center gap-2 text-cyan-600 dark:text-cyan-400">
+                  <div className="flex items-center gap-2 text-accent-fg">
                     <Plus className="h-3 w-3" />
                     Create ECO
                   </div>

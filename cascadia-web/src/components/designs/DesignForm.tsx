@@ -334,12 +334,12 @@ export function DesignForm({
         </form.Field>
 
         {showWorkflowSelectors && (
-          <div className="md:col-span-2 space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+          <div className="md:col-span-2 space-y-3 rounded-lg border border-border p-4">
             <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+              <h3 className="text-sm font-semibold text-fg">
                 Change Order Workflows
               </h3>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-fg-muted">
                 Choose the workflow used when a change order of each type is
                 created for this design. Leave on Default to use the Change
                 Order type setting.

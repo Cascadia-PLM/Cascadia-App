@@ -187,10 +187,10 @@ function PresentationView({
 
   if (totalSteps === 0) {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
-        <div className="text-center text-white">
+      <div className="fixed inset-0 z-50 bg-canvas flex items-center justify-center">
+        <div className="text-center text-fg">
           <h1 className="text-2xl font-bold mb-4">No Steps Available</h1>
-          <p className="text-slate-400 mb-8">
+          <p className="text-fg-subtle mb-8">
             This work instruction has no steps to present.
           </p>
           <Button onClick={handleExit} variant="outline">
@@ -211,35 +211,31 @@ function PresentationView({
   const progress = (currentStepNumber / totalSteps) * 100
 
   return (
-    <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-surface flex flex-col">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+      <header className="flex items-center justify-between px-6 py-4 border-b border-border bg-surface-muted">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={handleExit}>
             <X className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="font-bold text-lg text-slate-900 dark:text-white">
+            <h1 className="font-bold text-lg text-fg">
               {workInstruction.itemNumber}
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              {workInstruction.name}
-            </p>
+            <p className="text-sm text-fg-muted">{workInstruction.name}</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-          <span className="font-medium text-slate-900 dark:text-white">
-            Step {currentStepNumber}
-          </span>
+        <div className="flex items-center gap-2 text-sm text-fg-muted">
+          <span className="font-medium text-fg">Step {currentStepNumber}</span>
           <span>of</span>
           <span>{totalSteps}</span>
         </div>
       </header>
 
       {/* Progress bar */}
-      <div className="h-1 bg-slate-200 dark:bg-slate-700">
+      <div className="h-1 bg-surface-strong">
         <div
-          className="h-full bg-sky-500 transition-all duration-300"
+          className="h-full bg-accent transition-all duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -251,18 +247,18 @@ function PresentationView({
             // Operation header slide
             <div className="flex flex-col items-center justify-center min-h-[50vh]">
               <div className="text-center">
-                <span className="text-sm font-medium text-sky-600 dark:text-sky-400 uppercase tracking-wider">
+                <span className="text-sm font-medium text-accent-fg uppercase tracking-wider">
                   Operation {sortedOps.indexOf(currentItem.operation) + 1}
                 </span>
-                <h2 className="text-4xl font-bold text-slate-900 dark:text-white mt-2">
+                <h2 className="text-4xl font-bold text-fg mt-2">
                   {currentItem.operation.title}
                 </h2>
                 {currentItem.operation.description && (
-                  <p className="text-xl text-slate-500 dark:text-slate-400 mt-4 max-w-xl">
+                  <p className="text-xl text-fg-muted mt-4 max-w-xl">
                     {currentItem.operation.description}
                   </p>
                 )}
-                <p className="text-sm text-slate-400 dark:text-slate-500 mt-6">
+                <p className="text-sm text-fg-subtle mt-6">
                   {currentItem.stepCount} step
                   {currentItem.stepCount !== 1 ? 's' : ''}
                   {currentItem.operation.estimatedTime &&
@@ -276,7 +272,7 @@ function PresentationView({
               {/* Operation context */}
               {currentItem.operationTitle && (
                 <div className="mb-4">
-                  <span className="text-sm font-medium text-sky-600 dark:text-sky-400">
+                  <span className="text-sm font-medium text-accent-fg">
                     {currentItem.operationTitle}
                   </span>
                 </div>
@@ -285,10 +281,10 @@ function PresentationView({
               {/* Step title */}
               <div className="mb-8">
                 <div className="flex items-center gap-4 mb-4">
-                  <span className="flex items-center justify-center h-12 w-12 rounded-full bg-sky-100 text-sky-700 font-bold text-xl dark:bg-sky-900 dark:text-sky-300">
+                  <span className="flex items-center justify-center h-12 w-12 rounded-full bg-accent-soft text-accent-fg font-bold text-xl">
                     {currentStepNumber}
                   </span>
-                  <h2 className="text-3xl font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-3xl font-bold text-fg">
                     {currentItem.step.title || `Step ${currentStepNumber}`}
                   </h2>
                 </div>
@@ -309,7 +305,7 @@ function PresentationView({
                   ),
                 )}
                 {currentItem.step.content.blocks.length === 0 && (
-                  <p className="text-xl text-slate-500 dark:text-slate-400 text-center py-8">
+                  <p className="text-xl text-fg-muted text-center py-8">
                     No content for this step.
                   </p>
                 )}
@@ -320,7 +316,7 @@ function PresentationView({
       </main>
 
       {/* Footer navigation */}
-      <footer className="flex items-center justify-between px-6 py-4 border-t dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+      <footer className="flex items-center justify-between px-6 py-4 border-t border-border bg-surface-muted">
         <Button
           variant="outline"
           size="lg"
@@ -344,12 +340,12 @@ function PresentationView({
                   ? 'w-1.5 h-5 rounded-sm'
                   : 'w-3 h-3 rounded-full',
                 index === currentStepIndex
-                  ? 'bg-sky-500'
+                  ? 'bg-accent'
                   : index < currentStepIndex
                     ? item.type === 'operation'
-                      ? 'bg-sky-200 dark:bg-sky-800'
-                      : 'bg-sky-300 dark:bg-sky-700'
-                    : 'bg-slate-300 dark:bg-slate-600',
+                      ? 'bg-accent-soft'
+                      : 'bg-accent-soft'
+                    : 'bg-surface-stronger',
               )}
               aria-label={
                 item.type === 'operation'

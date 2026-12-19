@@ -59,16 +59,13 @@ export function FieldChangeList({ changes }: { changes: Array<FieldChange> }) {
   return (
     <div className="space-y-0.5">
       {changes.map((change) => (
-        <div
-          key={change.fieldName}
-          className="text-[10px] text-slate-500 dark:text-slate-400"
-        >
+        <div key={change.fieldName} className="text-[10px] text-fg-muted">
           <span className="font-medium">{change.fieldName}:</span>{' '}
-          <span className="text-red-500 dark:text-red-400 line-through">
+          <span className="text-danger-fg line-through">
             {formatDiffValue(change.oldValue)}
           </span>{' '}
           →{' '}
-          <span className="text-green-600 dark:text-green-400">
+          <span className="text-success-fg">
             {formatDiffValue(change.newValue)}
           </span>
         </div>
@@ -100,11 +97,10 @@ export function DiffBadge({
 }
 
 export const REVIEW_STATUS_STYLES: Record<ReviewStatus, string> = {
-  proposed: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
-  accepted:
-    'bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-400',
-  edited: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/40 dark:text-cyan-400',
-  rejected: 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-400',
+  proposed: 'bg-surface-muted text-fg-secondary',
+  accepted: 'bg-success-soft text-success-fg',
+  edited: 'bg-accent-soft text-accent-fg',
+  rejected: 'bg-danger-soft text-danger-fg',
 }
 
 export function ReviewStatusChip({ status }: { status: ReviewStatus }) {
@@ -261,7 +257,7 @@ export function RequirementsPanel({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="text-sm font-semibold text-fg-secondary">
           Requirements ({requirements.length})
         </h3>
         <div className="flex gap-1.5">
@@ -292,7 +288,7 @@ export function RequirementsPanel({
       </div>
 
       {inEditableStage && requirements.length > 0 && (
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-fg-muted">
           {canEdit
             ? 'Accept, edit, or reject each proposal. Rejections (with reasons) are remembered by the AI.'
             : 'Pause the AI to review requirements.'}
@@ -300,7 +296,7 @@ export function RequirementsPanel({
       )}
 
       {requirements.length === 0 && !addingNew && (
-        <p className="text-xs text-slate-400 dark:text-slate-500 py-2">
+        <p className="text-xs text-fg-subtle py-2">
           Requirements will appear here during the requirements stage
         </p>
       )}
@@ -312,7 +308,7 @@ export function RequirementsPanel({
           <div
             key={req.tempId}
             className={cn(
-              'border border-slate-200 dark:border-slate-700 rounded-lg p-3 space-y-2',
+              'border border-border rounded-lg p-3 space-y-2',
               effectiveReviewStatus(req) === 'rejected' && 'opacity-60',
               diff &&
                 DIFF_STATUS_STYLES[
@@ -398,7 +394,7 @@ export function RequirementsPanel({
                     <div className="flex items-center gap-2">
                       <span
                         className={cn(
-                          'text-sm font-medium text-slate-800 dark:text-slate-200 truncate',
+                          'text-sm font-medium text-fg truncate',
                           effectiveReviewStatus(req) === 'rejected' &&
                             'line-through',
                         )}
@@ -408,7 +404,7 @@ export function RequirementsPanel({
                       {req.source === 'ai' ? (
                         <Sparkles className="h-3 w-3 text-purple-500 flex-shrink-0" />
                       ) : (
-                        <User className="h-3 w-3 text-cyan-500 flex-shrink-0" />
+                        <User className="h-3 w-3 text-accent-fg flex-shrink-0" />
                       )}
                       <ReviewStatusChip status={effectiveReviewStatus(req)} />
                       {(() => {
@@ -419,13 +415,13 @@ export function RequirementsPanel({
                       })()}
                     </div>
                     {req.description && (
-                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                      <p className="text-xs text-fg-muted mt-0.5 line-clamp-2">
                         {req.description}
                       </p>
                     )}
                     {effectiveReviewStatus(req) === 'rejected' &&
                       req.reviewNote && (
-                        <p className="text-xs text-red-500 dark:text-red-400 mt-0.5">
+                        <p className="text-xs text-danger-fg mt-0.5">
                           Reason: {req.reviewNote}
                         </p>
                       )}
@@ -473,7 +469,7 @@ export function RequirementsPanel({
                                 onSetReviewStatus?.(req.tempId, 'accepted')
                               }
                               disabled={!canEdit}
-                              className="h-7 px-2 text-xs gap-1 text-green-600 border-green-200 hover:bg-green-50 hover:text-green-700 dark:hover:text-green-300 dark:text-green-400 dark:border-green-900 dark:hover:bg-green-950"
+                              className="h-7 px-2 text-xs gap-1 text-success-fg border-success-border hover:bg-success-soft hover:text-success-fg"
                               title={
                                 canEdit
                                   ? 'Accept this requirement'
@@ -507,7 +503,7 @@ export function RequirementsPanel({
                               setRejectReason('')
                             }}
                             disabled={!canEdit}
-                            className="h-7 px-2 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50 hover:text-red-700 dark:hover:text-red-300 dark:text-red-400 dark:border-red-900 dark:hover:bg-red-950"
+                            className="h-7 px-2 text-xs gap-1 text-danger-fg border-danger-border hover:bg-danger-soft hover:text-danger-fg"
                             title={
                               canEdit
                                 ? 'Reject this requirement'
@@ -568,11 +564,11 @@ export function RequirementsPanel({
                   </Badge>
                   <div
                     className={cn(
-                      'h-1.5 w-8 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden',
+                      'h-1.5 w-8 rounded-full bg-surface-strong overflow-hidden',
                     )}
                   >
                     <div
-                      className="h-full rounded-full bg-cyan-500"
+                      className="h-full rounded-full bg-accent"
                       style={{ width: `${req.confidence * 100}%` }}
                     />
                   </div>
@@ -589,12 +585,12 @@ export function RequirementsPanel({
               <div
                 key={req.tempId}
                 className={cn(
-                  'border border-slate-200 dark:border-slate-700 rounded-lg p-2',
+                  'border border-border rounded-lg p-2',
                   DIFF_STATUS_STYLES.removed.row,
                 )}
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-500 dark:text-slate-400 line-through truncate">
+                  <span className="text-xs text-fg-muted line-through truncate">
                     {req.name}
                   </span>
                   <DiffBadge status="removed" />
@@ -606,7 +602,7 @@ export function RequirementsPanel({
 
         {/* Add new requirement form */}
         {addingNew && (
-          <div className="border border-dashed border-cyan-300 dark:border-cyan-700 rounded-lg p-3 space-y-2">
+          <div className="border border-dashed border-accent rounded-lg p-3 space-y-2">
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
@@ -708,7 +704,7 @@ export function RequirementsPanel({
             <Button
               variant="ghost"
               onClick={() => onConfirm?.({ force: true })}
-              className="w-full text-xs text-slate-500 dark:text-slate-400"
+              className="w-full text-xs text-fg-muted"
             >
               Confirm anyway — skip per-item review
             </Button>

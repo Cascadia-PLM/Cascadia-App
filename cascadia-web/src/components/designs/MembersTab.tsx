@@ -124,7 +124,7 @@ export function MembersTab({
       <Card>
         <CardContent className="py-12">
           <div className="flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
           </div>
         </CardContent>
       </Card>
@@ -154,11 +154,11 @@ export function MembersTab({
         <CardContent>
           {members.length === 0 ? (
             <div className="text-center py-12 border rounded-lg">
-              <Package className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-              <p className="text-slate-500 dark:text-slate-400">
+              <Package className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+              <p className="text-fg-muted">
                 No member designs in this family yet
               </p>
-              <p className="text-sm text-slate-400 dark:text-slate-500 mt-2">
+              <p className="text-sm text-fg-subtle mt-2">
                 Add existing designs or create new ones to organize your
                 variants
               </p>
@@ -192,13 +192,13 @@ export function MembersTab({
                       <Link
                         to="/designs/$id"
                         params={{ id: member.id }}
-                        className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-2"
+                        className="font-medium text-accent-fg hover:underline flex items-center gap-2"
                       >
                         <Package className="h-4 w-4" />
                         {member.code}
                       </Link>
                     </TableCell>
-                    <TableCell className="text-slate-600 dark:text-slate-400">
+                    <TableCell className="text-fg-secondary">
                       {member.name}
                     </TableCell>
                     <TableCell className="text-right">
@@ -215,7 +215,7 @@ export function MembersTab({
                       {member.latestTag ? (
                         <Badge variant="outline">{member.latestTag}</Badge>
                       ) : (
-                        <span className="text-slate-400">-</span>
+                        <span className="text-fg-subtle">-</span>
                       )}
                     </TableCell>
                     <TableCell className="text-right">
@@ -252,7 +252,7 @@ export function MembersTab({
                               onClick={() =>
                                 handleRemoveMember(member.id, member.code)
                               }
-                              className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400"
+                              className="text-warning-fg focus:text-warning-fg"
                             >
                               <UserMinus className="mr-2 h-4 w-4" />
                               Remove from Family

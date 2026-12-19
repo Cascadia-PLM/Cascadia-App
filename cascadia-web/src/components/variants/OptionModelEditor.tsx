@@ -94,7 +94,7 @@ export function OptionModelEditor({
           )}
         </div>
         {value.families.length === 0 && (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             No option families. Add one here, or from the option icon on a BOM
             line.
           </p>
@@ -105,14 +105,14 @@ export function OptionModelEditor({
           return (
             <div
               key={index}
-              className="rounded-md border border-slate-200 dark:border-slate-800 p-3 space-y-2"
+              className="rounded-md border border-border p-3 space-y-2"
             >
               <div className="grid grid-cols-[1fr_2fr_auto_auto] gap-2 items-end">
                 <div>
                   <Label className="text-xs">Code</Label>
                   {isEditing ? (
                     <Input
-                      className={`h-8 text-sm font-mono ${codeInvalid ? 'border-red-500' : ''}`}
+                      className={`h-8 text-sm font-mono ${codeInvalid ? 'border-danger' : ''}`}
                       value={family.code}
                       placeholder="color"
                       onChange={(e) =>
@@ -159,7 +159,7 @@ export function OptionModelEditor({
                     aria-label="Remove family"
                     onClick={() => removeFamily(index)}
                   >
-                    <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                    <Trash2 className="h-4 w-4 text-danger-fg" />
                   </Button>
                 )}
               </div>
@@ -229,7 +229,7 @@ export function OptionModelEditor({
           )}
         </div>
         {value.constraints.length === 0 && (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             No constraints. A constraint says: when these selections are made,
             these others are required.
           </p>
@@ -237,7 +237,7 @@ export function OptionModelEditor({
         {value.constraints.map((constraint, index) => (
           <div
             key={index}
-            className="rounded-md border border-slate-200 dark:border-slate-800 p-3 space-y-3"
+            className="rounded-md border border-border p-3 space-y-3"
           >
             <div className="grid grid-cols-2 gap-4">
               <div>
@@ -297,7 +297,7 @@ export function OptionModelEditor({
                     })
                   }
                 >
-                  <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                  <Trash2 className="h-4 w-4 text-danger-fg" />
                 </Button>
               )}
             </div>

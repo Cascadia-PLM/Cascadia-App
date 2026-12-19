@@ -147,11 +147,9 @@ export function PartVariantsTab({
           </CardHeader>
           <CardContent className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="text-xs text-slate-500 dark:text-slate-400">
-                Family code
-              </label>
+              <label className="text-xs text-fg-muted">Family code</label>
               <Input
-                className="mt-1 flex h-9 w-full rounded-md border border-slate-300 bg-transparent px-3 py-1 text-sm font-mono shadow-sm dark:border-slate-700"
+                className="mt-1 flex h-9 w-full rounded-md border border-border-strong bg-transparent px-3 py-1 text-sm font-mono shadow-sm"
                 placeholder="P3001"
                 value={productFamilyCode}
                 disabled={!isEditing}
@@ -162,11 +160,9 @@ export function PartVariantsTab({
               />
             </div>
             <div>
-              <label className="text-xs text-slate-500 dark:text-slate-400">
-                Variant code
-              </label>
+              <label className="text-xs text-fg-muted">Variant code</label>
               <Input
-                className="mt-1 flex h-9 w-full rounded-md border border-slate-300 bg-transparent px-3 py-1 text-sm font-mono shadow-sm dark:border-slate-700"
+                className="mt-1 flex h-9 w-full rounded-md border border-border-strong bg-transparent px-3 py-1 text-sm font-mono shadow-sm"
                 placeholder="V1"
                 value={variantCode}
                 disabled={!isEditing}
@@ -312,19 +308,17 @@ export function PartVariantsTab({
           </CardHeader>
           <CardContent>
             {lint.isPending ? (
-              <p className="text-sm text-slate-500">Checking…</p>
+              <p className="text-sm text-fg-muted">Checking…</p>
             ) : (lint.data ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Nothing to report.
-              </p>
+              <p className="text-sm text-fg-muted">Nothing to report.</p>
             ) : (
               <ul className="space-y-2">
                 {(lint.data ?? []).map((finding, i) => (
                   <li key={i} className="flex gap-2 text-sm">
                     {finding.severity === 'error' ? (
-                      <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0 text-red-600 dark:text-red-400" />
+                      <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0 text-danger-fg" />
                     ) : (
-                      <Info className="h-4 w-4 mt-0.5 flex-shrink-0 text-amber-600 dark:text-amber-400" />
+                      <Info className="h-4 w-4 mt-0.5 flex-shrink-0 text-warning-fg" />
                     )}
                     <span>{finding.message}</span>
                   </li>

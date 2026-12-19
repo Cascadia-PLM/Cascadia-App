@@ -133,7 +133,7 @@ export function WebhookFormDialog({
               onChange={(event) => setTargetUrl(event.target.value)}
               placeholder="https://hooks.example.com/cascadia"
             />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Must be a public address. Private, loopback and link-local targets
               are refused, and redirects are never followed.
             </p>
@@ -159,7 +159,7 @@ export function WebhookFormDialog({
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               A scoped subscription receives only the events it can attribute to
               that program. A change order whose designs span programs is heard
               only by subscriptions for every program.
@@ -168,15 +168,15 @@ export function WebhookFormDialog({
 
           <div className="space-y-2">
             <Label>Event types</Label>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Select none to receive every type, including types added by a
               future release.
             </p>
-            <div className="max-h-56 space-y-1 overflow-y-auto rounded border border-slate-300 p-2 dark:border-slate-700">
+            <div className="max-h-56 space-y-1 overflow-y-auto rounded border border-border-strong p-2">
               {eventTypes.map((type) => (
                 <label
                   key={type.type}
-                  className="flex items-start gap-2 rounded p-1 text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                  className="flex items-start gap-2 rounded p-1 text-sm hover:bg-surface-muted"
                 >
                   <Checkbox
                     checked={selected.includes(type.type)}
@@ -184,7 +184,7 @@ export function WebhookFormDialog({
                   />
                   <span>
                     <span className="font-mono text-xs">{type.type}</span>
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    <span className="block text-xs text-fg-muted">
                       {type.description}
                     </span>
                   </span>
@@ -201,7 +201,7 @@ export function WebhookFormDialog({
               />
               <span>
                 Sign deliveries
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
+                <span className="block text-xs text-fg-muted">
                   Recommended. Creation is refused when the instance has no
                   <code> ENCRYPTION_KEY</code>, rather than storing a signing
                   key in the clear.
@@ -217,7 +217,7 @@ export function WebhookFormDialog({
             />
             <span>
               Allow a plaintext <code>http://</code> target
-              <span className="block text-xs text-slate-500 dark:text-slate-400">
+              <span className="block text-xs text-fg-muted">
                 Only for a receiver inside your own network. The body and its
                 signature are both visible in transit.
               </span>

@@ -189,7 +189,7 @@ export function EnterpriseSearchBar() {
     >
       <div className="relative">
         <Search
-          className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500"
+          className="absolute left-3 top-1/2 -translate-y-1/2 text-fg-subtle"
           size={18}
         />
         <Input
@@ -201,11 +201,11 @@ export function EnterpriseSearchBar() {
           onKeyDown={handleKeyDown}
           onFocus={() => query.length >= 2 && setIsOpen(true)}
           autoComplete="off"
-          className="pl-10 pr-10 h-9 text-sm bg-gray-50 dark:bg-gray-800 border-gray-300 dark:border-gray-700"
+          className="pl-10 pr-10 h-9 text-sm bg-surface-muted border-border-strong"
         />
         {isLoading && (
           <Loader2
-            className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 animate-spin"
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle animate-spin"
             size={16}
           />
         )}
@@ -213,9 +213,9 @@ export function EnterpriseSearchBar() {
 
       {/* Search Results Dropdown */}
       {isOpen && results && (
-        <div className="absolute top-full mt-2 w-full max-w-2xl bg-white dark:bg-gray-900 border border-gray-300 dark:border-gray-700 rounded-lg shadow-lg max-h-[32rem] overflow-y-auto z-50">
+        <div className="absolute top-full mt-2 w-full max-w-2xl bg-surface border border-border-strong rounded-lg shadow-lg max-h-[32rem] overflow-y-auto z-50">
           {results.results.length === 0 ? (
-            <div className="p-8 text-center text-gray-500 dark:text-gray-400">
+            <div className="p-8 text-center text-fg-muted">
               <Search className="mx-auto mb-2" size={32} />
               <p>No items found for "{query}"</p>
             </div>
@@ -229,12 +229,10 @@ export function EnterpriseSearchBar() {
 
                 return (
                   <div key={group.itemType} className="mb-2 last:mb-0">
-                    <div className="px-3 py-2 text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider flex items-center gap-2">
+                    <div className="px-3 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider flex items-center gap-2">
                       <Icon size={14} />
                       {group.label}
-                      <span className="text-gray-400 dark:text-gray-600">
-                        ({group.total})
-                      </span>
+                      <span className="text-fg-subtle">({group.total})</span>
                     </div>
                     <div className="space-y-1 px-2">
                       {group.items.map((item, itemIndex) => {
@@ -250,8 +248,8 @@ export function EnterpriseSearchBar() {
                               'w-full text-left px-3 py-2 rounded-md transition-colors',
                               'flex items-center justify-between gap-3',
                               isSelected
-                                ? 'bg-cyan-500 text-white'
-                                : 'hover:bg-gray-100 dark:hover:bg-gray-800',
+                                ? 'bg-accent text-white'
+                                : 'hover:bg-surface-muted',
                             )}
                           >
                             <div className="flex-1 min-w-0">
@@ -265,7 +263,7 @@ export function EnterpriseSearchBar() {
                                       'text-xs px-2 py-0.5 rounded-full',
                                       isSelected
                                         ? 'bg-white/20 text-white'
-                                        : 'bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400',
+                                        : 'bg-surface-muted text-fg-secondary',
                                     )}
                                   >
                                     {item.state}
@@ -278,7 +276,7 @@ export function EnterpriseSearchBar() {
                                     'text-sm mt-0.5 truncate',
                                     isSelected
                                       ? 'text-white'
-                                      : 'text-gray-600 dark:text-gray-400',
+                                      : 'text-fg-secondary',
                                   )}
                                 >
                                   {item.name}
@@ -290,7 +288,7 @@ export function EnterpriseSearchBar() {
                                     'text-xs mt-0.5 flex items-center gap-1',
                                     isSelected
                                       ? 'text-white/80'
-                                      : 'text-gray-500 dark:text-gray-500',
+                                      : 'text-fg-muted',
                                   )}
                                 >
                                   <span>Design:</span>
@@ -314,7 +312,7 @@ export function EnterpriseSearchBar() {
           )}
           <button
             onClick={navigateToResultsPage}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-cyan-600 dark:text-cyan-400 border-t border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-accent-fg border-t border-border hover:bg-surface-muted transition-colors"
           >
             View all results for "{query}"
             <ArrowRight size={14} />

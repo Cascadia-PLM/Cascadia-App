@@ -238,22 +238,22 @@ export function ParentPropagationDialog({
 
         {loading || loadingOptions ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
           </div>
         ) : (
           <div className="space-y-4 py-4 max-h-96 overflow-y-auto auto-hide-scroll">
             {/* Target item */}
-            <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+            <div className="bg-accent-soft p-3 rounded-lg border border-accent">
               <div className="flex items-center gap-2">
                 <Badge variant="default">Target</Badge>
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-fg">
                   {targetItem.itemNumber}
                 </span>
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <span className="text-sm text-fg-secondary">
                   {targetItem.name}
                 </span>
               </div>
-              <div className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+              <div className="text-sm text-fg-secondary mt-1">
                 Rev {formatRevision(targetItem.revision)} ({targetItem.state}) →{' '}
                 {describeTarget(targetItem.itemId) ?? 'no action available'}
               </div>
@@ -262,14 +262,14 @@ export function ParentPropagationDialog({
             {/* Parents that will take a new revision */}
             {revisableAncestors.length > 0 && (
               <div className="space-y-2">
-                <div className="flex items-center gap-2 text-sm font-medium text-amber-600 dark:text-amber-400">
+                <div className="flex items-center gap-2 text-sm font-medium text-warning-fg">
                   <AlertTriangle className="h-4 w-4" />
                   Parents that will take a new revision
                 </div>
                 {revisableAncestors.map((ancestor) => (
                   <div
                     key={ancestor.itemId}
-                    className="flex items-center gap-3 p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg border border-amber-200 dark:border-amber-800"
+                    className="flex items-center gap-3 p-2 bg-warning-soft rounded-lg border border-warning-border"
                   >
                     <Checkbox
                       id={`ancestor-${ancestor.itemId}`}
@@ -278,15 +278,15 @@ export function ParentPropagationDialog({
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <ChevronRight className="h-3 w-3 text-slate-400" />
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
+                        <ChevronRight className="h-3 w-3 text-fg-subtle" />
+                        <span className="font-medium text-fg">
                           {ancestor.itemNumber}
                         </span>
-                        <span className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                        <span className="text-sm text-fg-secondary truncate">
                           {ancestor.name}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-400 ml-5">
+                      <div className="text-xs text-fg-secondary ml-5">
                         Rev {formatRevision(ancestor.revision)} (
                         {ancestor.state}) → {describeTarget(ancestor.itemId)}
                       </div>
@@ -302,13 +302,13 @@ export function ParentPropagationDialog({
             {/* Parents this ECO will not re-revision */}
             {otherAncestors.length > 0 && (
               <div className="space-y-2">
-                <div className="text-sm font-medium text-slate-500">
+                <div className="text-sm font-medium text-fg-muted">
                   Other parents (no new revision)
                 </div>
                 {otherAncestors.map((ancestor) => (
                   <div
                     key={ancestor.itemId}
-                    className="flex items-center gap-3 p-2 bg-slate-50 dark:bg-slate-800 rounded-lg opacity-60"
+                    className="flex items-center gap-3 p-2 bg-surface-muted rounded-lg opacity-60"
                   >
                     <Checkbox
                       id={`ancestor-${ancestor.itemId}`}
@@ -317,15 +317,15 @@ export function ParentPropagationDialog({
                     />
                     <div className="flex-1">
                       <div className="flex items-center gap-2">
-                        <ChevronRight className="h-3 w-3 text-slate-400" />
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
+                        <ChevronRight className="h-3 w-3 text-fg-subtle" />
+                        <span className="font-medium text-fg">
                           {ancestor.itemNumber}
                         </span>
-                        <span className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                        <span className="text-sm text-fg-secondary truncate">
                           {ancestor.name}
                         </span>
                       </div>
-                      <div className="text-xs text-slate-600 dark:text-slate-400 ml-5">
+                      <div className="text-xs text-fg-secondary ml-5">
                         Rev {formatRevision(ancestor.revision)} (
                         {ancestor.state}) —{' '}
                         {describeTarget(ancestor.itemId) ?? 'no change needed'}

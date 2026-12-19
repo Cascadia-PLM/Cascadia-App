@@ -93,7 +93,7 @@ export function ProgramTable({
         <Link
           to="/programs/$id"
           params={{ id: row.original.id }}
-          className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+          className="font-medium text-accent-fg hover:underline"
         >
           {row.original.code}
         </Link>
@@ -183,7 +183,7 @@ export function ProgramTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(program)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -215,7 +215,7 @@ export function ProgramTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onDelete(program)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete

@@ -81,20 +81,18 @@ export function ContextSelector({
 
   return (
     <div className="space-y-3">
-      <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-        {label}
-      </label>
+      <label className="text-sm font-medium text-fg-secondary">{label}</label>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-slate-300 dark:border-slate-700">
+      <div className="flex gap-1 border-b border-border-strong">
         <button
           type="button"
           onClick={() => setActiveTab('tags')}
           className={cn(
             'flex items-center gap-1.5 px-3 py-2 text-sm border-b-2 -mb-px transition-colors',
             activeTab === 'tags'
-              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400 font-medium'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300',
+              ? 'border-accent text-accent-fg font-medium'
+              : 'border-transparent text-fg-muted hover:text-fg-secondary',
           )}
         >
           <Tag className="h-4 w-4" />
@@ -106,8 +104,8 @@ export function ContextSelector({
           className={cn(
             'flex items-center gap-1.5 px-3 py-2 text-sm border-b-2 -mb-px transition-colors',
             activeTab === 'branches'
-              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400 font-medium'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300',
+              ? 'border-accent text-accent-fg font-medium'
+              : 'border-transparent text-fg-muted hover:text-fg-secondary',
           )}
         >
           <GitBranch className="h-4 w-4" />
@@ -119,8 +117,8 @@ export function ContextSelector({
           className={cn(
             'flex items-center gap-1.5 px-3 py-2 text-sm border-b-2 -mb-px transition-colors',
             activeTab === 'commits'
-              ? 'border-cyan-600 text-cyan-600 dark:text-cyan-400 font-medium'
-              : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300',
+              ? 'border-accent text-accent-fg font-medium'
+              : 'border-transparent text-fg-muted hover:text-fg-secondary',
           )}
         >
           <GitCommit className="h-4 w-4" />
@@ -129,10 +127,10 @@ export function ContextSelector({
       </div>
 
       {/* Tab content */}
-      <div className="max-h-64 overflow-y-auto border rounded-lg border-slate-300 dark:border-slate-700">
+      <div className="max-h-64 overflow-y-auto border rounded-lg border-border-strong">
         {/* Tags tab */}
         {activeTab === 'tags' && (
-          <div className="divide-y divide-slate-200 dark:divide-slate-700">
+          <div className="divide-y divide-border">
             {/* Released (main) option - always available */}
             <button
               type="button"
@@ -140,23 +138,23 @@ export function ContextSelector({
               className={cn(
                 'w-full flex items-center justify-between px-3 py-2 text-left transition-colors',
                 isSelected({ type: 'released', designId })
-                  ? 'bg-cyan-50 dark:bg-cyan-950'
-                  : 'hover:bg-slate-50 dark:hover:bg-slate-800',
+                  ? 'bg-accent-soft'
+                  : 'hover:bg-surface-muted',
               )}
             >
               <div className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-green-600 dark:text-green-400" />
+                <GitBranch className="h-4 w-4 text-success-fg" />
                 <span className="font-medium">Released (main)</span>
               </div>
               {isSelected({ type: 'released', designId }) && (
-                <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                <CheckCircle2 className="h-4 w-4 text-accent-fg" />
               )}
             </button>
 
             {/* Grouped tags */}
             {Object.entries(tagsByType).map(([type, typeTags]) => (
               <div key={type}>
-                <div className="px-3 py-1.5 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-500 uppercase">
+                <div className="px-3 py-1.5 bg-surface-muted text-xs font-medium text-fg-muted uppercase">
                   {tagTypeLabels[type] ?? type}
                 </div>
                 {typeTags.map((tag) => {
@@ -169,19 +167,19 @@ export function ContextSelector({
                       className={cn(
                         'w-full flex items-center justify-between px-3 py-2 text-left transition-colors',
                         isSelected(context)
-                          ? 'bg-cyan-50 dark:bg-cyan-950'
-                          : 'hover:bg-slate-50 dark:hover:bg-slate-800',
+                          ? 'bg-accent-soft'
+                          : 'hover:bg-surface-muted',
                       )}
                     >
                       <div className="flex items-center gap-2">
                         <Tag className="h-4 w-4 text-purple-600 dark:text-purple-400" />
                         <span>{tag.name}</span>
-                        <span className="text-xs text-slate-400">
+                        <span className="text-xs text-fg-subtle">
                           {new Date(tag.createdAt).toLocaleDateString()}
                         </span>
                       </div>
                       {isSelected(context) && (
-                        <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                        <CheckCircle2 className="h-4 w-4 text-accent-fg" />
                       )}
                     </button>
                   )
@@ -190,7 +188,7 @@ export function ContextSelector({
             ))}
 
             {targets.tags.length === 0 && (
-              <div className="px-3 py-8 text-center text-sm text-slate-500">
+              <div className="px-3 py-8 text-center text-sm text-fg-muted">
                 No tags available. Use "Released (main)" to compare against the
                 current state.
               </div>
@@ -200,7 +198,7 @@ export function ContextSelector({
 
         {/* Branches tab */}
         {activeTab === 'branches' && (
-          <div className="divide-y divide-slate-200 dark:divide-slate-700">
+          <div className="divide-y divide-border">
             {targets.branches.map((branch) => {
               const context: VersionContext = {
                 type: 'branch',
@@ -221,8 +219,8 @@ export function ContextSelector({
                     isSelected(
                       isMain ? { type: 'released', designId } : context,
                     )
-                      ? 'bg-cyan-50 dark:bg-cyan-950'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800',
+                      ? 'bg-accent-soft'
+                      : 'hover:bg-surface-muted',
                     branch.isArchived && 'opacity-50',
                   )}
                 >
@@ -230,35 +228,31 @@ export function ContextSelector({
                     <GitBranch
                       className={cn(
                         'h-4 w-4',
-                        isMain
-                          ? 'text-green-600 dark:text-green-400'
-                          : 'text-orange-600',
+                        isMain ? 'text-success-fg' : 'text-warning-fg',
                       )}
                     />
                     <span className={isMain ? 'font-medium' : ''}>
                       {branch.name}
                     </span>
                     {branch.isLocked && (
-                      <Lock className="h-3 w-3 text-amber-500" />
+                      <Lock className="h-3 w-3 text-warning-fg" />
                     )}
                     {branch.isArchived && (
-                      <Archive className="h-3 w-3 text-slate-400" />
+                      <Archive className="h-3 w-3 text-fg-subtle" />
                     )}
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-surface-muted text-fg-muted">
                       {branch.branchType}
                     </span>
                   </div>
                   {isSelected(
                     isMain ? { type: 'released', designId } : context,
-                  ) && (
-                    <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-                  )}
+                  ) && <CheckCircle2 className="h-4 w-4 text-accent-fg" />}
                 </button>
               )
             })}
 
             {targets.branches.length === 0 && (
-              <div className="px-3 py-8 text-center text-sm text-slate-500">
+              <div className="px-3 py-8 text-center text-sm text-fg-muted">
                 No branches available.
               </div>
             )}
@@ -267,7 +261,7 @@ export function ContextSelector({
 
         {/* Commits tab */}
         {activeTab === 'commits' && (
-          <div className="divide-y divide-slate-200 dark:divide-slate-700">
+          <div className="divide-y divide-border">
             {targets.recentCommits.map((commit) => {
               const context: VersionContext = {
                 type: 'commit',
@@ -281,29 +275,29 @@ export function ContextSelector({
                   className={cn(
                     'w-full flex items-center justify-between px-3 py-2 text-left transition-colors',
                     isSelected(context)
-                      ? 'bg-cyan-50 dark:bg-cyan-950'
-                      : 'hover:bg-slate-50 dark:hover:bg-slate-800',
+                      ? 'bg-accent-soft'
+                      : 'hover:bg-surface-muted',
                   )}
                 >
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2">
-                      <GitCommit className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                      <GitCommit className="h-4 w-4 text-fg-subtle flex-shrink-0" />
                       <span className="truncate text-sm">{commit.message}</span>
                     </div>
-                    <div className="text-xs text-slate-400 ml-6">
+                    <div className="text-xs text-fg-subtle ml-6">
                       {commit.id.slice(0, 8)} &middot;{' '}
                       {new Date(commit.createdAt).toLocaleDateString()}
                     </div>
                   </div>
                   {isSelected(context) && (
-                    <CheckCircle2 className="h-4 w-4 text-cyan-600 dark:text-cyan-400 flex-shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-accent-fg flex-shrink-0" />
                   )}
                 </button>
               )
             })}
 
             {targets.recentCommits.length === 0 && (
-              <div className="px-3 py-8 text-center text-sm text-slate-500">
+              <div className="px-3 py-8 text-center text-sm text-fg-muted">
                 No commits available.
               </div>
             )}
@@ -313,8 +307,8 @@ export function ContextSelector({
 
       {/* Selected value display */}
       {value && (
-        <div className="text-xs text-slate-500 flex items-center gap-1">
-          <CheckCircle2 className="h-3 w-3 text-green-600 dark:text-green-400" />
+        <div className="text-xs text-fg-muted flex items-center gap-1">
+          <CheckCircle2 className="h-3 w-3 text-success-fg" />
           Selected:{' '}
           <span className="font-medium">
             {value.type === 'released' && 'Released (main)'}

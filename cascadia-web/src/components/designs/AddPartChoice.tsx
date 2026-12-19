@@ -43,7 +43,7 @@ export function AddPartChoice({
       <div
         role="separator"
         aria-orientation="vertical"
-        className="w-px self-stretch bg-slate-200 dark:bg-slate-700"
+        className="w-px self-stretch bg-surface-strong"
       />
       <ChoiceButton
         icon={<Search className="h-8 w-8" />}
@@ -81,13 +81,10 @@ function ChoiceButton({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
       data-testid={testId}
-      className="flex flex-1 flex-col items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700 px-4 py-6 text-center text-slate-600 dark:text-slate-400 transition-colors hover:border-cyan-400 hover:bg-cyan-50 hover:text-cyan-700 dark:hover:border-cyan-600 dark:hover:bg-cyan-950 dark:hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+      className="flex flex-1 flex-col items-center gap-2 rounded-lg border border-border px-4 py-6 text-center text-fg-secondary transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {icon}
-      <span
-        id={titleId}
-        className="font-medium text-slate-900 dark:text-slate-100"
-      >
+      <span id={titleId} className="font-medium text-fg">
         {title}
       </span>
       <span id={descriptionId} className="text-sm">

@@ -154,7 +154,7 @@ function LoginPage() {
 
           {error && (
             <div
-              className="bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-800 text-red-700 dark:text-red-400 px-4 py-3 rounded"
+              className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded"
               data-testid="login-error"
             >
               {error}
@@ -182,10 +182,10 @@ function LoginPage() {
         {(providers.google || providers.github) && (
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-300 dark:border-gray-600" />
+              <div className="w-full border-t border-border-strong" />
             </div>
             <div className="relative flex justify-center text-sm">
-              <span className="bg-white dark:bg-gray-900 px-2 text-gray-500 dark:text-gray-400">
+              <span className="bg-surface px-2 text-fg-muted">
                 Or continue with
               </span>
             </div>

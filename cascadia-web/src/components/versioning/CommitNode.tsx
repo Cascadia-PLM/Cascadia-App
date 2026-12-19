@@ -17,25 +17,25 @@ interface BranchColorScheme {
 }
 
 const mainBranchColors: BranchColorScheme = {
-  bg: 'bg-green-50 dark:bg-green-900/30',
-  border: 'border-green-300 dark:border-green-700',
-  text: 'text-green-700 dark:text-green-300',
-  icon: 'text-green-600 dark:text-green-400',
+  bg: 'bg-success-soft',
+  border: 'border-success-border',
+  text: 'text-success-fg',
+  icon: 'text-success-fg',
 }
 
 const branchColors: Record<string, BranchColorScheme> = {
   main: mainBranchColors,
   eco: {
-    bg: 'bg-orange-50 dark:bg-orange-900/30',
-    border: 'border-orange-300 dark:border-orange-700',
-    text: 'text-orange-700 dark:text-orange-300',
-    icon: 'text-orange-600 dark:text-orange-400',
+    bg: 'bg-warning-soft',
+    border: 'border-warning-border',
+    text: 'text-warning-fg',
+    icon: 'text-warning-fg',
   },
   workspace: {
-    bg: 'bg-blue-50 dark:bg-blue-900/30',
-    border: 'border-blue-300 dark:border-blue-700',
-    text: 'text-blue-700 dark:text-blue-300',
-    icon: 'text-blue-600 dark:text-blue-400',
+    bg: 'bg-accent-soft',
+    border: 'border-accent',
+    text: 'text-accent-fg',
+    icon: 'text-accent-fg',
   },
   release: {
     bg: 'bg-purple-50 dark:bg-purple-900/30',
@@ -126,7 +126,7 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
         transition-all duration-200 cursor-pointer
         hover:shadow-md
         ${colors.bg} ${colors.border}
-        ${selected ? 'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900' : ''}
+        ${selected ? 'ring-2 ring-ring ring-offset-2 ring-offset-surface' : ''}
       `}
       style={{ width: COMMIT_NODE_WIDTH }}
     >
@@ -134,12 +134,12 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-slate-800"
+        className="!w-3 !h-3 !bg-surface-stronger !border-2 !border-surface"
       />
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-slate-800"
+        className="!w-3 !h-3 !bg-surface-stronger !border-2 !border-surface"
       />
 
       {/* Node content */}
@@ -156,9 +156,7 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
               <GitCommit className={`h-4 w-4 ${colors.icon}`} />
             )}
             {/* Tag indicator */}
-            {hasTags && (
-              <Tag className="h-3.5 w-3.5 text-blue-500 dark:text-blue-400" />
-            )}
+            {hasTags && <Tag className="h-3.5 w-3.5 text-accent-fg" />}
           </div>
 
           <div className="flex items-center gap-1">
@@ -186,9 +184,9 @@ function CommitNodeComponent({ data, selected }: NodeProps<CommitGraphNode>) {
         </p>
 
         {/* Author and time */}
-        <div className="flex items-center gap-2 mt-2 text-xs text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-2 mt-2 text-xs text-fg-muted">
           <span className="truncate max-w-[100px]">{data.author.name}</span>
-          <span className="text-slate-400 dark:text-slate-500">•</span>
+          <span className="text-fg-subtle">•</span>
           <span>{formatRelativeTime(data.date)}</span>
         </div>
 

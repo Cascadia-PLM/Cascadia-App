@@ -97,9 +97,9 @@ const severityOptions: Array<{
   label: string
   color: string
 }> = [
-  { value: 'critical', label: 'Critical', color: 'bg-red-600' },
-  { value: 'major', label: 'Major', color: 'bg-orange-500' },
-  { value: 'minor', label: 'Minor', color: 'bg-blue-400' },
+  { value: 'critical', label: 'Critical', color: 'bg-danger' },
+  { value: 'major', label: 'Major', color: 'bg-warning' },
+  { value: 'minor', label: 'Minor', color: 'bg-accent-soft' },
 ]
 
 const domainOptions: Array<{
@@ -261,9 +261,7 @@ export function GapAnalysisDialog({
           </DialogTitle>
           <DialogDescription>
             Identify traceability gaps in{' '}
-            <span className="font-medium text-slate-900 dark:text-slate-100">
-              {designCode}
-            </span>
+            <span className="font-medium text-fg">{designCode}</span>
             {designName && <> ({designName})</>}
           </DialogDescription>
         </DialogHeader>
@@ -281,15 +279,15 @@ export function GapAnalysisDialog({
                   <button
                     type="button"
                     onClick={selectAllTypes}
-                    className="text-xs text-cyan-600 dark:text-cyan-400 hover:underline"
+                    className="text-xs text-accent-fg hover:underline"
                   >
                     Select All
                   </button>
-                  <span className="text-slate-300">|</span>
+                  <span className="text-fg-subtle">|</span>
                   <button
                     type="button"
                     onClick={clearAllTypes}
-                    className="text-xs text-cyan-600 dark:text-cyan-400 hover:underline"
+                    className="text-xs text-accent-fg hover:underline"
                   >
                     Clear All
                   </button>
@@ -302,8 +300,8 @@ export function GapAnalysisDialog({
                     className={cn(
                       'flex flex-col items-start p-3 rounded-lg border cursor-pointer transition-colors',
                       includeTypes.includes(option.value)
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong',
                     )}
                   >
                     <div className="flex items-center gap-2">
@@ -311,11 +309,11 @@ export function GapAnalysisDialog({
                         checked={includeTypes.includes(option.value)}
                         onCheckedChange={() => toggleGapType(option.value)}
                       />
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         {option.label}
                       </span>
                     </div>
-                    <span className="text-xs text-slate-500 mt-1 ml-6">
+                    <span className="text-xs text-fg-muted mt-1 ml-6">
                       {option.description}
                     </span>
                   </label>
@@ -333,18 +331,16 @@ export function GapAnalysisDialog({
                     className={cn(
                       'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
                       includeDomains.includes(value)
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong',
                     )}
                   >
                     <Checkbox
                       checked={includeDomains.includes(value)}
                       onCheckedChange={() => toggleDomain(value)}
                     />
-                    <Icon className="h-4 w-4 text-slate-700 dark:text-slate-100" />
-                    <span className="text-sm text-slate-900 dark:text-slate-100">
-                      {label}
-                    </span>
+                    <Icon className="h-4 w-4 text-fg-secondary" />
+                    <span className="text-sm text-fg">{label}</span>
                   </label>
                 ))}
               </div>
@@ -360,8 +356,8 @@ export function GapAnalysisDialog({
                     className={cn(
                       'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
                       includeSeverities.includes(value)
-                        ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong',
                     )}
                   >
                     <Checkbox
@@ -369,9 +365,7 @@ export function GapAnalysisDialog({
                       onCheckedChange={() => toggleSeverity(value)}
                     />
                     <div className={cn('w-3 h-3 rounded-full', color)} />
-                    <span className="text-sm text-slate-900 dark:text-slate-100">
-                      {label}
-                    </span>
+                    <span className="text-sm text-fg">{label}</span>
                   </label>
                 ))}
               </div>
@@ -379,19 +373,19 @@ export function GapAnalysisDialog({
 
             {/* Validation Messages */}
             {includeTypes.length === 0 && (
-              <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+              <p className="text-sm text-warning-fg flex items-center gap-1">
                 <AlertCircle className="h-4 w-4" />
                 Select at least one gap type
               </p>
             )}
             {includeDomains.length === 0 && (
-              <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+              <p className="text-sm text-warning-fg flex items-center gap-1">
                 <AlertCircle className="h-4 w-4" />
                 Select at least one domain
               </p>
             )}
             {includeSeverities.length === 0 && (
-              <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+              <p className="text-sm text-warning-fg flex items-center gap-1">
                 <AlertCircle className="h-4 w-4" />
                 Select at least one severity level
               </p>
@@ -399,7 +393,7 @@ export function GapAnalysisDialog({
 
             {/* Error */}
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 text-sm flex items-center gap-2">
+              <div className="p-3 rounded-lg bg-danger-soft text-danger-fg text-sm flex items-center gap-2">
                 <AlertCircle className="h-4 w-4" />
                 {error}
               </div>
@@ -410,11 +404,9 @@ export function GapAnalysisDialog({
         {/* Analyzing Step */}
         {step === 'analyzing' && (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
-            <p className="text-slate-600 dark:text-slate-400">
-              Analyzing gaps...
-            </p>
-            <p className="text-sm text-slate-500">
+            <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+            <p className="text-fg-secondary">Analyzing gaps...</p>
+            <p className="text-sm text-fg-muted">
               Checking requirements, parts, and relationships
             </p>
           </div>
@@ -437,11 +429,9 @@ export function GapAnalysisDialog({
             {/* No Gaps Message */}
             {result.gaps.length === 0 && (
               <div className="text-center py-8">
-                <CheckCircle2 className="h-12 w-12 text-green-600 dark:text-green-400 mx-auto mb-3" />
-                <h3 className="text-lg font-medium text-slate-900 dark:text-slate-100">
-                  No Gaps Found
-                </h3>
-                <p className="text-slate-500 mt-1">
+                <CheckCircle2 className="h-12 w-12 text-success-fg mx-auto mb-3" />
+                <h3 className="text-lg font-medium text-fg">No Gaps Found</h3>
+                <p className="text-fg-muted mt-1">
                   This design has complete traceability coverage for the
                   selected criteria.
                 </p>

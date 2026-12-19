@@ -138,10 +138,10 @@ export function BatchAddToChangeOrderDialog({
 
         <div className="space-y-4 py-4 overflow-y-auto min-h-0">
           {/* Items table */}
-          <div className="border rounded-lg dark:border-slate-700">
+          <div className="border rounded-lg border-border">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 dark:bg-slate-800 sticky top-0">
-                <tr className="text-xs text-slate-600 dark:text-slate-400 font-medium">
+              <thead className="bg-surface-muted sticky top-0">
+                <tr className="text-xs text-fg-secondary font-medium">
                   <th className="text-left px-3 py-1.5">Item</th>
                   <th className="text-left px-3 py-1.5">Name</th>
                   <th className="text-center px-3 py-1.5">Rev</th>
@@ -150,7 +150,7 @@ export function BatchAddToChangeOrderDialog({
                   <th className="text-center px-3 py-1.5">Target</th>
                 </tr>
               </thead>
-              <tbody className="divide-y dark:divide-slate-700">
+              <tbody className="divide-y divide-border">
                 {items.map((item) => {
                   const action = getItemAction(item)
                   const itemOptions = optionsByItemId.get(item.itemId)
@@ -158,17 +158,14 @@ export function BatchAddToChangeOrderDialog({
                   const target = available.find((a) => a.action === action)
 
                   return (
-                    <tr
-                      key={item.itemId}
-                      className="hover:bg-slate-50 dark:hover:bg-slate-800"
-                    >
-                      <td className="px-3 py-1.5 font-medium text-slate-900 dark:text-white whitespace-nowrap">
+                    <tr key={item.itemId} className="hover:bg-surface-muted">
+                      <td className="px-3 py-1.5 font-medium text-fg whitespace-nowrap">
                         {item.itemNumber}
                       </td>
-                      <td className="px-3 py-1.5 text-slate-600 dark:text-slate-400 truncate max-w-[150px]">
+                      <td className="px-3 py-1.5 text-fg-secondary truncate max-w-[150px]">
                         {item.name}
                       </td>
-                      <td className="px-3 py-1.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <td className="px-3 py-1.5 text-center text-xs text-fg-muted">
                         {formatRevision(item.revision)}
                       </td>
                       <td className="px-3 py-1.5 text-center">
@@ -180,7 +177,7 @@ export function BatchAddToChangeOrderDialog({
                       </td>
                       <td className="px-3 py-1.5 text-center">
                         {loadingOptions ? (
-                          <Loader2 className="h-3 w-3 animate-spin mx-auto text-slate-400" />
+                          <Loader2 className="h-3 w-3 animate-spin mx-auto text-fg-subtle" />
                         ) : available.length > 1 ? (
                           <Select
                             value={action ?? undefined}
@@ -216,7 +213,7 @@ export function BatchAddToChangeOrderDialog({
                           </Badge>
                         )}
                       </td>
-                      <td className="px-3 py-1.5 text-center text-xs text-slate-500 dark:text-slate-400">
+                      <td className="px-3 py-1.5 text-center text-xs text-fg-muted">
                         {target?.targetState
                           ? target.targetRevision
                             ? `Rev ${target.targetRevision} (${target.targetState})`

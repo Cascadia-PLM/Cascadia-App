@@ -55,7 +55,7 @@ export function ElectronicsReviewPanel({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="text-sm font-semibold text-fg-secondary">
           Electronics Review
         </h3>
         <Badge variant="outline" className="text-xs">
@@ -73,7 +73,7 @@ export function ElectronicsReviewPanel({
       </div>
 
       {boards.length === 0 && wirings.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           {isStreaming
             ? 'Designing the circuit boards…'
             : 'This design has no circuit boards.'}
@@ -88,35 +88,35 @@ export function ElectronicsReviewPanel({
         return (
           <div
             key={board.boardTempId}
-            className="border border-slate-200 dark:border-slate-700 rounded-lg"
+            className="border border-border rounded-lg"
           >
-            <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
               {board.status === 'board_ok' ? (
-                <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
               ) : board.status === 'failed' ? (
-                <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+                <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
               ) : (
-                <CircuitBoard className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                <CircuitBoard className="h-4 w-4 text-fg-subtle flex-shrink-0" />
               )}
-              <span className="flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-300">
+              <span className="flex-1 truncate text-sm font-medium text-fg-secondary">
                 {board.name}
               </span>
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">
+              <span className="text-[11px] text-fg-subtle whitespace-nowrap">
                 {board.circuit.components.length} parts ·{' '}
                 {board.circuit.nets.length} nets · {board.board.widthMm} ×{' '}
                 {board.board.heightMm} mm
               </span>
             </div>
 
-            <div className="px-3 py-2 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+            <div className="px-3 py-2 space-y-2 text-xs text-fg-secondary">
               <div className="flex flex-wrap gap-1.5">
                 <Badge
                   variant="outline"
                   className={cn(
                     'text-[10px] px-1.5 py-0',
                     ercErrors === 0
-                      ? 'text-green-700 dark:text-green-400 border-green-300 dark:border-green-800'
-                      : 'text-red-600 dark:text-red-400 border-red-300 dark:border-red-800',
+                      ? 'text-success-fg border-success-border'
+                      : 'text-danger-fg border-danger-border',
                   )}
                 >
                   ERC{' '}
@@ -140,7 +140,7 @@ export function ElectronicsReviewPanel({
                 )}
                 {plot && fileHref?.(plot) && (
                   <a
-                    className="underline text-cyan-600 dark:text-cyan-400"
+                    className="underline text-accent-fg"
                     href={fileHref(plot)}
                     target="_blank"
                     rel="noreferrer"
@@ -150,7 +150,7 @@ export function ElectronicsReviewPanel({
                 )}
                 {render && fileHref?.(render) && (
                   <a
-                    className="underline text-cyan-600 dark:text-cyan-400"
+                    className="underline text-accent-fg"
                     href={fileHref(render)}
                     target="_blank"
                     rel="noreferrer"
@@ -161,7 +161,7 @@ export function ElectronicsReviewPanel({
               </div>
 
               {board.routing && (
-                <p className="text-amber-600 dark:text-amber-400">
+                <p className="text-warning-fg">
                   The layout is a draft: placement and autorouting are a
                   starting point for review in KiCad, not a fabrication-ready
                   board.
@@ -169,7 +169,7 @@ export function ElectronicsReviewPanel({
               )}
 
               {board.issues && board.issues.length > 0 && (
-                <ul className="list-disc pl-4 text-red-600 dark:text-red-400 space-y-0.5">
+                <ul className="list-disc pl-4 text-danger-fg space-y-0.5">
                   {board.issues.slice(0, 8).map((issue, index) => (
                     <li key={index}>{issue}</li>
                   ))}
@@ -178,16 +178,12 @@ export function ElectronicsReviewPanel({
 
               {board.rails.length > 0 && (
                 <div>
-                  <p className="font-medium text-slate-700 dark:text-slate-300">
-                    Supply rails
-                  </p>
+                  <p className="font-medium text-fg-secondary">Supply rails</p>
                   <ul className="space-y-0.5">
                     {railLoad(board).map((rail) => (
                       <li
                         key={rail.net}
-                        className={cn(
-                          rail.over && 'text-red-600 dark:text-red-400',
-                        )}
+                        className={cn(rail.over && 'text-danger-fg')}
                       >
                         {rail.net} ({rail.voltage} V from {rail.sourceRef}):{' '}
                         {Math.round(rail.typical)} mA typical,{' '}
@@ -201,7 +197,7 @@ export function ElectronicsReviewPanel({
 
               {board.pinMap.length > 0 && (
                 <details>
-                  <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                  <summary className="cursor-pointer select-none font-medium text-fg-secondary">
                     Pin map ({board.pinMap.length} signals)
                   </summary>
                   <table className="mt-1 w-full text-left">
@@ -214,7 +210,7 @@ export function ElectronicsReviewPanel({
                             {pin.function.replace('_', ' ')}
                             {pin.activeLow ? ' (active low)' : ''}
                           </td>
-                          <td className="text-slate-400">{pin.net}</td>
+                          <td className="text-fg-subtle">{pin.net}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -223,7 +219,7 @@ export function ElectronicsReviewPanel({
               )}
 
               <details>
-                <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                <summary className="cursor-pointer select-none font-medium text-fg-secondary">
                   Components ({board.circuit.components.length})
                 </summary>
                 <ul className="mt-1 columns-2 gap-4">
@@ -262,25 +258,25 @@ export function ElectronicsReviewPanel({
       {wirings.map((wiring) => (
         <div
           key={wiring.controllerTempId}
-          className="border border-slate-200 dark:border-slate-700 rounded-lg"
+          className="border border-border rounded-lg"
         >
-          <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800">
+          <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
             {wiring.status === 'wired' ? (
-              <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+              <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
             ) : wiring.status === 'failed' ? (
-              <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+              <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
             ) : (
-              <CircuitBoard className="h-4 w-4 text-slate-400 flex-shrink-0" />
+              <CircuitBoard className="h-4 w-4 text-fg-subtle flex-shrink-0" />
             )}
-            <span className="flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-300">
+            <span className="flex-1 truncate text-sm font-medium text-fg-secondary">
               {wiring.name}
             </span>
-            <span className="text-[11px] text-slate-400 whitespace-nowrap">
+            <span className="text-[11px] text-fg-subtle whitespace-nowrap">
               wired · {wiring.modules.length} parts · {wiring.nets.length} nets
             </span>
           </div>
 
-          <div className="px-3 py-2 space-y-2 text-xs text-slate-600 dark:text-slate-400">
+          <div className="px-3 py-2 space-y-2 text-xs text-fg-secondary">
             <p>
               A bought controller board wired to bought parts: no circuit board
               is designed. The wiring is checked against the pinouts in the
@@ -288,7 +284,7 @@ export function ElectronicsReviewPanel({
             </p>
 
             {(wiring.unverified?.length ?? 0) > 0 && (
-              <p className="text-amber-600 dark:text-amber-400">
+              <p className="text-warning-fg">
                 Pinout assumed, not from the catalog:{' '}
                 {wiring.unverified?.join(', ')}. Check these terminals against
                 the parts before building.
@@ -296,7 +292,7 @@ export function ElectronicsReviewPanel({
             )}
 
             {(wiring.issues?.length ?? 0) > 0 && (
-              <ul className="list-disc pl-4 text-red-600 dark:text-red-400">
+              <ul className="list-disc pl-4 text-danger-fg">
                 {wiring.issues?.slice(0, 12).map((issue) => (
                   <li key={issue}>{issue}</li>
                 ))}
@@ -305,7 +301,7 @@ export function ElectronicsReviewPanel({
 
             {wiring.pinMap.length > 0 && (
               <details open>
-                <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                <summary className="cursor-pointer select-none font-medium text-fg-secondary">
                   Pin map ({wiring.pinMap.length} signals)
                 </summary>
                 <table className="mt-1 w-full text-left">
@@ -318,7 +314,7 @@ export function ElectronicsReviewPanel({
                           {pin.function.replace('_', ' ')}
                           {pin.activeLow ? ' (active low)' : ''}
                         </td>
-                        <td className="text-slate-400">{pin.net}</td>
+                        <td className="text-fg-subtle">{pin.net}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -327,7 +323,7 @@ export function ElectronicsReviewPanel({
             )}
 
             <details>
-              <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+              <summary className="cursor-pointer select-none font-medium text-fg-secondary">
                 Wiring list ({wiring.nets.length} nets)
               </summary>
               <table className="mt-1 w-full text-left">
@@ -342,7 +338,7 @@ export function ElectronicsReviewPanel({
                           .map((c) => `${c.ref} ${c.pin}`)
                           .join(' — ')}
                       </td>
-                      <td className="text-slate-400 whitespace-nowrap">
+                      <td className="text-fg-subtle whitespace-nowrap">
                         {net.wireAwg ? `${net.wireAwg} AWG` : ''}
                       </td>
                     </tr>
@@ -364,7 +360,7 @@ export function ElectronicsReviewPanel({
               .filter((group) => group.parts.length > 0)
               .map((group) => (
                 <details key={group.title}>
-                  <summary className="cursor-pointer select-none font-medium text-slate-700 dark:text-slate-300">
+                  <summary className="cursor-pointer select-none font-medium text-fg-secondary">
                     {group.title} ({group.parts.length})
                   </summary>
                   <ul className="mt-1">
@@ -373,7 +369,7 @@ export function ElectronicsReviewPanel({
                         <span className="font-mono">{part.ref}</span>{' '}
                         {part.name}
                         {part.role ? (
-                          <span className="text-slate-400"> — {part.role}</span>
+                          <span className="text-fg-subtle"> — {part.role}</span>
                         ) : null}
                         {part.pinoutSource === 'assumed' ? ' (assumed)' : ''}
                       </li>

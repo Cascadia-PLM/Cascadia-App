@@ -35,16 +35,14 @@ export const Route = createFileRoute('/physical-parts/')({
 })
 
 const STATE_COLORS: Record<string, string> = {
-  Available:
-    'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-  Consumed: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
+  Available: 'bg-success-soft text-success-fg',
+  Consumed: 'bg-accent-soft text-accent-fg',
   'In Service':
     'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300',
-  Scrapped: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+  Scrapped: 'bg-danger-soft text-danger-fg',
 }
 
-const FALLBACK_STATE_COLOR =
-  'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300'
+const FALLBACK_STATE_COLOR = 'bg-surface-muted text-fg'
 
 function PhysicalPartsPage() {
   const invalidate = useInvalidateResources()
@@ -59,7 +57,7 @@ function PhysicalPartsPage() {
   return (
     <PageContainer>
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+        <div className="flex items-center gap-2 text-fg">
           <Package className="h-6 w-6" />
           <h1 className="text-2xl font-semibold">Physical Parts</h1>
         </div>
@@ -94,11 +92,9 @@ function PhysicalPartsPage() {
       <Card>
         <CardContent className="p-0">
           {isLoading ? (
-            <p className="p-6 text-sm text-slate-500 dark:text-slate-400">
-              Loading…
-            </p>
+            <p className="p-6 text-sm text-fg-muted">Loading…</p>
           ) : rows.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500 dark:text-slate-400">
+            <p className="p-6 text-sm text-fg-muted">
               No physical parts yet. Register a serialized unit or a lot to
               start tracking real hardware.
             </p>
@@ -136,7 +132,7 @@ function PhysicalPartsPage() {
                     <TableCell>
                       <span className="font-medium">{row.partItemNumber}</span>
                       {row.partName && (
-                        <span className="ml-2 text-slate-500 dark:text-slate-400">
+                        <span className="ml-2 text-fg-muted">
                           {row.partName}
                         </span>
                       )}

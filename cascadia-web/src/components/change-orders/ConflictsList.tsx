@@ -71,17 +71,17 @@ function formatValue(value: unknown): string {
 function getConflictIcon(conflictType: string, severity: string) {
   switch (conflictType) {
     case 'cross_eco':
-      return <Users className="h-5 w-5 text-yellow-500" />
+      return <Users className="h-5 w-5 text-warning-fg" />
     case 'field_conflict':
     case 'concurrent_modification':
       if (severity === 'error') {
-        return <AlertCircle className="h-5 w-5 text-red-500" />
+        return <AlertCircle className="h-5 w-5 text-danger-fg" />
       }
-      return <AlertTriangle className="h-5 w-5 text-yellow-500" />
+      return <AlertTriangle className="h-5 w-5 text-warning-fg" />
     case 'checkout':
-      return <AlertCircle className="h-5 w-5 text-red-500" />
+      return <AlertCircle className="h-5 w-5 text-danger-fg" />
     default:
-      return <Info className="h-5 w-5 text-blue-500" />
+      return <Info className="h-5 w-5 text-accent-fg" />
   }
 }
 
@@ -96,7 +96,7 @@ function FieldConflictsTable({
   return (
     <div className="mt-3 border rounded-lg overflow-hidden">
       <table className="w-full text-sm">
-        <thead className="bg-slate-100 dark:bg-slate-800">
+        <thead className="bg-surface-muted">
           <tr>
             <th className="px-3 py-2 text-left font-medium">Field</th>
             <th className="px-3 py-2 text-left font-medium">Base</th>
@@ -104,19 +104,19 @@ function FieldConflictsTable({
             <th className="px-3 py-2 text-left font-medium">Theirs</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
+        <tbody className="divide-y divide-border">
           {conflicts.map((fc, idx) => (
             <tr key={idx}>
               <td className="px-3 py-2 font-medium">
                 {formatConflictName(fc.fieldPath || fc.fieldName)}
               </td>
-              <td className="px-3 py-2 text-slate-500 dark:text-slate-400">
+              <td className="px-3 py-2 text-fg-muted">
                 {formatValue(fc.baseValue)}
               </td>
-              <td className="px-3 py-2 text-blue-600 dark:text-blue-400">
+              <td className="px-3 py-2 text-accent-fg">
                 {formatValue(fc.ourValue)}
               </td>
-              <td className="px-3 py-2 text-orange-600 dark:text-orange-400">
+              <td className="px-3 py-2 text-warning-fg">
                 {formatValue(fc.theirValue)}
               </td>
             </tr>
@@ -220,9 +220,9 @@ function ConflictCard({
   // Determine card styling based on review status
   const cardClassName =
     conflict.severity === 'error'
-      ? 'border-red-200 dark:border-red-800'
+      ? 'border-danger-border'
       : isReviewedAndValid
-        ? 'border-slate-300 dark:border-slate-700 opacity-75'
+        ? 'border-border-strong opacity-75'
         : ''
 
   return (
@@ -234,16 +234,14 @@ function ConflictCard({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
             {collapsed ? (
-              <ChevronDown className="h-4 w-4 text-slate-400" />
+              <ChevronDown className="h-4 w-4 text-fg-subtle" />
             ) : (
-              <ChevronUp className="h-4 w-4 text-slate-400" />
+              <ChevronUp className="h-4 w-4 text-fg-subtle" />
             )}
             {getConflictIcon(conflict.conflictType, conflict.severity)}
             <div>
               <CardTitle className="text-base">{conflict.itemNumber}</CardTitle>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                {conflict.itemName}
-              </p>
+              <p className="text-sm text-fg-muted">{conflict.itemName}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -255,7 +253,7 @@ function ConflictCard({
               {conflict.conflictType.replace(/_/g, ' ')}
             </Badge>
             {conflict.severity === 'error' && (
-              <Badge variant="outline" className="border-red-500 text-red-500">
+              <Badge variant="outline" className="border-danger text-danger-fg">
                 Blocking
               </Badge>
             )}
@@ -263,7 +261,7 @@ function ConflictCard({
             {isReviewedAndValid && (
               <Badge
                 variant="outline"
-                className="border-green-500 text-green-600 dark:text-green-400"
+                className="border-success text-success-fg"
               >
                 <CheckCircle2 className="h-3 w-3 mr-1" />
                 Reviewed
@@ -272,7 +270,7 @@ function ConflictCard({
             {conflict.needsReReview && (
               <Badge
                 variant="outline"
-                className="border-orange-500 text-orange-600 dark:text-orange-400"
+                className="border-warning text-warning-fg"
               >
                 <RotateCcw className="h-3 w-3 mr-1" />
                 Needs Re-Review
@@ -283,14 +281,14 @@ function ConflictCard({
       </CardHeader>
       {!collapsed && (
         <CardContent>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mb-3">
+          <p className="text-sm text-fg-secondary mb-3">
             {conflict.resolutionNotes}
           </p>
 
           {/* Reviewer info for reviewed conflicts. Acknowledgements accumulate,
               so earlier reviewers' notes stay readable under the current one. */}
           {conflict.isReviewed && conflict.review && (
-            <div className="text-xs text-slate-500 dark:text-slate-400 mb-3 space-y-1">
+            <div className="text-xs text-fg-muted mb-3 space-y-1">
               <p>
                 Reviewed by {conflict.review.reviewerName || 'Unknown'} on{' '}
                 {new Date(conflict.review.reviewedAt).toLocaleDateString()}
@@ -311,27 +309,27 @@ function ConflictCard({
           )}
 
           {/* Version comparison */}
-          <div className="grid grid-cols-3 gap-4 text-sm mb-3 bg-slate-50 dark:bg-slate-800/50 rounded-lg p-3">
+          <div className="grid grid-cols-3 gap-4 text-sm mb-3 bg-surface-muted rounded-lg p-3">
             {conflict.baseRevision && (
               <div>
-                <p className="text-slate-500 text-xs uppercase">Base</p>
+                <p className="text-fg-muted text-xs uppercase">Base</p>
                 <p className="font-medium">Rev {conflict.baseRevision}</p>
               </div>
             )}
             <div>
-              <p className="text-slate-500 text-xs uppercase">
+              <p className="text-fg-muted text-xs uppercase">
                 Ours ({conflict.ourBranchName})
               </p>
-              <p className="font-medium text-blue-600 dark:text-blue-400">
+              <p className="font-medium text-accent-fg">
                 Rev {conflict.ourRevision}
               </p>
             </div>
             {conflict.theirRevision && (
               <div>
-                <p className="text-slate-500 text-xs uppercase">
+                <p className="text-fg-muted text-xs uppercase">
                   Theirs ({conflict.theirBranchName})
                 </p>
-                <p className="font-medium text-orange-600 dark:text-orange-400">
+                <p className="font-medium text-warning-fg">
                   Rev {conflict.theirRevision}
                 </p>
               </div>
@@ -346,7 +344,7 @@ function ConflictCard({
                   e.stopPropagation()
                   setFieldExpanded(!fieldExpanded)
                 }}
-                className="flex items-center gap-1 text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                className="flex items-center gap-1 text-sm text-accent-fg hover:underline"
               >
                 {fieldExpanded ? (
                   <ChevronUp className="h-4 w-4" />
@@ -407,7 +405,7 @@ function ConflictCard({
                 variant="ghost"
                 onClick={handleUnmarkReviewed}
                 disabled={markingReviewed}
-                className="text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+                className="text-fg-muted hover:text-fg-secondary"
               >
                 <X className="h-4 w-4 mr-1" />
                 {markingReviewed ? 'Removing...' : 'Remove Review'}
@@ -503,17 +501,17 @@ export function ConflictsList({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
-        <span className="ml-3 text-slate-500">Checking for conflicts...</span>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
+        <span className="ml-3 text-fg-muted">Checking for conflicts...</span>
       </div>
     )
   }
 
   if (error) {
     return (
-      <Card className="border-red-200 dark:border-red-800">
+      <Card className="border-danger-border">
         <CardContent className="py-4">
-          <div className="flex items-center gap-2 text-red-600 dark:text-red-400">
+          <div className="flex items-center gap-2 text-danger-fg">
             <AlertCircle className="h-5 w-5" />
             {error}
           </div>
@@ -532,13 +530,13 @@ export function ConflictsList({
 
   if (!result || !result.hasConflicts) {
     return (
-      <Card className="border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20">
+      <Card className="border-success-border bg-success-soft">
         <CardContent className="py-6">
-          <div className="flex items-center gap-3 text-green-600 dark:text-green-400">
+          <div className="flex items-center gap-3 text-success-fg">
             <Info className="h-6 w-6" />
             <div>
               <p className="font-medium">No conflicts detected</p>
-              <p className="text-sm text-green-600/80 dark:text-green-400/80">
+              <p className="text-sm text-success-fg/80">
                 This ECO is ready to be released.
               </p>
             </div>
@@ -554,23 +552,23 @@ export function ConflictsList({
       <Card
         className={
           result.hasBlockingConflicts
-            ? 'border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20'
-            : 'border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20'
+            ? 'border-danger-border bg-danger-soft'
+            : 'border-warning-border bg-warning-soft'
         }
       >
         <CardContent className="py-4">
           <div className="flex items-center gap-4">
             {result.hasBlockingConflicts ? (
-              <AlertCircle className="h-6 w-6 text-red-500" />
+              <AlertCircle className="h-6 w-6 text-danger-fg" />
             ) : (
-              <AlertTriangle className="h-6 w-6 text-yellow-500" />
+              <AlertTriangle className="h-6 w-6 text-warning-fg" />
             )}
             <div className="flex-1">
               <p className="font-medium">
                 {result.summary.total} conflict
                 {result.summary.total !== 1 ? 's' : ''} detected
               </p>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fg-secondary">
                 {result.summary.errors > 0 &&
                   `${result.summary.errors} blocking`}
                 {result.summary.errors > 0 &&
@@ -581,7 +579,7 @@ export function ConflictsList({
                     {result.summary.warnings} warning
                     {result.summary.warnings !== 1 ? 's' : ''}
                     {result.summary.reviewedWarnings > 0 && (
-                      <span className="text-green-600 dark:text-green-400">
+                      <span className="text-success-fg">
                         {' '}
                         ({result.summary.reviewedWarnings} reviewed)
                       </span>

@@ -171,7 +171,7 @@ export function ApiKeyFormDialog({
             </div>
           )}
 
-          <div className="border-t border-slate-200 dark:border-slate-700 pt-4">
+          <div className="border-t border-border pt-4">
             <ApiKeyScopeEditor
               value={scope}
               onChange={setScope}

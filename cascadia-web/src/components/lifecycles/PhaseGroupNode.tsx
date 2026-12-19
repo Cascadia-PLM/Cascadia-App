@@ -17,10 +17,10 @@ interface PhaseGroupNodeData extends Record<string, unknown> {
 export type PhaseGroupNodeType = Node<PhaseGroupNodeData, 'phaseGroup'>
 
 const grayPhaseColors = {
-  border: 'border-slate-400 dark:border-slate-500',
-  bg: 'bg-slate-50/50 dark:bg-slate-900/30',
-  headerBg: 'bg-slate-100 dark:bg-slate-800/60',
-  text: 'text-slate-700 dark:text-slate-300',
+  border: 'border-border-strong',
+  bg: 'bg-surface-muted/50',
+  headerBg: 'bg-surface-muted',
+  text: 'text-fg-secondary',
 }
 
 const phaseColors: Record<
@@ -29,34 +29,34 @@ const phaseColors: Record<
 > = {
   gray: grayPhaseColors,
   blue: {
-    border: 'border-blue-400 dark:border-blue-600',
-    bg: 'bg-blue-50/30 dark:bg-blue-950/20',
-    headerBg: 'bg-blue-100/60 dark:bg-blue-900/30',
-    text: 'text-blue-700 dark:text-blue-300',
+    border: 'border-accent',
+    bg: 'bg-accent-soft/30',
+    headerBg: 'bg-accent-soft/60',
+    text: 'text-accent-fg',
   },
   green: {
-    border: 'border-green-400 dark:border-green-600',
-    bg: 'bg-green-50/30 dark:bg-green-950/20',
-    headerBg: 'bg-green-100/60 dark:bg-green-900/30',
-    text: 'text-green-700 dark:text-green-300',
+    border: 'border-success-border',
+    bg: 'bg-success-soft/30',
+    headerBg: 'bg-success-soft/60',
+    text: 'text-success-fg',
   },
   yellow: {
-    border: 'border-yellow-400 dark:border-yellow-600',
-    bg: 'bg-yellow-50/30 dark:bg-yellow-950/20',
-    headerBg: 'bg-yellow-100/60 dark:bg-yellow-900/30',
-    text: 'text-yellow-700 dark:text-yellow-300',
+    border: 'border-warning-border',
+    bg: 'bg-warning-soft/30',
+    headerBg: 'bg-warning-soft/60',
+    text: 'text-warning-fg',
   },
   orange: {
-    border: 'border-orange-400 dark:border-orange-600',
-    bg: 'bg-orange-50/30 dark:bg-orange-950/20',
-    headerBg: 'bg-orange-100/60 dark:bg-orange-900/30',
-    text: 'text-orange-700 dark:text-orange-300',
+    border: 'border-warning-border',
+    bg: 'bg-warning-soft/30',
+    headerBg: 'bg-warning-soft/60',
+    text: 'text-warning-fg',
   },
   red: {
-    border: 'border-red-400 dark:border-red-600',
-    bg: 'bg-red-50/30 dark:bg-red-950/20',
-    headerBg: 'bg-red-100/60 dark:bg-red-900/30',
-    text: 'text-red-700 dark:text-red-300',
+    border: 'border-danger-border',
+    bg: 'bg-danger-soft/30',
+    headerBg: 'bg-danger-soft/60',
+    text: 'text-danger-fg',
   },
   purple: {
     border: 'border-purple-400 dark:border-purple-600',
@@ -65,10 +65,10 @@ const phaseColors: Record<
     text: 'text-purple-700 dark:text-purple-300',
   },
   cyan: {
-    border: 'border-cyan-400 dark:border-cyan-600',
-    bg: 'bg-cyan-50/30 dark:bg-cyan-950/20',
-    headerBg: 'bg-cyan-100/60 dark:bg-cyan-900/30',
-    text: 'text-cyan-700 dark:text-cyan-300',
+    border: 'border-accent',
+    bg: 'bg-accent-soft/30',
+    headerBg: 'bg-accent-soft/60',
+    text: 'text-accent-fg',
   },
 }
 
@@ -105,7 +105,7 @@ function PhaseGroupNodeComponent({
       className={`
         group relative rounded-lg border-2 border-dashed
         ${colors.border} ${colors.bg}
-        ${selected ? 'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900' : ''}
+        ${selected ? 'ring-2 ring-ring ring-offset-2 ring-offset-surface' : ''}
         min-w-[220px] min-h-[120px] w-full h-full
       `}
       style={{ pointerEvents: 'all' }}
@@ -122,17 +122,14 @@ function PhaseGroupNodeComponent({
             {phase.name}
           </span>
           {phase.resetRevisionOnEntry && (
-            <span
-              className="text-amber-500 dark:text-amber-400"
-              title="Resets revision on entry"
-            >
+            <span className="text-warning-fg" title="Resets revision on entry">
               <RotateCcw className="h-3 w-3" />
             </span>
           )}
         </div>
         <div className="flex items-center gap-1.5">
           {revLabel && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/60 dark:bg-black/20 text-slate-600 dark:text-slate-400 font-mono">
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/60 dark:bg-black/20 text-fg-secondary font-mono">
               {revLabel}
             </span>
           )}
@@ -145,7 +142,7 @@ function PhaseGroupNodeComponent({
                   e.stopPropagation()
                   onEdit(phase)
                 }}
-                className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-400"
+                className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-accent-fg"
                 title="Edit phase"
               >
                 <Edit2 className="h-3 w-3" />
@@ -158,7 +155,7 @@ function PhaseGroupNodeComponent({
                   e.stopPropagation()
                   onDelete(phase.id)
                 }}
-                className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-slate-500 hover:text-red-600 dark:hover:text-red-400"
+                className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-danger-fg"
                 title="Delete phase"
               >
                 <Trash2 className="h-3 w-3" />

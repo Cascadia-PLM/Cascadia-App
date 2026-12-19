@@ -81,12 +81,12 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Sparkles className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+        <Sparkles className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-fg">
             {strings.steps.ai.title}
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-fg-secondary">
             {strings.steps.ai.description}
           </p>
         </div>
@@ -147,9 +147,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
                 </Button>
               </div>
               {!models.isLive && models.fallbackReason && (
-                <p className="text-xs text-slate-500">
-                  {models.fallbackReason}
-                </p>
+                <p className="text-xs text-fg-muted">{models.fallbackReason}</p>
               )}
             </div>
           </div>
@@ -158,7 +156,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
             <Label htmlFor="ai-key">
               API key{' '}
               {form.provider === 'ollama' && (
-                <span className="text-xs text-slate-500">(not required)</span>
+                <span className="text-xs text-fg-muted">(not required)</span>
               )}
             </Label>
             <Input
@@ -220,19 +218,19 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
             </Button>
 
             {aiSettings.testStatus === 'success' && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
                 {aiSettings.testMessage || 'Connected'}
               </span>
             )}
             {aiSettings.testStatus === 'error' && (
-              <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+              <span className="flex items-center gap-1 text-sm text-danger-fg">
                 <AlertCircle className="w-4 h-4" />
                 {aiSettings.testMessage}
               </span>
             )}
             {aiSettings.saveStatus === 'error' && (
-              <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+              <span className="flex items-center gap-1 text-sm text-danger-fg">
                 <AlertCircle className="w-4 h-4" />
                 {aiSettings.saveMessage}
               </span>

@@ -23,11 +23,10 @@ export function ChatPanelButton() {
         'fixed right-0 top-1/2 -translate-y-1/2 z-50',
         // Tab shape: rounded on left side only
         'flex h-24 w-10 items-center justify-center',
-        'rounded-l-lg bg-cyan-600 text-white shadow-lg',
+        'rounded-l-lg bg-accent text-white shadow-lg',
         'transition-all duration-300 ease-in-out',
-        'hover:bg-cyan-700 hover:w-12',
-        'focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2',
-        'dark:bg-cyan-700 dark:hover:bg-cyan-600',
+        'hover:bg-accent-hover hover:w-12',
+        'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
         // Slide with the panel when open
         isOpen && 'translate-x-full opacity-0 pointer-events-none',
       )}

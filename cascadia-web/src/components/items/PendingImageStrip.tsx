@@ -22,9 +22,9 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
   return (
     <div
       data-testid="pending-images"
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/50"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border-strong bg-surface-muted p-3"
     >
-      <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+      <div className="flex items-center gap-2 text-sm text-fg-secondary">
         <ImageIcon className="h-4 w-4" />
         <span>
           Attached when you save — the first image becomes the thumbnail.
@@ -34,7 +34,7 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
         {files.map((file, index) => (
           <li
             key={`${index}-${file.name}-${file.size}`}
-            className="flex items-center gap-2 rounded-md border border-slate-200 bg-white px-2 py-1 dark:border-slate-700 dark:bg-slate-900"
+            className="flex items-center gap-2 rounded-md border border-border bg-surface px-2 py-1"
           >
             {previews[index] && (
               <img
@@ -43,7 +43,7 @@ export function PendingImageStrip({ files, onRemove }: PendingImageStripProps) {
                 className="h-8 w-8 rounded object-cover"
               />
             )}
-            <span className="max-w-48 truncate text-xs text-slate-700 dark:text-slate-200">
+            <span className="max-w-48 truncate text-xs text-fg-secondary">
               {file.name}
             </span>
             {index === 0 && (

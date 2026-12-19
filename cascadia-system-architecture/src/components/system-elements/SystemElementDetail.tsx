@@ -388,7 +388,7 @@ export function SystemElementDetail({
                   : currentElement.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <>
@@ -417,7 +417,7 @@ export function SystemElementDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
@@ -426,7 +426,7 @@ export function SystemElementDetail({
                 </Badge>
               )}
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-fg-secondary mt-1">
               {isCreateMode
                 ? 'Enter the details for the new system element'
                 : `Revision ${currentElement.revision} • ${currentElement.name || 'Unnamed'}`}
@@ -599,11 +599,11 @@ export function SystemElementDetail({
                               <ItemLink
                                 itemType="SystemElement"
                                 itemId={parent.id}
-                                className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                                className="font-mono text-accent-fg hover:underline"
                               >
                                 {parent.itemNumber}
                               </ItemLink>
-                              <span className="text-slate-600 dark:text-slate-400">
+                              <span className="text-fg-secondary">
                                 {parent.name}
                               </span>
                             </span>
@@ -741,7 +741,7 @@ export function SystemElementDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the system element first to manage relationships
                 </p>
               </CardContent>

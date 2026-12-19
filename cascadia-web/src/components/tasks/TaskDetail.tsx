@@ -467,7 +467,7 @@ export function TaskDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the task first to view history
                 </p>
               </CardContent>

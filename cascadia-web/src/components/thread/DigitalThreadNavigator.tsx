@@ -239,7 +239,7 @@ export function DigitalThreadNavigator({
           <button
             type="button"
             onClick={() => setIsExpanded(!isExpanded)}
-            className="flex items-center gap-2 text-lg font-semibold hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+            className="flex items-center gap-2 text-lg font-semibold hover:text-accent-fg transition-colors"
           >
             {isExpanded ? (
               <ChevronDown className="h-5 w-5" />
@@ -251,16 +251,14 @@ export function DigitalThreadNavigator({
           {isExpanded && (
             <div className="flex items-center gap-3 flex-wrap">
               <div className="flex items-center gap-2">
-                <label className="text-sm text-slate-600 dark:text-slate-400">
-                  Upstream:
-                </label>
+                <label className="text-sm text-fg-secondary">Upstream:</label>
                 <select
                   value={upstreamDepth}
                   onChange={(e) =>
                     setUpstreamDepth(parseInt(e.target.value, 10))
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1</option>
                   <option value={2}>2</option>
@@ -269,16 +267,14 @@ export function DigitalThreadNavigator({
                 </select>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-slate-600 dark:text-slate-400">
-                  Downstream:
-                </label>
+                <label className="text-sm text-fg-secondary">Downstream:</label>
                 <select
                   value={downstreamDepth}
                   onChange={(e) =>
                     setDownstreamDepth(parseInt(e.target.value, 10))
                   }
                   disabled={loading}
-                  className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={1}>1</option>
                   <option value={2}>2</option>
@@ -287,14 +283,12 @@ export function DigitalThreadNavigator({
                 </select>
               </div>
               <div className="flex items-center gap-2">
-                <label className="text-sm text-slate-600 dark:text-slate-400">
-                  BOM Depth:
-                </label>
+                <label className="text-sm text-fg-secondary">BOM Depth:</label>
                 <select
                   value={bomDepth}
                   onChange={(e) => setBomDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
-                  className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                  className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
                 >
                   <option value={0}>0</option>
                   <option value={1}>1</option>
@@ -302,7 +296,7 @@ export function DigitalThreadNavigator({
                   <option value={3}>3</option>
                 </select>
               </div>
-              <div className="flex items-center rounded-md border border-slate-300 dark:border-slate-700">
+              <div className="flex items-center rounded-md border border-border-strong">
                 <button
                   type="button"
                   onClick={() => {
@@ -310,8 +304,8 @@ export function DigitalThreadNavigator({
                   }}
                   className={`px-2 py-1 text-sm rounded-l-md transition-colors ${
                     direction === 'TB'
-                      ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                      ? 'bg-surface-strong text-fg'
+                      : 'text-fg-muted hover:text-fg-secondary'
                   }`}
                   title="Vertical layout"
                 >
@@ -324,8 +318,8 @@ export function DigitalThreadNavigator({
                   }}
                   className={`px-2 py-1 text-sm rounded-r-md transition-colors ${
                     direction === 'LR'
-                      ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100'
-                      : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                      ? 'bg-surface-strong text-fg'
+                      : 'text-fg-muted hover:text-fg-secondary'
                   }`}
                   title="Horizontal layout"
                 >
@@ -363,15 +357,13 @@ export function DigitalThreadNavigator({
       {isExpanded && (
         <CardContent>
           {/* Domain Legend */}
-          <div className="flex items-center gap-6 mb-4 pb-4 border-b border-slate-300 dark:border-slate-700 flex-wrap">
+          <div className="flex items-center gap-6 mb-4 pb-4 border-b border-border-strong flex-wrap">
             {requirementsCount > 0 && (
               <div className="flex items-center gap-2">
                 <div className="w-4 h-4 rounded bg-purple-100 dark:bg-purple-900 border border-purple-300 dark:border-purple-700" />
                 <ListChecks className="h-4 w-4 text-purple-600 dark:text-purple-400" />
-                <span className="text-sm text-slate-600 dark:text-slate-400">
-                  Requirements
-                </span>
-                <span className="text-xs text-slate-500">
+                <span className="text-sm text-fg-secondary">Requirements</span>
+                <span className="text-xs text-fg-muted">
                   ({requirementsCount})
                 </span>
               </div>
@@ -380,35 +372,35 @@ export function DigitalThreadNavigator({
               <div className="flex items-center gap-2">
                 <div className="w-4 h-4 rounded bg-teal-100 dark:bg-teal-900 border border-teal-300 dark:border-teal-700" />
                 <FlaskConical className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <span className="text-sm text-fg-secondary">
                   Validation (Tests)
                 </span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-fg-muted">
                   ({validationCount})
                 </span>
               </div>
             )}
             <div className="flex items-center gap-2">
-              <div className="w-4 h-4 rounded bg-blue-100 dark:bg-blue-900 border border-blue-300 dark:border-blue-700" />
-              <Wrench className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span className="text-sm text-slate-600 dark:text-slate-400">
+              <div className="w-4 h-4 rounded bg-accent-soft border border-accent" />
+              <Wrench className="h-4 w-4 text-accent-fg" />
+              <span className="text-sm text-fg-secondary">
                 Engineering (EBOM)
               </span>
               {engineeringCount > 0 && (
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-fg-muted">
                   ({engineeringCount})
                 </span>
               )}
             </div>
             {mesEnabled && (
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 rounded bg-amber-100 dark:bg-amber-900 border border-amber-300 dark:border-amber-700" />
-                <Factory className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <div className="w-4 h-4 rounded bg-warning-soft border border-warning-border" />
+                <Factory className="h-4 w-4 text-warning-fg" />
+                <span className="text-sm text-fg-secondary">
                   Manufacturing (MBOM)
                 </span>
                 {manufacturingCount > 0 && (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-fg-muted">
                     ({manufacturingCount})
                   </span>
                 )}
@@ -416,13 +408,13 @@ export function DigitalThreadNavigator({
             )}
             {mesEnabled && (
               <div className="flex items-center gap-2">
-                <div className="w-4 h-4 rounded bg-emerald-100 dark:bg-emerald-900 border border-emerald-300 dark:border-emerald-700" />
-                <Package className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <div className="w-4 h-4 rounded bg-success-soft border border-success-border" />
+                <Package className="h-4 w-4 text-success-fg" />
+                <span className="text-sm text-fg-secondary">
                   Physical (As-Built)
                 </span>
                 {physicalCount > 0 && (
-                  <span className="text-xs text-slate-500">
+                  <span className="text-xs text-fg-muted">
                     ({physicalCount})
                   </span>
                 )}
@@ -432,7 +424,7 @@ export function DigitalThreadNavigator({
               (stats.mbomCoverage > 0 ||
                 stats.requirementsCoverage > 0 ||
                 stats.testCoverage > 0) && (
-                <div className="ml-auto flex items-center gap-4 text-sm text-slate-500">
+                <div className="ml-auto flex items-center gap-4 text-sm text-fg-muted">
                   {stats.mbomCoverage > 0 && (
                     <span>MBOM Coverage: {stats.mbomCoverage}%</span>
                   )}
@@ -447,20 +439,20 @@ export function DigitalThreadNavigator({
           </div>
 
           {loading && nodes.length === 0 && (
-            <div className="flex items-center justify-center py-12 text-slate-500">
+            <div className="flex items-center justify-center py-12 text-fg-muted">
               <RefreshCw className="h-6 w-6 animate-spin mr-2" />
               Loading digital thread...
             </div>
           )}
 
           {error && (
-            <div className="text-center py-8 text-red-600 dark:text-red-400">
+            <div className="text-center py-8 text-danger-fg">
               Error: {error.message}
             </div>
           )}
 
           {!loading && !error && nodes.length === 0 && (
-            <div className="text-center py-8 text-slate-500">
+            <div className="text-center py-8 text-fg-muted">
               No thread relationships found for this item.
             </div>
           )}
@@ -472,7 +464,7 @@ export function DigitalThreadNavigator({
               inlineHeight="500px"
               headerControls={
                 <div className="flex items-center gap-2">
-                  <div className="flex items-center rounded-md border border-slate-300 dark:border-slate-700">
+                  <div className="flex items-center rounded-md border border-border-strong">
                     <button
                       type="button"
                       onClick={() => {
@@ -480,8 +472,8 @@ export function DigitalThreadNavigator({
                       }}
                       className={`px-2 py-1 text-sm rounded-l-md transition-colors ${
                         direction === 'TB'
-                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100'
-                          : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                          ? 'bg-surface-strong text-fg'
+                          : 'text-fg-muted hover:text-fg-secondary'
                       }`}
                       title="Vertical layout"
                     >
@@ -494,8 +486,8 @@ export function DigitalThreadNavigator({
                       }}
                       className={`px-2 py-1 text-sm rounded-r-md transition-colors ${
                         direction === 'LR'
-                          ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-slate-100'
-                          : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+                          ? 'bg-surface-strong text-fg'
+                          : 'text-fg-muted hover:text-fg-secondary'
                       }`}
                       title="Horizontal layout"
                     >
@@ -516,7 +508,7 @@ export function DigitalThreadNavigator({
                 </div>
               }
               footer={
-                <div className="text-sm text-slate-600 dark:text-slate-400">
+                <div className="text-sm text-fg-secondary">
                   <p>
                     Showing {engineeringCount} engineering
                     {mesEnabled
@@ -535,7 +527,7 @@ export function DigitalThreadNavigator({
                 </div>
               }
             >
-              <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+              <div className="h-full border rounded-lg bg-surface-muted">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}

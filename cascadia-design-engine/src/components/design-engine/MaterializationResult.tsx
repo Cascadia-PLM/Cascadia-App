@@ -25,15 +25,15 @@ export function MaterializationResult({
   return (
     <div className="space-y-4">
       {/* Success header */}
-      <div className="flex items-center gap-3 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-lg p-4">
-        <CheckCircle className="h-6 w-6 text-green-500 flex-shrink-0" />
+      <div className="flex items-center gap-3 bg-success-soft border border-success-border rounded-lg p-4">
+        <CheckCircle className="h-6 w-6 text-success-fg flex-shrink-0" />
         <div>
-          <h3 className="text-sm font-semibold text-green-800 dark:text-green-300">
+          <h3 className="text-sm font-semibold text-success-fg">
             {result.mode === 'eco_required'
               ? 'Change Order Created'
               : 'Design Materialized Successfully'}
           </h3>
-          <p className="text-xs text-green-600 dark:text-green-400 mt-0.5">
+          <p className="text-xs text-success-fg mt-0.5">
             {result.mode === 'eco_required'
               ? `Added ${result.createdItems.length} items and ${result.bomRelationshipsCreated} BOM relationships to ${result.ecoNumber ?? 'the ECO'}. They will be released with revision letters once the ECO is reviewed and approved.`
               : `${
@@ -80,29 +80,29 @@ export function MaterializationResult({
 
       {/* Created items */}
       <div className="space-y-1">
-        <h4 className="text-xs font-semibold text-slate-600 dark:text-slate-400">
+        <h4 className="text-xs font-semibold text-fg-secondary">
           Created Items
         </h4>
-        <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+        <div className="border border-border rounded-lg divide-y divide-border">
           {result.createdItems.map((item) => (
             <div
               key={item.itemId}
-              className="px-3 py-2 flex items-center gap-2 text-sm cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="px-3 py-2 flex items-center gap-2 text-sm cursor-pointer hover:bg-surface-muted"
               onClick={() => {
                 const route = getItemDetailPath(item.itemType, item.itemId)
                 if (route) onNavigate(route)
               }}
             >
-              <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
+              <span className="flex-1 truncate text-fg-secondary">
                 {item.name}
               </span>
-              <span className="text-xs font-mono text-slate-400">
+              <span className="text-xs font-mono text-fg-subtle">
                 {item.itemNumber}
               </span>
               <Badge variant="outline" className="text-[10px] px-1.5 py-0">
                 {item.itemType}
               </Badge>
-              <ExternalLink className="h-3 w-3 text-slate-400" />
+              <ExternalLink className="h-3 w-3 text-fg-subtle" />
             </div>
           ))}
         </div>

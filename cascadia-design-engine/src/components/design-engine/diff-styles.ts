@@ -19,20 +19,20 @@ export interface DiffStatusStyle {
 
 export const DIFF_STATUS_STYLES: Record<DiffStatus, DiffStatusStyle> = {
   added: {
-    row: 'border-l-2 border-l-green-500 bg-green-50/50 dark:bg-green-950/30',
-    badge: 'bg-green-500 text-white',
+    row: 'border-l-2 border-l-success bg-success-soft/50',
+    badge: 'bg-success text-white',
     label: 'ADDED',
     Icon: Plus,
   },
   removed: {
-    row: 'border-l-2 border-l-red-500 bg-red-50/50 dark:bg-red-950/30',
-    badge: 'bg-red-500 text-white',
+    row: 'border-l-2 border-l-danger bg-danger-soft/50',
+    badge: 'bg-danger text-white',
     label: 'REMOVED',
     Icon: Minus,
   },
   modified: {
-    row: 'border-l-2 border-l-amber-500 bg-amber-50/50 dark:bg-amber-950/30',
-    badge: 'bg-amber-500 text-white',
+    row: 'border-l-2 border-l-warning bg-warning-soft/50',
+    badge: 'bg-warning text-white',
     label: 'MODIFIED',
     Icon: RefreshCw,
   },

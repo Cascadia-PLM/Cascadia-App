@@ -58,17 +58,15 @@ export function SignOffPanel({
 
   if (execution.status === 'Rejected') {
     return (
-      <div className="border rounded-lg p-4 bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700 space-y-4">
+      <div className="border rounded-lg p-4 bg-danger-soft border-danger-border space-y-4">
         <div className="flex items-center gap-2">
-          <XCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
-          <span className="text-sm font-medium text-red-700 dark:text-red-300">
+          <XCircle className="h-4 w-4 text-danger-fg" />
+          <span className="text-sm font-medium text-danger-fg">
             This execution was rejected
           </span>
         </div>
 
-        {error && (
-          <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-        )}
+        {error && <p className="text-sm text-danger-fg">{error}</p>}
 
         {canResubmit && onResubmit && (
           <Button
@@ -93,19 +91,19 @@ export function SignOffPanel({
   }
 
   return (
-    <div className="border rounded-lg p-4 bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700 space-y-4">
+    <div className="border rounded-lg p-4 bg-warning-soft border-warning-border space-y-4">
       <div className="flex items-center gap-2">
-        <span className="text-sm font-medium text-amber-700 dark:text-amber-300">
+        <span className="text-sm font-medium text-warning-fg">
           This execution requires sign-off
         </span>
       </div>
 
       <div className="space-y-3">
         {/* Summary */}
-        <div className="text-sm text-slate-600 dark:text-slate-400">
+        <div className="text-sm text-fg-secondary">
           <p>
             Executed by:{' '}
-            <span className="font-medium text-slate-900 dark:text-white">
+            <span className="font-medium text-fg">
               {execution.executor?.name || execution.executor?.email}
             </span>
           </p>
@@ -125,7 +123,7 @@ export function SignOffPanel({
 
         {/* Comments */}
         <div>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+          <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Comments{' '}
             {loading === 'rejected' ? '(required for rejection)' : '(optional)'}
           </label>
@@ -140,16 +138,14 @@ export function SignOffPanel({
           />
         </div>
 
-        {error && (
-          <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-        )}
+        {error && <p className="text-sm text-danger-fg">{error}</p>}
 
         {/* Decision buttons */}
         <div className="flex gap-3">
           <Button
             onClick={() => handleDecision('approved')}
             disabled={loading !== null}
-            className="bg-green-600 hover:bg-green-700 text-white"
+            className="bg-success hover:bg-success-hover text-white"
           >
             {loading === 'approved' ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />
@@ -162,7 +158,7 @@ export function SignOffPanel({
             variant="outline"
             onClick={() => handleDecision('rejected')}
             disabled={loading !== null}
-            className="text-red-600 dark:text-red-400 border-red-300 dark:border-red-700 hover:bg-red-50 dark:hover:bg-red-900/20"
+            className="text-danger-fg border-danger-border hover:bg-danger-soft"
           >
             {loading === 'rejected' ? (
               <Loader2 className="h-4 w-4 mr-2 animate-spin" />

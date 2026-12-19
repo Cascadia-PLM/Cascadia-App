@@ -275,12 +275,12 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Database className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+        <Database className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-fg">
             {strings.steps.programs.title}
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-fg-secondary">
             {strings.steps.programs.description}
           </p>
         </div>
@@ -317,9 +317,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               />
             </div>
             {programError && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {programError}
-              </p>
+              <p className="text-xs text-danger-fg">{programError}</p>
             )}
             <Button
               variant="outline"
@@ -336,7 +334,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               Create program
             </Button>
             {programs.length > 0 && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fg-muted">
                 {programs.length} program{programs.length > 1 ? 's' : ''} total
               </p>
             )}
@@ -399,9 +397,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               </Select>
             </div>
             {designError && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {designError}
-              </p>
+              <p className="text-xs text-danger-fg">{designError}</p>
             )}
             <Button
               variant="outline"
@@ -477,11 +473,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
                 </SelectContent>
               </Select>
             </div>
-            {partError && (
-              <p className="text-xs text-red-600 dark:text-red-400">
-                {partError}
-              </p>
-            )}
+            {partError && <p className="text-xs text-danger-fg">{partError}</p>}
             <Button
               variant="outline"
               size="sm"
@@ -497,7 +489,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               Add part
             </Button>
             {createdParts.length > 0 && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fg-muted">
                 {createdParts.length} part
                 {createdParts.length > 1 ? 's' : ''} created
               </p>
@@ -509,7 +501,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Package className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+            <Package className="w-5 h-5 text-fg-secondary" />
             <CardTitle>Sample data</CardTitle>
           </div>
           <CardDescription>
@@ -532,27 +524,22 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               Load standard catalog
             </Button>
             {catalogResult && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
                 {catalogResult.inserted} entries added, {catalogResult.skipped}{' '}
                 skipped
               </span>
             )}
             {catalogError && (
-              <span className="text-sm text-red-600 dark:text-red-400">
-                {catalogError}
-              </span>
+              <span className="text-sm text-danger-fg">{catalogError}</span>
             )}
           </div>
 
-          <div className="text-sm text-slate-600 dark:text-slate-400 flex items-center gap-2">
+          <div className="text-sm text-fg-secondary flex items-center gap-2">
             <FileText className="w-4 h-4" />
             <span>
               For larger datasets, you can bulk-import parts from a CSV at{' '}
-              <a
-                href="/api/import/parts"
-                className="text-blue-600 dark:text-blue-400 underline"
-              >
+              <a href="/api/import/parts" className="text-accent-fg underline">
                 /api/import/parts
               </a>{' '}
               once setup is finished.

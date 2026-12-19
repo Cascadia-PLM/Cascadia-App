@@ -73,7 +73,7 @@ export function InstanceTransitionPropertiesPanel({
             id="transitionDescription"
             value={transition.description || ''}
             onChange={(e) => handleChange({ description: e.target.value })}
-            className="w-full h-16 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none disabled:opacity-50"
+            className="w-full h-16 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none disabled:opacity-50"
             placeholder="What happens when this transition is taken?"
             disabled={readOnly}
           />
@@ -105,7 +105,7 @@ export function InstanceTransitionPropertiesPanel({
             className="h-8 text-sm"
             disabled={readOnly}
           />
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-fg-muted">
             0 disables the count gate. Named approvers on the source state are
             checked in addition, and each must approve before the workflow can
             move on.
@@ -113,8 +113,8 @@ export function InstanceTransitionPropertiesPanel({
         </div>
 
         {/* Info about instance-level limitations */}
-        <div className="p-2 bg-slate-50 dark:bg-slate-800 rounded-md">
-          <p className="text-xs text-slate-600 dark:text-slate-400">
+        <div className="p-2 bg-surface-muted rounded-md">
+          <p className="text-xs text-fg-secondary">
             Ad-hoc transitions cannot carry guards or actions. Approvals are
             enforced through the minimum above and the approvers configured on
             the source state.

@@ -21,9 +21,9 @@ function RolesPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen bg-surface-muted p-6">
         <div className="flex items-center gap-2 mb-6">
-          <Shield size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Shield size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Role Management</h1>
         </div>
         <p className="text-muted-foreground">Loading roles...</p>
@@ -33,9 +33,9 @@ function RolesPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen bg-surface-muted p-6">
         <div className="flex items-center gap-2 mb-6">
-          <Shield size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Shield size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Role Management</h1>
         </div>
         <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
@@ -46,10 +46,10 @@ function RolesPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+    <div className="min-h-screen bg-surface-muted p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
-          <Shield size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Shield size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Role Management</h1>
         </div>
         <Badge variant="secondary">
@@ -109,38 +109,28 @@ function RolesPage() {
         ))}
       </div>
 
-      <div className="mt-8 p-4 bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded">
-        <h3 className="font-semibold text-slate-900 dark:text-white mb-2">
-          Role Definitions
-        </h3>
-        <ul className="text-sm text-slate-600 dark:text-slate-300 space-y-1">
+      <div className="mt-8 p-4 bg-surface-muted border border-border-strong rounded">
+        <h3 className="font-semibold text-fg mb-2">Role Definitions</h3>
+        <ul className="text-sm text-fg-secondary space-y-1">
           <li>
-            <strong className="text-slate-900 dark:text-white">
-              Administrator:
-            </strong>{' '}
-            Full system access including user and system management
+            <strong className="text-fg">Administrator:</strong> Full system
+            access including user and system management
           </li>
           <li>
-            <strong className="text-slate-900 dark:text-white">
-              Power User:
-            </strong>{' '}
-            Can create and edit all item types, manage workflows
+            <strong className="text-fg">Power User:</strong> Can create and edit
+            all item types, manage workflows
           </li>
           <li>
-            <strong className="text-slate-900 dark:text-white">
-              Approver:
-            </strong>{' '}
-            Can approve items and change states, limited editing
+            <strong className="text-fg">Approver:</strong> Can approve items and
+            change states, limited editing
           </li>
           <li>
-            <strong className="text-slate-900 dark:text-white">User:</strong>{' '}
-            Can create and edit draft items, view released items
+            <strong className="text-fg">User:</strong> Can create and edit draft
+            items, view released items
           </li>
           <li>
-            <strong className="text-slate-900 dark:text-white">
-              View Only:
-            </strong>{' '}
-            Read-only access to all items
+            <strong className="text-fg">View Only:</strong> Read-only access to
+            all items
           </li>
         </ul>
       </div>

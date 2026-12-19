@@ -42,20 +42,17 @@ const domainLabels: Record<ThreadDomain, string> = {
 const domainColors: Record<ThreadDomain, string> = {
   requirements:
     'text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950',
-  engineering: 'text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950',
-  manufacturing:
-    'text-orange-600 dark:text-orange-400 bg-orange-50 dark:bg-orange-950',
-  validation:
-    'text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950',
-  physical:
-    'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950',
+  engineering: 'text-accent-fg bg-accent-soft',
+  manufacturing: 'text-warning-fg bg-warning-soft',
+  validation: 'text-success-fg bg-success-soft',
+  physical: 'text-success-fg bg-success-soft',
 }
 
 const severityColors: Record<ImpactSeverity, string> = {
-  critical: 'bg-red-600',
-  high: 'bg-orange-500',
-  medium: 'bg-yellow-500',
-  low: 'bg-blue-400',
+  critical: 'bg-danger',
+  high: 'bg-warning',
+  medium: 'bg-warning',
+  low: 'bg-accent-soft',
 }
 
 const severityLabels: Record<ImpactSeverity, string> = {
@@ -98,45 +95,45 @@ export function ImpactSummaryCards({
       <Card className="w-full max-w-full overflow-hidden">
         <CardHeader className="pb-2">
           <CardTitle className="text-lg flex items-center gap-2">
-            <AlertTriangle className="h-5 w-5 text-orange-500" />
+            <AlertTriangle className="h-5 w-5 text-warning-fg" />
             Impact Overview
           </CardTitle>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="text-center p-3 rounded-lg bg-slate-50 dark:bg-slate-900">
-              <div className="text-2xl font-bold text-slate-900 dark:text-slate-100">
+            <div className="text-center p-3 rounded-lg bg-surface-muted">
+              <div className="text-2xl font-bold text-fg">
                 {summary.totalImpacted}
               </div>
-              <div className="text-xs text-slate-500">Total Impacted</div>
+              <div className="text-xs text-fg-muted">Total Impacted</div>
             </div>
-            <div className="text-center p-3 rounded-lg bg-red-50 dark:bg-red-950">
-              <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+            <div className="text-center p-3 rounded-lg bg-danger-soft">
+              <div className="text-2xl font-bold text-danger-fg">
                 {summary.bySeverity.critical}
               </div>
-              <div className="text-xs text-slate-500">Critical</div>
+              <div className="text-xs text-fg-muted">Critical</div>
             </div>
-            <div className="text-center p-3 rounded-lg bg-orange-50 dark:bg-orange-950">
-              <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+            <div className="text-center p-3 rounded-lg bg-warning-soft">
+              <div className="text-2xl font-bold text-warning-fg">
                 {summary.bySeverity.high}
               </div>
-              <div className="text-xs text-slate-500">High</div>
+              <div className="text-xs text-fg-muted">High</div>
             </div>
-            <div className="text-center p-3 rounded-lg bg-blue-50 dark:bg-blue-950">
-              <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+            <div className="text-center p-3 rounded-lg bg-accent-soft">
+              <div className="text-2xl font-bold text-accent-fg">
                 {summary.crossDesignCount}
               </div>
-              <div className="text-xs text-slate-500">Cross-Design</div>
+              <div className="text-xs text-fg-muted">Cross-Design</div>
             </div>
           </div>
 
           {/* Severity Distribution Bar */}
           {totalSeverity > 0 && (
             <div className="mt-4">
-              <div className="text-xs text-slate-500 mb-1">
+              <div className="text-xs text-fg-muted mb-1">
                 Severity Distribution
               </div>
-              <div className="h-3 rounded-full overflow-hidden flex bg-slate-100 dark:bg-slate-800">
+              <div className="h-3 rounded-full overflow-hidden flex bg-surface-muted">
                 {severities.map((severity) => {
                   const count = summary.bySeverity[severity]
                   if (count === 0) return null
@@ -151,7 +148,7 @@ export function ImpactSummaryCards({
                   )
                 })}
               </div>
-              <div className="flex gap-4 mt-2 text-xs text-slate-500">
+              <div className="flex gap-4 mt-2 text-xs text-fg-muted">
                 {severities.map((severity) => {
                   const count = summary.bySeverity[severity]
                   if (count === 0) return null
@@ -189,7 +186,7 @@ export function ImpactSummaryCards({
                 'transition-colors',
                 hasItems
                   ? domainColors[domain]
-                  : 'bg-slate-50 dark:bg-slate-900 text-slate-400',
+                  : 'bg-surface-muted text-fg-subtle',
               )}
             >
               <CardContent className="p-4">
@@ -213,9 +210,7 @@ export function ImpactSummaryCards({
       {recommendations.length > 0 && (
         <Card className="w-full max-w-full overflow-hidden">
           <CardHeader className="pb-2">
-            <CardTitle className="text-lg text-slate-900 dark:text-slate-100">
-              Recommendations
-            </CardTitle>
+            <CardTitle className="text-lg text-fg">Recommendations</CardTitle>
           </CardHeader>
           <CardContent>
             <ul className="space-y-2">
@@ -231,8 +226,8 @@ export function ImpactSummaryCards({
                     key={index}
                     className={cn(
                       'flex items-start gap-2 text-sm',
-                      isWarning && 'text-orange-600 dark:text-orange-400',
-                      isSuccess && 'text-green-600 dark:text-green-400',
+                      isWarning && 'text-warning-fg',
+                      isSuccess && 'text-success-fg',
                     )}
                   >
                     {isSuccess ? (
@@ -240,7 +235,7 @@ export function ImpactSummaryCards({
                     ) : isWarning ? (
                       <AlertTriangle className="h-4 w-4 mt-0.5 flex-shrink-0" />
                     ) : (
-                      <Box className="h-4 w-4 mt-0.5 flex-shrink-0 text-slate-400" />
+                      <Box className="h-4 w-4 mt-0.5 flex-shrink-0 text-fg-subtle" />
                     )}
                     <span>{rec}</span>
                   </li>

@@ -225,9 +225,7 @@ function ProgramDetail({
                 {program.status}
               </Badge>
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {program.name}
-            </p>
+            <p className="text-fg-secondary mt-1">{program.name}</p>
           </div>
         </div>
 
@@ -385,7 +383,7 @@ function ProgramDetail({
               <Card>
                 <CardHeader>
                   <div className="flex items-center gap-2">
-                    <GitBranch className="h-5 w-5 text-slate-400" />
+                    <GitBranch className="h-5 w-5 text-fg-subtle" />
                     <CardTitle>Program Graph</CardTitle>
                   </div>
                   <CardDescription>
@@ -407,7 +405,7 @@ function ProgramDetail({
                 <Card>
                   <CardHeader>
                     <div className="flex items-center gap-2">
-                      <GitBranch className="h-5 w-5 text-slate-400" />
+                      <GitBranch className="h-5 w-5 text-fg-subtle" />
                       <CardTitle>Change History</CardTitle>
                     </div>
                     <CardDescription>
@@ -449,15 +447,15 @@ function ProgramDetail({
                           key={design.id}
                           to="/designs/$id"
                           params={{ id: design.id }}
-                          className="flex items-center justify-between p-4 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+                          className="flex items-center justify-between p-4 rounded-lg border border-border-strong hover:bg-surface-muted transition-colors"
                         >
                           <div className="flex items-center gap-3">
-                            <Box className="h-5 w-5 text-slate-400" />
+                            <Box className="h-5 w-5 text-fg-subtle" />
                             <div>
-                              <p className="font-medium text-slate-900 dark:text-white">
+                              <p className="font-medium text-fg">
                                 {design.code}
                               </p>
-                              <p className="text-sm text-slate-500 dark:text-slate-400">
+                              <p className="text-sm text-fg-muted">
                                 {design.name}
                               </p>
                             </div>
@@ -475,7 +473,7 @@ function ProgramDetail({
                       ))}
                     </div>
                   ) : (
-                    <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+                    <div className="text-center py-8 text-fg-muted">
                       No designs in this program yet. Click "Add Design" to
                       create one.
                     </div>
@@ -511,10 +509,10 @@ function ProgramDetail({
                             {Object.entries(program.attributes || {}).map(
                               ([key, value]) => (
                                 <div key={key} className="space-y-1">
-                                  <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                  <dt className="text-sm font-medium text-fg-muted">
                                     {key}
                                   </dt>
-                                  <dd className="text-slate-900 dark:text-white">
+                                  <dd className="text-fg">
                                     {formatAttributeValue(value) || '-'}
                                   </dd>
                                 </div>
@@ -522,7 +520,7 @@ function ProgramDetail({
                             )}
                           </dl>
                         ) : (
-                          <p className="text-sm text-slate-500 dark:text-slate-400">
+                          <p className="text-sm text-fg-muted">
                             No custom attributes defined.
                           </p>
                         )}
@@ -543,35 +541,35 @@ function ProgramDetail({
                   <CollapsibleContent>
                     <CardContent className="space-y-3">
                       <div className="space-y-1">
-                        <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        <dt className="text-sm font-medium text-fg-muted">
                           Created
                         </dt>
-                        <dd className="text-slate-900 dark:text-white">
+                        <dd className="text-fg">
                           {new Date(program.createdAt).toLocaleDateString()}
                         </dd>
                       </div>
 
                       <div className="space-y-1">
-                        <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        <dt className="text-sm font-medium text-fg-muted">
                           Last Modified
                         </dt>
-                        <dd className="text-slate-900 dark:text-white">
+                        <dd className="text-fg">
                           {new Date(program.updatedAt).toLocaleDateString()}
                         </dd>
                       </div>
 
                       <div className="space-y-1">
-                        <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                        <dt className="text-sm font-medium text-fg-muted">
                           Program ID
                         </dt>
-                        <dd className="text-sm font-mono text-slate-600 dark:text-slate-400">
+                        <dd className="text-sm font-mono text-fg-secondary">
                           {program.id}
                         </dd>
                       </div>
 
                       {program.userRole && (
                         <div className="space-y-1">
-                          <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                          <dt className="text-sm font-medium text-fg-muted">
                             Your Role
                           </dt>
                           <dd>

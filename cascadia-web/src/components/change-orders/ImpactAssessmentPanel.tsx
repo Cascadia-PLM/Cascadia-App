@@ -196,7 +196,7 @@ function RelationshipGroup({
 
   return (
     <div className="space-y-1">
-      <div className="flex items-center gap-2 text-sm font-medium text-slate-600 dark:text-slate-400 py-1">
+      <div className="flex items-center gap-2 text-sm font-medium text-fg-secondary py-1">
         <Icon className="h-4 w-4" />
         {label} ({parts.length})
       </div>
@@ -208,24 +208,24 @@ function RelationshipGroup({
           >
             {part.targetItemNumber && (
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500">Impacted:</span>
-                <span className="font-mono text-slate-300">
+                <span className="text-xs text-fg-muted">Impacted:</span>
+                <span className="font-mono text-fg-subtle">
                   {part.targetItemNumber}
                 </span>
-                <span className="flex-1 truncate text-slate-500">
+                <span className="flex-1 truncate text-fg-muted">
                   {part.targetItemName}
                 </span>
               </div>
             )}
             <div className="flex items-center gap-2">
               {part.targetItemNumber && (
-                <span className="text-xs text-slate-500">Source:</span>
+                <span className="text-xs text-fg-muted">Source:</span>
               )}
               <span className="font-mono">{part.itemNumber}</span>
-              <span className="text-slate-400">
+              <span className="text-fg-subtle">
                 {formatRevision(part.revision)}
               </span>
-              <span className="flex-1 truncate text-slate-600 dark:text-slate-400">
+              <span className="flex-1 truncate text-fg-secondary">
                 {part.name}
               </span>
               <Badge
@@ -240,7 +240,7 @@ function RelationshipGroup({
         {hasMore && (
           <button
             onClick={() => setExpanded(!expanded)}
-            className="flex items-center gap-1 text-sm text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 py-1"
+            className="flex items-center gap-1 text-sm text-accent-fg hover:text-accent-fg py-1"
           >
             {expanded ? (
               <>
@@ -269,7 +269,7 @@ function CrossDesignImpactCard({
       <CardHeader>
         <CardTitle>
           <div className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-blue-500" />
+            <Layers className="h-5 w-5 text-accent-fg" />
             Cross-Design Impact
           </div>
         </CardTitle>
@@ -305,7 +305,7 @@ function CrossDesignImpactCard({
                       <span className="font-mono font-medium">
                         {impact.designCode}
                       </span>
-                      <span className="text-slate-500">
+                      <span className="text-fg-muted">
                         {impact.designName !== impact.designCode &&
                           impact.designName}
                       </span>
@@ -346,7 +346,7 @@ function CrossDesignImpactCard({
                       )}
                     </div>
                   )}
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-fg-muted">
                     {formatCrossDesignSummary(impact)}
                   </p>
                 </div>
@@ -399,24 +399,24 @@ function FlatPartsList({
         >
           {part.targetItemNumber && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-slate-500">Impacted:</span>
-              <span className="font-mono text-slate-300">
+              <span className="text-xs text-fg-muted">Impacted:</span>
+              <span className="font-mono text-fg-subtle">
                 {part.targetItemNumber}
               </span>
-              <span className="flex-1 truncate text-slate-500">
+              <span className="flex-1 truncate text-fg-muted">
                 {part.targetItemName}
               </span>
             </div>
           )}
           <div className="flex items-center gap-2">
             {part.targetItemNumber && (
-              <span className="text-xs text-slate-500">Source:</span>
+              <span className="text-xs text-fg-muted">Source:</span>
             )}
             <span className="font-mono">{part.itemNumber}</span>
-            <span className="text-slate-400">
+            <span className="text-fg-subtle">
               {formatRevision(part.revision)}
             </span>
-            <span className="flex-1 truncate text-slate-600 dark:text-slate-400">
+            <span className="flex-1 truncate text-fg-secondary">
               {part.name}
             </span>
             <Badge
@@ -431,7 +431,7 @@ function FlatPartsList({
       {hasMore && (
         <button
           onClick={() => setExpanded(!expanded)}
-          className="flex items-center gap-1 text-sm text-blue-500 hover:text-blue-600 dark:hover:text-blue-400 py-1"
+          className="flex items-center gap-1 text-sm text-accent-fg hover:text-accent-fg py-1"
         >
           {expanded ? (
             <>
@@ -541,8 +541,8 @@ export function ImpactAssessmentPanel({
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <AlertTriangle className="h-12 w-12 mx-auto text-slate-400 mb-4" />
-            <p className="text-slate-500 dark:text-slate-400 mb-4">
+            <AlertTriangle className="h-12 w-12 mx-auto text-fg-subtle mb-4" />
+            <p className="text-fg-muted mb-4">
               Impact assessment has not been run yet
             </p>
             <Button onClick={handleRunAssessment}>Run Impact Assessment</Button>
@@ -560,10 +560,8 @@ export function ImpactAssessmentPanel({
         </CardHeader>
         <CardContent>
           <div className="text-center py-8">
-            <Loader2 className="h-12 w-12 mx-auto text-slate-400 mb-4 animate-spin" />
-            <p className="text-slate-500 dark:text-slate-400">
-              Analyzing impact...
-            </p>
+            <Loader2 className="h-12 w-12 mx-auto text-fg-subtle mb-4 animate-spin" />
+            <p className="text-fg-muted">Analyzing impact...</p>
           </div>
         </CardContent>
       </Card>
@@ -604,31 +602,29 @@ export function ImpactAssessmentPanel({
               <div className="text-2xl font-bold">
                 {impactData.totalImpactedItems}
               </div>
-              <div className="text-sm text-slate-500">Total Impacted Items</div>
+              <div className="text-sm text-fg-muted">Total Impacted Items</div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.whereUsed.length}
               </div>
-              <div className="text-sm text-slate-500">
-                Where-Used Assemblies
-              </div>
+              <div className="text-sm text-fg-muted">Where-Used Assemblies</div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">{impactData.maxDepth}</div>
-              <div className="text-sm text-slate-500">Max BOM Depth</div>
+              <div className="text-sm text-fg-muted">Max BOM Depth</div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.risks.length}
               </div>
-              <div className="text-sm text-slate-500">Identified Risks</div>
+              <div className="text-sm text-fg-muted">Identified Risks</div>
             </div>
             <div className="p-4 border rounded-lg">
               <div className="text-2xl font-bold">
                 {impactData.crossDesignImpacts?.length ?? 0}
               </div>
-              <div className="text-sm text-slate-500">External Designs</div>
+              <div className="text-sm text-fg-muted">External Designs</div>
             </div>
           </div>
         </CardContent>
@@ -649,13 +645,13 @@ export function ImpactAssessmentPanel({
                     key={idx}
                     className="p-4 border rounded-lg flex items-start gap-3"
                   >
-                    <Icon className="h-5 w-5 text-slate-500 mt-0.5 flex-shrink-0" />
+                    <Icon className="h-5 w-5 text-fg-muted mt-0.5 flex-shrink-0" />
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <Badge variant={riskSeverityColors[risk.severity]}>
                           {risk.severity}
                         </Badge>
-                        <span className="text-sm text-slate-500 capitalize">
+                        <span className="text-sm text-fg-muted capitalize">
                           {risk.category}
                         </span>
                         {risk.requiresAcknowledgement && (
@@ -666,13 +662,13 @@ export function ImpactAssessmentPanel({
                       </div>
                       <p className="text-sm">{risk.description}</p>
                       {risk.mitigation && (
-                        <p className="text-sm text-slate-500 mt-2">
+                        <p className="text-sm text-fg-muted mt-2">
                           <strong>Mitigation:</strong> {risk.mitigation}
                         </p>
                       )}
                       {risk.affectedItems && risk.affectedItems.length > 0 && (
                         <div className="mt-2 flex flex-wrap items-center gap-1">
-                          <span className="text-xs text-slate-500 mr-1">
+                          <span className="text-xs text-fg-muted mr-1">
                             Affected Parts:
                           </span>
                           {risk.affectedItems
@@ -720,7 +716,7 @@ export function ImpactAssessmentPanel({
                 .sort(([a], [b]) => parseInt(a) - parseInt(b))
                 .map(([depth, nodes]) => (
                   <div key={depth} className="space-y-1">
-                    <div className="text-sm font-medium text-slate-500 mb-2">
+                    <div className="text-sm font-medium text-fg-muted mb-2">
                       Level {depth} ({nodes.length} items)
                     </div>
                     <div className="space-y-1 ml-4">
@@ -734,7 +730,7 @@ export function ImpactAssessmentPanel({
                         return (
                           <div
                             key={nodeKey}
-                            className="p-2 text-sm border rounded hover:bg-slate-50 dark:hover:bg-slate-900 space-y-1"
+                            className="p-2 text-sm border rounded hover:bg-surface-muted space-y-1"
                           >
                             {/* Main line */}
                             <div className="flex items-center gap-2">
@@ -744,14 +740,14 @@ export function ImpactAssessmentPanel({
                               <span className="font-mono">
                                 {node.itemNumber}
                               </span>
-                              <span className="text-slate-500">
+                              <span className="text-fg-muted">
                                 {formatRevision(node.revision)}
                               </span>
                               <span className="flex-1 truncate">
                                 {node.name}
                               </span>
                               {node.designCode && (
-                                <span className="text-xs text-slate-400 font-mono">
+                                <span className="text-xs text-fg-subtle font-mono">
                                   {node.designCode}
                                 </span>
                               )}
@@ -768,7 +764,7 @@ export function ImpactAssessmentPanel({
                             {/* Source line: which affected items this parent contains */}
                             {node.sourceAffectedItems &&
                               node.sourceAffectedItems.length > 0 && (
-                                <div className="flex items-center gap-1 text-xs text-slate-500 ml-1">
+                                <div className="flex items-center gap-1 text-xs text-fg-muted ml-1">
                                   <span>Contains:</span>
                                   {node.sourceAffectedItems.map((src) => (
                                     <Badge
@@ -787,12 +783,12 @@ export function ImpactAssessmentPanel({
                             {/* Recommendation line for released assemblies */}
                             {node.recommendation === 'revise' && (
                               <div className="flex items-center gap-2 ml-1">
-                                <span className="text-xs text-amber-600 dark:text-amber-400">
+                                <span className="text-xs text-warning-fg">
                                   Released assembly — consider revising to
                                   incorporate changes
                                 </span>
                                 {isAdded ? (
-                                  <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400">
+                                  <span className="flex items-center gap-1 text-xs text-success-fg">
                                     <Check className="h-3 w-3" />
                                     Added to ECO
                                   </span>
@@ -808,7 +804,7 @@ export function ImpactAssessmentPanel({
                                   </Button>
                                 )}
                                 {error && (
-                                  <span className="text-xs text-red-500">
+                                  <span className="text-xs text-danger-fg">
                                     {error}
                                   </span>
                                 )}
@@ -831,7 +827,7 @@ export function ImpactAssessmentPanel({
                               return next
                             })
                           }}
-                          className="text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300 text-center py-2 w-full"
+                          className="text-sm text-accent-fg hover:text-accent-fg text-center py-2 w-full"
                         >
                           {expandedLevels.has(parseInt(depth))
                             ? 'Show less'
@@ -852,7 +848,7 @@ export function ImpactAssessmentPanel({
           <CardHeader>
             <CardTitle>
               <div className="flex items-center gap-2">
-                <AlertCircle className="h-5 w-5 text-orange-500" />
+                <AlertCircle className="h-5 w-5 text-warning-fg" />
                 Conflicting Change Orders
               </div>
             </CardTitle>
@@ -866,7 +862,7 @@ export function ImpactAssessmentPanel({
                 >
                   <div>
                     <span className="font-medium">{change.itemNumber}</span>
-                    <span className="text-sm text-slate-500 ml-2">
+                    <span className="text-sm text-fg-muted ml-2">
                       State: {change.state}
                     </span>
                   </div>
@@ -889,7 +885,7 @@ export function ImpactAssessmentPanel({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-sm text-slate-500">
+            <div className="text-sm text-fg-muted">
               {impactData.documents.length} documents may require updates
             </div>
           </CardContent>

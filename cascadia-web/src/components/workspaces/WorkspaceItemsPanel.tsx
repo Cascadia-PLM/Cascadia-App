@@ -103,7 +103,7 @@ export function WorkspaceItemsPanel({
       <Card>
         <CardContent className="py-12">
           <div className="flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
           </div>
         </CardContent>
       </Card>
@@ -115,9 +115,7 @@ export function WorkspaceItemsPanel({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Workspace Items
-          </h2>
+          <h2 className="text-lg font-semibold text-fg">Workspace Items</h2>
           <div className="flex items-center gap-2">
             <Badge variant="outline">{totalItems} total</Badge>
             {addedCount > 0 && (
@@ -137,11 +135,9 @@ export function WorkspaceItemsPanel({
         <CardContent className="pt-6">
           {items.length === 0 ? (
             <div className="text-center py-8 border rounded-lg">
-              <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-              <p className="text-slate-500 dark:text-slate-400">
-                No items in this workspace yet
-              </p>
-              <p className="text-sm text-slate-400 dark:text-slate-500 mt-2">
+              <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+              <p className="text-fg-muted">No items in this workspace yet</p>
+              <p className="text-sm text-fg-subtle mt-2">
                 Check out items to this workspace to start working on them
               </p>
             </div>
@@ -168,7 +164,7 @@ export function WorkspaceItemsPanel({
                         <ItemLink
                           itemType={item.itemType}
                           itemId={item.itemId}
-                          className="text-blue-600 hover:underline dark:text-blue-400"
+                          className="text-accent-fg hover:underline"
                         >
                           {item.itemNumber}
                         </ItemLink>
@@ -176,7 +172,7 @@ export function WorkspaceItemsPanel({
                         (item.itemNumber ?? '-')
                       )}
                     </TableCell>
-                    <TableCell className="text-slate-600 dark:text-slate-400">
+                    <TableCell className="text-fg-secondary">
                       {item.itemName || '-'}
                     </TableCell>
                     <TableCell>
@@ -188,7 +184,7 @@ export function WorkspaceItemsPanel({
                           {item.changeType}
                         </Badge>
                       ) : (
-                        <span className="text-sm text-slate-400">
+                        <span className="text-sm text-fg-subtle">
                           checked out
                         </span>
                       )}
@@ -210,7 +206,7 @@ export function WorkspaceItemsPanel({
                             onClick={() => handleRemove(item)}
                             title="Remove from workspace"
                           >
-                            <X className="h-4 w-4 text-red-600 dark:text-red-400" />
+                            <X className="h-4 w-4 text-danger-fg" />
                           </Button>
                         </div>
                       </TableCell>

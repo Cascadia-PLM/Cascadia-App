@@ -238,10 +238,8 @@ export function PdfViewer({
           className,
         )}
       >
-        <p className="text-red-600 dark:text-red-400">
-          This PDF could not be displayed
-        </p>
-        <p className="text-sm text-slate-600 dark:text-slate-400">{error}</p>
+        <p className="text-danger-fg">This PDF could not be displayed</p>
+        <p className="text-sm text-fg-secondary">{error}</p>
       </div>
     )
   }
@@ -250,12 +248,12 @@ export function PdfViewer({
     <div
       ref={containerRef}
       className={cn(
-        'flex flex-col overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-900',
+        'flex flex-col overflow-hidden rounded-lg border border-border bg-surface-muted',
         isFullscreen && 'h-screen rounded-none',
         className,
       )}
     >
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800">
+      <div className="flex flex-wrap items-center gap-1 border-b border-border bg-surface px-2 py-1.5">
         <Button
           variant="ghost"
           size="icon"
@@ -266,7 +264,7 @@ export function PdfViewer({
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
-        <span className="min-w-24 text-center text-sm text-slate-600 tabular-nums dark:text-slate-400">
+        <span className="min-w-24 text-center text-sm text-fg-secondary tabular-nums">
           {pageCount > 0 ? `${currentPage} / ${pageCount}` : '--'}
         </span>
         <Button
@@ -280,7 +278,7 @@ export function PdfViewer({
           <ChevronRight className="h-4 w-4" />
         </Button>
 
-        <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" />
+        <div className="mx-1 h-5 w-px bg-surface-strong" />
 
         <Button
           variant="ghost"
@@ -295,7 +293,7 @@ export function PdfViewer({
         <button
           type="button"
           onClick={resetZoom}
-          className="min-w-14 rounded px-1 text-sm text-slate-600 tabular-nums hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-700"
+          className="min-w-14 rounded px-1 text-sm text-fg-secondary tabular-nums hover:bg-surface-muted"
           title="Reset zoom to fit width"
         >
           {Math.round(zoom * 100)}%
@@ -335,7 +333,7 @@ export function PdfViewer({
 
         {markup && (
           <>
-            <div className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" />
+            <div className="mx-1 h-5 w-px bg-surface-strong" />
             {markup.canAnnotate ? (
               <>
                 {MARKUP_TOOLS.map(({ tool, label, Icon }) => (
@@ -348,8 +346,7 @@ export function PdfViewer({
                     title={label}
                     aria-label={label}
                     className={cn(
-                      markup.tool === tool &&
-                        'bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-200',
+                      markup.tool === tool && 'bg-accent-soft text-accent-fg',
                     )}
                   >
                     <Icon className="h-4 w-4" />
@@ -367,8 +364,7 @@ export function PdfViewer({
                       style={{ backgroundColor: swatch.value }}
                       className={cn(
                         'h-4 w-4 rounded-full ring-1 ring-black/20',
-                        markup.color === swatch.value &&
-                          'ring-2 ring-slate-900 dark:ring-white',
+                        markup.color === swatch.value && 'ring-2 ring-ring',
                       )}
                     />
                   ))}
@@ -376,7 +372,7 @@ export function PdfViewer({
               </>
             ) : (
               markup.disabledReason && (
-                <span className="px-1 text-xs text-slate-500 dark:text-slate-400">
+                <span className="px-1 text-xs text-fg-muted">
                   {markup.disabledReason}
                 </span>
               )
@@ -399,13 +395,13 @@ export function PdfViewer({
           options={documentOptions}
           externalLinkTarget="_blank"
           loading={
-            <div className="flex items-center justify-center gap-2 py-12 text-slate-600 dark:text-slate-400">
+            <div className="flex items-center justify-center gap-2 py-12 text-fg-secondary">
               <Loader2 className="h-4 w-4 animate-spin" />
               <span>Loading {fileName ?? 'document'}...</span>
             </div>
           }
           error={
-            <div className="py-12 text-center text-red-600 dark:text-red-400">
+            <div className="py-12 text-center text-danger-fg">
               This PDF could not be displayed
             </div>
           }

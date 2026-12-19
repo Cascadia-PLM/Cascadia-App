@@ -211,7 +211,7 @@ function TreeNodeRow({
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
-          className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+          className="flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm text-fg-secondary hover:bg-surface-muted"
           style={{ paddingLeft: `${depth * 14 + 8}px` }}
         >
           {open ? (
@@ -220,9 +220,9 @@ function TreeNodeRow({
             <ChevronRight className="h-3.5 w-3.5 shrink-0" />
           )}
           {open ? (
-            <FolderOpen className="h-4 w-4 shrink-0 text-amber-500" />
+            <FolderOpen className="h-4 w-4 shrink-0 text-warning-fg" />
           ) : (
-            <Folder className="h-4 w-4 shrink-0 text-amber-500" />
+            <Folder className="h-4 w-4 shrink-0 text-warning-fg" />
           )}
           <span className="truncate">{node.name}</span>
         </button>
@@ -248,18 +248,18 @@ function TreeNodeRow({
       type="button"
       onClick={() => node.entry && onSelect(node.entry.path)}
       className={cn(
-        'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800',
+        'flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-sm hover:bg-surface-muted',
         selectedPath === node.path
-          ? 'bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300'
-          : 'text-slate-700 dark:text-slate-300',
+          ? 'bg-accent-soft text-accent-fg'
+          : 'text-fg-secondary',
       )}
       style={{ paddingLeft: `${depth * 14 + 8 + 18}px` }}
     >
-      <File className="h-4 w-4 shrink-0 text-slate-400" />
+      <File className="h-4 w-4 shrink-0 text-fg-subtle" />
       <span className="truncate">{node.name}</span>
       {isDirty && (
         <span
-          className="ml-auto h-2 w-2 shrink-0 rounded-full bg-amber-500"
+          className="ml-auto h-2 w-2 shrink-0 rounded-full bg-warning"
           title="Unsaved changes"
         />
       )}
@@ -284,7 +284,7 @@ function VersionPicker({
 }) {
   if (isLoading) {
     return (
-      <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="py-6 text-center text-sm text-fg-muted">
         Loading versions...
       </p>
     )
@@ -292,7 +292,7 @@ function VersionPicker({
 
   if (isError) {
     return (
-      <p className="py-6 text-center text-sm text-red-600 dark:text-red-400">
+      <p className="py-6 text-center text-sm text-danger-fg">
         Could not load the other versions of this item.
       </p>
     )
@@ -300,7 +300,7 @@ function VersionPicker({
 
   if (versions.length === 0) {
     return (
-      <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+      <p className="py-6 text-center text-sm text-fg-muted">
         No other versions of this item to compare against.
       </p>
     )
@@ -313,10 +313,10 @@ function VersionPicker({
           key={v.id}
           type="button"
           onClick={() => onPick(v)}
-          className="flex w-full items-center justify-between rounded border border-slate-200 px-3 py-2 text-left text-sm hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          className="flex w-full items-center justify-between rounded border border-border px-3 py-2 text-left text-sm hover:bg-surface-muted"
         >
           <span className="font-mono">Rev {v.revision}</span>
-          <span className="text-slate-500 dark:text-slate-400">
+          <span className="text-fg-muted">
             {v.state}
             {v.isCurrent ? ' · current' : ''}
           </span>
@@ -715,7 +715,7 @@ export function SourceViewer({
   )
 
   const readOnlyNotice = !canEdit && readOnlyReason && (
-    <p className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+    <p className="flex items-center gap-1.5 text-sm text-fg-muted">
       <Lock className="h-3.5 w-3.5 shrink-0" />
       {readOnlyReason}
     </p>
@@ -763,7 +763,7 @@ export function SourceViewer({
   if (isLoadingTree) {
     return (
       <Card>
-        <CardContent className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+        <CardContent className="py-12 text-center text-sm text-fg-muted">
           Loading source tree...
         </CardContent>
       </Card>
@@ -776,7 +776,7 @@ export function SourceViewer({
     return (
       <Card>
         <CardContent className="flex flex-col items-center gap-4 py-12">
-          <p className="text-sm text-red-600 dark:text-red-400">
+          <p className="text-sm text-danger-fg">
             Could not load the source tree for this item.
           </p>
           <Button
@@ -797,7 +797,7 @@ export function SourceViewer({
     return (
       <Card>
         <CardContent className="flex flex-col items-center gap-4 py-12">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             {canImport
               ? 'No source tree yet. Import a zip archive or individual files to get started.'
               : 'No source tree yet.'}
@@ -816,7 +816,7 @@ export function SourceViewer({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             {tree.fileCount} {tree.fileCount === 1 ? 'file' : 'files'} ·{' '}
             {formatSize(tree.totalSize)}
           </p>
@@ -863,16 +863,16 @@ export function SourceViewer({
         <Card className="lg:col-span-3">
           <CardContent className="p-0">
             {selectedPath === null ? (
-              <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="py-12 text-center text-sm text-fg-muted">
                 Select a file to view {canEdit ? 'or edit ' : ''}its contents
               </div>
             ) : (
               <div>
-                <div className="flex items-center justify-between border-b border-slate-200 px-4 py-2 dark:border-slate-700">
-                  <span className="font-mono text-sm text-slate-700 dark:text-slate-300">
+                <div className="flex items-center justify-between border-b border-border px-4 py-2">
+                  <span className="font-mono text-sm text-fg-secondary">
                     {selectedPath}
                     {dirtyFiles.has(selectedPath) && (
-                      <span className="ml-2 text-amber-500">●</span>
+                      <span className="ml-2 text-warning-fg">●</span>
                     )}
                   </span>
                   <div className="flex items-center gap-2">
@@ -893,27 +893,27 @@ export function SourceViewer({
                           size="sm"
                           onClick={handleDeleteFile}
                         >
-                          <Trash2 className="h-3.5 w-3.5 text-red-500" />
+                          <Trash2 className="h-3.5 w-3.5 text-danger-fg" />
                         </Button>
                       </>
                     )}
                     {fileContent && (
-                      <span className="text-xs text-slate-400">
+                      <span className="text-xs text-fg-subtle">
                         {formatSize(fileContent.size)}
                       </span>
                     )}
                   </div>
                 </div>
                 {isLoadingFile ? (
-                  <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <div className="py-12 text-center text-sm text-fg-muted">
                     Loading file...
                   </div>
                 ) : fileFailed ? (
-                  <div className="py-12 text-center text-sm text-red-600 dark:text-red-400">
+                  <div className="py-12 text-center text-sm text-danger-fg">
                     Could not load this file.
                   </div>
                 ) : fileContent?.isBinary ? (
-                  <div className="py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <div className="py-12 text-center text-sm text-fg-muted">
                     Binary file ({formatSize(fileContent.size)}) - preview not
                     available
                   </div>
@@ -1036,15 +1036,15 @@ export function SourceViewer({
               onPick={setCompareFrom}
             />
           ) : diffFailed ? (
-            <p className="py-6 text-center text-sm text-red-600 dark:text-red-400">
+            <p className="py-6 text-center text-sm text-danger-fg">
               Could not compare against Rev {compareFrom.revision}.
             </p>
           ) : !compareChanges ? (
-            <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+            <p className="py-6 text-center text-sm text-fg-muted">
               Computing diff...
             </p>
           ) : compareChanges.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
+            <p className="py-6 text-center text-sm text-fg-muted">
               No source differences between Rev {compareFrom.revision} and this
               version.
             </p>
@@ -1064,7 +1064,7 @@ export function SourceViewer({
                       newLabel: 'This version',
                     })
                   }
-                  className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-sm hover:bg-surface-muted"
                 >
                   <Badge
                     variant={

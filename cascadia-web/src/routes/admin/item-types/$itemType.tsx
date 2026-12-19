@@ -146,13 +146,11 @@ function ItemTypeConfigEditPage() {
 
   const getStateColorClass = (color?: string) => {
     const colorMap: Record<string, string> = {
-      gray: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
-      blue: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
-      green:
-        'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-      yellow:
-        'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-      red: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+      gray: 'bg-surface-muted text-fg-secondary',
+      blue: 'bg-accent-soft text-accent-fg',
+      green: 'bg-success-soft text-success-fg',
+      yellow: 'bg-warning-soft text-warning-fg',
+      red: 'bg-danger-soft text-danger-fg',
     }
     return colorMap[color || 'gray'] || colorMap.gray
   }
@@ -160,7 +158,7 @@ function ItemTypeConfigEditPage() {
   if (isPending || seededRevision === null) {
     return (
       <PageContainer maxWidth="wide">
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-fg-secondary">
           {loadError ? loadError.message : 'Loading configuration...'}
         </p>
       </PageContainer>
@@ -199,7 +197,7 @@ function ItemTypeConfigEditPage() {
 
       {/* Error message */}
       {errorMessage && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded dark:bg-red-900/20 dark:border-red-800 dark:text-red-400">
+        <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4" />
             {errorMessage}
@@ -209,7 +207,7 @@ function ItemTypeConfigEditPage() {
 
       {/* Success message */}
       {successMessage && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
+        <div className="bg-success-soft border border-success-border text-success-fg px-4 py-3 rounded">
           <div className="flex items-center gap-2">
             <CheckCircle className="w-4 h-4" />
             {successMessage}
@@ -218,11 +216,11 @@ function ItemTypeConfigEditPage() {
       )}
 
       {/* What is configurable here */}
-      <Card className="bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
+      <Card className="bg-accent-soft border-accent">
         <CardContent className="pt-6">
           <div className="flex items-start gap-2">
             <Badge variant="secondary">v{runtimeConfigVersion}</Badge>
-            <span className="text-sm text-blue-800 dark:text-blue-200">
+            <span className="text-sm text-accent-fg">
               The lifecycle assignment below is the runtime setting for an item
               type. Its name, icon, fields, relationships and numbering are
               defined in code — see the reference at the bottom of this page —
@@ -252,10 +250,8 @@ function ItemTypeConfigEditPage() {
           {numbering ? (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <span className="text-sm text-slate-600 dark:text-slate-400">
-                  Example
-                </span>
-                <code className="text-base font-mono bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded">
+                <span className="text-sm text-fg-secondary">Example</span>
+                <code className="text-base font-mono bg-surface-muted px-3 py-1 rounded">
                   {numbering.example ?? '—'}
                 </code>
                 <Badge variant="secondary">
@@ -275,23 +271,23 @@ function ItemTypeConfigEditPage() {
                   {numbering.segments.map((seg, i) => (
                     <li
                       key={i}
-                      className="flex items-start gap-2 text-sm text-slate-700 dark:text-slate-300"
+                      className="flex items-start gap-2 text-sm text-fg-secondary"
                     >
-                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-200 text-xs dark:bg-slate-700">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-surface-strong text-xs">
                         {i + 1}
                       </span>
                       <span>{seg.description}</span>
                     </li>
                   ))}
                 </ol>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-fg-muted">
                   Segments are joined with{' '}
                   <code className="text-xs">"{numbering.separator}"</code>.
                 </p>
               </div>
             </>
           ) : (
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               No numbering scheme is defined for this item type.
             </p>
           )}
@@ -344,7 +340,7 @@ function ItemTypeConfigEditPage() {
                 </SelectContent>
               </Select>
               {codeConfig?.lifecycleDefinitionId && (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-fg-muted">
                   Code default:{' '}
                   {availableLifecycles.find(
                     (l) => l.id === codeConfig.lifecycleDefinitionId,
@@ -356,7 +352,7 @@ function ItemTypeConfigEditPage() {
             {/* Show selected lifecycle states (read-only) */}
             {selectedLifecycle && (
               <div className="space-y-2">
-                <Label className="text-slate-600 dark:text-slate-400">
+                <Label className="text-fg-secondary">
                   States in "{selectedLifecycle.name}"
                 </Label>
                 <div className="flex flex-wrap gap-2">
@@ -375,11 +371,11 @@ function ItemTypeConfigEditPage() {
             )}
 
             {availableLifecycles.length === 0 && (
-              <div className="p-3 bg-slate-100 border border-slate-300 rounded text-slate-600 text-sm dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400">
+              <div className="p-3 bg-surface-muted border border-border-strong rounded text-fg-secondary text-sm">
                 No lifecycles available.{' '}
                 <Link
                   to="/lifecycles/new"
-                  className="text-blue-600 hover:underline dark:text-blue-400"
+                  className="text-accent-fg hover:underline"
                 >
                   Create a lifecycle
                 </Link>{' '}
@@ -404,13 +400,10 @@ function ItemTypeConfigEditPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             {availableWorkflows.length === 0 ? (
-              <div className="p-3 bg-yellow-50 border border-yellow-200 rounded text-yellow-800 text-sm dark:bg-yellow-900/20 dark:border-yellow-800 dark:text-yellow-400">
+              <div className="p-3 bg-warning-soft border border-warning-border rounded text-warning-fg text-sm">
                 <AlertCircle className="w-4 h-4 inline mr-2" />
                 No workflows available.{' '}
-                <Link
-                  to="/workflows/new"
-                  className="text-yellow-900 underline dark:text-yellow-300"
-                >
+                <Link to="/workflows/new" className="text-warning-fg underline">
                   Create a workflow
                 </Link>{' '}
                 to assign it to change order types.
@@ -456,7 +449,7 @@ function ItemTypeConfigEditPage() {
                 {CHANGE_ORDER_TYPES.some(
                   (type) => !lifecyclesByChangeType[type],
                 ) && (
-                  <div className="p-3 bg-red-50 border border-red-200 rounded text-red-800 text-sm dark:bg-red-900/20 dark:border-red-800 dark:text-red-400">
+                  <div className="p-3 bg-danger-soft border border-danger-border rounded text-danger-fg text-sm">
                     <AlertCircle className="w-4 h-4 inline mr-2" />
                     All change types must have a workflow assigned. Change
                     orders cannot be created without a workflow.
@@ -479,7 +472,7 @@ function ItemTypeConfigEditPage() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <pre className="text-xs bg-slate-100 dark:bg-slate-800 p-4 rounded overflow-auto max-h-64">
+            <pre className="text-xs bg-surface-muted p-4 rounded overflow-auto max-h-64">
               {JSON.stringify(codeConfig, null, 2)}
             </pre>
           </CardContent>

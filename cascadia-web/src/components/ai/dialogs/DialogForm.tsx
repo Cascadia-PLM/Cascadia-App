@@ -225,7 +225,7 @@ export function DialogForm({
               }
             />
             {field.placeholder && (
-              <span className="text-sm text-slate-600 dark:text-slate-400">
+              <span className="text-sm text-fg-secondary">
                 {field.placeholder}
               </span>
             )}
@@ -257,9 +257,7 @@ export function DialogForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {payload.description && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {payload.description}
-        </p>
+        <p className="text-sm text-fg-secondary">{payload.description}</p>
       )}
 
       {payload.fields.map((field) => (

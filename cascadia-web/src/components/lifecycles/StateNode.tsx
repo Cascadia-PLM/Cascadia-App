@@ -25,9 +25,9 @@ interface StateNodeData extends Record<string, unknown> {
 export type StateNodeType = Node<StateNodeData, 'stateNode'>
 
 const grayStateColors = {
-  bg: 'bg-slate-100 dark:bg-slate-800',
-  border: 'border-slate-300 dark:border-slate-600',
-  text: 'text-slate-700 dark:text-slate-300',
+  bg: 'bg-surface-muted',
+  border: 'border-border-strong',
+  text: 'text-fg-secondary',
 }
 
 const stateColors: Record<
@@ -36,29 +36,29 @@ const stateColors: Record<
 > = {
   gray: grayStateColors,
   blue: {
-    bg: 'bg-blue-100 dark:bg-blue-900/50',
-    border: 'border-blue-300 dark:border-blue-700',
-    text: 'text-blue-700 dark:text-blue-300',
+    bg: 'bg-accent-soft',
+    border: 'border-accent',
+    text: 'text-accent-fg',
   },
   green: {
-    bg: 'bg-green-100 dark:bg-green-900/50',
-    border: 'border-green-300 dark:border-green-700',
-    text: 'text-green-700 dark:text-green-300',
+    bg: 'bg-success-soft',
+    border: 'border-success-border',
+    text: 'text-success-fg',
   },
   yellow: {
-    bg: 'bg-yellow-100 dark:bg-yellow-900/50',
-    border: 'border-yellow-300 dark:border-yellow-700',
-    text: 'text-yellow-700 dark:text-yellow-300',
+    bg: 'bg-warning-soft',
+    border: 'border-warning-border',
+    text: 'text-warning-fg',
   },
   orange: {
-    bg: 'bg-orange-100 dark:bg-orange-900/50',
-    border: 'border-orange-300 dark:border-orange-700',
-    text: 'text-orange-700 dark:text-orange-300',
+    bg: 'bg-warning-soft',
+    border: 'border-warning-border',
+    text: 'text-warning-fg',
   },
   red: {
-    bg: 'bg-red-100 dark:bg-red-900/50',
-    border: 'border-red-300 dark:border-red-700',
-    text: 'text-red-700 dark:text-red-300',
+    bg: 'bg-danger-soft',
+    border: 'border-danger-border',
+    text: 'text-danger-fg',
   },
   purple: {
     bg: 'bg-purple-100 dark:bg-purple-900/50',
@@ -66,9 +66,9 @@ const stateColors: Record<
     text: 'text-purple-700 dark:text-purple-300',
   },
   cyan: {
-    bg: 'bg-cyan-100 dark:bg-cyan-900/50',
-    border: 'border-cyan-300 dark:border-cyan-700',
-    text: 'text-cyan-700 dark:text-cyan-300',
+    bg: 'bg-accent-soft',
+    border: 'border-accent',
+    text: 'text-accent-fg',
   },
 }
 
@@ -101,10 +101,10 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
         relative min-w-[160px] max-w-[200px] rounded-lg border-2
         transition-all duration-200
         ${colors.bg} ${colors.border}
-        ${isCurrent ? 'shadow-lg shadow-cyan-500/30' : 'shadow-sm'}
+        ${isCurrent ? 'shadow-lg shadow-accent/30' : 'shadow-sm'}
         ${
           selected || isCurrent
-            ? 'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900'
+            ? 'ring-2 ring-ring ring-offset-2 ring-offset-surface'
             : ''
         }
       `}
@@ -115,12 +115,12 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
           <Handle
             type="target"
             position={Position.Top}
-            className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-slate-800"
+            className="!w-3 !h-3 !bg-surface-stronger !border-2 !border-surface"
           />
           <Handle
             type="source"
             position={Position.Bottom}
-            className="!w-3 !h-3 !bg-slate-400 dark:!bg-slate-500 !border-2 !border-white dark:!border-slate-800"
+            className="!w-3 !h-3 !bg-surface-stronger !border-2 !border-surface"
           />
         </>
       )}
@@ -131,18 +131,12 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
         <div className="flex items-center justify-between mb-1">
           <div className="flex items-center gap-1">
             {state.isInitial && (
-              <span
-                className="text-green-600 dark:text-green-400"
-                title="Initial State"
-              >
+              <span className="text-success-fg" title="Initial State">
                 <Play className="h-3 w-3" />
               </span>
             )}
             {state.isFinal && (
-              <span
-                className="text-red-600 dark:text-red-400"
-                title="Final State"
-              >
+              <span className="text-danger-fg" title="Final State">
                 <Flag className="h-3 w-3" />
               </span>
             )}
@@ -169,7 +163,7 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
                   e.stopPropagation()
                   onEdit(state)
                 }}
-                className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-400"
+                className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-accent-fg"
                 title="Edit state"
               >
                 <Edit2 className="h-3 w-3" />
@@ -182,7 +176,7 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
                   e.stopPropagation()
                   onDelete(state.id)
                 }}
-                className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-slate-500 hover:text-red-600 dark:hover:text-red-400"
+                className="p-1 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-danger-fg"
                 title="Delete state"
               >
                 <Trash2 className="h-3 w-3" />
@@ -196,7 +190,7 @@ function StateNodeComponent({ data, selected }: NodeProps<StateNodeType>) {
 
         {/* Description */}
         {state.description && (
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+          <p className="mt-1 text-xs text-fg-muted line-clamp-2">
             {state.description}
           </p>
         )}

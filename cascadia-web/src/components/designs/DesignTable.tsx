@@ -70,11 +70,11 @@ interface DesignTableProps {
 function getDesignTypeIcon(designType: string) {
   switch (designType) {
     case 'Family':
-      return <FolderTree className="h-4 w-4 text-amber-500" />
+      return <FolderTree className="h-4 w-4 text-warning-fg" />
     case 'Library':
       return <Library className="h-4 w-4 text-purple-500" />
     default:
-      return <Package className="h-4 w-4 text-cyan-500" />
+      return <Package className="h-4 w-4 text-accent-fg" />
   }
 }
 
@@ -127,7 +127,7 @@ export function DesignTable({
           <Link
             to="/designs/$id"
             params={{ id: row.original.id }}
-            className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+            className="font-medium text-accent-fg hover:underline"
           >
             {row.original.code}
           </Link>
@@ -169,12 +169,12 @@ export function DesignTable({
         const programId = row.original.programId
         const programCode = row.original.programCode
         if (!programId || !programCode)
-          return <span className="text-slate-400">-</span>
+          return <span className="text-fg-subtle">-</span>
         return (
           <Link
             to="/programs/$id"
             params={{ id: programId }}
-            className="text-cyan-600 dark:text-cyan-400 hover:underline"
+            className="text-accent-fg hover:underline"
           >
             {programCode}
           </Link>
@@ -231,7 +231,7 @@ export function DesignTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onArchive(design)}
-                className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400"
+                className="text-warning-fg focus:text-warning-fg"
               >
                 <Archive className="mr-2 h-4 w-4" />
                 Archive
@@ -263,7 +263,7 @@ export function DesignTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onArchive(design)}
-                className="text-orange-600 dark:text-orange-400 focus:text-orange-600 dark:focus:text-orange-400"
+                className="text-warning-fg focus:text-warning-fg"
               >
                 <Archive className="mr-2 h-4 w-4" />
                 Archive

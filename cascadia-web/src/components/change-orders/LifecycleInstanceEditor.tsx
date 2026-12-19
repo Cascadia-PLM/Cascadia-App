@@ -488,7 +488,7 @@ function WorkflowInstanceEditorInner({
             </Button>
           )}
           {error && (
-            <div className="max-w-xs p-3 text-sm text-red-600 bg-red-50 border border-red-200 rounded-md dark:bg-red-900/20 dark:text-red-400 dark:border-red-800">
+            <div className="max-w-xs p-3 text-sm text-danger-fg bg-danger-soft border border-danger-border rounded-md">
               {error}
             </div>
           )}

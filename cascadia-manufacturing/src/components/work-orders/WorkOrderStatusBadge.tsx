@@ -10,22 +10,19 @@ const statusConfig: Record<
   { className: string; label: string }
 > = {
   'Not Started': {
-    className:
-      'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
+    className: 'bg-surface-muted text-fg-secondary',
     label: 'Not Started',
   },
   'In Progress': {
-    className:
-      'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
+    className: 'bg-accent-soft text-accent-fg',
     label: 'In Progress',
   },
   Complete: {
-    className:
-      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+    className: 'bg-success-soft text-success-fg',
     label: 'Complete',
   },
   Cancelled: {
-    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+    className: 'bg-danger-soft text-danger-fg',
     label: 'Cancelled',
   },
 }

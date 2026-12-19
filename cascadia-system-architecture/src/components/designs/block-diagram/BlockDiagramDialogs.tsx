@@ -245,13 +245,11 @@ export function ConnectDialog({
       {ends.map((end, index) => (
         <div
           key={end.elementItemId}
-          className="space-y-2 rounded-md border p-3 dark:border-slate-700"
+          className="space-y-2 rounded-md border p-3 border-border"
         >
-          <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-            {end.elementLabel}
-          </p>
+          <p className="text-sm font-medium text-fg">{end.elementLabel}</p>
           {end.port ? (
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               Port <span className="font-mono">{end.port.name}</span>
             </p>
           ) : (
@@ -339,7 +337,7 @@ export function InterfaceDialog({
         <ItemLink
           itemType="Interface"
           itemId={item.itemId}
-          className="inline-flex items-center gap-1 text-blue-600 hover:underline dark:text-blue-400"
+          className="inline-flex items-center gap-1 text-accent-fg hover:underline"
         >
           Open the interface's page
           <ExternalLink className="h-3 w-3" />
@@ -371,13 +369,11 @@ export function InterfaceDialog({
       </div>
 
       <div className="space-y-1">
-        <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
-          Attached to
-        </p>
+        <p className="text-sm font-medium text-fg">Attached to</p>
         {ends.length === 0 ? (
-          <p className="text-sm text-slate-500">Nothing yet.</p>
+          <p className="text-sm text-fg-muted">Nothing yet.</p>
         ) : (
-          <ul className="divide-y rounded-md border dark:divide-slate-700 dark:border-slate-700">
+          <ul className="divide-y rounded-md border divide-border border-border">
             {ends.map((end) => (
               <li
                 key={end.relationshipId}
@@ -386,7 +382,7 @@ export function InterfaceDialog({
                 <span className="truncate">
                   {end.label}
                   {end.portMissing && (
-                    <span className="ml-2 text-amber-600 dark:text-amber-400">
+                    <span className="ml-2 text-warning-fg">
                       port no longer exists
                     </span>
                   )}
@@ -425,7 +421,7 @@ export function InterfaceDialog({
           variant="outline"
           onClick={onDelete}
           disabled={busy}
-          className="text-red-600 dark:text-red-400"
+          className="text-danger-fg"
         >
           <Trash2 className="mr-2 h-4 w-4" />
           Delete interface
@@ -516,7 +512,7 @@ export function PortDialog({
               variant="outline"
               onClick={onDelete}
               disabled={busy}
-              className="text-red-600 dark:text-red-400"
+              className="text-danger-fg"
             >
               <Trash2 className="mr-2 h-4 w-4" />
               Delete port

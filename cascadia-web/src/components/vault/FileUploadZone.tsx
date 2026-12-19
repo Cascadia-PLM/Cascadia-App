@@ -241,15 +241,15 @@ export function FileUploadZone({
         className={cn(
           'border-2 border-dashed rounded-lg p-8 text-center transition-colors',
           isDragging
-            ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20'
-            : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600',
+            ? 'border-accent bg-accent-soft'
+            : 'border-border-strong hover:border-border-strong',
         )}
       >
-        <Upload className="w-12 h-12 mx-auto mb-4 text-slate-400" />
-        <p className="text-lg font-medium text-slate-900 dark:text-white mb-2">
+        <Upload className="w-12 h-12 mx-auto mb-4 text-fg-subtle" />
+        <p className="text-lg font-medium text-fg mb-2">
           Drop files here or click to browse
         </p>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">
+        <p className="text-sm text-fg-secondary mb-4">
           Maximum file size: {formatFileSize(maxSizeBytes)}
         </p>
         <input
@@ -273,14 +273,14 @@ export function FileUploadZone({
       {/* Selected Files List */}
       {selectedFiles.length > 0 && (
         <div className="space-y-2">
-          <h3 className="font-medium text-slate-900 dark:text-white">
+          <h3 className="font-medium text-fg">
             Selected Files ({selectedFiles.length})
           </h3>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {selectedFiles.map((fileWithPreview) => (
               <div
                 key={fileWithPreview.id}
-                className="flex items-center gap-3 p-3 bg-slate-50 dark:bg-slate-800 rounded-lg"
+                className="flex items-center gap-3 p-3 bg-surface-muted rounded-lg"
               >
                 {fileWithPreview.preview ? (
                   <img
@@ -289,16 +289,16 @@ export function FileUploadZone({
                     className="w-10 h-10 object-cover rounded"
                   />
                 ) : (
-                  <FileIcon className="w-10 h-10 text-slate-400" />
+                  <FileIcon className="w-10 h-10 text-fg-subtle" />
                 )}
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium text-slate-900 dark:text-white truncate">
+                  <p className="text-sm font-medium text-fg truncate">
                     {fileWithPreview.file.name}
                   </p>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                  <p className="text-xs text-fg-secondary">
                     {formatFileSize(fileWithPreview.file.size)}
                     {fileWithPreview.id === thumbnailId && (
-                      <span className="ml-2 text-blue-600 dark:text-blue-400">
+                      <span className="ml-2 text-accent-fg">
                         Will be used as thumbnail
                       </span>
                     )}

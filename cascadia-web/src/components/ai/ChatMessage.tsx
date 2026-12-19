@@ -75,8 +75,8 @@ export function ChatMessage({
         className={cn(
           'flex-shrink-0 flex h-8 w-8 items-center justify-center rounded-full',
           isUser
-            ? 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-300'
-            : 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+            ? 'bg-accent-soft text-accent-fg'
+            : 'bg-surface-muted text-fg-secondary',
         )}
       >
         {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
@@ -86,9 +86,7 @@ export function ChatMessage({
       <div
         className={cn(
           'max-w-[80%] rounded-lg px-4 py-2',
-          isUser
-            ? 'bg-cyan-600 text-white dark:bg-cyan-700'
-            : 'bg-slate-100 text-slate-900 dark:bg-slate-700 dark:text-slate-100',
+          isUser ? 'bg-accent text-white' : 'bg-surface-muted text-fg',
         )}
       >
         {/* Text content */}
@@ -127,7 +125,7 @@ export function ChatMessage({
                     const isInline = !className
                     return isInline ? (
                       <code
-                        className="bg-slate-200 dark:bg-slate-700 px-1 py-0.5 rounded text-xs font-mono"
+                        className="bg-surface-strong px-1 py-0.5 rounded text-xs font-mono"
                         {...props}
                       >
                         {children}
@@ -135,7 +133,7 @@ export function ChatMessage({
                     ) : (
                       <code
                         className={cn(
-                          'block bg-slate-200 dark:bg-slate-700 p-2 rounded text-xs font-mono overflow-x-auto my-2',
+                          'block bg-surface-strong p-2 rounded text-xs font-mono overflow-x-auto my-2',
                           className,
                         )}
                         {...props}
@@ -155,7 +153,7 @@ export function ChatMessage({
                     return (
                       <a
                         href={href}
-                        className="text-cyan-600 dark:text-cyan-400 underline"
+                        className="text-accent-fg underline"
                         onClick={(e: React.MouseEvent) => {
                           e.preventDefault()
                           onNavigate?.(href)
@@ -179,35 +177,33 @@ export function ChatMessage({
                   ),
                   em: ({ children }) => <em className="italic">{children}</em>,
                   blockquote: ({ children }) => (
-                    <blockquote className="border-l-2 border-slate-300 dark:border-slate-600 pl-3 my-2 italic">
+                    <blockquote className="border-l-2 border-border-strong pl-3 my-2 italic">
                       {children}
                     </blockquote>
                   ),
                   table: ({ children }) => (
                     <div className="overflow-x-auto my-2">
-                      <table className="min-w-full border-collapse border border-slate-300 dark:border-slate-600 text-xs">
+                      <table className="min-w-full border-collapse border border-border-strong text-xs">
                         {children}
                       </table>
                     </div>
                   ),
                   thead: ({ children }) => (
-                    <thead className="bg-slate-200 dark:bg-slate-700">
-                      {children}
-                    </thead>
+                    <thead className="bg-surface-strong">{children}</thead>
                   ),
                   tbody: ({ children }) => <tbody>{children}</tbody>,
                   tr: ({ children }) => (
-                    <tr className="border-b border-slate-300 dark:border-slate-600">
+                    <tr className="border-b border-border-strong">
                       {children}
                     </tr>
                   ),
                   th: ({ children }) => (
-                    <th className="px-2 py-1 text-left font-semibold border border-slate-300 dark:border-slate-600">
+                    <th className="px-2 py-1 text-left font-semibold border border-border-strong">
                       {children}
                     </th>
                   ),
                   td: ({ children }) => (
-                    <td className="px-2 py-1 border border-slate-300 dark:border-slate-600">
+                    <td className="px-2 py-1 border border-border-strong">
                       {children}
                     </td>
                   ),
@@ -231,8 +227,8 @@ export function ChatMessage({
                 className={cn(
                   'text-xs px-2 py-1 rounded',
                   isUser
-                    ? 'bg-cyan-700 text-cyan-100'
-                    : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
+                    ? 'bg-accent-hover text-on-accent'
+                    : 'bg-surface-strong text-fg-secondary',
                 )}
               >
                 <span className="font-mono">{tool.name}</span>
@@ -241,7 +237,7 @@ export function ChatMessage({
                     call that has been made. */}
                 {(tool.state === 'awaiting-input' ||
                   tool.state === 'input-streaming') && (
-                  <span className="ml-2 text-yellow-500">Running...</span>
+                  <span className="ml-2 text-warning-fg">Running...</span>
                 )}
               </div>
             ))}
@@ -277,7 +273,7 @@ export function ChatMessage({
                   variant="outline"
                   size="sm"
                   onClick={() => onOpenDialog?.(offer.dialog)}
-                  className="text-xs gap-1.5 bg-white dark:bg-slate-600 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 border-cyan-300 dark:border-cyan-400 text-cyan-700 dark:text-cyan-300"
+                  className="text-xs gap-1.5 bg-surface hover:bg-accent-soft border-accent text-accent-fg"
                 >
                   <meta.Icon className="h-3 w-3" />
                   {offer.dialog.label ?? meta.label}
@@ -296,7 +292,7 @@ export function ChatMessage({
                 variant="outline"
                 size="sm"
                 onClick={() => onNavigate?.(offer.navigationUrl)}
-                className="text-xs gap-1.5 bg-white dark:bg-slate-600 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 border-cyan-300 dark:border-cyan-400 text-cyan-700 dark:text-cyan-300"
+                className="text-xs gap-1.5 bg-surface hover:bg-accent-soft border-accent text-accent-fg"
               >
                 <ExternalLink className="h-3 w-3" />
                 {offer.label || `View ${offer.itemNumber}`}
@@ -314,7 +310,7 @@ export function ChatMessage({
                 variant="default"
                 size="sm"
                 onClick={() => onNavigate?.(offer.workspaceUrl)}
-                className="gap-2 bg-cyan-600 hover:bg-cyan-700 text-white"
+                className="gap-2 bg-accent hover:bg-accent-hover text-white"
               >
                 <Lightbulb className="h-4 w-4" />
                 Open Design Workspace

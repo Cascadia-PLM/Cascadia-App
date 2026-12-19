@@ -248,14 +248,14 @@ function TransitionEdgeComponent({
           <div
             className={`
               group relative flex items-center gap-1 px-3 py-1.5 rounded-md
-              bg-white dark:bg-slate-800 border shadow-sm
+              bg-surface border shadow-sm
               transition-all duration-200 nodrag nopan
               ${
                 selected
-                  ? 'border-cyan-500 ring-2 ring-cyan-500/20'
-                  : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'
+                  ? 'border-accent ring-2 ring-ring/20'
+                  : 'border-border-strong hover:border-border-strong'
               }
-              ${isDragging ? 'ring-2 ring-cyan-500/40 shadow-lg cursor-grabbing' : ''}
+              ${isDragging ? 'ring-2 ring-ring/40 shadow-lg cursor-grabbing' : ''}
               ${!readOnly && data?.onLabelPositionChange ? 'cursor-grab' : ''}
             `}
             title={
@@ -267,14 +267,14 @@ function TransitionEdgeComponent({
             {/* Drag handle indicator */}
             {!readOnly && data?.onLabelPositionChange && (
               <div className="opacity-0 group-hover:opacity-50 transition-opacity -ml-1">
-                <GripVertical className="h-3 w-3 text-slate-400" />
+                <GripVertical className="h-3 w-3 text-fg-subtle" />
               </div>
             )}
 
             {/* Main content */}
             <div className="flex flex-col items-center gap-1">
               {/* Transition name */}
-              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+              <span className="text-xs font-medium text-fg-secondary">
                 {transition?.name || 'Transition'}
               </span>
 
@@ -283,7 +283,7 @@ function TransitionEdgeComponent({
                 <div className="flex items-center gap-1.5">
                   {hasGuards && (
                     <span
-                      className="flex items-center gap-0.5 text-[10px] text-amber-600 dark:text-amber-400"
+                      className="flex items-center gap-0.5 text-[10px] text-warning-fg"
                       title={`${transition.guards?.length} guard(s)`}
                     >
                       <ShieldCheck className="h-3 w-3" />
@@ -309,7 +309,7 @@ function TransitionEdgeComponent({
             {/* Custom position indicator */}
             {labelPosition && !readOnly && (
               <div
-                className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-cyan-500 opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-accent opacity-0 group-hover:opacity-100 transition-opacity"
                 title="Custom position (double-click label to reset)"
               />
             )}
@@ -322,10 +322,10 @@ function TransitionEdgeComponent({
                   e.stopPropagation()
                   data.onEdit?.(transition)
                 }}
-                className="absolute -right-2 -top-2 p-1 rounded-full bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity hover:bg-cyan-50 dark:hover:bg-cyan-900/30"
+                className="absolute -right-2 -top-2 p-1 rounded-full bg-surface border border-border-strong shadow-sm opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent-soft"
                 title="Edit transition"
               >
-                <Edit2 className="h-3 w-3 text-slate-500 dark:text-slate-400" />
+                <Edit2 className="h-3 w-3 text-fg-muted" />
               </button>
             )}
           </div>

@@ -26,9 +26,7 @@ export function OptionConditionChips({
 }) {
   if (!condition) {
     return fixedLabel ? (
-      <span className="text-xs text-slate-400 dark:text-slate-500">
-        {fixedLabel}
-      </span>
+      <span className="text-xs text-fg-subtle">{fixedLabel}</span>
     ) : null
   }
   return (
@@ -45,7 +43,7 @@ export function OptionConditionChips({
             className="text-xs font-normal whitespace-nowrap"
             title={`${entry.family} = ${entry.values.join(', ')}`}
           >
-            <span className="text-slate-500 dark:text-slate-400 mr-1">
+            <span className="text-fg-muted mr-1">
               {family?.name ?? entry.family}
             </span>
             {values}

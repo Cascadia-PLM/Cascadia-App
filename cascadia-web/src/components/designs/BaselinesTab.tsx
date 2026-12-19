@@ -95,9 +95,9 @@ export function BaselinesTab({
         </CardHeader>
         <CardContent>
           {sortedTags.length > 0 ? (
-            <div className="border rounded-lg divide-y dark:border-slate-700 dark:divide-slate-700">
+            <div className="border rounded-lg divide-y border-border divide-border">
               {/* Header */}
-              <div className="flex items-center gap-4 py-2 px-4 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-4 py-2 px-4 bg-surface-muted text-sm font-medium text-fg-muted">
                 <div className="w-32">Name</div>
                 <div className="w-24">Type</div>
                 <div className="flex-1">Description</div>
@@ -109,13 +109,11 @@ export function BaselinesTab({
               {sortedTags.map((tag) => (
                 <div
                   key={tag.id}
-                  className="flex items-center gap-4 py-3 px-4 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="flex items-center gap-4 py-3 px-4 hover:bg-surface-muted"
                 >
                   <div className="w-32 flex items-center gap-2">
-                    <Tag className="h-4 w-4 text-blue-500" />
-                    <span className="font-medium text-slate-900 dark:text-white">
-                      {tag.name}
-                    </span>
+                    <Tag className="h-4 w-4 text-accent-fg" />
+                    <span className="font-medium text-fg">{tag.name}</span>
                   </div>
                   <div className="w-24">
                     <Badge
@@ -125,10 +123,10 @@ export function BaselinesTab({
                       {tag.tagType}
                     </Badge>
                   </div>
-                  <div className="flex-1 text-slate-600 dark:text-slate-400 truncate">
+                  <div className="flex-1 text-fg-secondary truncate">
                     {tag.description || '-'}
                   </div>
-                  <div className="w-32 text-sm text-slate-500">
+                  <div className="w-32 text-sm text-fg-muted">
                     {new Date(tag.createdAt).toLocaleDateString()}
                   </div>
                   <div className="w-48 flex items-center justify-end gap-2">
@@ -165,7 +163,7 @@ export function BaselinesTab({
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+            <div className="text-center py-8 text-fg-muted">
               No baselines or tags created yet. Create a baseline to capture the
               current configuration.
             </div>
@@ -200,7 +198,7 @@ export function BaselinesTab({
                 </SelectContent>
               </Select>
 
-              <span className="text-slate-400">to</span>
+              <span className="text-fg-subtle">to</span>
 
               <Select value={compareTo} onValueChange={setCompareTo}>
                 <SelectTrigger className="w-48">
@@ -220,9 +218,7 @@ export function BaselinesTab({
                 Compare
               </Button>
 
-              <span className="text-sm text-slate-500 dark:text-slate-400">
-                Coming soon
-              </span>
+              <span className="text-sm text-fg-muted">Coming soon</span>
             </div>
           </CardContent>
         </Card>

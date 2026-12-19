@@ -269,9 +269,7 @@ export function ThreadComparisonDialog({
           </DialogTitle>
           <DialogDescription>
             Compare the digital thread for{' '}
-            <span className="font-medium text-slate-900 dark:text-slate-100">
-              {itemNumber}
-            </span>
+            <span className="font-medium text-fg">{itemNumber}</span>
             {itemName && <> ({itemName})</>} at different version contexts.
           </DialogDescription>
         </DialogHeader>
@@ -281,8 +279,8 @@ export function ThreadComparisonDialog({
           <div className="space-y-6 py-4">
             {loadingTargets ? (
               <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-                <span className="ml-2 text-slate-500">
+                <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
+                <span className="ml-2 text-fg-muted">
                   Loading version contexts...
                 </span>
               </div>
@@ -318,8 +316,8 @@ export function ThreadComparisonDialog({
                           className={cn(
                             'flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors',
                             includeDomains.includes(value)
-                              ? 'border-cyan-600 bg-cyan-50 dark:bg-cyan-950'
-                              : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700',
+                              ? 'border-accent bg-accent-soft'
+                              : 'border-border-strong hover:border-border-strong',
                           )}
                         >
                           <Checkbox
@@ -332,7 +330,7 @@ export function ThreadComparisonDialog({
                       ))}
                   </div>
                   {includeDomains.length === 0 && (
-                    <p className="text-sm text-orange-600 dark:text-orange-400 flex items-center gap-1">
+                    <p className="text-sm text-warning-fg flex items-center gap-1">
                       <AlertCircle className="h-4 w-4" />
                       Select at least one domain
                     </p>
@@ -347,22 +345,24 @@ export function ThreadComparisonDialog({
                       setShowOnlyChanges(checked === true)
                     }
                   />
-                  <span className="text-sm text-slate-600 dark:text-slate-400">
+                  <span className="text-sm text-fg-secondary">
                     Show only changed items (hide unchanged)
                   </span>
                 </label>
               </>
             ) : (
-              <div className="text-center py-8 text-slate-500">
-                <AlertCircle className="h-8 w-8 mx-auto mb-2 text-red-400" />
+              <div className="text-center py-8 text-fg-muted">
+                <AlertCircle className="h-8 w-8 mx-auto mb-2 text-danger-fg" />
                 <p>Failed to load version contexts.</p>
-                {error && <p className="text-red-500 text-sm mt-1">{error}</p>}
+                {error && (
+                  <p className="text-danger-fg text-sm mt-1">{error}</p>
+                )}
               </div>
             )}
 
             {/* Error */}
             {error && (
-              <div className="p-3 rounded-lg bg-red-50 dark:bg-red-950 text-red-600 dark:text-red-400 text-sm flex items-center gap-2">
+              <div className="p-3 rounded-lg bg-danger-soft text-danger-fg text-sm flex items-center gap-2">
                 <AlertCircle className="h-4 w-4" />
                 {error}
               </div>
@@ -373,11 +373,9 @@ export function ThreadComparisonDialog({
         {/* Comparing Step */}
         {step === 'comparing' && (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
-            <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
-            <p className="text-slate-600 dark:text-slate-400">
-              Comparing threads...
-            </p>
-            <p className="text-sm text-slate-500">
+            <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+            <p className="text-fg-secondary">Comparing threads...</p>
+            <p className="text-sm text-fg-muted">
               Analyzing changes between version contexts
             </p>
           </div>
@@ -387,16 +385,16 @@ export function ThreadComparisonDialog({
         {step === 'results' && result && (
           <div className="space-y-6 py-4">
             {/* Context labels */}
-            <div className="flex items-center justify-between p-3 rounded-lg bg-slate-50 dark:bg-slate-900 border border-slate-300 dark:border-slate-700">
+            <div className="flex items-center justify-between p-3 rounded-lg bg-surface-muted border border-border-strong">
               <div>
-                <span className="text-xs text-slate-500">Before:</span>
+                <span className="text-xs text-fg-muted">Before:</span>
                 <p className="text-sm font-medium">
                   {result.beforeContext.label}
                 </p>
               </div>
-              <GitCompare className="h-5 w-5 text-slate-400" />
+              <GitCompare className="h-5 w-5 text-fg-subtle" />
               <div className="text-right">
-                <span className="text-xs text-slate-500">After:</span>
+                <span className="text-xs text-fg-muted">After:</span>
                 <p className="text-sm font-medium">
                   {result.afterContext.label}
                 </p>
@@ -411,7 +409,7 @@ export function ThreadComparisonDialog({
 
             {/* Thread visualization */}
             {nodes.length > 0 && (
-              <div className="h-[400px] border rounded-lg bg-slate-50 dark:bg-slate-950">
+              <div className="h-[400px] border rounded-lg bg-surface-muted">
                 <ReactFlow
                   nodes={nodes}
                   edges={edges}

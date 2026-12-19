@@ -279,7 +279,7 @@ export function SystemElementLinksPanel({
                 </Select>
               )}
               <div className="relative flex-grow">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-slate-400" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-fg-subtle" />
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
@@ -287,7 +287,7 @@ export function SystemElementLinksPanel({
                   className="pl-10"
                 />
                 {searching && (
-                  <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-slate-400" />
+                  <Loader2 className="absolute right-3 top-1/2 transform -translate-y-1/2 h-4 w-4 animate-spin text-fg-subtle" />
                 )}
               </div>
             </div>
@@ -296,13 +296,13 @@ export function SystemElementLinksPanel({
                 {searchResults.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between p-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    className="flex items-center justify-between p-2 hover:bg-surface-muted"
                   >
                     <div>
                       <span className="font-mono text-sm">
                         {item.itemNumber}
                       </span>
-                      <span className="ml-2 text-slate-600 dark:text-slate-400">
+                      <span className="ml-2 text-fg-secondary">
                         {item.name}
                       </span>
                     </div>
@@ -339,12 +339,10 @@ export function SystemElementLinksPanel({
 
         {loading ? (
           <div className="flex items-center justify-center py-8">
-            <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
           </div>
         ) : linked.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            {config.emptyText}
-          </p>
+          <p className="text-sm text-fg-muted">{config.emptyText}</p>
         ) : (
           <ul className="divide-y">
             {linked.map((item) => {
@@ -358,17 +356,17 @@ export function SystemElementLinksPanel({
                     <ItemLink
                       itemType={itemType}
                       itemId={item.id}
-                      className="font-mono text-sm text-blue-600 hover:underline dark:text-blue-400"
+                      className="font-mono text-sm text-accent-fg hover:underline"
                     >
                       {item.itemNumber}
                     </ItemLink>
-                    <span className="text-sm text-slate-600 dark:text-slate-400">
+                    <span className="text-sm text-fg-secondary">
                       {item.name}
                     </span>
                     <Badge variant="outline" className="text-xs">
                       {getItemTypeLabel(itemType)}
                     </Badge>
-                    <span className="text-xs text-slate-500">
+                    <span className="text-xs text-fg-muted">
                       Rev {item.revision}
                     </span>
                     <StateBadge itemType={itemType} state={item.state} />
@@ -399,7 +397,7 @@ export function SystemElementLinksPanel({
                         {busy === `unlink:${item.id}` ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
                         ) : (
-                          <Trash2 className="h-4 w-4 text-red-500" />
+                          <Trash2 className="h-4 w-4 text-danger-fg" />
                         )}
                       </Button>
                     )}

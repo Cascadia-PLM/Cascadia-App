@@ -203,9 +203,9 @@ export function PartAttachmentPanel({
       <CardContent className="space-y-4">
         {/* Search Section */}
         {showSearch && (
-          <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg">
+          <div className="space-y-3 p-4 bg-surface-muted rounded-lg">
             <div className="flex items-center justify-between">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="text-sm font-medium text-fg-secondary">
                 Search for a part to attach
               </label>
               <Button
@@ -221,7 +221,7 @@ export function PartAttachmentPanel({
               </Button>
             </div>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
               <Input
                 placeholder="Search by part number or name..."
                 value={searchQuery}
@@ -233,12 +233,12 @@ export function PartAttachmentPanel({
 
             {/* Search Results */}
             {searching && (
-              <p className="text-sm text-slate-500 py-2">Searching...</p>
+              <p className="text-sm text-fg-muted py-2">Searching...</p>
             )}
             {!searching &&
               searchQuery.length >= 2 &&
               searchResults.length === 0 && (
-                <p className="text-sm text-slate-500 py-2">
+                <p className="text-sm text-fg-muted py-2">
                   No parts found matching "{searchQuery}"
                 </p>
               )}
@@ -249,21 +249,21 @@ export function PartAttachmentPanel({
                     key={part.id}
                     className={cn(
                       'flex items-center justify-between p-2 rounded-md',
-                      'hover:bg-slate-100 dark:hover:bg-slate-700',
+                      'hover:bg-surface-muted',
                       'transition-colors cursor-pointer',
                     )}
                     onClick={() => handleAttach(part)}
                   >
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="font-medium text-sky-600 dark:text-sky-400">
+                        <span className="font-medium text-accent-fg">
                           {part.itemNumber}
                         </span>
                         <Badge variant="secondary" className="text-xs">
                           Rev {part.revision}
                         </Badge>
                       </div>
-                      <p className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                      <p className="text-sm text-fg-secondary truncate">
                         {part.name || 'Unnamed part'}
                       </p>
                     </div>
@@ -294,11 +294,11 @@ export function PartAttachmentPanel({
 
         {/* Attachments List */}
         {loading ? (
-          <p className="text-slate-500 text-center py-4">
+          <p className="text-fg-muted text-center py-4">
             Loading attachments...
           </p>
         ) : attachments.length === 0 ? (
-          <p className="text-slate-500 text-center py-8">
+          <p className="text-fg-muted text-center py-8">
             No parts attached yet.
             {!showSearch && !readOnly && (
               <> Click "Attach Part" to link parts to this work instruction.</>
@@ -309,14 +309,14 @@ export function PartAttachmentPanel({
             {attachments.map((attachment) => (
               <div
                 key={attachment.id}
-                className="flex items-center justify-between p-3 bg-white dark:bg-slate-800 border dark:border-slate-700 rounded-lg"
+                className="flex items-center justify-between p-3 bg-surface border border-border rounded-lg"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <Link
                       to="/parts/$id"
                       params={{ id: attachment.part.id }}
-                      className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+                      className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
                     >
                       {attachment.part.itemNumber}
                     </Link>
@@ -336,7 +336,7 @@ export function PartAttachmentPanel({
                       </Badge>
                     )}
                   </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                  <p className="text-sm text-fg-secondary truncate">
                     {attachment.part.name || 'Unnamed part'}
                   </p>
                 </div>
@@ -345,7 +345,7 @@ export function PartAttachmentPanel({
                   {!attachment.inheritedFromId &&
                     (readOnly ? (
                       attachment.inheritToMBOM && (
-                        <span className="flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400">
+                        <span className="flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium bg-success-soft text-success-fg">
                           <ArrowDownRight className="h-3 w-3" />
                           Inherits to MBOM
                         </span>
@@ -355,8 +355,8 @@ export function PartAttachmentPanel({
                         className={cn(
                           'flex items-center gap-1.5 px-2 py-1 rounded text-xs font-medium transition-colors',
                           attachment.inheritToMBOM
-                            ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                            : 'bg-slate-100 text-slate-500 dark:bg-slate-700 dark:text-slate-400',
+                            ? 'bg-success-soft text-success-fg'
+                            : 'bg-surface-muted text-fg-muted',
                         )}
                         onClick={() => handleToggleInherit(attachment)}
                         title={
@@ -384,7 +384,7 @@ export function PartAttachmentPanel({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="text-slate-400 hover:text-red-600 dark:hover:text-red-400"
+                        className="text-fg-subtle hover:text-danger-fg"
                         onClick={() => handleDetach(attachment)}
                       >
                         <Trash2 className="h-4 w-4" />

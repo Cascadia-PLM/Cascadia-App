@@ -45,7 +45,7 @@ export function AssemblyReviewPanel({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="text-sm font-semibold text-fg-secondary">
           Assembly Review
         </h3>
         <Badge variant="outline" className="text-xs">
@@ -53,7 +53,7 @@ export function AssemblyReviewPanel({
         </Badge>
       </div>
 
-      <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="border border-border rounded-lg divide-y divide-border">
         {assemblies.map((asm) => {
           const composition = asm.assemblyComposition
           const verification = composition?.verification
@@ -63,17 +63,17 @@ export function AssemblyReviewPanel({
             <div key={asm.tempId} className="px-3 py-2 text-sm">
               <div className="flex items-center gap-2">
                 {composition?.status === 'complete' ? (
-                  <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+                  <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
                 ) : composition?.status === 'failed' ? (
-                  <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+                  <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
                 ) : (
-                  <Layers className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                  <Layers className="h-4 w-4 text-fg-subtle flex-shrink-0" />
                 )}
-                <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
+                <span className="flex-1 truncate text-fg-secondary">
                   {asm.name}
                 </span>
                 {placements && (
-                  <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                  <span className="text-[11px] text-fg-subtle whitespace-nowrap">
                     {placements.total} placed
                     {placements.mated > 0
                       ? ` · ${placements.mated} by mate`
@@ -83,7 +83,7 @@ export function AssemblyReviewPanel({
                 {composition?.status === 'pending' && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                    className="text-[9px] px-1 py-0 text-warning-fg border-warning-border"
                   >
                     stale
                   </Badge>
@@ -96,7 +96,7 @@ export function AssemblyReviewPanel({
                 {verification?.checked && findings.length === 0 && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-green-700 dark:text-green-400 border-green-300 dark:border-green-800"
+                    className="text-[9px] px-1 py-0 text-success-fg border-success-border"
                   >
                     no interference
                   </Badge>
@@ -104,19 +104,19 @@ export function AssemblyReviewPanel({
                 {findings.length > 0 && (
                   <Badge
                     variant="outline"
-                    className="text-[9px] px-1 py-0 text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                    className="text-[9px] px-1 py-0 text-warning-fg border-warning-border"
                   >
                     {findings.length} to check
                   </Badge>
                 )}
               </div>
               {composition?.status === 'failed' && composition.errorMessage && (
-                <p className="mt-1 ml-6 text-xs text-red-600 dark:text-red-400">
+                <p className="mt-1 ml-6 text-xs text-danger-fg">
                   {composition.errorMessage}
                 </p>
               )}
               {findings.length > 0 && (
-                <details className="mt-1 ml-6 text-xs text-slate-600 dark:text-slate-400">
+                <details className="mt-1 ml-6 text-xs text-fg-secondary">
                   <summary className="cursor-pointer select-none">
                     Measured on the placed parts
                     {verification && verification.revisions > 0
@@ -149,7 +149,7 @@ export function AssemblyReviewPanel({
       )}
 
       {failedAssemblies.length > 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-400">
+        <p className="text-xs text-warning-fg">
           {failedAssemblies.length} assembl
           {failedAssemblies.length === 1 ? 'y' : 'ies'} failed composition.
         </p>

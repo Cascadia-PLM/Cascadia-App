@@ -89,7 +89,7 @@ export function BomView({
       label: 'Item',
       width: 'flex-[2] min-w-[200px]',
       renderCell: (node) => (
-        <span className="font-medium text-slate-900 dark:text-white truncate">
+        <span className="font-medium text-fg truncate">
           {node.targetMakeCode
             ? formatPartDesignation({
                 itemNumber: node.itemNumber,
@@ -106,7 +106,7 @@ export function BomView({
       width: 'w-20 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs font-mono text-slate-500">
+        <span className="text-xs font-mono text-fg-muted">
           {node.targetMakeCode ?? '—'}
         </span>
       ),
@@ -116,9 +116,7 @@ export function BomView({
       label: 'Name',
       width: 'flex-[2] min-w-[150px]',
       renderCell: (node) => (
-        <span className="truncate text-slate-600 dark:text-slate-400">
-          {node.name}
-        </span>
+        <span className="truncate text-fg-secondary">{node.name}</span>
       ),
     },
     {
@@ -138,7 +136,7 @@ export function BomView({
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">{node.quantity ?? '—'}</span>
+        <span className="text-xs text-fg-muted">{node.quantity ?? '—'}</span>
       ),
     },
     {
@@ -147,7 +145,7 @@ export function BomView({
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">{node.findNumber ?? '—'}</span>
+        <span className="text-xs text-fg-muted">{node.findNumber ?? '—'}</span>
       ),
     },
     ...(showOption
@@ -172,7 +170,7 @@ export function BomView({
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
-        <span className="text-xs text-slate-500">{node.revision}</span>
+        <span className="text-xs text-fg-muted">{node.revision}</span>
       ),
     },
     {
@@ -212,7 +210,7 @@ export function BomView({
       <CardContent className="pt-6">
         {bomLoading && !showStructure ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
           </div>
         ) : showStructure && structure ? (
           <>
@@ -220,20 +218,20 @@ export function BomView({
               className="mb-3 flex items-baseline justify-between gap-2"
               data-testid="bom-linked-section"
             >
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                 Linked parts
               </h3>
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="text-[11px] text-fg-subtle">
                 PDM BOM tree for this item
               </span>
             </div>
             {bomLoading ? (
               <div className="flex items-center justify-center py-6">
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               </div>
             ) : bomNodes.length === 0 ? (
               <div
-                className="rounded-md border border-dashed border-slate-200 px-4 py-5 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400"
+                className="rounded-md border border-dashed border-border px-4 py-5 text-center text-sm text-fg-muted"
                 data-testid="bom-linked-empty"
               >
                 No linked parts in this BOM tree
@@ -249,31 +247,31 @@ export function BomView({
               />
             )}
             <div
-              className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-700"
+              className="mt-6 border-t border-border pt-5"
               data-testid="cad-structure-section"
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-baseline gap-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                     CAD structure
                   </h3>
                   <span
-                    className="text-xs text-slate-600 dark:text-slate-300"
+                    className="text-xs text-fg-secondary"
                     data-testid="cad-structure-file-label"
                   >
                     {structure.fileName}{' '}
-                    <span className="text-slate-400 dark:text-slate-500">
+                    <span className="text-fg-subtle">
                       v{structure.fileVersion}
                     </span>
                   </span>
                 </div>
                 {structure.candidates.length > 1 ? (
-                  <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                  <label className="flex items-center gap-1.5 text-xs text-fg-muted">
                     <span>Drawing</span>
                     <select
                       aria-label="Drawing file"
                       data-testid="cad-structure-file"
-                      className="h-7 max-w-[18rem] rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                      className="h-7 max-w-[18rem] rounded-md border border-border bg-surface px-2 text-xs text-fg-secondary"
                       value={structure.selectedFileId ?? ''}
                       onChange={(event) =>
                         structure.onSelectFile(event.target.value)
@@ -295,7 +293,7 @@ export function BomView({
                     snapshot={structureSnapshot}
                   />
                   <p
-                    className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500"
+                    className="mt-2 text-[11px] leading-relaxed text-fg-subtle"
                     data-testid="cad-structure-caption"
                   >
                     Parts as the drawing names them. Linked PDM items stay in
@@ -305,7 +303,7 @@ export function BomView({
                 </>
               ) : structure.loading ? (
                 <div
-                  className="flex items-center gap-2 py-4 text-xs text-slate-500 dark:text-slate-400"
+                  className="flex items-center gap-2 py-4 text-xs text-fg-muted"
                   data-testid="cad-structure-loading"
                 >
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -313,14 +311,14 @@ export function BomView({
                 </div>
               ) : structure.error ? (
                 <p
-                  className="py-3 text-xs text-slate-500 dark:text-slate-400"
+                  className="py-3 text-xs text-fg-muted"
                   data-testid="cad-structure-error"
                 >
                   Could not load the CAD structure for this file.
                 </p>
               ) : (
                 <p
-                  className="py-3 text-xs text-slate-400 dark:text-slate-500"
+                  className="py-3 text-xs text-fg-subtle"
                   data-testid="cad-structure-absent"
                 >
                   No CAD structure has been sent for this drawing yet.
@@ -342,11 +340,9 @@ export function BomView({
           </>
         ) : bomNodes.length === 0 ? (
           <div className="text-center py-8">
-            <FolderTree className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-            <p className="text-slate-500 dark:text-slate-400">
-              No BOM structure found
-            </p>
-            <p className="text-sm text-slate-400 dark:text-slate-500 mt-2">
+            <FolderTree className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+            <p className="text-fg-muted">No BOM structure found</p>
+            <p className="text-sm text-fg-subtle mt-2">
               Add BOM relationships to see the hierarchy
             </p>
           </div>
@@ -361,7 +357,7 @@ export function BomView({
               renderContextMenu={renderBomContextMenu}
             />
             <div className="mt-4 flex items-center justify-between">
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-fg-muted">
                 Showing BOM hierarchy with direct children
               </p>
               <div className="flex items-center gap-2">

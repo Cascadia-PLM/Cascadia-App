@@ -99,7 +99,7 @@ export function FileTable({
   const getFileIcon = (mimeType: string, fileCategory?: string | null) => {
     // Check file category first (more specific)
     if (fileCategory === 'cad_model')
-      return <Box className="w-4 h-4 text-blue-500" />
+      return <Box className="w-4 h-4 text-accent-fg" />
     if (fileCategory === 'drawing')
       return <FileText className="w-4 h-4 text-purple-500" />
 
@@ -175,7 +175,7 @@ export function FileTable({
         return (
           <div className="space-y-1">
             <div className="flex items-center gap-2">
-              <span className="font-medium text-slate-900 dark:text-white">
+              <span className="font-medium text-fg">
                 {file.originalFileName}
               </span>
               {getCategoryBadge(file.fileCategory, file.isPrimaryModel)}
@@ -198,13 +198,13 @@ export function FileTable({
             <ItemLink
               itemType={file.item.itemType}
               itemId={file.item.id}
-              className="text-cyan-600 dark:text-cyan-400 hover:underline font-medium"
+              className="text-accent-fg hover:underline font-medium"
             >
               {file.item.itemNumber}
             </ItemLink>
             {file.item.name && (
               <p
-                className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-[200px]"
+                className="text-xs text-fg-muted truncate max-w-[200px]"
                 title={file.item.name}
               >
                 {file.item.name}
@@ -253,9 +253,7 @@ export function FileTable({
       cell: ({ getValue }) => {
         const bytes = getValue() as number
         return (
-          <span className="text-slate-600 dark:text-slate-400">
-            {formatFileSize(bytes)}
-          </span>
+          <span className="text-fg-secondary">{formatFileSize(bytes)}</span>
         )
       },
     },
@@ -267,12 +265,10 @@ export function FileTable({
       cell: ({ row }) => {
         const file = row.original
         return (
-          <span className="text-slate-600 dark:text-slate-400">
+          <span className="text-fg-secondary">
             v{file.fileVersion}
             {file.isLatestVersion && (
-              <span className="ml-1 text-xs text-green-600 dark:text-green-400">
-                (latest)
-              </span>
+              <span className="ml-1 text-xs text-success-fg">(latest)</span>
             )}
           </span>
         )
@@ -292,14 +288,14 @@ export function FileTable({
         const isCheckedOut = getValue() as boolean
         if (isCheckedOut) {
           return (
-            <div className="flex items-center gap-1 text-amber-600 dark:text-amber-400">
+            <div className="flex items-center gap-1 text-warning-fg">
               <Lock className="w-3 h-3" />
               <span className="text-xs">Checked Out</span>
             </div>
           )
         }
         return (
-          <div className="flex items-center gap-1 text-green-600 dark:text-green-400">
+          <div className="flex items-center gap-1 text-success-fg">
             <Unlock className="w-3 h-3" />
             <span className="text-xs">Available</span>
           </div>
@@ -315,10 +311,10 @@ export function FileTable({
         const file = row.original
         return (
           <div className="space-y-0.5">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               {formatDate(file.uploadedAt)}
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-500">
+            <p className="text-xs text-fg-muted">
               by {file.uploader.name || file.uploader.email}
             </p>
           </div>
@@ -408,7 +404,7 @@ export function FileTable({
               <DropdownMenuItem
                 onClick={() => onDelete(file)}
                 disabled={file.isCheckedOut}
-                className="text-red-600 dark:text-red-400"
+                className="text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -481,7 +477,7 @@ export function FileTable({
             <ContextMenuItem
               onClick={() => onDelete(file)}
               disabled={file.isCheckedOut}
-              className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+              className="text-danger-fg focus:text-danger-fg"
             >
               <Trash2 className="mr-2 h-4 w-4" />
               Delete

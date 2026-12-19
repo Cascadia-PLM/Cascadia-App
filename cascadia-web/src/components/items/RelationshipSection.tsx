@@ -197,7 +197,7 @@ export function RelationshipSection({
           </ContextMenuItem>
           <ContextMenuItem
             onClick={() => handleRemoveRelationship(row.original.id)}
-            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+            className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Remove
@@ -238,7 +238,7 @@ export function RelationshipSection({
             <ItemLink
               itemType={rel.targetItem.itemType}
               itemId={rel.targetItem.id}
-              className="font-medium text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:underline flex items-center gap-1"
+              className="font-medium text-accent-fg hover:text-accent-fg hover:underline flex items-center gap-1"
             >
               {rel.targetItem.itemNumber}
               <ExternalLink className="h-3 w-3" />
@@ -269,11 +269,7 @@ export function RelationshipSection({
         filterPlaceholder: 'Filter name...',
         cell: ({ getValue }) => {
           const value = getValue() as string | null
-          return (
-            <span className="text-slate-600 dark:text-slate-400">
-              {value || '-'}
-            </span>
-          )
+          return <span className="text-fg-secondary">{value || '-'}</span>
         },
       },
       {
@@ -332,7 +328,7 @@ export function RelationshipSection({
         cell: ({ getValue }) => {
           const value = getValue() as string | null
           return (
-            <span className="font-mono text-sm text-slate-600 dark:text-slate-400">
+            <span className="font-mono text-sm text-fg-secondary">
               {value || '-'}
             </span>
           )
@@ -381,7 +377,7 @@ export function RelationshipSection({
                 onClick={() => setEditingRelationship(row.original)}
                 aria-label="Edit relationship"
               >
-                <Pencil className="h-4 w-4 text-slate-600 dark:text-slate-400" />
+                <Pencil className="h-4 w-4 text-fg-secondary" />
               </Button>
               <Button
                 type="button"
@@ -390,7 +386,7 @@ export function RelationshipSection({
                 onClick={() => handleRemoveRelationship(row.original.id)}
                 aria-label="Remove relationship"
               >
-                <Trash2 className="h-4 w-4 text-red-600 dark:text-red-400" />
+                <Trash2 className="h-4 w-4 text-danger-fg" />
               </Button>
             </div>
           ),
@@ -413,7 +409,7 @@ export function RelationshipSection({
           <CardTitle>Relationships</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-slate-500">Loading relationships...</p>
+          <p className="text-sm text-fg-muted">Loading relationships...</p>
         </CardContent>
       </Card>
     )
@@ -441,9 +437,7 @@ export function RelationshipSection({
         <CardContent>
           {Object.keys(groupedRelationships).length === 0 ? (
             <div className="text-center py-6">
-              <p className="text-sm text-slate-500 mb-4">
-                No relationships yet
-              </p>
+              <p className="text-sm text-fg-muted mb-4">No relationships yet</p>
               {!readOnly && (
                 <Button
                   type="button"
@@ -460,11 +454,11 @@ export function RelationshipSection({
             <div className="space-y-4">
               {Object.entries(groupedRelationships).map(([type, rels]) => (
                 <div key={type} className="border rounded-lg overflow-hidden">
-                  <div className="bg-slate-50 dark:bg-slate-900 px-4 py-3 flex items-center justify-between">
+                  <div className="bg-surface-muted px-4 py-3 flex items-center justify-between">
                     <button
                       type="button"
                       onClick={() => toggleType(type)}
-                      className="flex items-center gap-2 text-sm font-medium hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+                      className="flex items-center gap-2 text-sm font-medium hover:text-accent-fg transition-colors"
                     >
                       <div
                         className={`chevron-rotate ${isTypeExpanded(type) ? 'chevron-rotate-down' : 'chevron-rotate-right'}`}

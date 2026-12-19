@@ -334,7 +334,7 @@ export function ChatPanel() {
       className={cn(
         'fixed right-0 top-0 z-50 h-full',
         'flex flex-col',
-        'bg-white dark:bg-slate-800',
+        'bg-surface',
         'shadow-lg',
         'transition-all duration-300 ease-in-out',
         // Hide content when collapsed
@@ -353,15 +353,11 @@ export function ChatPanel() {
         />
       )}
       {/* Header - h-12 matches main app header */}
-      <div className="flex items-center justify-between border-b border-slate-300 dark:border-slate-700 px-4 h-12">
+      <div className="flex items-center justify-between border-b border-border-strong px-4 h-12">
         <div className="flex items-center gap-2">
-          <h2 className="font-semibold text-slate-900 dark:text-slate-100">
-            Cascadia Chat
-          </h2>
+          <h2 className="font-semibold text-fg">Cascadia Chat</h2>
           {isLoading && (
-            <span className="text-xs text-cyan-600 dark:text-cyan-400">
-              Thinking...
-            </span>
+            <span className="text-xs text-accent-fg">Thinking...</span>
           )}
         </div>
         <div className="flex items-center gap-1">
@@ -397,37 +393,34 @@ export function ChatPanel() {
 
       {/* Sessions list overlay */}
       {showSessions && (
-        <div className="absolute inset-0 top-12 z-10 bg-white dark:bg-slate-800 flex flex-col">
-          <div className="p-4 border-b border-slate-300 dark:border-slate-700">
-            <h3 className="font-medium text-slate-900 dark:text-slate-100">
-              Conversation History
-            </h3>
+        <div className="absolute inset-0 top-12 z-10 bg-surface flex flex-col">
+          <div className="p-4 border-b border-border-strong">
+            <h3 className="font-medium text-fg">Conversation History</h3>
           </div>
           <div className="flex-1 overflow-y-auto">
             {loadingSessions ? (
-              <div className="p-4 text-center text-slate-500">Loading...</div>
+              <div className="p-4 text-center text-fg-muted">Loading...</div>
             ) : sessions.length === 0 ? (
-              <div className="p-4 text-center text-slate-500">
+              <div className="p-4 text-center text-fg-muted">
                 No conversations yet
               </div>
             ) : (
-              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+              <div className="divide-y divide-border">
                 {sessions.map((session) => (
                   <div
                     key={session.id}
                     className={cn(
                       'flex items-center justify-between p-3 cursor-pointer',
-                      'hover:bg-slate-50 dark:hover:bg-slate-800',
-                      session.id === currentSessionId &&
-                        'bg-cyan-50 dark:bg-cyan-900/20',
+                      'hover:bg-surface-muted',
+                      session.id === currentSessionId && 'bg-accent-soft',
                     )}
                     onClick={() => handleSelectSession(session.id)}
                   >
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      <p className="text-sm font-medium text-fg truncate">
                         {session.title || 'New conversation'}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-xs text-fg-muted">
                         {new Date(session.updatedAt).toLocaleDateString()}
                       </p>
                     </div>
@@ -438,7 +431,7 @@ export function ChatPanel() {
                         e.stopPropagation()
                         handleDeleteSession(session.id)
                       }}
-                      className="h-6 w-6 text-slate-400 hover:text-red-500"
+                      className="h-6 w-6 text-fg-subtle hover:text-danger-fg"
                     >
                       <X className="h-3 w-3" />
                     </Button>
@@ -447,7 +440,7 @@ export function ChatPanel() {
               </div>
             )}
           </div>
-          <div className="p-2 border-t border-slate-300 dark:border-slate-700">
+          <div className="p-2 border-t border-border-strong">
             <Button
               variant="outline"
               className="w-full"
@@ -463,13 +456,11 @@ export function ChatPanel() {
       <div className="flex-1 overflow-y-auto px-2 py-4 space-y-4">
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center">
-            <div className="w-16 h-16 mb-4 rounded-full bg-cyan-100 dark:bg-cyan-900 flex items-center justify-center">
+            <div className="w-16 h-16 mb-4 rounded-full bg-accent-soft flex items-center justify-center">
               <span className="text-2xl">🤖</span>
             </div>
-            <h3 className="font-medium text-slate-900 dark:text-slate-100">
-              How can I help you?
-            </h3>
-            <p className="mt-1 text-sm text-slate-500 max-w-xs">
+            <h3 className="font-medium text-fg">How can I help you?</h3>
+            <p className="mt-1 text-sm text-fg-muted max-w-xs">
               Ask questions about your PLM data, find items, or get help with
               workflows.
             </p>
@@ -504,14 +495,14 @@ export function ChatPanel() {
 
       {/* Error display */}
       {error && (
-        <div className="mx-2 mb-2 p-3 rounded-lg bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300 text-sm flex items-center gap-2">
+        <div className="mx-2 mb-2 p-3 rounded-lg bg-danger-soft text-danger-fg text-sm flex items-center gap-2">
           <AlertCircle className="h-4 w-4 flex-shrink-0" />
           <span>{error.message || 'An error occurred'}</span>
         </div>
       )}
 
       {/* Input */}
-      <div className="border-t border-slate-300 dark:border-slate-700 px-2 py-4">
+      <div className="border-t border-border-strong px-2 py-4">
         <ChatInput
           onSend={sendMessage}
           onSearch={sendSearch}

@@ -24,7 +24,7 @@ export function DesignColumnHeader({
 }: DesignColumnHeaderProps) {
   return (
     <div
-      className="absolute top-0 flex flex-col items-center justify-center p-2 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm border-b border-slate-300 dark:border-slate-700 z-10"
+      className="absolute top-0 flex flex-col items-center justify-center p-2 bg-surface/80 backdrop-blur-sm border-b border-border-strong z-10"
       style={{
         left: x,
         width,
@@ -34,14 +34,12 @@ export function DesignColumnHeader({
       <Link
         to="/designs/$id"
         params={{ id: design.id }}
-        className="flex items-center gap-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+        className="flex items-center gap-2 hover:text-accent-fg transition-colors"
       >
-        <Box className="h-4 w-4 text-slate-400" />
-        <span className="font-semibold text-sm text-slate-900 dark:text-white">
-          {design.code}
-        </span>
+        <Box className="h-4 w-4 text-fg-subtle" />
+        <span className="font-semibold text-sm text-fg">{design.code}</span>
       </Link>
-      <span className="text-xs text-slate-500 dark:text-slate-400 truncate max-w-full">
+      <span className="text-xs text-fg-muted truncate max-w-full">
         {design.name}
       </span>
     </div>

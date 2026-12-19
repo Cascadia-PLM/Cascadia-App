@@ -123,7 +123,7 @@ function ActivityBody({
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-700 text-left">
+              <tr className="border-b border-border text-left">
                 <th className="py-2 pr-4 font-medium">When</th>
                 <th className="py-2 pr-4 font-medium">Outcome</th>
                 <th className="py-2 pr-4 font-medium">Request</th>
@@ -132,10 +132,7 @@ function ActivityBody({
             </thead>
             <tbody>
               {events.map((event: ApiKeyEvent) => (
-                <tr
-                  key={event.id}
-                  className="border-b border-slate-100 dark:border-slate-800"
-                >
+                <tr key={event.id} className="border-b border-border">
                   <td className="py-2 pr-4 whitespace-nowrap">
                     {formatTimestamp(event.occurredAt)}
                   </td>

@@ -64,8 +64,8 @@ export function ItemCommentThread({
         className={cn(
           'flex items-center gap-1 text-[10px] rounded px-1 py-0.5',
           unresolvedCount > 0
-            ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30'
-            : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800',
+            ? 'text-warning-fg hover:bg-warning-soft'
+            : 'text-fg-subtle hover:bg-surface-muted',
         )}
         title={
           itemComments.length > 0
@@ -78,14 +78,13 @@ export function ItemCommentThread({
       </button>
 
       {open && (
-        <div className="mt-1 space-y-1.5 rounded border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/40 p-2">
+        <div className="mt-1 space-y-1.5 rounded border border-border bg-surface-muted/60 p-2">
           {itemComments.map((comment) => (
             <div key={comment.id} className="flex items-start gap-1.5">
               <p
                 className={cn(
-                  'flex-1 text-[11px] text-slate-600 dark:text-slate-300',
-                  comment.resolved &&
-                    'line-through text-slate-400 dark:text-slate-500',
+                  'flex-1 text-[11px] text-fg-secondary',
+                  comment.resolved && 'line-through text-fg-subtle',
                 )}
               >
                 {comment.text}
@@ -110,7 +109,7 @@ export function ItemCommentThread({
             </div>
           ))}
           {itemComments.length === 0 && (
-            <p className="text-[10px] text-slate-400 dark:text-slate-500">
+            <p className="text-[10px] text-fg-subtle">
               No comments yet — unresolved comments are addressed by the AI on
               its next run.
             </p>

@@ -61,7 +61,7 @@ export function SourceChangesList({
                 newLabel: 'This commit',
               })
             }
-            className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-surface-muted"
             title="Show line diff"
           >
             <Badge
@@ -70,7 +70,7 @@ export function SourceChangesList({
             >
               {change.fieldName}
             </Badge>
-            <span className="truncate font-mono text-slate-700 dark:text-slate-300">
+            <span className="truncate font-mono text-fg-secondary">
               {change.fieldPath}
             </span>
           </button>

@@ -96,9 +96,7 @@ export function FreeTransitionControl({
               cancels ? 'outline' : t.toStateIsFinal ? 'default' : 'outline'
             }
             className={
-              cancels
-                ? 'text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300'
-                : undefined
+              cancels ? 'text-danger-fg hover:text-danger-fg' : undefined
             }
             disabled={busy}
             onClick={() => run(t)}
@@ -108,9 +106,7 @@ export function FreeTransitionControl({
           </Button>
         )
       })}
-      {error && (
-        <span className="text-xs text-red-600 dark:text-red-400">{error}</span>
-      )}
+      {error && <span className="text-xs text-danger-fg">{error}</span>}
     </div>
   )
 }

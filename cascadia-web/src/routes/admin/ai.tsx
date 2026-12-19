@@ -94,10 +94,8 @@ function AISettingsPage() {
       {isPending || !data ? (
         <Card>
           <CardContent className="flex items-center justify-center py-12">
-            <Loader2 className="w-6 h-6 animate-spin text-slate-400 mr-2" />
-            <span className="text-slate-600 dark:text-slate-400">
-              Loading AI settings...
-            </span>
+            <Loader2 className="w-6 h-6 animate-spin text-fg-subtle mr-2" />
+            <span className="text-fg-secondary">Loading AI settings...</span>
           </CardContent>
         </Card>
       ) : (
@@ -188,15 +186,15 @@ function AIProviderForm({
       {(envVarsDetected.openai ||
         envVarsDetected.deepseek ||
         envVarsDetected.anthropic) && (
-        <Card className="border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-950/30">
+        <Card className="border-accent bg-accent-soft">
           <CardContent className="pt-6">
             <div className="flex items-start gap-3">
-              <Sparkles className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5" />
+              <Sparkles className="w-5 h-5 text-accent-fg mt-0.5" />
               <div>
-                <p className="font-medium text-blue-900 dark:text-blue-100">
+                <p className="font-medium text-accent-fg">
                   Environment variables detected
                 </p>
-                <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
+                <p className="text-sm text-accent-fg mt-1">
                   {envVarsDetected.openai && (
                     <span className="mr-3">
                       <Badge variant="outline" className="mr-1">
@@ -222,7 +220,7 @@ function AIProviderForm({
                     </span>
                   )}
                 </p>
-                <p className="text-sm text-blue-600 dark:text-blue-400 mt-2">
+                <p className="text-sm text-accent-fg mt-2">
                   Database settings will override environment variables when
                   enabled.
                 </p>
@@ -237,12 +235,12 @@ function AIProviderForm({
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+              <Sparkles className="w-5 h-5 text-fg-secondary" />
               <CardTitle>AI Assistant Status</CardTitle>
             </div>
             <div className="flex items-center gap-3">
               <span
-                className={`text-sm ${settings.enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}
+                className={`text-sm ${settings.enabled ? 'text-success-fg' : 'text-fg-muted'}`}
               >
                 {settings.enabled ? 'Enabled' : 'Disabled'}
               </span>
@@ -264,7 +262,7 @@ function AIProviderForm({
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <Bot className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+            <Bot className="w-5 h-5 text-fg-secondary" />
             <CardTitle>Provider Configuration</CardTitle>
           </div>
           <CardDescription>
@@ -333,7 +331,7 @@ function AIProviderForm({
                   <button
                     type="button"
                     onClick={() => setShowApiKey(!showApiKey)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
                   >
                     {showApiKey ? (
                       <EyeOff className="w-4 h-4" />
@@ -349,7 +347,7 @@ function AIProviderForm({
                 (settings.provider === 'anthropic' &&
                   envVarsDetected.anthropic)) &&
                 !settings.apiKey && (
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-fg-muted">
                     Leave blank to use environment variable
                   </p>
                 )}
@@ -393,7 +391,7 @@ function AIProviderForm({
                 />
               </Button>
             </div>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               {models.isFetching
                 ? 'Loading models…'
                 : models.isLive
@@ -409,7 +407,7 @@ function AIProviderForm({
             <div className="space-y-2">
               <Label htmlFor="baseURL">
                 Base URL{' '}
-                <span className="text-slate-400 font-normal">(optional)</span>
+                <span className="text-fg-subtle font-normal">(optional)</span>
               </Label>
               <Input
                 id="baseURL"
@@ -430,7 +428,7 @@ function AIProviderForm({
                 }
                 className="max-w-md"
               />
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fg-secondary">
                 {settings.provider === 'ollama'
                   ? 'URL of your local Ollama instance'
                   : settings.provider === 'deepseek'
@@ -455,13 +453,13 @@ function AIProviderForm({
               {testing ? 'Testing...' : 'Test Connection'}
             </Button>
             {testStatus === 'success' && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
                 {testMessage}
               </span>
             )}
             {testStatus === 'error' && (
-              <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+              <span className="flex items-center gap-1 text-sm text-danger-fg">
                 <AlertCircle className="w-4 h-4" />
                 {testMessage}
               </span>
@@ -481,13 +479,13 @@ function AIProviderForm({
           {saving ? 'Saving...' : 'Save Configuration'}
         </Button>
         {saveStatus === 'success' && (
-          <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+          <span className="flex items-center gap-1 text-sm text-success-fg">
             <CheckCircle className="w-4 h-4" />
             Settings saved successfully!
           </span>
         )}
         {saveStatus === 'error' && (
-          <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+          <span className="flex items-center gap-1 text-sm text-danger-fg">
             <AlertCircle className="w-4 h-4" />
             {saveMessage}
           </span>

@@ -207,9 +207,7 @@ export function OperationEditor({
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-          Operations & Steps
-        </h3>
+        <h3 className="text-lg font-semibold text-fg">Operations & Steps</h3>
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={handleAddOperation}>
             <FolderOpen className="h-4 w-4 mr-2" />
@@ -225,7 +223,7 @@ export function OperationEditor({
         const isEditing = editingOpId === operation.id
 
         return (
-          <Card key={operation.id} className="border-l-4 border-l-sky-500">
+          <Card key={operation.id} className="border-l-4 border-l-accent">
             <CardHeader className="pb-3">
               <div className="flex items-center gap-3">
                 {/* Reorder controls */}
@@ -271,7 +269,7 @@ export function OperationEditor({
                     ) : (
                       <div className="flex items-center gap-2 flex-1">
                         <span
-                          className="font-medium text-slate-900 dark:text-white cursor-text"
+                          className="font-medium text-fg cursor-text"
                           onClick={(e) => {
                             e.stopPropagation()
                             setEditingOpId(operation.id)
@@ -280,7 +278,7 @@ export function OperationEditor({
                           {operation.title}
                         </span>
                         {operation.estimatedTime && (
-                          <span className="flex items-center gap-1 text-xs text-slate-500">
+                          <span className="flex items-center gap-1 text-xs text-fg-muted">
                             <Clock className="h-3 w-3" />
                             {formatTime(operation.estimatedTime)}
                           </span>
@@ -293,7 +291,7 @@ export function OperationEditor({
                     )}
                   </div>
                   {operation.description && !isEditing && (
-                    <p className="text-sm text-slate-500 mt-1 ml-14">
+                    <p className="text-sm text-fg-muted mt-1 ml-14">
                       {operation.description}
                     </p>
                   )}
@@ -308,15 +306,15 @@ export function OperationEditor({
                     onClick={() => toggleExpand(operation.id)}
                   >
                     {isExpanded ? (
-                      <ChevronUp className="h-4 w-4 text-slate-500" />
+                      <ChevronUp className="h-4 w-4 text-fg-muted" />
                     ) : (
-                      <ChevronDown className="h-4 w-4 text-slate-500" />
+                      <ChevronDown className="h-4 w-4 text-fg-muted" />
                     )}
                   </Button>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-red-500 hover:text-red-700 dark:hover:text-red-300"
+                    className="h-8 w-8 text-danger-fg hover:text-danger-fg"
                     onClick={() => handleDeleteOperation(operation.id)}
                   >
                     <Trash2 className="h-4 w-4" />
@@ -352,11 +350,11 @@ export function OperationEditor({
 
       {/* Unassigned steps */}
       {unassignedSteps.length > 0 && (
-        <Card className="border-l-4 border-l-slate-300 dark:border-l-slate-600">
+        <Card className="border-l-4 border-l-border-strong">
           <CardHeader className="pb-3">
             <div className="flex items-center gap-3">
               <Badge variant="outline">Unassigned Steps</Badge>
-              <span className="text-sm text-slate-500">
+              <span className="text-sm text-fg-muted">
                 {unassignedSteps.length} step
                 {unassignedSteps.length !== 1 ? 's' : ''} not assigned to any
                 operation
@@ -385,8 +383,8 @@ export function OperationEditor({
       {sortedOps.length === 0 && unassignedSteps.length === 0 && (
         <Card>
           <CardContent className="py-12 text-center">
-            <FolderOpen className="h-12 w-12 mx-auto mb-4 text-slate-300" />
-            <p className="text-slate-500 mb-4">
+            <FolderOpen className="h-12 w-12 mx-auto mb-4 text-fg-subtle" />
+            <p className="text-fg-muted mb-4">
               No operations or steps yet. Add an operation to organize your
               steps, or add steps directly.
             </p>

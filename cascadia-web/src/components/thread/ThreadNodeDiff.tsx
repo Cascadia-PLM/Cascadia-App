@@ -56,11 +56,11 @@ interface DomainColors {
 
 /** Fallback palette for unrecognized domains. */
 const engineeringColors: DomainColors = {
-  bg: 'bg-blue-50 dark:bg-blue-950',
-  border: 'border-blue-300 dark:border-blue-700',
-  header: 'bg-blue-100 dark:bg-blue-900',
-  text: 'text-blue-700 dark:text-blue-300',
-  badge: 'bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-300',
+  bg: 'bg-accent-soft',
+  border: 'border-accent',
+  header: 'bg-accent-soft',
+  text: 'text-accent-fg',
+  badge: 'bg-accent-soft text-accent-fg',
 }
 
 const domainColors: Record<string, DomainColors> = {
@@ -74,11 +74,11 @@ const domainColors: Record<string, DomainColors> = {
   },
   engineering: engineeringColors,
   manufacturing: {
-    bg: 'bg-amber-50 dark:bg-amber-950',
-    border: 'border-amber-300 dark:border-amber-700',
-    header: 'bg-amber-100 dark:bg-amber-900',
-    text: 'text-amber-700 dark:text-amber-300',
-    badge: 'bg-amber-100 dark:bg-amber-800 text-amber-700 dark:text-amber-300',
+    bg: 'bg-warning-soft',
+    border: 'border-warning-border',
+    header: 'bg-warning-soft',
+    text: 'text-warning-fg',
+    badge: 'bg-warning-soft text-warning-fg',
   },
   validation: {
     bg: 'bg-teal-50 dark:bg-teal-950',
@@ -91,21 +91,21 @@ const domainColors: Record<string, DomainColors> = {
 
 const diffStatusStyles = {
   added: {
-    ring: 'ring-2 ring-green-500',
-    bg: 'bg-green-50/50 dark:bg-green-950/50',
-    badgeColor: 'bg-green-500 text-white',
+    ring: 'ring-2 ring-success',
+    bg: 'bg-success-soft/50',
+    badgeColor: 'bg-success text-white',
     Icon: Plus,
   },
   removed: {
-    ring: 'ring-2 ring-red-500',
-    bg: 'bg-red-50/50 dark:bg-red-950/50',
-    badgeColor: 'bg-red-500 text-white',
+    ring: 'ring-2 ring-danger',
+    bg: 'bg-danger-soft/50',
+    badgeColor: 'bg-danger text-white',
     Icon: Minus,
   },
   modified: {
-    ring: 'ring-2 ring-amber-500',
-    bg: 'bg-amber-50/50 dark:bg-amber-950/50',
-    badgeColor: 'bg-amber-500 text-white',
+    ring: 'ring-2 ring-warning',
+    bg: 'bg-warning-soft/50',
+    badgeColor: 'bg-warning text-white',
     Icon: RefreshCw,
   },
   unchanged: {
@@ -149,13 +149,13 @@ function ThreadNodeDiffComponent({
         id={THREAD_HANDLE_TARGET}
         type="target"
         position={targetPosition}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       <Handle
         id={THREAD_HANDLE_TARGET_ALT}
         type="target"
         position={flipPosition(targetPosition)}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       <div
         className={cn(
@@ -163,7 +163,7 @@ function ThreadNodeDiffComponent({
           colors.bg,
           colors.border,
           data.node.isFocalItem &&
-            'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900',
+            'ring-2 ring-ring ring-offset-2 ring-offset-surface',
           diffStyles.ring,
           diffStyles.bg,
           data.status === 'removed' && 'opacity-60',
@@ -208,7 +208,7 @@ function ThreadNodeDiffComponent({
                 to={route}
                 params={{ id: data.node.id }}
                 className={cn(
-                  'text-sm font-semibold text-cyan-600 dark:text-cyan-400 hover:underline',
+                  'text-sm font-semibold text-accent-fg hover:underline',
                   data.status === 'removed' && 'line-through',
                 )}
               >
@@ -217,14 +217,14 @@ function ThreadNodeDiffComponent({
             ) : (
               <span
                 className={cn(
-                  'text-sm font-semibold text-slate-700 dark:text-slate-300',
+                  'text-sm font-semibold text-fg-secondary',
                   data.status === 'removed' && 'line-through',
                 )}
               >
                 {data.node.itemNumber}
               </span>
             )}
-            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <span className="text-xs font-medium text-fg-muted">
               Rev {data.node.revision}
             </span>
           </div>
@@ -233,7 +233,7 @@ function ThreadNodeDiffComponent({
           {data.node.name && (
             <p
               className={cn(
-                'text-xs text-slate-600 dark:text-slate-300 truncate',
+                'text-xs text-fg-secondary truncate',
                 data.status === 'removed' && 'line-through',
               )}
             >
@@ -264,25 +264,25 @@ function ThreadNodeDiffComponent({
 
           {/* Field changes (if modified and has changes) */}
           {data.status === 'modified' && data.fieldChanges.length > 0 && (
-            <div className="mt-2 pt-2 border-t border-amber-200 dark:border-amber-800">
-              <p className="text-xs font-medium text-amber-700 dark:text-amber-300 mb-1">
+            <div className="mt-2 pt-2 border-t border-warning-border">
+              <p className="text-xs font-medium text-warning-fg mb-1">
                 Changes ({data.fieldChanges.length}):
               </p>
               <div className="space-y-0.5">
                 {data.fieldChanges.slice(0, 3).map((change, idx) => (
-                  <div key={idx} className="text-xs text-slate-500 truncate">
+                  <div key={idx} className="text-xs text-fg-muted truncate">
                     <span className="font-medium">{change.fieldName}:</span>{' '}
-                    <span className="text-red-500 line-through">
+                    <span className="text-danger-fg line-through">
                       {String(change.oldValue ?? 'null').slice(0, 10)}
                     </span>
                     {' → '}
-                    <span className="text-green-600 dark:text-green-400">
+                    <span className="text-success-fg">
                       {String(change.newValue ?? 'null').slice(0, 10)}
                     </span>
                   </div>
                 ))}
                 {data.fieldChanges.length > 3 && (
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-fg-subtle">
                     +{data.fieldChanges.length - 3} more
                   </p>
                 )}
@@ -295,13 +295,13 @@ function ThreadNodeDiffComponent({
         id={THREAD_HANDLE_SOURCE}
         type="source"
         position={sourcePosition}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       <Handle
         id={THREAD_HANDLE_SOURCE_ALT}
         type="source"
         position={flipPosition(sourcePosition)}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
     </>
   )

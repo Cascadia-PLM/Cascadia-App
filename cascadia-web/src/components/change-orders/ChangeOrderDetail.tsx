@@ -640,8 +640,8 @@ export function ChangeOrderDetail({
 
                     {/* Selected Designs */}
                     {selectedDesigns.length > 0 && (
-                      <div className="p-3 bg-cyan-50 dark:bg-cyan-900/20 rounded-lg">
-                        <Label className="text-xs text-cyan-700 dark:text-cyan-300">
+                      <div className="p-3 bg-accent-soft rounded-lg">
+                        <Label className="text-xs text-accent-fg">
                           Selected ({selectedDesigns.length})
                         </Label>
                         <div className="flex flex-wrap gap-2 mt-2">
@@ -649,7 +649,7 @@ export function ChangeOrderDetail({
                             <Badge
                               key={design.id}
                               variant="default"
-                              className="cursor-pointer hover:bg-cyan-600"
+                              className="cursor-pointer hover:bg-accent"
                               onClick={() => toggleDesignSelection(design)}
                             >
                               {design.code} &times;
@@ -660,19 +660,19 @@ export function ChangeOrderDetail({
                     )}
 
                     {/* Design List */}
-                    <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
+                    <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
                       {loadingDesigns ? (
-                        <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                        <div className="p-4 text-center text-sm text-fg-muted">
                           Loading designs...
                         </div>
                       ) : filteredDesigns.length === 0 ? (
-                        <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+                        <div className="p-4 text-center text-sm text-fg-muted">
                           {availableDesigns.length === 0
                             ? 'No designs available.'
                             : 'No designs match your search.'}
                         </div>
                       ) : (
-                        <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                        <div className="divide-y divide-border">
                           {filteredDesigns.map((design) => {
                             const isSelected = selectedDesigns.some(
                               (d) => d.id === design.id,
@@ -685,28 +685,26 @@ export function ChangeOrderDetail({
                                 data-design-id={design.id}
                                 aria-pressed={isSelected}
                                 onClick={() => toggleDesignSelection(design)}
-                                className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors ${
-                                  isSelected
-                                    ? 'bg-cyan-50 dark:bg-cyan-950'
-                                    : ''
+                                className={`w-full px-4 py-3 text-left hover:bg-surface-muted transition-colors ${
+                                  isSelected ? 'bg-accent-soft' : ''
                                 }`}
                               >
                                 <div className="flex items-center gap-3">
                                   <div
                                     className={`flex-shrink-0 w-5 h-5 rounded border flex items-center justify-center ${
                                       isSelected
-                                        ? 'bg-cyan-500 border-cyan-500'
-                                        : 'border-slate-300 dark:border-slate-600'
+                                        ? 'bg-accent border-accent'
+                                        : 'border-border-strong'
                                     }`}
                                   >
                                     {isSelected && (
                                       <Check className="h-3 w-3 text-white" />
                                     )}
                                   </div>
-                                  <Box className="h-4 w-4 text-slate-400 flex-shrink-0" />
+                                  <Box className="h-4 w-4 text-fg-subtle flex-shrink-0" />
                                   <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
-                                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                                      <span className="font-medium text-sm text-fg">
                                         {design.code}
                                       </span>
                                       <Badge
@@ -726,7 +724,7 @@ export function ChangeOrderDetail({
                                         {design.phase}
                                       </Badge>
                                     </div>
-                                    <p className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                                    <p className="text-sm text-fg-secondary truncate">
                                       {design.name}
                                     </p>
                                   </div>
@@ -822,17 +820,17 @@ export function ChangeOrderDetail({
                               currentChangeOrder.attributes || {},
                             ).map(([key, value]) => (
                               <div key={key} className="space-y-1">
-                                <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                                <dt className="text-sm font-medium text-fg-muted">
                                   {key}
                                 </dt>
-                                <dd className="text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
+                                <dd className="text-fg bg-surface-muted px-3 py-1.5 rounded-md">
                                   {formatAttributeValue(value) || '-'}
                                 </dd>
                               </div>
                             ))}
                           </dl>
                         ) : (
-                          <p className="text-sm text-slate-500 dark:text-slate-400">
+                          <p className="text-sm text-fg-muted">
                             No custom attributes defined.
                           </p>
                         )}
@@ -993,7 +991,7 @@ export function ChangeOrderDetail({
             ) : (
               <Card>
                 <CardContent className="py-8">
-                  <p className="text-center text-slate-500 dark:text-slate-400">
+                  <p className="text-center text-fg-muted">
                     No workflow associated with this change order
                   </p>
                 </CardContent>

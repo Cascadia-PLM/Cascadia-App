@@ -2,14 +2,30 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import { Archive, ArrowLeft, Copy, Edit, Save, Settings, X } from 'lucide-react'
+import {
+  Archive,
+  ArrowLeft,
+  Copy,
+  Edit,
+  MoreHorizontal,
+  Save,
+  X,
+} from 'lucide-react'
 import { QuickJumpPills } from './QuickJumpPills'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicator'
 import { VersionContextSelector } from '@/components/versioning/VersionContextSelector'
-import { Badge, Button } from '@/components/ui'
+import {
+  Badge,
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui'
+import { DetailHeader } from '@/components/layout'
 import { Slot } from '@/ui/slot-registry'
 
 export interface Branch {
@@ -96,38 +112,41 @@ export function DesignPageHeader({
     }
   }
 
+  const canClone = Boolean(onClone) && design.designType === 'Engineering'
+  const canArchive = Boolean(onArchive) && design.designType !== 'Library'
+
   return (
-    <div className="space-y-4">
-      {/* Top row: Back button, title, actions */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
+    <div className="space-y-3">
+      <DetailHeader
+        back={
           <Link to="/designs">
-            <Button variant="outline" size="icon">
+            <Button variant="outline" size="icon" aria-label="Back to designs">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-xl font-semibold text-fg">{design.code}</h1>
-              <Badge
-                className="text-base"
-                variant={
-                  design.designType === 'Library' ? 'secondary' : 'default'
-                }
-              >
-                {design.designType}
-              </Badge>
-              <Badge variant={getContextBadgeVariant()} className="text-sm">
-                {getContextLabel()}
-              </Badge>
-              <DesignPhaseIndicator designId={design.id} />
-            </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {design.name}
-            </p>
+        }
+        title={<span className="font-mono">{design.code}</span>}
+        badges={
+          <>
+            <Badge
+              variant={
+                design.designType === 'Library' ? 'secondary' : 'default'
+              }
+            >
+              {design.designType}
+            </Badge>
+            <Badge variant={getContextBadgeVariant()}>
+              {getContextLabel()}
+            </Badge>
+            <DesignPhaseIndicator designId={design.id} />
+          </>
+        }
+        summary={
+          <>
+            {design.name}
             {design.configuration && (
-              <p
-                className="text-xs text-cyan-700 dark:text-cyan-300 mt-1"
+              <span
+                className="mt-0.5 block text-xs text-accent-fg"
                 title="The configuration this Manufacturing design was resolved with"
               >
                 Configuration
@@ -140,87 +159,102 @@ export function DesignPageHeader({
                 {Object.entries(design.configuration.selections)
                   .map(([family, value]) => `${family}=${value}`)
                   .join(', ')}
-              </p>
+              </span>
             )}
-          </div>
-        </div>
+          </>
+        }
+      >
+        {/* Version Context Selector */}
+        <VersionContextSelector
+          designId={design.id}
+          value={versionContext}
+          onChange={onContextChange}
+          disabled={false}
+        />
 
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Version Context Selector */}
-          <VersionContextSelector
-            designId={design.id}
-            value={versionContext}
-            onChange={onContextChange}
-            disabled={false}
-          />
-
-          {isEditing ? (
-            <>
+        {isEditing ? (
+          <>
+            <Button
+              variant="outline"
+              onClick={onCancelEdit}
+              disabled={isSaving}
+            >
+              <X className="h-4 w-4 mr-2" />
+              Cancel
+            </Button>
+            <Button onClick={onSave} disabled={isSaving}>
+              <Save className="h-4 w-4 mr-2" />
+              {isSaving ? 'Saving...' : 'Save'}
+            </Button>
+          </>
+        ) : (
+          <>
+            {/* Actions - disabled in historical view */}
+            <Slot
+              name="design-header-actions"
+              props={{
+                design: {
+                  id: design.id,
+                  code: design.code,
+                  name: design.name,
+                  designType: design.designType,
+                },
+                isHistoricalView,
+              }}
+            />
+            {/* Edit is an outline button: a module's header action (release
+                to manufacturing, say) is the primary one when present. */}
+            {onEdit && (
               <Button
                 variant="outline"
-                onClick={onCancelEdit}
-                disabled={isSaving}
+                onClick={onEdit}
+                disabled={isHistoricalView}
               >
-                <X className="h-4 w-4 mr-2" />
-                Cancel
+                <Edit className="h-4 w-4 mr-2" />
+                Edit
               </Button>
-              <Button onClick={onSave} disabled={isSaving}>
-                <Save className="h-4 w-4 mr-2" />
-                {isSaving ? 'Saving...' : 'Save'}
-              </Button>
-            </>
-          ) : (
-            <>
-              {/* Actions - disabled in historical view */}
-              <Slot
-                name="design-header-actions"
-                props={{
-                  design: {
-                    id: design.id,
-                    code: design.code,
-                    name: design.name,
-                    designType: design.designType,
-                  },
-                  isHistoricalView,
-                }}
-              />
-              {onEdit && (
-                <Button
-                  variant="outline"
-                  onClick={onEdit}
-                  disabled={isHistoricalView}
-                >
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit
-                </Button>
-              )}
-              {onClone && design.designType === 'Engineering' && (
-                <Button
-                  variant="outline"
-                  onClick={onClone}
-                  disabled={isHistoricalView}
-                >
-                  <Copy className="h-4 w-4 mr-2" />
-                  Clone
-                </Button>
-              )}
-              {onArchive && design.designType !== 'Library' && (
-                <Button
-                  variant="outline"
-                  onClick={onArchive}
-                  disabled={isHistoricalView}
-                >
-                  <Archive className="h-4 w-4 mr-2" />
-                  Archive
-                </Button>
-              )}
-              <Button variant="ghost" size="icon">
-                <Settings className="h-4 w-4" />
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
+            )}
+            {(canClone || canArchive) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    aria-label="More actions"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  {canClone && (
+                    <DropdownMenuItem
+                      onClick={onClone}
+                      disabled={isHistoricalView}
+                    >
+                      <Copy className="mr-2 h-4 w-4" />
+                      Clone
+                    </DropdownMenuItem>
+                  )}
+                  {canArchive && (
+                    <DropdownMenuItem
+                      onClick={onArchive}
+                      disabled={isHistoricalView}
+                    >
+                      <Archive className="mr-2 h-4 w-4" />
+                      Archive
+                    </DropdownMenuItem>
+                  )}
+                  {isHistoricalView && (
+                    <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
+                      Not available while viewing a past version.
+                    </p>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </>
+        )}
+      </DetailHeader>
 
       {/* Quick Jump Pills for recent tags */}
       {tags.length > 0 && (

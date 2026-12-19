@@ -139,10 +139,9 @@ test.describe('Document Lifecycle Journey', () => {
     expect(listed!.name).toBe(docName)
 
     // ---- Delete through the UI ----
-    // The header's Delete is unambiguous while the document has no files: the
-    // per-file delete buttons in the Files card are titled 'Delete' too, and
-    // none of them exists until a file does.
-    await page.getByRole('button', { name: 'Delete', exact: true }).click()
+    // Delete lives in the header's "More actions" menu.
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Delete', exact: true }).click()
     const confirmDialog = page.getByRole('alertdialog')
     await expect(confirmDialog).toBeVisible({ timeout: 10000 })
     const [deleteResponse] = await Promise.all([

@@ -228,13 +228,19 @@ export const DesignDetailsSection = forwardRef<
     ...familyEntries,
   ]
 
+  // While reading, a design with no workflow of its own gets one line rather
+  // than a box of five "Use default" fields.
+  const hasWorkflowOverride = workflowFields.some((field) =>
+    Boolean(design.workflowPolicies?.[field.changeType]),
+  )
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      {/* Main Content - Left 2 columns */}
-      <div className="lg:col-span-2">
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      {/* Main content */}
+      <div className="min-w-0">
         <Card>
-          <CardContent className="pt-6">
-            <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <CardContent className="pt-4">
+            <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Description */}
               <ViewEditTextarea
                 label="Description"
@@ -300,13 +306,22 @@ export const DesignDetailsSection = forwardRef<
                 </div>
               )}
 
-              {showWorkflowSelectors && (
-                <div className="md:col-span-2 space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-700">
+              {showWorkflowSelectors && !isEditing && !hasWorkflowOverride && (
+                <div className="md:col-span-2 text-sm">
+                  <dt className="text-fg-muted">Change Order Workflows</dt>
+                  <dd className="text-fg">
+                    Every change type uses its default workflow.
+                  </dd>
+                </div>
+              )}
+
+              {showWorkflowSelectors && (isEditing || hasWorkflowOverride) && (
+                <div className="md:col-span-2 space-y-3 rounded-md border border-border p-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                    <h3 className="text-sm font-semibold text-fg">
                       Change Order Workflows
                     </h3>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-fg-muted">
                       The workflow chosen here applies to new change orders for
                       this design. Change orders that already contain its parts
                       keep the workflow they started with. Leave a type on
@@ -345,7 +360,7 @@ export const DesignDetailsSection = forwardRef<
       </div>
 
       {/* Sidebar - Right column */}
-      <div className="space-y-6">
+      <div className="space-y-4">
         {isEditing ? (
           /* Edit mode: AttributesEditor has its own collapsible header;
              wrap in Card and suppress its inner border to match view-mode styling */
@@ -363,10 +378,8 @@ export const DesignDetailsSection = forwardRef<
               <CardHeader className="pb-3">
                 <CollapsibleTrigger className="hover:opacity-70">
                   <div className="flex items-center gap-2">
-                    <Tags className="h-4 w-4 text-slate-400" />
-                    <CardTitle className="text-base">
-                      Custom Attributes
-                    </CardTitle>
+                    <Tags className="h-4 w-4 text-fg-subtle" />
+                    <CardTitle>Custom Attributes</CardTitle>
                     {attributeCount > 0 && (
                       <Badge variant="secondary">{attributeCount}</Badge>
                     )}
@@ -376,14 +389,15 @@ export const DesignDetailsSection = forwardRef<
               <CollapsibleContent>
                 <CardContent className="pt-0">
                   {attributeCount > 0 ? (
-                    <dl className="space-y-3">
+                    <dl className="divide-y divide-border">
                       {Object.entries(design.attributes || {}).map(
                         ([key, value]) => (
-                          <div key={key} className="space-y-1">
-                            <dt className="text-sm font-medium text-slate-500 dark:text-slate-400">
-                              {key}
-                            </dt>
-                            <dd className="text-slate-900 dark:text-white bg-slate-100 dark:bg-slate-900 px-3 py-1.5 rounded-md">
+                          <div
+                            key={key}
+                            className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2 py-1.5 text-sm"
+                          >
+                            <dt className="text-fg-muted">{key}</dt>
+                            <dd className="min-w-0 break-words text-fg">
                               {formatAttributeValue(value) || '-'}
                             </dd>
                           </div>
@@ -391,7 +405,7 @@ export const DesignDetailsSection = forwardRef<
                       )}
                     </dl>
                   ) : (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                    <p className="text-sm text-fg-muted">
                       No custom attributes defined.
                     </p>
                   )}

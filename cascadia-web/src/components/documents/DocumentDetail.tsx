@@ -10,14 +10,17 @@ import {
   GitBranch,
   Loader2,
   Lock,
+  MoreHorizontal,
   Save,
   Trash2,
   X,
 } from 'lucide-react'
+import { formatFileSize } from '@cascadia/commons/vault/format-file-size'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { Design } from '@cascadia/commons/types/design'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
-import { PageContainer } from '@/components/layout'
+import { DetailHeader, PageContainer } from '@/components/layout'
+import { DocumentPropertiesPanel } from '@/components/documents/DocumentPropertiesPanel'
 import { DigitalThreadNavigator } from '@/components/thread'
 import { RelationshipSection } from '@/components/items/RelationshipSection'
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
@@ -46,6 +49,10 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Tabs,
   TabsContent,
   TabsList,
@@ -71,21 +78,6 @@ import { StateBadge } from '@/components/items/StateBadge'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
 import { ItemCreateDesignSection } from '@/components/items/ItemCreateDesignSection'
 
-// Constants
-// Spelled out so Tailwind's scanner sees the class names — the tab count
-// varies with mode and with whether the document has anything to preview or
-// any images to show.
-const tabGridCols = (
-  isCreateMode: boolean,
-  hasPreview: boolean,
-  hasGallery: boolean,
-): string => {
-  if (isCreateMode) return 'grid-cols-2'
-  const optional = Number(hasPreview) + Number(hasGallery)
-  if (optional === 2) return 'grid-cols-5'
-  return optional === 1 ? 'grid-cols-4' : 'grid-cols-3'
-}
-
 // Default empty document for create mode
 const createEmptyDocument = (): Document => ({
   id: undefined,
@@ -105,15 +97,6 @@ const createEmptyDocument = (): Document => ({
   createdAt: undefined,
   modifiedAt: undefined,
 })
-
-const formatFileSize = (bytes?: number) => {
-  if (!bytes) return '-'
-  const kb = bytes / 1024
-  const mb = kb / 1024
-  if (mb >= 1) return `${mb.toFixed(2)} MB`
-  if (kb >= 1) return `${kb.toFixed(2)} KB`
-  return `${bytes} B`
-}
 
 /**
  * The tabs this detail view renders. The route's search schema derives its
@@ -430,154 +413,159 @@ export function DocumentDetail({
     }
   }
 
+  // The form cards show for editing and creating, and for a document that
+  // still needs its design chosen; otherwise the page reads from the panel.
+  const showForm = isEditing || !currentDocument.designId
+
+  const deleteDisabled =
+    !isEditable || (context.type === 'branch' && !contextBranch)
+
+  const editButton = (
+    <Button
+      onClick={handleEdit}
+      disabled={(!isEditable && !needsCheckout) || editLock.lockedByOther}
+    >
+      {needsCheckout ? (
+        <GitBranch className="h-4 w-4 mr-2" />
+      ) : (
+        <Edit className="h-4 w-4 mr-2" />
+      )}
+      {branchActions.editButtonLabel}
+    </Button>
+  )
+
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-center gap-4">
+      <DetailHeader
+        back={
           <Link to="/documents">
-            <Button variant="outline" size="icon">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Back to documents"
+            >
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-xl font-semibold text-fg">
-                {isCreateMode
-                  ? 'Create New Document'
-                  : currentDocument.itemNumber || 'New Document'}
-              </h1>
-              {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-              )}
-              {!isCreateMode && (
-                <StateBadge
-                  itemType="Document"
-                  state={currentDocument.state}
-                  className="text-base"
-                />
-              )}
-              {!isCreateMode && currentDocument.state && (
-                <PhaseBadge itemType="Document" state={currentDocument.state} />
-              )}
-              {!isCreateMode &&
-                currentDocument.designId &&
-                context.type !== 'main' && (
-                  <Badge variant={getContextBadgeVariant()} className="text-sm">
-                    <GitBranch className="h-3 w-3 mr-1" />
-                    {contextLabel}
-                  </Badge>
-                )}
-              {!isCreateMode && editLock.status?.isCheckedOut && (
-                <Badge
-                  variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
-                >
-                  <Lock className="h-3 w-3 mr-1" />
-                  {editLock.heldByMe
-                    ? 'Checked out by you'
-                    : `Checked out by ${editLock.lockHolderLabel}`}
+        }
+        title={
+          isCreateMode
+            ? 'Create New Document'
+            : currentDocument.itemNumber || 'New Document'
+        }
+        badges={
+          <>
+            {!isCreateMode && isLoadingVersion && (
+              <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
+            )}
+            {!isCreateMode && (
+              <StateBadge itemType="Document" state={currentDocument.state} />
+            )}
+            {!isCreateMode && currentDocument.state && (
+              <PhaseBadge itemType="Document" state={currentDocument.state} />
+            )}
+            {!isCreateMode &&
+              currentDocument.designId &&
+              context.type !== 'main' && (
+                <Badge variant={getContextBadgeVariant()} className="text-sm">
+                  <GitBranch className="h-3 w-3 mr-1" />
+                  {contextLabel}
                 </Badge>
               )}
-            </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
-              {isCreateMode
-                ? 'Enter the details for the new document'
-                : `Revision ${currentDocument.revision} • ${currentDocument.name || 'Unnamed'}`}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex gap-2">
-            {isEditing ? (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={handleCancelEdit}
-                  disabled={isSubmitting}
-                >
-                  <X className="h-4 w-4 mr-2" />
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleSave}
-                  disabled={
-                    isSubmitting ||
-                    (isCreateMode && createBranchRequired && !selectedBranchId)
-                  }
-                  data-testid="document-submit"
-                >
-                  <Save className="h-4 w-4 mr-2" />
-                  {isSubmitting
-                    ? 'Saving...'
-                    : isCreateMode
-                      ? 'Create Document'
-                      : 'Save Changes'}
-                </Button>
-              </>
+            {!isCreateMode && editLock.status?.isCheckedOut && (
+              <Badge
+                variant="outline"
+                className="text-sm text-warning-fg border-warning-border"
+              >
+                <Lock className="h-3 w-3 mr-1" />
+                {editLock.heldByMe
+                  ? 'Checked out by you'
+                  : `Checked out by ${editLock.lockHolderLabel}`}
+              </Badge>
+            )}
+          </>
+        }
+        summary={
+          isCreateMode
+            ? 'Enter the details for the new document'
+            : `Revision ${currentDocument.revision} · ${currentDocument.name || 'Unnamed'}`
+        }
+      >
+        {isEditing ? (
+          <>
+            <Button
+              variant="outline"
+              onClick={handleCancelEdit}
+              disabled={isSubmitting}
+            >
+              <X className="h-4 w-4 mr-2" />
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSave}
+              disabled={
+                isSubmitting ||
+                (isCreateMode && createBranchRequired && !selectedBranchId)
+              }
+              data-testid="document-submit"
+            >
+              <Save className="h-4 w-4 mr-2" />
+              {isSubmitting
+                ? 'Saving...'
+                : isCreateMode
+                  ? 'Create Document'
+                  : 'Save Changes'}
+            </Button>
+          </>
+        ) : (
+          <>
+            {/* Edit button with tooltip when disabled */}
+            {getEditDisabledReason() ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <span>{editButton}</span>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{getEditDisabledReason()}</p>
+                </TooltipContent>
+              </Tooltip>
             ) : (
-              <>
-                {/* Edit button with tooltip when disabled */}
-                {getEditDisabledReason() ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span>
-                        <Button
-                          variant="outline"
-                          onClick={handleEdit}
-                          disabled={
-                            (!isEditable && !needsCheckout) ||
-                            editLock.lockedByOther
-                          }
-                        >
-                          {needsCheckout ? (
-                            <GitBranch className="h-4 w-4 mr-2" />
-                          ) : (
-                            <Edit className="h-4 w-4 mr-2" />
-                          )}
-                          {branchActions.editButtonLabel}
-                        </Button>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>
-                      <p>{getEditDisabledReason()}</p>
-                    </TooltipContent>
-                  </Tooltip>
-                ) : (
+              editButton
+            )}
+            {onDelete && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
                   <Button
                     variant="outline"
-                    onClick={handleEdit}
-                    disabled={
-                      (!isEditable && !needsCheckout) || editLock.lockedByOther
-                    }
+                    size="icon"
+                    aria-label="More actions"
                   >
-                    {needsCheckout ? (
-                      <GitBranch className="h-4 w-4 mr-2" />
-                    ) : (
-                      <Edit className="h-4 w-4 mr-2" />
-                    )}
-                    {branchActions.editButtonLabel}
+                    <MoreHorizontal className="h-4 w-4" />
                   </Button>
-                )}
-                {onDelete && (
-                  <Button
-                    variant="destructive"
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
                     onClick={handleDelete}
-                    disabled={
-                      !isEditable ||
-                      (context.type === 'branch' && !contextBranch)
-                    }
+                    disabled={deleteDisabled}
+                    className="text-danger-fg focus:text-danger-fg"
                   >
-                    <Trash2 className="h-4 w-4 mr-2" />
+                    <Trash2 className="mr-2 h-4 w-4" />
                     {branchActions.deleteButtonLabel}
-                  </Button>
-                )}
-              </>
+                  </DropdownMenuItem>
+                  {deleteDisabled && (
+                    <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
+                      {needsCheckout
+                        ? 'This document is protected on main. Use a change order to remove it.'
+                        : (getEditDisabledReason() ??
+                          'Not available in this context')}
+                    </p>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
             )}
-          </div>
-        </div>
-      </div>
+          </>
+        )}
+      </DetailHeader>
 
       {/* Workspace Context Banner */}
       {!isCreateMode &&
@@ -593,9 +581,7 @@ export function DocumentDetail({
         onValueChange={(value) => onTabChange?.(value as DocumentDetailTab)}
         className="w-full"
       >
-        <TabsList
-          className={`grid w-full ${tabGridCols(isCreateMode, hasPreview, hasGallery)}`}
-        >
+        <TabsList>
           <TabsTrigger value="details">Details</TabsTrigger>
           {hasPreview && <TabsTrigger value="preview">Preview</TabsTrigger>}
           {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
@@ -604,137 +590,171 @@ export function DocumentDetail({
         </TabsList>
 
         {/* Details Tab */}
-        <TabsContent
-          value="details"
-          className="mt-6"
-          data-testid="document-form"
-        >
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Main Content - Left 2 columns */}
-            <div className="lg:col-span-2 space-y-6">
-              {/* Overview Card */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>Overview</CardTitle>
-                  <CardDescription>
-                    General information about this document
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <ViewEditText
-                      label="Item Number"
-                      value={
-                        isEditing
-                          ? document.itemNumber
-                          : currentDocument.itemNumber
-                      }
-                      onChange={(v) => updateField('itemNumber', v)}
-                      isEditing={isEditing && isCreateMode}
-                      placeholder="DOC-001"
-                      required
-                      data-testid="document-item-number"
-                    />
-                    <ViewEditText
-                      label="Revision"
-                      value={
-                        isEditing ? document.revision : currentDocument.revision
-                      }
-                      onChange={(v) => updateField('revision', v)}
-                      isEditing={false}
-                    />
-                    <ViewEditText
-                      label="Name"
-                      value={isEditing ? document.name : currentDocument.name}
-                      onChange={(v) => updateField('name', v)}
-                      isEditing={isEditing}
-                      placeholder="Document name"
-                      required
-                      data-testid="document-name"
-                    />
-                    <ViewEditTextarea
-                      label="Description"
-                      value={
-                        isEditing
-                          ? document.description
-                          : currentDocument.description
-                      }
-                      onChange={(v) => updateField('description', v)}
-                      isEditing={isEditing}
-                      placeholder="Enter a description..."
-                      className="md:col-span-2"
-                    />
-                    {(isCreateMode || !currentDocument.designId) &&
-                      designs.length > 0 && (
-                        <ItemCreateDesignSection
-                          designs={designs}
-                          designId={document.designId}
-                          displayedDesignId={currentDocument.designId}
-                          onDesignChange={(value) => {
-                            updateField('designId', value)
-                            setSelectedBranchId(undefined)
-                          }}
-                          isEditing={isEditing}
-                          isCreateMode={isCreateMode}
-                          selectedBranchId={selectedBranchId}
-                          onBranchChange={setSelectedBranchId}
-                          itemLabel="document"
+        <TabsContent value="details" data-testid="document-form">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+            {/* Main content. While reading, the properties panel carries the
+                fields; the form cards appear for editing, and for a document
+                that still needs its design chosen. */}
+            <div className="min-w-0 space-y-4">
+              {showForm ? (
+                <>
+                  {/* Overview Card */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>Overview</CardTitle>
+                      <CardDescription>
+                        General information about this document
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <ViewEditText
+                          label="Item Number"
+                          value={
+                            isEditing
+                              ? document.itemNumber
+                              : currentDocument.itemNumber
+                          }
+                          onChange={(v) => updateField('itemNumber', v)}
+                          isEditing={isEditing && isCreateMode}
+                          placeholder="DOC-001"
+                          required
+                          data-testid="document-item-number"
                         />
-                      )}
-                  </dl>
-                </CardContent>
-              </Card>
+                        <ViewEditText
+                          label="Revision"
+                          value={
+                            isEditing
+                              ? document.revision
+                              : currentDocument.revision
+                          }
+                          onChange={(v) => updateField('revision', v)}
+                          isEditing={false}
+                        />
+                        <ViewEditText
+                          label="Name"
+                          value={
+                            isEditing ? document.name : currentDocument.name
+                          }
+                          onChange={(v) => updateField('name', v)}
+                          isEditing={isEditing}
+                          placeholder="Document name"
+                          required
+                          data-testid="document-name"
+                        />
+                        <ViewEditTextarea
+                          label="Description"
+                          value={
+                            isEditing
+                              ? document.description
+                              : currentDocument.description
+                          }
+                          onChange={(v) => updateField('description', v)}
+                          isEditing={isEditing}
+                          placeholder="Enter a description..."
+                          className="md:col-span-2"
+                        />
+                        {(isCreateMode || !currentDocument.designId) &&
+                          designs.length > 0 && (
+                            <ItemCreateDesignSection
+                              designs={designs}
+                              designId={document.designId}
+                              displayedDesignId={currentDocument.designId}
+                              onDesignChange={(value) => {
+                                updateField('designId', value)
+                                setSelectedBranchId(undefined)
+                              }}
+                              isEditing={isEditing}
+                              isCreateMode={isCreateMode}
+                              selectedBranchId={selectedBranchId}
+                              onBranchChange={setSelectedBranchId}
+                              itemLabel="document"
+                            />
+                          )}
+                      </dl>
+                    </CardContent>
+                  </Card>
 
-              {/* File Information Card */}
-              <Card>
-                <CardHeader>
-                  <CardTitle>File Information</CardTitle>
-                  <CardDescription>
-                    Details about the attached file
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    <ViewEditText
-                      label="File Name"
-                      value={
-                        isEditing ? document.fileName : currentDocument.fileName
-                      }
-                      onChange={(v) => updateField('fileName', v)}
-                      isEditing={isEditing}
-                      placeholder="document.pdf"
-                    />
-                    <ViewEditStatic
-                      label="File Size"
-                      value={formatFileSize(currentDocument.fileSize)}
-                    />
-                    <ViewEditText
-                      label="MIME Type"
-                      value={
-                        isEditing ? document.mimeType : currentDocument.mimeType
-                      }
-                      onChange={(v) => updateField('mimeType', v)}
-                      isEditing={isEditing}
-                      placeholder="application/pdf"
-                    />
-                    <ViewEditStatic
-                      label="File ID"
-                      value={currentDocument.fileId}
-                      mono
-                    />
-                    <ViewEditStatic
-                      label="Storage Path"
-                      value={currentDocument.storagePath}
-                      mono
-                      className="md:col-span-2"
-                    />
-                  </dl>
-                </CardContent>
-              </Card>
+                  {/* File Information Card */}
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>File Information</CardTitle>
+                      <CardDescription>
+                        Details about the attached file
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <ViewEditText
+                          label="File Name"
+                          value={
+                            isEditing
+                              ? document.fileName
+                              : currentDocument.fileName
+                          }
+                          onChange={(v) => updateField('fileName', v)}
+                          isEditing={isEditing}
+                          placeholder="document.pdf"
+                        />
+                        <ViewEditStatic
+                          label="File Size"
+                          value={
+                            currentDocument.fileSize
+                              ? formatFileSize(currentDocument.fileSize)
+                              : '-'
+                          }
+                        />
+                        <ViewEditText
+                          label="MIME Type"
+                          value={
+                            isEditing
+                              ? document.mimeType
+                              : currentDocument.mimeType
+                          }
+                          onChange={(v) => updateField('mimeType', v)}
+                          isEditing={isEditing}
+                          placeholder="application/pdf"
+                        />
+                        <ViewEditStatic
+                          label="File ID"
+                          value={currentDocument.fileId}
+                          mono
+                        />
+                        <ViewEditStatic
+                          label="Storage Path"
+                          value={currentDocument.storagePath}
+                          mono
+                          className="md:col-span-2"
+                        />
+                      </dl>
+                    </CardContent>
+                  </Card>
+                </>
+              ) : (
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Description</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {currentDocument.description ? (
+                      <p className="whitespace-pre-wrap text-sm text-fg">
+                        {currentDocument.description}
+                      </p>
+                    ) : (
+                      <p className="text-sm text-fg-muted">
+                        No description has been written yet.
+                      </p>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
             </div>
 
-            {/* Sidebar - Right column */}
-            <div className="space-y-6">
+            {/* Right column: properties while reading, then files */}
+            <div className="space-y-4">
+              {!showForm && (
+                <DocumentPropertiesPanel document={currentDocument} />
+              )}
               {/* Vault Files (only for existing documents) */}
               {!isCreateMode && currentDocument.id && (
                 <Card>
@@ -771,36 +791,57 @@ export function DocumentDetail({
                 </Card>
               )}
 
-              {/* Metadata */}
+              {/* Identifiers and, while the form is showing, the dates the
+                  properties panel would otherwise carry */}
               <Collapsible defaultOpen={false}>
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>Metadata</CardTitle>
+                      <CardTitle>
+                        {showForm ? 'Metadata' : 'Identifiers'}
+                      </CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentDocument.createdAt
-                            ? new Date(
-                                currentDocument.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentDocument.modifiedAt
-                            ? new Date(
-                                currentDocument.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
+                      {showForm && (
+                        <>
+                          <ViewEditStatic
+                            label="Created"
+                            value={
+                              currentDocument.createdAt
+                                ? new Date(
+                                    currentDocument.createdAt,
+                                  ).toLocaleDateString()
+                                : '-'
+                            }
+                          />
+                          <ViewEditStatic
+                            label="Last Modified"
+                            value={
+                              currentDocument.modifiedAt
+                                ? new Date(
+                                    currentDocument.modifiedAt,
+                                  ).toLocaleDateString()
+                                : '-'
+                            }
+                          />
+                        </>
+                      )}
+                      {!showForm && (
+                        <>
+                          <ViewEditStatic
+                            label="File ID"
+                            value={currentDocument.fileId}
+                            mono
+                          />
+                          <ViewEditStatic
+                            label="Storage Path"
+                            value={currentDocument.storagePath}
+                            mono
+                          />
+                        </>
+                      )}
                       {!isCreateMode && (
                         <>
                           <ViewEditStatic
@@ -825,7 +866,7 @@ export function DocumentDetail({
 
         {/* Preview Tab (only when something attached can be rendered) */}
         {!isCreateMode && currentDocument.id && (
-          <TabsContent value="preview" className="mt-6">
+          <TabsContent value="preview">
             <ItemFilePreviewPanel
               itemId={currentDocument.id}
               branchId={
@@ -839,7 +880,7 @@ export function DocumentDetail({
 
         {/* Gallery Tab (only for existing documents with images attached) */}
         {!isCreateMode && currentDocument.id && (
-          <TabsContent value="gallery" className="mt-6">
+          <TabsContent value="gallery">
             <Card>
               <CardHeader>
                 <CardTitle>Gallery</CardTitle>
@@ -862,7 +903,7 @@ export function DocumentDetail({
         )}
 
         {/* Relationships Tab */}
-        <TabsContent value="relationships" className="mt-6 space-y-6">
+        <TabsContent value="relationships" className="space-y-4">
           {currentDocument.id ? (
             <>
               <DigitalThreadNavigator
@@ -880,7 +921,7 @@ export function DocumentDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500 dark:text-slate-400">
+                <p className="text-sm text-fg-muted">
                   Save the document first to manage relationships
                 </p>
               </CardContent>
@@ -890,7 +931,7 @@ export function DocumentDetail({
 
         {/* History Tab */}
         {!isCreateMode && (
-          <TabsContent value="history" className="mt-6">
+          <TabsContent value="history">
             <ItemHistoryTab
               itemId={currentDocument.id!}
               designId={currentDocument.designId}

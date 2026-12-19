@@ -46,9 +46,9 @@ function UsersPage() {
 
   if (isPending) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen bg-surface-muted p-6">
         <div className="flex items-center gap-2 mb-6">
-          <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <p className="text-muted-foreground">Loading users...</p>
@@ -58,9 +58,9 @@ function UsersPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen bg-surface-muted p-6">
         <div className="flex items-center gap-2 mb-6">
-          <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
@@ -71,10 +71,10 @@ function UsersPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+    <div className="min-h-screen bg-surface-muted p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
-          <Users size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Users size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">User Management</h1>
         </div>
         <Badge variant="secondary">
@@ -100,20 +100,20 @@ function UsersPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-700">
-                <th className="text-left p-4 font-medium text-slate-600 dark:text-slate-400">
+              <tr className="border-b border-border">
+                <th className="text-left p-4 font-medium text-fg-secondary">
                   Name
                 </th>
-                <th className="text-left p-4 font-medium text-slate-600 dark:text-slate-400">
+                <th className="text-left p-4 font-medium text-fg-secondary">
                   Email
                 </th>
-                <th className="text-left p-4 font-medium text-slate-600 dark:text-slate-400">
+                <th className="text-left p-4 font-medium text-fg-secondary">
                   Status
                 </th>
-                <th className="text-left p-4 font-medium text-slate-600 dark:text-slate-400">
+                <th className="text-left p-4 font-medium text-fg-secondary">
                   Roles
                 </th>
-                <th className="text-right p-4 font-medium text-slate-600 dark:text-slate-400">
+                <th className="text-right p-4 font-medium text-fg-secondary">
                   Actions
                 </th>
               </tr>
@@ -122,14 +122,12 @@ function UsersPage() {
               {users.map((user) => (
                 <tr
                   key={user.id}
-                  className="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  className="border-b border-border hover:bg-surface-muted"
                 >
-                  <td className="p-4 font-medium text-slate-900 dark:text-white">
+                  <td className="p-4 font-medium text-fg">
                     {user.name || '(no name)'}
                   </td>
-                  <td className="p-4 text-slate-600 dark:text-slate-400">
-                    {user.email}
-                  </td>
+                  <td className="p-4 text-fg-secondary">{user.email}</td>
                   <td className="p-4">
                     {isLocked(user) ? (
                       <Badge variant="destructive" className="gap-1">
@@ -139,7 +137,7 @@ function UsersPage() {
                     ) : user.active ? (
                       <Badge
                         variant="secondary"
-                        className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400"
+                        className="bg-success-soft text-success-fg"
                       >
                         Active
                       </Badge>

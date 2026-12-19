@@ -119,17 +119,14 @@ export function TransitionDialog({
   // Get color for state badge - using !important-style classes to override Badge defaults
   const getStateColor = (color?: string) => {
     const colorMap: Record<string, string> = {
-      gray: 'bg-slate-200 border-slate-400 dark:bg-slate-700 dark:border-slate-500 [&]:text-slate-900 dark:[&]:text-slate-100',
-      blue: 'bg-blue-100 border-blue-400 dark:bg-blue-800 dark:border-blue-600 [&]:text-blue-900 dark:[&]:text-blue-100',
-      green:
-        'bg-green-100 border-green-400 dark:bg-green-800 dark:border-green-600 [&]:text-green-900 dark:[&]:text-green-100',
-      red: 'bg-red-100 border-red-400 dark:bg-red-800 dark:border-red-600 [&]:text-red-900 dark:[&]:text-red-100',
-      yellow:
-        'bg-yellow-100 border-yellow-400 dark:bg-yellow-800 dark:border-yellow-600 [&]:text-yellow-900 dark:[&]:text-yellow-100',
+      gray: 'bg-surface-strong border-border-strong [&]:text-fg',
+      blue: 'bg-accent-soft border-accent [&]:text-accent-fg',
+      green: 'bg-success-soft border-success-border [&]:text-success-fg',
+      red: 'bg-danger-soft border-danger-border [&]:text-danger-fg',
+      yellow: 'bg-warning-soft border-warning-border [&]:text-warning-fg',
       purple:
         'bg-purple-100 border-purple-400 dark:bg-purple-800 dark:border-purple-600 [&]:text-purple-900 dark:[&]:text-purple-100',
-      orange:
-        'bg-orange-100 border-orange-400 dark:bg-orange-800 dark:border-orange-600 [&]:text-orange-900 dark:[&]:text-orange-100',
+      orange: 'bg-warning-soft border-warning-border [&]:text-warning-fg',
     }
     return colorMap[color || 'gray'] || colorMap.gray
   }
@@ -149,9 +146,7 @@ export function TransitionDialog({
         <div className="py-4 space-y-4">
           {/* Current State */}
           <div>
-            <label className="text-sm font-medium text-slate-900 dark:text-slate-100">
-              Current State
-            </label>
+            <label className="text-sm font-medium text-fg">Current State</label>
             <div className="mt-1">
               <Badge
                 className={cn('border', getStateColor(currentState.color))}
@@ -163,7 +158,7 @@ export function TransitionDialog({
 
           {/* Target State Selection */}
           <div>
-            <label className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            <label className="text-sm font-medium text-fg">
               {availableTransitions.length === 1
                 ? 'Target State'
                 : 'Select Target State'}
@@ -187,14 +182,14 @@ export function TransitionDialog({
                       className={cn(
                         'w-full p-3 rounded-lg border-2 text-left transition-all relative',
                         isSelected
-                          ? 'border-green-500 dark:border-green-400 bg-green-500/10 dark:bg-green-500/15 ring-2 ring-green-500/30 ring-offset-1 ring-offset-background'
+                          ? 'border-success bg-success/10 ring-2 ring-success/30 ring-offset-1 ring-offset-background'
                           : canTransition
-                            ? 'border-slate-300 dark:border-slate-500 hover:border-slate-400 dark:hover:border-slate-400 hover:bg-muted/50'
+                            ? 'border-border-strong hover:border-border-strong hover:bg-muted/50'
                             : 'border-muted bg-muted/50 opacity-60 cursor-not-allowed',
                       )}
                     >
                       {isSelected && (
-                        <div className="absolute top-2 right-2 h-5 w-5 rounded-full bg-green-500 flex items-center justify-center">
+                        <div className="absolute top-2 right-2 h-5 w-5 rounded-full bg-success flex items-center justify-center">
                           <Check className="h-3 w-3 text-white" />
                         </div>
                       )}
@@ -207,7 +202,7 @@ export function TransitionDialog({
                         >
                           {currentState.name}
                         </Badge>
-                        <ArrowRight className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                        <ArrowRight className="h-4 w-4 text-fg-muted" />
                         <Badge
                           className={cn(
                             'border',
@@ -217,11 +212,11 @@ export function TransitionDialog({
                           {targetState?.name || at.transition.toStateId}
                         </Badge>
                       </div>
-                      <div className="mt-1 text-sm font-medium text-slate-900 dark:text-slate-100">
+                      <div className="mt-1 text-sm font-medium text-fg">
                         {at.transition.name}
                       </div>
                       {at.transition.description && (
-                        <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                        <div className="mt-0.5 text-xs text-fg-secondary">
                           {at.transition.description}
                         </div>
                       )}
@@ -245,12 +240,12 @@ export function TransitionDialog({
 
           {/* Release Preview (shown when the transition releases) */}
           {isReleaseTransition && (
-            <div className="rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 p-3">
-              <div className="text-sm font-medium text-amber-900 dark:text-amber-100 mb-2">
+            <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
+              <div className="text-sm font-medium text-warning-fg mb-2">
                 Release Preview
               </div>
               {loadingPreview ? (
-                <div className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+                <div className="flex items-center gap-2 text-sm text-warning-fg">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Loading preview...
                 </div>
@@ -265,8 +260,8 @@ export function TransitionDialog({
                             className={cn(
                               'text-xs',
                               releasePreview.canRelease
-                                ? 'text-amber-600 dark:text-amber-400'
-                                : 'text-red-600 dark:text-red-400',
+                                ? 'text-warning-fg'
+                                : 'text-danger-fg',
                             )}
                           >
                             {issue}
@@ -275,7 +270,7 @@ export function TransitionDialog({
                       )}
                     </div>
                   )}
-                  <div className="text-amber-800 dark:text-amber-200">
+                  <div className="text-warning-fg">
                     {(releasePreview.designs ?? []).length} design(s),{' '}
                     {releasePreview.totalItems} item(s) will be merged to main
                   </div>
@@ -284,7 +279,7 @@ export function TransitionDialog({
                     return (
                       <div
                         key={design.designId}
-                        className="ml-2 text-xs text-amber-700 dark:text-amber-300"
+                        className="ml-2 text-xs text-warning-fg"
                       >
                         <span className="font-medium">{design.designName}</span>
                         {' — '}
@@ -309,7 +304,7 @@ export function TransitionDialog({
                     )}
                 </div>
               ) : (
-                <div className="text-sm text-amber-700 dark:text-amber-300">
+                <div className="text-sm text-warning-fg">
                   This transition will merge ECO changes to main and assign
                   revisions.
                 </div>
@@ -319,11 +314,11 @@ export function TransitionDialog({
 
           {/* Cancellation notice — merges nothing, consumes no revisions */}
           {isCancelTransition && (
-            <div className="rounded-lg border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-950/50 p-3">
-              <div className="text-sm font-medium text-red-900 dark:text-red-100 mb-1">
+            <div className="rounded-lg border border-danger-border bg-danger-soft p-3">
+              <div className="text-sm font-medium text-danger-fg mb-1">
                 This will abandon {changeOrderNumber}
               </div>
-              <div className="text-sm text-red-700 dark:text-red-300">
+              <div className="text-sm text-danger-fg">
                 Nothing is merged to main and no revisions are assigned. The
                 change order&apos;s branches are archived for audit, and the
                 work on them is not released.
@@ -333,7 +328,7 @@ export function TransitionDialog({
 
           {/* Comments */}
           <div>
-            <label className="text-sm font-medium text-slate-900 dark:text-slate-100">
+            <label className="text-sm font-medium text-fg">
               Comments (Optional)
             </label>
             <Textarea

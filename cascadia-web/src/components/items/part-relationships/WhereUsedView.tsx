@@ -73,7 +73,7 @@ export function WhereUsedView({
                         <ItemLink
                           itemType={node.itemType}
                           itemId={node.itemId}
-                          className="text-blue-600 dark:text-blue-400 hover:underline font-mono text-xs"
+                          className="text-accent-fg hover:underline font-mono text-xs"
                         >
                           {node.itemNumber}
                         </ItemLink>

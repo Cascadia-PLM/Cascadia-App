@@ -167,9 +167,7 @@ function UserDetailPage() {
                 {user.active ? 'Active' : 'Inactive'}
               </Badge>
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-2">
-              {user.email}
-            </p>
+            <p className="text-fg-secondary mt-2">{user.email}</p>
           </div>
         </div>
 
@@ -195,7 +193,7 @@ function UserDetailPage() {
             {user.active ? 'Deactivate' : 'Activate'}
           </Button>
           <Button variant="outline" onClick={handleDelete}>
-            <Trash2 className="h-4 w-4 mr-2 text-red-600 dark:text-red-400" />
+            <Trash2 className="h-4 w-4 mr-2 text-danger-fg" />
             Delete
           </Button>
         </div>
@@ -210,19 +208,15 @@ function UserDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <label className="text-sm font-medium text-slate-500">
-                Email
-              </label>
-              <p className="text-slate-900 dark:text-white">{user.email}</p>
+              <label className="text-sm font-medium text-fg-muted">Email</label>
+              <p className="text-fg">{user.email}</p>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-500">Name</label>
-              <p className="text-slate-900 dark:text-white">
-                {user.name || '-'}
-              </p>
+              <label className="text-sm font-medium text-fg-muted">Name</label>
+              <p className="text-fg">{user.name || '-'}</p>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-500">
+              <label className="text-sm font-medium text-fg-muted">
                 Provider
               </label>
               <p>
@@ -231,12 +225,10 @@ function UserDetailPage() {
             </div>
             {user.providerId && (
               <div>
-                <label className="text-sm font-medium text-slate-500">
+                <label className="text-sm font-medium text-fg-muted">
                   Provider ID
                 </label>
-                <p className="text-slate-900 dark:text-white text-sm font-mono">
-                  {user.providerId}
-                </p>
+                <p className="text-fg text-sm font-mono">{user.providerId}</p>
               </div>
             )}
           </CardContent>
@@ -249,7 +241,7 @@ function UserDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <label className="text-sm font-medium text-slate-500">
+              <label className="text-sm font-medium text-fg-muted">
                 Status
               </label>
               <p>
@@ -259,20 +251,20 @@ function UserDetailPage() {
               </p>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-500">
+              <label className="text-sm font-medium text-fg-muted">
                 Last Login
               </label>
-              <p className="text-slate-900 dark:text-white">
+              <p className="text-fg">
                 {user.lastLogin
                   ? new Date(user.lastLogin).toLocaleString()
                   : 'Never'}
               </p>
             </div>
             <div>
-              <label className="text-sm font-medium text-slate-500">
+              <label className="text-sm font-medium text-fg-muted">
                 Created At
               </label>
-              <p className="text-slate-900 dark:text-white">
+              <p className="text-fg">
                 {new Date(user.createdAt).toLocaleString()}
               </p>
             </div>
@@ -297,7 +289,7 @@ function UserDetailPage() {
                     <div>
                       <h3 className="font-semibold text-lg">{role.name}</h3>
                       {role.description && (
-                        <p className="text-sm text-slate-500 mt-1">
+                        <p className="text-sm text-fg-muted mt-1">
                           {role.description}
                         </p>
                       )}
@@ -305,7 +297,7 @@ function UserDetailPage() {
                   </div>
                   {role.permissions && (
                     <div className="mt-3">
-                      <label className="text-sm font-medium text-slate-500">
+                      <label className="text-sm font-medium text-fg-muted">
                         Permissions
                       </label>
                       <div className="mt-2 space-y-2">
@@ -339,7 +331,7 @@ function UserDetailPage() {
               ))}
             </div>
           ) : (
-            <p className="text-slate-500">No roles assigned to this user</p>
+            <p className="text-fg-muted">No roles assigned to this user</p>
           )}
         </CardContent>
       </Card>

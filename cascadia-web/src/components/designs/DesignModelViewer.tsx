@@ -123,7 +123,7 @@ export function DesignModelViewer({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Box className="h-5 w-5 text-slate-400" />
+              <Box className="h-5 w-5 text-fg-subtle" />
               <CardTitle>3D Model</CardTitle>
             </div>
             <CardDescription>{description}</CardDescription>
@@ -170,8 +170,8 @@ export function DesignModelViewer({
           />
         ) : (
           <div className="flex flex-col items-center justify-center gap-2 py-16 text-center">
-            <Box className="h-8 w-8 text-slate-300 dark:text-slate-600" />
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <Box className="h-8 w-8 text-fg-subtle" />
+            <p className="text-sm text-fg-muted">
               {selectedPart
                 ? `No viewable 3D model is attached to ${selectedPart.itemNumber}.`
                 : 'This design has no top-level parts to display.'}

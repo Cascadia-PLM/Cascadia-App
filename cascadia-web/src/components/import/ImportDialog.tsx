@@ -402,10 +402,10 @@ export function ImportDialog({
                     className={cn(
                       'w-7 h-7 rounded-full flex items-center justify-center text-xs font-medium transition-colors',
                       isComplete
-                        ? 'bg-green-500 text-white'
+                        ? 'bg-success text-white'
                         : isCurrent
-                          ? 'bg-cyan-600 text-white'
-                          : 'bg-slate-200 text-slate-500 dark:bg-slate-700 dark:text-slate-400',
+                          ? 'bg-accent text-white'
+                          : 'bg-surface-strong text-fg-muted',
                     )}
                   >
                     {isComplete ? <Check className="h-3.5 w-3.5" /> : idx + 1}
@@ -413,9 +413,7 @@ export function ImportDialog({
                   <span
                     className={cn(
                       'text-xs font-medium whitespace-nowrap',
-                      isCurrent
-                        ? 'text-slate-900 dark:text-slate-100'
-                        : 'text-slate-500 dark:text-slate-400',
+                      isCurrent ? 'text-fg' : 'text-fg-muted',
                     )}
                   >
                     {step.label}
@@ -425,9 +423,7 @@ export function ImportDialog({
                   <div
                     className={cn(
                       'w-6 h-0.5 mx-2',
-                      isComplete
-                        ? 'bg-green-500'
-                        : 'bg-slate-200 dark:bg-slate-700',
+                      isComplete ? 'bg-success' : 'bg-surface-strong',
                     )}
                   />
                 )}

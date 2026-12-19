@@ -212,7 +212,7 @@ export function GenerateCadDialog({
         <div className="space-y-4 py-2">
           {/* Assessing phase */}
           {phase === 'assessing' && (
-            <div className="flex items-center gap-3 py-6 justify-center text-slate-500">
+            <div className="flex items-center gap-3 py-6 justify-center text-fg-muted">
               <Loader2 className="h-5 w-5 animate-spin" />
               <span>Analyzing part for CAD generation...</span>
             </div>
@@ -221,8 +221,8 @@ export function GenerateCadDialog({
           {/* Assessed phase */}
           {phase === 'assessed' && assessment && (
             <div className="space-y-4">
-              <div className="rounded-lg border p-4 bg-slate-50 dark:bg-slate-900">
-                <p className="text-sm text-slate-700 dark:text-slate-300">
+              <div className="rounded-lg border p-4 bg-surface-muted">
+                <p className="text-sm text-fg-secondary">
                   {assessment.reasoning}
                 </p>
                 {assessment.canParametric && assessment.template && (
@@ -236,7 +236,7 @@ export function GenerateCadDialog({
                   </div>
                 )}
                 {assessment.canParametric && assessment.parameters && (
-                  <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 font-mono">
+                  <div className="mt-2 text-xs text-fg-muted font-mono">
                     {Object.entries(assessment.parameters)
                       .map(([k, v]) => `${k}: ${v}`)
                       .join(', ')}
@@ -290,13 +290,13 @@ export function GenerateCadDialog({
           {/* Generating phase */}
           {phase === 'generating' && (
             <div className="space-y-3 py-4">
-              <div className="flex items-center gap-3 text-slate-600 dark:text-slate-400">
-                <Loader2 className="h-5 w-5 animate-spin text-cyan-500" />
+              <div className="flex items-center gap-3 text-fg-secondary">
+                <Loader2 className="h-5 w-5 animate-spin text-accent-fg" />
                 <span>Generating CAD model...</span>
               </div>
               <Progress value={jobProgress} className="h-2" />
               {jobMessage && (
-                <p className="text-xs text-slate-500">{jobMessage}</p>
+                <p className="text-xs text-fg-muted">{jobMessage}</p>
               )}
             </div>
           )}
@@ -304,13 +304,13 @@ export function GenerateCadDialog({
           {/* Converting phase */}
           {phase === 'converting' && (
             <div className="space-y-3 py-4">
-              <div className="flex items-center gap-3 text-slate-600 dark:text-slate-400">
-                <Loader2 className="h-5 w-5 animate-spin text-cyan-500" />
+              <div className="flex items-center gap-3 text-fg-secondary">
+                <Loader2 className="h-5 w-5 animate-spin text-accent-fg" />
                 <span>Converting STEP to viewable format...</span>
               </div>
               <Progress value={jobProgress} className="h-2" />
               {jobMessage && (
-                <p className="text-xs text-slate-500">{jobMessage}</p>
+                <p className="text-xs text-fg-muted">{jobMessage}</p>
               )}
             </div>
           )}
@@ -318,10 +318,10 @@ export function GenerateCadDialog({
           {/* Complete phase */}
           {phase === 'complete' && (
             <div className="flex flex-col items-center gap-3 py-6">
-              <div className="rounded-full bg-green-100 p-3 dark:bg-green-900/30">
-                <Check className="h-6 w-6 text-green-600 dark:text-green-400" />
+              <div className="rounded-full bg-success-soft p-3">
+                <Check className="h-6 w-6 text-success-fg" />
               </div>
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <p className="text-sm font-medium text-fg-secondary">
                 CAD files generated and attached to part
               </p>
             </div>
@@ -330,11 +330,9 @@ export function GenerateCadDialog({
           {/* Error phase */}
           {phase === 'error' && (
             <div className="space-y-3 py-4">
-              <div className="flex items-start gap-3 rounded-lg border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/30">
-                <AlertCircle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
-                <p className="text-sm text-red-700 dark:text-red-400">
-                  {errorMessage}
-                </p>
+              <div className="flex items-start gap-3 rounded-lg border border-danger-border bg-danger-soft p-4">
+                <AlertCircle className="h-5 w-5 text-danger-fg mt-0.5 shrink-0" />
+                <p className="text-sm text-danger-fg">{errorMessage}</p>
               </div>
             </div>
           )}

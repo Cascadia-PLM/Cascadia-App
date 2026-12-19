@@ -722,13 +722,13 @@ export function ScopeGraphView({
     <div>
       {/* Item type filter */}
       {availableItemTypes.length > 0 && (
-        <div className="mb-4 pb-4 border-b border-slate-300 dark:border-slate-700">
+        <div className="mb-4 pb-4 border-b border-border-strong">
           <div className="flex items-center justify-between mb-2">
-            <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+            <label className="text-sm font-medium text-fg-secondary">
               Item Types:
             </label>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-fg-muted">
                 {selectedItemTypes.length === 0
                   ? 'Showing all types'
                   : `${selectedItemTypes.length} of ${availableItemTypes.length} types selected`}
@@ -737,7 +737,7 @@ export function ScopeGraphView({
                 type="button"
                 onClick={() => setSelectedItemTypes([])}
                 disabled={loading || selectedItemTypes.length === 0}
-                className="text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 All
               </button>
@@ -755,10 +755,10 @@ export function ScopeGraphView({
                   ${
                     selectedItemTypes.length === 0 ||
                     selectedItemTypes.includes(itemType)
-                      ? 'bg-cyan-100 dark:bg-cyan-900 border-cyan-500 text-cyan-700 dark:text-cyan-300'
-                      : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400'
+                      ? 'bg-accent-soft border-accent text-accent-fg'
+                      : 'bg-surface-muted border-border-strong text-fg-muted'
                   }
-                  ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-cyan-600 cursor-pointer'}
+                  ${loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
                 `}
               >
                 {itemType} ({count})
@@ -776,8 +776,8 @@ export function ScopeGraphView({
           refresh did not land; the pane below still owns the case where there
           is nothing to show. */}
       {error && graphNodes.length > 0 && (
-        <div className="mb-4 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-900/20">
-          <p className="text-sm text-red-600 dark:text-red-400">
+        <div className="mb-4 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-danger-border bg-danger-soft">
+          <p className="text-sm text-danger-fg">
             {error} — showing the last version that loaded.
           </p>
           <Button
@@ -797,7 +797,7 @@ export function ScopeGraphView({
       {/* Graph */}
       {error && graphNodes.length === 0 ? (
         <div className="text-center py-8">
-          <p className="text-red-500 dark:text-red-400">{error}</p>
+          <p className="text-danger-fg">{error}</p>
           <Button
             variant="outline"
             size="sm"
@@ -809,14 +809,14 @@ export function ScopeGraphView({
           </Button>
         </div>
       ) : loading && graphNodes.length === 0 ? (
-        <div className="flex items-center justify-center py-12 text-slate-500">
+        <div className="flex items-center justify-center py-12 text-fg-muted">
           <RefreshCw className="h-6 w-6 animate-spin mr-2" />
           Loading graph...
         </div>
       ) : graphNodes.length === 0 ? (
         <div className="text-center py-8">
-          <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-          <p className="text-slate-500 dark:text-slate-400">Nothing to show</p>
+          <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+          <p className="text-fg-muted">Nothing to show</p>
         </div>
       ) : (
         <FullscreenGraphWrapper
@@ -836,10 +836,10 @@ export function ScopeGraphView({
             </Button>
           }
           footer={
-            <div className="text-sm text-slate-600 dark:text-slate-400">
+            <div className="text-sm text-fg-secondary">
               <div className="flex flex-wrap gap-4 text-xs">
                 <div className="flex items-center gap-1">
-                  <span className="inline-block w-4 h-3 rounded border-2 border-indigo-500 bg-indigo-100 dark:bg-indigo-950" />
+                  <span className="inline-block w-4 h-3 rounded border-2 border-accent bg-accent-soft" />
                   <span>Program</span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -847,7 +847,7 @@ export function ScopeGraphView({
                   <span>Design</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <span className="inline-block w-4 h-3 rounded border-2 border-slate-400 bg-slate-100 dark:bg-slate-800" />
+                  <span className="inline-block w-4 h-3 rounded border-2 border-border-strong bg-surface-muted" />
                   <span>Item</span>
                 </div>
               </div>
@@ -864,7 +864,7 @@ export function ScopeGraphView({
             </div>
           }
         >
-          <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+          <div className="h-full border rounded-lg bg-surface-muted">
             <ReactFlow
               nodes={graphNodes}
               edges={graphEdges}

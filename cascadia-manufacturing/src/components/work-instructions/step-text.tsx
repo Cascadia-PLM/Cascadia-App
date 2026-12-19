@@ -71,8 +71,8 @@ const CLASS_NAMES: Partial<Record<string, string>> = {
   ol: 'my-2 list-decimal pl-6',
   h3: 'mt-3 mb-1 font-semibold',
   h4: 'mt-3 mb-1 font-medium',
-  code: 'rounded bg-slate-100 px-1 font-mono text-[0.9em] dark:bg-slate-800',
-  blockquote: 'my-2 border-l-4 border-slate-300 pl-3 dark:border-slate-600',
+  code: 'rounded bg-surface-muted px-1 font-mono text-[0.9em]',
+  blockquote: 'my-2 border-l-4 border-border-strong pl-3',
 }
 
 /**

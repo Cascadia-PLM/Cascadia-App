@@ -66,8 +66,7 @@ interface RowAction {
  */
 type RowActionGroups = Array<Array<RowAction>>
 
-const DESTRUCTIVE_ITEM =
-  'text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400'
+const DESTRUCTIVE_ITEM = 'text-danger-fg focus:text-danger-fg'
 
 function contextMenuItems(groups: RowActionGroups): ReactNode {
   const filled = groups.filter((group) => group.length > 0)
@@ -110,7 +109,7 @@ function RowActionsMenu({
           variant="ghost"
           size="icon"
           aria-label={label}
-          className="h-6 w-6 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+          className="h-6 w-6 text-fg-subtle hover:text-fg-secondary"
         >
           <MoreVertical className="h-3.5 w-3.5" />
         </Button>
@@ -402,7 +401,7 @@ export function useStructureRowActions({
           <Button
             variant="ghost"
             size="sm"
-            className="h-6 px-2 text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950"
+            className="h-6 px-2 text-accent-fg hover:text-accent-fg hover:bg-accent-soft"
             onClick={() => confirmAddToStructure(item)}
             disabled={addingItemId === item.id}
           >

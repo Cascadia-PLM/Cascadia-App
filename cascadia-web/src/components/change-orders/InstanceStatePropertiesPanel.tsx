@@ -38,14 +38,14 @@ interface InstanceStatePropertiesPanelProps {
 }
 
 const colorOptions = [
-  { value: 'gray', label: 'Gray', class: 'bg-slate-400' },
-  { value: 'blue', label: 'Blue', class: 'bg-blue-400' },
-  { value: 'green', label: 'Green', class: 'bg-green-400' },
-  { value: 'yellow', label: 'Yellow', class: 'bg-yellow-400' },
-  { value: 'orange', label: 'Orange', class: 'bg-orange-400' },
-  { value: 'red', label: 'Red', class: 'bg-red-400' },
+  { value: 'gray', label: 'Gray', class: 'bg-surface-stronger' },
+  { value: 'blue', label: 'Blue', class: 'bg-accent-soft' },
+  { value: 'green', label: 'Green', class: 'bg-success-border' },
+  { value: 'yellow', label: 'Yellow', class: 'bg-warning-border' },
+  { value: 'orange', label: 'Orange', class: 'bg-warning-border' },
+  { value: 'red', label: 'Red', class: 'bg-danger-border' },
   { value: 'purple', label: 'Purple', class: 'bg-purple-400' },
-  { value: 'cyan', label: 'Cyan', class: 'bg-cyan-400' },
+  { value: 'cyan', label: 'Cyan', class: 'bg-accent-soft' },
 ]
 
 export function InstanceStatePropertiesPanel({
@@ -93,7 +93,7 @@ export function InstanceStatePropertiesPanel({
             id="stateId"
             value={state.id}
             disabled
-            className="h-8 text-sm bg-slate-50 dark:bg-slate-900"
+            className="h-8 text-sm bg-surface-muted"
           />
         </div>
 
@@ -145,7 +145,7 @@ export function InstanceStatePropertiesPanel({
             id="stateInstructions"
             value={state.instructions || ''}
             onChange={(e) => handleChange({ instructions: e.target.value })}
-            className="w-full h-20 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none disabled:opacity-50"
+            className="w-full h-20 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none disabled:opacity-50"
             placeholder="Instructions for reviewers at this step..."
             disabled={readOnly}
           />
@@ -166,13 +166,11 @@ export function InstanceStatePropertiesPanel({
                       finalKind: e.target.checked ? state.finalKind : undefined,
                     })
                   }
-                  className="rounded border-slate-300 dark:border-slate-600"
+                  className="rounded border-border-strong"
                   disabled={isCurrent}
                 />
-                <span className="text-sm text-slate-700 dark:text-slate-300">
-                  Final State
-                </span>
-                <span className="text-xs text-slate-500">
+                <span className="text-sm text-fg-secondary">Final State</span>
+                <span className="text-xs text-fg-muted">
                   (completes workflow)
                 </span>
               </label>
@@ -201,7 +199,7 @@ export function InstanceStatePropertiesPanel({
                   </SelectContent>
                 </Select>
                 {!state.finalKind && (
-                  <p className="text-xs text-amber-600 dark:text-amber-500">
+                  <p className="text-xs text-warning-fg">
                     Required: choose what completing the workflow in this state
                     does. It is never inferred from the state name.
                   </p>
@@ -222,8 +220,8 @@ export function InstanceStatePropertiesPanel({
 
         {/* Warning if current state */}
         {isCurrent && (
-          <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-md">
-            <p className="text-xs text-blue-700 dark:text-blue-300">
+          <div className="p-2 bg-accent-soft rounded-md">
+            <p className="text-xs text-accent-fg">
               This is the current state. It cannot be removed.
             </p>
           </div>
@@ -330,18 +328,18 @@ function InstanceStateApproversSection({
           </Button>
         )}
       </div>
-      <p className="text-xs text-slate-500">
+      <p className="text-xs text-fg-muted">
         Each required approver must approve before the workflow can leave this
         state.
       </p>
 
       {loading ? (
-        <div className="flex items-center gap-2 text-xs text-slate-500">
+        <div className="flex items-center gap-2 text-xs text-fg-muted">
           <Loader2 className="h-3 w-3 animate-spin" />
           Loading approvers...
         </div>
       ) : approvers.length === 0 && !showAddForm ? (
-        <p className="text-xs text-slate-500 italic">
+        <p className="text-xs text-fg-muted italic">
           No approvers configured for this state
         </p>
       ) : (
@@ -349,12 +347,12 @@ function InstanceStateApproversSection({
           {approvers.map((approver) => (
             <div
               key={approver.id}
-              className="flex items-center gap-2 p-1.5 rounded-md bg-slate-50 dark:bg-slate-800"
+              className="flex items-center gap-2 p-1.5 rounded-md bg-surface-muted"
             >
               {approver.approverType === 'role' ? (
-                <Users className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                <Users className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
               ) : (
-                <User className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                <User className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
               )}
               <span className="flex-1 text-xs truncate">
                 {approver.approverName || approver.approverId}
@@ -365,7 +363,7 @@ function InstanceStateApproversSection({
                   variant="ghost"
                   size="sm"
                   onClick={() => handleRemove(approver.id)}
-                  className="h-5 w-5 p-0 text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                  className="h-5 w-5 p-0 text-danger-fg hover:text-danger-fg"
                   disabled={saving}
                 >
                   <Trash2 className="h-3 w-3" />

@@ -143,7 +143,7 @@ function LinkList({
   labels: SuspectReasonLabels
 }) {
   if (links.length === 0) {
-    return <span className="text-slate-400">—</span>
+    return <span className="text-fg-subtle">—</span>
   }
   return (
     <ul className="space-y-1">
@@ -155,20 +155,18 @@ function LinkList({
           <ItemLink
             itemType={link.itemType}
             itemId={link.itemId}
-            className="font-mono text-sm text-blue-600 hover:underline dark:text-blue-400"
+            className="font-mono text-sm text-accent-fg hover:underline"
           >
             {link.itemNumber}
           </ItemLink>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            {link.revision}
-          </span>
+          <span className="text-xs text-fg-muted">{link.revision}</span>
           {link.suspect && (
             <SuspectBadge reasons={link.suspectReasons} labels={labels} />
           )}
           {/* An allocation to a system element shows its second hop: the
               items that realize the element at this context. */}
           {link.realizedBy && link.realizedBy.length > 0 && (
-            <span className="flex flex-wrap items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
+            <span className="flex flex-wrap items-center gap-1 text-xs text-fg-muted">
               <ArrowRight className="h-3 w-3" aria-hidden />
               {link.realizedBy.map((hop) => (
                 <span
@@ -178,7 +176,7 @@ function LinkList({
                   <ItemLink
                     itemType={hop.itemType}
                     itemId={hop.itemId}
-                    className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                    className="font-mono text-accent-fg hover:underline"
                   >
                     {hop.itemNumber}
                   </ItemLink>
@@ -193,7 +191,7 @@ function LinkList({
             </span>
           )}
           {link.realizedBy && link.realizedBy.length === 0 && (
-            <span className="text-xs text-slate-400">not yet realized</span>
+            <span className="text-xs text-fg-subtle">not yet realized</span>
           )}
         </li>
       ))}
@@ -203,7 +201,7 @@ function LinkList({
 
 function TestList({ tests }: { tests: Array<RtmVerifyingTest> }) {
   if (tests.length === 0) {
-    return <span className="text-slate-400">—</span>
+    return <span className="text-fg-subtle">—</span>
   }
   return (
     <ul className="space-y-1">
@@ -215,7 +213,7 @@ function TestList({ tests }: { tests: Array<RtmVerifyingTest> }) {
           <ItemLink
             itemType={test.itemType}
             itemId={test.itemId}
-            className="font-mono text-sm text-blue-600 hover:underline dark:text-blue-400"
+            className="font-mono text-sm text-accent-fg hover:underline"
           >
             {test.itemNumber}
           </ItemLink>
@@ -262,11 +260,11 @@ function StatCard({
           <Icon className="h-5 w-5" />
         </div>
         <div>
-          <p className="text-sm text-slate-500 dark:text-slate-400">{label}</p>
-          <p className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <p className="text-sm text-fg-muted">{label}</p>
+          <p className="text-2xl font-semibold text-fg">
             {value}
             {percent !== null && (
-              <span className="ml-2 text-sm font-normal text-slate-500 dark:text-slate-400">
+              <span className="ml-2 text-sm font-normal text-fg-muted">
                 {percent}%
               </span>
             )}
@@ -350,14 +348,14 @@ export function RequirementsTab({
           <ItemLink
             itemType="Requirement"
             itemId={row.original.requirement.id}
-            className="font-mono text-sm font-medium text-blue-600 hover:underline dark:text-blue-400"
+            className="font-mono text-sm font-medium text-accent-fg hover:underline"
           >
             {row.original.requirement.itemNumber}
           </ItemLink>
-          <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">
+          <span className="ml-1 text-xs text-fg-muted">
             {row.original.requirement.revision}
           </span>
-          <p className="text-sm text-slate-700 dark:text-slate-300">
+          <p className="text-sm text-fg-secondary">
             {row.original.requirement.name}
           </p>
         </div>
@@ -375,7 +373,7 @@ export function RequirementsTab({
             {PRIORITY_LABELS[value] ?? value}
           </Badge>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-fg-subtle">—</span>
         )
       },
     }
@@ -409,7 +407,7 @@ export function RequirementsTab({
             </Badge>
             {row.original.verified ? (
               <CheckCircle2
-                className="h-4 w-4 text-green-600"
+                className="h-4 w-4 text-success-fg"
                 aria-label="Verified"
               />
             ) : null}
@@ -442,7 +440,7 @@ export function RequirementsTab({
             {row.original.suspectCount}
           </Badge>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-fg-subtle">—</span>
         ),
     }
     const gaps: DataGridColumn<RtmRow> = {
@@ -460,7 +458,7 @@ export function RequirementsTab({
           </div>
         ) : (
           <CheckCircle2
-            className="h-4 w-4 text-green-600"
+            className="h-4 w-4 text-success-fg"
             aria-label="No gaps"
           />
         ),
@@ -473,7 +471,7 @@ export function RequirementsTab({
         enableSorting: true,
         cell: ({ row }) =>
           row.original.requirement.verificationMethod ?? (
-            <span className="text-slate-400">—</span>
+            <span className="text-fg-subtle">—</span>
           ),
       }
       const lastRun: DataGridColumn<RtmRow> = {
@@ -491,7 +489,7 @@ export function RequirementsTab({
           return value ? (
             new Date(value).toLocaleDateString()
           ) : (
-            <span className="text-slate-400">—</span>
+            <span className="text-fg-subtle">—</span>
           )
         },
       }
@@ -543,7 +541,7 @@ export function RequirementsTab({
   if (isError) {
     return (
       <Card>
-        <CardContent className="py-8 text-center text-red-600">
+        <CardContent className="py-8 text-center text-danger-fg">
           Failed to load the requirements matrix.
         </CardContent>
       </Card>
@@ -571,28 +569,28 @@ export function RequirementsTab({
             value={totals.allocated}
             of={totals.total}
             icon={Link2}
-            tone="bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400"
+            tone="bg-accent-soft text-accent-fg"
           />
           <StatCard
             label="Satisfied"
             value={totals.satisfied}
             of={totals.total}
             icon={Link2}
-            tone="bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-400"
+            tone="bg-accent-soft text-accent-fg"
           />
           <StatCard
             label="Verified"
             value={totals.verified}
             of={totals.total}
             icon={CheckCircle2}
-            tone="bg-green-50 text-green-600 dark:bg-green-950 dark:text-green-400"
+            tone="bg-success-soft text-success-fg"
           />
           <StatCard
             label="With suspect links"
             value={totals.suspect}
             of={totals.total}
             icon={AlertTriangle}
-            tone="bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-400"
+            tone="bg-warning-soft text-warning-fg"
           />
         </div>
       )}
@@ -616,7 +614,7 @@ export function RequirementsTab({
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex rounded-md border border-slate-300 dark:border-slate-700">
+            <div className="flex rounded-md border border-border-strong">
               <Button
                 variant={view === 'rtm' ? 'default' : 'ghost'}
                 size="sm"
@@ -669,7 +667,7 @@ export function RequirementsTab({
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-slate-500 dark:text-slate-400">Gaps:</span>
+            <span className="text-fg-muted">Gaps:</span>
             {(
               [
                 ['all', 'All'],
@@ -691,9 +689,7 @@ export function RequirementsTab({
                   : ''}
               </Button>
             ))}
-            <span className="ml-2 text-slate-500 dark:text-slate-400">
-              Priority:
-            </span>
+            <span className="ml-2 text-fg-muted">Priority:</span>
             {['all', 'MustHave', 'ShouldHave', 'CouldHave', 'WontHave'].map(
               (value) => (
                 <Button

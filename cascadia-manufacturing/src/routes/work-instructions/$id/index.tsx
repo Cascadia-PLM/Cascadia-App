@@ -524,8 +524,8 @@ function WorkInstructionDetailView({
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-sky-100 dark:bg-sky-900 rounded-lg">
-              <ClipboardCheck className="h-6 w-6 text-sky-600 dark:text-sky-400" />
+            <div className="p-2 bg-accent-soft rounded-lg">
+              <ClipboardCheck className="h-6 w-6 text-accent-fg" />
             </div>
             <div>
               <div className="flex items-center gap-2">
@@ -546,7 +546,7 @@ function WorkInstructionDetailView({
                 {editContext?.checkedOutBy && (
                   <Badge
                     variant="outline"
-                    className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                    className="text-xs text-warning-fg border-warning-border"
                   >
                     <Lock className="h-3 w-3 mr-1" />
                     {heldByMe
@@ -555,7 +555,7 @@ function WorkInstructionDetailView({
                   </Badge>
                 )}
               </div>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fg-secondary">
                 {workInstruction.name || 'Untitled Work Instruction'}
               </p>
             </div>
@@ -678,10 +678,10 @@ function WorkInstructionDetailView({
               {/* Show "Add Operation" hint when no operations exist but steps do */}
               {!hasOperations && steps.length > 0 && (
                 <div className="mt-4 text-center">
-                  <p className="text-sm text-slate-500">
+                  <p className="text-sm text-fg-muted">
                     Want to organize steps into operations?{' '}
                     <button
-                      className="text-sky-600 dark:text-sky-400 hover:underline"
+                      className="text-accent-fg hover:underline"
                       disabled={addFirstOperation.isPending}
                       onClick={() => addFirstOperation.mutate()}
                     >
@@ -726,31 +726,27 @@ function WorkInstructionDetailView({
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
+                    <dt className="text-sm font-medium text-fg-muted">
                       Work Instruction Number
                     </dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
+                    <dd className="mt-1 text-fg">
                       {workInstruction.itemNumber}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">Name</dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
+                    <dt className="text-sm font-medium text-fg-muted">Name</dt>
+                    <dd className="mt-1 text-fg">
                       {workInstruction.name || '-'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
+                    <dt className="text-sm font-medium text-fg-muted">
                       Revision
                     </dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
-                      {workInstruction.revision}
-                    </dd>
+                    <dd className="mt-1 text-fg">{workInstruction.revision}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
-                      State
-                    </dt>
+                    <dt className="text-sm font-medium text-fg-muted">State</dt>
                     <dd className="mt-1">
                       <StateBadge
                         itemType="WorkInstruction"
@@ -767,26 +763,26 @@ function WorkInstructionDetailView({
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
+                    <dt className="text-sm font-medium text-fg-muted">
                       Estimated Time
                     </dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
+                    <dd className="mt-1 text-fg">
                       {formatTime(workInstruction.estimatedTime)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
+                    <dt className="text-sm font-medium text-fg-muted">
                       Difficulty
                     </dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
+                    <dd className="mt-1 text-fg">
                       {workInstruction.difficulty || '-'}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-sm font-medium text-slate-500">
+                    <dt className="text-sm font-medium text-fg-muted">
                       Required Tools
                     </dt>
-                    <dd className="mt-1 text-slate-900 dark:text-white">
+                    <dd className="mt-1 text-fg">
                       {workInstruction.requiredTools || '-'}
                     </dd>
                   </div>
@@ -799,7 +795,7 @@ function WorkInstructionDetailView({
                     <CardTitle>Description</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                    <p className="text-fg-secondary whitespace-pre-wrap">
                       {workInstruction.description}
                     </p>
                   </CardContent>
@@ -809,12 +805,12 @@ function WorkInstructionDetailView({
               {workInstruction.safetyNotes && (
                 <Card className="md:col-span-2">
                   <CardHeader>
-                    <CardTitle className="text-amber-600 dark:text-amber-400">
+                    <CardTitle className="text-warning-fg">
                       Safety Notes
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                    <p className="text-fg-secondary whitespace-pre-wrap">
                       {workInstruction.safetyNotes}
                     </p>
                   </CardContent>
@@ -895,7 +891,7 @@ function ReadOnlyStepsView({
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <p className="text-slate-500">
+          <p className="text-fg-muted">
             No steps yet. Click Edit to start authoring this work instruction.
           </p>
         </CardContent>
@@ -916,17 +912,13 @@ function ReadOnlyStepsView({
   const renderStep = (step: WorkInstructionStep, index: number) => (
     <div
       key={step.id}
-      className="flex gap-3 py-3 border-b border-slate-100 dark:border-slate-800 last:border-b-0"
+      className="flex gap-3 py-3 border-b border-border last:border-b-0"
     >
-      <div className="shrink-0 w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-sm font-medium text-slate-600 dark:text-slate-300">
+      <div className="shrink-0 w-7 h-7 rounded-full bg-surface-muted flex items-center justify-center text-sm font-medium text-fg-secondary">
         {index + 1}
       </div>
       <div className="space-y-2 min-w-0 flex-1">
-        {step.title && (
-          <p className="font-medium text-slate-900 dark:text-white">
-            {step.title}
-          </p>
-        )}
+        {step.title && <p className="font-medium text-fg">{step.title}</p>}
         {step.content.blocks.map((block) => (
           <div key={block.id}>
             <StepBlockView
@@ -958,7 +950,7 @@ function ReadOnlyStepsView({
             {(stepsByOperation.get(op.id) ?? []).length > 0 ? (
               (stepsByOperation.get(op.id) ?? []).map(renderStep)
             ) : (
-              <p className="text-sm text-slate-500">No steps</p>
+              <p className="text-sm text-fg-muted">No steps</p>
             )}
           </CardContent>
         </Card>
@@ -994,13 +986,10 @@ interface TemplateUsageRow {
 }
 
 const usageStatusStyles: Record<WorkOrderInstructionStatus, string> = {
-  'Not Started':
-    'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
-  'In Progress':
-    'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
-  Complete:
-    'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  Skipped: 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500',
+  'Not Started': 'bg-surface-muted text-fg-secondary',
+  'In Progress': 'bg-warning-soft text-warning-fg',
+  Complete: 'bg-success-soft text-success-fg',
+  Skipped: 'bg-surface-muted text-fg-subtle',
 }
 
 /**
@@ -1016,7 +1005,7 @@ function UsageTab({ workInstructionId }: { workInstructionId: string }) {
     return (
       <Card>
         <CardContent className="py-8 text-center">
-          <p className="text-slate-500">Loading usage...</p>
+          <p className="text-fg-muted">Loading usage...</p>
         </CardContent>
       </Card>
     )
@@ -1050,11 +1039,11 @@ function UsageTab({ workInstructionId }: { workInstructionId: string }) {
                       to="/work-orders/$id"
                       params={{ id: row.workOrderId }}
                       search={{ tab: 'instructions' }}
-                      className="text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 font-medium"
+                      className="text-accent-fg hover:text-accent-fg font-medium"
                     >
                       {row.workOrderNumber}
                     </Link>
-                    <span className="text-xs text-slate-500 ml-2">
+                    <span className="text-xs text-fg-muted ml-2">
                       {row.workOrderState}
                     </span>
                   </TableCell>
@@ -1080,7 +1069,7 @@ function UsageTab({ workInstructionId }: { workInstructionId: string }) {
             </TableBody>
           </Table>
         ) : (
-          <p className="text-slate-500 text-center py-8">
+          <p className="text-fg-muted text-center py-8">
             Not used by any work order yet. Attach this template to parts, and
             work orders building those parts will pick it up when populating
             their travelers.

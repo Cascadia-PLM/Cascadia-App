@@ -38,7 +38,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
           <Link
             to="/lifecycles/$id"
             params={{ id: row.original.id }}
-            className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.name}
           </Link>
@@ -56,7 +56,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
-          <div className="max-w-xs truncate text-slate-500" title={value}>
+          <div className="max-w-xs truncate text-fg-muted" title={value}>
             {value || '-'}
           </div>
         )
@@ -139,7 +139,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(lifecycle)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -161,7 +161,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
           <ContextMenuSeparator />
           <ContextMenuItem
             onClick={() => onDelete(lifecycle)}
-            className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+            className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
             Delete

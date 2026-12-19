@@ -316,7 +316,7 @@ export function StructureTab({
           <ItemLink
             itemType={row.original.itemType}
             itemId={row.original.id}
-            className="font-medium text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+            className="font-medium text-accent-fg hover:text-accent-fg"
           >
             {row.original.itemNumber}
           </ItemLink>
@@ -676,7 +676,7 @@ export function StructureTab({
   if (isPending) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
       </div>
     )
   }
@@ -685,13 +685,13 @@ export function StructureTab({
     <div className="space-y-6">
       {/* Error message */}
       {isError && (
-        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+        <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
-            <p className="text-amber-700 dark:text-amber-300">
+            <p className="text-warning-fg">
               Failed to load structure. The API endpoint may not be implemented
               yet.
             </p>
-            <p className="text-sm text-amber-600 dark:text-amber-400 mt-1">
+            <p className="text-sm text-warning-fg mt-1">
               This feature requires the structure API endpoint to be
               implemented.
             </p>
@@ -710,7 +710,7 @@ export function StructureTab({
               <CardDescription>
                 Bill of Materials hierarchy
                 {isHistoricalView && (
-                  <span className="text-amber-600 dark:text-amber-400 ml-2">
+                  <span className="text-warning-fg ml-2">
                     (viewing historical state)
                   </span>
                 )}
@@ -752,7 +752,7 @@ export function StructureTab({
           </div>
           {/* Bulk action bar when items are selected */}
           {!isHistoricalView && selection.selectedCount > 0 && (
-            <div className="flex items-center gap-2 mt-3 pt-3 border-t dark:border-slate-700">
+            <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
               <Badge variant="secondary" className="text-xs">
                 {selection.selectedCount} selected
               </Badge>
@@ -794,12 +794,12 @@ export function StructureTab({
               })}
             />
           ) : roots.length > 0 ? (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+            <div className="text-center py-8 text-fg-muted">
               No items match the filter.
             </div>
           ) : (
             !isError && (
-              <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+              <div className="text-center py-8 text-fg-muted">
                 No BOM structure found. Add parent-child relationships between
                 parts to build the design structure.
               </div>
@@ -892,7 +892,7 @@ export function StructureTab({
 
           {/* Chain list */}
           <div className="max-h-60 overflow-y-auto space-y-1 py-1">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            <p className="text-xs font-medium text-fg-muted">
               {batchChains.length} chain{batchChains.length !== 1 ? 's' : ''} to
               process:
             </p>
@@ -902,10 +902,10 @@ export function StructureTab({
                   key={chain.targetNode.itemId}
                   className="flex items-center gap-1.5 text-sm"
                 >
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {chain.targetNode.itemNumber}
                   </span>
-                  <span className="text-xs text-slate-400 truncate">
+                  <span className="text-xs text-fg-subtle truncate">
                     {chain.targetNode.name}
                   </span>
                   {chain.chainNodes.length > 1 && (
@@ -923,7 +923,7 @@ export function StructureTab({
           {batchPullInLoading && (
             <div className="space-y-1 py-1">
               <Progress value={batchProgress} max={batchChains.length} />
-              <p className="text-xs text-slate-500 text-center">
+              <p className="text-xs text-fg-muted text-center">
                 {batchProgress} / {batchChains.length} completed
               </p>
             </div>
@@ -932,16 +932,13 @@ export function StructureTab({
           {/* Error display for partial failures */}
           {batchErrors.length > 0 && (
             <div className="space-y-1 py-1">
-              <p className="text-xs font-medium text-red-600 dark:text-red-400">
+              <p className="text-xs font-medium text-danger-fg">
                 {batchErrors.length} item{batchErrors.length !== 1 ? 's' : ''}{' '}
                 failed:
               </p>
               <div className="space-y-0.5 ml-1">
                 {batchErrors.map((err) => (
-                  <div
-                    key={err.itemNumber}
-                    className="text-xs text-red-600 dark:text-red-400"
-                  >
+                  <div key={err.itemNumber} className="text-xs text-danger-fg">
                     {err.itemNumber}: {err.error}
                   </div>
                 ))}
@@ -967,7 +964,7 @@ export function StructureTab({
               </Label>
             </div>
             {batchPullInSuffix && designCode && batchChains[0] && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 ml-6">
+              <p className="text-xs text-fg-muted ml-6">
                 e.g., {batchChains[0].targetNode.itemNumber}-{designCode}
               </p>
             )}
@@ -999,7 +996,7 @@ export function StructureTab({
               {pullInChainInfo && pullInChainInfo.chainNodes.length === 1 ? (
                 <>
                   Convert{' '}
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {pullInChainInfo.targetNode.itemNumber}
                   </span>{' '}
                   into a usage copy in this design. Its BOM children will remain
@@ -1008,7 +1005,7 @@ export function StructureTab({
               ) : pullInChainInfo ? (
                 <>
                   Convert{' '}
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {pullInChainInfo.targetNode.itemNumber}
                   </span>{' '}
                   into a usage copy. {pullInChainInfo.chainNodes.length - 1}{' '}
@@ -1023,7 +1020,7 @@ export function StructureTab({
           {/* Show chain items when more than one */}
           {pullInChainInfo && pullInChainInfo.chainNodes.length > 1 && (
             <div className="space-y-1 py-1">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-medium text-fg-muted">
                 Items to pull in:
               </p>
               <div className="space-y-0.5 ml-1">
@@ -1032,20 +1029,20 @@ export function StructureTab({
                     key={chainNode.itemId}
                     className="flex items-center gap-1.5 text-sm"
                   >
-                    <span className="text-slate-400">
+                    <span className="text-fg-subtle">
                       {'  '.repeat(idx)}
                       {idx > 0 ? '└ ' : ''}
                     </span>
                     <span
                       className={
                         chainNode.itemId === pullInChainInfo.targetNode.itemId
-                          ? 'font-medium text-slate-900 dark:text-slate-100'
-                          : 'text-slate-600 dark:text-slate-400'
+                          ? 'font-medium text-fg'
+                          : 'text-fg-secondary'
                       }
                     >
                       {chainNode.itemNumber}
                     </span>
-                    <span className="text-xs text-slate-400 truncate">
+                    <span className="text-xs text-fg-subtle truncate">
                       {chainNode.name}
                     </span>
                     {chainNode.itemId === pullInChainInfo.targetNode.itemId && (
@@ -1076,7 +1073,7 @@ export function StructureTab({
               </Label>
             </div>
             {pullInSuffix && designCode && pullInChainInfo && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 ml-6">
+              <p className="text-xs text-fg-muted ml-6">
                 e.g., {pullInChainInfo.targetNode.itemNumber}-{designCode}
               </p>
             )}

@@ -58,7 +58,7 @@ export function PartThumbnail({
     return (
       <div
         className={cn(
-          'flex items-center justify-center rounded bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500',
+          'flex items-center justify-center rounded bg-surface-muted text-fg-subtle',
           className,
         )}
         style={{ width: px, height: px }}
@@ -78,10 +78,7 @@ export function PartThumbnail({
       src={src}
       alt=""
       loading="lazy"
-      className={cn(
-        'rounded bg-slate-100 dark:bg-slate-800 object-contain',
-        className,
-      )}
+      className={cn('rounded bg-surface-muted object-contain', className)}
       style={{ width: px, height: px }}
       onError={() => setHasError(true)}
     />
@@ -101,7 +98,7 @@ export function PartThumbnail({
       <TooltipContent
         side="right"
         sideOffset={8}
-        className="p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg"
+        className="p-1 bg-surface border border-border shadow-lg"
       >
         {/* Same src as above, so this is a cache hit rather than a second GET */}
         <img

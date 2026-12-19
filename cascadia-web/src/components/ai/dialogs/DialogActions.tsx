@@ -43,9 +43,7 @@ function ActionInput({
 
   return (
     <div className="space-y-1.5">
-      <label className="text-sm font-medium text-slate-900 dark:text-slate-100">
-        {input.label}
-      </label>
+      <label className="text-sm font-medium text-fg">{input.label}</label>
       <div className="flex gap-2">
         <Input
           value={value}
@@ -95,9 +93,7 @@ export function DialogActions({
   return (
     <div className="space-y-4">
       {payload.description && (
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          {payload.description}
-        </p>
+        <p className="text-sm text-fg-secondary">{payload.description}</p>
       )}
 
       {payload.actions.length > 0 && (
@@ -114,22 +110,22 @@ export function DialogActions({
                     ? send(action.message)
                     : action.href && open(action.href)
                 }
-                className="flex w-full items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-left transition-colors hover:border-cyan-400 hover:bg-cyan-50 focus:outline-none focus:ring-2 focus:ring-cyan-500 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-cyan-500 dark:hover:bg-cyan-900/20"
+                className="flex w-full items-center gap-3 rounded-lg border border-border-strong bg-surface px-3 py-2.5 text-left transition-colors hover:border-accent hover:bg-accent-soft focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                  <div className="text-sm font-medium text-fg">
                     {action.label}
                   </div>
                   {action.description && (
-                    <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="mt-0.5 text-xs text-fg-muted">
                       {action.description}
                     </div>
                   )}
                 </div>
                 {navigates ? (
-                  <ExternalLink className="h-4 w-4 flex-shrink-0 text-slate-400" />
+                  <ExternalLink className="h-4 w-4 flex-shrink-0 text-fg-subtle" />
                 ) : (
-                  <ArrowRight className="h-4 w-4 flex-shrink-0 text-slate-400" />
+                  <ArrowRight className="h-4 w-4 flex-shrink-0 text-fg-subtle" />
                 )}
               </button>
             )
@@ -138,7 +134,7 @@ export function DialogActions({
       )}
 
       {payload.inputs && payload.inputs.length > 0 && (
-        <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+        <div className="space-y-3 border-t border-border pt-4">
           {payload.inputs.map((input, index) => (
             <ActionInput key={index} input={input} onSubmit={send} />
           ))}

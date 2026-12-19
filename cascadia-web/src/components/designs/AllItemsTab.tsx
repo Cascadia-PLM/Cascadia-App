@@ -112,7 +112,7 @@ export function AllItemsTab({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
       </div>
     )
   }
@@ -165,10 +165,10 @@ export function AllItemsTab({
 
       {/* Error message */}
       {error && (
-        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+        <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
-            <p className="text-amber-700 dark:text-amber-300">{error}</p>
-            <p className="text-sm text-amber-600 dark:text-amber-400 mt-1">
+            <p className="text-warning-fg">{error}</p>
+            <p className="text-sm text-warning-fg mt-1">
               This feature requires the items API endpoint to be implemented.
             </p>
           </CardContent>
@@ -182,7 +182,7 @@ export function AllItemsTab({
           <CardDescription>
             {filteredItems.length} of {items.length} items
             {isHistoricalView && (
-              <span className="text-amber-600 dark:text-amber-400 ml-2">
+              <span className="text-warning-fg ml-2">
                 (viewing historical state)
               </span>
             )}
@@ -190,9 +190,9 @@ export function AllItemsTab({
         </CardHeader>
         <CardContent>
           {filteredItems.length > 0 ? (
-            <div className="border rounded-lg divide-y dark:border-slate-700 dark:divide-slate-700">
+            <div className="border rounded-lg divide-y border-border divide-border">
               {/* Header */}
-              <div className="flex items-center gap-4 py-2 px-4 bg-slate-50 dark:bg-slate-800 text-sm font-medium text-slate-500 dark:text-slate-400">
+              <div className="flex items-center gap-4 py-2 px-4 bg-surface-muted text-sm font-medium text-fg-muted">
                 <div className="w-24">Number</div>
                 <div className="w-20">Type</div>
                 <div className="flex-1">Name</div>
@@ -206,9 +206,9 @@ export function AllItemsTab({
               {filteredItems.map((item) => (
                 <div
                   key={item.id}
-                  className="flex items-center gap-4 py-3 px-4 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  className="flex items-center gap-4 py-3 px-4 hover:bg-surface-muted"
                 >
-                  <div className="w-24 font-medium text-slate-900 dark:text-white">
+                  <div className="w-24 font-medium text-fg">
                     {item.itemNumber}
                   </div>
                   <div className="w-20">
@@ -219,10 +219,10 @@ export function AllItemsTab({
                       {item.itemType}
                     </Badge>
                   </div>
-                  <div className="flex-1 text-slate-600 dark:text-slate-400 truncate">
+                  <div className="flex-1 text-fg-secondary truncate">
                     {item.name}
                   </div>
-                  <div className="w-16 text-center text-sm text-slate-500">
+                  <div className="w-16 text-center text-sm text-fg-muted">
                     {item.revision}
                   </div>
                   <div className="w-24 text-center">
@@ -232,7 +232,7 @@ export function AllItemsTab({
                       className="text-xs"
                     />
                   </div>
-                  <div className="w-32 text-sm text-slate-500">
+                  <div className="w-32 text-sm text-fg-muted">
                     {item.modifiedAt
                       ? new Date(item.modifiedAt).toLocaleDateString()
                       : '-'}
@@ -249,7 +249,7 @@ export function AllItemsTab({
             </div>
           ) : (
             !error && (
-              <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+              <div className="text-center py-8 text-fg-muted">
                 {items.length === 0
                   ? 'No items found in this design.'
                   : 'No items match your filters.'}

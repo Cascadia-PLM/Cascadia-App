@@ -41,7 +41,7 @@ export function DesignPhaseIndicator({
 
   if (loading) {
     return (
-      <div className="h-6 w-24 animate-pulse bg-slate-200 dark:bg-slate-700 rounded-full" />
+      <div className="h-6 w-24 animate-pulse bg-surface-strong rounded-full" />
     )
   }
 
@@ -82,7 +82,7 @@ export function DesignPhaseIndicator({
         )}
       </Badge>
       {showDetails && (
-        <span className="text-xs text-slate-500">
+        <span className="text-xs text-fg-muted">
           {draftItemCount} draft, {releasedItemCount} released
         </span>
       )}

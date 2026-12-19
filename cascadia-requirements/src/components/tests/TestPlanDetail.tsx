@@ -374,7 +374,7 @@ export function TestPlanDetail({
                   : currentTestPlan.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <>
@@ -403,7 +403,7 @@ export function TestPlanDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
@@ -412,7 +412,7 @@ export function TestPlanDetail({
                 </Badge>
               )}
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-fg-secondary mt-1">
               {isCreateMode
                 ? 'Enter the details for the new test plan'
                 : `Revision ${currentTestPlan.revision} • ${currentTestPlan.name || 'Unnamed'}`}
@@ -667,34 +667,34 @@ export function TestPlanDetail({
               <CardContent>
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-900 dark:text-white">
+                    <div className="text-2xl font-bold text-fg">
                       {summary.total}
                     </div>
-                    <div className="text-sm text-slate-500">Total</div>
+                    <div className="text-sm text-fg-muted">Total</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-green-600 dark:text-green-400">
+                    <div className="text-2xl font-bold text-success-fg">
                       {summary.passed}
                     </div>
-                    <div className="text-sm text-slate-500">Passed</div>
+                    <div className="text-sm text-fg-muted">Passed</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+                    <div className="text-2xl font-bold text-danger-fg">
                       {summary.failed}
                     </div>
-                    <div className="text-sm text-slate-500">Failed</div>
+                    <div className="text-sm text-fg-muted">Failed</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-yellow-600 dark:text-yellow-400">
+                    <div className="text-2xl font-bold text-warning-fg">
                       {summary.blocked}
                     </div>
-                    <div className="text-sm text-slate-500">Blocked</div>
+                    <div className="text-sm text-fg-muted">Blocked</div>
                   </div>
                   <div className="text-center">
-                    <div className="text-2xl font-bold text-slate-400">
+                    <div className="text-2xl font-bold text-fg-subtle">
                       {summary.notRun}
                     </div>
-                    <div className="text-sm text-slate-500">Not Run</div>
+                    <div className="text-sm text-fg-muted">Not Run</div>
                   </div>
                 </div>
               </CardContent>
@@ -778,10 +778,10 @@ export function TestPlanDetail({
               <CardContent>
                 {loadingTestCases ? (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                    <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
                   </div>
                 ) : testCases.length === 0 ? (
-                  <div className="text-center py-8 text-slate-500">
+                  <div className="text-center py-8 text-fg-muted">
                     No test cases in this plan yet
                   </div>
                 ) : (
@@ -793,14 +793,12 @@ export function TestPlanDetail({
                         params={{ id: tc.id }}
                         className="block"
                       >
-                        <div className="flex items-center justify-between p-3 rounded-lg border hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                        <div className="flex items-center justify-between p-3 rounded-lg border hover:bg-surface-muted transition-colors">
                           <div className="flex items-center gap-3">
                             <span className="font-mono text-sm">
                               {tc.itemNumber}
                             </span>
-                            <span className="text-slate-600 dark:text-slate-400">
-                              {tc.name}
-                            </span>
+                            <span className="text-fg-secondary">{tc.name}</span>
                           </div>
                           <Badge
                             variant={
@@ -843,7 +841,7 @@ export function TestPlanDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the test plan first to manage relationships
                 </p>
               </CardContent>

@@ -44,18 +44,15 @@ const PATH_BADGE: Record<
 > = {
   clear: {
     label: 'Path clear',
-    className:
-      'text-green-700 dark:text-green-400 border-green-300 dark:border-green-800',
+    className: 'text-success-fg border-success-border',
   },
   collides: {
     label: 'Path blocked',
-    className:
-      'text-red-600 dark:text-red-400 border-red-300 dark:border-red-800',
+    className: 'text-danger-fg border-danger-border',
   },
   unchecked: {
     label: 'Path not checked',
-    className:
-      'text-amber-700 dark:text-amber-400 border-amber-300 dark:border-amber-800',
+    className: 'text-warning-fg border-warning-border',
   },
 }
 
@@ -70,14 +67,14 @@ function StepRow({
 }) {
   const path = step.pathCheck ? PATH_BADGE[step.pathCheck.status] : null
   return (
-    <li className="py-2 border-t border-slate-100 dark:border-slate-800 first:border-t-0">
+    <li className="py-2 border-t border-border first:border-t-0">
       <div className="flex items-start gap-2">
-        <span className="mt-0.5 w-5 flex-shrink-0 text-right text-[11px] font-mono text-slate-400">
+        <span className="mt-0.5 w-5 flex-shrink-0 text-right text-[11px] font-mono text-fg-subtle">
           {index + 1}
         </span>
         <div className="min-w-0 flex-1 space-y-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+            <span className="text-xs font-medium text-fg-secondary">
               {step.title}
             </span>
             {path && (
@@ -90,16 +87,16 @@ function StepRow({
               </Badge>
             )}
           </div>
-          <p className="text-xs text-slate-600 dark:text-slate-400 whitespace-pre-wrap">
+          <p className="text-xs text-fg-secondary whitespace-pre-wrap">
             {step.text}
           </p>
           {step.pathCheck?.status !== 'clear' && step.pathCheck?.detail && (
-            <p className="text-[11px] text-red-600 dark:text-red-400">
+            <p className="text-[11px] text-danger-fg">
               {step.pathCheck.detail}
             </p>
           )}
           {step.adds.length > 0 && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               <span className="font-medium">Adds:</span>{' '}
               {step.adds
                 .map(
@@ -110,19 +107,19 @@ function StepRow({
             </p>
           )}
           {step.consumes.length > 0 && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               <span className="font-medium">Uses:</span>{' '}
               {step.consumes.map((c) => `${c.quantity} × ${c.name}`).join('; ')}
             </p>
           )}
           {step.tools.length > 0 && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               <span className="font-medium">Tools:</span>{' '}
               {step.tools.join(', ')}
             </p>
           )}
           {step.checks.length > 0 && (
-            <ul className="text-[11px] text-slate-500 dark:text-slate-400">
+            <ul className="text-[11px] text-fg-muted">
               {step.checks.map((check, n) => (
                 <li key={n}>
                   <span className="font-medium">Check:</span> {check.label}
@@ -135,7 +132,7 @@ function StepRow({
             </ul>
           )}
           {step.caution && (
-            <p className="text-[11px] text-amber-700 dark:text-amber-400">
+            <p className="text-[11px] text-warning-fg">
               <span className="font-medium">Caution:</span> {step.caution}
             </p>
           )}
@@ -170,28 +167,28 @@ function InstructionCard({
   })
 
   return (
-    <div className="border border-slate-200 dark:border-slate-700 rounded-lg">
+    <div className="border border-border rounded-lg">
       <button
         type="button"
         onClick={() => setOpen(!open)}
         className="flex w-full items-center gap-2 px-3 py-2 text-left"
       >
         {open ? (
-          <ChevronDown className="h-4 w-4 text-slate-400 flex-shrink-0" />
+          <ChevronDown className="h-4 w-4 text-fg-subtle flex-shrink-0" />
         ) : (
-          <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />
+          <ChevronRight className="h-4 w-4 text-fg-subtle flex-shrink-0" />
         )}
         {draft.status === 'drafted' ? (
-          <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+          <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
         ) : draft.status === 'failed' ? (
-          <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+          <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
         ) : (
-          <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
+          <AlertCircle className="h-4 w-4 text-warning-fg flex-shrink-0" />
         )}
-        <span className="flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-300">
+        <span className="flex-1 truncate text-sm font-medium text-fg-secondary">
           {draft.name}
         </span>
-        <span className="text-[11px] text-slate-400 whitespace-nowrap">
+        <span className="text-[11px] text-fg-subtle whitespace-nowrap">
           {draft.steps.length} step{draft.steps.length === 1 ? '' : 's'}
           {draft.estimatedTimeMin ? ` · ${draft.estimatedTimeMin} min` : ''}
           {draft.difficulty ? ` · ${draft.difficulty}` : ''}
@@ -199,24 +196,24 @@ function InstructionCard({
       </button>
 
       {open && (
-        <div className="px-3 pb-3 space-y-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="px-3 pb-3 space-y-2 border-t border-border">
           {draft.description && (
-            <p className="pt-2 text-xs text-slate-600 dark:text-slate-400">
+            <p className="pt-2 text-xs text-fg-secondary">
               {draft.description}
             </p>
           )}
           {draft.requiredTools && (
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            <p className="text-[11px] text-fg-muted">
               <span className="font-medium">Tools:</span> {draft.requiredTools}
             </p>
           )}
           {draft.safetyNotes && (
-            <p className="text-[11px] text-amber-700 dark:text-amber-400">
+            <p className="text-[11px] text-warning-fg">
               <span className="font-medium">Safety:</span> {draft.safetyNotes}
             </p>
           )}
           {draft.issues && draft.issues.length > 0 && (
-            <ul className="list-disc pl-4 text-xs text-red-600 dark:text-red-400 space-y-0.5">
+            <ul className="list-disc pl-4 text-xs text-danger-fg space-y-0.5">
               {draft.issues.slice(0, 10).map((issue, index) => (
                 <li key={index}>{issue}</li>
               ))}
@@ -225,7 +222,7 @@ function InstructionCard({
 
           {operations.map((operation, n) => (
             <div key={n}>
-              <h4 className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              <h4 className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-fg-muted">
                 {operation.title}
               </h4>
               <ol>
@@ -277,7 +274,7 @@ export function WorkInstructionsReviewPanel({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-300">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-fg-secondary">
           <ClipboardCheck className="h-4 w-4" />
           Work Instructions Review
         </h3>
@@ -286,7 +283,7 @@ export function WorkInstructionsReviewPanel({
         </Badge>
       </div>
 
-      <p className="text-xs text-slate-500 dark:text-slate-400">
+      <p className="text-xs text-fg-muted">
         One procedure per assembly, in the order they are built, and one per
         firmware unit. Each becomes a work instruction on the part it builds
         when the design is materialized; the animated 3D view of each step is
@@ -294,7 +291,7 @@ export function WorkInstructionsReviewPanel({
       </p>
 
       {instructions.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           {isStreaming
             ? 'Writing the work instructions…'
             : 'No work instructions have been written yet.'}

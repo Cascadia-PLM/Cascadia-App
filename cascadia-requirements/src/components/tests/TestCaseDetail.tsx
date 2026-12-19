@@ -501,7 +501,7 @@ export function TestCaseDetail({
                   : currentTestCase.itemNumber}
               </h1>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <>
@@ -542,7 +542,7 @@ export function TestCaseDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
@@ -551,7 +551,7 @@ export function TestCaseDetail({
                 </Badge>
               )}
             </div>
-            <p className="text-slate-600 dark:text-slate-400 mt-1">
+            <p className="text-fg-secondary mt-1">
               {isCreateMode
                 ? 'Enter the details for the new test case'
                 : `Revision ${currentTestCase.revision} • ${currentTestCase.name || 'Unnamed'}`}
@@ -675,7 +675,7 @@ export function TestCaseDetail({
 
       {/* Execution Form Modal */}
       {showExecutionForm && (
-        <Card className="my-4 border-2 border-blue-500">
+        <Card className="my-4 border-2 border-accent">
           <CardHeader>
             <CardTitle>Record Test Execution</CardTitle>
             <CardDescription>
@@ -691,7 +691,7 @@ export function TestCaseDetail({
                   onClick={() => setExecutionStatus('Passed')}
                   className={
                     executionStatus === 'Passed'
-                      ? 'bg-green-600 hover:bg-green-700'
+                      ? 'bg-success hover:bg-success-hover'
                       : ''
                   }
                 >
@@ -704,7 +704,7 @@ export function TestCaseDetail({
                   onClick={() => setExecutionStatus('Failed')}
                   className={
                     executionStatus === 'Failed'
-                      ? 'bg-red-600 hover:bg-red-700'
+                      ? 'bg-danger hover:bg-danger-hover'
                       : ''
                   }
                 >
@@ -719,7 +719,7 @@ export function TestCaseDetail({
                   onClick={() => setExecutionStatus('Blocked')}
                   className={
                     executionStatus === 'Blocked'
-                      ? 'bg-yellow-600 hover:bg-yellow-700'
+                      ? 'bg-warning hover:bg-warning-hover'
                       : ''
                   }
                 >
@@ -841,7 +841,7 @@ export function TestCaseDetail({
                       <Link
                         to="/test-plans/$id"
                         params={{ id: testPlan.id! }}
-                        className="text-blue-600 dark:text-blue-400 hover:underline"
+                        className="text-accent-fg hover:underline"
                       >
                         {testPlan.itemNumber} - {testPlan.name}
                       </Link>
@@ -960,7 +960,7 @@ export function TestCaseDetail({
             <CardContent>
               {(isEditing ? steps : currentTestCase.steps || []).length ===
               0 ? (
-                <div className="text-center py-8 text-slate-500">
+                <div className="text-center py-8 text-fg-muted">
                   No test steps defined
                 </div>
               ) : (
@@ -969,15 +969,15 @@ export function TestCaseDetail({
                     (step, index) => (
                       <div
                         key={index}
-                        className="grid grid-cols-12 gap-4 p-4 border rounded-lg bg-slate-50 dark:bg-slate-800"
+                        className="grid grid-cols-12 gap-4 p-4 border rounded-lg bg-surface-muted"
                       >
                         <div className="col-span-1 flex items-center justify-center">
-                          <span className="text-lg font-bold text-slate-400">
+                          <span className="text-lg font-bold text-fg-subtle">
                             {step.stepNumber}
                           </span>
                         </div>
                         <div className="col-span-5">
-                          <div className="text-sm font-medium text-slate-500 mb-1">
+                          <div className="text-sm font-medium text-fg-muted mb-1">
                             Action
                           </div>
                           {isEditing ? (
@@ -990,13 +990,13 @@ export function TestCaseDetail({
                               rows={2}
                             />
                           ) : (
-                            <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                            <p className="text-fg-secondary whitespace-pre-wrap">
                               {step.action || '-'}
                             </p>
                           )}
                         </div>
                         <div className="col-span-5">
-                          <div className="text-sm font-medium text-slate-500 mb-1">
+                          <div className="text-sm font-medium text-fg-muted mb-1">
                             Expected Result
                           </div>
                           {isEditing ? (
@@ -1013,7 +1013,7 @@ export function TestCaseDetail({
                               rows={2}
                             />
                           ) : (
-                            <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                            <p className="text-fg-secondary whitespace-pre-wrap">
                               {step.expectedResult || '-'}
                             </p>
                           )}
@@ -1025,7 +1025,7 @@ export function TestCaseDetail({
                               variant="ghost"
                               size="icon"
                               onClick={() => removeStep(index)}
-                              className="text-red-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/30"
+                              className="text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                             >
                               <Trash2 className="h-4 w-4" />
                             </Button>
@@ -1111,10 +1111,10 @@ export function TestCaseDetail({
               <CardContent>
                 {loadingExecutions ? (
                   <div className="flex items-center justify-center py-8">
-                    <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+                    <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
                   </div>
                 ) : executions.length === 0 ? (
-                  <div className="text-center py-8 text-slate-500">
+                  <div className="text-center py-8 text-fg-muted">
                     No executions recorded yet
                   </div>
                 ) : (
@@ -1126,11 +1126,11 @@ export function TestCaseDetail({
                       >
                         <div className="flex-shrink-0">
                           {exec.status === 'Passed' ? (
-                            <CheckCircle2 className="h-6 w-6 text-green-500" />
+                            <CheckCircle2 className="h-6 w-6 text-success-fg" />
                           ) : exec.status === 'Failed' ? (
-                            <XCircle className="h-6 w-6 text-red-500" />
+                            <XCircle className="h-6 w-6 text-danger-fg" />
                           ) : (
-                            <History className="h-6 w-6 text-yellow-500" />
+                            <History className="h-6 w-6 text-warning-fg" />
                           )}
                         </div>
                         <div className="flex-grow">
@@ -1140,27 +1140,27 @@ export function TestCaseDetail({
                             >
                               {exec.status}
                             </Badge>
-                            <span className="text-sm text-slate-500">
+                            <span className="text-sm text-fg-muted">
                               {new Date(exec.executedAt).toLocaleString()}
                             </span>
                             {exec.executorName && (
-                              <span className="text-sm text-slate-500">
+                              <span className="text-sm text-fg-muted">
                                 by {exec.executorName}
                               </span>
                             )}
                             {exec.duration && (
-                              <span className="text-sm text-slate-500">
+                              <span className="text-sm text-fg-muted">
                                 ({exec.duration}s)
                               </span>
                             )}
                           </div>
                           {exec.actualResults && (
-                            <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">
+                            <p className="text-sm text-fg-secondary mt-1">
                               <strong>Results:</strong> {exec.actualResults}
                             </p>
                           )}
                           {exec.notes && (
-                            <p className="text-sm text-slate-500 mt-1">
+                            <p className="text-sm text-fg-muted mt-1">
                               {exec.notes}
                             </p>
                           )}
@@ -1192,7 +1192,7 @@ export function TestCaseDetail({
           ) : (
             <Card>
               <CardContent className="py-12 text-center">
-                <p className="text-slate-500">
+                <p className="text-fg-muted">
                   Save the test case first to manage relationships
                 </p>
               </CardContent>

@@ -224,7 +224,7 @@ export function NewRelationshipTypeDialog({
                 {catalogSuggestions.map((entry) => (
                   <SelectItem key={entry.value} value={entry.value}>
                     {entry.label}{' '}
-                    <span className="text-slate-500">({entry.value})</span>
+                    <span className="text-fg-muted">({entry.value})</span>
                   </SelectItem>
                 ))}
                 {genericSuggestions.map((type) => (
@@ -236,7 +236,7 @@ export function NewRelationshipTypeDialog({
               </SelectContent>
             </Select>
             {catalogedType && (
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-fg-muted">
                 {catalogedType.description}. Runs{' '}
                 {catalogedType.sourceTypes.filter(itemTypeEnabled).join(', ')} →{' '}
                 {catalogedType.targetTypes.filter(itemTypeEnabled).join(', ')}.
@@ -291,30 +291,28 @@ export function NewRelationshipTypeDialog({
           </div>
 
           {/* Search Results */}
-          <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
+          <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
             {searching ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 Searching...
               </div>
             ) : candidates.length === 0 ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 No items found
               </div>
             ) : (
-              <div className="divide-y divide-slate-200 dark:divide-slate-700">
+              <div className="divide-y divide-border">
                 {candidates.map((item) => (
                   <button
                     key={item.id}
                     type="button"
                     onClick={() => setSelectedItem(item)}
-                    className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors ${
-                      selectedItem?.id === item.id
-                        ? 'bg-cyan-50 dark:bg-cyan-950'
-                        : ''
+                    className={`w-full px-4 py-3 text-left hover:bg-surface-muted transition-colors ${
+                      selectedItem?.id === item.id ? 'bg-accent-soft' : ''
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         {item.itemNumber}
                       </span>
                       <Badge variant="outline" className="text-xs">
@@ -329,7 +327,7 @@ export function NewRelationshipTypeDialog({
                       {item.isExternal && item.designCode && (
                         <Badge
                           variant="outline"
-                          className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600"
+                          className="text-xs text-warning-fg border-warning-border"
                         >
                           <Link2 className="h-3 w-3 mr-1" />
                           {item.designCode}
@@ -337,7 +335,7 @@ export function NewRelationshipTypeDialog({
                       )}
                     </div>
                     {item.name && (
-                      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                      <p className="text-sm text-fg-secondary mt-1">
                         {item.name}
                       </p>
                     )}
@@ -349,7 +347,7 @@ export function NewRelationshipTypeDialog({
 
           {/* Relationship Details */}
           {selectedItem && (
-            <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
+            <div className="space-y-3 p-4 bg-surface-muted rounded-lg">
               <h4 className="font-medium text-sm">
                 {isBom
                   ? 'Relationship Details'
@@ -370,11 +368,11 @@ export function NewRelationshipTypeDialog({
                     onChange={(e) => setQuantity(e.target.value)}
                     className={cn(
                       quantityInvalid &&
-                        'border-red-500 focus-visible:ring-red-500 dark:border-red-500',
+                        'border-danger focus-visible:ring-danger',
                     )}
                   />
                   {quantityInvalid && (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                    <p className="mt-1 text-xs text-danger-fg">
                       {isBom
                         ? 'A BOM line needs a decimal quantity, e.g. 4 or 2.5'
                         : 'Quantity must be a decimal, e.g. 4 or 2.5'}

@@ -49,10 +49,10 @@ function WorkOrderDetailPage() {
   if (!workOrder) return null
 
   const priorityColors: Record<string, string> = {
-    Low: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
-    Normal: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300',
-    High: 'bg-orange-100 text-orange-600 dark:bg-orange-900/30 dark:text-orange-300',
-    Urgent: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-300',
+    Low: 'bg-surface-muted text-fg-secondary',
+    Normal: 'bg-accent-soft text-accent-fg',
+    High: 'bg-warning-soft text-warning-fg',
+    Urgent: 'bg-danger-soft text-danger-fg',
   }
 
   return (
@@ -69,8 +69,8 @@ function WorkOrderDetailPage() {
             <ArrowLeft className="h-4 w-4" />
           </Button>
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-orange-100 dark:bg-orange-900 rounded-lg">
-              <Wrench className="h-6 w-6 text-orange-600 dark:text-orange-400" />
+            <div className="p-2 bg-warning-soft rounded-lg">
+              <Wrench className="h-6 w-6 text-warning-fg" />
             </div>
             <div>
               <div className="flex items-center gap-3">
@@ -87,14 +87,14 @@ function WorkOrderDetailPage() {
                 {workOrder.requiresSignOff && (
                   <Badge
                     variant="secondary"
-                    className="bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                    className="bg-warning-soft text-warning-fg"
                   >
                     Sign-off Required
                   </Badge>
                 )}
               </div>
               {workOrder.part && (
-                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                <p className="text-sm text-fg-secondary mt-1">
                   Part: {workOrder.part.itemNumber}{' '}
                   {workOrder.part.name && `- ${workOrder.part.name}`}
                 </p>
@@ -142,7 +142,7 @@ function WorkOrderDetailPage() {
               <CardHeader className="pb-3">
                 <CardDescription>Due Date</CardDescription>
                 <CardTitle className="text-2xl flex items-center gap-2">
-                  <Calendar className="h-5 w-5 text-slate-400" />
+                  <Calendar className="h-5 w-5 text-fg-subtle" />
                   {workOrder.dueDate
                     ? new Date(workOrder.dueDate).toLocaleDateString()
                     : 'Not set'}
@@ -161,7 +161,7 @@ function WorkOrderDetailPage() {
               <CardHeader className="pb-3">
                 <CardDescription>Part</CardDescription>
                 <CardTitle className="text-2xl flex items-center gap-2">
-                  <Package className="h-5 w-5 text-slate-400" />
+                  <Package className="h-5 w-5 text-fg-subtle" />
                   {workOrder.part?.itemNumber || '—'}
                 </CardTitle>
               </CardHeader>
@@ -175,7 +175,7 @@ function WorkOrderDetailPage() {
                 <CardTitle>Notes</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                <p className="text-fg-secondary whitespace-pre-wrap">
                   {workOrder.notes}
                 </p>
               </CardContent>

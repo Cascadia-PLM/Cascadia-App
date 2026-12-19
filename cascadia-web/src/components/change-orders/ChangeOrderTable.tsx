@@ -102,7 +102,7 @@ export function ChangeOrderTable({
           <Link
             to="/change-orders/$id"
             params={{ id: row.original.id }}
-            className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.itemNumber}
           </Link>
@@ -194,12 +194,12 @@ export function ChangeOrderTable({
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
-        if (!value) return <span className="text-slate-400">-</span>
+        if (!value) return <span className="text-fg-subtle">-</span>
 
         return (
           <div className="flex items-center gap-1">
             {(value === 'high' || value === 'critical') && (
-              <AlertCircle className="h-4 w-4 text-red-600 dark:text-red-400" />
+              <AlertCircle className="h-4 w-4 text-danger-fg" />
             )}
             <Badge variant={riskLevelColors[value]}>{value}</Badge>
           </div>
@@ -242,7 +242,7 @@ export function ChangeOrderTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(co)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -274,7 +274,7 @@ export function ChangeOrderTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onDelete(co)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete

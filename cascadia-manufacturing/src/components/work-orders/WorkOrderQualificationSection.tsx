@@ -33,9 +33,9 @@ export function WorkOrderQualificationSection({
   return (
     <div className="space-y-4">
       {gaps.length > 0 && (
-        <Card className="border-amber-300 dark:border-amber-700">
+        <Card className="border-warning-border">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
+            <CardTitle className="flex items-center gap-2 text-warning-fg">
               <AlertTriangle className="h-4 w-4" />
               Uncertified materials
             </CardTitle>
@@ -54,7 +54,7 @@ export function WorkOrderQualificationSection({
                 >
                   <Badge
                     variant="outline"
-                    className="border-amber-400 font-mono dark:border-amber-600"
+                    className="border-warning-border font-mono"
                   >
                     {gap.partItemNumber}{' '}
                     {gap.serialNumber

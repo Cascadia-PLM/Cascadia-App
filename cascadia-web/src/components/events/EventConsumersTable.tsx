@@ -23,8 +23,7 @@ export interface EventConsumersTableProps {
   busyId?: string | null
 }
 
-const DESTRUCTIVE_ITEM =
-  'text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400'
+const DESTRUCTIVE_ITEM = 'text-danger-fg focus:text-danger-fg'
 
 function formatWhen(iso: string | null): string {
   if (!iso) return '—'
@@ -65,7 +64,7 @@ export function EventConsumersTable({
       filterType: 'text',
       filterPlaceholder: 'Filter by id...',
       cell: ({ getValue }) => (
-        <span className="font-mono text-sm text-slate-700 dark:text-slate-200">
+        <span className="font-mono text-sm text-fg-secondary">
           {getValue() as string}
         </span>
       ),
@@ -129,9 +128,7 @@ export function EventConsumersTable({
         return (
           <span
             className={
-              lag > 0
-                ? 'font-medium text-amber-600 dark:text-amber-400'
-                : 'text-slate-500 dark:text-slate-400'
+              lag > 0 ? 'font-medium text-warning-fg' : 'text-fg-muted'
             }
           >
             {lag > 0 ? lag.toLocaleString() : '—'}
@@ -144,7 +141,7 @@ export function EventConsumersTable({
       header: 'Cursor',
       accessorKey: 'lastSeq',
       cell: ({ getValue }) => (
-        <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+        <span className="font-mono text-xs text-fg-muted">
           {(getValue() as number).toLocaleString()} /{' '}
           {latestSeq.toLocaleString()}
         </span>
@@ -157,13 +154,13 @@ export function EventConsumersTable({
       cell: ({ row }) => {
         const consumer = row.original
         if (consumer.failureCount === 0) {
-          return <span className="text-slate-500 dark:text-slate-400">—</span>
+          return <span className="text-fg-muted">—</span>
         }
         return (
           <Button
             variant="link"
             size="sm"
-            className="h-auto p-0 text-red-600 dark:text-red-400"
+            className="h-auto p-0 text-danger-fg"
             onClick={() => onViewError(consumer)}
           >
             {consumer.failureCount} — see error
@@ -176,7 +173,7 @@ export function EventConsumersTable({
       header: 'Last progress',
       accessorKey: 'updatedAt',
       cell: ({ getValue }) => (
-        <span className="text-xs text-slate-500 dark:text-slate-400">
+        <span className="text-xs text-fg-muted">
           {formatWhen(getValue() as string)}
         </span>
       ),
@@ -192,7 +189,7 @@ export function EventConsumersTable({
         // consumer, and rendering it as a warning would cry wolf on every row.
         return (
           <span
-            className="text-xs text-slate-500 dark:text-slate-400"
+            className="text-xs text-fg-muted"
             title={
               here
                 ? 'This process registers the consumer and polls it'

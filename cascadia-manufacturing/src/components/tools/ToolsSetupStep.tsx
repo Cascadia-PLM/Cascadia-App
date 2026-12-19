@@ -90,12 +90,12 @@ export function ToolsSetupStep({ onCompleted }: SetupStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Wrench className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+        <Wrench className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-fg">
             {TOOLS_SETUP_STEP.title}
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-fg-secondary">
             {TOOLS_SETUP_STEP.description}
           </p>
         </div>
@@ -137,16 +137,16 @@ export function ToolsSetupStep({ onCompleted }: SetupStepProps) {
               {tools.map((tool) => (
                 <div
                   key={tool.id}
-                  className="flex items-center gap-3 px-3 py-2 rounded border border-slate-200 dark:border-slate-700"
+                  className="flex items-center gap-3 px-3 py-2 rounded border border-border"
                 >
-                  <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />
-                  <span className="text-sm text-slate-900 dark:text-slate-100">
+                  <CheckCircle className="w-4 h-4 text-success-fg shrink-0" />
+                  <span className="text-sm text-fg">
                     {tool.name || tool.itemNumber}
                   </span>
-                  <span className="text-sm text-slate-500 dark:text-slate-400">
+                  <span className="text-sm text-fg-muted">
                     {subtypeLabel(tool.toolSubtype)}
                   </span>
-                  <span className="text-sm text-slate-500 dark:text-slate-400 truncate">
+                  <span className="text-sm text-fg-muted truncate">
                     {makeAndModel(tool)}
                   </span>
                   {tool.state && (
@@ -162,12 +162,10 @@ export function ToolsSetupStep({ onCompleted }: SetupStepProps) {
             </div>
           )}
 
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          )}
+          {error && <p className="text-sm text-danger-fg">{error}</p>}
 
           {showForm ? (
-            <div className="border-t border-slate-200 dark:border-slate-800 pt-4">
+            <div className="border-t border-border pt-4">
               <ToolForm
                 onSubmit={handleCreate}
                 onCancel={() => {
@@ -182,7 +180,7 @@ export function ToolsSetupStep({ onCompleted }: SetupStepProps) {
               <button
                 type="button"
                 onClick={() => setShowForm(true)}
-                className="w-full flex flex-col items-center gap-2 rounded border border-dashed border-slate-300 dark:border-slate-700 px-4 py-8 text-slate-500 dark:text-slate-400 hover:border-slate-400 dark:hover:border-slate-600 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                className="w-full flex flex-col items-center gap-2 rounded border border-dashed border-border-strong px-4 py-8 text-fg-muted hover:border-border-strong hover:text-fg-secondary transition-colors"
               >
                 <Wrench className="w-6 h-6" />
                 <span className="text-sm">
@@ -200,7 +198,7 @@ export function ToolsSetupStep({ onCompleted }: SetupStepProps) {
           <ArrowRight className="w-4 h-4 ml-2" />
         </Button>
         {tools.length === 0 && (
-          <span className="flex items-center gap-1 text-sm text-slate-500 dark:text-slate-400">
+          <span className="flex items-center gap-1 text-sm text-fg-muted">
             <X className="w-4 h-4" />
             Skipping is fine — you can add tools later.
           </span>

@@ -66,13 +66,10 @@ interface TemplateSuggestion {
 }
 
 const statusStyles: Record<WorkOrderInstructionStatus, string> = {
-  'Not Started':
-    'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300',
-  'In Progress':
-    'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
-  Complete:
-    'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  Skipped: 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500',
+  'Not Started': 'bg-surface-muted text-fg-secondary',
+  'In Progress': 'bg-warning-soft text-warning-fg',
+  Complete: 'bg-success-soft text-success-fg',
+  Skipped: 'bg-surface-muted text-fg-subtle',
 }
 
 /**
@@ -223,7 +220,7 @@ export function WorkOrderTravelerSection({
         </CardHeader>
         <CardContent>
           {lines.length === 0 ? (
-            <p className="text-slate-500 text-center py-8">
+            <p className="text-fg-muted text-center py-8">
               No instructions yet. Add templates by hand, or populate from the
               work instructions attached to this order's part and its BOM.
             </p>
@@ -245,7 +242,7 @@ export function WorkOrderTravelerSection({
                     key={line.id}
                     className={cn(line.status === 'Skipped' && 'opacity-60')}
                   >
-                    <TableCell className="text-slate-400 tabular-nums">
+                    <TableCell className="text-fg-subtle tabular-nums">
                       {index + 1}
                     </TableCell>
                     <TableCell>
@@ -258,7 +255,7 @@ export function WorkOrderTravelerSection({
                         >
                           {line.title}
                         </span>
-                        <div className="text-xs text-slate-500">
+                        <div className="text-xs text-fg-muted">
                           {line.instructionNumber}
                           {line.workInstructionId === null &&
                             ' · template deleted'}
@@ -271,12 +268,12 @@ export function WorkOrderTravelerSection({
                         <Link
                           to="/parts/$id"
                           params={{ id: line.part.id }}
-                          className="text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 text-sm"
+                          className="text-accent-fg hover:text-accent-fg text-sm"
                         >
                           {line.part.itemNumber}
                         </Link>
                       ) : (
-                        <span className="text-slate-400">—</span>
+                        <span className="text-fg-subtle">—</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -284,7 +281,7 @@ export function WorkOrderTravelerSection({
                         {line.completedCount} / {line.requiredCount}
                       </span>
                       {line.executionCount > line.completedCount && (
-                        <span className="text-xs text-slate-500 ml-1.5">
+                        <span className="text-xs text-fg-muted ml-1.5">
                           ({line.executionCount - line.completedCount} open)
                         </span>
                       )}
@@ -303,7 +300,7 @@ export function WorkOrderTravelerSection({
                           <Button
                             size="sm"
                             variant="ghost"
-                            className="text-emerald-600 dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300"
+                            className="text-success-fg hover:text-success-fg"
                             asChild
                           >
                             <Link
@@ -385,7 +382,7 @@ export function WorkOrderTravelerSection({
                                 <Button
                                   size="icon"
                                   variant="ghost"
-                                  className="h-8 w-8 text-red-500 hover:text-red-600 dark:hover:text-red-400"
+                                  className="h-8 w-8 text-danger-fg hover:text-danger-fg"
                                   disabled={busy}
                                   onClick={() => handleRemove(line)}
                                   title="Remove"
@@ -420,7 +417,7 @@ export function WorkOrderTravelerSection({
               workOrderId={workOrderId}
             />
           ) : (
-            <p className="text-slate-500 text-center py-8">
+            <p className="text-fg-muted text-center py-8">
               No executions yet. Run a traveler instruction to see records here.
             </p>
           )}
@@ -543,11 +540,11 @@ function AddInstructionDialog({
         </DialogHeader>
         <div className="space-y-4">
           {selected ? (
-            <div className="flex items-center justify-between p-3 border rounded-lg bg-slate-50 dark:bg-slate-800">
+            <div className="flex items-center justify-between p-3 border rounded-lg bg-surface-muted">
               <div>
                 <span className="font-medium">{selected.itemNumber}</span>
                 {selected.name && (
-                  <span className="text-slate-500 ml-2">{selected.name}</span>
+                  <span className="text-fg-muted ml-2">{selected.name}</span>
                 )}
               </div>
               <Button
@@ -567,17 +564,17 @@ function AddInstructionDialog({
                 autoFocus
               />
               {suggestions.length > 0 && (
-                <div className="border rounded-lg divide-y dark:divide-slate-700 max-h-56 overflow-auto">
+                <div className="border rounded-lg divide-y divide-border max-h-56 overflow-auto">
                   {suggestions.map((s) => (
                     <button
                       key={s.id}
                       type="button"
-                      className="w-full text-left px-3 py-2 hover:bg-slate-50 dark:hover:bg-slate-800"
+                      className="w-full text-left px-3 py-2 hover:bg-surface-muted"
                       onClick={() => setSelected(s)}
                     >
                       <span className="font-medium">{s.itemNumber}</span>
                       {s.name && (
-                        <span className="text-slate-500 ml-2">{s.name}</span>
+                        <span className="text-fg-muted ml-2">{s.name}</span>
                       )}
                     </button>
                   ))}
@@ -592,15 +589,13 @@ function AddInstructionDialog({
                 type="checkbox"
                 checked={perUnit}
                 onChange={(e) => setPerUnit(e.target.checked)}
-                className="h-4 w-4 rounded border-slate-300 dark:border-slate-700"
+                className="h-4 w-4 rounded border-border-strong"
               />
               Once per unit (required runs = order quantity)
             </label>
             {!perUnit && (
               <div className="flex items-center gap-2 text-sm">
-                <span className="text-slate-600 dark:text-slate-400">
-                  Required runs:
-                </span>
+                <span className="text-fg-secondary">Required runs:</span>
                 <Input
                   type="number"
                   min={1}

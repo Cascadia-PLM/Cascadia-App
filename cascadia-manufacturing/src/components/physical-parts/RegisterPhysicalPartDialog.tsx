@@ -185,13 +185,13 @@ export function RegisterPhysicalPartDialog({
           <div>
             <Label>Part *</Label>
             {selectedPart ? (
-              <div className="mt-1 flex items-center justify-between rounded-md border border-slate-300 px-3 py-2 dark:border-slate-700">
+              <div className="mt-1 flex items-center justify-between rounded-md border border-border-strong px-3 py-2">
                 <div>
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {selectedPart.itemNumber}
                   </span>
                   {selectedPart.name && (
-                    <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">
+                    <span className="ml-2 text-sm text-fg-muted">
                       {selectedPart.name}
                     </span>
                   )}
@@ -222,21 +222,19 @@ export function RegisterPhysicalPartDialog({
                   placeholder="Search by part number or name…"
                 />
                 {suggestions.length > 0 && (
-                  <div className="absolute z-10 mt-1 w-full rounded-md border border-slate-300 bg-white shadow-md dark:border-slate-700 dark:bg-slate-950">
+                  <div className="absolute z-10 mt-1 w-full rounded-md border border-border-strong bg-surface shadow-md">
                     {suggestions.map((s) => (
                       <button
                         key={s.id}
                         type="button"
-                        className="block w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-800"
+                        className="block w-full px-3 py-2 text-left text-sm hover:bg-surface-muted"
                         onClick={() => selectPart(s)}
                       >
-                        <span className="font-medium text-slate-900 dark:text-slate-100">
+                        <span className="font-medium text-fg">
                           {s.itemNumber}
                         </span>
                         {s.name && (
-                          <span className="ml-2 text-slate-500 dark:text-slate-400">
-                            {s.name}
-                          </span>
+                          <span className="ml-2 text-fg-muted">{s.name}</span>
                         )}
                       </button>
                     ))}
@@ -263,8 +261,8 @@ export function RegisterPhysicalPartDialog({
           )}
 
           {selectedPart && !identityKind && (
-            <div className="space-y-2 rounded-md border border-amber-300 p-3 dark:border-amber-700">
-              <p className="text-sm text-amber-600 dark:text-amber-400">
+            <div className="space-y-2 rounded-md border border-warning-border p-3">
+              <p className="text-sm text-warning-fg">
                 {selectedPart.itemNumber} is not tracked yet — choose how its
                 physical instances are identified:
               </p>
@@ -286,7 +284,7 @@ export function RegisterPhysicalPartDialog({
                   Lot tracked
                 </Button>
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fg-muted">
                 Serial: every unit gets its own number (assemblies, expensive
                 components). Lot: batches share one number (feedstock, raw
                 material). This saves onto the part.

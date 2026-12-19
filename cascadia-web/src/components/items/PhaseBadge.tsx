@@ -11,17 +11,15 @@ interface PhaseBadgeProps {
 }
 
 const phaseColorMap: Record<string, string> = {
-  gray: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300',
-  blue: 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300',
-  green: 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300',
-  yellow:
-    'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/50 dark:text-yellow-300',
-  orange:
-    'bg-orange-100 text-orange-700 dark:bg-orange-900/50 dark:text-orange-300',
-  red: 'bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300',
+  gray: 'bg-surface-strong text-fg-secondary',
+  blue: 'bg-accent-soft text-accent-fg',
+  green: 'bg-success-soft text-success-fg',
+  yellow: 'bg-warning-soft text-warning-fg',
+  orange: 'bg-warning-soft text-warning-fg',
+  red: 'bg-danger-soft text-danger-fg',
   purple:
     'bg-purple-100 text-purple-700 dark:bg-purple-900/50 dark:text-purple-300',
-  cyan: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-900/50 dark:text-cyan-300',
+  cyan: 'bg-accent-soft text-accent-fg',
 }
 
 export function PhaseBadge({ itemType, state, className }: PhaseBadgeProps) {
@@ -31,7 +29,7 @@ export function PhaseBadge({ itemType, state, className }: PhaseBadgeProps) {
     return (
       <span
         className={cn(
-          'inline-block h-5 w-16 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse',
+          'inline-block h-5 w-16 rounded-full bg-surface-strong animate-pulse',
           className,
         )}
       />

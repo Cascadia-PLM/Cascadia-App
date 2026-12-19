@@ -74,9 +74,9 @@ export function ItemCreateDesignSection({
 
       {showBranchSelector && (
         <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          <label className="text-sm font-medium text-fg-secondary">
             Target Branch{' '}
-            {branchRequired && <span className="text-red-500">*</span>}
+            {branchRequired && <span className="text-danger-fg">*</span>}
           </label>
           <BranchSelector
             designId={designId ?? ''}
@@ -88,7 +88,7 @@ export function ItemCreateDesignSection({
             }
           />
           {branchRequired && (
-            <div className="flex items-start gap-2 mt-2 p-3 bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-300 text-sm rounded-md">
+            <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
               <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <span>
                 This design is under change control. New {itemLabel} must be
@@ -97,7 +97,7 @@ export function ItemCreateDesignSection({
             </div>
           )}
           {!branchRequired && !selectedBranchId && (
-            <div className="flex items-start gap-2 mt-2 p-3 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-400 text-sm rounded-md">
+            <div className="flex items-start gap-2 mt-2 p-3 bg-surface-muted text-fg-secondary text-sm rounded-md">
               <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
               <span>
                 No branch selected - {itemLabel} will be created on the main
@@ -106,7 +106,7 @@ export function ItemCreateDesignSection({
             </div>
           )}
           {branchRequired && !selectedBranchId && (
-            <p className="text-sm text-red-500">
+            <p className="text-sm text-danger-fg">
               Please select a branch to create this {itemLabel} on
             </p>
           )}

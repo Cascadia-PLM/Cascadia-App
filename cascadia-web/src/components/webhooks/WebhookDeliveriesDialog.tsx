@@ -113,13 +113,13 @@ export function WebhookDeliveriesDialog({
             <LoadingSpinner />
           </div>
         ) : deliveries.length === 0 ? (
-          <p className="p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+          <p className="p-6 text-center text-sm text-fg-muted">
             Nothing delivered yet.
           </p>
         ) : (
-          <div className="max-h-[28rem] overflow-auto rounded border border-slate-300 dark:border-slate-700">
+          <div className="max-h-[28rem] overflow-auto rounded border border-border-strong">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-100 text-left text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+              <thead className="sticky top-0 bg-surface-muted text-left text-xs text-fg-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Seq</th>
                   <th className="px-3 py-2 font-medium">Event</th>
@@ -131,10 +131,7 @@ export function WebhookDeliveriesDialog({
               </thead>
               <tbody>
                 {deliveries.map((delivery) => (
-                  <tr
-                    key={delivery.id}
-                    className="border-t border-slate-200 dark:border-slate-700"
-                  >
+                  <tr key={delivery.id} className="border-t border-border">
                     <td className="px-3 py-2 font-mono text-xs">
                       {delivery.eventSeq}
                     </td>
@@ -148,12 +145,12 @@ export function WebhookDeliveriesDialog({
                       {delivery.attemptCount}
                     </td>
                     <td
-                      className="px-3 py-2 text-xs text-slate-600 dark:text-slate-300"
+                      className="px-3 py-2 text-xs text-fg-secondary"
                       title={delivery.error ?? delivery.responseSnippet ?? ''}
                     >
                       {delivery.responseStatus ?? '—'}
                     </td>
-                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+                    <td className="px-3 py-2 text-xs text-fg-muted">
                       {new Date(
                         delivery.deliveredAt ?? delivery.createdAt,
                       ).toLocaleString()}
@@ -167,7 +164,7 @@ export function WebhookDeliveriesDialog({
 
         {deliveries.length > 0 && (
           <div className="flex items-center justify-between gap-4">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               {nextBeforeSeq !== null
                 ? `Showing the newest ${deliveries.length} deliveries.`
                 : 'That is every delivery still on record. Settled deliveries are pruned once they pass the retention period.'}

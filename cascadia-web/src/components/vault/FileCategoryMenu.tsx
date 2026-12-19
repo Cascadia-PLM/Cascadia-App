@@ -60,7 +60,7 @@ export function FileCategoryMenu({
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>
           Category
-          <span className="ml-2 font-normal text-xs text-slate-500 dark:text-slate-400">
+          <span className="ml-2 font-normal text-xs text-fg-muted">
             {isManual ? 'set manually' : 'auto-detected'}
           </span>
         </DropdownMenuLabel>

@@ -179,7 +179,7 @@ export function CloneDesignDialog({
                   pattern="[A-Z0-9\-]+"
                   title="Uppercase letters, numbers, and hyphens only"
                 />
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-fg-muted">
                   Must be unique. Uppercase letters, numbers, and hyphens only.
                 </p>
               </div>
@@ -225,13 +225,13 @@ export function CloneDesignDialog({
                 </Label>
               </div>
               {suffixItemNumbers && code && (
-                <p className="text-xs text-slate-500 dark:text-slate-400 ml-6">
+                <p className="text-xs text-fg-muted ml-6">
                   e.g., PN-000001-{code}
                 </p>
               )}
 
               {error && (
-                <div className="flex items-center gap-2 text-sm text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950 p-3 rounded-lg">
+                <div className="flex items-center gap-2 text-sm text-danger-fg bg-danger-soft p-3 rounded-lg">
                   <XCircle className="h-4 w-4" />
                   {error}
                 </div>
@@ -262,67 +262,53 @@ export function CloneDesignDialog({
         ) : status === 'cloning' ? (
           <div className="py-8 space-y-4">
             <div className="flex items-center justify-center">
-              <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
+              <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-slate-900 dark:text-slate-100">
-                Cloning design...
-              </p>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="font-medium text-fg">Cloning design...</p>
+              <p className="text-sm text-fg-muted mt-1">
                 {progressMessage || 'Please wait'}
               </p>
             </div>
             <Progress value={progress} className="h-2" />
-            <p className="text-center text-sm text-slate-500 dark:text-slate-400">
-              {progress}%
-            </p>
+            <p className="text-center text-sm text-fg-muted">{progress}%</p>
           </div>
         ) : status === 'completed' && result ? (
           <div className="py-8 space-y-4">
             <div className="flex items-center justify-center">
-              <CheckCircle2 className="h-12 w-12 text-green-600 dark:text-green-400" />
+              <CheckCircle2 className="h-12 w-12 text-success-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-slate-900 dark:text-slate-100">
-                Clone Complete
-              </p>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="font-medium text-lg text-fg">Clone Complete</p>
+              <p className="text-sm text-fg-muted mt-1">
                 Created{' '}
-                <span className="font-medium text-slate-900 dark:text-slate-100">
-                  {result.designCode}
-                </span>
+                <span className="font-medium text-fg">{result.designCode}</span>
               </p>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 text-sm space-y-1">
+            <div className="bg-surface-muted rounded-lg p-4 text-sm space-y-1">
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Items cloned:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">Items cloned:</span>
+                <span className="font-medium text-fg">
                   {result.itemsCloned}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Relationships cloned:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">Relationships cloned:</span>
+                <span className="font-medium text-fg">
                   {result.relationshipsCloned}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
+                <span className="text-fg-muted">
                   Traceability links created:
                 </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="font-medium text-fg">
                   {result.derivedFromCreated}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  File references:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">File references:</span>
+                <span className="font-medium text-fg">
                   {result.filesReferenced}
                 </span>
               </div>
@@ -336,15 +322,11 @@ export function CloneDesignDialog({
         ) : status === 'failed' ? (
           <div className="py-8 space-y-4">
             <div className="flex items-center justify-center">
-              <XCircle className="h-12 w-12 text-red-600 dark:text-red-400" />
+              <XCircle className="h-12 w-12 text-danger-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-slate-900 dark:text-slate-100">
-                Clone Failed
-              </p>
-              <p className="text-sm text-red-600 dark:text-red-400 mt-1">
-                {error}
-              </p>
+              <p className="font-medium text-lg text-fg">Clone Failed</p>
+              <p className="text-sm text-danger-fg mt-1">{error}</p>
             </div>
             <DialogFooter className="sm:justify-center">
               <Button variant="outline" onClick={handleTryAgain}>

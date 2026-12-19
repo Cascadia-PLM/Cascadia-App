@@ -146,7 +146,7 @@ export function StageIndicator({
         const content = (
           <>
             {isCompleted ? (
-              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-cyan-500 text-white">
+              <div className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-white">
                 <Check className="h-3 w-3" />
               </div>
             ) : (
@@ -154,8 +154,8 @@ export function StageIndicator({
                 className={cn(
                   'flex h-5 w-5 items-center justify-center rounded-full',
                   isActive
-                    ? 'bg-cyan-100 text-cyan-600 ring-2 ring-cyan-400 dark:bg-cyan-900 dark:text-cyan-300'
-                    : 'bg-slate-200 text-slate-400 dark:bg-slate-700 dark:text-slate-500',
+                    ? 'bg-accent-soft text-accent-fg ring-2 ring-ring'
+                    : 'bg-surface-strong text-fg-subtle',
                 )}
               >
                 <Circle className="h-2 w-2 fill-current" />
@@ -165,10 +165,10 @@ export function StageIndicator({
               className={cn(
                 'text-xs font-medium',
                 isActive
-                  ? 'text-cyan-700 dark:text-cyan-300'
+                  ? 'text-accent-fg'
                   : isCompleted
-                    ? 'text-slate-700 dark:text-slate-300'
-                    : 'text-slate-400 dark:text-slate-500',
+                    ? 'text-fg-secondary'
+                    : 'text-fg-subtle',
               )}
             >
               {stage.label}
@@ -184,9 +184,7 @@ export function StageIndicator({
                   // Narrower once the optional steps join, so the stepper
                   // still fits the top bar.
                   visible.length > 6 ? 'h-0.5 w-4' : 'h-0.5 w-8',
-                  isCompleted
-                    ? 'bg-cyan-500'
-                    : 'bg-slate-300 dark:bg-slate-600',
+                  isCompleted ? 'bg-accent' : 'bg-surface-stronger',
                 )}
               />
             )}
@@ -195,7 +193,7 @@ export function StageIndicator({
                 type="button"
                 onClick={() => onReopen(reopenTarget)}
                 title={`Reopen ${stage.label} review`}
-                className="flex items-center gap-1.5 rounded px-1 py-0.5 -mx-1 hover:bg-cyan-50 dark:hover:bg-cyan-900/30 cursor-pointer"
+                className="flex items-center gap-1.5 rounded px-1 py-0.5 -mx-1 hover:bg-accent-soft cursor-pointer"
               >
                 {content}
               </button>

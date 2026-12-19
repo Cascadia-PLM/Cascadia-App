@@ -204,20 +204,20 @@ function RelationshipEdgeComponent({
             <div
               className={`
                 group relative flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold
-                bg-white dark:bg-slate-800 border shadow-sm
+                bg-surface border shadow-sm
                 transition-all duration-150
-                ${isDragging ? 'ring-2 ring-cyan-500/40 shadow-lg cursor-grabbing' : ''}
+                ${isDragging ? 'ring-2 ring-ring/40 shadow-lg cursor-grabbing' : ''}
                 ${data?.onWaypointChange && !isDragging ? 'cursor-grab hover:shadow-md' : ''}
                 ${
                   isUsage
                     ? 'border-purple-300 dark:border-purple-700 text-purple-600 dark:text-purple-400'
                     : isPhysical
-                      ? 'border-emerald-300 dark:border-emerald-700 text-emerald-600 dark:text-emerald-400'
+                      ? 'border-success-border text-success-fg'
                       : isFile
-                        ? 'border-sky-300 dark:border-sky-700 text-sky-600 dark:text-sky-400'
+                        ? 'border-accent text-accent-fg'
                         : isArchitecture
                           ? 'border-teal-300 dark:border-teal-700 text-teal-600 dark:text-teal-400'
-                          : 'border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300'
+                          : 'border-border-strong text-fg-secondary'
                 }
               `}
               title={tooltip || undefined}
@@ -225,7 +225,7 @@ function RelationshipEdgeComponent({
             >
               {data?.onWaypointChange && (
                 <div className="opacity-0 group-hover:opacity-50 transition-opacity -ml-0.5">
-                  <GripVertical className="h-3 w-3 text-slate-400" />
+                  <GripVertical className="h-3 w-3 text-fg-subtle" />
                 </div>
               )}
               <span>{label}</span>
@@ -236,7 +236,7 @@ function RelationshipEdgeComponent({
                 aria-hidden
               />
               {userWaypoint && (
-                <div className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-cyan-500 opacity-0 group-hover:opacity-100 transition-opacity" />
+                <div className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-accent opacity-0 group-hover:opacity-100 transition-opacity" />
               )}
             </div>
           </div>

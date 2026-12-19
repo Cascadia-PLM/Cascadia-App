@@ -101,7 +101,7 @@ export function IssueTable({
           <Link
             to="/issues/$id"
             params={{ id: row.original.id }}
-            className="font-mono text-sm text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-mono text-sm text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.itemNumber}
           </Link>
@@ -231,7 +231,7 @@ export function IssueTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(issue)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -262,7 +262,7 @@ export function IssueTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onDelete(issue)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete

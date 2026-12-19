@@ -135,7 +135,7 @@ export function TransitionActions({
 
     // Releases — irreversible, and the one to draw the eye
     if (targetState?.finalKind === 'release') {
-      return { className: 'bg-green-600 hover:bg-green-700', icon: Check }
+      return { className: 'bg-success hover:bg-success-hover', icon: Check }
     }
 
     // Cancels/rejects — destructive, also final
@@ -150,7 +150,7 @@ export function TransitionActions({
 
     // Forward into review
     if (currentState?.isInitial === true) {
-      return { className: 'bg-blue-600 hover:bg-blue-700', icon: Send }
+      return { className: 'bg-accent hover:bg-accent-hover', icon: Send }
     }
 
     return { className: 'bg-primary', icon: ChevronRight }

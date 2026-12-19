@@ -67,15 +67,15 @@ export function ClarificationPrompt({
   }
 
   return (
-    <div className="border border-yellow-200 dark:border-yellow-800 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg p-3 space-y-3">
+    <div className="border border-warning-border bg-warning-soft rounded-lg p-3 space-y-3">
       {contextLabel && (
-        <div className="text-[10px] font-medium uppercase tracking-wide text-yellow-700/70 dark:text-yellow-400/70">
+        <div className="text-[10px] font-medium uppercase tracking-wide text-warning-fg/70">
           {contextLabel}
         </div>
       )}
       <div className="flex items-start gap-2">
-        <HelpCircle className="h-4 w-4 text-yellow-600 dark:text-yellow-400 mt-1 flex-shrink-0" />
-        <div className="text-sm text-slate-700 dark:text-slate-200 prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1">
+        <HelpCircle className="h-4 w-4 text-warning-fg mt-1 flex-shrink-0" />
+        <div className="text-sm text-fg-secondary prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:my-1 [&_ol]:my-1">
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             urlTransform={toAppRelativeUrl}
@@ -94,13 +94,13 @@ export function ClarificationPrompt({
               return (
                 <label
                   key={option}
-                  className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200 cursor-pointer select-none"
+                  className="flex items-center gap-2 text-sm text-fg-secondary cursor-pointer select-none"
                 >
                   <input
                     type="checkbox"
                     checked={isOn}
                     onChange={() => toggle(option)}
-                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-cyan-600 dark:text-cyan-400 focus:ring-cyan-500"
+                    className="h-4 w-4 rounded border-border-strong text-accent-fg focus:ring-ring"
                   />
                   <span>{option}</span>
                 </label>
@@ -179,7 +179,7 @@ export function ClarificationPrompt({
       )}
 
       {answered && (
-        <p className="text-xs text-slate-400 pl-6">Answer submitted</p>
+        <p className="text-xs text-fg-subtle pl-6">Answer submitted</p>
       )}
     </div>
   )

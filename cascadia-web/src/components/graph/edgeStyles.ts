@@ -29,8 +29,8 @@ export type GraphEdgeKind =
   'relationship' | 'usage' | 'physical' | 'file' | 'scope' | 'architecture'
 
 /**
- * Edge colours, picked to stay legible against both the light (`bg-slate-50`)
- * and dark (`bg-slate-950`) graph canvases. Containment sits one step lighter
+ * Edge colours, picked to stay legible against both the light (`bg-surface-muted`)
+ * and dark (`bg-surface-inverse`) graph canvases. Containment sits one step lighter
  * than relationships so the organizational scaffolding recedes behind the
  * engineering data drawn on top of it.
  */

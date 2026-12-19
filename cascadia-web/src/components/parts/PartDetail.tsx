@@ -615,7 +615,7 @@ export function PartDetail({
           badges={
             <>
               {!isCreateMode && isLoadingVersion && (
-                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
               )}
               {!isCreateMode && (
                 <StateBadge itemType="Part" state={currentPart.state} />
@@ -634,7 +634,7 @@ export function PartDetail({
               {hasVariants && Boolean(currentPart.optionModel) && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
+                  className="text-sm text-accent-fg border-accent"
                   title="This part has option families; its BOM lines can carry option conditions"
                 >
                   Configurable
@@ -652,7 +652,7 @@ export function PartDetail({
               {!isCreateMode && editLock.status?.isCheckedOut && (
                 <Badge
                   variant="outline"
-                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                  className="text-sm text-warning-fg border-warning-border"
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe

@@ -47,8 +47,8 @@ export function CadGenerationSettingsCard() {
     return (
       <Card>
         <CardContent className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-slate-400 mr-2" />
-          <span className="text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-6 h-6 animate-spin text-fg-subtle mr-2" />
+          <span className="text-fg-secondary">
             Loading CAD generation settings...
           </span>
         </CardContent>
@@ -59,7 +59,7 @@ export function CadGenerationSettingsCard() {
   if (!data) {
     return (
       <Card>
-        <CardContent className="flex items-center justify-center gap-2 py-12 text-red-600 dark:text-red-400">
+        <CardContent className="flex items-center justify-center gap-2 py-12 text-danger-fg">
           <AlertCircle className="w-4 h-4" />
           Failed to load CAD generation settings
         </CardContent>
@@ -170,15 +170,15 @@ function CadGenerationSettingsForm({
     <>
       {/* No provider, nothing to call */}
       {!aiConfigured && (
-        <Card className="border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30">
+        <Card className="border-warning-border bg-warning-soft">
           <CardContent className="pt-6">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <AlertTriangle className="w-5 h-5 text-warning-fg mt-0.5" />
               <div>
-                <p className="font-medium text-amber-900 dark:text-amber-100">
+                <p className="font-medium text-warning-fg">
                   No AI provider configured
                 </p>
-                <p className="text-sm text-amber-700 dark:text-amber-300 mt-1">
+                <p className="text-sm text-warning-fg mt-1">
                   CAD generation uses the AI provider configured above. Until
                   one is set and enabled, every generation fails before it
                   starts.
@@ -194,12 +194,12 @@ function CadGenerationSettingsForm({
         <CardHeader>
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Box className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+              <Box className="w-5 h-5 text-fg-secondary" />
               <CardTitle>AI CAD Generation</CardTitle>
             </div>
             <div className="flex items-center gap-3">
               <span
-                className={`text-sm ${enabled ? 'text-green-600 dark:text-green-400' : 'text-slate-500'}`}
+                className={`text-sm ${enabled ? 'text-success-fg' : 'text-fg-muted'}`}
               >
                 {enabled ? 'Enabled' : 'Disabled'}
               </span>
@@ -219,7 +219,7 @@ function CadGenerationSettingsForm({
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <SlidersHorizontal className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+            <SlidersHorizontal className="w-5 h-5 text-fg-secondary" />
             <CardTitle>Agent Budget</CardTitle>
           </div>
           <CardDescription>
@@ -243,12 +243,12 @@ function CadGenerationSettingsForm({
               onChange={(e) => setMaxIterations(e.target.value)}
               className="max-w-xs"
             />
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-fg-muted">
               {CAD_GENERATION_LIMITS.maxIterations.min}–
               {CAD_GENERATION_LIMITS.maxIterations.max}. The agent stops early
               once a run produces valid geometry.
               {parsedIterations === null && (
-                <span className="text-red-600 dark:text-red-400">
+                <span className="text-danger-fg">
                   {' '}
                   Enter a whole number in range.
                 </span>
@@ -269,13 +269,13 @@ function CadGenerationSettingsForm({
               onChange={(e) => setScriptTimeoutSeconds(e.target.value)}
               className="max-w-xs"
             />
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-fg-muted">
               {CAD_GENERATION_LIMITS.scriptTimeoutSeconds.min}–
               {CAD_GENERATION_LIMITS.scriptTimeoutSeconds.max}. Wall-clock
               budget for one FreeCAD run, on top of FreeCAD&apos;s own start-up.
               Raise it for parts with heavy booleans or lofts.
               {parsedTimeout === null && (
-                <span className="text-red-600 dark:text-red-400">
+                <span className="text-danger-fg">
                   {' '}
                   Enter a whole number in range.
                 </span>
@@ -289,7 +289,7 @@ function CadGenerationSettingsForm({
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <TestTube className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+            <TestTube className="w-5 h-5 text-fg-secondary" />
             <CardTitle>FreeCAD Worker</CardTitle>
           </div>
           <CardDescription>
@@ -313,19 +313,19 @@ function CadGenerationSettingsForm({
               {testing ? 'Waiting for the worker...' : 'Test FreeCAD worker'}
             </Button>
             {testStatus === 'success' && (
-              <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+              <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
                 {testMessage}
               </span>
             )}
             {testStatus === 'error' && (
-              <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+              <span className="flex items-center gap-1 text-sm text-danger-fg">
                 <AlertCircle className="w-4 h-4" />
                 {testMessage}
               </span>
             )}
           </div>
-          <p className="text-sm text-slate-500 mt-3">
+          <p className="text-sm text-fg-muted mt-3">
             Start it locally with{' '}
             <Badge variant="outline" className="font-mono">
               npm run freecad:worker:dev
@@ -350,13 +350,13 @@ function CadGenerationSettingsForm({
           {save.isPending ? 'Saving...' : 'Save Configuration'}
         </Button>
         {saveStatus === 'success' && (
-          <span className="flex items-center gap-1 text-sm text-green-600 dark:text-green-400">
+          <span className="flex items-center gap-1 text-sm text-success-fg">
             <CheckCircle className="w-4 h-4" />
             Settings saved successfully!
           </span>
         )}
         {save.error && (
-          <span className="flex items-center gap-1 text-sm text-red-600 dark:text-red-400">
+          <span className="flex items-center gap-1 text-sm text-danger-fg">
             <AlertCircle className="w-4 h-4" />
             {save.error.message}
           </span>

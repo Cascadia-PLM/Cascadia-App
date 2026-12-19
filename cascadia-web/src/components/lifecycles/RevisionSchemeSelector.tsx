@@ -155,7 +155,7 @@ export function RevisionSchemeSelector({
         </div>
       )}
 
-      <div className="text-xs text-slate-500 dark:text-slate-400">
+      <div className="text-xs text-fg-muted">
         Preview: {getPreview(schemeType, prefix, startAt)}
       </div>
     </div>

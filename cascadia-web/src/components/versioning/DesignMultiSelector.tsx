@@ -174,8 +174,8 @@ function DesignCheckboxItem({
     <label
       className={cn(
         'flex items-center gap-3 px-2 py-2 rounded-md cursor-pointer',
-        'hover:bg-slate-100 dark:hover:bg-slate-800',
-        checked && 'bg-slate-50 dark:bg-slate-900',
+        'hover:bg-surface-muted',
+        checked && 'bg-surface-muted',
       )}
     >
       <Checkbox checked={checked} onCheckedChange={onToggle} />

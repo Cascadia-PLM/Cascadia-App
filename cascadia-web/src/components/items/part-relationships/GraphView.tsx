@@ -32,19 +32,17 @@ export function GraphView({
     <Card>
       <CardContent className="pt-6">
         {/* Graph Controls */}
-        <div className="flex items-center justify-between mb-4 pb-4 border-b border-slate-300 dark:border-slate-700">
+        <div className="flex items-center justify-between mb-4 pb-4 border-b border-border-strong">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <label className="text-sm text-slate-600 dark:text-slate-400">
-                Mode:
-              </label>
+              <label className="text-sm text-fg-secondary">Mode:</label>
               <select
                 value={graph.direction}
                 onChange={(e) =>
                   graph.setDirection(e.target.value as DirectionMode)
                 }
                 disabled={graph.loading}
-                className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
               >
                 <option value="all">All relationships</option>
                 <option value="outgoing">Uses (outgoing)</option>
@@ -52,14 +50,12 @@ export function GraphView({
               </select>
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-sm text-slate-600 dark:text-slate-400">
-                Depth:
-              </label>
+              <label className="text-sm text-fg-secondary">Depth:</label>
               <select
                 value={graph.depth}
                 onChange={(e) => graph.setDepth(parseInt(e.target.value, 10))}
                 disabled={graph.loading}
-                className="text-sm rounded-md border border-slate-300 bg-white px-2 py-1 text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="text-sm rounded-md border border-border-strong bg-surface px-2 py-1 text-fg"
               >
                 <option value={0}>This item only</option>
                 <option value={1}>1 level</option>
@@ -84,9 +80,9 @@ export function GraphView({
 
         {/* Relationship Type Filter */}
         {graph.availableTypes.length > 0 && (
-          <div className="mb-4 pb-4 border-b border-slate-300 dark:border-slate-700">
+          <div className="mb-4 pb-4 border-b border-border-strong">
             <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <label className="text-sm font-medium text-fg-secondary">
                 Relationship Types:
               </label>
               <div className="flex gap-2">
@@ -94,11 +90,11 @@ export function GraphView({
                   type="button"
                   onClick={() => graph.clearTypes()}
                   disabled={graph.loading || graph.selectedTypes.length === 0}
-                  className="text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   All
                 </button>
-                <span className="text-xs text-slate-400">|</span>
+                <span className="text-xs text-fg-subtle">|</span>
                 <button
                   type="button"
                   onClick={graph.selectAllTypes}
@@ -106,7 +102,7 @@ export function GraphView({
                     graph.loading ||
                     graph.selectedTypes.length === graph.availableTypes.length
                   }
-                  className="text-xs text-cyan-600 hover:text-cyan-700 dark:text-cyan-400 dark:hover:text-cyan-300 disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   None
                 </button>
@@ -124,10 +120,10 @@ export function GraphView({
                     ${
                       graph.selectedTypes.length === 0 ||
                       graph.selectedTypes.includes(type)
-                        ? 'bg-cyan-100 dark:bg-cyan-900 border-cyan-500 text-cyan-700 dark:text-cyan-300'
-                        : 'bg-slate-100 dark:bg-slate-800 border-slate-300 dark:border-slate-600 text-slate-500 dark:text-slate-400'
+                        ? 'bg-accent-soft border-accent text-accent-fg'
+                        : 'bg-surface-muted border-border-strong text-fg-muted'
                     }
-                    ${graph.loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-cyan-600 cursor-pointer'}
+                    ${graph.loading ? 'opacity-50 cursor-not-allowed' : 'hover:border-accent cursor-pointer'}
                   `}
                 >
                   {type}
@@ -140,7 +136,7 @@ export function GraphView({
         {/* Graph Display */}
         {graph.error ? (
           <div className="text-center py-8">
-            <p className="text-red-500 dark:text-red-400">{graph.error}</p>
+            <p className="text-danger-fg">{graph.error}</p>
             <Button
               variant="outline"
               size="sm"
@@ -152,16 +148,14 @@ export function GraphView({
             </Button>
           </div>
         ) : graph.loading && graph.nodes.length === 0 ? (
-          <div className="flex items-center justify-center py-12 text-slate-500">
+          <div className="flex items-center justify-center py-12 text-fg-muted">
             <RefreshCw className="h-6 w-6 animate-spin mr-2" />
             Loading graph...
           </div>
         ) : graph.nodes.length === 0 ? (
           <div className="text-center py-8">
-            <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-            <p className="text-slate-500 dark:text-slate-400">
-              No relationships found
-            </p>
+            <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
+            <p className="text-fg-muted">No relationships found</p>
           </div>
         ) : (
           <FullscreenGraphWrapper
@@ -181,7 +175,7 @@ export function GraphView({
               </Button>
             }
             footer={
-              <div className="text-sm text-slate-600 dark:text-slate-400">
+              <div className="text-sm text-fg-secondary">
                 <p>
                   Showing {graph.nodes.length} item
                   {graph.nodes.length !== 1 ? 's' : ''} and {graph.edges.length}{' '}
@@ -201,7 +195,7 @@ export function GraphView({
               </div>
             }
           >
-            <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+            <div className="h-full border rounded-lg bg-surface-muted">
               <ReactFlow
                 nodes={graph.nodes}
                 edges={graph.edges}

@@ -143,7 +143,7 @@ export function ImageGallery({
   if (isLoading) {
     return (
       <div className={cn('text-center py-12', className)}>
-        <p className="text-slate-600 dark:text-slate-400">Loading images...</p>
+        <p className="text-fg-secondary">Loading images...</p>
       </div>
     )
   }
@@ -151,11 +151,9 @@ export function ImageGallery({
   if (images.length === 0) {
     return (
       <div className={cn('text-center py-12', className)}>
-        <ImageIcon className="w-16 h-16 mx-auto mb-4 text-slate-300 dark:text-slate-600" />
-        <p className="text-slate-600 dark:text-slate-400">
-          No images attached to this item
-        </p>
-        <p className="text-sm text-slate-500 dark:text-slate-500 mt-1">
+        <ImageIcon className="w-16 h-16 mx-auto mb-4 text-fg-subtle" />
+        <p className="text-fg-secondary">No images attached to this item</p>
+        <p className="text-sm text-fg-muted mt-1">
           Upload an image on the Details tab to start a gallery
         </p>
       </div>
@@ -173,9 +171,9 @@ export function ImageGallery({
             type="button"
             onClick={() => setOpenIndex(index)}
             title={image.originalFileName}
-            className="group text-left rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-950 hover:border-cyan-500 dark:hover:border-cyan-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-600 dark:focus-visible:ring-cyan-300"
+            className="group text-left rounded-lg border border-border overflow-hidden bg-surface hover:border-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <div className="aspect-square bg-slate-100 dark:bg-slate-900">
+            <div className="aspect-square bg-surface-muted">
               <img
                 src={imageUrl(image.id)}
                 alt={image.originalFileName}
@@ -184,11 +182,11 @@ export function ImageGallery({
               />
             </div>
             <div className="p-2 space-y-1">
-              <p className="text-sm font-medium truncate text-slate-900 dark:text-white">
+              <p className="text-sm font-medium truncate text-fg">
                 {image.originalFileName}
               </p>
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-500 dark:text-slate-400">
+                <span className="text-xs text-fg-muted">
                   {formatFileSize(image.fileSize)}
                 </span>
                 {image.isItemThumbnail && (
@@ -226,7 +224,7 @@ export function ImageGallery({
               </DialogDescription>
             </div>
 
-            <div className="relative flex items-center justify-center bg-slate-100 dark:bg-slate-900 rounded-md">
+            <div className="relative flex items-center justify-center bg-surface-muted rounded-md">
               <img
                 src={imageUrl(openImage.id)}
                 alt={openImage.originalFileName}

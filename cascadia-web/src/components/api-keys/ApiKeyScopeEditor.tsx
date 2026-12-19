@@ -153,7 +153,7 @@ export function ApiKeyScopeEditor({
       </div>
 
       {/* Permission scope */}
-      <div className="space-y-3 border-t border-slate-200 dark:border-slate-700 pt-4">
+      <div className="space-y-3 border-t border-border pt-4">
         <div className="flex items-start gap-3">
           <Switch
             id="restrict-permissions"
@@ -172,9 +172,9 @@ export function ApiKeyScopeEditor({
         </div>
 
         {value.restrictPermissions && (
-          <div className="pl-11 max-h-72 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded">
+          <div className="pl-11 max-h-72 overflow-y-auto border border-border rounded">
             <table className="w-full text-xs">
-              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800">
+              <thead className="sticky top-0 bg-surface-muted">
                 <tr>
                   <th className="text-left p-2 font-medium">Resource</th>
                   {PERMISSION_ACTIONS.map((action) => (
@@ -188,10 +188,7 @@ export function ApiKeyScopeEditor({
                 {RESOURCE_TYPES.filter(resourceEnabled).map((resource) => {
                   const actions = value.permissions[resource] ?? []
                   return (
-                    <tr
-                      key={resource}
-                      className="border-t border-slate-100 dark:border-slate-800"
-                    >
+                    <tr key={resource} className="border-t border-border">
                       <td className="p-2">
                         <label className="flex items-center gap-2 capitalize cursor-pointer">
                           <Checkbox
@@ -221,7 +218,7 @@ export function ApiKeyScopeEditor({
 
         {value.restrictPermissions &&
           Object.keys(value.permissions).length === 0 && (
-            <p className="pl-11 text-xs text-amber-600 dark:text-amber-400">
+            <p className="pl-11 text-xs text-warning-fg">
               No permissions selected — this key can authenticate but will be
               denied at every permission gate.
             </p>

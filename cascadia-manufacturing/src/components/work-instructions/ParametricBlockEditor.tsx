@@ -103,19 +103,17 @@ export function ParametricBlockEditor({
       {/* Part selection */}
       <div className="space-y-3">
         <div>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+          <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Part
           </label>
           {selectedPart ? (
-            <div className="flex items-center gap-2 p-2 bg-white dark:bg-slate-800 rounded border">
+            <div className="flex items-center gap-2 p-2 bg-surface rounded border">
               <Link2 className="h-4 w-4 text-purple-500" />
               <span className="font-medium text-sm">
                 {selectedPart.itemNumber}
               </span>
-              <span className="text-sm text-slate-500">
-                {selectedPart.name}
-              </span>
-              <span className="text-xs text-slate-400">
+              <span className="text-sm text-fg-muted">{selectedPart.name}</span>
+              <span className="text-xs text-fg-subtle">
                 Rev {selectedPart.revision}
               </span>
               <Button
@@ -131,12 +129,12 @@ export function ParametricBlockEditor({
                   })
                 }}
               >
-                <Trash2 className="h-3 w-3 text-red-500" />
+                <Trash2 className="h-3 w-3 text-danger-fg" />
               </Button>
             </div>
           ) : (
             <div className="relative">
-              <Search className="absolute left-2 top-2.5 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-2 top-2.5 h-4 w-4 text-fg-subtle" />
               <Input
                 value={partSearch}
                 onChange={(e) => setPartSearch(e.target.value)}
@@ -144,21 +142,21 @@ export function ParametricBlockEditor({
                 className="pl-8"
               />
               {searching && (
-                <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-slate-400" />
+                <Loader2 className="absolute right-2 top-2.5 h-4 w-4 animate-spin text-fg-subtle" />
               )}
               {searchResults.length > 0 && (
-                <div className="absolute z-10 w-full mt-1 bg-white dark:bg-slate-800 border rounded-lg shadow-lg max-h-48 overflow-auto">
+                <div className="absolute z-10 w-full mt-1 bg-surface border rounded-lg shadow-lg max-h-48 overflow-auto">
                   {searchResults.map((part) => (
                     <button
                       key={part.id}
-                      className="w-full text-left px-3 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm"
+                      className="w-full text-left px-3 py-2 hover:bg-surface-muted text-sm"
                       onClick={() => handleSelectPart(part)}
                     >
                       <span className="font-medium">{part.itemNumber}</span>
                       {part.name && (
-                        <span className="text-slate-500 ml-2">{part.name}</span>
+                        <span className="text-fg-muted ml-2">{part.name}</span>
                       )}
-                      <span className="text-xs text-slate-400 ml-2">
+                      <span className="text-xs text-fg-subtle ml-2">
                         Rev {part.revision}
                       </span>
                     </button>
@@ -172,17 +170,17 @@ export function ParametricBlockEditor({
         {/* Attribute selection */}
         {block.partId && (
           <div>
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+            <label className="text-xs font-medium text-fg-secondary mb-1 block">
               Attribute
             </label>
             {loadingAttrs ? (
-              <div className="flex items-center gap-2 text-sm text-slate-500">
+              <div className="flex items-center gap-2 text-sm text-fg-muted">
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Loading attributes...
               </div>
             ) : (
               <select
-                className="w-full border rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:border-slate-600"
+                className="w-full border rounded px-3 py-2 text-sm bg-surface border-border-strong"
                 value={block.attributePath || ''}
                 onChange={(e) => handleSelectAttribute(e.target.value)}
               >
@@ -201,7 +199,7 @@ export function ParametricBlockEditor({
         {/* Label & Unit */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+            <label className="text-xs font-medium text-fg-secondary mb-1 block">
               Label (optional)
             </label>
             <Input
@@ -211,7 +209,7 @@ export function ParametricBlockEditor({
             />
           </div>
           <div>
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+            <label className="text-xs font-medium text-fg-secondary mb-1 block">
               Unit (optional)
             </label>
             <Input
@@ -224,7 +222,7 @@ export function ParametricBlockEditor({
 
         {/* Fallback */}
         <div>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+          <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Fallback value (shown when part unavailable)
           </label>
           <Input
@@ -238,8 +236,8 @@ export function ParametricBlockEditor({
 
         {/* Live preview */}
         {block.partId && block.attributePath && (
-          <div className="mt-2 p-3 bg-white dark:bg-slate-800 rounded border">
-            <span className="text-xs text-slate-500 block mb-1">Preview</span>
+          <div className="mt-2 p-3 bg-surface rounded border">
+            <span className="text-xs text-fg-muted block mb-1">Preview</span>
             <div className="flex items-center gap-2">
               {block.label && (
                 <span className="text-sm font-medium text-purple-700 dark:text-purple-300">
@@ -265,7 +263,7 @@ export function ParametricBlockEditor({
         className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
         onClick={onDelete}
       >
-        <Trash2 className="h-4 w-4 text-red-500" />
+        <Trash2 className="h-4 w-4 text-danger-fg" />
       </Button>
     </div>
   )

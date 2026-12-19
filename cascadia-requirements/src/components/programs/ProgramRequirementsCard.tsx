@@ -95,11 +95,11 @@ export function ProgramRequirementsCard({ programId }: { programId: string }) {
                         to="/designs/$id"
                         params={{ id: design.designId }}
                         search={{ tab: 'requirements' }}
-                        className="font-medium text-blue-600 hover:underline dark:text-blue-400"
+                        className="font-medium text-accent-fg hover:underline"
                       >
                         {design.designCode}
                       </Link>
-                      <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">
+                      <span className="ml-2 text-sm text-fg-muted">
                         {design.designName}
                       </span>
                     </TableCell>
@@ -155,7 +155,7 @@ export function ProgramRequirementsCard({ programId }: { programId: string }) {
 
           {rollup.openGaps.length > 0 && (
             <div>
-              <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-300">
+              <p className="mb-2 text-sm font-medium text-fg-secondary">
                 Open gaps, most important first
               </p>
               <ul className="space-y-1">
@@ -167,16 +167,14 @@ export function ProgramRequirementsCard({ programId }: { programId: string }) {
                     <ItemLink
                       itemType="Requirement"
                       itemId={gap.requirementId}
-                      className="font-mono text-blue-600 hover:underline dark:text-blue-400"
+                      className="font-mono text-accent-fg hover:underline"
                     >
                       {gap.itemNumber}
                     </ItemLink>
-                    <span className="text-slate-700 dark:text-slate-300">
-                      {gap.name}
-                    </span>
+                    <span className="text-fg-secondary">{gap.name}</span>
                     <Badge variant="outline">{GAP_LABELS[gap.gapType]}</Badge>
                     {gap.priority && (
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                      <span className="text-xs text-fg-muted">
                         {gap.priority} · {gap.designCode}
                       </span>
                     )}
@@ -184,7 +182,7 @@ export function ProgramRequirementsCard({ programId }: { programId: string }) {
                 ))}
               </ul>
               {rollup.openGapsTotal > GAPS_SHOWN && (
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-2 text-xs text-fg-muted">
                   {rollup.openGapsTotal - GAPS_SHOWN} more on the designs'
                   Requirements tabs.
                 </p>

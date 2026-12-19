@@ -80,8 +80,8 @@ export function ApprovalStatusPanel({
       <Card>
         <CardContent className="py-8">
           <div className="flex items-center justify-center gap-2">
-            <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-            <span className="text-slate-500">Loading approvals...</span>
+            <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
+            <span className="text-fg-muted">Loading approvals...</span>
           </div>
         </CardContent>
       </Card>
@@ -92,7 +92,7 @@ export function ApprovalStatusPanel({
     return (
       <Card>
         <CardContent className="py-8">
-          <p className="text-center text-slate-500 dark:text-slate-400">
+          <p className="text-center text-fg-muted">
             No approval information available
           </p>
         </CardContent>
@@ -119,7 +119,7 @@ export function ApprovalStatusPanel({
         </CardHeader>
         <CardContent className="space-y-3">
           {states.length === 0 ? (
-            <p className="text-sm text-slate-500 dark:text-slate-400 italic">
+            <p className="text-sm text-fg-muted italic">
               No approval requirements configured for this workflow
             </p>
           ) : (
@@ -194,23 +194,21 @@ function StateApprovalSection({
       <div
         className={`rounded-lg border ${
           isCurrentState
-            ? 'border-cyan-200 bg-cyan-50 dark:border-cyan-900 dark:bg-cyan-950'
+            ? 'border-accent bg-accent-soft'
             : isCompleted
-              ? 'border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950'
-              : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800'
+              ? 'border-success-border bg-success-soft'
+              : 'border-border-strong bg-surface-muted'
         }`}
       >
         <CollapsibleTrigger asChild>
           <button className="w-full px-4 py-3 flex items-center justify-between hover:opacity-80 transition-opacity">
             <div className="flex items-center gap-3">
               {isExpanded ? (
-                <ChevronDown className="h-4 w-4 text-slate-500" />
+                <ChevronDown className="h-4 w-4 text-fg-muted" />
               ) : (
-                <ChevronRight className="h-4 w-4 text-slate-500" />
+                <ChevronRight className="h-4 w-4 text-fg-muted" />
               )}
-              <span className="font-medium text-slate-900 dark:text-white">
-                {state.stateName}
-              </span>
+              <span className="font-medium text-fg">{state.stateName}</span>
               {isCurrentState && (
                 <Badge variant="default" className="text-xs">
                   Current
@@ -229,12 +227,12 @@ function StateApprovalSection({
             </div>
             <div className="flex items-center gap-2">
               {hasApprovers && (
-                <span className="text-sm text-slate-500 dark:text-slate-400">
+                <span className="text-sm text-fg-muted">
                   {state.approvedCount}/{state.requiredCount} required
                 </span>
               )}
               {state.isComplete && hasApprovers && (
-                <Check className="h-4 w-4 text-green-500" />
+                <Check className="h-4 w-4 text-success-fg" />
               )}
             </div>
           </button>
@@ -243,7 +241,7 @@ function StateApprovalSection({
         <CollapsibleContent>
           <div className="px-4 pb-4 pt-1 space-y-3">
             {!hasApprovers ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400 italic">
+              <p className="text-sm text-fg-muted italic">
                 No approvers configured for this state
               </p>
             ) : (
@@ -251,7 +249,7 @@ function StateApprovalSection({
                 {/* Required Approvers */}
                 {state.requiredApprovers.length > 0 && (
                   <div className="space-y-2">
-                    <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    <h4 className="text-xs font-medium text-fg-muted uppercase tracking-wide">
                       Required Approvals
                     </h4>
                     {state.requiredApprovers.map((approver, idx) => (
@@ -263,7 +261,7 @@ function StateApprovalSection({
                 {/* Optional Approvers */}
                 {state.optionalApprovers.length > 0 && (
                   <div className="space-y-2">
-                    <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide">
+                    <h4 className="text-xs font-medium text-fg-muted uppercase tracking-wide">
                       Optional Approvals
                     </h4>
                     {state.optionalApprovers.map((approver, idx) => (
@@ -274,7 +272,7 @@ function StateApprovalSection({
 
                 {/* Approve Button */}
                 {isCurrentState && canApprove?.canApprove && (
-                  <div className="pt-2 border-t border-slate-300 dark:border-slate-700">
+                  <div className="pt-2 border-t border-border-strong">
                     <Button size="sm" onClick={onApprove}>
                       <Check className="h-4 w-4 mr-2" />
                       Submit Approval
@@ -284,8 +282,8 @@ function StateApprovalSection({
 
                 {/* Already voted message */}
                 {isCurrentState && canApprove?.alreadyVoted && (
-                  <div className="pt-2 border-t border-slate-300 dark:border-slate-700">
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
+                  <div className="pt-2 border-t border-border-strong">
+                    <p className="text-sm text-fg-muted">
                       You have already voted:{' '}
                       <Badge
                         variant={
@@ -325,21 +323,21 @@ function ApproverRow({ approver }: ApproverRowProps) {
   const hasVoted = approver.vote !== null && approver.vote !== undefined
 
   return (
-    <div className="flex items-start gap-3 p-2 rounded-md bg-white dark:bg-slate-900">
+    <div className="flex items-start gap-3 p-2 rounded-md bg-surface">
       <div className="flex-shrink-0 mt-0.5">
         {hasVoted ? (
           approver.vote === 'approved' ? (
-            <div className="w-5 h-5 rounded-full bg-green-100 dark:bg-green-900 flex items-center justify-center">
-              <Check className="h-3 w-3 text-green-600 dark:text-green-400" />
+            <div className="w-5 h-5 rounded-full bg-success-soft flex items-center justify-center">
+              <Check className="h-3 w-3 text-success-fg" />
             </div>
           ) : (
-            <div className="w-5 h-5 rounded-full bg-red-100 dark:bg-red-900 flex items-center justify-center">
-              <X className="h-3 w-3 text-red-600 dark:text-red-400" />
+            <div className="w-5 h-5 rounded-full bg-danger-soft flex items-center justify-center">
+              <X className="h-3 w-3 text-danger-fg" />
             </div>
           )
         ) : (
-          <div className="w-5 h-5 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
-            <Clock className="h-3 w-3 text-slate-400" />
+          <div className="w-5 h-5 rounded-full bg-surface-muted flex items-center justify-center">
+            <Clock className="h-3 w-3 text-fg-subtle" />
           </div>
         )}
       </div>
@@ -347,20 +345,20 @@ function ApproverRow({ approver }: ApproverRowProps) {
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2">
           {approver.approverType === 'role' ? (
-            <Users className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+            <Users className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
           ) : (
-            <User className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+            <User className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
           )}
-          <span className="text-sm font-medium text-slate-900 dark:text-white truncate">
+          <span className="text-sm font-medium text-fg truncate">
             {approver.approverName}
           </span>
-          <span className="text-xs text-slate-500">
+          <span className="text-xs text-fg-muted">
             ({approver.approverType})
           </span>
         </div>
 
         {hasVoted && approver.votedBy && (
-          <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <div className="mt-1 text-xs text-fg-muted">
             {approver.vote === 'approved' ? 'Approved' : 'Rejected'} by{' '}
             {approver.votedBy.name}
             {approver.votedAt && (
@@ -370,12 +368,12 @@ function ApproverRow({ approver }: ApproverRowProps) {
         )}
 
         {approver.comments && (
-          <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 italic">
+          <p className="mt-1 text-xs text-fg-secondary italic">
             "{approver.comments}"
           </p>
         )}
 
-        {!hasVoted && <span className="text-xs text-slate-400">Pending</span>}
+        {!hasVoted && <span className="text-xs text-fg-subtle">Pending</span>}
       </div>
     </div>
   )

@@ -176,18 +176,18 @@ function ChangeOrderHistoryGraphViewInner({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
       </div>
     )
   }
 
   if (error || !graphData) {
     return (
-      <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+      <Card className="border-warning-border bg-warning-soft">
         <CardContent className="py-4">
           <div className="flex items-center gap-3">
-            <AlertCircle className="h-5 w-5 text-amber-500" />
-            <p className="text-amber-700 dark:text-amber-300">
+            <AlertCircle className="h-5 w-5 text-warning-fg" />
+            <p className="text-warning-fg">
               {error || 'No history data available'}
             </p>
           </div>
@@ -201,11 +201,9 @@ function ChangeOrderHistoryGraphViewInner({
       <Card>
         <CardContent className="py-12">
           <div className="text-center space-y-3">
-            <GitBranch className="h-12 w-12 mx-auto text-slate-400" />
-            <h3 className="text-lg font-medium text-slate-900 dark:text-white">
-              No ECO Branches
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            <GitBranch className="h-12 w-12 mx-auto text-fg-subtle" />
+            <h3 className="text-lg font-medium text-fg">No ECO Branches</h3>
+            <p className="text-sm text-fg-secondary max-w-md mx-auto">
               This ECO has not been submitted yet. ECO branches are created when
               the ECO is submitted for review.
             </p>
@@ -222,25 +220,25 @@ function ChangeOrderHistoryGraphViewInner({
   const legend = (
     <div className="flex items-center gap-4 text-xs">
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded-full bg-green-500" />
-        <span className="text-slate-600 dark:text-slate-400">main</span>
+        <div className="w-3 h-3 rounded-full bg-success" />
+        <span className="text-fg-secondary">main</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded-full bg-orange-500" />
-        <span className="text-slate-600 dark:text-slate-400">
+        <div className="w-3 h-3 rounded-full bg-warning" />
+        <span className="text-fg-secondary">
           {selectedDesign?.branchName || 'Change-order branch'}
         </span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-6 h-0.5 bg-slate-400" />
-        <span className="text-slate-600 dark:text-slate-400">parent</span>
+        <div className="w-6 h-0.5 bg-surface-stronger" />
+        <span className="text-fg-secondary">parent</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div
-          className="w-6 h-0.5 bg-orange-500"
+          className="w-6 h-0.5 bg-warning"
           style={{ borderStyle: 'dashed' }}
         />
-        <span className="text-slate-600 dark:text-slate-400">merge</span>
+        <span className="text-fg-secondary">merge</span>
       </div>
     </div>
   )
@@ -285,7 +283,7 @@ function ChangeOrderHistoryGraphViewInner({
         inlineHeight="600px"
         footer={legend}
       >
-        <div className="h-full rounded-lg border border-slate-300 dark:border-slate-800 overflow-hidden">
+        <div className="h-full rounded-lg border border-border-strong overflow-hidden">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -299,14 +297,14 @@ function ChangeOrderHistoryGraphViewInner({
             nodesDraggable={false}
             nodesConnectable={false}
             elementsSelectable={true}
-            className="bg-slate-50 dark:bg-slate-950"
+            className="bg-surface-muted"
           >
             <Background gap={20} size={1} />
             <Controls showInteractive={false} />
             <MiniMap
               nodeColor={getMinimapNodeColor}
               maskColor="rgba(0, 0, 0, 0.1)"
-              className="!bg-white dark:!bg-slate-900 !border-slate-300 dark:!border-slate-700"
+              className="!bg-surface !border-border-strong"
             />
           </ReactFlow>
         </div>

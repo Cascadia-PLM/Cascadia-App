@@ -26,33 +26,31 @@ export function HistoricalViewBanner({
   }
 
   return (
-    <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-4 mb-6">
+    <div className="bg-warning-soft border border-warning-border rounded-lg p-4 mb-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-amber-100 dark:bg-amber-900/40 rounded-full">
-            <Clock className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+          <div className="p-2 bg-warning-soft rounded-full">
+            <Clock className="h-5 w-5 text-warning-fg" />
           </div>
           <div>
-            <h3 className="font-semibold text-amber-800 dark:text-amber-200">
+            <h3 className="font-semibold text-warning-fg">
               VIEWING HISTORICAL STATE
             </h3>
-            <p className="text-sm text-amber-700 dark:text-amber-300">
-              {getContextLabel()}
-            </p>
+            <p className="text-sm text-warning-fg">{getContextLabel()}</p>
           </div>
         </div>
 
         <Button
           variant="outline"
           onClick={onReturnToCurrent}
-          className="border-amber-300 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/40"
+          className="border-warning-border text-warning-fg hover:bg-warning-soft"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
           Return to Current
         </Button>
       </div>
 
-      <div className="mt-3 text-sm text-amber-600 dark:text-amber-400">
+      <div className="mt-3 text-sm text-warning-fg">
         All data shown reflects the state at this point in time. Edit and create
         actions are disabled.
       </div>

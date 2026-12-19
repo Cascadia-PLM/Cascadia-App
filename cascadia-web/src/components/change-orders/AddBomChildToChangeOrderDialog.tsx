@@ -144,13 +144,11 @@ export function AddBomChildToChangeOrderDialog({
 
         <div className="space-y-4">
           {/* ECO BOM Change Info Banner */}
-          <div className="flex gap-3 p-3 bg-cyan-50 dark:bg-cyan-950/30 border border-cyan-200 dark:border-cyan-800 rounded-lg">
-            <Info className="h-5 w-5 text-cyan-600 dark:text-cyan-400 flex-shrink-0 mt-0.5" />
+          <div className="flex gap-3 p-3 bg-accent-soft border border-accent rounded-lg">
+            <Info className="h-5 w-5 text-accent-fg flex-shrink-0 mt-0.5" />
             <div className="text-sm">
-              <p className="font-medium text-cyan-900 dark:text-cyan-100">
-                BOM Change via ECO
-              </p>
-              <p className="text-cyan-700 dark:text-cyan-300 mt-0.5">
+              <p className="font-medium text-accent-fg">BOM Change via ECO</p>
+              <p className="text-accent-fg mt-0.5">
                 This BOM change will be tracked by the ECO. The child part will{' '}
                 <strong>not</strong> be automatically added as an affected item
                 - only the parent's BOM is being modified.
@@ -161,7 +159,7 @@ export function AddBomChildToChangeOrderDialog({
           {/* Source Selector */}
           <div>
             <Label className="text-sm font-medium mb-2 block">Source</Label>
-            <div className="flex gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+            <div className="flex gap-1 p-1 bg-surface-muted rounded-lg">
               {scopeOptions.map((option) => (
                 <button
                   key={option.value}
@@ -170,8 +168,8 @@ export function AddBomChildToChangeOrderDialog({
                   className={cn(
                     'flex-1 px-3 py-1.5 text-sm font-medium rounded-md transition-colors',
                     designScope === option.value
-                      ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white',
+                      ? 'bg-surface text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg',
                   )}
                 >
                   {option.label}
@@ -184,7 +182,7 @@ export function AddBomChildToChangeOrderDialog({
           <div>
             <Label>Search Parts</Label>
             <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
               <Input
                 type="text"
                 placeholder="Search by part number or name..."
@@ -196,21 +194,21 @@ export function AddBomChildToChangeOrderDialog({
           </div>
 
           {/* Search Results */}
-          <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-48 overflow-y-auto auto-hide-scroll">
+          <div className="border border-border-strong rounded-lg max-h-48 overflow-y-auto auto-hide-scroll">
             {searching ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 Searching...
               </div>
             ) : searchQuery.length < 2 ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 Type at least 2 characters to search
               </div>
             ) : searchResults.length === 0 ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 No parts found matching "{searchQuery}"
               </div>
             ) : (
-              <div className="divide-y divide-slate-200 dark:divide-slate-700">
+              <div className="divide-y divide-border">
                 {searchResults.map((item) => {
                   const isSelected = selectedItem?.id === item.id
                   return (
@@ -219,24 +217,22 @@ export function AddBomChildToChangeOrderDialog({
                       type="button"
                       onClick={() => setSelectedItem(item)}
                       className={cn(
-                        'w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors',
-                        isSelected && 'bg-cyan-50 dark:bg-cyan-950',
+                        'w-full px-4 py-3 text-left hover:bg-surface-muted transition-colors',
+                        isSelected && 'bg-accent-soft',
                       )}
                     >
                       <div className="flex items-center gap-2 flex-wrap">
                         <div
                           className={cn(
                             'flex-shrink-0 w-4 h-4 rounded-full border flex items-center justify-center',
-                            isSelected
-                              ? 'border-slate-900 dark:border-slate-50'
-                              : 'border-slate-300 dark:border-slate-600',
+                            isSelected ? 'border-fg' : 'border-border-strong',
                           )}
                         >
                           {isSelected && (
-                            <div className="w-2 h-2 rounded-full bg-slate-900 dark:bg-slate-50" />
+                            <div className="w-2 h-2 rounded-full bg-surface-inverse" />
                           )}
                         </div>
-                        <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                        <span className="font-medium text-sm text-fg">
                           {item.itemNumber}
                         </span>
                         <Badge variant="outline" className="text-xs">
@@ -251,7 +247,7 @@ export function AddBomChildToChangeOrderDialog({
                         {item.isExternal && item.designCode && (
                           <Badge
                             variant="outline"
-                            className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600"
+                            className="text-xs text-warning-fg border-warning-border"
                           >
                             <Link2 className="h-3 w-3 mr-1" />
                             {item.designCode}
@@ -259,7 +255,7 @@ export function AddBomChildToChangeOrderDialog({
                         )}
                       </div>
                       {item.name && (
-                        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1 ml-6">
+                        <p className="text-sm text-fg-secondary mt-1 ml-6">
                           {item.name}
                         </p>
                       )}
@@ -284,11 +280,11 @@ export function AddBomChildToChangeOrderDialog({
                   placeholder="1"
                   className={cn(
                     quantityInvalid &&
-                      'border-red-500 focus-visible:ring-red-500 dark:border-red-500',
+                      'border-danger focus-visible:ring-danger',
                   )}
                 />
                 {quantityInvalid && (
-                  <p className="mt-1 text-xs text-red-600 dark:text-red-400">
+                  <p className="mt-1 text-xs text-danger-fg">
                     A BOM line needs a decimal quantity, e.g. 4 or 2.5
                   </p>
                 )}

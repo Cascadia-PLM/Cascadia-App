@@ -71,11 +71,11 @@ function getActionLabel(action: string): string {
 function getActionColor(action: string): string {
   switch (action) {
     case 'delete':
-      return 'text-red-500'
+      return 'text-danger-fg'
     case 'transition':
-      return 'text-amber-500'
+      return 'text-warning-fg'
     default:
-      return 'text-cyan-500'
+      return 'text-accent-fg'
   }
 }
 
@@ -90,8 +90,8 @@ export function ConfirmationCard({
 }: ConfirmationCardProps) {
   if (responded && response === 'expired') {
     return (
-      <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-3 mt-2">
-        <div className="flex items-center gap-2 text-sm text-amber-700 dark:text-amber-300">
+      <div className="rounded-lg border border-warning-border bg-warning-soft p-3 mt-2">
+        <div className="flex items-center gap-2 text-sm text-warning-fg">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
           <span>
             This confirmation expired and nothing was changed. Ask again to get
@@ -109,28 +109,24 @@ export function ConfirmationCard({
         className={cn(
           'rounded-lg border p-3 mt-2',
           response === 'confirmed'
-            ? 'border-green-200 bg-green-50 dark:border-green-800 dark:bg-green-900/20'
-            : 'border-slate-300 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/50',
+            ? 'border-success-border bg-success-soft'
+            : 'border-border-strong bg-surface-muted',
         )}
       >
         <div className="flex items-center gap-2 text-sm">
           {response === 'confirmed' ? (
             <>
-              <Check className="h-4 w-4 text-green-500" />
-              <span className="text-green-700 dark:text-green-300">
-                Confirmed
-              </span>
+              <Check className="h-4 w-4 text-success-fg" />
+              <span className="text-success-fg">Confirmed</span>
             </>
           ) : (
             <>
-              <X className="h-4 w-4 text-slate-400" />
-              <span className="text-slate-500 dark:text-slate-400">
-                Cancelled
-              </span>
+              <X className="h-4 w-4 text-fg-subtle" />
+              <span className="text-fg-muted">Cancelled</span>
             </>
           )}
           {details && (
-            <span className="text-slate-500 dark:text-slate-400">
+            <span className="text-fg-muted">
               - {getActionLabel(details.action)}{' '}
               {details.itemType && details.itemType}{' '}
               {details.itemName && `"${details.itemName}"`}
@@ -142,28 +138,24 @@ export function ConfirmationCard({
   }
 
   return (
-    <div className="rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-800 dark:bg-amber-900/20 p-3 mt-2">
+    <div className="rounded-lg border border-warning-border bg-warning-soft p-3 mt-2">
       {/* Header */}
       <div className="flex items-start gap-2 mb-2">
         <AlertTriangle
           className={cn(
             'h-5 w-5 mt-0.5',
-            details ? getActionColor(details.action) : 'text-amber-500',
+            details ? getActionColor(details.action) : 'text-warning-fg',
           )}
         />
         <div className="flex-1">
-          <p className="font-medium text-slate-900 dark:text-slate-100 text-sm">
-            Confirm Action
-          </p>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
-            {message}
-          </p>
+          <p className="font-medium text-fg text-sm">Confirm Action</p>
+          <p className="text-fg-secondary text-sm mt-1">{message}</p>
         </div>
       </div>
 
       {/* Details */}
       {details && (
-        <div className="ml-7 mb-3 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+        <div className="ml-7 mb-3 text-xs text-fg-secondary space-y-1">
           {details.itemType && (
             <div>
               <span className="font-medium">Type:</span> {details.itemType}
@@ -202,7 +194,7 @@ export function ConfirmationCard({
           size="sm"
           onClick={onConfirm}
           disabled={disabled}
-          className="bg-cyan-600 hover:bg-cyan-700 text-white"
+          className="bg-accent hover:bg-accent-hover text-white"
         >
           <Check className="h-3.5 w-3.5 mr-1" />
           Confirm

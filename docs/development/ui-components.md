@@ -96,13 +96,17 @@ Each works with any colour utility: `bg-surface`, `text-fg-muted`,
 Two ramps sit under the tokens: `graphite` (the neutrals) and `blueprint` (the
 one accent). Components do not use the ramps directly.
 
-**The bridge.** Screens that have not moved yet still say `bg-slate-100` or
-`text-cyan-600`. `styles.css` points the stock `slate`, `gray` and `zinc`
-scales at graphite, and `cyan` and `blue` at blueprint, so those screens took
-the new palette without being edited. That is a migration aid. New code, and
-any class list a pull request is already rewriting, uses the tokens. The base
-components in `components/ui/` and the shell in `components/layout/` are fully
-on tokens and are the reference.
+**The lint rule.** Every screen is on the tokens, and `npm run lint` keeps it
+that way: `local/no-raw-palette-class` (in `scripts/eslint-rules/`) reports a
+class such as `bg-slate-100`, `text-red-600` or `border-amber-300` anywhere in
+the web package or a module package. It covers the neutrals and the families
+behind accent, danger, success and warning. Purple, violet and teal are still
+allowed: they are used as categorical colours (one colour per kind of thing)
+and have no token yet.
+
+`styles.css` still points the stock `slate`, `gray` and `zinc` scales at
+graphite, and `cyan` and `blue` at blueprint. That bridge carried unmigrated
+screens through the change of palette; nothing in the app depends on it now.
 
 Colours handed to a library as a literal (chart series, graph edges, the CAD
 viewer) are not covered by either mechanism and are still stock values.

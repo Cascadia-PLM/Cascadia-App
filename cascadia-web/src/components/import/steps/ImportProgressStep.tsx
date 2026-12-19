@@ -256,13 +256,9 @@ export function ImportProgressStep({
   if (error) {
     return (
       <div className="flex flex-col items-center justify-center py-12">
-        <XCircle className="h-12 w-12 text-red-500 mb-6" />
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
-          Import failed
-        </h3>
-        <p className="text-sm text-red-600 dark:text-red-400 max-w-md text-center">
-          {error}
-        </p>
+        <XCircle className="h-12 w-12 text-danger-fg mb-6" />
+        <h3 className="text-lg font-semibold text-fg mb-2">Import failed</h3>
+        <p className="text-sm text-danger-fg max-w-md text-center">{error}</p>
       </div>
     )
   }
@@ -278,11 +274,11 @@ export function ImportProgressStep({
       (jobId ? 'Queued, waiting to start…' : 'Sending the sheet…')
     return (
       <div className="flex flex-col items-center justify-center py-12">
-        <Loader2 className="h-12 w-12 text-cyan-600 dark:text-cyan-400 animate-spin mb-6" />
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100 mb-2">
+        <Loader2 className="h-12 w-12 text-accent-fg animate-spin mb-6" />
+        <h3 className="text-lg font-semibold text-fg mb-2">
           Importing {config.pluralLabel.toLowerCase()}...
         </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mb-6">
+        <p className="text-sm text-fg-secondary mb-6">
           Creating {validRows.length.toLocaleString()} {itemLabel} in the system
           {hasBomRelationships && (
             <span>
@@ -295,11 +291,11 @@ export function ImportProgressStep({
         <div className="w-64">
           <Progress value={progress} />
         </div>
-        <p className="text-sm text-slate-500 mt-2">
+        <p className="text-sm text-fg-muted mt-2">
           {progress}% · {progressMessage}
         </p>
         {showWorkerHint ? (
-          <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400 mt-6 max-w-md">
+          <p className="flex items-start gap-2 text-sm text-warning-fg mt-6 max-w-md">
             <Clock className="h-4 w-4 mt-0.5 shrink-0" />
             <span>
               Still waiting for a jobs worker to start this import. If it does
@@ -309,7 +305,7 @@ export function ImportProgressStep({
           </p>
         ) : (
           jobId && (
-            <p className="text-xs text-slate-500 mt-6 max-w-md text-center">
+            <p className="text-xs text-fg-muted mt-6 max-w-md text-center">
               The import runs on the server and keeps going if you close this
               window.
             </p>
@@ -335,13 +331,13 @@ export function ImportProgressStep({
       {!hasAnyErrors ? (
         <>
           <div className="relative mb-6">
-            <CheckCircle2 className="h-16 w-16 text-green-500" />
-            <PartyPopper className="h-6 w-6 text-amber-500 absolute -top-1 -right-1 animate-bounce" />
+            <CheckCircle2 className="h-16 w-16 text-success-fg" />
+            <PartyPopper className="h-6 w-6 text-warning-fg absolute -top-1 -right-1 animate-bounce" />
           </div>
-          <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-2">
+          <h3 className="text-xl font-semibold text-fg mb-2">
             Import complete!
           </h3>
-          <p className="text-slate-600 dark:text-slate-400 mb-6">
+          <p className="text-fg-secondary mb-6">
             Successfully created {result.successCount} {successLabel}
             {result.relationshipsCreated > 0 && (
               <span>
@@ -354,11 +350,11 @@ export function ImportProgressStep({
         </>
       ) : (
         <>
-          <CheckCircle2 className="h-16 w-16 text-amber-500 mb-6" />
-          <h3 className="text-xl font-semibold text-slate-900 dark:text-slate-100 mb-2">
+          <CheckCircle2 className="h-16 w-16 text-warning-fg mb-6" />
+          <h3 className="text-xl font-semibold text-fg mb-2">
             Import completed with some issues
           </h3>
-          <p className="text-slate-600 dark:text-slate-400 mb-6">
+          <p className="text-fg-secondary mb-6">
             Created {result.successCount} of {result.totalRows}{' '}
             {config.pluralLabel.toLowerCase()}
             {hasRelationshipResults && (
@@ -375,11 +371,11 @@ export function ImportProgressStep({
       {/* Results Summary */}
       <div className="w-full max-w-md space-y-4">
         {/* Success Summary */}
-        <div className="p-4 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
+        <div className="p-4 rounded-lg bg-success-soft border border-success-border">
           <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-5 w-5 text-green-600 dark:text-green-400" />
+            <CheckCircle2 className="h-5 w-5 text-success-fg" />
             <div>
-              <p className="font-medium text-green-800 dark:text-green-200">
+              <p className="font-medium text-success-fg">
                 {result.successCount}{' '}
                 {result.successCount === 1
                   ? config.singularLabel.toLowerCase()
@@ -412,16 +408,16 @@ export function ImportProgressStep({
 
         {/* Error Summary */}
         {result.errorCount > 0 && (
-          <div className="p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+          <div className="p-4 rounded-lg bg-danger-soft border border-danger-border">
             <div className="flex items-start gap-3">
-              <XCircle className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5" />
+              <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
               <div>
-                <p className="font-medium text-red-800 dark:text-red-200">
+                <p className="font-medium text-danger-fg">
                   {result.errorCount} row{result.errorCount > 1 ? 's' : ''}{' '}
                   failed
                 </p>
                 <div className="mt-2 max-h-32 overflow-y-auto">
-                  <ul className="text-sm text-red-700 dark:text-red-300 space-y-1">
+                  <ul className="text-sm text-danger-fg space-y-1">
                     {result.failedRows.slice(0, 5).map((failed) => (
                       <li key={failed.rowNumber}>
                         Row {failed.rowNumber}: {failed.errors.join(', ')}
@@ -439,10 +435,10 @@ export function ImportProgressStep({
 
         {/* BOM Relationship Success Summary */}
         {result.relationshipsCreated > 0 && (
-          <div className="p-4 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800">
+          <div className="p-4 rounded-lg bg-accent-soft border border-accent">
             <div className="flex items-center gap-3">
-              <GitBranch className="h-5 w-5 text-blue-600 dark:text-blue-400" />
-              <p className="font-medium text-blue-800 dark:text-blue-200">
+              <GitBranch className="h-5 w-5 text-accent-fg" />
+              <p className="font-medium text-accent-fg">
                 {result.relationshipsCreated} BOM relationship
                 {result.relationshipsCreated > 1 ? 's' : ''} created
               </p>
@@ -452,16 +448,16 @@ export function ImportProgressStep({
 
         {/* BOM Relationship Error Summary */}
         {result.relationshipsFailed > 0 && (
-          <div className="p-4 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
+          <div className="p-4 rounded-lg bg-danger-soft border border-danger-border">
             <div className="flex items-start gap-3">
-              <XCircle className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5" />
+              <XCircle className="h-5 w-5 text-danger-fg mt-0.5" />
               <div>
-                <p className="font-medium text-red-800 dark:text-red-200">
+                <p className="font-medium text-danger-fg">
                   {result.relationshipsFailed} BOM relationship
                   {result.relationshipsFailed > 1 ? 's' : ''} failed
                 </p>
                 <div className="mt-2 max-h-32 overflow-y-auto">
-                  <ul className="text-sm text-red-700 dark:text-red-300 space-y-1">
+                  <ul className="text-sm text-danger-fg space-y-1">
                     {result.failedRelationships.slice(0, 5).map((failed, i) => (
                       <li key={i}>
                         {failed.parentItemNumber} → {failed.childItemNumber}:{' '}

@@ -126,18 +126,18 @@ export function MergeToChangeOrderDialog({
         <div className="py-4 space-y-4">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-              <span className="ml-2 text-slate-500">
+              <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
+              <span className="ml-2 text-fg-muted">
                 Loading change orders...
               </span>
             </div>
           ) : changeOrders.length === 0 ? (
-            <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
-              <p className="text-sm text-amber-800 dark:text-amber-200">
+            <div className="p-4 bg-warning-soft border border-warning-border rounded-lg">
+              <p className="text-sm text-warning-fg">
                 No editable change orders found for this design. Change orders
                 cannot accept items once their scope is locked.
               </p>
-              <p className="text-sm text-amber-800 dark:text-amber-200 mt-2">
+              <p className="text-sm text-warning-fg mt-2">
                 Consider converting this workspace to a new change order
                 instead.
               </p>
@@ -166,7 +166,7 @@ export function MergeToChangeOrderDialog({
                             <span className="font-medium">
                               {changeOrder.itemNumber}
                             </span>
-                            <span className="text-slate-600 dark:text-slate-400">
+                            <span className="text-fg-secondary">
                               {changeOrder.name}
                             </span>
                             <Badge
@@ -184,12 +184,12 @@ export function MergeToChangeOrderDialog({
               </div>
 
               {selectedChangeOrder && (
-                <div className="p-3 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg">
+                <div className="p-3 bg-accent-soft border border-accent rounded-lg">
                   <div className="text-sm">
-                    <div className="font-medium text-blue-900 dark:text-blue-100 mb-1">
+                    <div className="font-medium text-accent-fg mb-1">
                       {selectedChangeOrder.itemNumber}
                     </div>
-                    <div className="text-blue-700 dark:text-blue-300">
+                    <div className="text-accent-fg">
                       {selectedChangeOrder.name}
                     </div>
                     <div className="flex items-center gap-2 mt-2">
@@ -215,7 +215,7 @@ export function MergeToChangeOrderDialog({
                 />
                 <label
                   htmlFor="delete-workspace-merge"
-                  className="text-sm font-medium leading-none text-slate-900 dark:text-slate-100 peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                  className="text-sm font-medium leading-none text-fg peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                 >
                   Delete workspace after merge
                 </label>

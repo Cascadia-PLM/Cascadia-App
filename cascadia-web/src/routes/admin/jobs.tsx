@@ -78,10 +78,10 @@ const priorityVariants: Record<
 }
 
 const logLevelColors: Record<string, string> = {
-  debug: 'text-slate-400',
-  info: 'text-blue-500',
-  warn: 'text-amber-500',
-  error: 'text-red-500',
+  debug: 'text-fg-subtle',
+  info: 'text-accent-fg',
+  warn: 'text-warning-fg',
+  error: 'text-danger-fg',
 }
 
 function JobsPage() {
@@ -140,7 +140,7 @@ function JobsPage() {
       filterType: 'text',
       filterPlaceholder: 'Filter by type...',
       cell: ({ getValue }) => (
-        <span className="font-mono text-sm text-slate-700 dark:text-slate-200">
+        <span className="font-mono text-sm text-fg-secondary">
           {getValue() as string}
         </span>
       ),
@@ -191,26 +191,24 @@ function JobsPage() {
         const status = row.original.status
 
         if (status === 'completed') {
-          return (
-            <span className="text-green-600 dark:text-green-400">100%</span>
-          )
+          return <span className="text-success-fg">100%</span>
         }
         if (status === 'failed' || status === 'cancelled') {
-          return <span className="text-slate-400">-</span>
+          return <span className="text-fg-subtle">-</span>
         }
 
         return (
           <div className="flex items-center gap-2">
-            <div className="w-20 h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+            <div className="w-20 h-2 bg-surface-strong rounded-full overflow-hidden">
               <div
-                className="h-full bg-cyan-500 transition-all duration-300"
+                className="h-full bg-accent transition-all duration-300"
                 style={{ width: `${progress}%` }}
               />
             </div>
-            <span className="text-xs text-slate-500">{progress}%</span>
+            <span className="text-xs text-fg-muted">{progress}%</span>
             {message && (
               <span
-                className="text-xs text-slate-400 truncate max-w-[100px]"
+                className="text-xs text-fg-subtle truncate max-w-[100px]"
                 title={message}
               >
                 {message}
@@ -225,7 +223,7 @@ function JobsPage() {
       header: 'Attempts',
       accessorFn: (row) => `${row.attempts}/${row.maxAttempts}`,
       cell: ({ row }) => (
-        <span className="text-sm text-slate-600 dark:text-slate-400">
+        <span className="text-sm text-fg-secondary">
           {row.original.attempts}/{row.original.maxAttempts}
         </span>
       ),
@@ -238,7 +236,7 @@ function JobsPage() {
       cell: ({ getValue }) => {
         const date = getValue() as string
         return (
-          <span className="text-sm text-slate-600 dark:text-slate-400">
+          <span className="text-sm text-fg-secondary">
             {new Date(date).toLocaleString()}
           </span>
         )
@@ -250,10 +248,10 @@ function JobsPage() {
       accessorKey: 'error',
       cell: ({ getValue }) => {
         const errorValue = getValue() as string | null
-        if (!errorValue) return <span className="text-slate-400">-</span>
+        if (!errorValue) return <span className="text-fg-subtle">-</span>
         return (
           <span
-            className="text-xs text-red-600 dark:text-red-400 truncate max-w-[200px] block"
+            className="text-xs text-danger-fg truncate max-w-[200px] block"
             title={errorValue}
           >
             {errorValue}
@@ -306,7 +304,7 @@ function JobsPage() {
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => handleCancel(job)}
-                  className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                  className="text-danger-fg focus:text-danger-fg"
                 >
                   <XCircle className="mr-2 h-4 w-4" />
                   Cancel Job
@@ -332,9 +330,9 @@ function JobsPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+      <div className="min-h-screen bg-surface-muted p-6">
         <div className="flex items-center gap-2 mb-6">
-          <Activity size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Activity size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
         </div>
         <div className="bg-destructive/10 border border-destructive/20 text-destructive px-4 py-3 rounded">
@@ -345,10 +343,10 @@ function JobsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900 p-6">
+    <div className="min-h-screen bg-surface-muted p-6">
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
-          <Activity size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Activity size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Background Jobs</h1>
         </div>
         <div className="flex items-center gap-2">
@@ -378,58 +376,46 @@ function JobsPage() {
 
       {/* Stats */}
       <div className="grid grid-cols-2 md:grid-cols-6 gap-4 mb-6">
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-slate-700 dark:text-slate-100">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-fg-secondary">
             {stats.total}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Total Jobs
-          </div>
+          <div className="text-sm text-fg-muted">Total Jobs</div>
         </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-slate-500 dark:text-slate-400">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-fg-muted">
             {stats.pending}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Pending
-          </div>
+          <div className="text-sm text-fg-muted">Pending</div>
         </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-accent-fg">
             {stats.queued}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Queued
-          </div>
+          <div className="text-sm text-fg-muted">Queued</div>
         </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-amber-600 dark:text-amber-400">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-warning-fg">
             {stats.running}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Running
-          </div>
+          <div className="text-sm text-fg-muted">Running</div>
         </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-green-600 dark:text-green-400">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-success-fg">
             {stats.completed}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Completed
-          </div>
+          <div className="text-sm text-fg-muted">Completed</div>
         </div>
-        <div className="bg-white dark:bg-slate-800 rounded-lg p-4 border border-slate-300 dark:border-slate-700">
-          <div className="text-2xl font-bold text-red-600 dark:text-red-400">
+        <div className="bg-surface rounded-lg p-4 border border-border-strong">
+          <div className="text-2xl font-bold text-danger-fg">
             {stats.failed}
           </div>
-          <div className="text-sm text-slate-500 dark:text-slate-400">
-            Failed
-          </div>
+          <div className="text-sm text-fg-muted">Failed</div>
         </div>
       </div>
 
       {/* DataGrid */}
-      <div className="bg-white dark:bg-slate-800 rounded-lg border border-slate-300 dark:border-slate-700 p-6">
+      <div className="bg-surface rounded-lg border border-border-strong p-6">
         <DataGrid
           data={jobs}
           columns={columns}
@@ -459,51 +445,39 @@ function JobsPage() {
               {/* Job Info */}
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    Type
-                  </div>
-                  <div className="font-mono text-sm text-slate-900 dark:text-slate-100">
+                  <div className="text-sm text-fg-muted">Type</div>
+                  <div className="font-mono text-sm text-fg">
                     {selectedJob.type}
                   </div>
                 </div>
                 <div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    Status
-                  </div>
+                  <div className="text-sm text-fg-muted">Status</div>
                   <Badge variant={statusVariants[selectedJob.status]}>
                     {selectedJob.status}
                   </Badge>
                 </div>
                 <div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    Priority
-                  </div>
+                  <div className="text-sm text-fg-muted">Priority</div>
                   <Badge variant={priorityVariants[selectedJob.priority]}>
                     {selectedJob.priority}
                   </Badge>
                 </div>
                 <div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    Attempts
-                  </div>
-                  <div className="text-slate-900 dark:text-slate-100">
+                  <div className="text-sm text-fg-muted">Attempts</div>
+                  <div className="text-fg">
                     {selectedJob.attempts} / {selectedJob.maxAttempts}
                   </div>
                 </div>
                 <div>
-                  <div className="text-sm text-slate-500 dark:text-slate-400">
-                    Created
-                  </div>
-                  <div className="text-slate-900 dark:text-slate-100">
+                  <div className="text-sm text-fg-muted">Created</div>
+                  <div className="text-fg">
                     {new Date(selectedJob.createdAt).toLocaleString()}
                   </div>
                 </div>
                 {selectedJob.completedAt && (
                   <div>
-                    <div className="text-sm text-slate-500 dark:text-slate-400">
-                      Completed
-                    </div>
-                    <div className="text-slate-900 dark:text-slate-100">
+                    <div className="text-sm text-fg-muted">Completed</div>
+                    <div className="text-fg">
                       {new Date(selectedJob.completedAt).toLocaleString()}
                     </div>
                   </div>
@@ -513,10 +487,10 @@ function JobsPage() {
               {/* Error */}
               {selectedJob.error && (
                 <div>
-                  <div className="text-sm font-medium text-red-600 dark:text-red-400 mb-1">
+                  <div className="text-sm font-medium text-danger-fg mb-1">
                     Error
                   </div>
-                  <div className="bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800 rounded p-3 text-sm text-red-700 dark:text-red-300 font-mono whitespace-pre-wrap">
+                  <div className="bg-danger-soft border border-danger-border rounded p-3 text-sm text-danger-fg font-mono whitespace-pre-wrap">
                     {selectedJob.error}
                   </div>
                 </div>
@@ -525,10 +499,10 @@ function JobsPage() {
               {/* Payload — from the detail; the list row does not carry it */}
               {detail && (
                 <div>
-                  <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  <div className="text-sm font-medium text-fg-secondary mb-1">
                     Payload
                   </div>
-                  <pre className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded p-3 text-xs text-slate-700 dark:text-slate-300 overflow-x-auto max-h-48">
+                  <pre className="bg-surface-muted border border-border-strong rounded p-3 text-xs text-fg-secondary overflow-x-auto max-h-48">
                     {jsonPreview(detail.job.payload)}
                   </pre>
                 </div>
@@ -537,10 +511,10 @@ function JobsPage() {
               {/* Result */}
               {detail?.job.result && (
                 <div>
-                  <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  <div className="text-sm font-medium text-fg-secondary mb-1">
                     Result
                   </div>
-                  <pre className="bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded p-3 text-xs text-slate-700 dark:text-slate-300 overflow-x-auto max-h-48">
+                  <pre className="bg-surface-muted border border-border-strong rounded p-3 text-xs text-fg-secondary overflow-x-auto max-h-48">
                     {jsonPreview(detail.job.result)}
                   </pre>
                 </div>
@@ -548,26 +522,26 @@ function JobsPage() {
 
               {/* Logs */}
               <div>
-                <div className="text-sm font-medium text-slate-700 dark:text-slate-300 mb-1">
+                <div className="text-sm font-medium text-fg-secondary mb-1">
                   Logs
                 </div>
                 {loadingLogs ? (
-                  <div className="text-sm text-slate-500">Loading logs...</div>
+                  <div className="text-sm text-fg-muted">Loading logs...</div>
                 ) : jobLogs.length === 0 ? (
-                  <div className="text-sm text-slate-500">No logs recorded</div>
+                  <div className="text-sm text-fg-muted">No logs recorded</div>
                 ) : (
-                  <div className="bg-slate-900 dark:bg-slate-950 rounded p-3 text-xs font-mono max-h-48 overflow-y-auto space-y-1">
+                  <div className="bg-surface-muted rounded p-3 text-xs font-mono max-h-48 overflow-y-auto space-y-1">
                     {jobLogs.map((log) => (
                       <div key={log.id} className="flex gap-2">
-                        <span className="text-slate-500 shrink-0">
+                        <span className="text-fg-muted shrink-0">
                           {new Date(log.createdAt).toLocaleTimeString()}
                         </span>
                         <span
-                          className={`shrink-0 uppercase ${logLevelColors[log.level] || 'text-slate-400'}`}
+                          className={`shrink-0 uppercase ${logLevelColors[log.level] || 'text-fg-subtle'}`}
                         >
                           [{log.level}]
                         </span>
-                        <span className="text-slate-300">{log.message}</span>
+                        <span className="text-fg-subtle">{log.message}</span>
                       </div>
                     ))}
                   </div>

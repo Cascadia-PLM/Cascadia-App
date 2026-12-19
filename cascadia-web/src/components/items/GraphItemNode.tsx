@@ -57,21 +57,18 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
 
   // Color coding by level
   const levelColors = {
-    0: 'bg-cyan-100 dark:bg-cyan-900 border-cyan-500', // Center item
-    1: 'bg-slate-100 dark:bg-slate-800 border-slate-400', // Direct relations
-    2: 'bg-slate-50 dark:bg-slate-900 border-slate-300 dark:border-slate-700', // Second-level
+    0: 'bg-accent-soft border-accent', // Center item
+    1: 'bg-surface-muted border-border-strong', // Direct relations
+    2: 'bg-surface-muted border-border-strong', // Second-level
   }
 
   const typeColors: Record<string, string> = {
-    Part: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300',
+    Part: 'bg-accent-soft text-accent-fg',
     Document:
       'bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300',
-    ChangeOrder:
-      'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300',
-    WorkOrder:
-      'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
-    PhysicalPart:
-      'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300',
+    ChangeOrder: 'bg-warning-soft text-warning-fg',
+    WorkOrder: 'bg-warning-soft text-warning-fg',
+    PhysicalPart: 'bg-success-soft text-success-fg',
   }
 
   const baseLevelClass =
@@ -113,7 +110,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
         className={`
           px-4 py-3 rounded-lg border-2 shadow-md min-w-[200px] max-w-[280px]
           ${baseLevelClass}
-          ${isCrossDesign ? 'ring-2 ring-offset-1 ring-amber-400' : ''}
+          ${isCrossDesign ? 'ring-2 ring-offset-1 ring-warning' : ''}
           transition-all hover:shadow-lg
         `}
       >
@@ -121,22 +118,22 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
         <Handle
           type="target"
           position={Position.Top}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
         <Handle
           type="target"
           position={Position.Left}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
         <Handle
           type="source"
           position={Position.Right}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
 
         {/* Item header */}
@@ -144,23 +141,21 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
           {itemRoute ? (
             <Link
               to={itemRoute}
-              className="font-semibold text-sm text-slate-900 dark:text-white hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+              className="font-semibold text-sm text-fg hover:text-accent-fg transition-colors"
             >
               {itemNumber}
             </Link>
           ) : (
-            <span className="font-semibold text-sm text-slate-900 dark:text-white">
-              {itemNumber}
-            </span>
+            <span className="font-semibold text-sm text-fg">{itemNumber}</span>
           )}
-          <span className="text-xs px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+          <span className="text-xs px-1.5 py-0.5 rounded bg-surface-strong text-fg-secondary">
             {revision}
           </span>
         </div>
 
         {/* Item name */}
         {name && (
-          <div className="text-xs text-slate-600 dark:text-slate-400 mb-2 line-clamp-2">
+          <div className="text-xs text-fg-secondary mb-2 line-clamp-2">
             {name}
           </div>
         )}
@@ -168,7 +163,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
         {/* Badges */}
         <div className="flex flex-wrap gap-1">
           <span
-            className={`text-xs px-2 py-0.5 rounded ${typeColors[itemType] || 'bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300'}`}
+            className={`text-xs px-2 py-0.5 rounded ${typeColors[itemType] || 'bg-surface-muted text-fg-secondary'}`}
           >
             {itemType}
           </span>
@@ -179,7 +174,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
           </span>
           {/* Cross-design indicator */}
           {isCrossDesign && designCodes && designCodes.length > 0 && (
-            <span className="text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300">
+            <span className="text-xs px-2 py-0.5 rounded bg-warning-soft text-warning-fg">
               Design: {designCodes.join(', ')}
             </span>
           )}
@@ -187,7 +182,7 @@ export const GraphItemNode = memo(({ data }: GraphItemNodeProps) => {
 
         {/* Level indicator (for debugging, can be removed) */}
         {level === 0 && (
-          <div className="mt-2 text-xs font-semibold text-cyan-600 dark:text-cyan-400">
+          <div className="mt-2 text-xs font-semibold text-accent-fg">
             Current Item
           </div>
         )}

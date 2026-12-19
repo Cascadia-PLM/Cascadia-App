@@ -41,9 +41,7 @@ export function useStructureColumns(
             <>
               <span
                 className={`font-medium truncate ${
-                  node.isCrossDesignRef
-                    ? 'text-slate-500 dark:text-slate-400'
-                    : 'text-slate-900 dark:text-white'
+                  node.isCrossDesignRef ? 'text-fg-muted' : 'text-fg'
                 }`}
               >
                 {node.targetMakeCode
@@ -57,7 +55,7 @@ export function useStructureColumns(
               {node.isCrossDesignRef && node.designCode && (
                 <Badge
                   variant="outline"
-                  className="text-xs text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-600 flex-shrink-0"
+                  className="text-xs text-accent-fg border-accent flex-shrink-0"
                   title={`Cross-design reference from ${node.designName || node.designCode}`}
                 >
                   XREF {node.designCode}
@@ -66,7 +64,7 @@ export function useStructureColumns(
               {!node.isCrossDesignRef && node.isExternal && node.designCode && (
                 <Badge
                   variant="outline"
-                  className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600 flex-shrink-0"
+                  className="text-xs text-warning-fg border-warning-border flex-shrink-0"
                   title={`From ${node.designName || node.designCode}`}
                 >
                   <Link2 className="h-3 w-3 mr-1" />
@@ -81,9 +79,7 @@ export function useStructureColumns(
           label: 'Name',
           width: 'flex-[2] min-w-[150px]',
           renderCell: (node) => (
-            <span className="truncate text-slate-600 dark:text-slate-400">
-              {node.name}
-            </span>
+            <span className="truncate text-fg-secondary">{node.name}</span>
           ),
         },
         {
@@ -103,7 +99,7 @@ export function useStructureColumns(
           width: 'w-14 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-fg-muted">
               {node.quantity ?? '—'}
             </span>
           ),
@@ -114,7 +110,7 @@ export function useStructureColumns(
           width: 'w-14 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
-            <span className="text-xs text-slate-500">{node.revision}</span>
+            <span className="text-xs text-fg-muted">{node.revision}</span>
           ),
         },
         {
@@ -138,7 +134,7 @@ export function useStructureColumns(
           align: 'center',
           renderCell: (node) =>
             node.isInWork ? (
-              <span className="text-amber-500" title="In work on ECO">
+              <span className="text-warning-fg" title="In work on ECO">
                 &#8635;
               </span>
             ) : null,
@@ -173,7 +169,7 @@ export function useStructureColumns(
           width: 'w-28 flex-shrink-0',
           renderCell: (node) => (
             <span
-              className="truncate text-xs font-mono text-slate-500"
+              className="truncate text-xs font-mono text-fg-muted"
               title={node.referenceDesignator ?? undefined}
             >
               {node.referenceDesignator ?? '—'}
@@ -195,7 +191,7 @@ export function useStructureColumns(
           width: 'w-20 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
-            <span className="text-xs font-mono text-slate-500">
+            <span className="text-xs font-mono text-fg-muted">
               {node.targetMakeCode ?? '—'}
             </span>
           ),

@@ -102,7 +102,7 @@ export function ToolTable({
           <Link
             to="/tools/$id"
             params={{ id: row.original.id }}
-            className="font-mono text-sm text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-mono text-sm text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.itemNumber}
           </Link>
@@ -142,7 +142,7 @@ export function ToolTable({
       accessorKey: 'toolSubtype',
       enableFiltering: false,
       cell: ({ getValue }) => (
-        <span className="text-slate-500 dark:text-slate-400">
+        <span className="text-fg-muted">
           {subtypeLabel(getValue() as string | undefined)}
         </span>
       ),
@@ -224,7 +224,7 @@ export function ToolTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(tool)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -255,7 +255,7 @@ export function ToolTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onDelete(tool)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete

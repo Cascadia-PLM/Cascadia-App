@@ -174,12 +174,12 @@ export function ContextSelectStep({
   return (
     <div className="space-y-4 px-2">
       <div className="text-center mb-4">
-        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+        <h3 className="text-base font-semibold text-fg">
           {requiresDesign
             ? `Where do you want to import ${config.pluralLabel.toLowerCase()}?`
             : `Select a program for the ${config.pluralLabel.toLowerCase()} (optional)`}
         </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <p className="text-sm text-fg-secondary mt-1">
           {requiresDesign
             ? `Select the program and design to import ${config.pluralLabel.toLowerCase()} into`
             : `You can optionally associate imported ${config.pluralLabel.toLowerCase()} with a program`}
@@ -197,7 +197,7 @@ export function ContextSelectStep({
         }
       >
         <div className="flex items-center gap-2">
-          <Building2 className="h-5 w-5 text-slate-400" />
+          <Building2 className="h-5 w-5 text-fg-subtle" />
           <Select
             value={selectedProgramId}
             onValueChange={setSelectedProgramId}
@@ -210,7 +210,7 @@ export function ContextSelectStep({
               {programs.map((program) => (
                 <SelectItem key={program.id} value={program.id}>
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-slate-500">
+                    <span className="font-mono text-xs text-fg-muted">
                       {program.code}
                     </span>
                     <span>{program.name}</span>
@@ -230,7 +230,7 @@ export function ContextSelectStep({
           helpText={`Select the design to import ${config.pluralLabel.toLowerCase()} into`}
         >
           <div className="flex items-center gap-2">
-            <FolderKanban className="h-5 w-5 text-slate-400" />
+            <FolderKanban className="h-5 w-5 text-fg-subtle" />
             <Select
               value={selectedDesignId}
               onValueChange={setSelectedDesignId}
@@ -251,7 +251,7 @@ export function ContextSelectStep({
                 {designs.map((design) => (
                   <SelectItem key={design.id} value={design.id}>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-slate-500">
+                      <span className="font-mono text-xs text-fg-muted">
                         {design.code}
                       </span>
                       <span>{design.name}</span>
@@ -269,7 +269,7 @@ export function ContextSelectStep({
 
       {/* A migration/import exception, not an alternative revision editor. */}
       {requiresDesign && selectedDesignId && isSystemAdmin && (
-        <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 dark:border-blue-800 dark:bg-blue-950/30">
+        <div className="rounded-lg border border-accent bg-accent-soft p-3">
           <div className="flex items-start gap-3">
             <Checkbox
               id="importAsReleased"
@@ -282,11 +282,11 @@ export function ContextSelectStep({
             <div className="space-y-1">
               <label
                 htmlFor="importAsReleased"
-                className="cursor-pointer text-sm font-medium text-blue-900 dark:text-blue-100"
+                className="cursor-pointer text-sm font-medium text-accent-fg"
               >
                 Import as existing formal releases
               </label>
-              <p className="text-xs text-blue-700 dark:text-blue-300">
+              <p className="text-xs text-accent-fg">
                 Each row must provide a revision matching the lifecycle (for
                 example R4). Items are recorded as released directly on main; no
                 placeholder ECOs are created.
@@ -311,7 +311,7 @@ export function ContextSelectStep({
             }
           >
             <div className="flex items-center gap-2">
-              <GitBranch className="h-5 w-5 text-slate-400" />
+              <GitBranch className="h-5 w-5 text-fg-subtle" />
               <Select
                 value={selectedBranchId}
                 onValueChange={setSelectedBranchId}
@@ -357,25 +357,25 @@ export function ContextSelectStep({
         <div
           className={`p-3 rounded-lg text-sm ${
             importAsReleased
-              ? 'bg-blue-50 border border-blue-200 dark:bg-blue-950/30 dark:border-blue-800'
+              ? 'bg-accent-soft border border-accent'
               : isPostRelease
-                ? 'bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800'
-                : 'bg-green-50 border border-green-200 dark:bg-green-900/20 dark:border-green-800'
+                ? 'bg-warning-soft border border-warning-border'
+                : 'bg-success-soft border border-success-border'
           }`}
         >
           <div className="flex items-start gap-2">
             <AlertCircle
               className={`h-4 w-4 mt-0.5 shrink-0 ${
                 importAsReleased
-                  ? 'text-blue-600 dark:text-blue-400'
+                  ? 'text-accent-fg'
                   : isPostRelease
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-green-600'
+                    ? 'text-warning-fg'
+                    : 'text-success-fg'
               }`}
             />
             <div>
               <p
-                className={`font-medium ${importAsReleased ? 'text-blue-800 dark:text-blue-200' : isPostRelease ? 'text-amber-800 dark:text-amber-200' : 'text-green-800 dark:text-green-200'}`}
+                className={`font-medium ${importAsReleased ? 'text-accent-fg' : isPostRelease ? 'text-warning-fg' : 'text-success-fg'}`}
               >
                 {importAsReleased
                   ? 'Existing release import'
@@ -384,7 +384,7 @@ export function ContextSelectStep({
                     : 'Pre-Release Design'}
               </p>
               <p
-                className={`text-xs ${importAsReleased ? 'text-blue-700 dark:text-blue-300' : isPostRelease ? 'text-amber-700 dark:text-amber-300' : 'text-green-700 dark:text-green-300'}`}
+                className={`text-xs ${importAsReleased ? 'text-accent-fg' : isPostRelease ? 'text-warning-fg' : 'text-success-fg'}`}
               >
                 {importAsReleased
                   ? 'Rows will become the current formal releases on main.'

@@ -72,11 +72,9 @@ interface PartAmlSectionProps {
 }
 
 const STATUS_BADGE_VARIANT: Record<QualificationStatus, string> = {
-  approved:
-    'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-  proposed:
-    'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
-  obsolete: 'bg-gray-200 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  approved: 'bg-success-soft text-success-fg',
+  proposed: 'bg-warning-soft text-warning-fg',
+  obsolete: 'bg-surface-strong text-fg-secondary',
 }
 
 /**
@@ -245,7 +243,7 @@ export function PartAmlSection({
                       <Star
                         className={
                           source.isPreferred
-                            ? 'h-4 w-4 fill-amber-400 text-amber-400'
+                            ? 'h-4 w-4 fill-warning text-warning-fg'
                             : 'h-4 w-4 text-muted-foreground'
                         }
                       />

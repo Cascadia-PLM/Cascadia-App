@@ -138,10 +138,10 @@ export function FileUploadStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h3 className="text-lg font-semibold text-fg">
           Upload your {config.pluralLabel.toLowerCase()} file
         </h3>
-        <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+        <p className="text-sm text-fg-secondary mt-1">
           Excel (.xlsx) or CSV files are supported, with any number of rows.
         </p>
       </div>
@@ -152,7 +152,7 @@ export function FileUploadStep({
           variant="outline"
           size="sm"
           onClick={handleDownloadTemplate}
-          className="text-cyan-600 dark:text-cyan-400"
+          className="text-accent-fg"
         >
           <Download className="h-4 w-4 mr-2" />
           Download Template
@@ -169,26 +169,24 @@ export function FileUploadStep({
           className={cn(
             'border-2 border-dashed rounded-lg p-12 text-center transition-colors cursor-pointer',
             isDragging
-              ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-900/20'
-              : 'border-slate-300 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-600',
+              ? 'border-accent bg-accent-soft'
+              : 'border-border-strong hover:border-border-strong',
             isProcessing && 'opacity-50 pointer-events-none',
           )}
           onClick={() => fileInputRef.current?.click()}
         >
           {isProcessing ? (
             <>
-              <div className="w-12 h-12 mx-auto mb-4 animate-spin rounded-full border-4 border-slate-300 dark:border-slate-700 border-t-cyan-600" />
-              <p className="text-lg font-medium text-slate-900 dark:text-white">
-                Processing file...
-              </p>
+              <div className="w-12 h-12 mx-auto mb-4 animate-spin rounded-full border-4 border-border-strong border-t-accent" />
+              <p className="text-lg font-medium text-fg">Processing file...</p>
             </>
           ) : (
             <>
-              <Upload className="w-12 h-12 mx-auto mb-4 text-slate-400" />
-              <p className="text-lg font-medium text-slate-900 dark:text-white mb-2">
+              <Upload className="w-12 h-12 mx-auto mb-4 text-fg-subtle" />
+              <p className="text-lg font-medium text-fg mb-2">
                 Drop your file here or click to browse
               </p>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
+              <p className="text-sm text-fg-secondary">
                 Supported: {ACCEPTED_EXTENSIONS.join(', ')} | Max size:{' '}
                 {formatFileSize(MAX_FILE_SIZE)}
               </p>
@@ -204,21 +202,19 @@ export function FileUploadStep({
         </div>
       ) : (
         /* File Preview */
-        <div className="border rounded-lg p-6 bg-slate-50 dark:bg-slate-800">
+        <div className="border rounded-lg p-6 bg-surface-muted">
           <div className="flex items-start gap-4">
-            <div className="p-3 bg-white dark:bg-slate-700 rounded-lg shadow-sm">
-              <FileSpreadsheet className="w-8 h-8 text-green-600 dark:text-green-400" />
+            <div className="p-3 bg-surface rounded-lg shadow-sm">
+              <FileSpreadsheet className="w-8 h-8 text-success-fg" />
             </div>
             <div className="flex-1 min-w-0">
-              <h4 className="font-medium text-slate-900 dark:text-white truncate">
-                {value.fileName}
-              </h4>
+              <h4 className="font-medium text-fg truncate">{value.fileName}</h4>
               <div className="flex items-center gap-3 mt-2">
                 <Badge variant="outline">{value.fileType.toUpperCase()}</Badge>
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <span className="text-sm text-fg-secondary">
                   {value.totalRows} rows
                 </span>
-                <span className="text-sm text-slate-600 dark:text-slate-400">
+                <span className="text-sm text-fg-secondary">
                   {value.headers.length} columns
                 </span>
               </div>
@@ -237,7 +233,7 @@ export function FileUploadStep({
 
           {/* Preview of first few rows */}
           <div className="mt-4 overflow-x-auto">
-            <div className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2">
+            <div className="text-sm font-medium text-fg-secondary mb-2">
               Preview (first 3 rows):
             </div>
             <table className="w-full text-sm">
@@ -246,13 +242,13 @@ export function FileUploadStep({
                   {value.headers.slice(0, 6).map((header, i) => (
                     <th
                       key={i}
-                      className="px-2 py-1 text-left text-slate-600 dark:text-slate-400 font-medium"
+                      className="px-2 py-1 text-left text-fg-secondary font-medium"
                     >
                       {header}
                     </th>
                   ))}
                   {value.headers.length > 6 && (
-                    <th className="px-2 py-1 text-left text-slate-400">
+                    <th className="px-2 py-1 text-left text-fg-subtle">
                       +{value.headers.length - 6} more
                     </th>
                   )}
@@ -260,14 +256,11 @@ export function FileUploadStep({
               </thead>
               <tbody>
                 {value.rows.slice(0, 3).map((row, rowIdx) => (
-                  <tr
-                    key={rowIdx}
-                    className="border-b border-slate-300 dark:border-slate-700"
-                  >
+                  <tr key={rowIdx} className="border-b border-border-strong">
                     {value.headers.slice(0, 6).map((header, colIdx) => (
                       <td
                         key={colIdx}
-                        className="px-2 py-1 text-slate-700 dark:text-slate-300 max-w-[150px] truncate"
+                        className="px-2 py-1 text-fg-secondary max-w-[150px] truncate"
                       >
                         {row[header] !== undefined ? String(row[header]) : '-'}
                       </td>
@@ -285,14 +278,14 @@ export function FileUploadStep({
 
       {/* Error Message */}
       {error && (
-        <div className="p-4 rounded-lg bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800">
+        <div className="p-4 rounded-lg bg-danger-soft border border-danger-border">
           <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-red-600 dark:text-red-400 mt-0.5" />
+            <AlertCircle className="h-5 w-5 text-danger-fg mt-0.5" />
             <div>
-              <p className="font-medium text-red-800 dark:text-red-200">
+              <p className="font-medium text-danger-fg">
                 Error processing file
               </p>
-              <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
+              <p className="text-sm text-danger-fg">{error}</p>
             </div>
           </div>
         </div>

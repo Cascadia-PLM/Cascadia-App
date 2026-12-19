@@ -23,7 +23,7 @@ export function InterfaceIndicator({ node }: InterfaceIndicatorProps) {
   return (
     <Badge
       variant="outline"
-      className="ml-1 text-[9px] px-1 py-0 gap-0.5 text-blue-600 border-blue-300 dark:text-blue-400 dark:border-blue-700"
+      className="ml-1 text-[9px] px-1 py-0 gap-0.5 text-accent-fg border-accent"
       title={
         hasChildren
           ? `${mappingCount} interface mapping(s)`

@@ -36,8 +36,8 @@ export function TraceImpactSummary({ impact }: { impact: ReleaseTraceImpact }) {
     impact.newlySuspect < count ? ` (${impact.newlySuspect} newly)` : ''
 
   return (
-    <div className="mt-2 rounded-md border border-amber-300 dark:border-amber-700 bg-white/60 dark:bg-black/20 p-2 text-xs">
-      <div className="flex items-center gap-1 font-medium text-amber-900 dark:text-amber-100">
+    <div className="mt-2 rounded-md border border-warning-border bg-white/60 dark:bg-black/20 p-2 text-xs">
+      <div className="flex items-center gap-1 font-medium text-warning-fg">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
         <span>
           {count} trace {count === 1 ? 'link' : 'links'} will be suspect after
@@ -45,7 +45,7 @@ export function TraceImpactSummary({ impact }: { impact: ReleaseTraceImpact }) {
         </span>
       </div>
       {shown.length > 0 && (
-        <ul className="mt-1 space-y-0.5 text-amber-800 dark:text-amber-200">
+        <ul className="mt-1 space-y-0.5 text-warning-fg">
           {shown.map((link) => (
             <li key={link.relationshipId}>
               <span className="font-mono">{link.source.itemNumber}</span>{' '}
@@ -58,12 +58,8 @@ export function TraceImpactSummary({ impact }: { impact: ReleaseTraceImpact }) {
           ))}
         </ul>
       )}
-      {more > 0 && (
-        <div className="mt-1 text-amber-700 dark:text-amber-300">
-          and {more} more
-        </div>
-      )}
-      <div className="mt-1 text-amber-700 dark:text-amber-300">
+      {more > 0 && <div className="mt-1 text-warning-fg">and {more} more</div>}
+      <div className="mt-1 text-warning-fg">
         Releasing does not wait on them. Affirm each from its item page once the
         release has landed, or revise what changed.
       </div>

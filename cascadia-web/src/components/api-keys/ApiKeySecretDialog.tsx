@@ -65,7 +65,7 @@ export function ApiKeySecretDialog({
 
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <code className="flex-1 p-3 bg-slate-100 dark:bg-slate-800 rounded text-sm break-all">
+            <code className="flex-1 p-3 bg-surface-muted rounded text-sm break-all">
               {secret}
             </code>
             <Button variant="outline" onClick={handleCopy}>
@@ -79,7 +79,7 @@ export function ApiKeySecretDialog({
           </div>
 
           {mode === 'rotated' && (
-            <div className="flex items-start gap-2 text-sm text-amber-600 dark:text-amber-400">
+            <div className="flex items-start gap-2 text-sm text-warning-fg">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
               <span>
                 The previous secret stopped working immediately. Update every

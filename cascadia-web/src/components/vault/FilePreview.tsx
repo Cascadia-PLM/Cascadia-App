@@ -125,7 +125,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
   if (kind === null) {
     return (
       <Centered>
-        <p className="text-slate-600 dark:text-slate-400">
+        <p className="text-fg-secondary">
           {file.originalFileName} cannot be previewed. Download it to open it in
           another application.
         </p>
@@ -137,8 +137,8 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
     return (
       <Centered>
         <div className="space-y-1">
-          <p className="text-red-600 dark:text-red-400">Preview unavailable</p>
-          <p className="text-sm text-slate-600 dark:text-slate-400">{error}</p>
+          <p className="text-danger-fg">Preview unavailable</p>
+          <p className="text-sm text-fg-secondary">{error}</p>
         </div>
       </Centered>
     )
@@ -147,7 +147,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
   if (!content) {
     return (
       <Centered>
-        <span className="flex items-center gap-2 text-slate-600 dark:text-slate-400">
+        <span className="flex items-center gap-2 text-fg-secondary">
           <Loader2 className="h-4 w-4 animate-spin" />
           Loading {file.originalFileName}...
         </span>
@@ -160,7 +160,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
       <Suspense
         fallback={
           <Centered>
-            <Loader2 className="h-4 w-4 animate-spin text-slate-600 dark:text-slate-400" />
+            <Loader2 className="h-4 w-4 animate-spin text-fg-secondary" />
           </Centered>
         }
       >
@@ -190,7 +190,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
     return (
       <div
         className={cn(
-          'flex items-center justify-center overflow-auto rounded-lg border border-slate-200 bg-slate-100 p-4 dark:border-slate-700 dark:bg-slate-900',
+          'flex items-center justify-center overflow-auto rounded-lg border border-border bg-surface-muted p-4',
           className,
         )}
       >
@@ -206,7 +206,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
   return (
     <pre
       className={cn(
-        'overflow-auto rounded-lg border border-slate-200 bg-white p-4 font-mono text-xs whitespace-pre-wrap text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200',
+        'overflow-auto rounded-lg border border-border bg-surface p-4 font-mono text-xs whitespace-pre-wrap text-fg',
         className,
       )}
     >

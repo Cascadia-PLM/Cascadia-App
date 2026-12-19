@@ -27,8 +27,8 @@ function MainHeadNodeComponent({ data }: NodeProps<MainHeadNodeType>) {
     <div
       className="
         flex items-center justify-center gap-2 py-1.5 rounded-full
-        bg-green-100 dark:bg-green-900/40
-        border-2 border-green-400 dark:border-green-600
+        bg-success-soft
+        border-2 border-success-border
         shadow-sm
       "
       style={{ width: HEAD_NODE_WIDTH }}
@@ -37,19 +37,17 @@ function MainHeadNodeComponent({ data }: NodeProps<MainHeadNodeType>) {
       <Handle
         type="target"
         position={Position.Top}
-        className="!w-3 !h-3 !bg-green-500 dark:!bg-green-400 !border-2 !border-white dark:!border-slate-800 !opacity-0"
+        className="!w-3 !h-3 !bg-success !border-2 !border-surface !opacity-0"
       />
       {/* Source handle at bottom - edge starts here and goes down to latest main commit */}
       <Handle
         type="source"
         position={Position.Bottom}
-        className="!w-3 !h-3 !bg-green-500 dark:!bg-green-400 !border-2 !border-white dark:!border-slate-800"
+        className="!w-3 !h-3 !bg-success !border-2 !border-surface"
       />
 
-      <div className="w-2.5 h-2.5 rounded-full bg-green-500 dark:bg-green-400" />
-      <span className="text-sm font-medium text-green-700 dark:text-green-300">
-        {data.label}
-      </span>
+      <div className="w-2.5 h-2.5 rounded-full bg-success" />
+      <span className="text-sm font-medium text-success-fg">{data.label}</span>
     </div>
   )
 }

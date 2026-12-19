@@ -211,14 +211,14 @@ export function CheckoutDialog({
         <div className="py-4 space-y-4">
           {loading ? (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
-              <span className="ml-2 text-slate-500">Loading branches...</span>
+              <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
+              <span className="ml-2 text-fg-muted">Loading branches...</span>
             </div>
           ) : (
             <>
               {/* Checkout options */}
               <div className="space-y-3">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-sm font-medium text-fg-secondary">
                   Checkout to:
                 </label>
 
@@ -228,8 +228,8 @@ export function CheckoutDialog({
                     data-testid="checkout-option-eco"
                     className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                       checkoutOption === 'existing'
-                        ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-900/20'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong'
                     }`}
                     onClick={() => setCheckoutOption('existing')}
                   >
@@ -237,7 +237,7 @@ export function CheckoutDialog({
                       <Badge variant="outline" className="text-xs">
                         ECO
                       </Badge>
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         Existing Change Order
                       </span>
                     </div>
@@ -292,8 +292,8 @@ export function CheckoutDialog({
                   <div
                     className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                       checkoutOption === 'workspace'
-                        ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-900/20'
-                        : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700'
+                        ? 'border-accent bg-accent-soft'
+                        : 'border-border-strong hover:border-border-strong'
                     }`}
                     onClick={() => setCheckoutOption('workspace')}
                   >
@@ -301,11 +301,11 @@ export function CheckoutDialog({
                       <Badge variant="secondary" className="text-xs">
                         WS
                       </Badge>
-                      <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                      <span className="font-medium text-sm text-fg">
                         My Workspace
                       </span>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                    <p className="text-xs text-fg-muted">
                       Personal sandbox for drafting changes
                     </p>
                     {checkoutOption === 'workspace' &&
@@ -352,8 +352,8 @@ export function CheckoutDialog({
                 <div
                   className={`p-3 border rounded-lg cursor-pointer transition-colors ${
                     checkoutOption === 'new-workspace'
-                      ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-900/20'
-                      : 'border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-700'
+                      ? 'border-accent bg-accent-soft'
+                      : 'border-border-strong hover:border-border-strong'
                   }`}
                   onClick={() => {
                     setCheckoutOption('new-workspace')
@@ -361,26 +361,26 @@ export function CheckoutDialog({
                   }}
                 >
                   <div className="flex items-center gap-2">
-                    <Plus className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-                    <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                    <Plus className="h-4 w-4 text-accent-fg" />
+                    <span className="font-medium text-sm text-fg">
                       Create New Workspace
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                  <p className="text-xs text-fg-muted mt-1">
                     Start a new private workspace for this design
                   </p>
                 </div>
 
                 {/* Warning when selected branch has existing checkout */}
                 {selectedBranchId && selectedBranchStatus?.isCheckedOut && (
-                  <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
+                  <div className="p-3 bg-warning-soft border border-warning-border rounded-lg">
                     <div className="flex items-start gap-2">
-                      <AlertTriangle className="h-4 w-4 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+                      <AlertTriangle className="h-4 w-4 text-warning-fg mt-0.5 flex-shrink-0" />
                       <div className="text-sm">
-                        <p className="font-medium text-amber-800 dark:text-amber-200">
+                        <p className="font-medium text-warning-fg">
                           Already checked out
                         </p>
-                        <p className="text-amber-700 dark:text-amber-300 mt-1">
+                        <p className="text-warning-fg mt-1">
                           This item is already checked out on this branch by{' '}
                           <strong>
                             {selectedBranchStatus.checkedOutBy?.name ||
@@ -397,8 +397,8 @@ export function CheckoutDialog({
                 {/* No branches available */}
                 {changeOrderBranches.length === 0 &&
                   workspaceBranches.length === 0 && (
-                    <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
-                      <p className="text-sm text-amber-800 dark:text-amber-200">
+                    <div className="p-4 bg-warning-soft border border-warning-border rounded-lg">
+                      <p className="text-sm text-warning-fg">
                         No active ECO or workspace branches available for this
                         design. Create a Change Order first, then check out
                         items to it.

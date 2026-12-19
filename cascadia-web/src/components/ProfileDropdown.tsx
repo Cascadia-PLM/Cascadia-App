@@ -43,7 +43,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
-          className="flex items-center justify-center w-8 h-8 rounded-full bg-cyan-600 hover:bg-cyan-700 dark:bg-cyan-500 dark:hover:bg-cyan-600 text-white font-medium text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-600 focus:ring-offset-2 dark:focus:ring-cyan-400"
+          className="flex items-center justify-center w-8 h-8 rounded-full bg-accent hover:bg-accent-hover text-white font-medium text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
           aria-label="User menu"
           data-testid="profile-dropdown"
         >
@@ -56,9 +56,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
             <p className="text-sm font-medium leading-none">
               {user.name || 'User'}
             </p>
-            <p className="text-xs leading-none text-slate-500 dark:text-slate-400">
-              {user.email}
-            </p>
+            <p className="text-xs leading-none text-fg-muted">{user.email}</p>
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -80,7 +78,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={handleLogoutClick}
-          className="cursor-pointer text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+          className="cursor-pointer text-danger-fg focus:text-danger-fg"
         >
           <LogOut className="mr-2 h-4 w-4" />
           <span>Logout</span>

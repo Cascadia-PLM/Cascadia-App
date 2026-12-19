@@ -72,7 +72,7 @@ function cellFor(
         <button
           type="button"
           onClick={() => row.href && onNavigate(row.href)}
-          className="font-medium text-cyan-700 hover:underline dark:text-cyan-400"
+          className="font-medium text-accent-fg hover:underline"
         >
           {text}
         </button>

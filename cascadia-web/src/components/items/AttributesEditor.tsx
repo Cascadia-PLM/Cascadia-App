@@ -124,7 +124,7 @@ export function AttributesEditor({
       <div className={cn('border rounded-lg', className)}>
         <CollapsibleTrigger
           className={cn(
-            'flex w-full items-center justify-between text-left hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors',
+            'flex w-full items-center justify-between text-left hover:bg-surface-muted rounded-lg transition-colors',
             compact ? 'px-3 py-2' : 'p-4',
           )}
         >
@@ -185,7 +185,7 @@ export function AttributesEditor({
                         size="icon"
                         onClick={() => handleRemove(key)}
                         disabled={disabled}
-                        className="text-red-500 hover:text-red-700 dark:hover:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/20 shrink-0"
+                        className="text-danger-fg hover:text-danger-fg hover:bg-danger-soft shrink-0"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

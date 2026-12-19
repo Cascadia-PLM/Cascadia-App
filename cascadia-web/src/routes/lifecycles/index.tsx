@@ -78,10 +78,8 @@ function LifecyclesListPage() {
     return (
       <PageContainer>
         <div className="flex items-center justify-center py-20">
-          <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
-          <span className="ml-2 text-slate-600 dark:text-slate-400">
-            Loading lifecycles...
-          </span>
+          <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+          <span className="ml-2 text-fg-secondary">Loading lifecycles...</span>
         </div>
       </PageContainer>
     )
@@ -129,10 +127,7 @@ function LifecyclesListPage() {
           <CardHeader className="pb-3">
             <CardDescription>
               <div className="flex items-center gap-1">
-                <Badge
-                  variant="outline"
-                  className="text-xs bg-amber-50 dark:bg-amber-950"
-                >
+                <Badge variant="outline" className="text-xs bg-warning-soft">
                   Driven
                 </Badge>
               </div>
@@ -146,10 +141,7 @@ function LifecyclesListPage() {
           <CardHeader className="pb-3">
             <CardDescription>
               <div className="flex items-center gap-1">
-                <Badge
-                  variant="outline"
-                  className="text-xs bg-cyan-50 dark:bg-cyan-950"
-                >
+                <Badge variant="outline" className="text-xs bg-accent-soft">
                   Driving
                 </Badge>
               </div>
@@ -166,9 +158,9 @@ function LifecyclesListPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <Workflow className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+              <Workflow className="h-5 w-5 text-accent-fg" />
               <CardTitle>Driving Lifecycles</CardTitle>
-              <Badge variant="outline" className="bg-cyan-50 dark:bg-cyan-950">
+              <Badge variant="outline" className="bg-accent-soft">
                 ECO Workflows
               </Badge>
             </div>
@@ -192,12 +184,9 @@ function LifecyclesListPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <GitBranch className="h-5 w-5 text-amber-600 dark:text-amber-400" />
+              <GitBranch className="h-5 w-5 text-warning-fg" />
               <CardTitle>Driven Lifecycles</CardTitle>
-              <Badge
-                variant="outline"
-                className="bg-amber-50 dark:bg-amber-950"
-              >
+              <Badge variant="outline" className="bg-warning-soft">
                 ECO-Controlled
               </Badge>
             </div>
@@ -220,7 +209,7 @@ function LifecyclesListPage() {
         <Card>
           <CardHeader>
             <div className="flex items-center gap-2">
-              <RotateCcw className="h-5 w-5 text-slate-600 dark:text-slate-400" />
+              <RotateCcw className="h-5 w-5 text-fg-secondary" />
               <CardTitle>Free Lifecycles</CardTitle>
               <Badge variant="outline">Self-Controlled</Badge>
             </div>

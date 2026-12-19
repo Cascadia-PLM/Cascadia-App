@@ -138,7 +138,7 @@ export function OptionConditionPopover({
           disabled={disabled}
         >
           <SlidersHorizontal
-            className={`h-4 w-4 ${option ? 'text-cyan-600 dark:text-cyan-400' : 'text-slate-400'}`}
+            className={`h-4 w-4 ${option ? 'text-accent-fg' : 'text-fg-subtle'}`}
           />
         </Button>
       </PopoverTrigger>
@@ -146,7 +146,7 @@ export function OptionConditionPopover({
         <div className="space-y-3">
           <div>
             <div className="text-sm font-medium">Option condition</div>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Tick the selections that put this line in the BOM. Nothing ticked
               means the line is always present.
             </p>
@@ -155,7 +155,7 @@ export function OptionConditionPopover({
           <ConditionPicker model={model} value={draft} onChange={setDraft} />
 
           {showNewFamily ? (
-            <div className="space-y-2 rounded-md border border-slate-200 dark:border-slate-800 p-2">
+            <div className="space-y-2 rounded-md border border-border p-2">
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <Label htmlFor="opt-new-code" className="text-xs">

@@ -77,8 +77,8 @@ function DashboardPage() {
       listHref: '/parts',
       createHref: '/parts/new',
       count: stats?.parts ?? 0,
-      color: 'text-blue-500',
-      bgColor: 'bg-blue-500/10',
+      color: 'text-accent-fg',
+      bgColor: 'bg-accent/10',
     },
     {
       title: 'Designs',
@@ -97,8 +97,8 @@ function DashboardPage() {
       listHref: '/programs',
       createHref: '/programs/new',
       count: stats?.programs ?? 0,
-      color: 'text-green-500',
-      bgColor: 'bg-green-500/10',
+      color: 'text-success-fg',
+      bgColor: 'bg-success/10',
     },
     {
       title: 'Change Orders',
@@ -107,8 +107,8 @@ function DashboardPage() {
       listHref: '/change-orders',
       createHref: '/change-orders/new',
       count: stats?.changeOrders ?? 0,
-      color: 'text-orange-500',
-      bgColor: 'bg-orange-500/10',
+      color: 'text-warning-fg',
+      bgColor: 'bg-warning/10',
     },
   ]
 
@@ -135,7 +135,7 @@ function DashboardPage() {
                 <div className={`p-3 rounded-lg ${card.bgColor}`}>
                   <div className={card.color}>{card.icon}</div>
                 </div>
-                <div className="px-3 py-1 rounded-md bg-slate-100 dark:bg-slate-800 text-2xl font-bold text-slate-900 dark:text-white">
+                <div className="px-3 py-1 rounded-md bg-surface-muted text-2xl font-bold text-fg">
                   {card.count}
                 </div>
               </div>
@@ -189,10 +189,8 @@ function DashboardPage() {
         <CardContent>
           {recentParts.length === 0 ? (
             <div className="text-center py-8">
-              <Package className="w-12 h-12 mx-auto text-slate-400 mb-4" />
-              <p className="text-slate-600 dark:text-slate-400 mb-4">
-                No parts yet
-              </p>
+              <Package className="w-12 h-12 mx-auto text-fg-subtle mb-4" />
+              <p className="text-fg-secondary mb-4">No parts yet</p>
               <Link to="/parts">
                 <Button>
                   <Plus className="w-4 h-4 mr-2" />
@@ -209,12 +207,12 @@ function DashboardPage() {
                   params={{ id: part.id! }}
                   className="block"
                 >
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-slate-300 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 transition-colors">
+                  <div className="flex items-center justify-between p-3 rounded-lg border border-border-strong hover:border-border-strong transition-colors">
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-slate-900 dark:text-white truncate">
+                      <div className="font-semibold text-fg truncate">
                         {part.itemNumber}
                       </div>
-                      <div className="text-sm text-slate-600 dark:text-slate-400 truncate">
+                      <div className="text-sm text-fg-secondary truncate">
                         {part.name}
                       </div>
                     </div>

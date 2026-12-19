@@ -151,7 +151,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <div>
           <h2 className="text-2xl font-bold">{report.name}</h2>
           {report.description && (
-            <p className="text-gray-500 mt-1">{report.description}</p>
+            <p className="text-fg-muted mt-1">{report.description}</p>
           )}
         </div>
         <div className="flex gap-2">
@@ -183,36 +183,36 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <Card className="p-4">
             <div className="flex items-center gap-3">
-              <Rows3 className="w-5 h-5 text-cyan-500" />
+              <Rows3 className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-gray-500">Total Rows</p>
+                <p className="text-sm text-fg-muted">Total Rows</p>
                 <p className="text-xl font-semibold">{result.totalRows}</p>
               </div>
             </div>
           </Card>
           <Card className="p-4">
             <div className="flex items-center gap-3">
-              <Columns3 className="w-5 h-5 text-cyan-500" />
+              <Columns3 className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-gray-500">Columns</p>
+                <p className="text-sm text-fg-muted">Columns</p>
                 <p className="text-xl font-semibold">{result.columns.length}</p>
               </div>
             </div>
           </Card>
           <Card className="p-4">
             <div className="flex items-center gap-3">
-              <Clock className="w-5 h-5 text-cyan-500" />
+              <Clock className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-gray-500">Execution Time</p>
+                <p className="text-sm text-fg-muted">Execution Time</p>
                 <p className="text-xl font-semibold">{result.durationMs}ms</p>
               </div>
             </div>
           </Card>
           <Card className="p-4">
             <div className="flex items-center gap-3">
-              <Filter className="w-5 h-5 text-cyan-500" />
+              <Filter className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-gray-500">Active Filters</p>
+                <p className="text-sm text-fg-muted">Active Filters</p>
                 <p className="text-xl font-semibold">
                   {report.filters?.length || 0}
                 </p>
@@ -227,15 +227,15 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <Card className="p-12">
           <div className="flex flex-col items-center justify-center">
             <LoadingSpinner size="lg" />
-            <p className="mt-4 text-gray-500">Executing report...</p>
+            <p className="mt-4 text-fg-muted">Executing report...</p>
           </div>
         </Card>
       )}
 
       {/* Error State */}
       {error && !isFetching && (
-        <Card className="p-6 border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/20">
-          <p className="text-red-600 dark:text-red-400">{error}</p>
+        <Card className="p-6 border-danger-border bg-danger-soft">
+          <p className="text-danger-fg">{error}</p>
           <Button
             variant="outline"
             size="sm"
@@ -252,7 +252,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <Card className="overflow-hidden">
           {result.rows.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-gray-500">
+              <p className="text-fg-muted">
                 No data found matching the report criteria.
               </p>
             </div>
@@ -289,7 +289,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
 
           {/* Pagination info */}
           {result.pagination && (
-            <div className="px-4 py-3 border-t bg-gray-50 dark:bg-gray-800 text-sm text-gray-500">
+            <div className="px-4 py-3 border-t bg-surface-muted text-sm text-fg-muted">
               Showing {result.rows.length} of {result.totalRows} results
               {result.pagination.hasMore && ' (more results available)'}
             </div>
@@ -302,13 +302,13 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <h3 className="text-lg font-semibold mb-4">Report Details</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <p className="text-sm text-gray-500">Item Type</p>
+            <p className="text-sm text-fg-muted">Item Type</p>
             <Badge variant="secondary" className="mt-1">
               {report.itemType}
             </Badge>
           </div>
           <div>
-            <p className="text-sm text-gray-500">Visibility</p>
+            <p className="text-sm text-fg-muted">Visibility</p>
             <Badge
               variant={report.isPublic ? 'default' : 'outline'}
               className="mt-1"
@@ -317,13 +317,13 @@ export function ReportViewer({ report }: ReportViewerProps) {
             </Badge>
           </div>
           <div>
-            <p className="text-sm text-gray-500">Filters</p>
+            <p className="text-sm text-fg-muted">Filters</p>
             <p className="font-medium">
               {report.filters?.length || 0} configured
             </p>
           </div>
           <div>
-            <p className="text-sm text-gray-500">Sort Order</p>
+            <p className="text-sm text-fg-muted">Sort Order</p>
             <p className="font-medium">
               {report.sorts?.length || 0} configured
             </p>
@@ -333,7 +333,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         {/* Filter Summary */}
         {report.filters && report.filters.length > 0 && (
           <div className="mt-4 pt-4 border-t">
-            <p className="text-sm text-gray-500 mb-2">Active Filters:</p>
+            <p className="text-sm text-fg-muted mb-2">Active Filters:</p>
             <div className="flex flex-wrap gap-2">
               {report.filters.map((filter, index) => (
                 <Badge key={index} variant="outline">
@@ -348,7 +348,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         {/* Sort Summary */}
         {report.sorts && report.sorts.length > 0 && (
           <div className="mt-4 pt-4 border-t">
-            <p className="text-sm text-gray-500 mb-2">Sort Order:</p>
+            <p className="text-sm text-fg-muted mb-2">Sort Order:</p>
             <div className="flex flex-wrap gap-2">
               {report.sorts.map((sort, index) => (
                 <Badge key={index} variant="outline">

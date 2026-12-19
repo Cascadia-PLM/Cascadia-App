@@ -67,7 +67,7 @@ export function WorkInstructionTable({
           <Link
             to="/work-instructions/$id"
             params={{ id: row.original.id }}
-            className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.itemNumber}
           </Link>
@@ -144,7 +144,7 @@ export function WorkInstructionTable({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300"
+              className="h-8 w-8 text-fg-muted hover:text-fg-secondary"
             >
               <MoreVertical className="h-4 w-4" />
               <span className="sr-only">Actions</span>
@@ -180,7 +180,7 @@ export function WorkInstructionTable({
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
                   onClick={() => onDelete(row.original)}
-                  className="text-red-600 dark:text-red-400"
+                  className="text-danger-fg"
                 >
                   <Trash2 className="mr-2 h-4 w-4" />
                   Delete

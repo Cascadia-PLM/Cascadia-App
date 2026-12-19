@@ -129,7 +129,7 @@ export function ItemFilePreviewPanel({
   if (isLoading) {
     return (
       <Card className={className}>
-        <CardContent className="py-12 text-center text-slate-600 dark:text-slate-400">
+        <CardContent className="py-12 text-center text-fg-secondary">
           Loading files...
         </CardContent>
       </Card>
@@ -140,11 +140,9 @@ export function ItemFilePreviewPanel({
     return (
       <Card className={className}>
         <CardContent className="py-12 text-center">
-          <FileSearch className="mx-auto mb-4 h-12 w-12 text-slate-300 dark:text-slate-600" />
-          <p className="text-slate-600 dark:text-slate-400">{emptyTitle}</p>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-500">
-            {emptyDescription}
-          </p>
+          <FileSearch className="mx-auto mb-4 h-12 w-12 text-fg-subtle" />
+          <p className="text-fg-secondary">{emptyTitle}</p>
+          <p className="mt-1 text-sm text-fg-muted">{emptyDescription}</p>
         </CardContent>
       </Card>
     )
@@ -156,7 +154,7 @@ export function ItemFilePreviewPanel({
         <div className="flex items-center gap-2">
           <label
             htmlFor="preview-file-select"
-            className="text-sm text-slate-600 dark:text-slate-400"
+            className="text-sm text-fg-secondary"
           >
             File
           </label>
@@ -164,7 +162,7 @@ export function ItemFilePreviewPanel({
             id="preview-file-select"
             value={selected?.id ?? ''}
             onChange={(event) => setSelectedId(event.target.value)}
-            className="rounded-md border border-slate-300 bg-white px-2 py-1 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+            className="rounded-md border border-border-strong bg-surface px-2 py-1 text-sm text-fg"
           >
             {previewable.map((file) => (
               <option key={file.id} value={file.id}>

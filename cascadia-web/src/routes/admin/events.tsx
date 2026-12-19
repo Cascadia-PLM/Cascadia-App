@@ -127,10 +127,10 @@ function EventsPage() {
   const behind = consumers.filter((consumer) => consumer.lag > 0).length
 
   return (
-    <div className="min-h-screen bg-slate-50 p-6 dark:bg-slate-900">
+    <div className="min-h-screen bg-surface-muted p-6">
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Radio size={32} className="text-cyan-600 dark:text-cyan-400" />
+          <Radio size={32} className="text-accent-fg" />
           <h1 className="text-xl font-semibold text-fg">Domain Events</h1>
         </div>
         <Button
@@ -191,16 +191,16 @@ function EventsPage() {
       />
 
       <section className="mt-8">
-        <h2 className="mb-1 text-lg font-semibold text-slate-900 dark:text-white">
+        <h2 className="mb-1 text-lg font-semibold text-fg">
           Event types this build emits
         </h2>
-        <p className="mb-3 text-sm text-slate-500 dark:text-slate-400">
+        <p className="mb-3 text-sm text-fg-muted">
           The catalog an extension can subscribe to. A type absent here is a
           type nothing in this instance publishes.
         </p>
-        <div className="overflow-hidden rounded-lg border border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-800">
+        <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
           <table className="w-full text-sm">
-            <thead className="bg-slate-100 text-left text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+            <thead className="bg-surface-muted text-left text-xs text-fg-muted">
               <tr>
                 <th className="px-4 py-2 font-medium">Type</th>
                 <th className="px-4 py-2 font-medium">Subject</th>
@@ -210,20 +210,17 @@ function EventsPage() {
             </thead>
             <tbody>
               {types.map((type) => (
-                <tr
-                  key={type.type}
-                  className="border-t border-slate-200 dark:border-slate-700"
-                >
-                  <td className="px-4 py-2 font-mono text-xs text-slate-900 dark:text-slate-100">
+                <tr key={type.type} className="border-t border-border">
+                  <td className="px-4 py-2 font-mono text-xs text-fg">
                     {type.type}
                   </td>
-                  <td className="px-4 py-2 text-slate-500 dark:text-slate-400">
+                  <td className="px-4 py-2 text-fg-muted">
                     {type.subjectType ?? '—'}
                   </td>
-                  <td className="px-4 py-2 text-slate-500 dark:text-slate-400">
+                  <td className="px-4 py-2 text-fg-muted">
                     {type.schemaVersion}
                   </td>
-                  <td className="px-4 py-2 text-slate-600 dark:text-slate-300">
+                  <td className="px-4 py-2 text-fg-secondary">
                     {type.description}
                   </td>
                 </tr>
@@ -246,14 +243,14 @@ function Stat({
   tone?: 'calm' | 'warn' | 'bad'
 }) {
   const tones = {
-    calm: 'text-slate-700 dark:text-slate-100',
-    warn: 'text-amber-600 dark:text-amber-400',
-    bad: 'text-red-600 dark:text-red-400',
+    calm: 'text-fg-secondary',
+    warn: 'text-warning-fg',
+    bad: 'text-danger-fg',
   }
   return (
-    <div className="rounded-lg border border-slate-300 bg-white p-4 dark:border-slate-700 dark:bg-slate-800">
+    <div className="rounded-lg border border-border-strong bg-surface p-4">
       <div className={`text-2xl font-bold ${tones[tone]}`}>{value}</div>
-      <div className="text-sm text-slate-500 dark:text-slate-400">{label}</div>
+      <div className="text-sm text-fg-muted">{label}</div>
     </div>
   )
 }

@@ -168,7 +168,7 @@ function StepBlockEditor({
           className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
           onClick={onDelete}
         >
-          <Trash2 className="h-4 w-4 text-red-500" />
+          <Trash2 className="h-4 w-4 text-danger-fg" />
         </Button>
       </div>
     )
@@ -176,7 +176,7 @@ function StepBlockEditor({
 
   if (block.type === 'image') {
     return (
-      <div className="relative group border rounded-lg p-4 bg-slate-50 dark:bg-slate-800">
+      <div className="relative group border rounded-lg p-4 bg-surface-muted">
         <input
           ref={fileInputRef}
           type="file"
@@ -190,8 +190,7 @@ function StepBlockEditor({
         <div
           className={cn(
             'flex items-center justify-center min-h-[100px] transition-colors rounded-lg',
-            dragOver &&
-              'bg-sky-50 dark:bg-sky-900/20 border-2 border-dashed border-sky-400',
+            dragOver && 'bg-accent-soft border-2 border-dashed border-accent',
           )}
           onDragOver={(e) => {
             e.preventDefault()
@@ -202,8 +201,8 @@ function StepBlockEditor({
         >
           {uploading ? (
             <div className="text-center py-8">
-              <Loader2 className="h-8 w-8 mx-auto mb-2 animate-spin text-sky-500" />
-              <p className="text-sm text-slate-500">Uploading image...</p>
+              <Loader2 className="h-8 w-8 mx-auto mb-2 animate-spin text-accent-fg" />
+              <p className="text-sm text-fg-muted">Uploading image...</p>
             </div>
           ) : block.fileId ? (
             <div className="text-center w-full">
@@ -236,11 +235,11 @@ function StepBlockEditor({
               className="text-center py-8 cursor-pointer w-full"
               onClick={() => fileInputRef.current?.click()}
             >
-              <Upload className="h-8 w-8 mx-auto mb-2 text-slate-400" />
-              <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              <Upload className="h-8 w-8 mx-auto mb-2 text-fg-subtle" />
+              <p className="text-sm font-medium text-fg-secondary">
                 Click to upload or drag and drop
               </p>
-              <p className="text-xs text-slate-500 mt-1">
+              <p className="text-xs text-fg-muted mt-1">
                 PNG, JPG, GIF up to 10MB
               </p>
             </div>
@@ -279,7 +278,7 @@ function StepBlockEditor({
           className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
           onClick={onDelete}
         >
-          <Trash2 className="h-4 w-4 text-red-500" />
+          <Trash2 className="h-4 w-4 text-danger-fg" />
         </Button>
       </div>
     )
@@ -470,7 +469,7 @@ function SingleStepEditor({
             className="flex-1 cursor-pointer flex items-center gap-3"
             onClick={onToggleExpand}
           >
-            <span className="flex items-center justify-center h-8 w-8 rounded-full bg-sky-100 text-sky-700 font-medium text-sm dark:bg-sky-900 dark:text-sky-300">
+            <span className="flex items-center justify-center h-8 w-8 rounded-full bg-accent-soft text-accent-fg font-medium text-sm">
               {index + 1}
             </span>
             <Input
@@ -494,7 +493,7 @@ function SingleStepEditor({
             {/* Move to Operation dropdown */}
             {operations && operations.length > 0 && onAssignToOperation && (
               <select
-                className="text-xs border rounded px-2 py-1 bg-white dark:bg-slate-800 dark:border-slate-600"
+                className="text-xs border rounded px-2 py-1 bg-surface border-border-strong"
                 value={step.operationId || ''}
                 onChange={(e) => {
                   const value = e.target.value || null
@@ -520,15 +519,15 @@ function SingleStepEditor({
               }}
             >
               {isExpanded ? (
-                <ChevronUp className="h-4 w-4 text-slate-500" />
+                <ChevronUp className="h-4 w-4 text-fg-muted" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500" />
+                <ChevronDown className="h-4 w-4 text-fg-muted" />
               )}
             </Button>
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 text-red-500 hover:text-red-700 dark:hover:text-red-300"
+              className="h-8 w-8 text-danger-fg hover:text-danger-fg"
               onClick={(e) => {
                 e.stopPropagation()
                 onDelete()
@@ -555,7 +554,7 @@ function SingleStepEditor({
           ))}
 
           {blocks.length === 0 && (
-            <div className="text-center py-8 text-slate-500">
+            <div className="text-center py-8 text-fg-muted">
               <p className="mb-4">
                 No content yet. Add a block to get started.
               </p>
@@ -713,9 +712,7 @@ export function StepEditor({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
-          Steps
-        </h3>
+        <h3 className="text-lg font-semibold text-fg">Steps</h3>
         <Button onClick={handleAddStep} disabled={isLoading}>
           <Plus className="h-4 w-4 mr-2" />
           Add Step
@@ -725,7 +722,7 @@ export function StepEditor({
       {sortedSteps.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <p className="text-slate-500 mb-4">
+            <p className="text-fg-muted mb-4">
               No steps yet. Click "Add Step" to create your first step.
             </p>
             <Button onClick={handleAddStep} disabled={isLoading}>

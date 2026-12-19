@@ -433,10 +433,10 @@ function ProgramHistoryGraphViewInner({
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-[500px] bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-800">
+      <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3">
-          <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
-          <p className="text-sm text-slate-500">Loading program history...</p>
+          <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
+          <p className="text-sm text-fg-muted">Loading program history...</p>
         </div>
       </div>
     )
@@ -444,10 +444,10 @@ function ProgramHistoryGraphViewInner({
 
   if (error) {
     return (
-      <div className="flex items-center justify-center h-[500px] bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-800">
+      <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3 text-center px-4">
-          <AlertCircle className="h-8 w-8 text-amber-500" />
-          <p className="text-sm text-slate-600 dark:text-slate-400">{error}</p>
+          <AlertCircle className="h-8 w-8 text-warning-fg" />
+          <p className="text-sm text-fg-secondary">{error}</p>
         </div>
       </div>
     )
@@ -455,10 +455,10 @@ function ProgramHistoryGraphViewInner({
 
   if (!graphData || nodes.length === 0) {
     return (
-      <div className="flex items-center justify-center h-[500px] bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-300 dark:border-slate-800">
+      <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3 text-center px-4">
-          <p className="text-slate-500 dark:text-slate-400">No commits yet</p>
-          <p className="text-sm text-slate-400 dark:text-slate-500">
+          <p className="text-fg-muted">No commits yet</p>
+          <p className="text-sm text-fg-subtle">
             Commits will appear here once changes are made to designs in this
             program
           </p>
@@ -470,23 +470,23 @@ function ProgramHistoryGraphViewInner({
   const legend = (
     <div className="flex items-center gap-4 text-xs flex-wrap">
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded-full bg-green-500" />
-        <span className="text-slate-600 dark:text-slate-400">main</span>
+        <div className="w-3 h-3 rounded-full bg-success" />
+        <span className="text-fg-secondary">main</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-3 h-3 rounded-full bg-orange-500" />
-        <span className="text-slate-600 dark:text-slate-400">Change order</span>
+        <div className="w-3 h-3 rounded-full bg-warning" />
+        <span className="text-fg-secondary">Change order</span>
       </div>
       <div className="flex items-center gap-1.5">
-        <div className="w-6 h-0.5 bg-slate-400" />
-        <span className="text-slate-600 dark:text-slate-400">parent</span>
+        <div className="w-6 h-0.5 bg-surface-stronger" />
+        <span className="text-fg-secondary">parent</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div
-          className="w-6 h-0.5 bg-orange-500"
+          className="w-6 h-0.5 bg-warning"
           style={{ borderStyle: 'dashed' }}
         />
-        <span className="text-slate-600 dark:text-slate-400">merge</span>
+        <span className="text-fg-secondary">merge</span>
       </div>
     </div>
   )
@@ -509,7 +509,7 @@ function ProgramHistoryGraphViewInner({
       inlineHeight="600px"
       footer={legend}
     >
-      <div className="h-full rounded-lg border border-slate-300 dark:border-slate-800 overflow-hidden relative">
+      <div className="h-full rounded-lg border border-border-strong overflow-hidden relative">
         <ReactFlow
           nodes={nodes}
           edges={allEdges}
@@ -524,14 +524,14 @@ function ProgramHistoryGraphViewInner({
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={true}
-          className="bg-slate-50 dark:bg-slate-950"
+          className="bg-surface-muted"
         >
           <Background gap={20} size={1} />
           <Controls showInteractive={false} />
           <MiniMap
             nodeColor={getMinimapNodeColor}
             maskColor="rgba(0, 0, 0, 0.1)"
-            className="!bg-white dark:!bg-slate-900 !border-slate-300 dark:!border-slate-700"
+            className="!bg-surface !border-border-strong"
           />
         </ReactFlow>
       </div>

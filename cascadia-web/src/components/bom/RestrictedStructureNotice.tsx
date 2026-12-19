@@ -22,7 +22,7 @@ export function RestrictedStructureNotice({
   return (
     <div
       className={cn(
-        'flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200',
+        'flex items-start gap-2 rounded-lg border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg',
         className,
       )}
       data-testid="structure-restricted-notice"

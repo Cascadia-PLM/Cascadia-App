@@ -301,13 +301,13 @@ export function AddPartToDesignDialog({
         {step === 'existing' && (
           <div className="space-y-4">
             {/* Mode Toggle */}
-            <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden">
+            <div className="flex rounded-lg border border-border-strong overflow-hidden">
               <button
                 type="button"
                 className={`flex-1 px-3 py-1.5 text-xs font-medium transition-colors ${
                   addMode === 'usage_copy'
-                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                    : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700'
+                    ? 'bg-surface-inverse text-fg-inverse'
+                    : 'bg-surface text-fg-secondary hover:bg-surface-muted'
                 }`}
                 onClick={() => setAddMode('usage_copy')}
               >
@@ -315,10 +315,10 @@ export function AddPartToDesignDialog({
               </button>
               <button
                 type="button"
-                className={`flex-1 px-3 py-1.5 text-xs font-medium transition-colors border-l border-slate-300 dark:border-slate-600 ${
+                className={`flex-1 px-3 py-1.5 text-xs font-medium transition-colors border-l border-border-strong ${
                   addMode === 'cross_design_ref'
-                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                    : 'bg-white text-slate-600 hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700'
+                    ? 'bg-surface-inverse text-fg-inverse'
+                    : 'bg-surface text-fg-secondary hover:bg-surface-muted'
                 }`}
                 onClick={() => setAddMode('cross_design_ref')}
               >
@@ -347,7 +347,7 @@ export function AddPartToDesignDialog({
                 </SelectContent>
               </Select>
 
-              <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />
+              <ChevronRight className="h-4 w-4 text-fg-subtle flex-shrink-0" />
 
               <Select
                 value={selectedDesignId || '__all__'}
@@ -369,7 +369,7 @@ export function AddPartToDesignDialog({
                 </SelectContent>
               </Select>
 
-              <ChevronRight className="h-4 w-4 text-slate-400 flex-shrink-0" />
+              <ChevronRight className="h-4 w-4 text-fg-subtle flex-shrink-0" />
 
               <Select
                 value={selectedBranchId || '__all__'}
@@ -405,8 +405,8 @@ export function AddPartToDesignDialog({
 
             {/* Selected Items */}
             {selectedItems.length > 0 && (
-              <div className="p-3 bg-cyan-50 dark:bg-cyan-900/20 rounded-lg">
-                <Label className="text-xs text-cyan-700 dark:text-cyan-300">
+              <div className="p-3 bg-accent-soft rounded-lg">
+                <Label className="text-xs text-accent-fg">
                   Selected ({selectedItems.length})
                 </Label>
                 <div className="flex flex-wrap gap-2 mt-2">
@@ -414,7 +414,7 @@ export function AddPartToDesignDialog({
                     <Badge
                       key={item.id}
                       variant="default"
-                      className="cursor-pointer hover:bg-cyan-600"
+                      className="cursor-pointer hover:bg-accent"
                       onClick={() => toggleItemSelection(item)}
                     >
                       {item.itemNumber} &times;
@@ -425,17 +425,17 @@ export function AddPartToDesignDialog({
             )}
 
             {/* Search Results */}
-            <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
+            <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
               {searching ? (
-                <div className="p-4 text-center text-sm text-slate-500">
+                <div className="p-4 text-center text-sm text-fg-muted">
                   Searching...
                 </div>
               ) : searchResults.length === 0 ? (
-                <div className="p-4 text-center text-sm text-slate-500">
+                <div className="p-4 text-center text-sm text-fg-muted">
                   No parts found. Try a different search term.
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                <div className="divide-y divide-border">
                   {searchResults.map((item) => {
                     const isSelected = selectedItems.some(
                       (i) => i.id === item.id,
@@ -443,8 +443,8 @@ export function AddPartToDesignDialog({
                     return (
                       <label
                         key={item.id}
-                        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors ${
-                          isSelected ? 'bg-cyan-50 dark:bg-cyan-950' : ''
+                        className={`flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-surface-muted transition-colors ${
+                          isSelected ? 'bg-accent-soft' : ''
                         }`}
                       >
                         <Checkbox
@@ -454,7 +454,7 @@ export function AddPartToDesignDialog({
                         />
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                            <span className="font-medium text-sm text-fg">
                               {item.itemNumber}
                             </span>
                             <Badge variant="outline" className="text-xs">
@@ -468,7 +468,7 @@ export function AddPartToDesignDialog({
                             {item.designCode && (
                               <Badge
                                 variant="outline"
-                                className="text-xs text-blue-600 dark:text-blue-400 border-blue-300 dark:border-blue-600"
+                                className="text-xs text-accent-fg border-accent"
                               >
                                 {item.designCode}
                               </Badge>
@@ -478,14 +478,14 @@ export function AddPartToDesignDialog({
                               !item.designCode && (
                                 <Badge
                                   variant="outline"
-                                  className="text-xs text-amber-600 dark:text-amber-400"
+                                  className="text-xs text-warning-fg"
                                 >
                                   Assigned elsewhere
                                 </Badge>
                               )}
                           </div>
                           {item.name && (
-                            <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                            <p className="text-sm text-fg-secondary mt-1">
                               {item.name}
                             </p>
                           )}
@@ -516,7 +516,7 @@ export function AddPartToDesignDialog({
                   </Label>
                 </div>
                 {suffixItemNumbers && designCode && (
-                  <p className="text-xs text-slate-500 dark:text-slate-400 ml-6">
+                  <p className="text-xs text-fg-muted ml-6">
                     e.g., PN-000001-{designCode}
                   </p>
                 )}
@@ -525,7 +525,7 @@ export function AddPartToDesignDialog({
 
             {/* Cross-design reference info */}
             {addMode === 'cross_design_ref' && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fg-muted">
                 Referenced parts appear read-only in the BOM tree. You can later
                 &ldquo;pull in&rdquo; a reference to convert it to a full usage
                 copy.

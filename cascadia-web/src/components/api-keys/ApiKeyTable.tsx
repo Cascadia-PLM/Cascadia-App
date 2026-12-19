@@ -88,7 +88,7 @@ export function ApiKeyTable({
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="border-b border-slate-200 dark:border-slate-700 text-left">
+          <tr className="border-b border-border text-left">
             <th className="py-2 pr-4 font-medium">Name</th>
             {showOwner && <th className="py-2 pr-4 font-medium">Owner</th>}
             <th className="py-2 pr-4 font-medium">Permissions</th>
@@ -108,10 +108,7 @@ export function ApiKeyTable({
               : null
 
             return (
-              <tr
-                key={key.id}
-                className="border-b border-slate-100 dark:border-slate-800"
-              >
+              <tr key={key.id} className="border-b border-border">
                 <td className="py-2 pr-4">
                   <div className="font-medium">{key.name}</div>
                   <code className="text-xs text-muted-foreground">
@@ -155,7 +152,7 @@ export function ApiKeyTable({
                 <td className="py-2 pr-4">
                   {key.roles === null ? (
                     <span
-                      className="inline-flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400"
+                      className="inline-flex items-center gap-1 text-xs text-warning-fg"
                       title="This key inherits every role its owner holds, including role-gated actions like import branch-protection bypass."
                     >
                       <ShieldAlert className="w-3 h-3" />
@@ -183,7 +180,7 @@ export function ApiKeyTable({
                 <td className="py-2 pr-4">
                   <div>{formatDate(key.expiresAt)}</div>
                   {remaining !== null && remaining <= 14 && (
-                    <div className="text-xs text-amber-600 dark:text-amber-400">
+                    <div className="text-xs text-warning-fg">
                       {remaining}d left
                     </div>
                   )}

@@ -84,7 +84,7 @@ export function ApiKeyPolicyCard() {
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <Clock className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+          <Clock className="w-5 h-5 text-fg-secondary" />
           <CardTitle>Expiration policy</CardTitle>
         </div>
         <CardDescription>
@@ -160,7 +160,7 @@ export function ApiKeyPolicyCard() {
           </div>
         )}
         {status === 'success' && (
-          <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+          <div className="flex items-center gap-2 text-sm text-success-fg">
             <CheckCircle className="w-4 h-4" />
             Policy saved.
           </div>

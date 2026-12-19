@@ -105,7 +105,7 @@ export function CreateWorkspaceDialog({
               disabled={isSubmitting}
               autoFocus
             />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               Use lowercase letters, numbers, and hyphens only
             </p>
           </div>

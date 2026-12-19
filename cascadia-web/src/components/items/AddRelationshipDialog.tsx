@@ -268,7 +268,7 @@ export function AddRelationshipDialog({
                 </SelectContent>
               </Select>
               {catalogedType && (
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-1 text-xs text-fg-muted">
                   {catalogedType.description}. Runs{' '}
                   {catalogedType.sourceTypes.filter(itemTypeEnabled).join(', ')}{' '}
                   →{' '}
@@ -295,7 +295,7 @@ export function AddRelationshipDialog({
             <div className="flex items-center justify-between gap-3 mb-1.5">
               {/* Says how the modifier keys work, because a list that looks
                   single-select gives no hint that they do */}
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-fg-muted">
                 Click to select. Shift+click for a range, Ctrl/Cmd+click to add
                 one at a time.
               </p>
@@ -304,7 +304,7 @@ export function AddRelationshipDialog({
                   <button
                     type="button"
                     onClick={selection.selectAll}
-                    className="text-xs text-cyan-700 dark:text-cyan-400 hover:underline"
+                    className="text-xs text-accent-fg hover:underline"
                   >
                     Select all
                   </button>
@@ -313,7 +313,7 @@ export function AddRelationshipDialog({
                   <button
                     type="button"
                     onClick={selection.clear}
-                    className="text-xs text-slate-600 dark:text-slate-400 hover:underline"
+                    className="text-xs text-fg-secondary hover:underline"
                   >
                     Clear
                   </button>
@@ -323,17 +323,17 @@ export function AddRelationshipDialog({
 
             {/* select-none so a shift+click extends the range instead of
                 dragging a text selection across the rows */}
-            <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-60 overflow-y-auto auto-hide-scroll select-none">
+            <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll select-none">
               {searching ? (
-                <div className="p-4 text-center text-sm text-slate-500">
+                <div className="p-4 text-center text-sm text-fg-muted">
                   Searching...
                 </div>
               ) : candidates.length === 0 ? (
-                <div className="p-4 text-center text-sm text-slate-500">
+                <div className="p-4 text-center text-sm text-fg-muted">
                   No items found
                 </div>
               ) : (
-                <div className="divide-y divide-slate-200 dark:divide-slate-700">
+                <div className="divide-y divide-border">
                   {candidates.map((item) => {
                     const isSelected = selection.isSelected(item.id)
                     return (
@@ -342,8 +342,8 @@ export function AddRelationshipDialog({
                         type="button"
                         aria-pressed={isSelected}
                         onClick={(e) => selection.handleRowClick(item, e)}
-                        className={`w-full px-4 py-3 text-left hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors ${
-                          isSelected ? 'bg-cyan-50 dark:bg-cyan-950' : ''
+                        className={`w-full px-4 py-3 text-left hover:bg-surface-muted transition-colors ${
+                          isSelected ? 'bg-accent-soft' : ''
                         }`}
                       >
                         <div className="flex items-start gap-3">
@@ -354,15 +354,15 @@ export function AddRelationshipDialog({
                             aria-hidden="true"
                             className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border ${
                               isSelected
-                                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-50 dark:bg-slate-50 dark:text-slate-900'
-                                : 'border-slate-400 dark:border-slate-600'
+                                ? 'border-fg bg-surface-inverse text-fg-inverse'
+                                : 'border-border-strong'
                             }`}
                           >
                             {isSelected && <Check className="h-3 w-3" />}
                           </span>
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2">
-                              <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                              <span className="font-medium text-sm text-fg">
                                 {item.itemNumber}
                               </span>
                               <Badge variant="outline" className="text-xs">
@@ -377,7 +377,7 @@ export function AddRelationshipDialog({
                               {item.isExternal && item.designCode && (
                                 <Badge
                                   variant="outline"
-                                  className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600"
+                                  className="text-xs text-warning-fg border-warning-border"
                                 >
                                   <Link2 className="h-3 w-3 mr-1" />
                                   {item.designCode}
@@ -385,7 +385,7 @@ export function AddRelationshipDialog({
                               )}
                             </div>
                             {item.name && (
-                              <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                              <p className="text-sm text-fg-secondary mt-1">
                                 {item.name}
                               </p>
                             )}
@@ -404,12 +404,12 @@ export function AddRelationshipDialog({
               than to the batch. Selections survive a new search term, so this
               doubles as the running list of what is about to be added. */}
           {selectedCount > 0 && (
-            <div className="space-y-3 p-4 bg-slate-50 dark:bg-slate-900 rounded-lg">
+            <div className="space-y-3 p-4 bg-surface-muted rounded-lg">
               <div>
                 <h4 className="font-medium text-sm">
                   Selected ({selectedCount})
                 </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-fg-muted mt-0.5">
                   {isBom
                     ? 'Every BOM line needs a decimal quantity (e.g. 4 or 2.5). Reference designator and find number are optional.'
                     : 'Quantity, reference designator and find number are optional.'}
@@ -420,7 +420,7 @@ export function AddRelationshipDialog({
                   selection is long enough to scroll */}
               <div
                 className={cn(
-                  'grid gap-2 text-xs text-slate-500 dark:text-slate-400 pr-1',
+                  'grid gap-2 text-xs text-fg-muted pr-1',
                   isBom
                     ? 'grid-cols-[minmax(0,1fr)_4rem_6rem_4rem_7rem_1.75rem]'
                     : 'grid-cols-[minmax(0,1fr)_4rem_6rem_4rem_1.75rem]',
@@ -448,7 +448,7 @@ export function AddRelationshipDialog({
                       )}
                     >
                       <span
-                        className="truncate text-sm font-medium text-slate-900 dark:text-slate-100"
+                        className="truncate text-sm font-medium text-fg"
                         title={
                           item.name
                             ? `${item.itemNumber} — ${item.name}`
@@ -463,7 +463,7 @@ export function AddRelationshipDialog({
                         className={cn(
                           'h-8',
                           lineQuantityInvalid(line) &&
-                            'border-red-500 focus-visible:ring-red-500 dark:border-red-500',
+                            'border-danger focus-visible:ring-danger',
                         )}
                         placeholder="1"
                         aria-label={`Quantity for ${item.itemNumber}`}

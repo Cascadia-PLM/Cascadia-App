@@ -107,7 +107,7 @@ export function PartTable({
           <Link
             to="/parts/$id"
             params={{ id: row.original.id }}
-            className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.itemNumber}
           </Link>
@@ -144,10 +144,7 @@ export function PartTable({
       ],
       cell: ({ getValue }) =>
         getValue() === 'yes' ? (
-          <Badge
-            variant="outline"
-            className="text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
-          >
+          <Badge variant="outline" className="text-accent-fg border-accent">
             Configurable
           </Badge>
         ) : null,
@@ -243,7 +240,7 @@ export function PartTable({
       cell: ({ row }) => {
         const count = row.original.usageCount
         if (count === undefined) return null // Not showing usage counts (design-specific view)
-        if (count === 0) return <span className="text-slate-400">-</span>
+        if (count === 0) return <span className="text-fg-subtle">-</span>
         return (
           <Badge variant="outline" className="text-xs">
             {count} {count === 1 ? 'design' : 'designs'}
@@ -286,7 +283,7 @@ export function PartTable({
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 onClick={() => onDelete(part)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete
@@ -318,7 +315,7 @@ export function PartTable({
               <ContextMenuSeparator />
               <ContextMenuItem
                 onClick={() => onDelete(part)}
-                className="text-red-600 dark:text-red-400 focus:text-red-600 dark:focus:text-red-400"
+                className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
                 Delete

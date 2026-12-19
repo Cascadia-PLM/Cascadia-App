@@ -68,7 +68,7 @@ function PhysicalPartDetailPage() {
   return (
     <PageContainer>
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3 text-slate-900 dark:text-white">
+        <div className="flex items-center gap-3 text-fg">
           <Package className="h-6 w-6" />
           <div>
             <h1 className="text-2xl font-semibold">
@@ -77,9 +77,7 @@ function PhysicalPartDetailPage() {
                 {physicalPart.instanceKind === 'unit' ? 'Unit' : 'Lot'}
               </Badge>
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              {physicalPart.name}
-            </p>
+            <p className="text-sm text-fg-muted">{physicalPart.name}</p>
           </div>
         </div>
         <Select value={physicalPart.state} onValueChange={handleStateChange}>
@@ -106,19 +104,17 @@ function PhysicalPartDetailPage() {
           </CardHeader>
           <CardContent className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">
-                {identityLabel}
-              </span>
+              <span className="text-fg-muted">{identityLabel}</span>
               <span className="font-mono font-medium">{identityValue}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500 dark:text-slate-400">Part</span>
+              <span className="text-fg-muted">Part</span>
               <span>
                 <span className="font-medium">
                   {physicalPart.partItemNumber}
                 </span>
                 {physicalPart.partName && (
-                  <span className="ml-2 text-slate-500 dark:text-slate-400">
+                  <span className="ml-2 text-fg-muted">
                     {physicalPart.partName}
                   </span>
                 )}
@@ -126,17 +122,13 @@ function PhysicalPartDetailPage() {
             </div>
             {physicalPart.erpRef && (
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  ERP Ref
-                </span>
+                <span className="text-fg-muted">ERP Ref</span>
                 <span className="font-mono">{physicalPart.erpRef}</span>
               </div>
             )}
             {physicalPart.producingWorkOrderId && (
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Produced by
-                </span>
+                <span className="text-fg-muted">Produced by</span>
                 <Link
                   to="/work-orders/$id"
                   params={{ id: physicalPart.producingWorkOrderId }}
@@ -148,9 +140,7 @@ function PhysicalPartDetailPage() {
             )}
             {physicalPart.notes && (
               <div className="pt-2">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Notes
-                </span>
+                <span className="text-fg-muted">Notes</span>
                 <p className="mt-1 whitespace-pre-wrap">{physicalPart.notes}</p>
               </div>
             )}
@@ -198,7 +188,7 @@ function PhysicalPartDetailPage() {
 function GenealogyNodeList({ nodes }: { nodes: Array<GenealogyNode> }) {
   if (nodes.length === 0) return null
   return (
-    <ul className="ml-4 space-y-1 border-l border-slate-300 pl-3 dark:border-slate-700">
+    <ul className="ml-4 space-y-1 border-l border-border-strong pl-3">
       {nodes.map((node) => (
         <li key={`${node.itemId}-${node.workOrder?.id ?? ''}`}>
           <div className="text-sm">
@@ -206,9 +196,7 @@ function GenealogyNodeList({ nodes }: { nodes: Array<GenealogyNode> }) {
               <span>
                 <span className="font-medium">{node.partItemNumber}</span>
                 {node.partName && (
-                  <span className="ml-1 text-slate-500 dark:text-slate-400">
-                    {node.partName}
-                  </span>
+                  <span className="ml-1 text-fg-muted">{node.partName}</span>
                 )}
               </span>
             ) : (
@@ -223,20 +211,16 @@ function GenealogyNodeList({ nodes }: { nodes: Array<GenealogyNode> }) {
               </Link>
             )}
             {node.kind !== 'bulk' && node.partItemNumber && (
-              <span className="ml-2 text-slate-500 dark:text-slate-400">
-                {node.partItemNumber}
-              </span>
+              <span className="ml-2 text-fg-muted">{node.partItemNumber}</span>
             )}
             {node.quantity !== null && node.quantity !== 1 && (
-              <span className="ml-2 text-slate-500 dark:text-slate-400">
-                × {node.quantity}
-              </span>
+              <span className="ml-2 text-fg-muted">× {node.quantity}</span>
             )}
             {node.workOrder && (
               <Link
                 to="/work-orders/$id"
                 params={{ id: node.workOrder.id }}
-                className="ml-2 text-xs text-slate-500 dark:text-slate-400 underline-offset-2 hover:underline"
+                className="ml-2 text-xs text-fg-muted underline-offset-2 hover:underline"
               >
                 {node.workOrder.itemNumber}
               </Link>
@@ -255,22 +239,19 @@ const AS_BUILT_STATUS: Record<
 > = {
   match: {
     label: 'Match',
-    className:
-      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+    className: 'bg-success-soft text-success-fg',
   },
   missing: {
     label: 'Missing',
-    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+    className: 'bg-danger-soft text-danger-fg',
   },
   extra: {
     label: 'Extra',
-    className:
-      'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+    className: 'bg-warning-soft text-warning-fg',
   },
   quantity_mismatch: {
     label: 'Qty mismatch',
-    className:
-      'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+    className: 'bg-warning-soft text-warning-fg',
   },
 }
 
@@ -297,7 +278,7 @@ function AsBuiltComparisonCard({ physicalPartId }: { physicalPartId: string }) {
       </CardHeader>
       <CardContent>
         {data.lines.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             The built revision has no BOM and no materials were consumed.
           </p>
         ) : (
@@ -305,18 +286,16 @@ function AsBuiltComparisonCard({ physicalPartId }: { physicalPartId: string }) {
             {data.lines.map((line) => (
               <li
                 key={line.partMasterId}
-                className="flex items-center justify-between rounded-md border border-slate-300 px-3 py-2 text-sm dark:border-slate-700"
+                className="flex items-center justify-between rounded-md border border-border-strong px-3 py-2 text-sm"
               >
                 <div>
                   <span className="font-medium">{line.partItemNumber}</span>
                   {line.partName && (
-                    <span className="ml-2 text-slate-500 dark:text-slate-400">
-                      {line.partName}
-                    </span>
+                    <span className="ml-2 text-fg-muted">{line.partName}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="text-slate-500 dark:text-slate-400">
+                  <span className="text-fg-muted">
                     designed {line.designedQuantity ?? '—'} · consumed{' '}
                     {line.consumedQuantity ?? '—'}
                   </span>
@@ -360,9 +339,7 @@ function GenealogyCard({ physicalPartId }: { physicalPartId: string }) {
               Composition — what went into this
             </h3>
             {composition.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                No production record yet.
-              </p>
+              <p className="text-sm text-fg-muted">No production record yet.</p>
             ) : (
               <GenealogyNodeList nodes={composition} />
             )}
@@ -372,7 +349,7 @@ function GenealogyCard({ physicalPartId }: { physicalPartId: string }) {
               Where used — what this went into
             </h3>
             {whereUsed.length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-fg-muted">
                 Not consumed by any work order.
               </p>
             ) : (

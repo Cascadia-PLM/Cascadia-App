@@ -69,24 +69,22 @@ function EditLifecyclePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-cyan-600 dark:text-cyan-400" />
-        <span className="ml-2 text-slate-600 dark:text-slate-400">
-          Loading lifecycle...
-        </span>
+      <div className="min-h-screen bg-surface-muted flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+        <span className="ml-2 text-fg-secondary">Loading lifecycle...</span>
       </div>
     )
   }
 
   if (!definition) {
     return (
-      <div className="min-h-screen bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
+      <div className="min-h-screen bg-surface-muted flex items-center justify-center">
         <Card className="w-96">
           <CardContent className="pt-6">
             <div className="flex flex-col items-center gap-4 text-center">
-              <AlertCircle className="h-12 w-12 text-red-500" />
+              <AlertCircle className="h-12 w-12 text-danger-fg" />
               <h2 className="text-xl font-semibold">Lifecycle Not Found</h2>
-              <p className="text-slate-600 dark:text-slate-400">
+              <p className="text-fg-secondary">
                 The lifecycle you&apos;re looking for doesn&apos;t exist or has
                 been deleted.
               </p>
@@ -164,13 +162,13 @@ function EditLifecyclePage() {
     switch (lifecycleType) {
       case 'Driving':
         return (
-          <Badge variant="outline" className="bg-cyan-50 dark:bg-cyan-950">
+          <Badge variant="outline" className="bg-accent-soft">
             Driving
           </Badge>
         )
       case 'Driven':
         return (
-          <Badge variant="outline" className="bg-amber-50 dark:bg-amber-950">
+          <Badge variant="outline" className="bg-warning-soft">
             Driven
           </Badge>
         )
@@ -180,10 +178,10 @@ function EditLifecyclePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-900">
+    <div className="min-h-screen bg-surface-muted">
       <div className="h-screen flex flex-col">
         {/* Header */}
-        <div className="border-b bg-white dark:bg-slate-950 px-6 py-4">
+        <div className="border-b bg-surface px-6 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Button
@@ -200,7 +198,7 @@ function EditLifecyclePage() {
                   </h1>
                   {getLifecycleTypeBadge()}
                 </div>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-fg-secondary">
                   {definition.states?.length || 0} states,{' '}
                   {definition.transitions?.length || 0} transitions
                 </p>
@@ -208,9 +206,7 @@ function EditLifecyclePage() {
             </div>
             <div className="flex items-center gap-2">
               {hasChanges && (
-                <span className="text-sm text-amber-600 dark:text-amber-400">
-                  Unsaved changes
-                </span>
+                <span className="text-sm text-warning-fg">Unsaved changes</span>
               )}
               <Button
                 onClick={handleSave}
@@ -226,7 +222,7 @@ function EditLifecyclePage() {
         {/* Content */}
         <div className="flex-1 flex overflow-hidden">
           {/* Left Panel - Settings */}
-          <div className="w-96 border-r bg-white dark:bg-slate-950 overflow-y-auto p-4 space-y-4">
+          <div className="w-96 border-r bg-surface overflow-y-auto p-4 space-y-4">
             <Card>
               <CardHeader className="pb-3">
                 <CardTitle className="text-sm">Lifecycle Type</CardTitle>
@@ -273,7 +269,7 @@ function EditLifecyclePage() {
                       <SelectItem value="flexible">Flexible</SelectItem>
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     Set when the lifecycle is created and can&apos;t be changed.
                     To switch modes, create a new lifecycle.
                   </p>
@@ -292,7 +288,7 @@ function EditLifecyclePage() {
                         description: e.target.value,
                       })
                     }
-                    className="w-full h-20 px-3 py-2 text-sm rounded-md border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 resize-none"
+                    className="w-full h-20 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
                     placeholder="What types of items use this lifecycle?"
                   />
                 </div>
@@ -331,7 +327,7 @@ function EditLifecyclePage() {
                     label="Default scheme"
                     allowNone={lifecycleType !== 'Driven'}
                   />
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     Used by every state unless its phase defines an override.
                   </p>
                 </CardContent>
@@ -359,34 +355,26 @@ function EditLifecyclePage() {
               </CardHeader>
               <CardContent className="text-sm space-y-2">
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    States
-                  </span>
+                  <span className="text-fg-secondary">States</span>
                   <span className="font-medium">
                     {definition.states?.length || 0}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Transitions
-                  </span>
+                  <span className="text-fg-secondary">Transitions</span>
                   <span className="font-medium">
                     {definition.transitions?.length || 0}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Initial State
-                  </span>
+                  <span className="text-fg-secondary">Initial State</span>
                   <span className="font-medium">
                     {definition.states?.find((s) => s.isInitial)?.name ||
                       'None'}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-600 dark:text-slate-400">
-                    Final States
-                  </span>
+                  <span className="text-fg-secondary">Final States</span>
                   <span className="font-medium">
                     {definition.states?.filter((s) => s.isFinal).length || 0}
                   </span>
@@ -398,9 +386,9 @@ function EditLifecyclePage() {
           {/* Right Panel - Workflow Builder */}
           <div className="flex-1 flex flex-col overflow-hidden">
             {lifecycleType !== 'Driving' && (
-              <div className="p-4 border-b bg-white dark:bg-slate-950">
+              <div className="p-4 border-b bg-surface">
                 <h2 className="text-lg font-semibold">States</h2>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-fg-secondary">
                   {lifecycleType === 'Driven'
                     ? 'Define the valid states for this lifecycle. ECOs will transition items between these states.'
                     : 'Define the valid states for this lifecycle. Users can freely transition items between states.'}

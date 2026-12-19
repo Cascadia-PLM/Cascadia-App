@@ -168,7 +168,7 @@ function UsersListPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Active</CardDescription>
-            <CardTitle className="text-3xl text-green-600 dark:text-green-400">
+            <CardTitle className="text-3xl text-success-fg">
               {stats.active}
             </CardTitle>
           </CardHeader>
@@ -176,7 +176,7 @@ function UsersListPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Inactive</CardDescription>
-            <CardTitle className="text-3xl text-red-600 dark:text-red-400">
+            <CardTitle className="text-3xl text-danger-fg">
               {stats.inactive}
             </CardTitle>
           </CardHeader>

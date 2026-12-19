@@ -115,7 +115,7 @@ function ColorPicker({
           type="button"
           aria-label={label}
           title={label}
-          className="h-5 w-5 shrink-0 rounded-full border border-slate-300 dark:border-slate-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+          className="h-5 w-5 shrink-0 rounded-full border border-border-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           style={{ backgroundColor: color }}
         />
       </PopoverTrigger>
@@ -130,20 +130,20 @@ function ColorPicker({
               onClick={() => onChange(choice)}
               className={`h-6 w-6 rounded-full border ${
                 choice.toLowerCase() === color.toLowerCase()
-                  ? 'border-slate-900 dark:border-white ring-2 ring-offset-1 ring-slate-400 dark:ring-offset-slate-950'
-                  : 'border-slate-300 dark:border-slate-600'
+                  ? 'border-fg ring-2 ring-offset-1 ring-ring ring-offset-surface'
+                  : 'border-border-strong'
               }`}
               style={{ backgroundColor: choice }}
             />
           ))}
         </div>
-        <label className="mt-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+        <label className="mt-2 flex items-center gap-2 text-xs text-fg-secondary">
           Custom
           <input
             type="color"
             value={color}
             onChange={(e) => onChange(e.target.value)}
-            className="h-6 w-10 cursor-pointer rounded border border-slate-300 bg-transparent dark:border-slate-600"
+            className="h-6 w-10 cursor-pointer rounded border border-border-strong bg-transparent"
           />
         </label>
       </PopoverContent>
@@ -201,7 +201,7 @@ function CompareSlot({
           label={`Color for side ${slot}`}
           onChange={(color) => onChange({ ...selection, color })}
         />
-        <span className="flex-1 text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <span className="flex-1 text-xs font-semibold text-fg-secondary">
           Side {slot}
         </span>
         <Button
@@ -285,9 +285,7 @@ function CompareSlot({
       </Select>
 
       <div className="flex items-center gap-2">
-        <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-          Opacity
-        </span>
+        <span className="text-[11px] text-fg-muted shrink-0">Opacity</span>
         <input
           type="range"
           min={10}
@@ -298,10 +296,10 @@ function CompareSlot({
             onChange({ ...selection, opacity: Number(e.target.value) / 100 })
           }
           disabled={!selection.visible || file === null}
-          className="flex-1 h-1.5 cursor-pointer accent-blue-500 disabled:opacity-40"
+          className="flex-1 h-1.5 cursor-pointer accent-accent disabled:opacity-40"
           aria-label={`Side ${slot} opacity`}
         />
-        <span className="w-8 text-right text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+        <span className="w-8 text-right text-[11px] tabular-nums text-fg-muted">
           {Math.round(selection.opacity * 100)}%
         </span>
       </div>
@@ -335,9 +333,9 @@ export function CADComparePanel({
       : null
 
   return (
-    <div className="absolute bottom-4 right-4 z-20 w-80 bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm rounded-lg shadow-lg border border-slate-200 dark:border-slate-700 p-3 space-y-3">
+    <div className="absolute bottom-4 right-4 z-20 w-80 bg-surface/90 backdrop-blur-sm rounded-lg shadow-lg border border-border p-3 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+        <p className="text-xs font-semibold text-fg-secondary">
           Compare versions
         </p>
         <div className="flex items-center gap-1">
@@ -364,13 +362,11 @@ export function CADComparePanel({
 
       {isLoading ? (
         <div className="flex items-center gap-2 py-1">
-          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-500" />
-          <p className="text-xs text-slate-600 dark:text-slate-400">
-            Loading versions…
-          </p>
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-accent-fg" />
+          <p className="text-xs text-fg-secondary">Loading versions…</p>
         </div>
       ) : withModels.length === 0 ? (
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="text-xs text-fg-secondary">
           No version of this part has a 3D model to compare.
         </p>
       ) : (
@@ -381,7 +377,7 @@ export function CADComparePanel({
             versions={versions}
             onChange={(next) => onChange('A', next)}
           />
-          <div className="border-t border-slate-200 dark:border-slate-700" />
+          <div className="border-t border-border" />
           <CompareSlot
             slot="B"
             selection={b}
@@ -389,16 +385,12 @@ export function CADComparePanel({
             onChange={(next) => onChange('B', next)}
           />
           {withModels.length === 1 && (
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-fg-secondary">
               Only one version of this part has a 3D model, so both sides can
               only show it.
             </p>
           )}
-          {sameFile && (
-            <p className="text-xs text-amber-600 dark:text-amber-400">
-              {sameFile}
-            </p>
-          )}
+          {sameFile && <p className="text-xs text-warning-fg">{sameFile}</p>}
         </>
       )}
     </div>

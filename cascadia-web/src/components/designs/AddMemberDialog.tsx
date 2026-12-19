@@ -117,7 +117,7 @@ export function AddMemberDialog({
         <div className="space-y-4">
           {/* Search Input */}
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
             <Input
               type="text"
               placeholder="Search designs..."
@@ -128,13 +128,13 @@ export function AddMemberDialog({
           </div>
 
           {/* Design List */}
-          <div className="border border-slate-300 dark:border-slate-700 rounded-lg max-h-64 overflow-y-auto auto-hide-scroll">
+          <div className="border border-border-strong rounded-lg max-h-64 overflow-y-auto auto-hide-scroll">
             {searching ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 Loading designs...
               </div>
             ) : filteredDesigns.length === 0 ? (
-              <div className="p-4 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="p-4 text-center text-sm text-fg-muted">
                 {searchQuery
                   ? `No designs matching "${searchQuery}"`
                   : 'No eligible designs found. Designs must be standalone (no parent) and in the same program.'}
@@ -143,7 +143,7 @@ export function AddMemberDialog({
               <RadioGroup
                 value={selectedDesignId || ''}
                 onValueChange={setSelectedDesignId}
-                className="divide-y divide-slate-200 dark:divide-slate-700"
+                className="divide-y divide-border"
               >
                 {filteredDesigns.map((design) => {
                   const isSelected = selectedDesignId === design.id
@@ -151,15 +151,15 @@ export function AddMemberDialog({
                     <label
                       key={design.id}
                       className={cn(
-                        'flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors',
-                        isSelected && 'bg-cyan-50 dark:bg-cyan-950',
+                        'flex items-start gap-3 px-4 py-3 cursor-pointer hover:bg-surface-muted transition-colors',
+                        isSelected && 'bg-accent-soft',
                       )}
                     >
                       <RadioGroupItem value={design.id} className="mt-0.5" />
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
-                          <Package className="h-4 w-4 text-cyan-500" />
-                          <span className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                          <Package className="h-4 w-4 text-accent-fg" />
+                          <span className="font-medium text-sm text-fg">
                             {design.code}
                           </span>
                           <Badge variant="secondary" className="text-xs">
@@ -167,7 +167,7 @@ export function AddMemberDialog({
                           </Badge>
                         </div>
                         {design.name && (
-                          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                          <p className="text-sm text-fg-secondary mt-1">
                             {design.name}
                           </p>
                         )}

@@ -69,8 +69,8 @@ export function StepBlockView({
       <StepText
         content={block.content}
         className={cn(
-          'leading-relaxed text-slate-700',
-          large ? 'text-xl dark:text-white' : 'text-sm dark:text-slate-300',
+          'leading-relaxed text-fg-secondary',
+          large ? 'text-xl' : 'text-sm',
         )}
       />
     )
@@ -79,10 +79,8 @@ export function StepBlockView({
   if (block.type === 'image') {
     if (!block.fileId) {
       return large ? (
-        <div className="flex h-40 w-full items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-800">
-          <p className="text-slate-500">
-            No image has been added to this step.
-          </p>
+        <div className="flex h-40 w-full items-center justify-center rounded-lg bg-surface-muted">
+          <p className="text-fg-muted">No image has been added to this step.</p>
         </div>
       ) : null
     }
@@ -94,13 +92,13 @@ export function StepBlockView({
           className={
             large
               ? 'max-h-[50vh] max-w-full rounded-lg shadow-lg'
-              : 'max-h-64 max-w-md rounded-md border border-slate-200 dark:border-slate-700'
+              : 'max-h-64 max-w-md rounded-md border border-border'
           }
         />
         {block.caption && (
           <figcaption
             className={cn(
-              'text-slate-500 dark:text-slate-400',
+              'text-fg-muted',
               large ? 'mt-4 text-lg' : 'mt-1 text-xs',
             )}
           >
@@ -128,7 +126,7 @@ export function StepBlockView({
     return (
       <div
         className={cn(
-          'inline-flex items-center border border-sky-200 bg-sky-50 dark:border-sky-700 dark:bg-sky-900/30',
+          'inline-flex items-center border border-accent bg-accent-soft',
           large
             ? 'gap-2 rounded-md px-3 py-1.5'
             : 'gap-1.5 rounded px-2 py-0.5 text-xs',
@@ -136,26 +134,18 @@ export function StepBlockView({
       >
         {label && (
           <span
-            className={cn(
-              'font-medium text-sky-700 dark:text-sky-300',
-              large && 'text-sm',
-            )}
+            className={cn('font-medium text-accent-fg', large && 'text-sm')}
           >
             {label}:
           </span>
         )}
         <span
-          className={cn(
-            'text-sky-900 dark:text-sky-100',
-            large && 'text-lg font-semibold',
-          )}
+          className={cn('text-accent-fg', large && 'text-lg font-semibold')}
         >
           {value}
         </span>
         {showUnit && (
-          <span
-            className={cn('text-sky-600 dark:text-sky-400', large && 'text-sm')}
-          >
+          <span className={cn('text-accent-fg', large && 'text-sm')}>
             {block.unit}
           </span>
         )}
@@ -181,24 +171,19 @@ export function StepBlockView({
   return (
     <div
       className={cn(
-        'inline-flex items-center border border-emerald-200 bg-emerald-50 dark:border-emerald-700 dark:bg-emerald-900/30',
+        'inline-flex items-center border border-success-border bg-success-soft',
         large
           ? 'gap-2 rounded-md px-3 py-1.5'
           : 'gap-1.5 rounded px-2 py-0.5 text-xs',
       )}
     >
-      <span
-        className={cn(
-          'font-medium text-emerald-700 dark:text-emerald-300',
-          large && 'text-sm',
-        )}
-      >
+      <span className={cn('font-medium text-success-fg', large && 'text-sm')}>
         {block.fieldLabel || 'Data Field'}
       </span>
-      <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-xs text-emerald-600 dark:bg-emerald-800 dark:text-emerald-300">
+      <span className="rounded bg-success-soft px-1.5 py-0.5 text-xs text-success-fg">
         {FIELD_TYPE_LABELS[fieldType] ?? fieldType}
       </span>
-      {block.fieldRequired && <span className="text-xs text-red-500">*</span>}
+      {block.fieldRequired && <span className="text-xs text-danger-fg">*</span>}
     </div>
   )
 }

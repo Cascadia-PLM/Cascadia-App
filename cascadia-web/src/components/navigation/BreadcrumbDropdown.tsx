@@ -117,27 +117,23 @@ export function BreadcrumbDropdown({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger className="flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors outline-none">
-        <span
-          className={
-            selectedItem ? 'font-medium text-slate-900 dark:text-white' : ''
-          }
-        >
+      <PopoverTrigger className="flex items-center gap-1 text-fg-secondary hover:text-fg transition-colors outline-none">
+        <span className={selectedItem ? 'font-medium text-fg' : ''}>
           {selectedItem ? selectedItem.code : placeholder}
         </span>
         <ChevronDown className="h-4 w-4" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-64 p-0">
         {/* Search input */}
-        <div className="flex items-center gap-2 px-3 py-2 border-b border-slate-200 dark:border-slate-800">
-          <Search className="h-4 w-4 text-slate-400 shrink-0" />
+        <div className="flex items-center gap-2 px-3 py-2 border-b border-border">
+          <Search className="h-4 w-4 text-fg-subtle shrink-0" />
           <input
             ref={inputRef}
             type="text"
             placeholder="Search..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 text-sm bg-transparent outline-none placeholder:text-slate-400 text-slate-900 dark:text-slate-100"
+            className="flex-1 text-sm bg-transparent outline-none placeholder:text-fg-subtle text-fg"
           />
         </div>
 
@@ -149,12 +145,12 @@ export function BreadcrumbDropdown({
               <button
                 type="button"
                 onClick={() => handleSelect('')}
-                className="w-full text-left px-3 py-1.5 text-sm text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                className="w-full text-left px-3 py-1.5 text-sm text-fg-muted hover:bg-surface-muted cursor-pointer"
               >
                 {placeholder}
               </button>
               {(visibleRegular.length > 0 || visibleLibrary.length > 0) && (
-                <div className="mx-3 my-1 border-t border-slate-200 dark:border-slate-800" />
+                <div className="mx-3 my-1 border-t border-border" />
               )}
             </>
           )}
@@ -165,10 +161,10 @@ export function BreadcrumbDropdown({
               type="button"
               key={item.id}
               onClick={() => handleSelect(item.id)}
-              className="w-full text-left px-3 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center"
+              className="w-full text-left px-3 py-1.5 text-sm hover:bg-surface-muted cursor-pointer flex items-center"
             >
               <span className="font-medium">{item.code}</span>
-              <span className="ml-2 text-slate-500 truncate">{item.name}</span>
+              <span className="ml-2 text-fg-muted truncate">{item.name}</span>
             </button>
           ))}
 
@@ -177,7 +173,7 @@ export function BreadcrumbDropdown({
             <button
               type="button"
               onClick={() => setExpandedRegular(true)}
-              className="w-full text-left px-3 py-1.5 text-xs text-cyan-600 dark:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="w-full text-left px-3 py-1.5 text-xs text-accent-fg hover:bg-surface-muted cursor-pointer"
             >
               Show all {filteredRegular.length} items
             </button>
@@ -186,8 +182,8 @@ export function BreadcrumbDropdown({
           {/* Library section */}
           {(visibleLibrary.length > 0 || hasMoreLibrary) && (
             <>
-              <div className="mx-3 my-1 border-t border-slate-200 dark:border-slate-800" />
-              <div className="px-3 py-1 text-xs font-medium text-slate-500">
+              <div className="mx-3 my-1 border-t border-border" />
+              <div className="px-3 py-1 text-xs font-medium text-fg-muted">
                 Libraries
               </div>
               {visibleLibrary.map((item) => (
@@ -195,10 +191,10 @@ export function BreadcrumbDropdown({
                   type="button"
                   key={item.id}
                   onClick={() => handleSelect(item.id)}
-                  className="w-full text-left px-3 py-1.5 text-sm hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer flex items-center"
+                  className="w-full text-left px-3 py-1.5 text-sm hover:bg-surface-muted cursor-pointer flex items-center"
                 >
                   <span className="font-medium">{item.code}</span>
-                  <span className="ml-2 text-slate-500 truncate">
+                  <span className="ml-2 text-fg-muted truncate">
                     {item.name}
                   </span>
                 </button>
@@ -209,7 +205,7 @@ export function BreadcrumbDropdown({
                 <button
                   type="button"
                   onClick={() => setExpandedLibrary(true)}
-                  className="w-full text-left px-3 py-1.5 text-xs text-cyan-600 dark:text-cyan-400 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 text-xs text-accent-fg hover:bg-surface-muted cursor-pointer"
                 >
                   Show all {filteredLibrary.length} libraries
                 </button>
@@ -219,7 +215,7 @@ export function BreadcrumbDropdown({
 
           {/* No results message */}
           {noResults && (
-            <div className="px-3 py-3 text-sm text-slate-400 text-center">
+            <div className="px-3 py-3 text-sm text-fg-subtle text-center">
               No results found
             </div>
           )}

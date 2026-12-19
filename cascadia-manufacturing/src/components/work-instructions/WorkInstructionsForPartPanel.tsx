@@ -80,7 +80,7 @@ export function WorkInstructionsForPartPanel({
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <ClipboardCheck className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+          <ClipboardCheck className="h-5 w-5 text-accent-fg" />
           <CardTitle>Work Instructions</CardTitle>
         </div>
         <CardDescription>
@@ -89,16 +89,16 @@ export function WorkInstructionsForPartPanel({
       </CardHeader>
       <CardContent>
         {loading ? (
-          <p className="text-slate-500 text-center py-8">
+          <p className="text-fg-muted text-center py-8">
             Loading work instructions...
           </p>
         ) : workInstructions.length === 0 ? (
           <div className="text-center py-8">
-            <ClipboardCheck className="h-12 w-12 mx-auto mb-3 text-slate-300 dark:text-slate-600" />
-            <p className="text-slate-500 dark:text-slate-400">
+            <ClipboardCheck className="h-12 w-12 mx-auto mb-3 text-fg-subtle" />
+            <p className="text-fg-muted">
               No work instructions attached to this part.
             </p>
-            <p className="text-sm text-slate-400 dark:text-slate-500 mt-1">
+            <p className="text-sm text-fg-subtle mt-1">
               Work instructions can be attached from the Work Instructions
               module.
             </p>
@@ -108,14 +108,14 @@ export function WorkInstructionsForPartPanel({
             {workInstructions.map((wi) => (
               <div
                 key={wi.attachmentId}
-                className="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800 rounded-lg border dark:border-slate-700"
+                className="flex items-center justify-between p-4 bg-surface-muted rounded-lg border border-border"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <Link
                       to="/work-instructions/$id"
                       params={{ id: wi.id }}
-                      className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+                      className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
                     >
                       {wi.itemNumber}
                     </Link>
@@ -131,11 +131,11 @@ export function WorkInstructionsForPartPanel({
                       </Badge>
                     )}
                   </div>
-                  <p className="text-sm text-slate-700 dark:text-slate-300 mt-1">
+                  <p className="text-sm text-fg-secondary mt-1">
                     {wi.name || 'Untitled Work Instruction'}
                   </p>
                   {(wi.estimatedTime || wi.description) && (
-                    <div className="flex items-center gap-4 mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center gap-4 mt-2 text-xs text-fg-muted">
                       {wi.estimatedTime && (
                         <span className="flex items-center gap-1">
                           <Clock className="h-3 w-3" />

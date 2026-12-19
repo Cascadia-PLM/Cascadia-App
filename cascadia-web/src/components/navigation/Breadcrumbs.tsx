@@ -140,7 +140,7 @@ export function Breadcrumbs() {
           {/* Design dropdown (not shown on /designs page) */}
           {needsDesignDropdown && (
             <>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
+              <ChevronRight className="h-4 w-4 text-fg-subtle" />
               <BreadcrumbDropdown
                 type="design"
                 items={sortedDesigns}
@@ -155,7 +155,7 @@ export function Breadcrumbs() {
                 supportsVersionContext &&
                 hasDrivenLifecycle && (
                   <>
-                    <ChevronRight className="h-4 w-4 text-slate-400" />
+                    <ChevronRight className="h-4 w-4 text-fg-subtle" />
                     <VersionContextSelector
                       designId={selectedDesignId}
                       value={context}
@@ -192,7 +192,7 @@ export function Breadcrumbs() {
 
           {/* Item segment (text, not link) */}
           {breadcrumbData.item && (
-            <span className="font-medium text-slate-900 dark:text-white">
+            <span className="font-medium text-fg">
               {breadcrumbData.item.itemNumber}
             </span>
           )}
@@ -204,7 +204,7 @@ export function Breadcrumbs() {
               hasDrivenLifecycle)) &&
             detailPageDesignId && (
               <>
-                <ChevronRight className="h-4 w-4 text-slate-400" />
+                <ChevronRight className="h-4 w-4 text-fg-subtle" />
                 <VersionContextSelector
                   designId={detailPageDesignId}
                   value={context}

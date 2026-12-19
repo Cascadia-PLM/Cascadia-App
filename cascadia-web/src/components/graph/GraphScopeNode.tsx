@@ -50,10 +50,10 @@ export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
 
   const isProgram = kind === 'program'
   const containerClass = isProgram
-    ? 'bg-indigo-100 dark:bg-indigo-950 border-indigo-500'
+    ? 'bg-accent-soft border-accent'
     : 'bg-violet-100 dark:bg-violet-950 border-violet-500'
   const kindBadgeClass = isProgram
-    ? 'bg-indigo-200 text-indigo-800 dark:bg-indigo-900 dark:text-indigo-300'
+    ? 'bg-accent-soft text-accent-fg'
     : 'bg-violet-200 text-violet-800 dark:bg-violet-900 dark:text-violet-300'
   const route = isProgram ? `/programs/${entityId}` : `/designs/${entityId}`
   const Icon = isProgram ? FolderKanban : Box
@@ -99,20 +99,20 @@ export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
         <Handle
           type="target"
           position={Position.Top}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
         <Handle
           type="source"
           position={Position.Bottom}
-          className="!bg-slate-400"
+          className="!bg-surface-stronger"
         />
 
         {/* Header: icon + code */}
         <div className="flex items-center gap-2 mb-2">
-          <Icon className="h-4 w-4 shrink-0 text-slate-600 dark:text-slate-300" />
+          <Icon className="h-4 w-4 shrink-0 text-fg-secondary" />
           <Link
             to={route}
-            className="font-semibold text-sm text-slate-900 dark:text-white hover:text-cyan-600 dark:hover:text-cyan-400 transition-colors"
+            className="font-semibold text-sm text-fg hover:text-accent-fg transition-colors"
           >
             {code}
           </Link>
@@ -120,7 +120,7 @@ export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
 
         {/* Name */}
         {name && (
-          <div className="text-xs text-slate-600 dark:text-slate-400 mb-2 line-clamp-2">
+          <div className="text-xs text-fg-secondary mb-2 line-clamp-2">
             {name}
           </div>
         )}
@@ -130,7 +130,7 @@ export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
           <span className={`text-xs px-2 py-0.5 rounded ${kindBadgeClass}`}>
             {isProgram ? 'Program' : 'Design'}
           </span>
-          <span className="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300">
+          <span className="text-xs px-2 py-0.5 rounded bg-surface-strong text-fg-secondary">
             {subtype}
           </span>
         </div>

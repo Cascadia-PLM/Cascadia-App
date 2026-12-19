@@ -14,34 +14,30 @@ interface ExecutionHistoryTableProps {
 }
 
 const inProgressStatus = {
-  className:
-    'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-300',
+  className: 'bg-warning-soft text-warning-fg',
   label: 'In Progress',
 }
 
 const statusConfig: Record<string, { className: string; label: string }> = {
   'In Progress': inProgressStatus,
   Complete: {
-    className:
-      'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
+    className: 'bg-success-soft text-success-fg',
     label: 'Complete',
   },
   Incomplete: {
-    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+    className: 'bg-danger-soft text-danger-fg',
     label: 'Incomplete',
   },
   'Pending Approval': {
-    className:
-      'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+    className: 'bg-warning-soft text-warning-fg',
     label: 'Pending Approval',
   },
   Approved: {
-    className:
-      'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300',
+    className: 'bg-success-soft text-success-fg',
     label: 'Approved',
   },
   Rejected: {
-    className: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300',
+    className: 'bg-danger-soft text-danger-fg',
     label: 'Rejected',
   },
 }
@@ -90,7 +86,7 @@ export function ExecutionHistoryTable({
         row.original.unitLabel ? (
           <span className="font-mono text-sm">{row.original.unitLabel}</span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-fg-subtle">—</span>
         ),
     },
     {
@@ -138,11 +134,11 @@ export function ExecutionHistoryTable({
       cell: ({ row }) => {
         const count = Object.keys(row.original.stepData).length
         return count > 0 ? (
-          <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+          <span className="text-sm font-medium text-success-fg">
             {count} captured
           </span>
         ) : (
-          <span className="text-slate-400">—</span>
+          <span className="text-fg-subtle">—</span>
         )
       },
     },
@@ -158,7 +154,7 @@ export function ExecutionHistoryTable({
               id: workOrderId,
               executionId: row.original.id,
             }}
-            className="text-sm text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 font-medium"
+            className="text-sm text-accent-fg hover:text-accent-fg font-medium"
           >
             {row.original.status === 'Pending Approval' ? 'Review' : 'View'}
           </Link>

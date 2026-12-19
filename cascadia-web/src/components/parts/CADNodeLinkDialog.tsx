@@ -69,7 +69,7 @@ export function CADNodeLinkDialog({
         </DialogHeader>
 
         <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
           <Input
             autoFocus
             value={search}
@@ -81,7 +81,7 @@ export function CADNodeLinkDialog({
 
         <div className="max-h-72 overflow-y-auto -mx-1 px-1">
           {matches.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+            <p className="py-8 text-center text-sm text-fg-muted">
               {selection.candidates.length === 0
                 ? 'This assembly has no BOM children to link to.'
                 : 'No BOM child matches that filter.'}
@@ -100,15 +100,13 @@ export function CADNodeLinkDialog({
                         close()
                       }}
                       className={`w-full text-left px-3 py-2 rounded-md flex items-center gap-2 transition-colors disabled:opacity-50 ${
-                        isCurrent
-                          ? 'bg-blue-50 dark:bg-blue-950/40'
-                          : 'hover:bg-slate-100 dark:hover:bg-slate-800'
+                        isCurrent ? 'bg-accent-soft' : 'hover:bg-surface-muted'
                       }`}
                     >
-                      <span className="text-xs font-semibold text-slate-900 dark:text-white shrink-0">
+                      <span className="text-xs font-semibold text-fg shrink-0">
                         {candidate.itemNumber}
                       </span>
-                      <span className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                      <span className="text-xs text-fg-secondary truncate">
                         {candidate.name}
                       </span>
                       <span className="ml-auto flex items-center gap-1.5 shrink-0">

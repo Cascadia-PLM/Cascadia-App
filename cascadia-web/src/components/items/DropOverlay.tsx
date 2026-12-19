@@ -19,12 +19,12 @@ export function DropOverlay({ isDragging, enriching }: DropOverlayProps) {
   if (!isDragging && !enriching) return null
 
   return (
-    <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm">
-      <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-blue-400 bg-white/95 px-8 py-6 text-center shadow-lg dark:bg-slate-800/95">
+    <div className="pointer-events-none absolute inset-0 z-50 flex items-center justify-center bg-overlay backdrop-blur-sm">
+      <div className="flex flex-col items-center gap-3 rounded-xl border-2 border-dashed border-accent bg-surface/95 px-8 py-6 text-center shadow-lg">
         {enriching ? (
           <>
-            <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
+            <p className="text-sm font-medium text-fg-secondary">
               {enriching === 'image'
                 ? 'Reading the image and filling in details…'
                 : 'Reading the link and filling in details…'}
@@ -32,14 +32,14 @@ export function DropOverlay({ isDragging, enriching }: DropOverlayProps) {
           </>
         ) : (
           <>
-            <div className="flex items-center gap-3 text-blue-500">
+            <div className="flex items-center gap-3 text-accent-fg">
               <Link2 className="h-8 w-8" />
               <ImageIcon className="h-8 w-8" />
             </div>
-            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
+            <p className="text-sm font-medium text-fg-secondary">
               Drop a link or image to auto-fill this form
             </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-fg-muted">
               A product page, photo, nameplate, or spec sheet — we’ll fill the
               empty fields from it
             </p>

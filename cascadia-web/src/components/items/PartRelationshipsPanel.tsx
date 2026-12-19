@@ -280,7 +280,7 @@ export function PartRelationshipsPanel({
       <Card>
         <CardContent className="py-12">
           <div className="flex items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+            <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
           </div>
         </CardContent>
       </Card>
@@ -293,9 +293,7 @@ export function PartRelationshipsPanel({
         {/* Header with count badges */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              Relationships
-            </h2>
+            <h2 className="text-lg font-semibold text-fg">Relationships</h2>
             <Badge variant="outline">
               {relationships.length} relationship
               {relationships.length !== 1 ? 's' : ''}

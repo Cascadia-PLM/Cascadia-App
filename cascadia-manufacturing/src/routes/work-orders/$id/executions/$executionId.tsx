@@ -108,12 +108,12 @@ function ExecutionDetailContent({
           <ArrowLeft className="h-4 w-4" />
         </Button>
         <div className="flex items-center gap-3">
-          <div className="p-2 bg-emerald-100 dark:bg-emerald-900 rounded-lg">
-            <ClipboardCheck className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
+          <div className="p-2 bg-success-soft rounded-lg">
+            <ClipboardCheck className="h-6 w-6 text-success-fg" />
           </div>
           <div>
             <h1 className="text-xl font-semibold text-fg">Execution Record</h1>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               {instruction.title}
               {execution.workOrder &&
                 ` · ${execution.workOrder.workOrderNumber}`}

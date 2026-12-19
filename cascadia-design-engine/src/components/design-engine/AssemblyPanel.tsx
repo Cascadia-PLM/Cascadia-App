@@ -29,24 +29,24 @@ export function AssemblyPanel({
 
   return (
     <div className={cn('space-y-4', className)}>
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+      <h3 className="text-sm font-semibold text-fg-secondary">
         Assembly Composition
       </h3>
 
       {/* Progress bar */}
       {total > 0 && (
         <div className="space-y-1">
-          <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center justify-between text-xs text-fg-muted">
             <span>
               {completed}/{total} assemblies
             </span>
             <span>{progress}%</span>
           </div>
-          <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+          <div className="h-2 bg-surface-strong rounded-full overflow-hidden">
             <div
               className={cn(
                 'h-full rounded-full transition-all duration-500',
-                failed > 0 ? 'bg-accent' : 'bg-cyan-500',
+                failed > 0 ? 'bg-accent' : 'bg-accent',
               )}
               style={{ width: `${progress}%` }}
             />
@@ -55,7 +55,7 @@ export function AssemblyPanel({
       )}
 
       {/* Per-assembly status */}
-      <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="border border-border rounded-lg divide-y divide-border">
         {assemblies.map((asm) => (
           <AssemblyStatusRow key={asm.tempId} assembly={asm} />
         ))}
@@ -77,12 +77,12 @@ function AssemblyStatusRow({ assembly }: { assembly: BomNodeDraft }) {
   }[status]
 
   const statusColor = {
-    pending: 'text-slate-400',
-    planning: 'text-cyan-500 animate-spin',
-    rendering: 'text-blue-500 animate-spin',
-    complete: 'text-green-500',
-    code_only: 'text-amber-500',
-    failed: 'text-red-500',
+    pending: 'text-fg-subtle',
+    planning: 'text-accent-fg animate-spin',
+    rendering: 'text-accent-fg animate-spin',
+    complete: 'text-success-fg',
+    code_only: 'text-warning-fg',
+    failed: 'text-danger-fg',
   }[status]
 
   const statusLabel = {
@@ -97,14 +97,12 @@ function AssemblyStatusRow({ assembly }: { assembly: BomNodeDraft }) {
   return (
     <div className="flex items-center gap-2 px-3 py-2 text-sm">
       <StatusIcon className={cn('h-4 w-4 flex-shrink-0', statusColor)} />
-      <Layers className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
-      <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
-        {assembly.name}
-      </span>
+      <Layers className="h-3.5 w-3.5 text-fg-subtle flex-shrink-0" />
+      <span className="flex-1 truncate text-fg-secondary">{assembly.name}</span>
       <Badge variant="outline" className="text-[10px] px-1.5 py-0">
         {assembly.children.length} parts
       </Badge>
-      <span className="text-[10px] text-slate-500">{statusLabel}</span>
+      <span className="text-[10px] text-fg-muted">{statusLabel}</span>
     </div>
   )
 }

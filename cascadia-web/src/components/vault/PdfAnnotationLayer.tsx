@@ -279,7 +279,7 @@ function AnnotationShape({
           title={title}
           onClick={() => onSelect(annotation)}
           style={{ backgroundColor: color }}
-          className="flex h-6 w-6 items-center justify-center rounded-full text-slate-900 shadow ring-1 ring-black/20"
+          className="flex h-6 w-6 items-center justify-center rounded-full text-fg shadow ring-1 ring-black/20"
         >
           <MessageSquare className="h-3.5 w-3.5" />
         </button>
@@ -288,7 +288,7 @@ function AnnotationShape({
             type="button"
             title="Delete markup"
             onClick={() => onDelete(annotation)}
-            className="absolute -right-2 -top-2 hidden h-4 w-4 items-center justify-center rounded-full bg-red-600 text-white group-hover:flex"
+            className="absolute -right-2 -top-2 hidden h-4 w-4 items-center justify-center rounded-full bg-danger text-white group-hover:flex"
           >
             <Trash2 className="h-2.5 w-2.5" />
           </button>

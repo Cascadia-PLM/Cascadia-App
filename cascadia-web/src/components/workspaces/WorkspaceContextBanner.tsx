@@ -26,21 +26,21 @@ export function WorkspaceContextBanner({
   const displayName = workspace.name.replace('workspace/', '')
 
   return (
-    <Card className="border-cyan-200 bg-cyan-50 dark:border-cyan-800 dark:bg-cyan-900/20">
+    <Card className="border-accent bg-accent-soft">
       <div className="p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <GitBranch className="h-5 w-5 text-cyan-600 dark:text-cyan-400" />
+            <GitBranch className="h-5 w-5 text-accent-fg" />
             <div>
               <div className="flex items-center gap-2">
-                <span className="font-medium text-cyan-900 dark:text-cyan-100">
+                <span className="font-medium text-accent-fg">
                   Viewing in Workspace
                 </span>
                 <Badge variant="secondary" className="text-xs">
                   {displayName}
                 </Badge>
               </div>
-              <p className="text-sm text-cyan-700 dark:text-cyan-300 mt-0.5">
+              <p className="text-sm text-accent-fg mt-0.5">
                 You are viewing this item in your workspace context. Changes
                 made here are private until you convert to an ECO or merge with
                 main.
@@ -50,7 +50,7 @@ export function WorkspaceContextBanner({
           <Link
             to="/designs/workspaces/$id"
             params={{ id: workspace.id }}
-            className="flex items-center gap-1 text-sm font-medium text-cyan-700 hover:text-cyan-900 dark:text-cyan-300 dark:hover:text-cyan-100 whitespace-nowrap"
+            className="flex items-center gap-1 text-sm font-medium text-accent-fg hover:text-accent-fg whitespace-nowrap"
           >
             View Workspace
             <ExternalLink className="h-4 w-4" />

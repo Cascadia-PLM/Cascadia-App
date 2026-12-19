@@ -33,17 +33,17 @@ interface ScopeLabel {
 
 const UNCONSTRAINED_SCOPE_LABEL: ScopeLabel = {
   label: 'Unconstrained',
-  color: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
+  color: 'bg-surface-strong text-fg-subtle border-border-strong/20',
 }
 
 const SCOPE_LABELS: Record<string, ScopeLabel> = {
   in_house_only: {
     label: 'In-house only',
-    color: 'bg-green-500/10 text-green-400 border-green-500/20',
+    color: 'bg-success/10 text-success-fg border-success/20',
   },
   in_house_preferred: {
     label: 'In-house preferred',
-    color: 'bg-blue-500/10 text-blue-400 border-blue-500/20',
+    color: 'bg-accent/10 text-accent-fg border-accent/20',
   },
   unconstrained: UNCONSTRAINED_SCOPE_LABEL,
 }
@@ -124,7 +124,7 @@ export function ManufacturingTab({
 }: ManufacturingTabProps) {
   if (!toolset) {
     return (
-      <div className="flex items-center justify-center p-8 text-sm text-zinc-500">
+      <div className="flex items-center justify-center p-8 text-sm text-fg-muted">
         No manufacturing toolset established
       </div>
     )
@@ -141,10 +141,8 @@ export function ManufacturingTab({
       {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <Wrench className="h-4 w-4 text-zinc-400" />
-          <h3 className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            Manufacturing Toolset
-          </h3>
+          <Wrench className="h-4 w-4 text-fg-subtle" />
+          <h3 className="text-sm font-medium text-fg">Manufacturing Toolset</h3>
         </div>
         <Badge variant="outline" className={scopeInfo.color}>
           {scopeInfo.label}
@@ -153,7 +151,7 @@ export function ManufacturingTab({
 
       {/* Session Tools */}
       <div className="space-y-2">
-        <p className="text-xs font-medium text-zinc-500 uppercase">
+        <p className="text-xs font-medium text-fg-muted uppercase">
           Tools ({toolset.tools.length})
         </p>
         {toolset.tools.map((tool) => {
@@ -163,29 +161,29 @@ export function ManufacturingTab({
           return (
             <div
               key={tool.id}
-              className="rounded-md border border-zinc-200 bg-zinc-50 p-3 dark:border-zinc-800 dark:bg-zinc-900/50"
+              className="rounded-md border border-border bg-surface-muted p-3"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100">
+                  <span className="text-sm font-medium text-fg">
                     {tool.name}
                   </span>
                   <Badge variant="outline" className="text-[10px]">
                     {subtypeLabel(tool.toolSubtype)}
                   </Badge>
                 </div>
-                <span className="text-[10px] text-zinc-500">
+                <span className="text-[10px] text-fg-muted">
                   {SOURCE_LABELS[tool.source] ?? tool.source}
                 </span>
               </div>
-              {caps && <p className="mt-1 text-xs text-zinc-400">{caps}</p>}
+              {caps && <p className="mt-1 text-xs text-fg-subtle">{caps}</p>}
               {tool.toolItemNumber && (
-                <p className="mt-0.5 text-[10px] text-cyan-400 font-mono">
+                <p className="mt-0.5 text-[10px] text-accent-fg font-mono">
                   {tool.toolItemNumber}
                 </p>
               )}
               {showUtilization && partCount > 0 && (
-                <p className="mt-1 text-[10px] text-green-400">
+                <p className="mt-1 text-[10px] text-success-fg">
                   <Check className="mr-1 inline h-3 w-3" />
                   Assigned to {partCount} part{partCount !== 1 ? 's' : ''}
                 </p>
@@ -195,7 +193,7 @@ export function ManufacturingTab({
         })}
 
         {toolset.tools.length === 0 && (
-          <p className="text-xs text-zinc-500 italic">No tools in session</p>
+          <p className="text-xs text-fg-muted italic">No tools in session</p>
         )}
       </div>
 
@@ -204,20 +202,18 @@ export function ManufacturingTab({
         <>
           {utilData.outsourced.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-yellow-500 uppercase flex items-center gap-1">
+              <p className="text-xs font-medium text-warning-fg uppercase flex items-center gap-1">
                 <ExternalLink className="h-3 w-3" />
                 Outsourced ({utilData.outsourced.length})
               </p>
               {utilData.outsourced.map((item, i) => (
                 <div
                   key={i}
-                  className="rounded border border-yellow-500/20 bg-yellow-500/5 p-2 text-xs"
+                  className="rounded border border-warning/20 bg-warning/5 p-2 text-xs"
                 >
-                  <span className="font-medium text-zinc-900 dark:text-zinc-100">
-                    {item.name}
-                  </span>
+                  <span className="font-medium text-fg">{item.name}</span>
                   {item.notes && (
-                    <p className="mt-0.5 text-zinc-400">{item.notes}</p>
+                    <p className="mt-0.5 text-fg-subtle">{item.notes}</p>
                   )}
                 </div>
               ))}
@@ -226,12 +222,12 @@ export function ManufacturingTab({
 
           {utilData.unassigned.length > 0 && (
             <div className="space-y-1">
-              <p className="text-xs font-medium text-orange-400 uppercase flex items-center gap-1">
+              <p className="text-xs font-medium text-warning-fg uppercase flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" />
                 Unassigned ({utilData.unassigned.length})
               </p>
               {utilData.unassigned.map((name, i) => (
-                <p key={i} className="text-xs text-zinc-400 pl-4">
+                <p key={i} className="text-xs text-fg-subtle pl-4">
                   {name}
                 </p>
               ))}

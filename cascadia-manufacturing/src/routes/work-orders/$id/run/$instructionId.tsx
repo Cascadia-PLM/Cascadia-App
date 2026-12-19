@@ -79,11 +79,11 @@ function ExecutionDataField({
         <div className="space-y-1">
           <label
             htmlFor={fieldId}
-            className="text-lg font-medium text-emerald-700 dark:text-emerald-300"
+            className="text-lg font-medium text-success-fg"
           >
             {fieldLabel}
             {block.fieldRequired && (
-              <span className="text-red-500 ml-1">*</span>
+              <span className="text-danger-fg ml-1">*</span>
             )}
           </label>
           <input
@@ -97,10 +97,10 @@ function ExecutionDataField({
             min={block.fieldValidation?.min}
             max={block.fieldValidation?.max}
             className={cn(
-              'w-full px-4 py-3 text-xl border rounded-lg bg-white dark:bg-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none disabled:opacity-50',
+              'w-full px-4 py-3 text-xl border rounded-lg bg-surface focus:ring-2 focus:ring-success outline-none disabled:opacity-50',
               isOutOfRange
-                ? 'border-red-500 focus:ring-red-500'
-                : 'border-slate-300 dark:border-slate-600',
+                ? 'border-danger focus:ring-danger'
+                : 'border-border-strong',
             )}
             placeholder={
               block.fieldValidation?.min != null &&
@@ -111,12 +111,12 @@ function ExecutionDataField({
           />
           {block.fieldValidation?.min != null &&
             block.fieldValidation.max != null && (
-              <p className="text-sm text-slate-500">
+              <p className="text-sm text-fg-muted">
                 Range: {block.fieldValidation.min} – {block.fieldValidation.max}
               </p>
             )}
           {isOutOfRange && (
-            <p className="text-sm text-red-500 font-medium">
+            <p className="text-sm text-danger-fg font-medium">
               Value is out of range
             </p>
           )}
@@ -131,16 +131,16 @@ function ExecutionDataField({
             checked={!!value}
             onChange={(e) => onChange(e.target.checked)}
             disabled={disabled}
-            className="h-6 w-6 rounded border-slate-300 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 focus:ring-emerald-500 disabled:opacity-50"
+            className="h-6 w-6 rounded border-border-strong text-success-fg focus:ring-success disabled:opacity-50"
             id={fieldId}
           />
           <label
             htmlFor={fieldId}
-            className="text-lg font-medium text-emerald-700 dark:text-emerald-300"
+            className="text-lg font-medium text-success-fg"
           >
             {fieldLabel}
             {block.fieldRequired && (
-              <span className="text-red-500 ml-1">*</span>
+              <span className="text-danger-fg ml-1">*</span>
             )}
           </label>
         </div>
@@ -152,11 +152,11 @@ function ExecutionDataField({
               point at, so the pair is a labelled group instead. */}
           <span
             id={fieldId}
-            className="block text-lg font-medium text-emerald-700 dark:text-emerald-300"
+            className="block text-lg font-medium text-success-fg"
           >
             {fieldLabel}
             {block.fieldRequired && (
-              <span className="text-red-500 ml-1">*</span>
+              <span className="text-danger-fg ml-1">*</span>
             )}
           </span>
           <div className="flex gap-3" role="group" aria-labelledby={fieldId}>
@@ -168,8 +168,8 @@ function ExecutionDataField({
                 'disabled:opacity-50',
                 'flex-1 py-3 px-6 rounded-lg text-lg font-semibold transition-colors',
                 value === 'pass'
-                  ? 'bg-green-500 text-white'
-                  : 'bg-green-100 text-green-700 hover:bg-green-200 dark:hover:bg-green-900/50 dark:bg-green-900/30 dark:text-green-300',
+                  ? 'bg-success text-white'
+                  : 'bg-success-soft text-success-fg hover:bg-success-border',
               )}
             >
               Pass
@@ -182,8 +182,8 @@ function ExecutionDataField({
                 'disabled:opacity-50',
                 'flex-1 py-3 px-6 rounded-lg text-lg font-semibold transition-colors',
                 value === 'fail'
-                  ? 'bg-red-500 text-white'
-                  : 'bg-red-100 text-red-700 hover:bg-red-200 dark:hover:bg-red-900/50 dark:bg-red-900/30 dark:text-red-300',
+                  ? 'bg-danger text-white'
+                  : 'bg-danger-soft text-danger-fg hover:bg-danger-border',
               )}
             >
               Fail
@@ -196,11 +196,11 @@ function ExecutionDataField({
         <div className="space-y-1">
           <label
             htmlFor={fieldId}
-            className="text-lg font-medium text-emerald-700 dark:text-emerald-300"
+            className="text-lg font-medium text-success-fg"
           >
             {fieldLabel}
             {block.fieldRequired && (
-              <span className="text-red-500 ml-1">*</span>
+              <span className="text-danger-fg ml-1">*</span>
             )}
           </label>
           <input
@@ -209,7 +209,7 @@ function ExecutionDataField({
             value={(value as string) || ''}
             onChange={(e) => onChange(e.target.value)}
             disabled={disabled}
-            className="w-full px-4 py-3 text-xl border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-800 focus:ring-2 focus:ring-emerald-500 outline-none disabled:opacity-50"
+            className="w-full px-4 py-3 text-xl border border-border-strong rounded-lg bg-surface focus:ring-2 focus:ring-success outline-none disabled:opacity-50"
             placeholder="Enter value..."
           />
         </div>
@@ -376,12 +376,12 @@ function InstructionRunner({
   // than rendering an editable traveler whose entries go nowhere.
   if (run.startError) {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
-        <div className="max-w-md text-center text-white px-6">
-          <AlertTriangle className="h-10 w-10 mx-auto mb-4 text-amber-400" />
+      <div className="fixed inset-0 z-50 bg-canvas flex items-center justify-center">
+        <div className="max-w-md text-center text-fg px-6">
+          <AlertTriangle className="h-10 w-10 mx-auto mb-4 text-warning-fg" />
           <h1 className="text-2xl font-bold mb-2">Could not start this run</h1>
-          <p className="text-slate-400 mb-2">{run.startError.message}</p>
-          <p className="text-slate-500 text-sm mb-8">
+          <p className="text-fg-subtle mb-2">{run.startError.message}</p>
+          <p className="text-fg-muted text-sm mb-8">
             Nothing you enter would be recorded until the run starts.
           </p>
           <div className="flex justify-center gap-3">
@@ -400,10 +400,10 @@ function InstructionRunner({
 
   if (totalSteps === 0) {
     return (
-      <div className="fixed inset-0 z-50 bg-slate-900 flex items-center justify-center">
-        <div className="text-center text-white">
+      <div className="fixed inset-0 z-50 bg-canvas flex items-center justify-center">
+        <div className="text-center text-fg">
           <h1 className="text-2xl font-bold mb-4">No Steps Available</h1>
-          <p className="text-slate-400 mb-8">
+          <p className="text-fg-subtle mb-8">
             This instruction's snapshot has no steps to execute.
           </p>
           <Button onClick={() => void exitToWorkOrder()} variant="outline">
@@ -423,45 +423,43 @@ function InstructionRunner({
   const isLastStep = currentStepIndex === presentationSteps.length - 1
 
   return (
-    <div className="fixed inset-0 z-50 bg-white dark:bg-slate-900 flex flex-col">
+    <div className="fixed inset-0 z-50 bg-surface flex flex-col">
       {/* Header */}
-      <header className="flex items-center justify-between px-6 py-4 border-b dark:border-slate-700 bg-emerald-50 dark:bg-emerald-900/20">
+      <header className="flex items-center justify-between px-6 py-4 border-b border-border bg-success-soft">
         <div className="flex items-center gap-4">
           <Button variant="ghost" size="icon" onClick={handleExit}>
             <X className="h-5 w-5" />
           </Button>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="font-bold text-lg text-slate-900 dark:text-white">
-                {instruction.title}
-              </h1>
-              <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-800 dark:text-emerald-300 font-medium">
+              <h1 className="font-bold text-lg text-fg">{instruction.title}</h1>
+              <span className="text-xs px-2 py-0.5 rounded bg-success-soft text-success-fg font-medium">
                 EXECUTING
               </span>
               {unitLabel && (
-                <span className="text-xs px-2 py-0.5 rounded bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300 font-mono">
+                <span className="text-xs px-2 py-0.5 rounded bg-surface-strong text-fg-secondary font-mono">
                   {unitLabel}
                 </span>
               )}
             </div>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-fg-muted">
               {instruction.instructionNumber}
               {instruction.part && ` · ${instruction.part.itemNumber}`}
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-4 text-sm text-fg-muted">
           {run.hasUnsavedChanges && (
             <span
               role="status"
-              className="flex items-center gap-1.5 px-2 py-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 font-medium"
+              className="flex items-center gap-1.5 px-2 py-1 rounded bg-warning-soft text-warning-fg font-medium"
             >
               <AlertTriangle className="h-4 w-4" />
               Changes not saved
             </span>
           )}
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-900 dark:text-white">
+            <span className="font-medium text-fg">
               Step {currentStepNumber}
             </span>
             <span>of</span>
@@ -471,9 +469,9 @@ function InstructionRunner({
       </header>
 
       {/* Progress bar */}
-      <div className="h-1.5 bg-slate-200 dark:bg-slate-700">
+      <div className="h-1.5 bg-surface-strong">
         <div
-          className="h-full bg-emerald-500 transition-all duration-300"
+          className="h-full bg-success transition-all duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -484,14 +482,14 @@ function InstructionRunner({
           {currentItem?.type === 'operation' ? (
             <div className="flex flex-col items-center justify-center min-h-[50vh]">
               <div className="text-center">
-                <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">
+                <span className="text-sm font-medium text-success-fg uppercase tracking-wider">
                   Operation {sortedOps.indexOf(currentItem.operation) + 1}
                 </span>
-                <h2 className="text-4xl font-bold text-slate-900 dark:text-white mt-2">
+                <h2 className="text-4xl font-bold text-fg mt-2">
                   {currentItem.operation.title}
                 </h2>
                 {currentItem.operation.description && (
-                  <p className="text-xl text-slate-500 dark:text-slate-400 mt-4 max-w-xl">
+                  <p className="text-xl text-fg-muted mt-4 max-w-xl">
                     {currentItem.operation.description}
                   </p>
                 )}
@@ -501,7 +499,7 @@ function InstructionRunner({
             <>
               {currentItem.operationTitle && (
                 <div className="mb-4">
-                  <span className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                  <span className="text-sm font-medium text-success-fg">
                     {currentItem.operationTitle}
                   </span>
                 </div>
@@ -509,10 +507,10 @@ function InstructionRunner({
 
               <div className="mb-8">
                 <div className="flex items-center gap-4 mb-4">
-                  <span className="flex items-center justify-center h-12 w-12 rounded-full bg-emerald-100 text-emerald-700 font-bold text-xl dark:bg-emerald-900 dark:text-emerald-300">
+                  <span className="flex items-center justify-center h-12 w-12 rounded-full bg-success-soft text-success-fg font-bold text-xl">
                     {currentStepNumber}
                   </span>
-                  <h2 className="text-3xl font-bold text-slate-900 dark:text-white">
+                  <h2 className="text-3xl font-bold text-fg">
                     {currentItem.step.title || `Step ${currentStepNumber}`}
                   </h2>
                 </div>
@@ -528,7 +526,7 @@ function InstructionRunner({
                         models={modelsQuery.data}
                         modelsPending={modelsQuery.isLoading}
                         renderDataField={(field) => (
-                          <div className="p-4 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-700 rounded-lg">
+                          <div className="p-4 bg-success-soft border border-success-border rounded-lg">
                             <ExecutionDataField
                               block={field}
                               value={run.fieldValues[field.id]}
@@ -544,7 +542,7 @@ function InstructionRunner({
                   ),
                 )}
                 {currentItem.step.content.blocks.length === 0 && (
-                  <p className="text-xl text-slate-500 dark:text-slate-400 text-center py-8">
+                  <p className="text-xl text-fg-muted text-center py-8">
                     No content for this step.
                   </p>
                 )}
@@ -555,7 +553,7 @@ function InstructionRunner({
       </main>
 
       {/* Footer navigation */}
-      <footer className="flex items-center justify-between px-6 py-4 border-t dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
+      <footer className="flex items-center justify-between px-6 py-4 border-t border-border bg-surface-muted">
         <Button
           variant="outline"
           size="lg"
@@ -578,10 +576,10 @@ function InstructionRunner({
                   ? 'w-1.5 h-5 rounded-sm'
                   : 'w-3 h-3 rounded-full',
                 index === currentStepIndex
-                  ? 'bg-emerald-500'
+                  ? 'bg-success'
                   : index < currentStepIndex
-                    ? 'bg-emerald-300 dark:bg-emerald-700'
-                    : 'bg-slate-300 dark:bg-slate-600',
+                    ? 'bg-success-border'
+                    : 'bg-surface-stronger',
               )}
             />
           ))}
@@ -592,7 +590,7 @@ function InstructionRunner({
             size="lg"
             onClick={() => void run.complete()}
             disabled={run.completing || run.fieldsDisabled}
-            className="min-w-[150px] bg-emerald-600 hover:bg-emerald-700"
+            className="min-w-[150px] bg-success hover:bg-success-hover"
           >
             <CheckCircle className="h-5 w-5 mr-2" />
             {run.completing ? 'Completing...' : 'Complete'}
@@ -613,11 +611,9 @@ function InstructionRunner({
       {/* Exit confirmation overlay */}
       {showExitConfirm && (
         <div className="fixed inset-0 z-60 bg-black/50 flex items-center justify-center">
-          <div className="bg-white dark:bg-slate-800 rounded-lg p-6 max-w-md mx-4 shadow-xl">
-            <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-2">
-              Exit Run?
-            </h3>
-            <p className="text-slate-600 dark:text-slate-400 mb-6">
+          <div className="bg-surface rounded-lg p-6 max-w-md mx-4 shadow-xl">
+            <h3 className="text-lg font-bold text-fg mb-2">Exit Run?</h3>
+            <p className="text-fg-secondary mb-6">
               Pause keeps this run in progress so you can resume it later.
               Abandon closes it out as an incomplete record.
             </p>

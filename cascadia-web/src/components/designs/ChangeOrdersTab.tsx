@@ -66,14 +66,14 @@ export function ChangeOrdersTab({
     const flags = stateFlags(state)
     if (flags?.isFinal) {
       if (flags.finalKind === 'release') {
-        return <Check className="h-4 w-4 text-green-500" />
+        return <Check className="h-4 w-4 text-success-fg" />
       }
-      return <Ban className="h-4 w-4 text-slate-400" />
+      return <Ban className="h-4 w-4 text-fg-subtle" />
     }
     if (flags?.isInitial) {
-      return <RefreshCw className="h-4 w-4 text-slate-400" />
+      return <RefreshCw className="h-4 w-4 text-fg-subtle" />
     }
-    return <Search className="h-4 w-4 text-amber-500" />
+    return <Search className="h-4 w-4 text-warning-fg" />
   }
 
   // Get time since
@@ -93,7 +93,7 @@ export function ChangeOrdersTab({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
       </div>
     )
   }
@@ -103,7 +103,7 @@ export function ChangeOrdersTab({
       {/* Toolbar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-slate-500">Status:</span>
+          <span className="text-sm text-fg-muted">Status:</span>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger className="w-40">
               <SelectValue />
@@ -128,10 +128,10 @@ export function ChangeOrdersTab({
 
       {/* Error message */}
       {error && (
-        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+        <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
-            <p className="text-amber-700 dark:text-amber-300">{error}</p>
-            <p className="text-sm text-amber-600 dark:text-amber-400 mt-1">
+            <p className="text-warning-fg">{error}</p>
+            <p className="text-sm text-warning-fg mt-1">
               This feature requires the ECOs API endpoint to be implemented.
             </p>
           </CardContent>
@@ -144,20 +144,20 @@ export function ChangeOrdersTab({
           {filteredChangeOrders.map((changeOrder) => (
             <Card
               key={changeOrder.id}
-              className="hover:border-slate-300 dark:hover:border-slate-600 transition-colors"
+              className="hover:border-border-strong transition-colors"
             >
               <CardContent className="py-4">
                 <div className="flex items-start justify-between">
                   <div className="flex items-start gap-4">
                     {/* Status Icon */}
-                    <div className="mt-1 p-2 rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="mt-1 p-2 rounded-full bg-surface-muted">
                       {getStatusIcon(changeOrder.state)}
                     </div>
 
                     {/* Content */}
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-lg text-slate-900 dark:text-white">
+                        <span className="font-semibold text-lg text-fg">
                           {changeOrder.itemNumber}
                         </span>
                         <StateBadge
@@ -165,12 +165,12 @@ export function ChangeOrdersTab({
                           state={changeOrder.state}
                         />
                       </div>
-                      <p className="text-slate-600 dark:text-slate-400 mt-1">
+                      <p className="text-fg-secondary mt-1">
                         {changeOrder.reasonForChange ||
                           changeOrder.name ||
                           'No description'}
                       </p>
-                      <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
+                      <div className="flex items-center gap-4 mt-2 text-sm text-fg-muted">
                         <span>{changeOrder.itemCount} items</span>
                         <span>{changeOrder.owner.name}</span>
                         <span>
@@ -199,7 +199,7 @@ export function ChangeOrdersTab({
         !error && (
           <Card>
             <CardContent className="py-8">
-              <div className="text-center text-slate-500 dark:text-slate-400">
+              <div className="text-center text-fg-muted">
                 {changeOrders.length === 0
                   ? 'No change orders found for this design.'
                   : 'No change orders match the selected filter.'}

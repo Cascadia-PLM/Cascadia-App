@@ -150,7 +150,7 @@ export function ImpactResultsTable({
               <ItemLink
                 itemType={item.itemType}
                 itemId={item.id}
-                className="text-cyan-600 dark:text-cyan-400 hover:underline font-medium"
+                className="text-accent-fg hover:underline font-medium"
               >
                 {item.itemNumber}
               </ItemLink>
@@ -158,7 +158,7 @@ export function ImpactResultsTable({
                 itemType={item.itemType}
                 itemId={item.id}
                 target="_blank"
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-400"
+                className="text-fg-subtle hover:text-fg-secondary"
               >
                 <ExternalLink className="h-3 w-3" />
               </ItemLink>
@@ -176,7 +176,7 @@ export function ImpactResultsTable({
         header: 'Name',
         accessorFn: (row) => row.item.name ?? '',
         cell: ({ row }) => (
-          <span className="text-slate-700 dark:text-slate-300 truncate max-w-[200px] block">
+          <span className="text-fg-secondary truncate max-w-[200px] block">
             {row.original.item.name || '-'}
           </span>
         ),
@@ -190,7 +190,7 @@ export function ImpactResultsTable({
         header: 'Type',
         accessorFn: (row) => row.item.itemType,
         cell: ({ row }) => (
-          <span className="text-slate-700 dark:text-slate-300">
+          <span className="text-fg-secondary">
             {row.original.item.itemType}
           </span>
         ),
@@ -208,7 +208,7 @@ export function ImpactResultsTable({
           const domain = row.original.domain
           const Icon = domainIcons[domain]
           return (
-            <div className="flex items-center gap-1.5 text-sm text-slate-700 dark:text-slate-300">
+            <div className="flex items-center gap-1.5 text-sm text-fg-secondary">
               <Icon className="h-3.5 w-3.5" />
               <span>{domainLabels[domain]}</span>
             </div>
@@ -248,7 +248,7 @@ export function ImpactResultsTable({
         header: 'Impact Path',
         accessorFn: (row) => row.impactPath.join(' → '),
         cell: ({ row }) => (
-          <span className="text-xs text-slate-500 font-mono">
+          <span className="text-xs text-fg-muted font-mono">
             {row.original.impactPath.join(' → ')}
           </span>
         ),
@@ -261,7 +261,7 @@ export function ImpactResultsTable({
         header: 'Reason',
         accessorFn: (row) => row.reason,
         cell: ({ row }) => (
-          <span className="text-sm text-slate-600 dark:text-slate-400">
+          <span className="text-sm text-fg-secondary">
             {row.original.reason}
           </span>
         ),
@@ -275,11 +275,11 @@ export function ImpactResultsTable({
         accessorFn: (row) => row.requiredAction ?? '',
         cell: ({ row }) =>
           row.original.requiredAction ? (
-            <span className="text-sm text-orange-600 dark:text-orange-400">
+            <span className="text-sm text-warning-fg">
               {row.original.requiredAction}
             </span>
           ) : (
-            <span className="text-slate-400">-</span>
+            <span className="text-fg-subtle">-</span>
           ),
         enableSorting: false,
         enableFiltering: false,
@@ -298,7 +298,7 @@ export function ImpactResultsTable({
             onCheckedChange={toggleAll}
             aria-label="Select all items"
           />
-          <span className="text-sm text-slate-500">
+          <span className="text-sm text-fg-muted">
             {selectedIds.size > 0
               ? `${selectedIds.size} of ${items.length} selected`
               : `${items.length} items`}

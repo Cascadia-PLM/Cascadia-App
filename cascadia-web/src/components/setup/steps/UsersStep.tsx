@@ -135,12 +135,12 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Users className="w-6 h-6 text-slate-700 dark:text-slate-300" />
+        <Users className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 dark:text-white">
+          <h2 className="text-2xl font-semibold text-fg">
             {strings.steps.users.title}
           </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className="text-sm text-fg-secondary">
             {strings.steps.users.description}
           </p>
         </div>
@@ -200,9 +200,7 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
             </div>
           </div>
 
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          )}
+          {error && <p className="text-sm text-danger-fg">{error}</p>}
 
           <div className="flex items-center gap-3">
             <Button onClick={handleAdd} disabled={creating} variant="outline">
@@ -223,22 +221,18 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
 
       {created.length > 0 && (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium text-slate-700 dark:text-slate-300">
+          <h3 className="text-sm font-medium text-fg-secondary">
             Added in this session
           </h3>
           <div className="space-y-1">
             {created.map((user) => (
               <div
                 key={user.id}
-                className="flex items-center gap-3 px-3 py-2 rounded border border-slate-200 dark:border-slate-700"
+                className="flex items-center gap-3 px-3 py-2 rounded border border-border"
               >
-                <CheckCircle className="w-4 h-4 text-green-600 dark:text-green-400" />
-                <span className="text-sm text-slate-900 dark:text-slate-100">
-                  {user.name}
-                </span>
-                <span className="text-sm text-slate-500 dark:text-slate-400">
-                  {user.email}
-                </span>
+                <CheckCircle className="w-4 h-4 text-success-fg" />
+                <span className="text-sm text-fg">{user.name}</span>
+                <span className="text-sm text-fg-muted">{user.email}</span>
                 <Badge variant="outline" className="ml-auto">
                   {user.roleName}
                 </Badge>

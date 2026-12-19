@@ -29,23 +29,23 @@ export function CadGenerationPanel({
 
   return (
     <div className={cn('space-y-4', className)}>
-      <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+      <h3 className="text-sm font-semibold text-fg-secondary">
         CAD Generation
       </h3>
 
       {/* Progress bar */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-xs text-slate-500">
+        <div className="flex items-center justify-between text-xs text-fg-muted">
           <span>
             {completed}/{total} parts
           </span>
           <span>{progress}%</span>
         </div>
-        <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+        <div className="h-2 bg-surface-strong rounded-full overflow-hidden">
           <div
             className={cn(
               'h-full rounded-full transition-all duration-500',
-              failed > 0 ? 'bg-accent' : 'bg-cyan-500',
+              failed > 0 ? 'bg-accent' : 'bg-accent',
             )}
             style={{ width: `${progress}%` }}
           />
@@ -53,7 +53,7 @@ export function CadGenerationPanel({
       </div>
 
       {/* Per-part status list */}
-      <div className="border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800">
+      <div className="border border-border rounded-lg divide-y divide-border">
         {parts.map((part) => (
           <PartStatusRow key={part.tempId} part={part} />
         ))}
@@ -61,13 +61,13 @@ export function CadGenerationPanel({
 
       {/* Summary */}
       {cadState?.status === 'complete' && (
-        <div className="text-xs text-slate-500">
+        <div className="text-xs text-fg-muted">
           {failed > 0 ? (
-            <span className="text-amber-600 dark:text-amber-400">
+            <span className="text-warning-fg">
               {failed} part(s) failed. You can regenerate them individually.
             </span>
           ) : (
-            <span className="text-green-600 dark:text-green-400">
+            <span className="text-success-fg">
               All parts generated successfully.
             </span>
           )}
@@ -88,18 +88,16 @@ function PartStatusRow({ part }: { part: BomNodeDraft }) {
   }[status]
 
   const statusColor = {
-    pending: 'text-slate-400',
-    generating: 'text-cyan-500 animate-spin',
-    complete: 'text-green-500',
-    failed: 'text-red-500',
+    pending: 'text-fg-subtle',
+    generating: 'text-accent-fg animate-spin',
+    complete: 'text-success-fg',
+    failed: 'text-danger-fg',
   }[status]
 
   return (
     <div className="flex items-center gap-2 px-3 py-2 text-sm">
       <StatusIcon className={cn('h-4 w-4 flex-shrink-0', statusColor)} />
-      <span className="flex-1 truncate text-slate-700 dark:text-slate-300">
-        {part.name}
-      </span>
+      <span className="flex-1 truncate text-fg-secondary">{part.name}</span>
 
       {/* Generation method badge */}
       {status === 'complete' && part.cadGeneration?.generationMethod && (
@@ -131,7 +129,7 @@ function PartStatusRow({ part }: { part: BomNodeDraft }) {
       {/* Error message */}
       {status === 'failed' && part.cadGeneration?.errorMessage && (
         <span
-          className="text-[10px] text-red-500 truncate max-w-[200px]"
+          className="text-[10px] text-danger-fg truncate max-w-[200px]"
           title={part.cadGeneration.errorMessage}
         >
           {part.cadGeneration.errorMessage}

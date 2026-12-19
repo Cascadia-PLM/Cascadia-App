@@ -15,7 +15,7 @@ export function ArtifactDiffLegend({ className }: { className?: string }) {
   return (
     <div
       className={cn(
-        'flex items-center gap-3 text-[10px] text-slate-500 dark:text-slate-400',
+        'flex items-center gap-3 text-[10px] text-fg-muted',
         className,
       )}
     >

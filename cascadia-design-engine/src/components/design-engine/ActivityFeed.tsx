@@ -190,7 +190,7 @@ export function ActivityFeed({
       {/* Scrollable event list */}
       <div className="flex-1 flex flex-col gap-3 overflow-y-auto p-4">
         {renderedEvents.length === 0 && !isStreaming && (
-          <div className="text-center text-sm text-slate-400 dark:text-slate-500 py-8">
+          <div className="text-center text-sm text-fg-subtle py-8">
             Activity will appear here when a stage starts
           </div>
         )}
@@ -199,8 +199,8 @@ export function ActivityFeed({
           if (event.type === 'llm_text_group') {
             return (
               <div key={key} className="flex gap-2">
-                <Bot className="h-4 w-4 mt-1 text-slate-400 flex-shrink-0" />
-                <div className="text-sm text-slate-700 dark:text-slate-300 prose prose-sm dark:prose-invert max-w-none">
+                <Bot className="h-4 w-4 mt-1 text-fg-subtle flex-shrink-0" />
+                <div className="text-sm text-fg-secondary prose prose-sm dark:prose-invert max-w-none">
                   <ReactMarkdown
                     remarkPlugins={[remarkGfm]}
                     urlTransform={toAppRelativeUrl}
@@ -216,10 +216,10 @@ export function ActivityFeed({
           if (event.type === 'user_message') {
             return (
               <div key={key} className="flex gap-2 justify-end">
-                <div className="text-sm text-slate-700 dark:text-slate-200 bg-cyan-50 dark:bg-cyan-900/30 rounded-lg px-3 py-2 max-w-[80%]">
+                <div className="text-sm text-fg-secondary bg-accent-soft rounded-lg px-3 py-2 max-w-[80%]">
                   {event.text}
                 </div>
-                <User className="h-4 w-4 mt-1 text-cyan-500 flex-shrink-0" />
+                <User className="h-4 w-4 mt-1 text-accent-fg flex-shrink-0" />
               </div>
             )
           }
@@ -228,7 +228,7 @@ export function ActivityFeed({
             return (
               <div
                 key={key}
-                className="flex items-center gap-2 text-xs text-cyan-600 dark:text-cyan-400 font-medium py-1"
+                className="flex items-center gap-2 text-xs text-accent-fg font-medium py-1"
               >
                 <ArrowRight className="h-3 w-3" />
                 Stage: {event.stage.replace(/_/g, ' ')}
@@ -240,16 +240,16 @@ export function ActivityFeed({
             return (
               <div
                 key={key}
-                className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 rounded px-2 py-1"
+                className="flex items-center gap-2 text-xs text-fg-muted bg-surface-muted rounded px-2 py-1"
               >
                 {event.completed ? (
-                  <CheckCircle className="h-3 w-3 text-green-500" />
+                  <CheckCircle className="h-3 w-3 text-success-fg" />
                 ) : (
                   <Wrench className="h-3 w-3 animate-pulse" />
                 )}
                 <span className="font-mono">{event.toolName}</span>
                 {event.completed && (
-                  <span className="text-slate-400">completed</span>
+                  <span className="text-fg-subtle">completed</span>
                 )}
               </div>
             )
@@ -277,7 +277,7 @@ export function ActivityFeed({
             return (
               <div
                 key={key}
-                className="flex items-center gap-2 text-xs text-green-600 dark:text-green-400 font-medium bg-green-50 dark:bg-green-900/20 rounded px-3 py-2"
+                className="flex items-center gap-2 text-xs text-success-fg font-medium bg-success-soft rounded px-3 py-2"
               >
                 <CheckCircle className="h-4 w-4" />
                 {event.summary}
@@ -289,7 +289,7 @@ export function ActivityFeed({
             return (
               <div
                 key={key}
-                className="flex items-center gap-2 text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 rounded px-3 py-2"
+                className="flex items-center gap-2 text-xs text-danger-fg bg-danger-soft rounded px-3 py-2"
               >
                 <AlertCircle className="h-4 w-4" />
                 {event.message}
@@ -301,7 +301,7 @@ export function ActivityFeed({
             return (
               <div
                 key={key}
-                className="flex items-center gap-2 text-xs text-yellow-600 dark:text-yellow-400 bg-yellow-50 dark:bg-yellow-900/20 rounded px-3 py-2"
+                className="flex items-center gap-2 text-xs text-warning-fg bg-warning-soft rounded px-3 py-2"
               >
                 <Pause className="h-4 w-4" />
                 {event.reason}
@@ -313,8 +313,8 @@ export function ActivityFeed({
         })}
 
         {isStreaming && (
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="inline-block w-1 h-4 bg-cyan-500 animate-pulse" />
+          <div className="flex items-center gap-2 text-xs text-fg-subtle">
+            <span className="inline-block w-1 h-4 bg-accent animate-pulse" />
             {progressText ?? 'Processing...'}
           </div>
         )}
@@ -324,7 +324,7 @@ export function ActivityFeed({
 
       {/* Pinned input bar */}
       {showInput && (
-        <div className="border-t border-slate-200 dark:border-slate-700 p-3 flex gap-2">
+        <div className="border-t border-border p-3 flex gap-2">
           <input
             type="text"
             value={messageInput}
@@ -335,12 +335,12 @@ export function ActivityFeed({
                 ? 'Steer the AI mid-generation...'
                 : 'Send guidance to the AI...'
             }
-            className="flex-1 text-sm rounded-md border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3 py-1.5 text-slate-700 dark:text-slate-200 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
+            className="flex-1 text-sm rounded-md border border-border-strong bg-surface px-3 py-1.5 text-fg-secondary placeholder:text-fg-subtle focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
           />
           <button
             onClick={handleSendMessage}
             disabled={!messageInput.trim()}
-            className="rounded-md bg-cyan-600 hover:bg-cyan-700 disabled:bg-slate-300 dark:disabled:bg-slate-600 p-1.5 text-white transition-colors"
+            className="rounded-md bg-accent hover:bg-accent-hover disabled:bg-surface-stronger p-1.5 text-white transition-colors"
           >
             <Send className="h-4 w-4" />
           </button>

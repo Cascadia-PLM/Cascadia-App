@@ -40,7 +40,7 @@ function MyApiKeysPage() {
       <div>
         <Link
           to="/profile"
-          className="inline-flex items-center gap-1 text-sm text-slate-600 dark:text-slate-400 hover:underline"
+          className="inline-flex items-center gap-1 text-sm text-fg-secondary hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to profile
@@ -97,7 +97,7 @@ function MyApiKeysPage() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <pre className="p-3 bg-slate-100 dark:bg-slate-800 rounded text-xs overflow-x-auto">
+          <pre className="p-3 bg-surface-muted rounded text-xs overflow-x-auto">
             {`curl -H "Authorization: Bearer csc_..." \\
   ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/parts`}
           </pre>

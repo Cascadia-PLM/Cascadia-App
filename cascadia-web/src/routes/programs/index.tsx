@@ -127,7 +127,7 @@ function ProgramsListPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Active</CardDescription>
-            <CardTitle className="text-3xl text-green-600 dark:text-green-400">
+            <CardTitle className="text-3xl text-success-fg">
               {counts?.active ?? 0}
             </CardTitle>
           </CardHeader>
@@ -135,7 +135,7 @@ function ProgramsListPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>On Hold</CardDescription>
-            <CardTitle className="text-3xl text-yellow-600 dark:text-yellow-400">
+            <CardTitle className="text-3xl text-warning-fg">
               {counts?.onHold ?? 0}
             </CardTitle>
           </CardHeader>
@@ -143,7 +143,7 @@ function ProgramsListPage() {
         <Card>
           <CardHeader className="pb-3">
             <CardDescription>Completed</CardDescription>
-            <CardTitle className="text-3xl text-slate-600 dark:text-slate-400">
+            <CardTitle className="text-3xl text-fg-secondary">
               {counts?.completed ?? 0}
             </CardTitle>
           </CardHeader>

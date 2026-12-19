@@ -215,7 +215,7 @@ export function BomTreeView<T extends BOMTreeNode>({
               </div>
               {/* Resize handle */}
               <div
-                className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-400/50 active:bg-blue-500/50 z-10"
+                className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-accent-soft/50 active:bg-accent/50 z-10"
                 onMouseDown={(e) => handleResizeStart(col.id, e)}
               />
             </div>
@@ -390,15 +390,15 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
               <button
                 onClick={() => onToggle(node.itemId)}
                 className={cn(
-                  'p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded flex-shrink-0',
+                  'p-0.5 hover:bg-surface-strong rounded flex-shrink-0',
                   !hasChildren && 'invisible',
                 )}
                 disabled={!hasChildren}
               >
                 {isExpanded ? (
-                  <ChevronDown className="h-3 w-3 text-slate-500" />
+                  <ChevronDown className="h-3 w-3 text-fg-muted" />
                 ) : (
-                  <ChevronRight className="h-3 w-3 text-slate-500" />
+                  <ChevronRight className="h-3 w-3 text-fg-muted" />
                 )}
               </button>
 
@@ -406,13 +406,13 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
                 col.renderCell(node)
               ) : (
                 <>
-                  <span className="font-medium text-slate-900 dark:text-white truncate">
+                  <span className="font-medium text-fg truncate">
                     {node.itemNumber}
                   </span>
                   {showExternalBadge && node.isExternal && node.designCode && (
                     <Badge
                       variant="outline"
-                      className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600 flex-shrink-0"
+                      className="text-xs text-warning-fg border-warning-border flex-shrink-0"
                       title={`From ${node.designName || node.designCode}`}
                     >
                       <Link2 className="h-3 w-3 mr-1" />
@@ -420,7 +420,7 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
                     </Badge>
                   )}
                   {showQuantity && node.quantity && node.quantity > 1 && (
-                    <span className="text-xs text-slate-400 flex-shrink-0">
+                    <span className="text-xs text-fg-subtle flex-shrink-0">
                       x{node.quantity}
                     </span>
                   )}
@@ -526,33 +526,31 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
   return (
     <div>
       <div
-        className="flex items-center h-8 gap-1.5 px-2 border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 group text-sm"
+        className="flex items-center h-8 gap-1.5 px-2 border-b border-border hover:bg-surface-muted group text-sm"
         style={{ paddingLeft }}
       >
         {/* Expand/collapse button */}
         <button
           onClick={() => onToggle(node.itemId)}
-          className={`p-0.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded ${!hasChildren ? 'invisible' : ''}`}
+          className={`p-0.5 hover:bg-surface-strong rounded ${!hasChildren ? 'invisible' : ''}`}
           disabled={!hasChildren}
         >
           {isExpanded ? (
-            <ChevronDown className="h-3 w-3 text-slate-500" />
+            <ChevronDown className="h-3 w-3 text-fg-muted" />
           ) : (
-            <ChevronRight className="h-3 w-3 text-slate-500" />
+            <ChevronRight className="h-3 w-3 text-fg-muted" />
           )}
         </button>
 
         {/* Item info */}
         <div className="flex-1 flex items-center gap-2 min-w-0">
-          <span className="font-medium text-slate-900 dark:text-white">
-            {node.itemNumber}
-          </span>
+          <span className="font-medium text-fg">{node.itemNumber}</span>
 
           {/* External design badge */}
           {showExternalBadge && node.isExternal && node.designCode && (
             <Badge
               variant="outline"
-              className="text-xs text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-600"
+              className="text-xs text-warning-fg border-warning-border"
               title={`From ${node.designName || node.designCode}`}
             >
               <Link2 className="h-3 w-3 mr-1" />
@@ -560,11 +558,9 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
             </Badge>
           )}
 
-          <span className="text-slate-600 dark:text-slate-400 truncate">
-            {node.name}
-          </span>
+          <span className="text-fg-secondary truncate">{node.name}</span>
 
-          <span className="text-xs text-slate-500">Rev {node.revision}</span>
+          <span className="text-xs text-fg-muted">Rev {node.revision}</span>
 
           <StateBadge
             itemType={node.itemType}
@@ -577,7 +573,7 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
 
           {/* Quantity indicator */}
           {showQuantity && node.quantity && node.quantity > 1 && (
-            <span className="text-xs text-slate-400">x{node.quantity}</span>
+            <span className="text-xs text-fg-subtle">x{node.quantity}</span>
           )}
         </div>
 
@@ -585,7 +581,7 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
         <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1">
           {renderActions?.(node)}
           {hasChildren && (
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-fg-subtle">
               {node.children!.length}
             </span>
           )}

@@ -25,20 +25,18 @@ export const DesignHeaderNode = memo(function DesignHeaderNode({
 
   return (
     <div
-      className="flex flex-col items-center justify-center p-3 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm rounded-lg border border-slate-300 dark:border-slate-600 shadow-sm"
+      className="flex flex-col items-center justify-center p-3 bg-surface/95 backdrop-blur-sm rounded-lg border border-border-strong shadow-sm"
       style={{ width, minWidth: 200 }}
     >
       <Link
         to="/designs/$id"
         params={{ id: designId }}
-        className="flex items-center gap-2 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+        className="flex items-center gap-2 hover:text-accent-fg transition-colors"
       >
-        <Box className="h-5 w-5 text-blue-500 dark:text-blue-400" />
-        <span className="font-bold text-base text-slate-900 dark:text-white">
-          {designCode}
-        </span>
+        <Box className="h-5 w-5 text-accent-fg" />
+        <span className="font-bold text-base text-fg">{designCode}</span>
       </Link>
-      <span className="text-sm text-slate-500 dark:text-slate-400 truncate max-w-full mt-1">
+      <span className="text-sm text-fg-muted truncate max-w-full mt-1">
         {designName}
       </span>
     </div>

@@ -42,7 +42,7 @@ function FileTypeIcon({
 }) {
   // Category first (more specific), then mime type — mirrors FileTable
   if (fileCategory === 'cad_model')
-    return <Box className="h-4 w-4 text-blue-500" />
+    return <Box className="h-4 w-4 text-accent-fg" />
   if (fileCategory === 'drawing')
     return <FileText className="h-4 w-4 text-purple-500" />
   if (mimeType.startsWith('image/')) return <ImageIcon className="h-4 w-4" />
@@ -82,21 +82,29 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
   return (
     <div
       className="
-        px-4 py-3 rounded-lg border-2 border-dashed border-sky-400 dark:border-sky-600
-        bg-sky-50 dark:bg-sky-950 shadow-md min-w-[200px] max-w-[280px]
+        px-4 py-3 rounded-lg border-2 border-dashed border-accent
+        bg-accent-soft shadow-md min-w-[200px] max-w-[280px]
         transition-all hover:shadow-lg
       "
     >
       {/* Edges arrive from the owning item; files have no outgoing edges */}
-      <Handle type="target" position={Position.Top} className="!bg-sky-400" />
-      <Handle type="target" position={Position.Left} className="!bg-sky-400" />
+      <Handle
+        type="target"
+        position={Position.Top}
+        className="!bg-accent-soft"
+      />
+      <Handle
+        type="target"
+        position={Position.Left}
+        className="!bg-accent-soft"
+      />
 
       {/* File header */}
       <div className="flex items-center justify-between gap-2 mb-2">
-        <div className="flex items-center gap-1.5 min-w-0 text-slate-700 dark:text-slate-300">
+        <div className="flex items-center gap-1.5 min-w-0 text-fg-secondary">
           <FileTypeIcon mimeType={mimeType} fileCategory={fileCategory} />
           <span
-            className="font-semibold text-sm text-slate-900 dark:text-white truncate"
+            className="font-semibold text-sm text-fg truncate"
             title={fileName}
           >
             {fileName}
@@ -108,9 +116,9 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
           onClick={(e) => e.stopPropagation()}
           className="
             nopan nodrag flex-shrink-0 p-1 rounded
-            text-slate-500 dark:text-slate-400
-            hover:bg-sky-100 dark:hover:bg-sky-900
-            hover:text-sky-600 dark:hover:text-sky-400
+            text-fg-muted
+            hover:bg-accent-soft
+            hover:text-accent-fg
             transition-colors
           "
           title="Download file"
@@ -121,23 +129,23 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
 
       {/* Badges */}
       <div className="flex flex-wrap gap-1">
-        <span className="text-xs px-2 py-0.5 rounded bg-sky-100 text-sky-700 dark:bg-sky-900 dark:text-sky-300">
+        <span className="text-xs px-2 py-0.5 rounded bg-accent-soft text-accent-fg">
           File
         </span>
         {categoryLabel && (
-          <span className="text-xs px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300">
+          <span className="text-xs px-2 py-0.5 rounded bg-surface-strong text-fg-secondary">
             {categoryLabel}
           </span>
         )}
         {isPrimaryModel && (
-          <span className="text-xs px-2 py-0.5 rounded bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300">
+          <span className="text-xs px-2 py-0.5 rounded bg-success-soft text-success-fg">
             Primary
           </span>
         )}
       </div>
 
       {/* Size and version */}
-      <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+      <div className="mt-2 text-xs text-fg-muted">
         {formatFileSize(fileSize)} · v{fileVersion}
       </div>
     </div>

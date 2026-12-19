@@ -22,8 +22,8 @@ export function SetupSidebar({
   onSelect,
 }: SetupSidebarProps) {
   return (
-    <nav className="w-full md:w-72 shrink-0 border-r border-slate-200 dark:border-slate-800 p-6 bg-slate-50 dark:bg-slate-900">
-      <h2 className="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-4">
+    <nav className="w-full md:w-72 shrink-0 border-r border-border p-6 bg-surface-muted">
+      <h2 className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-4">
         Setup steps
       </h2>
       <ol className="space-y-1">
@@ -39,24 +39,22 @@ export function SetupSidebar({
                 className={cn(
                   'w-full flex items-center gap-3 px-3 py-2 rounded text-left text-sm transition-colors',
                   isActive
-                    ? 'bg-white dark:bg-slate-800 shadow-sm text-slate-900 dark:text-slate-100 font-medium'
-                    : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-800/60',
+                    ? 'bg-surface shadow-sm text-fg font-medium'
+                    : 'text-fg-secondary hover:bg-surface/60',
                 )}
               >
                 {completed ? (
-                  <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-success-fg shrink-0" />
                 ) : (
                   <Circle
                     className={cn(
                       'w-4 h-4 shrink-0',
-                      isActive
-                        ? 'text-slate-900 dark:text-slate-100'
-                        : 'text-slate-400',
+                      isActive ? 'text-fg' : 'text-fg-subtle',
                     )}
                   />
                 )}
                 <span className="flex-1">
-                  <span className="text-xs text-slate-500 dark:text-slate-400 mr-2">
+                  <span className="text-xs text-fg-muted mr-2">
                     {index + 1}.
                   </span>
                   {step.label}

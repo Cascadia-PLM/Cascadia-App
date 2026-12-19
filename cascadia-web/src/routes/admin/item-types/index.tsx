@@ -64,9 +64,7 @@ function ItemTypesConfigPage() {
   if (isPending) {
     return (
       <PageContainer>
-        <p className="text-slate-600 dark:text-slate-400">
-          Loading configurations...
-        </p>
+        <p className="text-fg-secondary">Loading configurations...</p>
       </PageContainer>
     )
   }
@@ -107,7 +105,7 @@ function ItemTypesConfigPage() {
 
       {/* Error message */}
       {errorMessage && (
-        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded dark:bg-red-900/20 dark:border-red-800 dark:text-red-400">
+        <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           <div className="flex items-center gap-2">
             <AlertCircle className="w-4 h-4" />
             {errorMessage}
@@ -117,7 +115,7 @@ function ItemTypesConfigPage() {
 
       {/* Success message */}
       {successMessage && (
-        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded dark:bg-green-900/20 dark:border-green-800 dark:text-green-400">
+        <div className="bg-success-soft border border-success-border text-success-fg px-4 py-3 rounded">
           <div className="flex items-center gap-2">
             <CheckCircle className="w-4 h-4" />
             {successMessage}
@@ -126,19 +124,19 @@ function ItemTypesConfigPage() {
       )}
 
       {/* Info card */}
-      <Card className="bg-blue-50 border-blue-200 dark:bg-blue-900/20 dark:border-blue-800">
+      <Card className="bg-accent-soft border-accent">
         <CardContent className="pt-6">
           <div className="flex items-start gap-3">
-            <Cog className="w-5 h-5 text-blue-600 dark:text-blue-400 mt-0.5" />
+            <Cog className="w-5 h-5 text-accent-fg mt-0.5" />
             <div className="space-y-2 text-sm">
-              <p className="text-blue-900 dark:text-blue-100">
+              <p className="text-accent-fg">
                 <strong>Code-First Configuration:</strong> Item types are
                 defined in code with TypeScript type safety — their names,
                 fields, relationships and numbering ship with the release. Which
                 lifecycle governs a type is the runtime setting, and it takes
                 effect immediately.
               </p>
-              <p className="text-blue-800 dark:text-blue-200">
+              <p className="text-accent-fg">
                 Access is granted by role rather than per item type; see{' '}
                 <Link to="/admin/roles" className="underline">
                   Roles
@@ -157,7 +155,7 @@ function ItemTypesConfigPage() {
             <CardHeader>
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-2">
-                  <Package className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+                  <Package className="w-5 h-5 text-fg-secondary" />
                   <div>
                     <CardTitle>{config.mergedConfig.label}</CardTitle>
                     <CardDescription>
@@ -181,7 +179,7 @@ function ItemTypesConfigPage() {
               <div className="flex gap-2">
                 <Badge variant="secondary">Code Definition</Badge>
                 {config.hasRuntimeConfig && (
-                  <Badge className="bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400">
+                  <Badge className="bg-success-soft text-success-fg">
                     Runtime Override
                     {config.runtimeConfig &&
                       ` (v${config.runtimeConfig.version})`}
@@ -191,10 +189,10 @@ function ItemTypesConfigPage() {
 
               {/* Relationships */}
               <div>
-                <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                <h4 className="text-sm font-semibold text-fg-secondary mb-2">
                   Relationships ({config.mergedConfig.relationships.length}):
                 </h4>
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-fg-secondary">
                   {config.mergedConfig.relationships
                     .map((rel) => rel.label)
                     .join(', ') || 'None defined'}
@@ -208,11 +206,11 @@ function ItemTypesConfigPage() {
       {configs.length === 0 && (
         <Card className="text-center py-12">
           <CardContent>
-            <Package className="w-12 h-12 mx-auto text-slate-400 mb-4" />
-            <h3 className="text-lg font-semibold text-slate-700 dark:text-slate-300">
+            <Package className="w-12 h-12 mx-auto text-fg-subtle mb-4" />
+            <h3 className="text-lg font-semibold text-fg-secondary">
               No Item Types Found
             </h3>
-            <p className="text-slate-500 dark:text-slate-400 mt-2">
+            <p className="text-fg-muted mt-2">
               Item types should be registered in code. Check the server logs for
               registration errors.
             </p>

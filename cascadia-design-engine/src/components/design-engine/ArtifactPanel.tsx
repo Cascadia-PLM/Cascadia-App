@@ -99,7 +99,7 @@ export function ArtifactPanel({
       {/* Description Section */}
       <section>
         <div className="flex items-center justify-between mb-2">
-          <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+          <h3 className="text-sm font-semibold text-fg-secondary flex items-center gap-1.5">
             <FileText className="h-4 w-4" />
             Description
           </h3>
@@ -148,7 +148,7 @@ export function ArtifactPanel({
             </div>
           </div>
         ) : (
-          <p className="text-sm text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800 rounded-lg p-3 whitespace-pre-wrap">
+          <p className="text-sm text-fg-secondary bg-surface-muted rounded-lg p-3 whitespace-pre-wrap">
             {artifacts.description || 'No description provided'}
           </p>
         )}
@@ -156,8 +156,8 @@ export function ArtifactPanel({
 
       {/* Toolset Summary (compact, visible after toolset establishment) */}
       {artifacts.toolset && artifacts.toolset.tools.length > 0 && (
-        <section className="rounded-lg bg-slate-50 dark:bg-slate-800/50 p-3">
-          <h3 className="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-2">
+        <section className="rounded-lg bg-surface-muted p-3">
+          <h3 className="text-xs font-semibold text-fg-muted flex items-center gap-1.5 mb-2">
             <Wrench className="h-3 w-3" />
             Manufacturing Toolset
             <Badge variant="outline" className="ml-auto text-[10px]">
@@ -168,10 +168,10 @@ export function ArtifactPanel({
             {artifacts.toolset.tools.map((tool) => (
               <div
                 key={tool.id}
-                className="text-xs text-slate-600 dark:text-slate-400 flex items-center gap-1.5"
+                className="text-xs text-fg-secondary flex items-center gap-1.5"
               >
                 <span className="font-medium">{tool.name}</span>
-                <span className="text-slate-400 dark:text-slate-500">
+                <span className="text-fg-subtle">
                   (
                   {(
                     TOOL_SUBTYPES[tool.toolSubtype as KnownToolSubtype] as

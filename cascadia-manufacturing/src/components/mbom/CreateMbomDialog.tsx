@@ -209,42 +209,38 @@ export function CreateMbomDialog({
           <form onSubmit={handleSubmit}>
             <div className="space-y-4 py-4">
               {/* Source Design Info */}
-              <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-3 text-sm">
+              <div className="bg-surface-muted rounded-lg p-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Source Design:
-                  </span>
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="text-fg-muted">Source Design:</span>
+                  <span className="font-medium text-fg">
                     {sourceDesignCode}
                   </span>
                 </div>
                 <div className="flex justify-between mt-1">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Type:
-                  </span>
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="text-fg-muted">Type:</span>
+                  <span className="font-medium text-fg">
                     Engineering (EBOM)
                   </span>
                 </div>
               </div>
 
               {configuration && (
-                <div className="bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 rounded-lg p-3 text-sm space-y-1">
-                  <div className="font-medium text-slate-900 dark:text-slate-100">
+                <div className="bg-accent-soft border border-accent rounded-lg p-3 text-sm space-y-1">
+                  <div className="font-medium text-fg">
                     Configuration
                     {configuration.makeCode && (
-                      <span className="ml-2 font-mono text-cyan-700 dark:text-cyan-300">
+                      <span className="ml-2 font-mono text-accent-fg">
                         {configuration.makeCode}
                       </span>
                     )}
                   </div>
-                  <div className="text-slate-600 dark:text-slate-400">
+                  <div className="text-fg-secondary">
                     {configuration.rootItemNumber}:{' '}
                     {Object.entries(configuration.selections)
                       .map(([family, value]) => `${family}=${value}`)
                       .join(', ')}
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     BOM lines this configuration does not select are left out;
                     the rest become fixed lines.
                   </p>
@@ -270,7 +266,7 @@ export function CreateMbomDialog({
                       ))}
                     </SelectContent>
                   </Select>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-fg-muted">
                     {copyBomStructure
                       ? 'Only this Part and its BOM subtree are copied to the MBOM.'
                       : 'Identifies the product this Manufacturing design represents.'}
@@ -300,7 +296,7 @@ export function CreateMbomDialog({
                     ))}
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-fg-muted">
                   Select a specific baseline tag, or use the current state.
                 </p>
               </div>
@@ -318,7 +314,7 @@ export function CreateMbomDialog({
                   pattern="[A-Z0-9\-]+"
                   title="Uppercase letters, numbers, and hyphens only"
                 />
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-fg-muted">
                   Must be unique. Typically prefixed with M- for manufacturing.
                 </p>
               </div>
@@ -390,7 +386,7 @@ export function CreateMbomDialog({
                   />
                   <Label
                     htmlFor="renumberItems"
-                    className={`text-sm font-normal ${!copyBomStructure ? 'text-slate-400 dark:text-slate-600' : ''}`}
+                    className={`text-sm font-normal ${!copyBomStructure ? 'text-fg-subtle' : ''}`}
                   >
                     Renumber item suffixes ({sourceDesignCode} &rarr;{' '}
                     {code || `M-${sourceDesignCode}`})
@@ -423,50 +419,42 @@ export function CreateMbomDialog({
         ) : result ? (
           <div className="py-8 space-y-4">
             <div className="flex items-center justify-center">
-              <CheckCircle2 className="h-12 w-12 text-green-600 dark:text-green-400" />
+              <CheckCircle2 className="h-12 w-12 text-success-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-slate-900 dark:text-slate-100">
-                MBOM Created
-              </p>
-              <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+              <p className="font-medium text-lg text-fg">MBOM Created</p>
+              <p className="text-sm text-fg-muted mt-1">
                 Created{' '}
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="font-medium text-fg">
                   {result.design.code}
                 </span>
               </p>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-900 rounded-lg p-4 text-sm space-y-1">
+            <div className="bg-surface-muted rounded-lg p-4 text-sm space-y-1">
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Items copied:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">Items copied:</span>
+                <span className="font-medium text-fg">
                   {result.itemsCopied}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  BOM relationships:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">BOM relationships:</span>
+                <span className="font-medium text-fg">
                   {result.relationshipsCopied}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500 dark:text-slate-400">
-                  Source links created:
-                </span>
-                <span className="font-medium text-slate-900 dark:text-slate-100">
+                <span className="text-fg-muted">Source links created:</span>
+                <span className="font-medium text-fg">
                   {result.sourceLinks}
                 </span>
               </div>
               {result.linesFiltered !== undefined && (
                 <div className="flex justify-between">
-                  <span className="text-slate-500 dark:text-slate-400">
+                  <span className="text-fg-muted">
                     Lines left out by configuration:
                   </span>
-                  <span className="font-medium text-slate-900 dark:text-slate-100">
+                  <span className="font-medium text-fg">
                     {result.linesFiltered}
                   </span>
                 </div>
@@ -481,15 +469,11 @@ export function CreateMbomDialog({
         ) : (
           <div className="py-8 space-y-4">
             <div className="flex items-center justify-center">
-              <XCircle className="h-12 w-12 text-red-600 dark:text-red-400" />
+              <XCircle className="h-12 w-12 text-danger-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-slate-900 dark:text-slate-100">
-                Creation Failed
-              </p>
-              <p className="text-sm text-red-600 dark:text-red-400 mt-1">
-                {error}
-              </p>
+              <p className="font-medium text-lg text-fg">Creation Failed</p>
+              <p className="text-sm text-danger-fg mt-1">{error}</p>
             </div>
             <DialogFooter className="sm:justify-center">
               <Button variant="outline" onClick={() => createMbom.reset()}>

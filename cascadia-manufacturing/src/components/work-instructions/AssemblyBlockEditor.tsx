@@ -101,7 +101,7 @@ function NumberField({
   }
 
   return (
-    <label className="flex items-center gap-1 text-xs text-slate-600 dark:text-slate-400">
+    <label className="flex items-center gap-1 text-xs text-fg-secondary">
       <span className="w-4 shrink-0 font-medium uppercase">{label}</span>
       <Input
         inputMode="decimal"
@@ -131,7 +131,7 @@ function Vec3Fields({
 }) {
   return (
     <fieldset>
-      <legend className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+      <legend className="mb-1 text-xs font-medium text-fg-secondary">
         {legend} <span className="font-normal">({unit})</span>
       </legend>
       <div className="grid grid-cols-3 gap-2">
@@ -197,7 +197,7 @@ function PartRow({
   }
 
   return (
-    <li className="rounded-md border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+    <li className="rounded-md border border-border bg-surface">
       <div className="flex items-center gap-2 px-2 py-1.5">
         <button
           type="button"
@@ -206,20 +206,20 @@ function PartRow({
           aria-expanded={open}
         >
           {open ? (
-            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500" />
+            <ChevronDown className="h-4 w-4 shrink-0 text-fg-muted" />
           ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-slate-500" />
+            <ChevronRight className="h-4 w-4 shrink-0 text-fg-muted" />
           )}
-          <span className="w-5 shrink-0 text-xs tabular-nums text-slate-400">
+          <span className="w-5 shrink-0 text-xs tabular-nums text-fg-subtle">
             {index + 1}
           </span>
-          <span className="truncate font-medium text-slate-800 dark:text-slate-200">
+          <span className="truncate font-medium text-fg">
             {part.name || 'Unnamed part'}
           </span>
         </button>
 
         <div
-          className="flex shrink-0 overflow-hidden rounded-md border border-slate-300 text-xs dark:border-slate-600"
+          className="flex shrink-0 overflow-hidden rounded-md border border-border-strong text-xs"
           role="group"
           aria-label={`Role of ${part.name || 'part'}`}
         >
@@ -233,9 +233,9 @@ function PartRow({
                 'px-2 py-1',
                 part.role === role
                   ? role === 'adding'
-                    ? 'bg-amber-500 font-medium text-white'
-                    : 'bg-slate-500 font-medium text-white'
-                  : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700',
+                    ? 'bg-warning font-medium text-white'
+                    : 'bg-surface-inverse font-medium text-fg-inverse'
+                  : 'bg-surface text-fg-secondary hover:bg-surface-muted',
               )}
             >
               {role === 'adding' ? 'Adding' : 'In place'}
@@ -250,12 +250,12 @@ function PartRow({
           onClick={onRemove}
           aria-label={`Remove ${part.name || 'part'} from this step`}
         >
-          <Trash2 className="h-4 w-4 text-red-500" />
+          <Trash2 className="h-4 w-4 text-danger-fg" />
         </Button>
       </div>
 
       {open && (
-        <div className="space-y-3 border-t border-slate-200 p-3 dark:border-slate-700">
+        <div className="space-y-3 border-t border-border p-3">
           <div className="grid gap-3 md:grid-cols-2">
             <Vec3Fields
               legend="Position"
@@ -284,7 +284,7 @@ function PartRow({
           {adding && (
             <div className="space-y-2">
               <div>
-                <p className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <p className="mb-1 text-xs font-medium text-fg-secondary">
                   Goes in along
                 </p>
                 <div className="flex flex-wrap gap-1">
@@ -301,8 +301,8 @@ function PartRow({
                         className={cn(
                           'rounded border px-2 py-1 text-xs tabular-nums',
                           active
-                            ? 'border-amber-500 bg-amber-100 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
-                            : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800',
+                            ? 'border-warning bg-warning-soft font-medium text-warning-fg'
+                            : 'border-border-strong text-fg-secondary hover:bg-surface-muted',
                         )}
                       >
                         {preset.label}
@@ -316,8 +316,8 @@ function PartRow({
                     className={cn(
                       'rounded border px-2 py-1 text-xs',
                       part.approach === undefined
-                        ? 'border-amber-500 bg-amber-100 font-medium text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
-                        : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800',
+                        ? 'border-warning bg-warning-soft font-medium text-warning-fg'
+                        : 'border-border-strong text-fg-secondary hover:bg-surface-muted',
                     )}
                     title="The part appears in place instead of travelling"
                   >
@@ -335,7 +335,7 @@ function PartRow({
                     onChange={setApproach}
                   />
                   <fieldset>
-                    <legend className="mb-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                    <legend className="mb-1 text-xs font-medium text-fg-secondary">
                       Starts this far back{' '}
                       <span className="font-normal">(mm)</span>
                     </legend>
@@ -407,10 +407,10 @@ export function AssemblyBlockEditor({
   }
 
   return (
-    <div className="group relative rounded-lg border border-amber-200 bg-amber-50/60 p-4 dark:border-amber-800 dark:bg-amber-900/10">
+    <div className="group relative rounded-lg border border-warning-border bg-warning-soft/60 p-4">
       <div className="mb-3 flex items-center gap-2">
-        <Boxes className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-        <span className="text-sm font-medium text-amber-800 dark:text-amber-300">
+        <Boxes className="h-4 w-4 text-warning-fg" />
+        <span className="text-sm font-medium text-warning-fg">
           3D Assembly Step
         </span>
       </div>
@@ -439,7 +439,7 @@ export function AssemblyBlockEditor({
       />
 
       <div className="mt-4">
-        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-slate-500 dark:text-slate-400">
+        <p className="mb-2 text-xs font-medium uppercase tracking-wide text-fg-muted">
           Parts in this step ({parts.length})
         </p>
         {parts.length > 0 && (
@@ -461,14 +461,14 @@ export function AssemblyBlockEditor({
         )}
 
         {attachedParts.length === 0 ? (
-          <p className="text-sm text-slate-500 dark:text-slate-400">
+          <p className="text-sm text-fg-muted">
             Attach parts to this work instruction (Parts tab) to place them in
             the step.
           </p>
         ) : (
           <div className="flex gap-2">
             <select
-              className="min-w-0 flex-1 rounded border bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800"
+              className="min-w-0 flex-1 rounded border bg-surface px-3 py-2 text-sm border-border-strong"
               value={partToAdd}
               onChange={(event) => setPartToAdd(event.target.value)}
               aria-label="Attached part to add"
@@ -502,7 +502,7 @@ export function AssemblyBlockEditor({
         onClick={onDelete}
         aria-label="Delete assembly block"
       >
-        <Trash2 className="h-4 w-4 text-red-500" />
+        <Trash2 className="h-4 w-4 text-danger-fg" />
       </Button>
     </div>
   )

@@ -102,11 +102,11 @@ function ThreadExpandButton({
         nopan nodrag absolute z-10
         flex items-center justify-center
         w-5 h-5 rounded-full
-        border border-slate-300 dark:border-slate-600
-        bg-white dark:bg-slate-800
-        text-slate-500 dark:text-slate-400
-        hover:bg-slate-100 dark:hover:bg-slate-700
-        hover:border-cyan-500 hover:text-cyan-600 dark:hover:text-cyan-400
+        border border-border-strong
+        bg-surface
+        text-fg-muted
+        hover:bg-surface-muted
+        hover:border-accent hover:text-accent-fg
         transition-all shadow-sm
         ${placement}
       `}
@@ -143,11 +143,11 @@ interface DomainColors {
 
 /** Fallback palette for unrecognized domains. */
 const engineeringColors: DomainColors = {
-  bg: 'bg-blue-50 dark:bg-blue-950',
-  border: 'border-blue-300 dark:border-blue-700',
-  header: 'bg-blue-100 dark:bg-blue-900',
-  text: 'text-blue-700 dark:text-blue-300',
-  badge: 'bg-blue-100 dark:bg-blue-800 text-blue-700 dark:text-blue-300',
+  bg: 'bg-accent-soft',
+  border: 'border-accent',
+  header: 'bg-accent-soft',
+  text: 'text-accent-fg',
+  badge: 'bg-accent-soft text-accent-fg',
 }
 
 const domainColors: Record<string, DomainColors> = {
@@ -161,11 +161,11 @@ const domainColors: Record<string, DomainColors> = {
   },
   engineering: engineeringColors,
   manufacturing: {
-    bg: 'bg-amber-50 dark:bg-amber-950',
-    border: 'border-amber-300 dark:border-amber-700',
-    header: 'bg-amber-100 dark:bg-amber-900',
-    text: 'text-amber-700 dark:text-amber-300',
-    badge: 'bg-amber-100 dark:bg-amber-800 text-amber-700 dark:text-amber-300',
+    bg: 'bg-warning-soft',
+    border: 'border-warning-border',
+    header: 'bg-warning-soft',
+    text: 'text-warning-fg',
+    badge: 'bg-warning-soft text-warning-fg',
   },
   validation: {
     bg: 'bg-teal-50 dark:bg-teal-950',
@@ -175,12 +175,11 @@ const domainColors: Record<string, DomainColors> = {
     badge: 'bg-teal-100 dark:bg-teal-800 text-teal-700 dark:text-teal-300',
   },
   physical: {
-    bg: 'bg-emerald-50 dark:bg-emerald-950',
-    border: 'border-emerald-300 dark:border-emerald-700',
-    header: 'bg-emerald-100 dark:bg-emerald-900',
-    text: 'text-emerald-700 dark:text-emerald-300',
-    badge:
-      'bg-emerald-100 dark:bg-emerald-800 text-emerald-700 dark:text-emerald-300',
+    bg: 'bg-success-soft',
+    border: 'border-success-border',
+    header: 'bg-success-soft',
+    text: 'text-success-fg',
+    badge: 'bg-success-soft text-success-fg',
   },
 }
 
@@ -225,13 +224,13 @@ function ThreadNodeComponent({
         id={THREAD_HANDLE_TARGET}
         type="target"
         position={targetPosition}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       <Handle
         id={THREAD_HANDLE_TARGET_ALT}
         type="target"
         position={flipPosition(targetPosition)}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       {expandState && onToggleExpand && (
         <ThreadExpandButton
@@ -245,7 +244,7 @@ function ThreadNodeComponent({
         className={`
           w-[260px] rounded-lg border-2 shadow-sm overflow-hidden
           ${colors.bg} ${colors.border}
-          ${data.isFocalItem ? 'ring-2 ring-cyan-500 ring-offset-2 dark:ring-offset-slate-900' : ''}
+          ${data.isFocalItem ? 'ring-2 ring-ring ring-offset-2 ring-offset-surface' : ''}
         `}
       >
         {/* Header with domain indicator */}
@@ -269,18 +268,18 @@ function ThreadNodeComponent({
               <Link
                 to={route}
                 params={{ id: data.id }}
-                className="text-sm font-semibold text-cyan-600 dark:text-cyan-400 hover:underline"
+                className="text-sm font-semibold text-accent-fg hover:underline"
               >
                 {data.itemNumber}
               </Link>
             ) : (
-              <span className="text-sm font-semibold text-slate-700 dark:text-slate-300">
+              <span className="text-sm font-semibold text-fg-secondary">
                 {data.itemNumber}
               </span>
             )}
             {/* Physical items are not versioned — a revision is meaningless */}
             {data.domain !== 'physical' && (
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              <span className="text-xs font-medium text-fg-muted">
                 Rev {data.revision}
               </span>
             )}
@@ -288,9 +287,7 @@ function ThreadNodeComponent({
 
           {/* Item name */}
           {data.name && (
-            <p className="text-xs text-slate-600 dark:text-slate-300 truncate">
-              {data.name}
-            </p>
+            <p className="text-xs text-fg-secondary truncate">{data.name}</p>
           )}
 
           {/* Item type and state badges */}
@@ -313,13 +310,13 @@ function ThreadNodeComponent({
         id={THREAD_HANDLE_SOURCE}
         type="source"
         position={sourcePosition}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       <Handle
         id={THREAD_HANDLE_SOURCE_ALT}
         type="source"
         position={flipPosition(sourcePosition)}
-        className="!bg-slate-400 !w-2 !h-2"
+        className="!bg-surface-stronger !w-2 !h-2"
       />
       {expandState && onToggleExpand && (
         <ThreadExpandButton

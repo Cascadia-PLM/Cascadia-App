@@ -72,18 +72,18 @@ function formatDuration(seconds: number): string {
 
 function StatusIcon({ status }: { status: SimulationCheck['status'] }) {
   if (status === 'passed')
-    return <Check className="h-4 w-4 text-green-500 flex-shrink-0" />
+    return <Check className="h-4 w-4 text-success-fg flex-shrink-0" />
   if (status === 'failed')
-    return <AlertCircle className="h-4 w-4 text-red-500 flex-shrink-0" />
+    return <AlertCircle className="h-4 w-4 text-danger-fg flex-shrink-0" />
   if (status === 'running')
     return (
-      <Loader2 className="h-4 w-4 text-cyan-500 animate-spin flex-shrink-0" />
+      <Loader2 className="h-4 w-4 text-accent-fg animate-spin flex-shrink-0" />
     )
   if (status === 'error')
-    return <AlertCircle className="h-4 w-4 text-amber-500 flex-shrink-0" />
+    return <AlertCircle className="h-4 w-4 text-warning-fg flex-shrink-0" />
   if (status === 'skipped')
-    return <MinusCircle className="h-4 w-4 text-slate-400 flex-shrink-0" />
-  return <CircleDashed className="h-4 w-4 text-slate-400 flex-shrink-0" />
+    return <MinusCircle className="h-4 w-4 text-fg-subtle flex-shrink-0" />
+  return <CircleDashed className="h-4 w-4 text-fg-subtle flex-shrink-0" />
 }
 
 export function SimulationPanel({
@@ -120,9 +120,7 @@ export function SimulationPanel({
   return (
     <div className={cn('space-y-4', className)}>
       <div className="flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-          Simulation
-        </h3>
+        <h3 className="text-sm font-semibold text-fg-secondary">Simulation</h3>
         {checks.length > 0 && (
           <Badge variant="outline" className="text-xs">
             {selected.length}/{checks.length} selected
@@ -134,7 +132,7 @@ export function SimulationPanel({
       </div>
 
       {checks.length === 0 && (
-        <p className="text-sm text-slate-500 dark:text-slate-400">
+        <p className="text-sm text-fg-muted">
           {isStreaming
             ? 'Planning the checks for this design…'
             : 'No checks planned yet.'}
@@ -146,11 +144,8 @@ export function SimulationPanel({
         if (group.length === 0) return null
         const allSelected = group.every((c) => c.selected)
         return (
-          <div
-            key={key}
-            className="border border-slate-200 dark:border-slate-700 rounded-lg"
-          >
-            <label className="flex items-center gap-2 px-3 py-2 border-b border-slate-100 dark:border-slate-800 text-sm font-medium text-slate-700 dark:text-slate-300">
+          <div key={key} className="border border-border rounded-lg">
+            <label className="flex items-center gap-2 px-3 py-2 border-b border-border text-sm font-medium text-fg-secondary">
               <input
                 type="checkbox"
                 className="h-3.5 w-3.5"
@@ -158,14 +153,14 @@ export function SimulationPanel({
                 disabled={isStreaming}
                 onChange={(e) => onToggleDiscipline(key, e.target.checked)}
               />
-              <Icon className="h-4 w-4 text-slate-400" />
+              <Icon className="h-4 w-4 text-fg-subtle" />
               {label}
-              <span className="ml-auto text-[11px] font-normal text-slate-400">
+              <span className="ml-auto text-[11px] font-normal text-fg-subtle">
                 {group.filter((c) => c.status === 'passed').length} passed ·{' '}
                 {group.filter((c) => c.status === 'failed').length} failed
               </span>
             </label>
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            <div className="divide-y divide-border">
               {group.map((check) => (
                 <div key={check.id} className="px-3 py-2 text-sm">
                   <div className="flex items-start gap-2">
@@ -182,18 +177,16 @@ export function SimulationPanel({
                     <StatusIcon status={check.status} />
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-slate-700 dark:text-slate-300">
-                          {check.title}
-                        </span>
-                        <span className="text-[11px] text-slate-400 whitespace-nowrap">
+                        <span className="text-fg-secondary">{check.title}</span>
+                        <span className="text-[11px] text-fg-subtle whitespace-nowrap">
                           {formatDuration(check.estimatedSeconds)}
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-fg-muted">
                         {check.summary ?? check.description}
                       </p>
                       {check.detail && (
-                        <p className="text-xs text-amber-600 dark:text-amber-400">
+                        <p className="text-xs text-warning-fg">
                           {check.detail}
                         </p>
                       )}
@@ -203,9 +196,7 @@ export function SimulationPanel({
                             <li
                               key={m.name}
                               className={cn(
-                                m.pass
-                                  ? 'text-slate-600 dark:text-slate-400'
-                                  : 'text-red-600 dark:text-red-400',
+                                m.pass ? 'text-fg-secondary' : 'text-danger-fg',
                               )}
                             >
                               {m.name}: {Number(m.value.toPrecision(4))}
@@ -217,7 +208,7 @@ export function SimulationPanel({
                         </ul>
                       )}
                       {check.requirementTempIds.length > 0 && (
-                        <p className="mt-1 text-[11px] text-slate-400 truncate">
+                        <p className="mt-1 text-[11px] text-fg-subtle truncate">
                           Verifies:{' '}
                           {check.requirementTempIds
                             .map((id) => requirementName.get(id) ?? id)
@@ -234,10 +225,8 @@ export function SimulationPanel({
       })}
 
       {hasRun && Object.keys(verification).length > 0 && (
-        <div className="text-xs text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2">
-          <span className="font-medium text-slate-700 dark:text-slate-300">
-            Requirements:
-          </span>{' '}
+        <div className="text-xs text-fg-secondary border border-border rounded-lg px-3 py-2">
+          <span className="font-medium text-fg-secondary">Requirements:</span>{' '}
           {verdictCounts.verified} verified · {verdictCounts.failed} failed ·{' '}
           {verdictCounts.not_run} not run · {verdictCounts.not_covered} with no
           check
@@ -245,21 +234,19 @@ export function SimulationPanel({
       )}
 
       {pendingChanges.length > 0 && (
-        <div className="border border-amber-300 dark:border-amber-700 rounded-lg px-3 py-2 space-y-2">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">
+        <div className="border border-warning-border rounded-lg px-3 py-2 space-y-2">
+          <p className="text-sm font-medium text-fg-secondary">
             Proposed changes that need your approval
           </p>
           {pendingChanges.map((change) => (
             <div key={change.id} className="text-xs space-y-1">
-              <p className="text-slate-700 dark:text-slate-300">
+              <p className="text-fg-secondary">
                 <Badge variant="outline" className="text-[9px] px-1 py-0 mr-1">
                   {change.kind.replace('_', ' ')}
                 </Badge>
                 {change.targetName}: {change.instruction}
               </p>
-              <p className="text-slate-500 dark:text-slate-400">
-                Expected: {change.expectedEffect}
-              </p>
+              <p className="text-fg-muted">Expected: {change.expectedEffect}</p>
               <div className="flex gap-2">
                 <Button
                   size="sm"
@@ -284,7 +271,7 @@ export function SimulationPanel({
       )}
 
       {iteration && iteration.iterations.length > 0 && (
-        <details className="text-xs text-slate-600 dark:text-slate-400">
+        <details className="text-xs text-fg-secondary">
           <summary className="cursor-pointer select-none">
             Correction rounds: {iteration.iterations.length} of{' '}
             {iteration.limits.maxLoops} ({iteration.state.replace('_', ' ')})

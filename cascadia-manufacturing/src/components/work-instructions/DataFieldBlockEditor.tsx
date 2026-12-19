@@ -25,10 +25,10 @@ export function DataFieldBlockEditor({
   }, [block.id])
 
   return (
-    <div className="relative group border rounded-lg p-4 bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700">
+    <div className="relative group border rounded-lg p-4 bg-success-soft border-success-border">
       <div className="flex items-center gap-2 mb-3">
-        <FormInput className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-        <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+        <FormInput className="h-4 w-4 text-success-fg" />
+        <span className="text-sm font-medium text-success-fg">
           Data Collection Field
         </span>
       </div>
@@ -36,11 +36,11 @@ export function DataFieldBlockEditor({
       <div className="space-y-3">
         {/* Field type */}
         <div>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+          <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Field Type
           </label>
           <select
-            className="w-full border rounded px-3 py-2 text-sm bg-white dark:bg-slate-800 dark:border-slate-600"
+            className="w-full border rounded px-3 py-2 text-sm bg-surface border-border-strong"
             value={block.fieldType || 'text'}
             onChange={(e) =>
               onUpdate({
@@ -63,7 +63,7 @@ export function DataFieldBlockEditor({
 
         {/* Label */}
         <div>
-          <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+          <label className="text-xs font-medium text-fg-secondary mb-1 block">
             Label
           </label>
           <Input
@@ -90,11 +90,11 @@ export function DataFieldBlockEditor({
             onChange={(e) =>
               onUpdate({ ...block, fieldRequired: e.target.checked })
             }
-            className="rounded border-slate-300 dark:border-slate-700"
+            className="rounded border-border-strong"
           />
           <label
             htmlFor={`required-${block.id}`}
-            className="text-sm text-slate-700 dark:text-slate-300"
+            className="text-sm text-fg-secondary"
           >
             Required field
           </label>
@@ -104,7 +104,7 @@ export function DataFieldBlockEditor({
         {block.fieldType === 'numeric' && (
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+              <label className="text-xs font-medium text-fg-secondary mb-1 block">
                 Min Value
               </label>
               <Input
@@ -123,7 +123,7 @@ export function DataFieldBlockEditor({
               />
             </div>
             <div>
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400 mb-1 block">
+              <label className="text-xs font-medium text-fg-secondary mb-1 block">
                 Max Value
               </label>
               <Input
@@ -145,8 +145,8 @@ export function DataFieldBlockEditor({
         )}
 
         {/* Preview */}
-        <div className="mt-2 p-3 bg-white dark:bg-slate-800 rounded border">
-          <span className="text-xs text-slate-500 block mb-1">Preview</span>
+        <div className="mt-2 p-3 bg-surface rounded border">
+          <span className="text-xs text-fg-muted block mb-1">Preview</span>
           <DataFieldPreview block={block} />
         </div>
       </div>
@@ -157,7 +157,7 @@ export function DataFieldBlockEditor({
         className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
         onClick={onDelete}
       >
-        <Trash2 className="h-4 w-4 text-red-500" />
+        <Trash2 className="h-4 w-4 text-danger-fg" />
       </Button>
     </div>
   )
@@ -170,10 +170,8 @@ function DataFieldPreview({ block }: { block: StepContentBlock }) {
     case 'numeric':
       return (
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-            {label}:
-          </span>
-          <div className="px-3 py-1 border rounded bg-slate-50 dark:bg-slate-700 text-sm text-slate-400 min-w-[100px]">
+          <span className="text-sm font-medium text-success-fg">{label}:</span>
+          <div className="px-3 py-1 border rounded bg-surface-muted text-sm text-fg-subtle min-w-[100px]">
             {block.fieldValidation?.min != null &&
             block.fieldValidation.max != null
               ? `${block.fieldValidation.min} – ${block.fieldValidation.max}`
@@ -187,24 +185,20 @@ function DataFieldPreview({ block }: { block: StepContentBlock }) {
           <input
             type="checkbox"
             disabled
-            className="rounded border-slate-300 dark:border-slate-700"
+            className="rounded border-border-strong"
           />
-          <span className="text-sm text-emerald-700 dark:text-emerald-300">
-            {label}
-          </span>
+          <span className="text-sm text-success-fg">{label}</span>
         </div>
       )
     case 'passFail':
       return (
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-            {label}:
-          </span>
+          <span className="text-sm font-medium text-success-fg">{label}:</span>
           <div className="flex gap-1">
-            <span className="px-2 py-0.5 text-xs font-medium rounded bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+            <span className="px-2 py-0.5 text-xs font-medium rounded bg-success-soft text-success-fg">
               Pass
             </span>
-            <span className="px-2 py-0.5 text-xs font-medium rounded bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300">
+            <span className="px-2 py-0.5 text-xs font-medium rounded bg-danger-soft text-danger-fg">
               Fail
             </span>
           </div>
@@ -213,10 +207,8 @@ function DataFieldPreview({ block }: { block: StepContentBlock }) {
     default:
       return (
         <div className="flex items-center gap-2">
-          <span className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
-            {label}:
-          </span>
-          <div className="px-3 py-1 border rounded bg-slate-50 dark:bg-slate-700 text-sm text-slate-400 min-w-[100px]">
+          <span className="text-sm font-medium text-success-fg">{label}:</span>
+          <div className="px-3 py-1 border rounded bg-surface-muted text-sm text-fg-subtle min-w-[100px]">
             Enter text...
           </div>
         </div>

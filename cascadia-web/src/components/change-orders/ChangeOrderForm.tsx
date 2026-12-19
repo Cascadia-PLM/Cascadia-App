@@ -255,7 +255,7 @@ export function ChangeOrderForm({
       </div>
 
       {/* Baseline Section */}
-      <div className="border rounded-lg p-4 bg-slate-50 dark:bg-slate-900">
+      <div className="border rounded-lg p-4 bg-surface-muted">
         <div className="space-y-4">
           <form.Field name="isBaseline">
             {(field) => (

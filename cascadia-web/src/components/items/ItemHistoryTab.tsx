@@ -115,7 +115,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
     const label = formatRelationshipValue(change.newValue)
     return (
       <div className="flex items-start gap-2 text-sm">
-        <span className="text-green-600 dark:text-green-400">
+        <span className="text-success-fg">
           + Added{' '}
           <span className="font-medium">
             {label || formatValue(change.newValue)}
@@ -129,7 +129,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
     const label = formatRelationshipValue(change.oldValue)
     return (
       <div className="flex items-start gap-2 text-sm">
-        <span className="text-red-600 dark:text-red-400">
+        <span className="text-danger-fg">
           − Removed{' '}
           <span className="font-medium">
             {label || formatValue(change.oldValue)}
@@ -181,7 +181,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
 
     return (
       <div className="flex items-start gap-2 text-sm">
-        <span className="text-blue-600 dark:text-blue-400">
+        <span className="text-accent-fg">
           ✎ <span className="font-medium">{String(targetLabel)}</span>
           {changedProps.length > 0 ? ` — ${changedProps.join('; ')}` : ''}
         </span>
@@ -192,16 +192,14 @@ function RelationshipChange({ change }: { change: FieldChange }) {
   // Fallback: generic old → new display
   return (
     <div className="flex items-start gap-2 text-sm">
-      <span className="font-medium text-slate-700 dark:text-slate-300 min-w-[120px]">
+      <span className="font-medium text-fg-secondary min-w-[120px]">
         {formatFieldName(change.fieldPath || change.fieldName)}:
       </span>
-      <span className="text-red-600 dark:text-red-400 line-through">
+      <span className="text-danger-fg line-through">
         {formatValue(change.oldValue)}
       </span>
-      <span className="text-slate-400 dark:text-slate-500">→</span>
-      <span className="text-green-600 dark:text-green-400">
-        {formatValue(change.newValue)}
-      </span>
+      <span className="text-fg-subtle">→</span>
+      <span className="text-success-fg">{formatValue(change.newValue)}</span>
     </div>
   )
 }
@@ -235,10 +233,10 @@ function FieldChangesList({
   }
 
   return (
-    <div className="mt-3 pt-3 border-t border-slate-300 dark:border-slate-700 space-y-3">
+    <div className="mt-3 pt-3 border-t border-border-strong space-y-3">
       {Object.entries(grouped).map(([category, categoryChanges]) => (
         <div key={category}>
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400 mb-1">
+          <div className="text-xs font-medium text-fg-muted mb-1">
             {categoryLabels[category] || category}
           </div>
           <div className="space-y-1">
@@ -251,14 +249,14 @@ function FieldChangesList({
             ) : (
               categoryChanges.map((change, idx) => (
                 <div key={idx} className="flex items-start gap-2 text-sm">
-                  <span className="font-medium text-slate-700 dark:text-slate-300 min-w-[120px]">
+                  <span className="font-medium text-fg-secondary min-w-[120px]">
                     {formatFieldName(change.fieldPath || change.fieldName)}:
                   </span>
-                  <span className="text-red-600 dark:text-red-400 line-through">
+                  <span className="text-danger-fg line-through">
                     {formatValue(change.oldValue)}
                   </span>
-                  <span className="text-slate-400 dark:text-slate-500">→</span>
-                  <span className="text-green-600 dark:text-green-400">
+                  <span className="text-fg-subtle">→</span>
+                  <span className="text-success-fg">
                     {formatValue(change.newValue)}
                   </span>
                 </div>
@@ -343,11 +341,11 @@ export function ItemHistoryTab({
   const getChangeIcon = (changeType: 'added' | 'modified' | 'deleted') => {
     switch (changeType) {
       case 'added':
-        return <Plus className="h-4 w-4 text-green-500" />
+        return <Plus className="h-4 w-4 text-success-fg" />
       case 'modified':
-        return <Pencil className="h-4 w-4 text-blue-500" />
+        return <Pencil className="h-4 w-4 text-accent-fg" />
       case 'deleted':
-        return <Trash2 className="h-4 w-4 text-red-500" />
+        return <Trash2 className="h-4 w-4 text-danger-fg" />
     }
   }
 
@@ -379,11 +377,11 @@ export function ItemHistoryTab({
       <Card>
         <CardContent className="py-12">
           <div className="text-center space-y-3">
-            <Info className="h-12 w-12 mx-auto text-slate-400" />
-            <h3 className="text-lg font-medium text-slate-900 dark:text-white">
+            <Info className="h-12 w-12 mx-auto text-fg-subtle" />
+            <h3 className="text-lg font-medium text-fg">
               No Version History Available
             </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+            <p className="text-sm text-fg-secondary max-w-md mx-auto">
               This item is not associated with a design and does not have
               version history. Assign this item to a design to enable version
               tracking.
@@ -397,7 +395,7 @@ export function ItemHistoryTab({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
       </div>
     )
   }
@@ -406,9 +404,9 @@ export function ItemHistoryTab({
     <div className="space-y-6">
       {/* Error message */}
       {error && (
-        <Card className="border-amber-200 bg-amber-50 dark:bg-amber-900/20 dark:border-amber-800">
+        <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
-            <p className="text-amber-700 dark:text-amber-300">{error}</p>
+            <p className="text-warning-fg">{error}</p>
           </CardContent>
         </Card>
       )}
@@ -430,15 +428,15 @@ export function ItemHistoryTab({
           {entries.length > 0 ? (
             <div className="relative">
               {/* Timeline line */}
-              <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-slate-200 dark:bg-slate-700" />
+              <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-surface-strong" />
 
               {/* Entries */}
               <div className="space-y-6">
                 {entries.map((entry) => (
                   <div key={entry.commit.id} className="relative flex gap-4">
                     {/* Icon */}
-                    <div className="relative z-10 flex items-center justify-center w-12 h-12 rounded-full bg-white dark:bg-slate-900 border-2 border-slate-300 dark:border-slate-700">
-                      <GitCommit className="h-5 w-5 text-slate-500" />
+                    <div className="relative z-10 flex items-center justify-center w-12 h-12 rounded-full bg-surface border-2 border-border-strong">
+                      <GitCommit className="h-5 w-5 text-fg-muted" />
                     </div>
 
                     {/* Content */}
@@ -447,15 +445,15 @@ export function ItemHistoryTab({
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
                             {getChangeIcon(entry.changeType)}
-                            <span className="font-medium text-slate-900 dark:text-white">
+                            <span className="font-medium text-fg">
                               Revision {entry.item.revision}
                             </span>
                             {getChangeBadge(entry.changeType)}
                           </div>
-                          <p className="text-slate-600 dark:text-slate-400 mt-1">
+                          <p className="text-fg-secondary mt-1">
                             {entry.commit.message}
                           </p>
-                          <div className="flex items-center gap-4 mt-2 text-sm text-slate-500">
+                          <div className="flex items-center gap-4 mt-2 text-sm text-fg-muted">
                             <span>
                               {new Date(
                                 entry.commit.createdAt,
@@ -492,9 +490,9 @@ export function ItemHistoryTab({
                               )
                                 return null
                               return (
-                                <div className="mt-2 flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 text-sm">
-                                  <ArrowUpCircle className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                                  <span className="text-amber-800 dark:text-amber-300">
+                                <div className="mt-2 flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-warning-soft border border-warning-border text-sm">
+                                  <ArrowUpCircle className="h-4 w-4 text-warning-fg shrink-0" />
+                                  <span className="text-warning-fg">
                                     Phase: {oldPhase.name} → {newPhase.name}
                                   </span>
                                 </div>
@@ -509,7 +507,7 @@ export function ItemHistoryTab({
                                   onClick={() =>
                                     toggleExpanded(entry.commit.id)
                                   }
-                                  className="flex items-center gap-1 mt-2 text-sm text-blue-600 dark:text-blue-400 hover:underline"
+                                  className="flex items-center gap-1 mt-2 text-sm text-accent-fg hover:underline"
                                 >
                                   {expandedCommits.has(entry.commit.id) ? (
                                     <ChevronUp className="h-4 w-4" />
@@ -556,7 +554,7 @@ export function ItemHistoryTab({
             </div>
           ) : (
             !error && (
-              <div className="text-center py-8 text-slate-500 dark:text-slate-400">
+              <div className="text-center py-8 text-fg-muted">
                 No version history found for this item.
               </div>
             )

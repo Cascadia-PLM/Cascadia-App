@@ -757,7 +757,7 @@ function WorkflowBuilderInner({
         minZoom={0.25}
         maxZoom={2}
         deleteKeyCode={readOnly ? null : ['Backspace', 'Delete']}
-        className="bg-slate-50 dark:bg-slate-950"
+        className="bg-surface-muted"
       >
         <Background gap={20} />
         <Controls />
@@ -778,7 +778,7 @@ function WorkflowBuilderInner({
             }
             return colorMap[color] ?? '#94a3b8'
           }}
-          className="!bg-white dark:!bg-slate-900"
+          className="!bg-surface"
         />
 
         {/* Toolbar */}
@@ -789,7 +789,7 @@ function WorkflowBuilderInner({
               size="sm"
               variant="outline"
               onClick={addState}
-              className="bg-white dark:bg-slate-800 shadow-sm"
+              className="bg-surface shadow-sm"
             >
               <Plus className="h-4 w-4 mr-1" />
               Add State
@@ -799,7 +799,7 @@ function WorkflowBuilderInner({
               size="sm"
               variant="outline"
               onClick={addPhase}
-              className="bg-white dark:bg-slate-800 shadow-sm"
+              className="bg-surface shadow-sm"
             >
               <Layers className="h-4 w-4 mr-1" />
               Add Phase
@@ -809,7 +809,7 @@ function WorkflowBuilderInner({
               size="sm"
               variant="outline"
               onClick={autoLayout}
-              className="bg-white dark:bg-slate-800 shadow-sm"
+              className="bg-surface shadow-sm"
             >
               <LayoutGrid className="h-4 w-4 mr-1" />
               Auto Layout
@@ -829,10 +829,7 @@ function WorkflowBuilderInner({
         )}
 
         {/* Info panel */}
-        <Panel
-          position="bottom-right"
-          className="text-xs text-slate-500 dark:text-slate-400"
-        >
+        <Panel position="bottom-right" className="text-xs text-fg-muted">
           {nodes.filter((n) => (n.type as string) === 'stateNode').length} state
           {nodes.filter((n) => (n.type as string) === 'stateNode').length !== 1
             ? 's'
@@ -887,11 +884,11 @@ function WorkflowBuilderInner({
           <div className="fixed inset-0 z-20" onClick={closeContextMenu} />
           {/* Menu */}
           <div
-            className="fixed z-30 bg-white dark:bg-slate-800 rounded-lg shadow-lg border border-slate-300 dark:border-slate-700 py-1 min-w-[160px]"
+            className="fixed z-30 bg-surface rounded-lg shadow-lg border border-border-strong py-1 min-w-[160px]"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
             <button
-              className="w-full px-3 py-2 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-2"
+              className="w-full px-3 py-2 text-left text-sm hover:bg-surface-muted flex items-center gap-2"
               onClick={() =>
                 createStateAtPosition(contextMenu.flowX, contextMenu.flowY)
               }

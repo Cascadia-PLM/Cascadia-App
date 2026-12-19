@@ -27,7 +27,7 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
           <Link
             to="/reports/$id/view"
             params={{ id: row.original.id }}
-            className="font-medium text-sky-600 hover:text-sky-800 hover:underline dark:text-sky-400 dark:hover:text-sky-300"
+            className="font-medium text-accent-fg hover:text-accent-fg hover:underline"
           >
             {row.original.name}
           </Link>
@@ -45,7 +45,7 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
-          <div className="max-w-xs truncate text-gray-500" title={value}>
+          <div className="max-w-xs truncate text-fg-muted" title={value}>
             {value || '-'}
           </div>
         )
@@ -122,7 +122,7 @@ export function ReportTable({ reports, onDelete }: ReportTableProps) {
             variant="ghost"
             size="sm"
             onClick={() => onDelete(report)}
-            className="text-red-500 hover:text-red-700 dark:hover:text-red-300"
+            className="text-danger-fg hover:text-danger-fg"
             title="Delete report"
           >
             <Trash2 className="w-4 h-4" />

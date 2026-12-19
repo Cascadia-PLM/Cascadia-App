@@ -55,13 +55,13 @@ const columns: Array<DataGridColumn<DesignSessionRow>> = [
         <Link
           to="/designs/collaborative/$sessionId"
           params={{ sessionId: row.original.id }}
-          className="font-medium text-cyan-600 dark:text-cyan-400 hover:underline"
+          className="font-medium text-accent-fg hover:underline"
         >
           {row.original.title || 'Untitled session'}
         </Link>
         {row.original.forkedFromSessionId && (
           <GitFork
-            className="h-3 w-3 text-slate-400 flex-shrink-0"
+            className="h-3 w-3 text-fg-subtle flex-shrink-0"
             aria-label="Forked from another session"
           />
         )}
@@ -107,12 +107,12 @@ const columns: Array<DataGridColumn<DesignSessionRow>> = [
     cell: ({ row }) => {
       const { programId, programCode } = row.original
       if (!programId || !programCode)
-        return <span className="text-slate-400">-</span>
+        return <span className="text-fg-subtle">-</span>
       return (
         <Link
           to="/programs/$id"
           params={{ id: programId }}
-          className="text-cyan-600 dark:text-cyan-400 hover:underline"
+          className="text-accent-fg hover:underline"
         >
           {programCode}
         </Link>

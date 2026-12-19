@@ -67,47 +67,43 @@ function ProfilePage() {
         <CardContent className="space-y-6">
           {/* Avatar */}
           <div className="flex items-center gap-4">
-            <div className="flex items-center justify-center w-20 h-20 rounded-full bg-cyan-600 dark:bg-cyan-500 text-white font-bold text-2xl">
+            <div className="flex items-center justify-center w-20 h-20 rounded-full bg-accent text-white font-bold text-2xl">
               {getInitials()}
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">
+              <h3 className="text-lg font-semibold text-fg">
                 {user.name || 'User'}
               </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400">
-                {user.email}
-              </p>
+              <p className="text-sm text-fg-secondary">{user.email}</p>
             </div>
           </div>
 
           {/* User Details */}
-          <div className="space-y-4 pt-6 border-t border-slate-300 dark:border-slate-700">
+          <div className="space-y-4 pt-6 border-t border-border-strong">
             <div className="flex items-start gap-3">
-              <User className="w-5 h-5 text-slate-400 mt-0.5" />
+              <User className="w-5 h-5 text-fg-subtle mt-0.5" />
               <div className="flex-1">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-sm font-medium text-fg-secondary">
                   Name
                 </label>
-                <p className="text-slate-900 dark:text-white">
-                  {user.name || 'Not set'}
-                </p>
+                <p className="text-fg">{user.name || 'Not set'}</p>
               </div>
             </div>
 
             <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-slate-400 mt-0.5" />
+              <Mail className="w-5 h-5 text-fg-subtle mt-0.5" />
               <div className="flex-1">
-                <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                <label className="text-sm font-medium text-fg-secondary">
                   Email
                 </label>
-                <p className="text-slate-900 dark:text-white">{user.email}</p>
+                <p className="text-fg">{user.email}</p>
               </div>
             </div>
           </div>
 
           {/* Coming Soon Notice */}
-          <div className="pt-6 border-t border-slate-300 dark:border-slate-700">
-            <p className="text-sm text-slate-600 dark:text-slate-400 text-center py-4">
+          <div className="pt-6 border-t border-border-strong">
+            <p className="text-sm text-fg-secondary text-center py-4">
               Profile detail editing and additional settings coming soon
             </p>
           </div>
@@ -120,7 +116,7 @@ function ProfilePage() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <KeyRound className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+            <KeyRound className="w-5 h-5 text-fg-secondary" />
             <CardTitle>API Keys</CardTitle>
           </div>
           <CardDescription>
@@ -129,7 +125,7 @@ function ProfilePage() {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <p className="text-sm text-slate-600 dark:text-slate-400">
+            <p className="text-sm text-fg-secondary">
               Issue keys for CI jobs, CAD connectors, and MCP; scope each one to
               the permissions and roles its client actually needs, and review
               where it has been used.
@@ -202,7 +198,7 @@ function PasswordChangeCard() {
     <Card>
       <CardHeader>
         <div className="flex items-center gap-2">
-          <LockKeyhole className="w-5 h-5 text-slate-600 dark:text-slate-400" />
+          <LockKeyhole className="w-5 h-5 text-fg-secondary" />
           <CardTitle>Change Password</CardTitle>
         </div>
         <CardDescription>
@@ -235,9 +231,7 @@ function PasswordChangeCard() {
               maxLength={128}
               required
             />
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              8 to 128 characters
-            </p>
+            <p className="text-xs text-fg-muted">8 to 128 characters</p>
           </div>
 
           <div className="space-y-2">
@@ -254,14 +248,8 @@ function PasswordChangeCard() {
             />
           </div>
 
-          {error && (
-            <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
-          )}
-          {success && (
-            <p className="text-sm text-green-600 dark:text-green-400">
-              {success}
-            </p>
-          )}
+          {error && <p className="text-sm text-danger-fg">{error}</p>}
+          {success && <p className="text-sm text-success-fg">{success}</p>}
 
           <Button type="submit" disabled={isSubmitting}>
             {isSubmitting ? 'Changing...' : 'Change Password'}

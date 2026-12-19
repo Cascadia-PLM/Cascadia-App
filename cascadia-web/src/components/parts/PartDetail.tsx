@@ -953,10 +953,14 @@ export function PartDetail({
                 )}
               </div>
 
-              {/* Right column: properties while reading, then the sidebar */}
-              <div className="space-y-4">
+              {/* Right column: properties while reading, then the sidebar.
+                  Below lg it dissolves into the page's one column, so the
+                  properties lead and the rest follows the main content. */}
+              <div className="contents lg:block lg:space-y-4">
                 {!isEditing && !isCreateMode && (
-                  <PartPropertiesPanel part={currentPart} />
+                  <div className="order-first lg:order-none">
+                    <PartPropertiesPanel part={currentPart} />
+                  </div>
                 )}
                 <PartDetailSidebar
                   part={currentPart}

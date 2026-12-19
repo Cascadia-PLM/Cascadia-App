@@ -81,7 +81,7 @@ function PhysicalPartDetailPage() {
           </div>
         </div>
         <Select value={physicalPart.state} onValueChange={handleStateChange}>
-          <SelectTrigger className="w-40">
+          <SelectTrigger aria-label="State" className="w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -300,7 +300,7 @@ function AsBuiltComparisonCard({ physicalPartId }: { physicalPartId: string }) {
                     {line.consumedQuantity ?? '—'}
                   </span>
                   <Badge
-                    variant="secondary"
+                    variant="plain"
                     className={AS_BUILT_STATUS[line.status].className}
                   >
                     {AS_BUILT_STATUS[line.status].label}

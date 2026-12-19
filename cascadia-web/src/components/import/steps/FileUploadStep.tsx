@@ -228,6 +228,7 @@ export function FileUploadStep({
               </div>
             </div>
             <Button
+              aria-label="Remove"
               variant="ghost"
               size="icon"
               onClick={() => {

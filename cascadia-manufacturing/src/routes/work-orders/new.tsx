@@ -66,6 +66,7 @@ function NewWorkOrderPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Button
+          aria-label="Back"
           variant="ghost"
           size="icon"
           onClick={handleCancel}

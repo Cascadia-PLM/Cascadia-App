@@ -44,7 +44,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
       <DropdownMenuTrigger asChild>
         <button
           className="flex items-center justify-center w-8 h-8 rounded-full bg-accent hover:bg-accent-hover text-white font-medium text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
-          aria-label="User menu"
+          aria-label={`User menu (${getInitials()})`}
           data-testid="profile-dropdown"
         >
           {getInitials()}

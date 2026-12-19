@@ -14,7 +14,7 @@ import {
 } from 'lucide-react'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { useTour } from '@/tour'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import {
   Button,
   Card,
@@ -73,52 +73,40 @@ function DashboardPage() {
     {
       title: 'Parts',
       description: 'Manage your parts library',
-      icon: <Package className="w-6 h-6" />,
+      icon: <Package className="h-4 w-4" />,
       listHref: '/parts',
       createHref: '/parts/new',
       count: stats?.parts ?? 0,
-      color: 'text-accent-fg',
-      bgColor: 'bg-accent/10',
     },
     {
       title: 'Designs',
       description: 'Engineering designs',
-      icon: <Box className="w-6 h-6" />,
+      icon: <Box className="h-4 w-4" />,
       listHref: '/designs',
       createHref: '/designs/new',
       count: stats?.designs ?? 0,
-      color: 'text-purple-500',
-      bgColor: 'bg-purple-500/10',
     },
     {
       title: 'Programs',
       description: 'Program management',
-      icon: <Briefcase className="w-6 h-6" />,
+      icon: <Briefcase className="h-4 w-4" />,
       listHref: '/programs',
       createHref: '/programs/new',
       count: stats?.programs ?? 0,
-      color: 'text-success-fg',
-      bgColor: 'bg-success/10',
     },
     {
       title: 'Change Orders',
       description: 'Engineering changes',
-      icon: <GitBranch className="w-6 h-6" />,
+      icon: <GitBranch className="h-4 w-4" />,
       listHref: '/change-orders',
       createHref: '/change-orders/new',
       count: stats?.changeOrders ?? 0,
-      color: 'text-warning-fg',
-      bgColor: 'bg-warning/10',
     },
   ]
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold text-fg">Dashboard</h1>
-        <p className="text-sm text-fg-muted mt-0.5">Welcome to Cascadia PLM</p>
-      </div>
+      <PageHeader title="Dashboard" />
 
       {/* Dashboard Cards */}
       <div
@@ -126,37 +114,29 @@ function DashboardPage() {
         data-testid="dashboard-stats"
       >
         {dashboardCards.map((card) => (
-          <Card
-            key={card.listHref}
-            className="hover:shadow-lg transition-shadow"
-          >
-            <CardHeader className="pb-3">
-              <div className="flex items-start justify-between">
-                <div className={`p-3 rounded-lg ${card.bgColor}`}>
-                  <div className={card.color}>{card.icon}</div>
-                </div>
-                <div className="px-3 py-1 rounded-md bg-surface-muted text-2xl font-bold text-fg">
+          <Card key={card.listHref}>
+            <CardContent className="p-4">
+              <div className="flex items-center gap-2 text-fg-secondary">
+                <span className="text-fg-muted">{card.icon}</span>
+                <Link
+                  to={card.listHref}
+                  className="text-sm font-medium text-fg hover:text-accent-fg"
+                >
+                  {card.title}
+                </Link>
+              </div>
+              <div className="mt-2 flex items-end justify-between gap-2">
+                <span className="text-2xl font-semibold tabular-nums text-fg">
                   {card.count}
-                </div>
-              </div>
-              <CardTitle className="text-xl mt-4">{card.title}</CardTitle>
-              <CardDescription>{card.description}</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="flex flex-wrap gap-2">
-                <Link to={card.listHref} className="flex-1 min-w-[80px]">
-                  <Button variant="outline" className="w-full">
-                    <ArrowRight className="w-4 h-4 mr-2" />
-                    View
-                  </Button>
-                </Link>
-                <Link to={card.createHref} className="flex-1 min-w-[80px]">
-                  <Button className="w-full">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Create
+                </span>
+                <Link to={card.createHref}>
+                  <Button variant="outline" size="sm">
+                    <Plus className="h-3.5 w-3.5 mr-1" />
+                    New
                   </Button>
                 </Link>
               </div>
+              <p className="mt-1 text-xs text-fg-muted">{card.description}</p>
             </CardContent>
           </Card>
         ))}
@@ -207,9 +187,9 @@ function DashboardPage() {
                   params={{ id: part.id! }}
                   className="block"
                 >
-                  <div className="flex items-center justify-between p-3 rounded-lg border border-border-strong hover:border-border-strong transition-colors">
+                  <div className="flex items-center justify-between p-3 rounded-md border border-border-strong hover:border-accent transition-colors">
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-fg truncate">
+                      <div className="font-mono text-[13px] text-accent-fg truncate">
                         {part.itemNumber}
                       </div>
                       <div className="text-sm text-fg-secondary truncate">

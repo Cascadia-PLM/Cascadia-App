@@ -268,6 +268,7 @@ export function PartValidationPanel({
                       <span className="ml-2 text-fg-secondary">{tc.name}</span>
                     </div>
                     <Button
+                      aria-label="Add"
                       size="sm"
                       variant="ghost"
                       onClick={() => handleLinkTest(tc.id!)}
@@ -344,6 +345,7 @@ export function PartValidationPanel({
                 )}
                 {isEditable && (
                   <Button
+                    aria-label="Remove"
                     variant="ghost"
                     size="icon"
                     onClick={() => handleUnlinkTest(test.id!)}

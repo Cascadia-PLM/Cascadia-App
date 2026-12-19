@@ -217,7 +217,7 @@ export function NewRelationshipTypeDialog({
               value={relationshipType}
               onValueChange={(value) => applyType(value, customType)}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Relationship Type">
                 <SelectValue placeholder="Select or create a type..." />
               </SelectTrigger>
               <SelectContent>
@@ -265,7 +265,7 @@ export function NewRelationshipTypeDialog({
             <div>
               <Label>Target Item Type</Label>
               <Select value={itemType} onValueChange={setItemType}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Target Item Type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

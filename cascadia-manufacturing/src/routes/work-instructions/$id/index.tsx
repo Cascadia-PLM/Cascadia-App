@@ -516,6 +516,7 @@ function WorkInstructionDetailView({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button
+            aria-label="Back"
             variant="ghost"
             size="icon"
             onClick={() => navigate({ to: '/work-instructions' })}
@@ -602,7 +603,12 @@ function WorkInstructionDetailView({
               )}
             </Button>
           )}
-          <Button variant="destructive" size="icon" onClick={handleDelete}>
+          <Button
+            aria-label="Delete"
+            variant="destructive"
+            size="icon"
+            onClick={handleDelete}
+          >
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>

@@ -203,7 +203,11 @@ function CadGenerationSettingsForm({
               >
                 {enabled ? 'Enabled' : 'Disabled'}
               </span>
-              <Switch checked={enabled} onCheckedChange={setEnabled} />
+              <Switch
+                aria-label="AI CAD generation"
+                checked={enabled}
+                onCheckedChange={setEnabled}
+              />
             </div>
           </div>
           <CardDescription>

@@ -819,6 +819,7 @@ export function ScopeGraphView({
           inlineHeight={inlineHeight}
           headerControls={
             <Button
+              aria-label="Refresh"
               variant="outline"
               size="sm"
               onClick={() => void rootQuery.refetch()}

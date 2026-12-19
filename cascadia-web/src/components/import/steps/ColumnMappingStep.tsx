@@ -167,7 +167,7 @@ export function ColumnMappingStep({
                 {unmappedForAttributes.map(({ sourceColumn, attributeKey }) => (
                   <Badge
                     key={sourceColumn}
-                    variant="secondary"
+                    variant="plain"
                     className="text-xs bg-accent-soft text-accent-fg"
                   >
                     {sourceColumn} → {attributeKey}
@@ -230,6 +230,7 @@ export function ColumnMappingStep({
                       }
                     >
                       <SelectTrigger
+                        aria-label="Target field"
                         className={cn(
                           'w-full',
                           !mapping.targetField && 'text-fg-subtle',

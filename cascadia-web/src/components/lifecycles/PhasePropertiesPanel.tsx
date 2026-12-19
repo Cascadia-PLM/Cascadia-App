@@ -56,6 +56,7 @@ export function PhasePropertiesPanel({
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Phase Properties</CardTitle>
           <Button
+            aria-label="Close"
             type="button"
             variant="ghost"
             size="icon"
@@ -88,7 +89,7 @@ export function PhasePropertiesPanel({
             value={phase.color || 'gray'}
             onValueChange={(value) => handleChange({ color: value })}
           >
-            <SelectTrigger className="h-8 text-sm">
+            <SelectTrigger aria-label="Color" className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

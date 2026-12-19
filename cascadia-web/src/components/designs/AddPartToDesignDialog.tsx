@@ -334,7 +334,10 @@ export function AddPartToDesignDialog({
                   setSelectedProgramId(v === '__all__' ? '' : v)
                 }
               >
-                <SelectTrigger className="h-8 text-xs flex-1">
+                <SelectTrigger
+                  aria-label="Program"
+                  className="h-8 text-xs flex-1"
+                >
                   <SelectValue placeholder="All Programs" />
                 </SelectTrigger>
                 <SelectContent>
@@ -356,7 +359,10 @@ export function AddPartToDesignDialog({
                 }
                 disabled={!selectedProgramId}
               >
-                <SelectTrigger className="h-8 text-xs flex-1">
+                <SelectTrigger
+                  aria-label="Design"
+                  className="h-8 text-xs flex-1"
+                >
                   <SelectValue placeholder="All Designs" />
                 </SelectTrigger>
                 <SelectContent>
@@ -378,7 +384,10 @@ export function AddPartToDesignDialog({
                 }
                 disabled={!selectedDesignId}
               >
-                <SelectTrigger className="h-8 text-xs flex-1">
+                <SelectTrigger
+                  aria-label="Branch"
+                  className="h-8 text-xs flex-1"
+                >
                   <SelectValue placeholder="All Branches" />
                 </SelectTrigger>
                 <SelectContent>

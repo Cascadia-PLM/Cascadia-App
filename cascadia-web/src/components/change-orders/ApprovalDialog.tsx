@@ -125,7 +125,7 @@ export function ApprovalDialog({
                   setSelectedRoleId(value === 'self' ? undefined : value)
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Approve as">
                   <SelectValue placeholder="Select how to approve" />
                 </SelectTrigger>
                 <SelectContent>

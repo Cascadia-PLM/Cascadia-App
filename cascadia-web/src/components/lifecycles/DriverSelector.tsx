@@ -127,6 +127,7 @@ export function DriverSelector({
                 {lifecycle?.name || id}
                 <button
                   type="button"
+                  aria-label="Remove"
                   onClick={() => toggleDriver(id)}
                   disabled={disabled}
                   className="hover:text-danger-fg"

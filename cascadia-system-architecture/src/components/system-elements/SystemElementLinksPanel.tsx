@@ -266,7 +266,7 @@ export function SystemElementLinksPanel({
             <div className="flex gap-2">
               {config.candidateTypes.length > 1 && (
                 <Select value={candidateType} onValueChange={setCandidateType}>
-                  <SelectTrigger className="w-40">
+                  <SelectTrigger aria-label="Item type" className="w-40">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -39,6 +39,7 @@ export function GraphView({
             <div className="flex items-center gap-2">
               <label className="text-sm text-fg-secondary">Mode:</label>
               <NativeSelect
+                aria-label="Mode"
                 value={graph.direction}
                 onChange={(e) =>
                   graph.setDirection(e.target.value as DirectionMode)
@@ -53,6 +54,7 @@ export function GraphView({
             <div className="flex items-center gap-2">
               <label className="text-sm text-fg-secondary">Depth:</label>
               <NativeSelect
+                aria-label="Depth"
                 value={graph.depth}
                 onChange={(e) => graph.setDepth(parseInt(e.target.value, 10))}
                 disabled={graph.loading}
@@ -67,6 +69,7 @@ export function GraphView({
             </div>
           </div>
           <Button
+            aria-label="Refresh"
             variant="outline"
             size="sm"
             onClick={() => graph.refetch()}
@@ -157,6 +160,7 @@ export function GraphView({
             inlineHeight="500px"
             headerControls={
               <Button
+                aria-label="Refresh"
                 variant="outline"
                 size="sm"
                 onClick={() => graph.refetch()}

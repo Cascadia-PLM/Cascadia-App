@@ -338,7 +338,10 @@ export function RequirementsPanel({
                       setEditPriority(v as RequirementDraft['priority'])
                     }
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger
+                      aria-label="Priority"
+                      className="h-8 text-xs"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -355,7 +358,10 @@ export function RequirementsPanel({
                       setEditType(v as RequirementDraft['requirementType'])
                     }
                   >
-                    <SelectTrigger className="h-8 text-xs">
+                    <SelectTrigger
+                      aria-label="Requirement type"
+                      className="h-8 text-xs"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -369,6 +375,7 @@ export function RequirementsPanel({
                 </div>
                 <div className="flex gap-1">
                   <Button
+                    aria-label="Save"
                     variant="ghost"
                     size="sm"
                     onClick={() => saveEdit(req.tempId)}
@@ -377,6 +384,7 @@ export function RequirementsPanel({
                     <Check className="h-3 w-3" />
                   </Button>
                   <Button
+                    aria-label="Cancel"
                     variant="ghost"
                     size="sm"
                     onClick={() => setEditingId(null)}
@@ -540,6 +548,7 @@ export function RequirementsPanel({
                       Reject
                     </Button>
                     <Button
+                      aria-label="Cancel"
                       variant="ghost"
                       size="sm"
                       onClick={() => setRejectingId(null)}
@@ -623,7 +632,7 @@ export function RequirementsPanel({
                   setNewPriority(v as RequirementDraft['priority'])
                 }
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger aria-label="Priority" className="h-8 text-xs">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -640,7 +649,10 @@ export function RequirementsPanel({
                   setNewType(v as RequirementDraft['requirementType'])
                 }
               >
-                <SelectTrigger className="h-8 text-xs">
+                <SelectTrigger
+                  aria-label="Requirement type"
+                  className="h-8 text-xs"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

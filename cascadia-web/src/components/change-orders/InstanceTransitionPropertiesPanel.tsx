@@ -38,6 +38,7 @@ export function InstanceTransitionPropertiesPanel({
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Transition Properties</CardTitle>
           <Button
+            aria-label="Close"
             type="button"
             variant="ghost"
             size="icon"

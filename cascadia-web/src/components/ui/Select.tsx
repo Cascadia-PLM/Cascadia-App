@@ -4,6 +4,7 @@
 import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown, ChevronUp } from 'lucide-react'
 import { forwardRef } from 'react'
+import { useFormFieldControl } from './FormField'
 import type { ComponentPropsWithoutRef, ElementRef } from 'react'
 import { cn } from '@/utils'
 
@@ -22,25 +23,30 @@ interface SelectTriggerProps extends ComponentPropsWithoutRef<
 const SelectTrigger = forwardRef<
   ElementRef<typeof SelectPrimitive.Trigger>,
   SelectTriggerProps
->(({ className, children, error, ...props }, ref) => (
-  <SelectPrimitive.Trigger
-    ref={ref}
-    className={cn(
-      'flex h-8 w-full items-center justify-between rounded-md border border-border-strong bg-surface px-2.5 py-1 text-sm text-fg ring-offset-surface',
-      'placeholder:text-fg-muted',
-      'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
-      'disabled:cursor-not-allowed disabled:opacity-50',
-      error && 'border-danger focus:ring-danger',
-      className,
-    )}
-    {...props}
-  >
-    {children}
-    <SelectPrimitive.Icon asChild>
-      <ChevronDown className="h-4 w-4 opacity-50" />
-    </SelectPrimitive.Icon>
-  </SelectPrimitive.Trigger>
-))
+>(({ className, children, error, ...props }, ref) => {
+  // Inside a FormField the trigger is the control the label points at.
+  const field = useFormFieldControl()
+  return (
+    <SelectPrimitive.Trigger
+      ref={ref}
+      {...field}
+      className={cn(
+        'flex h-8 w-full items-center justify-between rounded-md border border-border-strong bg-surface px-2.5 py-1 text-sm text-fg ring-offset-surface',
+        'placeholder:text-fg-muted',
+        'focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+        'disabled:cursor-not-allowed disabled:opacity-50',
+        error && 'border-danger focus:ring-danger',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <SelectPrimitive.Icon asChild>
+        <ChevronDown className="h-4 w-4 opacity-50" />
+      </SelectPrimitive.Icon>
+    </SelectPrimitive.Trigger>
+  )
+})
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
 
 const SelectScrollUpButton = forwardRef<

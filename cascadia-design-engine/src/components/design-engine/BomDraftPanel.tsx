@@ -383,6 +383,9 @@ function BomNodeRow({
           <div style={{ width: depth * 20 }} className="flex-shrink-0" />
           {hasChildren ? (
             <button
+              type="button"
+              aria-label={expanded ? 'Collapse' : 'Expand'}
+              aria-expanded={expanded}
               onClick={() => setExpanded(!expanded)}
               className="p-0.5 hover:bg-surface-strong rounded mr-1"
             >
@@ -399,8 +402,8 @@ function BomNodeRow({
           <span className="truncate text-fg">{node.name}</span>
           {node.isNew && (
             <Badge
-              variant="default"
-              className="ml-1.5 text-[9px] px-1 py-0 bg-purple-500"
+              variant="plain"
+              className="ml-1.5 text-[9px] px-1 py-0 bg-purple-500 text-white"
             >
               <Sparkles className="h-2 w-2 mr-0.5" />
               NEW
@@ -554,6 +557,7 @@ function BomNodeRow({
             Reject
           </Button>
           <Button
+            aria-label="Cancel"
             variant="ghost"
             size="sm"
             onClick={() => setRejecting(false)}
@@ -656,7 +660,7 @@ function BomNodeEditRow({
             setPartType(v as NonNullable<BomNodeDraft['partType']>)
           }
         >
-          <SelectTrigger className="h-7 text-xs">
+          <SelectTrigger aria-label="Part type" className="h-7 text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -675,6 +679,7 @@ function BomNodeEditRow({
         />
         <div className="flex gap-1">
           <Button
+            aria-label="Save"
             variant="ghost"
             size="sm"
             onClick={save}
@@ -684,6 +689,7 @@ function BomNodeEditRow({
             <Check className="h-3 w-3" />
           </Button>
           <Button
+            aria-label="Cancel"
             variant="ghost"
             size="sm"
             onClick={onCancel}

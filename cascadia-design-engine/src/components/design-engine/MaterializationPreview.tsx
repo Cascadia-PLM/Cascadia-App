@@ -185,8 +185,8 @@ export function MaterializationPreview({
               </Badge>
               {item.isNew ? (
                 <Badge
-                  variant="default"
-                  className="text-[10px] px-1.5 py-0 bg-purple-500"
+                  variant="plain"
+                  className="text-[10px] px-1.5 py-0 bg-purple-500 text-white"
                 >
                   NEW
                 </Badge>

@@ -398,7 +398,7 @@ export function AddPartToStructureDialog({
                   value={targetMakeCode}
                   onValueChange={setTargetMakeCode}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Target execution (optional)">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

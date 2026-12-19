@@ -150,7 +150,10 @@ export function MergeToChangeOrderDialog({
                   value={selectedChangeOrderId}
                   onValueChange={setSelectedChangeOrderId}
                 >
-                  <SelectTrigger className="w-full">
+                  <SelectTrigger
+                    aria-label="Select Change Order"
+                    className="w-full"
+                  >
                     <SelectValue placeholder="Choose a change order">
                       {selectedChangeOrder
                         ? `${selectedChangeOrder.itemNumber}${selectedChangeOrder.name ? ` - ${selectedChangeOrder.name}` : ''}`

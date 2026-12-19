@@ -338,6 +338,8 @@ export function ActivityFeed({
             className="flex-1 text-sm rounded-md border border-border-strong bg-surface px-3 py-1.5 text-fg-secondary placeholder:text-fg-subtle focus:outline-none focus:ring-2 focus:ring-ring focus:border-transparent"
           />
           <button
+            type="button"
+            aria-label="Send message"
             onClick={handleSendMessage}
             disabled={!messageInput.trim()}
             className="rounded-md bg-accent hover:bg-accent-hover disabled:bg-surface-stronger p-1.5 text-white transition-colors"

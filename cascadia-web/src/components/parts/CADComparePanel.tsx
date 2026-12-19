@@ -224,6 +224,7 @@ function CompareSlot({
 
       <Select value={selection.versionKey ?? ''} onValueChange={selectVersion}>
         <SelectTrigger
+          aria-label="Version"
           className="w-full h-8 text-xs"
           data-testid={`cad-compare-version-${slot}`}
         >
@@ -251,6 +252,7 @@ function CompareSlot({
         onValueChange={(fileId) => onChange({ ...selection, fileId })}
       >
         <SelectTrigger
+          aria-label="File"
           className="w-full h-8 text-xs"
           data-testid={`cad-compare-file-${slot}`}
         >

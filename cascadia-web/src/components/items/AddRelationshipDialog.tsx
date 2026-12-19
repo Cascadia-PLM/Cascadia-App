@@ -256,7 +256,7 @@ export function AddRelationshipDialog({
             <div>
               <Label>Item Type</Label>
               <Select value={itemType} onValueChange={setItemType}>
-                <SelectTrigger>
+                <SelectTrigger aria-label="Item Type">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

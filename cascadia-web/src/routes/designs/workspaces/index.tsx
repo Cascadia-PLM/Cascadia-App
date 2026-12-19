@@ -100,7 +100,7 @@ function WorkspacesPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link to="/designs">
-          <Button variant="ghost" size="icon">
+          <Button aria-label="Back" variant="ghost" size="icon">
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
@@ -184,6 +184,7 @@ function WorkspacesPage() {
                           )}
                         </Link>
                         <Button
+                          aria-label="Delete"
                           variant="ghost"
                           size="icon"
                           onClick={() => handleDeleteWorkspace(workspace)}

@@ -412,7 +412,10 @@ export function TableView({
               <div className="flex items-center gap-2 text-sm">
                 <span className="text-fg-muted">Show BOM as</span>
                 <Select value={viewMake} onValueChange={setViewMake}>
-                  <SelectTrigger className="h-8 w-48 text-sm">
+                  <SelectTrigger
+                    aria-label="Show BOM as"
+                    className="h-8 w-48 text-sm"
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>

@@ -93,7 +93,12 @@ export function KanbanBoard({
   }
 
   return (
-    <div className="flex gap-4 overflow-x-auto pb-4">
+    <div
+      role="group"
+      aria-label="Task board"
+      tabIndex={0}
+      className="flex gap-4 overflow-x-auto pb-4"
+    >
       {COLUMNS.map((column) => {
         const columnTasks = getTasksByColumn(column.id)
         return (
@@ -116,7 +121,7 @@ export function KanbanBoard({
             {/* Column Content */}
             <div className="bg-surface-muted rounded-b-lg p-3 min-h-[600px] space-y-3">
               {columnTasks.length === 0 ? (
-                <p className="text-sm text-fg-subtle text-center py-8">
+                <p className="text-sm text-fg-muted text-center py-8">
                   No tasks
                 </p>
               ) : (
@@ -223,6 +228,7 @@ export function KanbanBoard({
                         )}
                         {onTaskDelete && (
                           <Button
+                            aria-label="Delete"
                             variant="ghost"
                             size="sm"
                             onClick={() => onTaskDelete(task)}

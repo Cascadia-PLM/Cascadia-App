@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { Children, cloneElement, isValidElement, useId } from 'react'
+import {
+  Children,
+  cloneElement,
+  createContext,
+  isValidElement,
+  useContext,
+  useId,
+} from 'react'
 import { Label } from './Label'
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from '@/utils'
@@ -20,6 +27,26 @@ function findChildId(children: ReactNode): string | undefined {
     }
   }
   return undefined
+}
+
+/**
+ * What a FormField knows about its control, for a control that is not the
+ * direct child the clone below reaches. A Radix `<Select>` root renders no
+ * element, so the id handed to it went nowhere and the label named nothing;
+ * `SelectTrigger` reads this instead.
+ */
+export interface FormFieldControlProps {
+  id: string
+  'aria-describedby'?: string
+  'aria-invalid'?: true
+  'aria-required'?: true
+}
+
+const FormFieldContext = createContext<FormFieldControlProps | null>(null)
+
+/** The enclosing FormField's control props, or null outside one. */
+export function useFormFieldControl(): FormFieldControlProps | null {
+  return useContext(FormFieldContext)
 }
 
 export interface FormFieldProps {
@@ -88,6 +115,13 @@ export function FormField({
     return child
   })
 
+  const control: FormFieldControlProps = {
+    id: fieldId,
+    'aria-describedby': describedBy,
+    'aria-invalid': error ? true : undefined,
+    'aria-required': required ? true : undefined,
+  }
+
   return (
     <div className={cn('space-y-2', className)}>
       {label && (
@@ -100,7 +134,9 @@ export function FormField({
           )}
         </Label>
       )}
-      {childrenWithAriaProps}
+      <FormFieldContext.Provider value={control}>
+        {childrenWithAriaProps}
+      </FormFieldContext.Provider>
       {helpText && !error && (
         <p id={helpId} className="text-sm text-fg-muted">
           {helpText}

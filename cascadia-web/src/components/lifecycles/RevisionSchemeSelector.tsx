@@ -113,7 +113,7 @@ export function RevisionSchemeSelector({
         value={schemeType}
         onValueChange={(v) => handleTypeChange(v as SchemeType)}
       >
-        <SelectTrigger className="h-8 text-sm">
+        <SelectTrigger aria-label={label} className="h-8 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

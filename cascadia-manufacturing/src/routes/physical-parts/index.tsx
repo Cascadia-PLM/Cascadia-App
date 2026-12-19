@@ -78,7 +78,7 @@ function PhysicalPartsPage() {
           value={kind}
           onValueChange={(v) => setKind(v as 'all' | 'unit' | 'lot')}
         >
-          <SelectTrigger className="w-32">
+          <SelectTrigger aria-label="Kind" className="w-32">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -139,6 +139,7 @@ function PhysicalPartsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge
+                        variant="plain"
                         className={
                           STATE_COLORS[row.state] ?? FALLBACK_STATE_COLOR
                         }

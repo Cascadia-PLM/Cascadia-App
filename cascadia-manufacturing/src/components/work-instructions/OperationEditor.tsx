@@ -229,6 +229,7 @@ export function OperationEditor({
                 {/* Reorder controls */}
                 <div className="flex flex-col gap-0.5">
                   <Button
+                    aria-label="Move up"
                     variant="ghost"
                     size="icon"
                     className="h-5 w-5"
@@ -238,6 +239,7 @@ export function OperationEditor({
                     <ChevronUp className="h-3 w-3" />
                   </Button>
                   <Button
+                    aria-label="Move down"
                     variant="ghost"
                     size="icon"
                     className="h-5 w-5"
@@ -300,6 +302,7 @@ export function OperationEditor({
                 {/* Actions */}
                 <div className="flex items-center gap-1">
                   <Button
+                    aria-label="Toggle details"
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8"
@@ -312,6 +315,7 @@ export function OperationEditor({
                     )}
                   </Button>
                   <Button
+                    aria-label="Delete"
                     variant="ghost"
                     size="icon"
                     className="h-8 w-8 text-danger-fg hover:text-danger-fg"

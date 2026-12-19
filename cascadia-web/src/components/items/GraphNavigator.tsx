@@ -273,6 +273,7 @@ export function GraphNavigator({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Mode:</label>
                 <NativeSelect
+                  aria-label="Mode"
                   value={direction}
                   onChange={(e) =>
                     setDirection(e.target.value as DirectionMode)
@@ -287,6 +288,7 @@ export function GraphNavigator({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Depth:</label>
                 <NativeSelect
+                  aria-label="Depth"
                   value={depth}
                   onChange={(e) => setDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
@@ -299,6 +301,7 @@ export function GraphNavigator({
                 </NativeSelect>
               </div>
               <Button
+                aria-label="Refresh"
                 type="button"
                 variant="outline"
                 size="sm"
@@ -394,6 +397,7 @@ export function GraphNavigator({
               inlineHeight="600px"
               headerControls={
                 <Button
+                  aria-label="Refresh"
                   type="button"
                   variant="outline"
                   size="sm"

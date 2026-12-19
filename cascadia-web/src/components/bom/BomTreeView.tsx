@@ -388,6 +388,9 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
               <div style={{ width: indentSize, flexShrink: 0 }} />
 
               <button
+                type="button"
+                aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                aria-expanded={isExpanded}
                 onClick={() => onToggle(node.itemId)}
                 className={cn(
                   'p-0.5 hover:bg-surface-strong rounded flex-shrink-0',
@@ -531,6 +534,9 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
       >
         {/* Expand/collapse button */}
         <button
+          type="button"
+          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+          aria-expanded={isExpanded}
           onClick={() => onToggle(node.itemId)}
           className={`p-0.5 hover:bg-surface-strong rounded ${!hasChildren ? 'invisible' : ''}`}
           disabled={!hasChildren}

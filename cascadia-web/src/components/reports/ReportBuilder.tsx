@@ -560,6 +560,7 @@ export function ReportBuilder({
                     >
                       <div className="flex flex-col gap-1">
                         <Button
+                          aria-label="Move up"
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -570,6 +571,7 @@ export function ReportBuilder({
                           <ChevronUp className="w-4 h-4" />
                         </Button>
                         <Button
+                          aria-label="Move down"
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -587,7 +589,7 @@ export function ReportBuilder({
                           updateColumn(index, 'fieldPath', value)
                         }
                       >
-                        <SelectTrigger className="w-48">
+                        <SelectTrigger aria-label="Field" className="w-48">
                           <SelectValue placeholder="Select field" />
                         </SelectTrigger>
                         <SelectContent>
@@ -614,7 +616,7 @@ export function ReportBuilder({
                           updateColumn(index, 'formatType', value)
                         }
                       >
-                        <SelectTrigger className="w-32">
+                        <SelectTrigger aria-label="Format" className="w-32">
                           <SelectValue placeholder="Format" />
                         </SelectTrigger>
                         <SelectContent>
@@ -627,6 +629,7 @@ export function ReportBuilder({
                       </Select>
 
                       <Button
+                        aria-label="Delete"
                         type="button"
                         variant="ghost"
                         size="sm"
@@ -676,7 +679,7 @@ export function ReportBuilder({
                             updateFilter(index, 'fieldPath', value)
                           }
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Field" className="w-48">
                             <SelectValue placeholder="Select field" />
                           </SelectTrigger>
                           <SelectContent>
@@ -694,7 +697,7 @@ export function ReportBuilder({
                             updateFilter(index, 'operator', value)
                           }
                         >
-                          <SelectTrigger className="w-48">
+                          <SelectTrigger aria-label="Operator" className="w-48">
                             <SelectValue placeholder="Operator" />
                           </SelectTrigger>
                           <SelectContent>
@@ -731,6 +734,7 @@ export function ReportBuilder({
                         )}
 
                         <Button
+                          aria-label="Delete"
                           type="button"
                           variant="ghost"
                           size="sm"
@@ -784,7 +788,7 @@ export function ReportBuilder({
                           updateSort(index, 'fieldPath', value)
                         }
                       >
-                        <SelectTrigger className="w-48">
+                        <SelectTrigger aria-label="Field" className="w-48">
                           <SelectValue placeholder="Select field" />
                         </SelectTrigger>
                         <SelectContent>
@@ -802,7 +806,7 @@ export function ReportBuilder({
                           updateSort(index, 'direction', value)
                         }
                       >
-                        <SelectTrigger className="w-40">
+                        <SelectTrigger aria-label="Direction" className="w-40">
                           <SelectValue placeholder="Direction" />
                         </SelectTrigger>
                         <SelectContent>
@@ -812,6 +816,7 @@ export function ReportBuilder({
                       </Select>
 
                       <Button
+                        aria-label="Delete"
                         type="button"
                         variant="ghost"
                         size="sm"

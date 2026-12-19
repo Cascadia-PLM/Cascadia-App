@@ -166,6 +166,7 @@ export function ClarificationPrompt({
               }}
             />
             <Button
+              aria-label="Send"
               variant="default"
               size="sm"
               onClick={() => handleAnswer(freeText)}

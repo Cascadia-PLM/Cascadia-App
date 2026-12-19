@@ -187,6 +187,7 @@ export function UpstreamChangesBanner({
             {expanded ? 'Hide Details' : 'Review Changes'}
           </Button>
           <Button
+            aria-label="Refresh"
             variant="outline"
             size="sm"
             onClick={() => void refetch()}

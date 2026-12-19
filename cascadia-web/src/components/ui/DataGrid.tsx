@@ -184,14 +184,14 @@ export interface DataGridProps<T> {
   exportFilename?: string
 
   /**
-   * Column resize and the column chooser (on by default). Drag a header's
-   * right edge to resize, double-click it to fit the content.
+   * Column resize and the column chooser. Drag a header's right edge to
+   * resize, double-click it to fit the content. On when a `layoutKey` is
+   * given; a small grid inside a panel does without.
    */
   enableColumnLayout?: boolean
   /**
    * Names this grid's column layout, so widths and hidden columns are kept in
    * the browser between visits. One key per list: `parts`, `documents`, …
-   * Without it the layout lasts until the grid unmounts.
    */
   layoutKey?: string
 
@@ -387,8 +387,8 @@ export function DataGrid<T>({
   // Export
   enableExport = true,
   exportFilename = 'export',
-  enableColumnLayout = true,
   layoutKey,
+  enableColumnLayout = layoutKey !== undefined,
   // Defaults
   defaultSorting = [],
   defaultColumnFilters = [],

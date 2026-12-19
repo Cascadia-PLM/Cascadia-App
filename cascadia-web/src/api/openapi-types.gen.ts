@@ -2689,12 +2689,12 @@ export interface paths {
         };
         /**
          * Read a file version's CAD structure snapshot
-         * @description One snapshot describes one file version: its own BOM rows and direct references, with no nested snapshots. Returns `snapshot: null` when the connector has not sent one yet. `resolve=true` resolves references to exact item and file versions (ambiguous path-only references stay unresolved).
+         * @description One snapshot describes one file version: its own BOM rows and direct references, with no nested snapshots. Returns `snapshot: null` when the connector has not sent one yet. `resolve=true` resolves references to exact item and file versions (ambiguous path-only references stay unresolved). A path-only reference matches the file on the item version current in this file's context; a reference to a file the caller may not read is reported as `file-not-found`.
          */
         get: operations["getApiV1FilesByFileIdStructure"];
         /**
          * Replace a file version's CAD structure snapshot
-         * @description Atomic replace (one row per native-file version). Follows check-in rules: a released file, locked branch, another user’s checkout or a superseded version refuses the write. Reference `fileId`s must name a known, undeleted file version visible on main, branchless, or on the same branch as this file; any version and any item are allowed.
+         * @description Atomic replace (one row per native-file version). Follows check-in rules: a released file, locked branch, another user’s checkout or a superseded version refuses the write. Reference `fileId`s must name a known, undeleted file version the caller may read, visible on main, branchless, or on the same branch as this file; any version and any item are allowed.
          */
         put: operations["putApiV1FilesByFileIdStructure"];
         post?: never;

@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
-  CheckCircle,
   Eye,
   FolderTree,
   GitBranch,
@@ -530,7 +529,7 @@ export function ChangeOrderAffectedItemsPanel({
         enableSorting: true,
         enableFiltering: true,
         cell: ({ getValue }) => (
-          <span className="font-medium dark:text-slate-300">
+          <span className="font-mono text-xs font-medium text-fg">
             {getValue() as string}
           </span>
         ),
@@ -543,9 +542,7 @@ export function ChangeOrderAffectedItemsPanel({
         enableSorting: true,
         enableFiltering: true,
         cell: ({ getValue }) => (
-          <span className="text-slate-600 dark:text-slate-300">
-            {getValue() as string}
-          </span>
+          <span className="text-fg-secondary">{getValue() as string}</span>
         ),
       },
       {
@@ -563,7 +560,7 @@ export function ChangeOrderAffectedItemsPanel({
           ),
         ].map((t) => ({ label: t!, value: t! })),
         cell: ({ getValue }) => (
-          <Badge variant="secondary">{getValue() as string}</Badge>
+          <span className="text-fg-secondary">{getValue() as string}</span>
         ),
         meta: { width: '100px' },
       },
@@ -575,13 +572,7 @@ export function ChangeOrderAffectedItemsPanel({
         enableFiltering: true,
         cell: ({ getValue }) => {
           const v = getValue() as string | undefined
-          return v ? (
-            <Badge variant="outline" className="text-xs">
-              {v}
-            </Badge>
-          ) : (
-            '-'
-          )
+          return v ? <span className="font-mono text-xs">{v}</span> : '-'
         },
         meta: { width: '120px' },
       },
@@ -601,7 +592,11 @@ export function ChangeOrderAffectedItemsPanel({
         ],
         cell: ({ getValue }) => {
           const action = getValue() as string
-          return <Badge variant={actionColors[action]}>{action}</Badge>
+          return (
+            <Badge variant={actionColors[action]} className="capitalize">
+              {action}
+            </Badge>
+          )
         },
         meta: { width: '100px' },
       },
@@ -640,7 +635,7 @@ export function ChangeOrderAffectedItemsPanel({
                 affected.currentRevision,
             )
 
-          if (!eligible) return <span className="text-slate-400">—</span>
+          if (!eligible) return <span className="text-fg-subtle">—</span>
 
           if (isSystemAdmin && isEditable) {
             const saved = affected.initialRevisionOverride ?? ''
@@ -654,7 +649,7 @@ export function ChangeOrderAffectedItemsPanel({
                     : 'Lifecycle default'
                 }
                 disabled={savingInitialRevisionId === affected.id}
-                className="h-8 w-32 font-mono text-xs"
+                className="h-6! w-32 font-mono text-xs"
                 aria-label={`Initial revision for ${affected.affectedItemDetails?.itemNumber ?? 'affected item'}`}
                 title="Leave blank to use the lifecycle default"
                 onKeyDown={(event) => {
@@ -683,7 +678,7 @@ export function ChangeOrderAffectedItemsPanel({
               {affected.initialRevisionOverride}
             </Badge>
           ) : (
-            <span className="text-xs text-slate-500">
+            <span className="text-xs text-fg-muted">
               {affected.targetRevision
                 ? `Default (${affected.targetRevision})`
                 : 'Default'}
@@ -691,18 +686,6 @@ export function ChangeOrderAffectedItemsPanel({
           )
         },
         meta: { width: '150px' },
-      },
-      {
-        id: 'status',
-        header: 'Status',
-        accessorFn: () => 'OK',
-        cell: () => (
-          <Badge variant="success">
-            <CheckCircle className="h-3 w-3 mr-1" />
-            OK
-          </Badge>
-        ),
-        meta: { width: '80px' },
       },
     ],
     [
@@ -721,13 +704,13 @@ export function ChangeOrderAffectedItemsPanel({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-slate-400" />
+        <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
       </div>
     )
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/*
         The one thing this notice must not do is stay quiet. A reviewer who
         cannot see that the change order reaches further than their own
@@ -737,7 +720,7 @@ export function ChangeOrderAffectedItemsPanel({
       */}
       {hasRestricted && (
         <div
-          className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-200"
+          className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-soft p-3 text-sm text-warning-fg"
           data-testid="eco-restricted-notice"
         >
           <Lock className="mt-0.5 h-4 w-4 shrink-0" />
@@ -750,29 +733,6 @@ export function ChangeOrderAffectedItemsPanel({
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-            Affected Items
-          </h2>
-          <div className="flex items-center gap-2">
-            <Badge variant="outline">
-              {totalDesigns} design{totalDesigns !== 1 ? 's' : ''}
-            </Badge>
-            <Badge variant="outline">
-              {totalAffectedItems} item{totalAffectedItems !== 1 ? 's' : ''}
-            </Badge>
-          </div>
-        </div>
-        {isEditable && (
-          <Button onClick={() => setAddDesignDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Add Design
-          </Button>
-        )}
-      </div>
-
       {isSystemAdmin &&
         isEditable &&
         affectedItems.some(
@@ -783,9 +743,9 @@ export function ChangeOrderAffectedItemsPanel({
                 affected.currentRevision,
             ),
         ) && (
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-100">
+          <div className="rounded-md border border-border bg-accent-soft p-3 text-sm text-fg">
             <p className="font-medium">Imported baseline revisions</p>
-            <p className="mt-1 text-xs text-blue-700 dark:text-blue-300">
+            <p className="mt-1 text-xs text-fg-secondary">
               In Table View, an administrator may enter the existing formal
               revision for each item&apos;s first release. Leave it blank to use
               the lifecycle default. The values lock when the ECO leaves its
@@ -799,25 +759,42 @@ export function ChangeOrderAffectedItemsPanel({
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as 'tree' | 'table' | 'graph')}
       >
-        <TabsList>
-          <TabsTrigger value="tree" className="gap-2">
-            <FolderTree className="h-4 w-4" />
-            Tree View
-          </TabsTrigger>
-          <TabsTrigger value="graph" className="gap-2">
-            <GitBranch className="h-4 w-4" />
-            Graph View
-          </TabsTrigger>
-          <TabsTrigger value="table" className="gap-2">
-            <TableIcon className="h-4 w-4" />
-            Table View
-          </TabsTrigger>
-        </TabsList>
+        {/* One row: the view switch, what the change order holds, and the
+            one action that grows it. */}
+        <div className="flex items-end border-b border-border">
+          <TabsList className="border-b-0">
+            <TabsTrigger value="tree" className="gap-2">
+              <FolderTree className="h-4 w-4" />
+              Tree View
+            </TabsTrigger>
+            <TabsTrigger value="graph" className="gap-2">
+              <GitBranch className="h-4 w-4" />
+              Graph View
+            </TabsTrigger>
+            <TabsTrigger value="table" className="gap-2">
+              <TableIcon className="h-4 w-4" />
+              Table View
+            </TabsTrigger>
+          </TabsList>
+          <div className="ml-auto flex items-center gap-3 pb-1">
+            <span className="text-xs text-fg-muted">
+              {totalDesigns} design{totalDesigns !== 1 ? 's' : ''},{' '}
+              {totalAffectedItems} affected item
+              {totalAffectedItems !== 1 ? 's' : ''}
+            </span>
+            {isEditable && (
+              <Button size="sm" onClick={() => setAddDesignDialogOpen(true)}>
+                <Plus className="h-3.5 w-3.5 mr-1" />
+                Add Design
+              </Button>
+            )}
+          </div>
+        </div>
 
         {/* Tree View Tab */}
-        <TabsContent value="tree" className="mt-4">
+        <TabsContent value="tree">
           {designs.length > 0 ? (
-            <div className="space-y-4">
+            <div className="space-y-3">
               {designs.map((design) => (
                 <ChangeOrderDesignStructureTree
                   key={design.designId}
@@ -842,15 +819,17 @@ export function ChangeOrderAffectedItemsPanel({
             </div>
           ) : (
             <Card>
-              <CardContent className="py-12">
-                <div className="text-center text-slate-500 dark:text-slate-400">
-                  <FolderTree className="h-12 w-12 mx-auto mb-4 opacity-50" />
-                  <p className="mb-4">
+              <CardContent className="py-8">
+                <div className="text-center text-sm text-fg-muted">
+                  <p className="mb-3">
                     No designs are affected by this ECO yet.
                   </p>
                   {isEditable && (
-                    <Button onClick={() => setAddDesignDialogOpen(true)}>
-                      <Plus className="h-4 w-4 mr-2" />
+                    <Button
+                      size="sm"
+                      onClick={() => setAddDesignDialogOpen(true)}
+                    >
+                      <Plus className="h-3.5 w-3.5 mr-1" />
                       Add Design
                     </Button>
                   )}
@@ -861,26 +840,25 @@ export function ChangeOrderAffectedItemsPanel({
         </TabsContent>
 
         {/* Graph View Tab */}
-        <TabsContent value="graph" className="mt-4">
+        <TabsContent value="graph">
           {graphHasRestricted && !hasRestricted && (
             <RestrictedStructureNotice className="mb-4" />
           )}
           <Card>
-            <CardContent className="pt-6">
+            <CardContent className="pt-4">
               {graphLoading ? (
                 <div className="flex items-center justify-center py-12">
-                  <RefreshCw className="h-6 w-6 animate-spin mr-2 text-slate-400" />
-                  <span className="text-slate-500">
+                  <RefreshCw className="h-5 w-5 animate-spin mr-2 text-fg-subtle" />
+                  <span className="text-sm text-fg-muted">
                     Loading structure graph...
                   </span>
                 </div>
               ) : designs.length === 0 ? (
                 <div className="text-center py-8">
-                  <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-slate-400" />
-                  <p className="text-slate-500 dark:text-slate-400">
+                  <p className="text-sm text-fg-muted">
                     No designs added to this ECO yet
                   </p>
-                  <p className="text-sm text-slate-400 dark:text-slate-500 mt-2">
+                  <p className="text-xs text-fg-subtle mt-1">
                     Add a design to see the BOM structure graph
                   </p>
                 </div>
@@ -902,26 +880,26 @@ export function ChangeOrderAffectedItemsPanel({
                   }
                   footer={
                     <div className="flex items-center justify-between">
-                      <div className="text-sm text-slate-600 dark:text-slate-400">
+                      <div className="text-xs text-fg-secondary">
                         <span>
                           Showing BOM structure with {graphNodes.length - 1}{' '}
                           item{graphNodes.length - 1 !== 1 ? 's' : ''}
                         </span>
-                        <span className="ml-2 text-cyan-600 dark:text-cyan-400">
+                        <span className="ml-2 text-accent-fg">
                           ({affectedItems.length} affected)
                         </span>
-                        <span className="ml-2 text-slate-400">
+                        <span className="ml-2 text-fg-subtle">
                           • Greyed items are not in ECO
                         </span>
                       </div>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                      <p className="text-xs text-fg-muted">
                         Use mouse wheel to zoom, drag to pan. Click item numbers
                         to navigate.
                       </p>
                     </div>
                   }
                 >
-                  <div className="h-full border rounded-lg bg-slate-50 dark:bg-slate-950">
+                  <div className="h-full rounded-md border border-border bg-canvas">
                     <ReactFlow
                       nodes={graphNodes}
                       edges={graphEdges}
@@ -945,7 +923,7 @@ export function ChangeOrderAffectedItemsPanel({
         </TabsContent>
 
         {/* Table View Tab */}
-        <TabsContent value="table" className="mt-4">
+        <TabsContent value="table">
           <DataGrid
             data={affectedItemRows}
             columns={affectedItemColumns}
@@ -987,7 +965,7 @@ export function ChangeOrderAffectedItemsPanel({
                     <>
                       {details?.id && <ContextMenuSeparator />}
                       <ContextMenuItem
-                        className="text-red-600 dark:text-red-400"
+                        className="text-danger-fg"
                         onClick={() => handleRemoveItem(row.original.id!)}
                       >
                         <Trash2 className="mr-2 h-4 w-4" />

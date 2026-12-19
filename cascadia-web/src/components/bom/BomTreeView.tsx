@@ -158,14 +158,14 @@ export function BomTreeView<T extends BOMTreeNode>({
     return (
       <div
         className={cn(
-          'border rounded-lg dark:border-slate-700 overflow-hidden',
+          'rounded-md border border-border-strong bg-surface overflow-hidden',
           className,
         )}
       >
         {/* Header row */}
         <div
           ref={headerRef}
-          className="flex items-center h-7 bg-slate-50 dark:bg-slate-800 border-b dark:border-slate-700 px-2 text-xs font-medium text-slate-600 dark:text-slate-400"
+          className="flex items-center h-7 bg-surface-muted border-b border-border px-2 text-xs font-medium text-fg-secondary"
         >
           {showCheckboxes && (
             <div className="w-7 flex-shrink-0 flex items-center justify-center">
@@ -254,7 +254,12 @@ export function BomTreeView<T extends BOMTreeNode>({
 
   // Flow layout
   return (
-    <div className={cn('border rounded-lg dark:border-slate-700', className)}>
+    <div
+      className={cn(
+        'rounded-md border border-border-strong bg-surface',
+        className,
+      )}
+    >
       {nodes.map((node) => (
         <BomTreeNodeFlow
           key={node.itemId}
@@ -352,9 +357,8 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
   const rowContent = (
     <div
       className={cn(
-        'flex items-center h-7 px-2 border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800 group text-sm',
-        isSelected &&
-          'bg-blue-50 dark:bg-blue-900/20 hover:bg-blue-100 dark:hover:bg-blue-900/30',
+        'flex items-center h-7 px-2 border-b border-border last:border-b-0 hover:bg-surface-muted group text-[13px]',
+        isSelected && 'bg-accent-soft hover:bg-accent-soft',
       )}
       onClick={handleRowClick}
     >

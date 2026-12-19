@@ -129,12 +129,7 @@ export function AttributesEditor({
           )}
         >
           <div className="flex items-center gap-3">
-            <span
-              className={cn(
-                'font-semibold leading-none tracking-tight',
-                compact ? 'text-sm' : 'text-2xl',
-              )}
-            >
+            <span className="text-sm font-semibold leading-none">
               Custom Attributes
             </span>
             {attributeCount > 0 && (

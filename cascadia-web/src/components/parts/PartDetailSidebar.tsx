@@ -63,7 +63,7 @@ export function PartDetailSidebar({
   const branchId = context.type === 'branch' ? context.branchId : undefined
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {isEditing ? (
         <Card>
           <AttributesEditor

@@ -10,6 +10,7 @@ import {
   GitBranch,
   Loader2,
   Lock,
+  MoreHorizontal,
   Save,
   Search,
   Trash2,
@@ -20,7 +21,7 @@ import type { Design } from '@cascadia/commons/types/design'
 import type { EnrichmentResult } from '@/components/items/useDropEnrichment'
 import type { EnrichmentSources } from '@/components/items/enrichment-sources'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
-import { PageContainer } from '@/components/layout'
+import { DetailHeader, PageContainer } from '@/components/layout'
 import { PartRelationshipsTab } from '@/components/parts/PartRelationshipsTab'
 import { PartVariantsTab } from '@/components/variants/PartVariantsTab'
 import { ImpactAnalysisDialog } from '@/components/impact'
@@ -67,6 +68,10 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   Tabs,
   TabsContent,
   TabsList,
@@ -79,6 +84,7 @@ import {
   ViewEditTextarea,
 } from '@/components/ui'
 import { PartThumbnail } from '@/components/parts/PartThumbnail'
+import { PartPropertiesPanel } from '@/components/parts/PartPropertiesPanel'
 import { PartAmlSection } from '@/components/parts/PartAmlSection'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -92,37 +98,6 @@ import {
 import { itemResolvedAtContextQuery } from '@/query/options/items'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
-
-// Spelled out so Tailwind's scanner sees the class names — the tab count
-// varies with mode and with whether the part has images to show.
-const tabGridCols = (
-  isCreateMode: boolean,
-  hasGallery: boolean,
-  hasVariants: boolean,
-  hasDrawings: boolean,
-  moduleTabCount: number,
-): string => {
-  if (isCreateMode) return 'grid-cols-2'
-  // Details, Relationships, Sources and History always; the rest by what the
-  // part has and what module packages added.
-  const count =
-    4 +
-    (hasGallery ? 1 : 0) +
-    (hasVariants ? 1 : 0) +
-    (hasDrawings ? 1 : 0) +
-    moduleTabCount
-  return (
-    {
-      4: 'grid-cols-4',
-      5: 'grid-cols-5',
-      6: 'grid-cols-6',
-      7: 'grid-cols-7',
-      8: 'grid-cols-8',
-      9: 'grid-cols-9',
-      10: 'grid-cols-10',
-    }[count] ?? 'grid-flow-col auto-cols-fr'
-  )
-}
 
 // Default empty part for create mode
 const createEmptyPart = (): Part => ({
@@ -614,198 +589,208 @@ export function PartDetail({
   return (
     <div className="relative" {...dropHandlers}>
       <PageContainer data-testid="part-form">
-        {/* Header */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
+        <DetailHeader
+          back={
             <Link to="/parts">
-              <Button variant="outline" size="icon">
+              <Button variant="outline" size="icon" aria-label="Back to parts">
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             </Link>
-            {!isCreateMode && part.id && (
+          }
+          media={
+            !isCreateMode &&
+            part.id && (
               <PartThumbnail
                 itemId={part.id}
-                size="lg"
+                size="md"
                 version={cadViewer.thumbnailVersion}
               />
-            )}
-            <div>
-              <div className="flex items-center gap-3">
-                <h1 className="text-xl font-semibold text-fg">
-                  {isCreateMode
-                    ? 'Create New Part'
-                    : currentPart.itemNumber || 'New Part'}
-                </h1>
-                {!isCreateMode && isLoadingVersion && (
-                  <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-                )}
-                {!isCreateMode && (
-                  <StateBadge
-                    itemType="Part"
-                    state={currentPart.state}
-                    className="text-base"
-                  />
-                )}
-                {!isCreateMode && currentPart.state && (
-                  <PhaseBadge itemType="Part" state={currentPart.state} />
-                )}
-                {!isCreateMode &&
-                  currentPart.designId &&
-                  context.type !== 'main' && (
-                    <Badge
-                      variant={getContextBadgeVariant()}
-                      className="text-sm"
-                    >
-                      <GitBranch className="h-3 w-3 mr-1" />
-                      {contextLabel}
-                    </Badge>
-                  )}
-                {hasVariants && Boolean(currentPart.optionModel) && (
-                  <Badge
-                    variant="outline"
-                    className="text-sm text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
-                    title="This part has option families; its BOM lines can carry option conditions"
-                  >
-                    Configurable
+            )
+          }
+          title={
+            isCreateMode
+              ? 'Create New Part'
+              : currentPart.itemNumber || 'New Part'
+          }
+          badges={
+            <>
+              {!isCreateMode && isLoadingVersion && (
+                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+              )}
+              {!isCreateMode && (
+                <StateBadge itemType="Part" state={currentPart.state} />
+              )}
+              {!isCreateMode && currentPart.state && (
+                <PhaseBadge itemType="Part" state={currentPart.state} />
+              )}
+              {!isCreateMode &&
+                currentPart.designId &&
+                context.type !== 'main' && (
+                  <Badge variant={getContextBadgeVariant()} className="text-sm">
+                    <GitBranch className="h-3 w-3 mr-1" />
+                    {contextLabel}
                   </Badge>
                 )}
-                {!isCreateMode && currentPart.productFamilyCode && (
-                  <Badge
-                    variant="outline"
-                    className="text-sm font-mono"
-                    title="Product family and independently revisioned variant"
-                  >
-                    {currentPart.productFamilyCode} / {currentPart.variantCode}
-                  </Badge>
-                )}
-                {!isCreateMode && editLock.status?.isCheckedOut && (
-                  <Badge
-                    variant="outline"
-                    className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
-                  >
-                    <Lock className="h-3 w-3 mr-1" />
-                    {editLock.heldByMe
-                      ? 'Checked out by you'
-                      : `Checked out by ${editLock.lockHolderLabel}`}
-                  </Badge>
-                )}
-              </div>
-              <p className="text-slate-600 dark:text-slate-400 mt-1">
-                {isCreateMode
-                  ? 'Enter the details for the new part'
-                  : `Revision ${currentPart.revision} • ${currentPart.name || 'Unnamed'}`}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex gap-2">
-              {isEditing ? (
-                <>
-                  <Button
-                    variant="outline"
-                    onClick={handleCancelEdit}
-                    disabled={isSubmitting}
-                  >
-                    <X className="h-4 w-4 mr-2" />
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleSave}
-                    disabled={
-                      isSubmitting ||
-                      (isCreateMode && branchRequired && !selectedBranchId)
-                    }
-                    data-testid="part-submit"
-                  >
-                    <Save className="h-4 w-4 mr-2" />
-                    {isSubmitting
-                      ? 'Saving...'
-                      : isCreateMode
-                        ? 'Create Part'
-                        : 'Save Changes'}
-                  </Button>
-                </>
+              {hasVariants && Boolean(currentPart.optionModel) && (
+                <Badge
+                  variant="outline"
+                  className="text-sm text-cyan-700 dark:text-cyan-300 border-cyan-300 dark:border-cyan-700"
+                  title="This part has option families; its BOM lines can carry option conditions"
+                >
+                  Configurable
+                </Badge>
+              )}
+              {!isCreateMode && currentPart.productFamilyCode && (
+                <Badge
+                  variant="outline"
+                  className="text-sm font-mono"
+                  title="Product family and independently revisioned variant"
+                >
+                  {currentPart.productFamilyCode} / {currentPart.variantCode}
+                </Badge>
+              )}
+              {!isCreateMode && editLock.status?.isCheckedOut && (
+                <Badge
+                  variant="outline"
+                  className="text-sm text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700"
+                >
+                  <Lock className="h-3 w-3 mr-1" />
+                  {editLock.heldByMe
+                    ? 'Checked out by you'
+                    : `Checked out by ${editLock.lockHolderLabel}`}
+                </Badge>
+              )}
+            </>
+          }
+          summary={
+            isCreateMode
+              ? 'Enter the details for the new part'
+              : `Revision ${currentPart.revision} · ${currentPart.name || 'Unnamed'}`
+          }
+        >
+          {isEditing ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={handleCancelEdit}
+                disabled={isSubmitting}
+              >
+                <X className="h-4 w-4 mr-2" />
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSave}
+                disabled={
+                  isSubmitting ||
+                  (isCreateMode && branchRequired && !selectedBranchId)
+                }
+                data-testid="part-submit"
+              >
+                <Save className="h-4 w-4 mr-2" />
+                {isSubmitting
+                  ? 'Saving...'
+                  : isCreateMode
+                    ? 'Create Part'
+                    : 'Save Changes'}
+              </Button>
+            </>
+          ) : (
+            <>
+              {!isCreateMode && currentPart.id && (
+                <Button
+                  variant="outline"
+                  onClick={() => setIsImpactDialogOpen(true)}
+                >
+                  <Search className="h-4 w-4 mr-2" />
+                  Impact Analysis
+                </Button>
+              )}
+              {/* Edit button with tooltip when disabled */}
+              {getEditDisabledReason() ? (
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>
+                        <Button
+                          onClick={handleEdit}
+                          disabled={
+                            (!isEditable && !needsCheckout) ||
+                            editLock.lockedByOther
+                          }
+                        >
+                          {needsCheckout ? (
+                            <GitBranch className="h-4 w-4 mr-2" />
+                          ) : (
+                            <Edit className="h-4 w-4 mr-2" />
+                          )}
+                          {editButtonLabel}
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      <p>{getEditDisabledReason()}</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
               ) : (
-                <>
-                  {!isCreateMode && currentPart.id && (
-                    <Button
-                      variant="outline"
-                      onClick={() => setIsImpactDialogOpen(true)}
-                    >
-                      <Search className="h-4 w-4 mr-2" />
-                      Impact Analysis
-                    </Button>
-                  )}
-                  {/* Edit button with tooltip when disabled */}
-                  {getEditDisabledReason() ? (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span>
-                            <Button
-                              variant="outline"
-                              onClick={handleEdit}
-                              disabled={
-                                (!isEditable && !needsCheckout) ||
-                                editLock.lockedByOther
-                              }
-                            >
-                              {needsCheckout ? (
-                                <GitBranch className="h-4 w-4 mr-2" />
-                              ) : (
-                                <Edit className="h-4 w-4 mr-2" />
-                              )}
-                              {editButtonLabel}
-                            </Button>
-                          </span>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          <p>{getEditDisabledReason()}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                <Button
+                  onClick={handleEdit}
+                  disabled={
+                    (!isEditable && !needsCheckout) || editLock.lockedByOther
+                  }
+                >
+                  {needsCheckout ? (
+                    <GitBranch className="h-4 w-4 mr-2" />
                   ) : (
+                    <Edit className="h-4 w-4 mr-2" />
+                  )}
+                  {editButtonLabel}
+                </Button>
+              )}
+              {!isCreateMode && (
+                <Slot
+                  name="part-detail-actions"
+                  props={{ part: currentPart }}
+                />
+              )}
+              {onDelete && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
                     <Button
                       variant="outline"
-                      onClick={handleEdit}
-                      disabled={
-                        (!isEditable && !needsCheckout) ||
-                        editLock.lockedByOther
-                      }
+                      size="icon"
+                      aria-label="More actions"
                     >
-                      {needsCheckout ? (
-                        <GitBranch className="h-4 w-4 mr-2" />
-                      ) : (
-                        <Edit className="h-4 w-4 mr-2" />
-                      )}
-                      {editButtonLabel}
+                      <MoreHorizontal className="h-4 w-4" />
                     </Button>
-                  )}
-                  {onDelete && (
-                    <Button
-                      variant="destructive"
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem
                       onClick={handleDelete}
                       disabled={
                         !isEditable ||
                         (context.type === 'branch' && !contextBranch)
                       }
+                      className="text-danger-fg focus:text-danger-fg"
                     >
-                      <Trash2 className="h-4 w-4 mr-2" />
+                      <Trash2 className="mr-2 h-4 w-4" />
                       {branchActions.deleteButtonLabel}
-                    </Button>
-                  )}
-                  {!isCreateMode && (
-                    <Slot
-                      name="part-detail-actions"
-                      props={{ part: currentPart }}
-                    />
-                  )}
-                </>
+                    </DropdownMenuItem>
+                    {(!isEditable ||
+                      (context.type === 'branch' && !contextBranch)) && (
+                      <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
+                        {needsCheckout
+                          ? 'This part is protected on main. Use a change order to remove it.'
+                          : (getEditDisabledReason() ??
+                            'Not available in this context')}
+                      </p>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               )}
-            </div>
-          </div>
-        </div>
+            </>
+          )}
+        </DetailHeader>
 
         {/* Images dropped onto the form, waiting for the part to exist */}
         {isCreateMode && (
@@ -831,9 +816,7 @@ export function PartDetail({
           onValueChange={(value) => onTabChange?.(value)}
           className="w-full"
         >
-          <TabsList
-            className={`grid w-full ${tabGridCols(isCreateMode, hasGallery, hasVariants, hasDrawings, moduleTabs.length)}`}
-          >
+          <TabsList>
             <TabsTrigger value="details">Details</TabsTrigger>
             {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
             {hasDrawings && (
@@ -859,80 +842,108 @@ export function PartDetail({
 
           {/* Details Tab */}
           <TabsContent value="details" className="mt-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              {/* Main Content - Left 2 columns */}
-              <div className="lg:col-span-2 space-y-6">
-                {/* Overview Card */}
-                <Card>
-                  <CardHeader>
-                    <CardTitle>Overview</CardTitle>
-                    <CardDescription>
-                      General information about this part
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                      <ViewEditText
-                        label="Item Number"
-                        value={
-                          isEditing ? part.itemNumber : currentPart.itemNumber
-                        }
-                        onChange={(v) => updateField('itemNumber', v)}
-                        isEditing={isEditing && isCreateMode} // Only editable when creating
-                        placeholder="PART-001"
-                        required
-                        data-testid="part-item-number"
-                      />
-                      <ViewEditText
-                        label="Revision"
-                        value={isEditing ? part.revision : currentPart.revision}
-                        onChange={(v) => updateField('revision', v)}
-                        isEditing={false} // Revision is system-managed
-                      />
-                      <ViewEditText
-                        label="Name"
-                        value={isEditing ? part.name : currentPart.name}
-                        onChange={(v) => updateField('name', v)}
-                        isEditing={isEditing}
-                        placeholder="Part name"
-                        required
-                        data-testid="part-name"
-                      />
-                      <ViewEditTextarea
-                        label="Description"
-                        value={
-                          isEditing ? part.description : currentPart.description
-                        }
-                        onChange={(v) => updateField('description', v)}
-                        isEditing={isEditing}
-                        placeholder="Enter a description..."
-                        className="md:col-span-2"
-                      />
-                      {/* Where a new part is going: design, then branch */}
-                      {(isCreateMode || !currentPart.designId) &&
-                        designs.length > 0 && (
-                          <ItemCreateDesignSection
-                            designs={designs}
-                            designId={part.designId}
-                            displayedDesignId={currentPart.designId}
-                            onDesignChange={(v) => updateField('designId', v)}
-                            isEditing={isEditing}
-                            isCreateMode={isCreateMode}
-                            selectedBranchId={selectedBranchId}
-                            onBranchChange={setSelectedBranchId}
-                            itemLabel="part"
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
+              {/* Main content */}
+              <div className="min-w-0 space-y-4">
+                {/* While reading, the properties panel carries the fields; the
+                    form cards appear for editing, and for a part that still
+                    needs its design chosen. */}
+                {isEditing || !currentPart.designId ? (
+                  <>
+                    {/* Overview Card */}
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Overview</CardTitle>
+                        <CardDescription>
+                          General information about this part
+                        </CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                          <ViewEditText
+                            label="Item Number"
+                            value={
+                              isEditing
+                                ? part.itemNumber
+                                : currentPart.itemNumber
+                            }
+                            onChange={(v) => updateField('itemNumber', v)}
+                            isEditing={isEditing && isCreateMode} // Only editable when creating
+                            placeholder="PART-001"
+                            required
+                            data-testid="part-item-number"
                           />
-                        )}
-                    </dl>
-                  </CardContent>
-                </Card>
+                          <ViewEditText
+                            label="Revision"
+                            value={
+                              isEditing ? part.revision : currentPart.revision
+                            }
+                            onChange={(v) => updateField('revision', v)}
+                            isEditing={false} // Revision is system-managed
+                          />
+                          <ViewEditText
+                            label="Name"
+                            value={isEditing ? part.name : currentPart.name}
+                            onChange={(v) => updateField('name', v)}
+                            isEditing={isEditing}
+                            placeholder="Part name"
+                            required
+                            data-testid="part-name"
+                          />
+                          <ViewEditTextarea
+                            label="Description"
+                            value={
+                              isEditing
+                                ? part.description
+                                : currentPart.description
+                            }
+                            onChange={(v) => updateField('description', v)}
+                            isEditing={isEditing}
+                            placeholder="Enter a description..."
+                            className="md:col-span-2"
+                          />
+                          {/* Where a new part is going: design, then branch */}
+                          {(isCreateMode || !currentPart.designId) &&
+                            designs.length > 0 && (
+                              <ItemCreateDesignSection
+                                designs={designs}
+                                designId={part.designId}
+                                displayedDesignId={currentPart.designId}
+                                onDesignChange={(v) =>
+                                  updateField('designId', v)
+                                }
+                                isEditing={isEditing}
+                                isCreateMode={isCreateMode}
+                                selectedBranchId={selectedBranchId}
+                                onBranchChange={setSelectedBranchId}
+                                itemLabel="part"
+                              />
+                            )}
+                        </dl>
+                      </CardContent>
+                    </Card>
 
-                <PartManufacturingCard
-                  edited={part}
-                  displayed={currentPart}
-                  isEditing={isEditing}
-                  onFieldChange={updateField}
-                />
+                    <PartManufacturingCard
+                      edited={part}
+                      displayed={currentPart}
+                      isEditing={isEditing}
+                      onFieldChange={updateField}
+                    />
+                  </>
+                ) : (
+                  currentPart.description && (
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>Description</CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <p className="whitespace-pre-wrap text-sm text-fg">
+                          {currentPart.description}
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )
+                )}
 
                 {/* 3D model, or the prompt that replaces it when hidden */}
                 {!isCreateMode && (
@@ -948,31 +959,36 @@ export function PartDetail({
                 )}
               </div>
 
-              {/* Sidebar - Right column */}
-              <PartDetailSidebar
-                part={currentPart}
-                isCreateMode={isCreateMode}
-                isEditing={isEditing}
-                isSubmitting={isSubmitting}
-                canMutateFiles={canMutateFiles}
-                attributes={attributes}
-                onAttributesChange={setAttributes}
-                context={context}
-                mainBranchId={mainBranchId}
-                cadViewer={cadViewer}
-                onUploaded={() => {
-                  showSuccess(
-                    'File uploaded',
-                    'File has been uploaded successfully',
-                  )
-                  cadViewer.refreshFiles()
-                  cadViewer.bumpThumbnail()
-                  void invalidate('files')
-                }}
-                onUploadError={(error) =>
-                  handleError(error, { title: 'Upload failed' })
-                }
-              />
+              {/* Right column: properties while reading, then the sidebar */}
+              <div className="space-y-4">
+                {!isEditing && !isCreateMode && (
+                  <PartPropertiesPanel part={currentPart} />
+                )}
+                <PartDetailSidebar
+                  part={currentPart}
+                  isCreateMode={isCreateMode}
+                  isEditing={isEditing}
+                  isSubmitting={isSubmitting}
+                  canMutateFiles={canMutateFiles}
+                  attributes={attributes}
+                  onAttributesChange={setAttributes}
+                  context={context}
+                  mainBranchId={mainBranchId}
+                  cadViewer={cadViewer}
+                  onUploaded={() => {
+                    showSuccess(
+                      'File uploaded',
+                      'File has been uploaded successfully',
+                    )
+                    cadViewer.refreshFiles()
+                    cadViewer.bumpThumbnail()
+                    void invalidate('files')
+                  }}
+                  onUploadError={(error) =>
+                    handleError(error, { title: 'Upload failed' })
+                  }
+                />
+              </div>
             </div>
           </TabsContent>
 

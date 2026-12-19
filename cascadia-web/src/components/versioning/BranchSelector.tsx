@@ -166,7 +166,7 @@ export function BranchSelector({
           onValueChange={handleValueChange}
           disabled={disabled}
         >
-          <SelectTrigger className="w-56">
+          <SelectTrigger aria-label="Branch" className="w-56">
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-fg-muted" />
               <SelectValue placeholder={placeholder}>

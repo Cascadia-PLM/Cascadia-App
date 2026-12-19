@@ -328,7 +328,7 @@ function ItemTypeConfigEditPage() {
                   setLifecycleDefinitionId(value === '__none__' ? null : value)
                 }
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Lifecycle">
                   <SelectValue placeholder="Select a lifecycle..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -358,6 +358,7 @@ function ItemTypeConfigEditPage() {
                 <div className="flex flex-wrap gap-2">
                   {selectedLifecycle.states.map((state) => (
                     <Badge
+                      variant="plain"
                       key={state.id}
                       className={`${getStateColorClass(state.color)} text-xs`}
                     >
@@ -422,7 +423,7 @@ function ItemTypeConfigEditPage() {
                         }))
                       }
                     >
-                      <SelectTrigger className="flex-1">
+                      <SelectTrigger aria-label="Workflow" className="flex-1">
                         <SelectValue placeholder="Select a workflow..." />
                       </SelectTrigger>
                       <SelectContent>
@@ -438,7 +439,7 @@ function ItemTypeConfigEditPage() {
                         to="/workflows/$id"
                         params={{ id: lifecyclesByChangeType[changeType] }}
                       >
-                        <Button variant="outline" size="sm">
+                        <Button aria-label="Open" variant="outline" size="sm">
                           <ExternalLink className="w-4 h-4" />
                         </Button>
                       </Link>

@@ -254,6 +254,7 @@ export function DigitalThreadNavigator({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Upstream:</label>
                 <NativeSelect
+                  aria-label="Upstream"
                   value={upstreamDepth}
                   onChange={(e) =>
                     setUpstreamDepth(parseInt(e.target.value, 10))
@@ -269,6 +270,7 @@ export function DigitalThreadNavigator({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">Downstream:</label>
                 <NativeSelect
+                  aria-label="Downstream"
                   value={downstreamDepth}
                   onChange={(e) =>
                     setDownstreamDepth(parseInt(e.target.value, 10))
@@ -284,6 +286,7 @@ export function DigitalThreadNavigator({
               <div className="flex items-center gap-2">
                 <label className="text-sm text-fg-secondary">BOM Depth:</label>
                 <NativeSelect
+                  aria-label="BOM Depth"
                   value={bomDepth}
                   onChange={(e) => setBomDepth(parseInt(e.target.value, 10))}
                   disabled={loading}
@@ -325,6 +328,7 @@ export function DigitalThreadNavigator({
                 </button>
               </div>
               <Button
+                aria-label="Refresh"
                 type="button"
                 variant="outline"
                 size="sm"
@@ -493,6 +497,7 @@ export function DigitalThreadNavigator({
                     </button>
                   </div>
                   <Button
+                    aria-label="Refresh"
                     type="button"
                     variant="outline"
                     size="sm"

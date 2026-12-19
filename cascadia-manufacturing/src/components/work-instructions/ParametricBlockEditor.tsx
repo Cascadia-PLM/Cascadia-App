@@ -118,6 +118,7 @@ export function ParametricBlockEditor({
                 Rev {selectedPart.revision}
               </span>
               <Button
+                aria-label="Delete"
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6 ml-auto"
@@ -181,6 +182,7 @@ export function ParametricBlockEditor({
               </div>
             ) : (
               <NativeSelect
+                aria-label="Attribute"
                 className="w-full"
                 value={block.attributePath || ''}
                 onChange={(e) => handleSelectAttribute(e.target.value)}
@@ -259,6 +261,7 @@ export function ParametricBlockEditor({
       </div>
 
       <Button
+        aria-label="Delete"
         variant="ghost"
         size="icon"
         className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"

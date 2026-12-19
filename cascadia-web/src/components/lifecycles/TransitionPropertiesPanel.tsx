@@ -181,6 +181,7 @@ export function TransitionPropertiesPanel({
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Transition Properties</CardTitle>
           <Button
+            aria-label="Close"
             type="button"
             variant="ghost"
             size="icon"
@@ -311,7 +312,10 @@ export function TransitionPropertiesPanel({
                       })
                     }
                   >
-                    <SelectTrigger className="h-7 text-xs">
+                    <SelectTrigger
+                      aria-label="Guard type"
+                      className="h-7 text-xs"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -347,7 +351,10 @@ export function TransitionPropertiesPanel({
                           })
                         }
                       >
-                        <SelectTrigger className="h-7 text-xs">
+                        <SelectTrigger
+                          aria-label="Operator"
+                          className="h-7 text-xs"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -491,7 +498,10 @@ export function TransitionPropertiesPanel({
                         })
                       }
                     >
-                      <SelectTrigger className="h-7 text-xs">
+                      <SelectTrigger
+                        aria-label="Action type"
+                        className="h-7 text-xs"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -510,7 +520,7 @@ export function TransitionPropertiesPanel({
                         updateAction(index, { executeOn: value })
                       }
                     >
-                      <SelectTrigger className="h-7 text-xs">
+                      <SelectTrigger aria-label="Run" className="h-7 text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -616,7 +626,10 @@ export function TransitionPropertiesPanel({
                                   })
                                 }}
                               >
-                                <SelectTrigger className="h-6 text-xs w-20">
+                                <SelectTrigger
+                                  aria-label="Recipient type"
+                                  className="h-6 text-xs w-20"
+                                >
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -648,7 +661,10 @@ export function TransitionPropertiesPanel({
                                       })
                                     }}
                                   >
-                                    <SelectTrigger className="h-6 text-xs">
+                                    <SelectTrigger
+                                      aria-label="User"
+                                      className="h-6 text-xs"
+                                    >
                                       <SelectValue placeholder="Select user" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -690,7 +706,10 @@ export function TransitionPropertiesPanel({
                                       })
                                     }}
                                   >
-                                    <SelectTrigger className="h-6 text-xs">
+                                    <SelectTrigger
+                                      aria-label="Role"
+                                      className="h-6 text-xs"
+                                    >
                                       <SelectValue placeholder="Select role" />
                                     </SelectTrigger>
                                     <SelectContent>

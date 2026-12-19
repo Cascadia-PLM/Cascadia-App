@@ -179,7 +179,10 @@ function ItemTypesConfigPage() {
               <div className="flex gap-2">
                 <Badge variant="secondary">Code Definition</Badge>
                 {config.hasRuntimeConfig && (
-                  <Badge className="bg-success-soft text-success-fg">
+                  <Badge
+                    variant="plain"
+                    className="bg-success-soft text-success-fg"
+                  >
                     Runtime Override
                     {config.runtimeConfig &&
                       ` (v${config.runtimeConfig.version})`}

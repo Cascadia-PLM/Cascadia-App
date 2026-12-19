@@ -164,6 +164,7 @@ function StepBlockEditor({
           className="pr-10"
         />
         <Button
+          aria-label="Delete"
           variant="ghost"
           size="icon"
           className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
@@ -274,6 +275,7 @@ function StepBlockEditor({
           }}
         />
         <Button
+          aria-label="Delete"
           variant="ghost"
           size="icon"
           className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"
@@ -448,6 +450,7 @@ function SingleStepEditor({
         <div className="flex items-center gap-3">
           <div className="flex flex-col gap-0.5">
             <Button
+              aria-label="Move up"
               variant="ghost"
               size="icon"
               className="h-5 w-5"
@@ -457,6 +460,7 @@ function SingleStepEditor({
               <ChevronUp className="h-3 w-3" />
             </Button>
             <Button
+              aria-label="Move down"
               variant="ghost"
               size="icon"
               className="h-5 w-5"
@@ -494,6 +498,7 @@ function SingleStepEditor({
             {/* Move to Operation dropdown */}
             {operations && operations.length > 0 && onAssignToOperation && (
               <NativeSelect
+                aria-label="Operation"
                 size="sm"
                 value={step.operationId || ''}
                 onChange={(e) => {
@@ -511,6 +516,7 @@ function SingleStepEditor({
               </NativeSelect>
             )}
             <Button
+              aria-label="Toggle details"
               variant="ghost"
               size="icon"
               className="h-8 w-8"
@@ -526,6 +532,7 @@ function SingleStepEditor({
               )}
             </Button>
             <Button
+              aria-label="Delete"
               variant="ghost"
               size="icon"
               className="h-8 w-8 text-danger-fg hover:text-danger-fg"

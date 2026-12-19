@@ -118,6 +118,7 @@ function ComponentCatalogPage() {
               Categories
             </h3>
             <Button
+              aria-label="Add"
               variant="ghost"
               size="sm"
               onClick={() => setShowCategoryDialog(true)}
@@ -172,6 +173,7 @@ function ComponentCatalogPage() {
             </div>
 
             <NativeSelect
+              aria-label="Entry type"
               value={entryTypeFilter}
               onChange={(e) => {
                 setEntryTypeFilter(e.target.value)
@@ -277,6 +279,7 @@ function ComponentCatalogPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Button
+                          aria-label="Delete"
                           variant="ghost"
                           size="sm"
                           onClick={(e) => {
@@ -512,7 +515,12 @@ function EntryDialog({
           <h2 className="text-lg font-semibold text-fg">
             {isEditing ? 'Edit Entry' : 'New Catalog Entry'}
           </h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button
+            aria-label="Close"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+          >
             <X className="w-4 h-4" />
           </Button>
         </div>
@@ -536,6 +544,7 @@ function EntryDialog({
             <div>
               <Label>Category *</Label>
               <NativeSelect
+                aria-label="Category"
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="w-full"
@@ -564,6 +573,7 @@ function EntryDialog({
             <div>
               <Label>Entry Type</Label>
               <NativeSelect
+                aria-label="Entry Type"
                 value={entryType}
                 onChange={(e) =>
                   setEntryType(e.target.value as 'component' | 'raw_stock')
@@ -826,7 +836,12 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       <div className="bg-surface rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-fg">Bulk Import</h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button
+            aria-label="Close"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+          >
             <X className="w-4 h-4" />
           </Button>
         </div>
@@ -879,6 +894,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                   <StatusBadge status={row.status} />
                   {!importing && row.status.state !== 'uploading' && (
                     <Button
+                      aria-label="Remove"
                       variant="ghost"
                       size="sm"
                       onClick={() => removeFile(row.id)}
@@ -1029,7 +1045,12 @@ function CategoryDialog({
       <div className="bg-surface rounded-lg shadow-xl w-full max-w-md p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-fg">New Category</h2>
-          <Button variant="ghost" size="sm" onClick={onClose}>
+          <Button
+            aria-label="Close"
+            variant="ghost"
+            size="sm"
+            onClick={onClose}
+          >
             <X className="w-4 h-4" />
           </Button>
         </div>
@@ -1070,6 +1091,7 @@ function CategoryDialog({
           <div>
             <Label>Parent Category</Label>
             <NativeSelect
+              aria-label="Parent Category"
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               className="w-full"

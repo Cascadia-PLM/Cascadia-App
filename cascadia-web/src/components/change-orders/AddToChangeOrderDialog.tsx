@@ -125,7 +125,7 @@ export function AddToChangeOrderDialog({
                 value={changeAction ?? undefined}
                 onValueChange={(v) => setSelectedAction(v as ChangeAction)}
               >
-                <SelectTrigger>
+                <SelectTrigger aria-label="Change action">
                   <SelectValue placeholder="Select action" />
                 </SelectTrigger>
                 <SelectContent>

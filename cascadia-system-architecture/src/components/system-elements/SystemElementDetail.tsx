@@ -376,7 +376,7 @@ export function SystemElementDetail({
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex items-center gap-4">
           <Link to="/system-elements">
-            <Button variant="outline" size="icon">
+            <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>

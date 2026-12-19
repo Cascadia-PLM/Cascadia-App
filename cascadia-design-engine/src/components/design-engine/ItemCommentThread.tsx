@@ -137,6 +137,7 @@ export function ItemCommentThread({
                 <Check className="h-3 w-3" />
               </Button>
               <Button
+                aria-label="Cancel"
                 variant="ghost"
                 size="sm"
                 onClick={() => setOpen(false)}

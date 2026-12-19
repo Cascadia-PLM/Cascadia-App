@@ -73,6 +73,7 @@ export function InstanceStatePropertiesPanel({
             )}
           </div>
           <Button
+            aria-label="Close"
             type="button"
             variant="ghost"
             size="icon"
@@ -120,7 +121,7 @@ export function InstanceStatePropertiesPanel({
             onValueChange={(value) => handleChange({ color: value })}
             disabled={readOnly}
           >
-            <SelectTrigger className="h-8 text-sm">
+            <SelectTrigger aria-label="Color" className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -186,7 +187,10 @@ export function InstanceStatePropertiesPanel({
                     })
                   }
                 >
-                  <SelectTrigger className="h-8 text-sm">
+                  <SelectTrigger
+                    aria-label="On Completion"
+                    className="h-8 text-sm"
+                  >
                     <SelectValue placeholder="Choose release or cancel…" />
                   </SelectTrigger>
                   <SelectContent>
@@ -359,6 +363,7 @@ function InstanceStateApproversSection({
               </span>
               {!readOnly && (
                 <Button
+                  aria-label="Delete"
                   type="button"
                   variant="ghost"
                   size="sm"
@@ -383,7 +388,7 @@ function InstanceStateApproversSection({
               setNewApproverId('')
             }}
           >
-            <SelectTrigger className="h-7 text-xs">
+            <SelectTrigger aria-label="Approver type" className="h-7 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -392,7 +397,7 @@ function InstanceStateApproversSection({
             </SelectContent>
           </Select>
           <Select value={newApproverId} onValueChange={setNewApproverId}>
-            <SelectTrigger className="h-7 text-xs">
+            <SelectTrigger aria-label="Approver" className="h-7 text-xs">
               <SelectValue
                 placeholder={
                   newApproverType === 'user' ? 'Select user' : 'Select role'

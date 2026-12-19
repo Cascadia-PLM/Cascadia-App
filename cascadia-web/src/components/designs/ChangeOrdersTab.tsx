@@ -105,7 +105,7 @@ export function ChangeOrdersTab({
         <div className="flex items-center gap-2">
           <span className="text-sm text-fg-muted">Status:</span>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="Status" className="w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

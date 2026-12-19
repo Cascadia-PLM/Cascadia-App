@@ -189,7 +189,7 @@ export function PartConfigurator({
                 onSelectionsChange({ ...selections, [family.code]: v })
               }
             >
-              <SelectTrigger className="h-8 text-sm">
+              <SelectTrigger aria-label={family.name} className="h-8 text-sm">
                 <SelectValue placeholder="Select…" />
               </SelectTrigger>
               <SelectContent>

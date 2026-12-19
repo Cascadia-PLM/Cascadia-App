@@ -732,7 +732,10 @@ export function FileList({
         <div className="flex items-center justify-end gap-2">
           <span className="text-xs text-fg-muted">Show files for</span>
           <Select value={selectedMakeCode} onValueChange={setSelectedMakeCode}>
-            <SelectTrigger className="h-8 w-56 text-sm">
+            <SelectTrigger
+              aria-label="Show files for"
+              className="h-8 w-56 text-sm"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -133,7 +133,7 @@ function UsersPage() {
                       </Badge>
                     ) : user.active ? (
                       <Badge
-                        variant="secondary"
+                        variant="plain"
                         className="bg-success-soft text-success-fg"
                       >
                         Active

@@ -34,7 +34,7 @@ export function PartCadActions({ part }: SlotProps['part-detail-actions']) {
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon">
+          <Button aria-label="More actions" variant="outline" size="icon">
             <MoreVertical className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>

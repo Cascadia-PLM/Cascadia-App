@@ -282,7 +282,7 @@ export function CreateMbomDialog({
                   onValueChange={setSourceTagId}
                   disabled={isFormDisabled || isLoadingTags}
                 >
-                  <SelectTrigger>
+                  <SelectTrigger aria-label="Baseline Tag (optional)">
                     <SelectValue placeholder="Use current HEAD" />
                   </SelectTrigger>
                   <SelectContent>

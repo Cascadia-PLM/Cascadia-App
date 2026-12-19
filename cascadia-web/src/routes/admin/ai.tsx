@@ -245,6 +245,7 @@ function AIProviderForm({
                 {settings.enabled ? 'Enabled' : 'Disabled'}
               </span>
               <Switch
+                aria-label="AI assistant"
                 checked={settings.enabled}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, enabled: checked }))
@@ -330,6 +331,7 @@ function AIProviderForm({
                   />
                   <button
                     type="button"
+                    aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
                     onClick={() => setShowApiKey(!showApiKey)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
                   >

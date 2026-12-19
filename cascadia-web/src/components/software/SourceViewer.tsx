@@ -879,6 +879,7 @@ export function SourceViewer({
                     {canEdit && (
                       <>
                         <Button
+                          aria-label="Rename"
                           variant="ghost"
                           size="sm"
                           onClick={() => {
@@ -889,6 +890,7 @@ export function SourceViewer({
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
                         <Button
+                          aria-label="Delete"
                           variant="ghost"
                           size="sm"
                           onClick={handleDeleteFile}

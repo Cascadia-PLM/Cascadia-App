@@ -276,6 +276,7 @@ export function PartAmlSection({
                   <TableCell>
                     {readOnly ? (
                       <Badge
+                        variant="plain"
                         className={
                           STATUS_BADGE_VARIANT[source.qualificationStatus]
                         }
@@ -292,7 +293,10 @@ export function PartAmlSection({
                           )
                         }
                       >
-                        <SelectTrigger className="h-8 w-32">
+                        <SelectTrigger
+                          aria-label="Qualification status"
+                          className="h-8 w-32"
+                        >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>

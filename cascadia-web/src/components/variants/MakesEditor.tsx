@@ -134,7 +134,10 @@ export function MakesEditor({
                       value={make.selections[family.code] ?? ''}
                       onValueChange={(v) => setSelection(index, family.code, v)}
                     >
-                      <SelectTrigger className="h-8 text-sm">
+                      <SelectTrigger
+                        aria-label={family.name}
+                        className="h-8 text-sm"
+                      >
                         <SelectValue placeholder="Select…" />
                       </SelectTrigger>
                       <SelectContent>

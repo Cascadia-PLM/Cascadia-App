@@ -314,7 +314,7 @@ function AddMemberDialog({
               value={role}
               onValueChange={(v) => setRole(v as ProgramMemberRole)}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Program role">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -424,7 +424,7 @@ function EditMemberDialog({
               value={role}
               onValueChange={(v) => setRole(v as ProgramMemberRole)}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Program role">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

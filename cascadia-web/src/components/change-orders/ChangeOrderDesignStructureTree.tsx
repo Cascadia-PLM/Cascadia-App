@@ -423,7 +423,12 @@ export function ChangeOrderDesignStructureTree({
         className="flex h-9 items-center gap-2 px-3 cursor-pointer hover:bg-surface-muted"
         onClick={() => setIsCollapsed(!isCollapsed)}
       >
-        <button className="p-0.5">
+        <button
+          type="button"
+          className="p-0.5"
+          aria-label={isCollapsed ? 'Expand' : 'Collapse'}
+          aria-expanded={!isCollapsed}
+        >
           {isCollapsed ? (
             <ChevronRight className="h-4 w-4 text-fg-muted" />
           ) : (

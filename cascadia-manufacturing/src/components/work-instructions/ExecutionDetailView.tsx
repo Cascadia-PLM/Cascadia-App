@@ -93,7 +93,7 @@ export function ExecutionDetailView({
         <div>
           <span className="text-xs text-fg-muted block">Status</span>
           <Badge
-            variant="secondary"
+            variant="plain"
             className={cn(
               'font-medium mt-1',
               execution.status === 'Complete' || execution.status === 'Approved'

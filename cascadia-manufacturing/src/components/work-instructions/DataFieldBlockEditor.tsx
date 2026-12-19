@@ -41,6 +41,7 @@ export function DataFieldBlockEditor({
             Field Type
           </label>
           <NativeSelect
+            aria-label="Field Type"
             className="w-full"
             value={block.fieldType || 'text'}
             onChange={(e) =>
@@ -153,6 +154,7 @@ export function DataFieldBlockEditor({
       </div>
 
       <Button
+        aria-label="Delete"
         variant="ghost"
         size="icon"
         className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity h-6 w-6"

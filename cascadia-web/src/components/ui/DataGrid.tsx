@@ -1030,7 +1030,10 @@ export function DataGrid<T>({
               }}
               disabled={isLoading}
             >
-              <SelectTrigger className="w-16 h-6! px-1.5! text-[11px]">
+              <SelectTrigger
+                aria-label="Rows per page"
+                className="w-16 h-6! px-1.5! text-[11px]"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

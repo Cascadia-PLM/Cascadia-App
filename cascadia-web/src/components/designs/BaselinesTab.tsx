@@ -186,7 +186,7 @@ export function BaselinesTab({
           <CardContent>
             <div className="flex items-center gap-4">
               <Select value={compareFrom} onValueChange={setCompareFrom}>
-                <SelectTrigger className="w-48">
+                <SelectTrigger aria-label="From baseline" className="w-48">
                   <SelectValue placeholder="From baseline..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -201,7 +201,7 @@ export function BaselinesTab({
               <span className="text-fg-subtle">to</span>
 
               <Select value={compareTo} onValueChange={setCompareTo}>
-                <SelectTrigger className="w-48">
+                <SelectTrigger aria-label="To baseline" className="w-48">
                   <SelectValue placeholder="To baseline..." />
                 </SelectTrigger>
                 <SelectContent>

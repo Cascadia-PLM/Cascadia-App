@@ -247,6 +247,7 @@ export function CheckoutDialog({
                         onValueChange={setSelectedBranchId}
                       >
                         <SelectTrigger
+                          aria-label="Workspace"
                           className="w-full mt-2"
                           data-testid="checkout-eco-branch-select"
                         >
@@ -314,7 +315,10 @@ export function CheckoutDialog({
                           value={selectedBranchId}
                           onValueChange={setSelectedBranchId}
                         >
-                          <SelectTrigger className="w-full mt-2">
+                          <SelectTrigger
+                            aria-label="Workspace"
+                            className="w-full mt-2"
+                          >
                             <SelectValue placeholder="Select workspace">
                               {getSelectedBranchDisplay()}
                             </SelectValue>

@@ -150,7 +150,9 @@
   --fg: var(--graphite-900);
   --fg-secondary: var(--graphite-600);
   --fg-muted: var(--graphite-500);
-  --fg-subtle: var(--graphite-400);
+  /* The lightest text that still reads at 4.5:1 on white and on the canvas;
+     graphite-400 (2.9:1) is for borders and icons, not words. */
+  --fg-subtle: #69717a;
   --fg-inverse: var(--graphite-50);
 
   --border: var(--graphite-200);
@@ -168,14 +170,16 @@
   --danger-fg: var(--color-red-600);
   --danger-soft: var(--color-red-50);
   --danger-border: var(--color-red-200);
-  --success: var(--color-green-600);
-  --success-hover: var(--color-green-700);
-  --success-fg: var(--color-green-600);
+  /* 700, not 600: white text on the solid and the -fg on white or its -soft
+     both need 4.5:1 (WCAG AA), and the 600s reach about 3.5. */
+  --success: var(--color-green-700);
+  --success-hover: var(--color-green-800);
+  --success-fg: var(--color-green-700);
   --success-soft: var(--color-green-50);
   --success-border: var(--color-green-200);
-  --warning: var(--color-yellow-600);
-  --warning-hover: var(--color-yellow-700);
-  --warning-fg: var(--color-yellow-600);
+  --warning: var(--color-yellow-700);
+  --warning-hover: var(--color-yellow-800);
+  --warning-fg: var(--color-yellow-700);
   --warning-soft: var(--color-yellow-50);
   --warning-border: var(--color-yellow-200);
 }
@@ -192,7 +196,7 @@
   --fg: var(--graphite-50);
   --fg-secondary: var(--graphite-300);
   --fg-muted: var(--graphite-400);
-  --fg-subtle: var(--graphite-500);
+  --fg-subtle: #7f8791;
   --fg-inverse: var(--graphite-900);
 
   --border: var(--graphite-800);
@@ -421,6 +425,9 @@
 
 body {
   @apply m-0;
+  /* Text with no colour class of its own is still on the palette, in both
+     themes, rather than the browser's black. */
+  color: var(--fg);
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen', 'Ubuntu',
     'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;

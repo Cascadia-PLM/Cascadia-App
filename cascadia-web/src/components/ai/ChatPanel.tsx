@@ -425,6 +425,7 @@ export function ChatPanel() {
                       </p>
                     </div>
                     <Button
+                      aria-label="Remove"
                       variant="ghost"
                       size="icon"
                       onClick={(e) => {
@@ -453,7 +454,12 @@ export function ChatPanel() {
       )}
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-2 py-4 space-y-4">
+      <div
+        role="log"
+        aria-label="Conversation"
+        tabIndex={0}
+        className="flex-1 overflow-y-auto px-2 py-4 space-y-4"
+      >
         {messages.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full text-center">
             <div className="w-16 h-16 mb-4 rounded-full bg-accent-soft flex items-center justify-center">

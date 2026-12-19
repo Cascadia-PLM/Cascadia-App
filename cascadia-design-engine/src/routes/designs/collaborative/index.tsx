@@ -14,14 +14,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import type { DesignSessionRow } from '@/components/design-engine/SessionsTable'
 import { SessionsTable } from '@/components/design-engine/SessionsTable'
-import { PageContainer } from '@/components/layout'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui'
+import { PageContainer, PageHeader } from '@/components/layout'
 import { designSessionListQuery } from '@/query/options/design-engine'
 import { programListQuery } from '@/query'
 
@@ -57,26 +50,9 @@ function DesignSessionsListPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold text-fg">Design Sessions</h1>
-        <p className="text-sm text-fg-muted mt-0.5">
-          Resume a collaborative design engine session you've started.
-        </p>
-      </div>
+      <PageHeader title="Design Sessions" />
 
-      {/* Sessions Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Your Sessions</CardTitle>
-          <CardDescription>
-            {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SessionsTable items={sessions} />
-        </CardContent>
-      </Card>
+      <SessionsTable items={sessions} />
     </PageContainer>
   )
 }

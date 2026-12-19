@@ -59,6 +59,7 @@ export function StatePropertiesPanel({
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">State Properties</CardTitle>
           <Button
+            aria-label="Close"
             type="button"
             variant="ghost"
             size="icon"
@@ -104,7 +105,7 @@ export function StatePropertiesPanel({
             value={state.color || 'gray'}
             onValueChange={(value) => handleChange({ color: value })}
           >
-            <SelectTrigger className="h-8 text-sm">
+            <SelectTrigger aria-label="Color" className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -132,7 +133,7 @@ export function StatePropertiesPanel({
                 })
               }
             >
-              <SelectTrigger className="h-8 text-sm">
+              <SelectTrigger aria-label="Phase" className="h-8 text-sm">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -223,7 +224,7 @@ export function StatePropertiesPanel({
                 })
               }
             >
-              <SelectTrigger className="h-8 text-sm">
+              <SelectTrigger aria-label="On Completion" className="h-8 text-sm">
                 <SelectValue placeholder="Choose release or cancel…" />
               </SelectTrigger>
               <SelectContent>

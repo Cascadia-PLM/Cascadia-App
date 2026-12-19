@@ -7,7 +7,13 @@ import { cn } from '@/utils'
 
 export interface BadgeProps extends HTMLAttributes<HTMLDivElement> {
   variant?:
-    'default' | 'secondary' | 'destructive' | 'outline' | 'success' | 'warning'
+    | 'default'
+    | 'secondary'
+    | 'destructive'
+    | 'outline'
+    | 'plain'
+    | 'success'
+    | 'warning'
 }
 
 const Badge = forwardRef<HTMLDivElement, BadgeProps>(
@@ -17,6 +23,9 @@ const Badge = forwardRef<HTMLDivElement, BadgeProps>(
       secondary: 'bg-surface-strong text-fg hover:bg-surface-stronger',
       destructive: 'bg-danger text-on-accent hover:bg-danger-hover',
       outline: 'border border-border-strong text-fg-secondary',
+      // No colours of its own, for a badge whose className brings them. Any
+      // other variant's colours would compete with those by stylesheet order.
+      plain: '',
       success: 'bg-success text-on-accent hover:bg-success-hover',
       warning: 'bg-warning text-on-accent hover:bg-warning-hover',
     }

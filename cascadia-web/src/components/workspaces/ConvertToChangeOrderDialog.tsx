@@ -146,7 +146,7 @@ export function ConvertToChangeOrderDialog({
               }
               disabled={isSubmitting}
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Change Type">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

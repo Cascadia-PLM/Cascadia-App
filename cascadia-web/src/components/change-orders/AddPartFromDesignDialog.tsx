@@ -885,7 +885,10 @@ export function AddPartFromDesignDialog({
                                 setItemAction(item.id, v as ChangeAction)
                               }
                             >
-                              <SelectTrigger className="h-7 w-24 text-xs">
+                              <SelectTrigger
+                                aria-label="Change action"
+                                className="h-7 w-24 text-xs"
+                              >
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>

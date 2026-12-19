@@ -89,6 +89,8 @@ function ToolbarButton({
 }) {
   const button = (
     <Button
+      aria-label={tooltip}
+      aria-pressed={active}
       variant={active ? 'default' : 'ghost'}
       size="icon"
       className="h-7 w-7"
@@ -201,7 +203,12 @@ export function CADViewerToolbar({
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7">
+                <Button
+                  aria-label="Background"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                >
                   <Sun className="h-3.5 w-3.5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -237,7 +244,12 @@ export function CADViewerToolbar({
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="h-7 w-7">
+                <Button
+                  aria-label="Material"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                >
                   <Paintbrush className="h-3.5 w-3.5" />
                 </Button>
               </DropdownMenuTrigger>
@@ -293,6 +305,7 @@ export function CADViewerToolbar({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
+                  aria-label="Render mode"
                   variant={renderMode === 'shaded' ? 'ghost' : 'default'}
                   size="icon"
                   className="h-7 w-7"

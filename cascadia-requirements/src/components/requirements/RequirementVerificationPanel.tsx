@@ -272,6 +272,7 @@ export function RequirementVerificationPanel({
                       <span className="ml-2 text-fg-secondary">{tc.name}</span>
                     </div>
                     <Button
+                      aria-label="Add"
                       size="sm"
                       variant="ghost"
                       onClick={() => handleLinkTest(tc.id!)}
@@ -348,6 +349,7 @@ export function RequirementVerificationPanel({
                 )}
                 {isEditable && (
                   <Button
+                    aria-label="Remove"
                     variant="ghost"
                     size="icon"
                     onClick={() => handleUnlinkTest(test.id!)}

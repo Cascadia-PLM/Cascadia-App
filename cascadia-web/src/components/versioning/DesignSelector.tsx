@@ -78,7 +78,11 @@ export function DesignSelector({
       }}
       disabled={disabled}
     >
-      <SelectTrigger className={className} data-testid="design-selector">
+      <SelectTrigger
+        aria-label="Design"
+        className={className}
+        data-testid="design-selector"
+      >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
       <SelectContent>

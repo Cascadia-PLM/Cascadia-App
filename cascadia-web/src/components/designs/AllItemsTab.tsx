@@ -129,7 +129,7 @@ export function AllItemsTab({
             className="w-64"
           />
           <Select value={typeFilter} onValueChange={setTypeFilter}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="Type" className="w-40">
               <SelectValue placeholder="Type" />
             </SelectTrigger>
             <SelectContent>
@@ -142,7 +142,7 @@ export function AllItemsTab({
             </SelectContent>
           </Select>
           <Select value={stateFilter} onValueChange={setStateFilter}>
-            <SelectTrigger className="w-40">
+            <SelectTrigger aria-label="State" className="w-40">
               <SelectValue placeholder="State" />
             </SelectTrigger>
             <SelectContent>
@@ -239,7 +239,7 @@ export function AllItemsTab({
                   </div>
                   <div className="w-20">
                     <ItemLink itemType={item.itemType} itemId={item.id}>
-                      <Button variant="ghost" size="sm">
+                      <Button aria-label="Open" variant="ghost" size="sm">
                         <ExternalLink className="h-3 w-3" />
                       </Button>
                     </ItemLink>

@@ -175,6 +175,7 @@ export function AttributesEditor({
                         }
                       />
                       <Button
+                        aria-label="Delete"
                         type="button"
                         variant="ghost"
                         size="icon"

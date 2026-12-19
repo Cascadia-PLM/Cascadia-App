@@ -209,6 +209,7 @@ export function PartAttachmentPanel({
                 Search for a part to attach
               </label>
               <Button
+                aria-label="Cancel"
                 variant="ghost"
                 size="icon"
                 className="h-6 w-6"
@@ -382,6 +383,7 @@ export function PartAttachmentPanel({
                         Set as output
                       </Button>
                       <Button
+                        aria-label="Delete"
                         variant="ghost"
                         size="icon"
                         className="text-fg-subtle hover:text-danger-fg"

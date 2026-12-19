@@ -216,7 +216,10 @@ export function SelectFilterContent({
       value={value || '__all__'}
       onValueChange={(v) => onChange(v === '__all__' ? '' : v)}
     >
-      <SelectTrigger className="h-8 text-sm">
+      <SelectTrigger
+        aria-label={placeholder || 'Filter'}
+        className="h-8 text-sm"
+      >
         <SelectValue placeholder={placeholder || 'Select...'} />
       </SelectTrigger>
       <SelectContent>

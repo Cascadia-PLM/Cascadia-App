@@ -185,6 +185,7 @@ function EditLifecyclePage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-4">
               <Button
+                aria-label="Back"
                 variant="ghost"
                 size="icon"
                 onClick={() => navigate({ to: '/lifecycles' })}
@@ -261,7 +262,7 @@ function EditLifecyclePage() {
                       structure into itself when it starts, so flipping the
                       mode would strand running instances on the wrong one. */}
                   <Select value={definition.workflowType} disabled>
-                    <SelectTrigger className="h-8 text-sm">
+                    <SelectTrigger aria-label="Mode" className="h-8 text-sm">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

@@ -162,7 +162,10 @@ export function StateApproversPanel({
                 setNewApproverId('')
               }}
             >
-              <SelectTrigger className="h-7 text-xs w-20">
+              <SelectTrigger
+                aria-label="Approver type"
+                className="h-7 text-xs w-20"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -172,7 +175,10 @@ export function StateApproversPanel({
             </Select>
 
             <Select value={newApproverId} onValueChange={setNewApproverId}>
-              <SelectTrigger className="h-7 text-xs flex-1">
+              <SelectTrigger
+                aria-label="Approver"
+                className="h-7 text-xs flex-1"
+              >
                 <SelectValue placeholder={`Select ${newApproverType}...`} />
               </SelectTrigger>
               <SelectContent>
@@ -260,6 +266,7 @@ export function StateApproversPanel({
                 <span className="text-xs text-fg-muted">Req</span>
               </label>
               <Button
+                aria-label="Delete"
                 type="button"
                 variant="ghost"
                 size="icon"

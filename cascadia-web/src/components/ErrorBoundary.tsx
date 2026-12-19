@@ -154,7 +154,12 @@ export class ErrorBoundary extends Component<Props, State> {
               >
                 Reload Page
               </Button>
-              <Button variant="ghost" onClick={this.handleHome} size="icon">
+              <Button
+                aria-label="Home"
+                variant="ghost"
+                onClick={this.handleHome}
+                size="icon"
+              >
                 <Home className="h-4 w-4" />
               </Button>
             </CardFooter>

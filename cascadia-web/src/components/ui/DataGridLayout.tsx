@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useState } from 'react'
-import { Columns3 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Columns3 } from 'lucide-react'
 import { Button } from './Button'
 import {
   DropdownMenu,
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from './DropdownMenu'
 import type {
+  ColumnOrderState,
   ColumnSizingState,
   Header,
   Updater,
@@ -23,13 +24,17 @@ import type {
 export const MIN_COLUMN_WIDTH = 48
 export const MAX_COLUMN_WIDTH = 800
 
-/** What a person changed about a grid's columns: widths and which are shown. */
+/**
+ * What a person changed about a grid's columns: widths, which are shown, and
+ * their order. An empty order is the grid's own.
+ */
 interface GridLayout {
   sizing: ColumnSizingState
   visibility: VisibilityState
+  order: ColumnOrderState
 }
 
-const EMPTY_LAYOUT: GridLayout = { sizing: {}, visibility: {} }
+const EMPTY_LAYOUT: GridLayout = { sizing: {}, visibility: {}, order: [] }
 
 const storageKey = (layoutKey: string) => `cascadia:grid-layout:${layoutKey}`
 
@@ -52,8 +57,12 @@ function readLayout(layoutKey: string | undefined): GridLayout {
       window.localStorage.getItem(storageKey(layoutKey)) ?? 'null',
     )
     if (typeof stored !== 'object' || stored === null) return EMPTY_LAYOUT
-    const { sizing, visibility } = stored as Record<string, unknown>
+    const { sizing, visibility, order } = stored as Record<string, unknown>
     return {
+      order:
+        Array.isArray(order) && order.every((id) => typeof id === 'string')
+          ? order
+          : [],
       sizing: isRecordOf(sizing, (v): v is number => typeof v === 'number')
         ? sizing
         : {},
@@ -75,7 +84,8 @@ function writeLayout(layoutKey: string | undefined, layout: GridLayout) {
   try {
     const isDefault =
       Object.keys(layout.sizing).length === 0 &&
-      Object.keys(layout.visibility).length === 0
+      Object.keys(layout.visibility).length === 0 &&
+      layout.order.length === 0
     if (isDefault) window.localStorage.removeItem(storageKey(layoutKey))
     else
       window.localStorage.setItem(storageKey(layoutKey), JSON.stringify(layout))
@@ -129,6 +139,11 @@ export function useGridLayout(layoutKey: string | undefined) {
     [update],
   )
 
+  const setOrder = useCallback(
+    (order: ColumnOrderState) => update((previous) => ({ ...previous, order })),
+    [update],
+  )
+
   const reset = useCallback(() => update(() => EMPTY_LAYOUT), [update])
 
   return {
@@ -136,9 +151,12 @@ export function useGridLayout(layoutKey: string | undefined) {
     visibility: layout.visibility,
     setSizing,
     setVisibility,
+    order: layout.order,
+    setOrder,
     reset,
     isCustomized:
       Object.keys(layout.sizing).length > 0 ||
+      layout.order.length > 0 ||
       Object.values(layout.visibility).some((visible) => !visible),
   }
 }
@@ -240,21 +258,67 @@ export function ColumnResizeHandle<T>({
   )
 }
 
+/**
+ * The grid's columns in display order: the saved order first, then any
+ * column the saved order does not know (one added since) where the grid
+ * declares it. A saved id that no longer exists is dropped.
+ */
+export function orderedColumnIds(
+  declared: Array<string>,
+  saved: ColumnOrderState,
+): Array<string> {
+  const known = new Set(declared)
+  const placed = saved.filter((id) => known.has(id))
+  const placedSet = new Set(placed)
+  const result = [...placed]
+  declared.forEach((id, index) => {
+    if (placedSet.has(id)) return
+    // After the nearest declared column before it that is already placed.
+    const before = declared
+      .slice(0, index)
+      .reverse()
+      .find((d) => result.includes(d))
+    result.splice(before === undefined ? 0 : result.indexOf(before) + 1, 0, id)
+  })
+  return result
+}
+
+/** `ids` with `moved` taken out and put back at `to` (an index into the result). */
+export function moveColumn(
+  ids: Array<string>,
+  moved: string,
+  to: number,
+): Array<string> {
+  const rest = ids.filter((id) => id !== moved)
+  const index = Math.max(0, Math.min(rest.length, to))
+  return [...rest.slice(0, index), moved, ...rest.slice(index)]
+}
+
 interface ColumnChooserProps {
+  /** In display order. */
   columns: Array<{ id: string; label: string; visible: boolean }>
   onToggle: (id: string, visible: boolean) => void
+  /** Move a column one place earlier (-1) or later (+1). */
+  onMove: (id: string, step: -1 | 1) => void
   onReset: () => void
   canReset: boolean
 }
 
-/** The toolbar menu that shows and hides columns and resets the layout. */
+/**
+ * The toolbar menu that shows, hides and orders columns and resets the
+ * layout. Its move buttons are the keyboard way to reorder; dragging a
+ * header is the pointer way.
+ */
 export function ColumnChooser({
   columns,
   onToggle,
+  onMove,
   onReset,
   canReset,
 }: ColumnChooserProps) {
   const shown = columns.filter((column) => column.visible).length
+  const moveButton =
+    'h-7 w-7 justify-center px-0 text-fg-muted data-[disabled]:opacity-30'
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -267,20 +331,44 @@ export function ColumnChooser({
           Columns
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="max-h-80 overflow-y-auto">
-        {columns.map((column) => (
-          <DropdownMenuCheckboxItem
-            key={column.id}
-            checked={column.visible}
-            // The last visible column stays: a grid with none has no way back
-            // that a person would find.
-            disabled={column.visible && shown === 1}
-            onCheckedChange={(checked) => onToggle(column.id, checked)}
-            // Keep the menu open, so several columns can be toggled in a row.
-            onSelect={(event) => event.preventDefault()}
-          >
-            {column.label}
-          </DropdownMenuCheckboxItem>
+      <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
+        {columns.map((column, index) => (
+          <div key={column.id} className="flex items-center">
+            <DropdownMenuCheckboxItem
+              className="flex-1"
+              checked={column.visible}
+              // The last visible column stays: a grid with none has no way
+              // back that a person would find.
+              disabled={column.visible && shown === 1}
+              onCheckedChange={(checked) => onToggle(column.id, checked)}
+              // Keep the menu open, so several columns can be changed in a row.
+              onSelect={(event) => event.preventDefault()}
+            >
+              {column.label}
+            </DropdownMenuCheckboxItem>
+            <DropdownMenuItem
+              className={moveButton}
+              aria-label={`Move ${column.label} earlier`}
+              disabled={index === 0}
+              onSelect={(event) => {
+                event.preventDefault()
+                onMove(column.id, -1)
+              }}
+            >
+              <ChevronUp className="h-3.5 w-3.5" />
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              className={moveButton}
+              aria-label={`Move ${column.label} later`}
+              disabled={index === columns.length - 1}
+              onSelect={(event) => {
+                event.preventDefault()
+                onMove(column.id, 1)
+              }}
+            >
+              <ChevronDown className="h-3.5 w-3.5" />
+            </DropdownMenuItem>
+          </div>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!canReset} onSelect={onReset}>

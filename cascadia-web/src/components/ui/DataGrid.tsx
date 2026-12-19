@@ -67,6 +67,8 @@ import {
   clampWidth,
   fitColumnWidth,
   measureColumnWidths,
+  moveColumn,
+  orderedColumnIds,
   useGridLayout,
 } from './DataGridLayout'
 import type {
@@ -421,6 +423,62 @@ export function DataGrid<T>({
   // A sized table narrower than its box gets one empty column to take up the
   // slack, so the stated widths hold and the row actions stay at the right
   // edge. It sits before the actions column, or last when there is none.
+  // Data columns in display order. The expand column stays first and the
+  // row actions last, whatever the saved order says.
+  const dataColumnOrder = useMemo(
+    () =>
+      orderedColumnIds(
+        columns.filter((col) => col.header !== '').map((col) => col.id),
+        layout.order,
+      ),
+    [columns, layout.order],
+  )
+  const columnOrder = useMemo(() => {
+    const movable = new Set(dataColumnOrder)
+    // A column with no header (a thumbnail) is not movable: it keeps its
+    // declared place among the others.
+    const result: Array<string> = []
+    let next = 0
+    for (const col of columns) {
+      result.push(
+        movable.has(col.id) ? (dataColumnOrder[next++] ?? col.id) : col.id,
+      )
+    }
+    return [...(enableHierarchy ? ['_expand'] : []), ...result, '_actions']
+  }, [columns, dataColumnOrder, enableHierarchy])
+
+  // The column being dragged by its header, and where it would land.
+  const [dragged, setDragged] = useState<string | null>(null)
+  const [dropAt, setDropAt] = useState<{
+    id: string
+    side: 'before' | 'after'
+  } | null>(null)
+
+  const dropColumn = useCallback(
+    (target: string, side: 'before' | 'after') => {
+      if (!dragged || dragged === target) return
+      const without = dataColumnOrder.filter((id) => id !== dragged)
+      const index = without.indexOf(target) + (side === 'after' ? 1 : 0)
+      layout.setOrder(moveColumn(dataColumnOrder, dragged, index))
+    },
+    [dragged, dataColumnOrder, layout],
+  )
+
+  const stepColumn = useCallback(
+    (id: string, step: -1 | 1) => {
+      // Step past hidden columns, so each press visibly moves the column.
+      const visible = dataColumnOrder.filter(
+        (other) => layout.visibility[other] !== false || other === id,
+      )
+      const neighbour = visible[visible.indexOf(id) + step]
+      if (neighbour === undefined) return
+      const without = dataColumnOrder.filter((other) => other !== id)
+      const index = without.indexOf(neighbour) + (step === 1 ? 1 : 0)
+      layout.setOrder(moveColumn(dataColumnOrder, id, index))
+    },
+    [dataColumnOrder, layout],
+  )
+
   const fillerBefore =
     enableRowActions && renderRowActions ? '_actions' : undefined
 
@@ -623,6 +681,21 @@ export function DataGrid<T>({
                   canSort &&
                   column.toggleSorting(column.getIsSorted() === 'asc')
                 }
+                // Drag the label to move the column (see the header row).
+                {...(enableColumnLayout &&
+                  col.header !== '' && {
+                    draggable: true,
+                    title: 'Drag to move this column',
+                    onDragStart: (event: React.DragEvent) => {
+                      event.dataTransfer.effectAllowed = 'move'
+                      event.dataTransfer.setData('text/plain', col.header)
+                      setDragged(col.id)
+                    },
+                    onDragEnd: () => {
+                      setDragged(null)
+                      setDropAt(null)
+                    },
+                  })}
               >
                 {col.header}
               </span>
@@ -712,6 +785,7 @@ export function DataGrid<T>({
     getColumnFilterValue,
     updateColumnFilter,
     openFilters,
+    enableColumnLayout,
     setFilterOpen,
   ])
 
@@ -733,6 +807,7 @@ export function DataGrid<T>({
       expanded,
       columnSizing: layout.sizing,
       columnVisibility: layout.visibility,
+      columnOrder,
     },
     enableColumnResizing: enableColumnLayout,
     enableHiding: enableColumnLayout,
@@ -946,19 +1021,15 @@ export function DataGrid<T>({
 
           {enableColumnLayout && (
             <ColumnChooser
-              columns={table
-                .getAllLeafColumns()
-                .filter((column) => column.getCanHide())
-                .map((column) => ({
-                  id: column.id,
-                  label:
-                    columns.find((c) => c.id === column.id)?.header ??
-                    column.id,
-                  visible: column.getIsVisible(),
-                }))}
+              columns={dataColumnOrder.map((id) => ({
+                id,
+                label: columns.find((c) => c.id === id)?.header ?? id,
+                visible: table.getColumn(id)?.getIsVisible() ?? true,
+              }))}
               onToggle={(id, visible) =>
                 table.getColumn(id)?.toggleVisibility(visible)
               }
+              onMove={stepColumn}
               onReset={layout.reset}
               canReset={layout.isCustomized}
             />
@@ -998,6 +1069,11 @@ export function DataGrid<T>({
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
                   const meta = header.column.columnDef.meta
+                  const columnId = header.column.id
+                  const canMove =
+                    enableColumnLayout && dataColumnOrder.includes(columnId)
+                  const dropSide =
+                    dropAt?.id === columnId ? dropAt.side : undefined
                   return (
                     <Fragment key={header.id}>
                       {isSized && header.id === fillerBefore && (
@@ -1005,8 +1081,39 @@ export function DataGrid<T>({
                       )}
                       <TableHead
                         data-col={header.column.id}
+                        {...(canMove &&
+                          dragged && {
+                            onDragOver: (event: React.DragEvent) => {
+                              event.preventDefault()
+                              event.dataTransfer.dropEffect = 'move'
+                              const box =
+                                event.currentTarget.getBoundingClientRect()
+                              const side =
+                                event.clientX < box.left + box.width / 2
+                                  ? 'before'
+                                  : 'after'
+                              if (
+                                dropAt?.id !== columnId ||
+                                dropAt.side !== side
+                              )
+                                setDropAt({ id: columnId, side })
+                            },
+                            onDrop: (event: React.DragEvent) => {
+                              event.preventDefault()
+                              if (dropSide) dropColumn(columnId, dropSide)
+                              setDragged(null)
+                              setDropAt(null)
+                            },
+                          })}
                         className={cn(
                           'relative',
+                          dragged === columnId && 'opacity-50',
+                          // A bar on the side the column would land
+                          dropSide &&
+                            dragged !== columnId &&
+                            (dropSide === 'before'
+                              ? 'shadow-[inset_2px_0_0_var(--color-accent)]'
+                              : 'shadow-[inset_-2px_0_0_var(--color-accent)]'),
                           isSized && 'overflow-hidden whitespace-nowrap',
                           meta?.align === 'right' && 'text-right',
                           meta?.align === 'center' && 'text-center',

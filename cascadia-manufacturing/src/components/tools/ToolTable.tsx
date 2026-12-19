@@ -283,6 +283,7 @@ export function ToolTable({
 
   return (
     <DataGrid
+      layoutKey="tools"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

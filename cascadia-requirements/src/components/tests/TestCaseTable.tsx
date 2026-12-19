@@ -224,6 +224,7 @@ export function TestCaseTable({
 
   return (
     <DataGrid
+      layoutKey="test-cases"
       data={testCases}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

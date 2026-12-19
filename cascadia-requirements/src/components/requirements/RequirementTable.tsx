@@ -227,6 +227,7 @@ export function RequirementTable({
 
   return (
     <DataGrid
+      layoutKey="requirements"
       data={requirements}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

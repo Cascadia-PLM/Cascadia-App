@@ -243,6 +243,7 @@ export function TaskTable({
 
   return (
     <DataGrid
+      layoutKey="tasks"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

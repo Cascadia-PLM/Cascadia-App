@@ -291,6 +291,7 @@ export function ChangeOrderTable({
 
   return (
     <DataGrid
+      layoutKey="change-orders"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

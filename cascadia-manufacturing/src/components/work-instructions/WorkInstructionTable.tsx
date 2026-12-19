@@ -200,6 +200,7 @@ export function WorkInstructionTable({
 
   return (
     <DataGrid
+      layoutKey="work-instructions"
       data={items}
       columns={columns}
       getRowId={(row) => row.id || row.itemNumber || ''}

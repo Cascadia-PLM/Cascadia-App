@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { flushSync } from 'react-dom'
 import {
   flexRender,
   getCoreRowModel,
@@ -51,6 +59,16 @@ import {
   ContextMenuTrigger,
 } from './ContextMenu'
 import { ColumnFilterPopover } from './ColumnFilter'
+import {
+  ColumnChooser,
+  ColumnResizeHandle,
+  MAX_COLUMN_WIDTH,
+  MIN_COLUMN_WIDTH,
+  clampWidth,
+  fitColumnWidth,
+  measureColumnWidths,
+  useGridLayout,
+} from './DataGridLayout'
 import type {
   FilterType,
   MultiSelectFilterValue,
@@ -164,6 +182,18 @@ export interface DataGridProps<T> {
   // Export
   enableExport?: boolean
   exportFilename?: string
+
+  /**
+   * Column resize and the column chooser (on by default). Drag a header's
+   * right edge to resize, double-click it to fit the content.
+   */
+  enableColumnLayout?: boolean
+  /**
+   * Names this grid's column layout, so widths and hidden columns are kept in
+   * the browser between visits. One key per list: `parts`, `documents`, …
+   * Without it the layout lasts until the grid unmounts.
+   */
+  layoutKey?: string
 
   // Default/initial values (for uncontrolled mode)
   defaultSorting?: SortingState
@@ -357,6 +387,8 @@ export function DataGrid<T>({
   // Export
   enableExport = true,
   exportFilename = 'export',
+  enableColumnLayout = true,
+  layoutKey,
   // Defaults
   defaultSorting = [],
   defaultColumnFilters = [],
@@ -378,6 +410,19 @@ export function DataGrid<T>({
     },
   )
   const [expanded, setExpanded] = useState<ExpandedState>({})
+
+  // Column widths and visibility, kept per list when a layoutKey is given
+  const layout = useGridLayout(layoutKey)
+  const tableRef = useRef<HTMLTableElement>(null)
+  // Until a column is resized the browser lays the table out. From the first
+  // resize every column has a stated width and the table is as wide as their
+  // sum, so dragging one edge moves that edge only.
+  const isSized = Object.keys(layout.sizing).length > 0
+  // A sized table narrower than its box gets one empty column to take up the
+  // slack, so the stated widths hold and the row actions stay at the right
+  // edge. It sits before the actions column, or last when there is none.
+  const fillerBefore =
+    enableRowActions && renderRowActions ? '_actions' : undefined
 
   // Track which filter popovers are open (persists across re-renders)
   const [openFilters, setOpenFilters] = useState<Record<string, boolean>>({})
@@ -527,6 +572,9 @@ export function DataGrid<T>({
         id: '_expand',
         header: '',
         size: 28,
+        enableResizing: false,
+        enableHiding: false,
+        minSize: 0,
         cell: ({ row }) => {
           if (!row.getCanExpand()) return null
           return (
@@ -629,6 +677,11 @@ export function DataGrid<T>({
               return <span className="text-fg-secondary">{String(value)}</span>
             },
         enableSorting: col.enableSorting !== false && enableSorting,
+        // A column with no header (a thumbnail) has nothing to name it by in
+        // the chooser and nothing to gain from a different width.
+        enableResizing: col.header !== '',
+        ...(col.header === '' && { minSize: 0 }),
+        enableHiding: col.header !== '',
         filterFn,
         meta: col.meta,
       })
@@ -641,6 +694,9 @@ export function DataGrid<T>({
         header: 'Actions',
         cell: ({ row }) => renderRowActions(row),
         enableSorting: false,
+        enableResizing: false,
+        enableHiding: false,
+        minSize: 0,
         meta: { align: 'right' as const },
       })
     }
@@ -675,7 +731,15 @@ export function DataGrid<T>({
       globalFilter,
       pagination,
       expanded,
+      columnSizing: layout.sizing,
+      columnVisibility: layout.visibility,
     },
+    enableColumnResizing: enableColumnLayout,
+    enableHiding: enableColumnLayout,
+    columnResizeMode: 'onChange',
+    defaultColumn: { minSize: MIN_COLUMN_WIDTH, maxSize: MAX_COLUMN_WIDTH },
+    onColumnSizingChange: layout.setSizing,
+    onColumnVisibilityChange: layout.setVisibility,
     getRowId,
     onSortingChange: (updater) => {
       const newValue =
@@ -733,6 +797,37 @@ export function DataGrid<T>({
     manualSorting: serverSideOperations,
     manualFiltering: serverSideOperations,
   })
+
+  // Give every column its current width before the first resize. Committed
+  // synchronously: the drag that follows reads its starting width from the
+  // table state, not from the screen.
+  const pinColumnWidths = useCallback(() => {
+    const element = tableRef.current
+    if (isSized || !element) return
+    flushSync(() => layout.setSizing(measureColumnWidths(element)))
+  }, [isSized, layout])
+
+  const fitColumn = useCallback(
+    (columnId: string) => {
+      const element = tableRef.current
+      if (!element) return
+      pinColumnWidths()
+      const width = fitColumnWidth(element, columnId)
+      layout.setSizing((previous) => ({ ...previous, [columnId]: width }))
+    },
+    [layout, pinColumnWidths],
+  )
+
+  const nudgeColumn = useCallback(
+    (columnId: string, delta: number) => {
+      pinColumnWidths()
+      layout.setSizing((previous) => ({
+        ...previous,
+        [columnId]: clampWidth((previous[columnId] ?? 0) + delta),
+      }))
+    },
+    [layout, pinColumnWidths],
+  )
 
   // Clear all filters
   const clearAllFilters = useCallback(() => {
@@ -849,6 +944,26 @@ export function DataGrid<T>({
           {/* Spacer to push export button to the right */}
           <div className="flex-1" />
 
+          {enableColumnLayout && (
+            <ColumnChooser
+              columns={table
+                .getAllLeafColumns()
+                .filter((column) => column.getCanHide())
+                .map((column) => ({
+                  id: column.id,
+                  label:
+                    columns.find((c) => c.id === column.id)?.header ??
+                    column.id,
+                  visible: column.getIsVisible(),
+                }))}
+              onToggle={(id, visible) =>
+                table.getColumn(id)?.toggleVisibility(visible)
+              }
+              onReset={layout.reset}
+              canReset={layout.isCustomized}
+            />
+          )}
+
           {/* Export button */}
           {enableExport && (
             <Button
@@ -866,30 +981,67 @@ export function DataGrid<T>({
 
       {/* Table */}
       <div className="overflow-hidden rounded-md border border-border-strong bg-surface">
-        <Table>
+        <Table
+          ref={tableRef}
+          style={
+            isSized
+              ? {
+                  tableLayout: 'fixed',
+                  width: table.getTotalSize(),
+                  minWidth: '100%',
+                }
+              : undefined
+          }
+        >
           <TableHeader>
             {table.getHeaderGroups().map((headerGroup) => (
               <TableRow key={headerGroup.id}>
                 {headerGroup.headers.map((header) => {
                   const meta = header.column.columnDef.meta
                   return (
-                    <TableHead
-                      key={header.id}
-                      className={cn(
-                        meta?.align === 'right' && 'text-right',
-                        meta?.align === 'center' && 'text-center',
+                    <Fragment key={header.id}>
+                      {isSized && header.id === fillerBefore && (
+                        <TableHead aria-hidden className="p-0" />
                       )}
-                      style={{ width: meta?.width }}
-                    >
-                      {header.isPlaceholder
-                        ? null
-                        : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext(),
-                          )}
-                    </TableHead>
+                      <TableHead
+                        data-col={header.column.id}
+                        className={cn(
+                          'relative',
+                          isSized && 'overflow-hidden whitespace-nowrap',
+                          meta?.align === 'right' && 'text-right',
+                          meta?.align === 'center' && 'text-center',
+                        )}
+                        style={{
+                          width: isSized ? header.getSize() : meta?.width,
+                        }}
+                      >
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            )}
+                        {header.column.getCanResize() && (
+                          <ColumnResizeHandle
+                            header={header}
+                            label={
+                              columns.find((c) => c.id === header.column.id)
+                                ?.header ?? header.column.id
+                            }
+                            onResizeStart={pinColumnWidths}
+                            onFit={() => fitColumn(header.column.id)}
+                            onNudge={(delta) =>
+                              nudgeColumn(header.column.id, delta)
+                            }
+                          />
+                        )}
+                      </TableHead>
+                    </Fragment>
                   )
                 })}
+                {isSized && !fillerBefore && (
+                  <TableHead aria-hidden className="p-0" />
+                )}
               </TableRow>
             ))}
           </TableHeader>
@@ -897,7 +1049,9 @@ export function DataGrid<T>({
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
                 <TableCell
-                  colSpan={tableColumns.length}
+                  colSpan={
+                    table.getVisibleLeafColumns().length + (isSized ? 1 : 0)
+                  }
                   className="h-12 text-center"
                 >
                   <div className="flex flex-col items-center justify-center text-fg-muted">
@@ -926,31 +1080,40 @@ export function DataGrid<T>({
                       const enableEditing = column?.enableEditing && onCellEdit
 
                       return (
-                        <TableCell
-                          key={cell.id}
-                          className={cn(
-                            // One line per row: long values end in an
-                            // ellipsis instead of doubling the row height.
-                            'max-w-[32rem] truncate',
-                            meta?.align === 'right' && 'text-right',
-                            meta?.align === 'center' && 'text-center',
+                        <Fragment key={cell.id}>
+                          {isSized && cell.column.id === fillerBefore && (
+                            <TableCell aria-hidden className="p-0" />
                           )}
-                          style={{
-                            paddingLeft:
-                              enableHierarchy && index === 1
-                                ? `${depth * 16 + 8}px`
-                                : undefined,
-                          }}
-                        >
-                          <EditableCell
-                            cell={cell}
-                            row={row}
-                            onCellEdit={onCellEdit}
-                            enableEditing={!!enableEditing}
-                          />
-                        </TableCell>
+                          <TableCell
+                            data-col={cell.column.id}
+                            className={cn(
+                              // One line per row: long values end in an
+                              // ellipsis instead of doubling the row height.
+                              'truncate',
+                              !isSized && 'max-w-[32rem]',
+                              meta?.align === 'right' && 'text-right',
+                              meta?.align === 'center' && 'text-center',
+                            )}
+                            style={{
+                              paddingLeft:
+                                enableHierarchy && index === 1
+                                  ? `${depth * 16 + 8}px`
+                                  : undefined,
+                            }}
+                          >
+                            <EditableCell
+                              cell={cell}
+                              row={row}
+                              onCellEdit={onCellEdit}
+                              enableEditing={!!enableEditing}
+                            />
+                          </TableCell>
+                        </Fragment>
                       )
                     })}
+                    {isSized && !fillerBefore && (
+                      <TableCell aria-hidden className="p-0" />
+                    )}
                   </TableRow>
                 )
 

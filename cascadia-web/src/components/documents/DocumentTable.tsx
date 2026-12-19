@@ -244,6 +244,7 @@ export function DocumentTable({
 
   return (
     <DataGrid
+      layoutKey="documents"
       data={documents}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

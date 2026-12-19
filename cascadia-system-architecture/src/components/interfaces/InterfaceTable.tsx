@@ -203,6 +203,7 @@ export function InterfaceTable({
 
   return (
     <DataGrid
+      layoutKey="interfaces"
       data={interfaces}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

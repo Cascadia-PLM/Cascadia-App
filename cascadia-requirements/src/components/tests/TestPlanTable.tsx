@@ -188,6 +188,7 @@ export function TestPlanTable({
 
   return (
     <DataGrid
+      layoutKey="test-plans"
       data={testPlans}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

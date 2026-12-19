@@ -209,6 +209,7 @@ export function SystemElementTable({
 
   return (
     <DataGrid
+      layoutKey="system-elements"
       data={elements}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

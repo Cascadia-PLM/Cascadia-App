@@ -274,6 +274,7 @@ export function IssueTable({ items, onEdit, onDelete, grid }: IssueTableProps) {
 
   return (
     <DataGrid
+      layoutKey="issues"
       data={items}
       columns={columns}
       getRowId={(row) => row.id ?? row.itemNumber ?? ''}

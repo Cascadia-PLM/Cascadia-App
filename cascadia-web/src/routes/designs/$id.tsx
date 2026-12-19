@@ -278,11 +278,11 @@ function DesignDetailPage() {
           onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
-          <TabsList className="w-fit">
+          <TabsList>
             <TabsTrigger value="members">Members</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="members" className="mt-6">
+          <TabsContent value="members">
             <MembersTab
               designId={design.id}
               designCode={design.code}
@@ -297,7 +297,7 @@ function DesignDetailPage() {
           onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
-          <TabsList className="grid w-full grid-cols-5">
+          <TabsList>
             <TabsTrigger value="items">Items</TabsTrigger>
             <TabsTrigger value="graph">Graph</TabsTrigger>
             <TabsTrigger value="history">History</TabsTrigger>
@@ -305,7 +305,7 @@ function DesignDetailPage() {
             <TabsTrigger value="baselines">Baselines</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="items" className="mt-6">
+          <TabsContent value="items">
             <LibraryItemsTab
               designId={design.id}
               versionContext={context}
@@ -313,15 +313,15 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="graph" className="mt-6">
+          <TabsContent value="graph">
             <Card>
-              <CardContent className="pt-6">
+              <CardContent className="pt-4">
                 <ScopeGraphView rootType="design" rootId={design.id} />
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="history" className="mt-6">
+          <TabsContent value="history">
             <HistoryTab
               designId={design.id}
               versionContext={context}
@@ -329,7 +329,7 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="ecos" className="mt-6">
+          <TabsContent value="ecos">
             <ChangeOrdersTab
               designId={design.id}
               versionContext={context}
@@ -337,7 +337,7 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="baselines" className="mt-6">
+          <TabsContent value="baselines">
             <BaselinesTab
               designId={design.id}
               tags={tags}
@@ -354,16 +354,7 @@ function DesignDetailPage() {
           onValueChange={(value) => handleTabChange(value)}
           className="w-full"
         >
-          <TabsList
-            className="grid w-full"
-            style={{
-              // One column per tab shown: five of core's and whatever module
-              // packages added.
-              gridTemplateColumns: `repeat(${
-                5 + moduleTabs.length
-              }, minmax(0, 1fr))`,
-            }}
-          >
+          <TabsList>
             <TabsTrigger value="structure">Structure</TabsTrigger>
             {moduleTabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
@@ -376,7 +367,7 @@ function DesignDetailPage() {
             <TabsTrigger value="baselines">Baselines</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="structure" className="mt-6 space-y-6">
+          <TabsContent value="structure" className="space-y-4">
             <StructureTab
               designId={design.id}
               designCode={design.code}
@@ -395,7 +386,7 @@ function DesignDetailPage() {
           </TabsContent>
 
           {moduleTabs.map((tab) => (
-            <TabsContent key={tab.value} value={tab.value} className="mt-6">
+            <TabsContent key={tab.value} value={tab.value}>
               <tab.component
                 designId={design.id}
                 designCode={design.code}
@@ -406,15 +397,15 @@ function DesignDetailPage() {
             </TabsContent>
           ))}
 
-          <TabsContent value="graph" className="mt-6">
+          <TabsContent value="graph">
             <Card>
-              <CardContent className="pt-6">
+              <CardContent className="pt-4">
                 <ScopeGraphView rootType="design" rootId={design.id} />
               </CardContent>
             </Card>
           </TabsContent>
 
-          <TabsContent value="history" className="mt-6">
+          <TabsContent value="history">
             <HistoryTab
               designId={design.id}
               versionContext={context}
@@ -422,7 +413,7 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="ecos" className="mt-6">
+          <TabsContent value="ecos">
             <ChangeOrdersTab
               designId={design.id}
               versionContext={context}
@@ -430,7 +421,7 @@ function DesignDetailPage() {
             />
           </TabsContent>
 
-          <TabsContent value="baselines" className="mt-6">
+          <TabsContent value="baselines">
             <BaselinesTab
               designId={design.id}
               tags={tags}

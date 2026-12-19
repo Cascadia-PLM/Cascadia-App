@@ -201,7 +201,7 @@ export function EnterpriseSearchBar() {
           onKeyDown={handleKeyDown}
           onFocus={() => query.length >= 2 && setIsOpen(true)}
           autoComplete="off"
-          className="pl-10 pr-10 h-9 text-sm bg-surface-muted border-border-strong"
+          className="pl-10 pr-10 h-9 text-sm"
         />
         {isLoading && (
           <Loader2

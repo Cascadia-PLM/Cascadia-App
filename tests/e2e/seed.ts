@@ -58,6 +58,15 @@ export async function seedFreshDesign(
 }
 
 /**
+ * A create form's design select: the trigger itself, which either carries the
+ * test id (the standalone selector) or sits inside the field that does. Not
+ * the field: it spans the form row with the select at its left, so a click on
+ * its centre lands on nothing.
+ */
+export const DESIGN_SELECT =
+  '[data-testid="design-selector"][role="combobox"], [data-testid="design-selector"] [role="combobox"]'
+
+/**
  * Open a create form's design selector and pick the given design by its
  * (unique) seeded name — never "the first option".
  */
@@ -65,7 +74,9 @@ export async function selectDesignByName(
   page: Page,
   name: string,
 ): Promise<void> {
-  await page.locator('[data-testid="design-selector"]').click()
+  // The control, not its field: the field spans the form row and the select
+  // sits at its left, so a click on the field's centre lands on nothing.
+  await page.locator(DESIGN_SELECT).click()
   const option = page.locator('[role="option"]', { hasText: name })
   await option.waitFor({ state: 'visible', timeout: 10000 })
   await option.click()

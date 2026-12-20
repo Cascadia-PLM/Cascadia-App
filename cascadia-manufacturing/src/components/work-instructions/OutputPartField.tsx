@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Search, X } from 'lucide-react'
 import { Badge, Button, FormField, Input } from '@/components/ui'
@@ -63,8 +63,13 @@ export function OutputPartField({
     onChange(undefined)
   }
 
+  // The label and the help text belong to the search box, which sits inside
+  // a wrapper: FormField can only wire its direct child, so wire it here.
+  const inputId = useId()
+
   return (
     <FormField
+      id={inputId}
       label="Output Part"
       required
       error={error}
@@ -112,6 +117,10 @@ export function OutputPartField({
           <div className="relative">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-fg-subtle" />
             <Input
+              id={inputId}
+              aria-required
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? `${inputId}-error` : `${inputId}-help`}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by part number or name..."

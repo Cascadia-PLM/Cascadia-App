@@ -8,6 +8,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  FieldList,
   ViewEditBadge,
   ViewEditCurrency,
   ViewEditNumber,
@@ -72,7 +73,7 @@ export function PartManufacturingCard({
         <CardDescription>Production and sourcing information</CardDescription>
       </CardHeader>
       <CardContent>
-        <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <ViewEditBadge
             label="Type"
             value={isEditing ? edited.partType : displayed.partType}
@@ -150,7 +151,7 @@ export function PartManufacturingCard({
             unit="days"
             min={0}
           />
-        </dl>
+        </FieldList>
       </CardContent>
     </Card>
   )

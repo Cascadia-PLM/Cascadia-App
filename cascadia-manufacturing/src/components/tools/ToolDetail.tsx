@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link } from '@tanstack/react-router'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { ArrowLeft, Edit, Save, Trash2, X } from 'lucide-react'
 import { CapabilitiesEditor, CapabilitiesView } from './CapabilitiesEditor'
 import type { KnownToolSubtype, Tool } from '@/items/types/tool'
@@ -34,6 +34,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   SearchableSelect,
   Tabs,
   TabsContent,
@@ -112,6 +113,7 @@ export function ToolDetail({
   onTabChange,
 }: ToolDetailProps) {
   const { confirm } = useAlertDialog()
+  const subtypeLabelId = useId()
 
   const isCreateMode = !initialTool?.id
 
@@ -331,7 +333,7 @@ export function ToolDetail({
                     <CardTitle>Overview</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <ViewEditText
                         label="Item Number"
                         value={
@@ -349,7 +351,7 @@ export function ToolDetail({
                         placeholder="e.g., Prusa MK4S"
                         required
                       />
-                    </dl>
+                    </FieldList>
                   </CardContent>
                 </Card>
 
@@ -359,7 +361,7 @@ export function ToolDetail({
                     <CardTitle>Tool Information</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <ViewEditSelect
                         label="Tool Type"
                         value={isEditing ? tool.toolType : currentTool.toolType}
@@ -369,11 +371,15 @@ export function ToolDetail({
                       />
                       {isEditing ? (
                         <div>
-                          <dt className="text-sm font-medium text-fg-muted mb-1">
+                          <dt
+                            id={subtypeLabelId}
+                            className="text-sm font-medium text-fg-muted mb-1"
+                          >
                             Subtype
                           </dt>
                           <dd>
                             <SearchableSelect
+                              aria-labelledby={subtypeLabelId}
                               value={tool.toolSubtype || ''}
                               onValueChange={(v) =>
                                 updateField('toolSubtype', v)
@@ -411,7 +417,7 @@ export function ToolDetail({
                         isEditing={isEditing}
                         placeholder="e.g., MK4S"
                       />
-                    </dl>
+                    </FieldList>
                   </CardContent>
                 </Card>
 
@@ -446,14 +452,16 @@ export function ToolDetail({
                   <CardHeader>
                     <CardTitle>Status & Location</CardTitle>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    <ViewEditText
-                      label="Location"
-                      value={isEditing ? tool.location : currentTool.location}
-                      onChange={(v) => updateField('location', v)}
-                      isEditing={isEditing}
-                      placeholder="e.g., Workshop bench 3"
-                    />
+                  <CardContent>
+                    <FieldList className="space-y-4">
+                      <ViewEditText
+                        label="Location"
+                        value={isEditing ? tool.location : currentTool.location}
+                        onChange={(v) => updateField('location', v)}
+                        isEditing={isEditing}
+                        placeholder="e.g., Workshop bench 3"
+                      />
+                    </FieldList>
                   </CardContent>
                 </Card>
 
@@ -463,13 +471,16 @@ export function ToolDetail({
                     <CardTitle>Notes</CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <ViewEditTextarea
-                      label=""
-                      value={isEditing ? tool.notes : currentTool.notes}
-                      onChange={(v) => updateField('notes', v)}
-                      isEditing={isEditing}
-                      placeholder="Free-form notes about this tool..."
-                    />
+                    <FieldList>
+                      <ViewEditTextarea
+                        label="Notes"
+                        hideLabel
+                        value={isEditing ? tool.notes : currentTool.notes}
+                        onChange={(v) => updateField('notes', v)}
+                        isEditing={isEditing}
+                        placeholder="Free-form notes about this tool..."
+                      />
+                    </FieldList>
                   </CardContent>
                 </Card>
 
@@ -499,7 +510,7 @@ export function ToolDetail({
                         <CardContent className="pt-0">
                           {Object.keys(currentTool.attributes ?? {}).length >
                           0 ? (
-                            <dl className="space-y-3">
+                            <FieldList className="space-y-3">
                               {Object.entries(currentTool.attributes ?? {}).map(
                                 ([key, value]) => (
                                   <div key={key} className="space-y-1">
@@ -512,7 +523,7 @@ export function ToolDetail({
                                   </div>
                                 ),
                               )}
-                            </dl>
+                            </FieldList>
                           ) : (
                             <p className="text-sm text-fg-muted">
                               No custom attributes defined.
@@ -532,26 +543,28 @@ export function ToolDetail({
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
-                      <CardContent className="space-y-3">
-                        <ViewEditStatic
-                          label="Revision"
-                          value={currentTool.revision}
-                        />
-                        <ViewEditStatic
-                          label="Created"
-                          value={formatDate(currentTool.createdAt)}
-                        />
-                        <ViewEditStatic
-                          label="Last Modified"
-                          value={formatDate(currentTool.modifiedAt)}
-                        />
-                        {!isCreateMode && (
+                      <CardContent>
+                        <FieldList className="space-y-3">
                           <ViewEditStatic
-                            label="Tool ID"
-                            value={currentTool.id}
-                            mono
+                            label="Revision"
+                            value={currentTool.revision}
                           />
-                        )}
+                          <ViewEditStatic
+                            label="Created"
+                            value={formatDate(currentTool.createdAt)}
+                          />
+                          <ViewEditStatic
+                            label="Last Modified"
+                            value={formatDate(currentTool.modifiedAt)}
+                          />
+                          {!isCreateMode && (
+                            <ViewEditStatic
+                              label="Tool ID"
+                              value={currentTool.id}
+                              mono
+                            />
+                          )}
+                        </FieldList>
                       </CardContent>
                     </CollapsibleContent>
                   </Card>

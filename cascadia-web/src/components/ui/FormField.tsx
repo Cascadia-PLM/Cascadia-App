@@ -60,6 +60,8 @@ export interface FormFieldProps {
   id?: string
 }
 
+const FORM_ELEMENTS = new Set(['input', 'textarea', 'select', 'button'])
+
 export function FormField({
   label,
   error,
@@ -82,7 +84,13 @@ export function FormField({
 
   // Clone children to add accessibility props
   const childrenWithAriaProps = Children.map(children, (child) => {
-    if (isValidElement(child)) {
+    // A plain layout element (a wrapping <div>) is not the control: an id
+    // there would point the label at the wrapper, and aria-required is not
+    // allowed on it. Components and form elements still get the props.
+    if (
+      isValidElement(child) &&
+      (typeof child.type !== 'string' || FORM_ELEMENTS.has(child.type))
+    ) {
       const childElement = child as ReactElement<{
         id?: string
         name?: string

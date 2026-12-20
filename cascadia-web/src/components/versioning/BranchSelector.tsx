@@ -60,6 +60,8 @@ interface BranchSelectorProps {
    * Callback when user wants to create a new ECO
    */
   onCreateChangeOrder?: () => void
+  /** The id of a visible label that names the selector; "Branch" otherwise. */
+  'aria-labelledby'?: string
 }
 
 /**
@@ -75,6 +77,7 @@ export function BranchSelector({
   className,
   placeholder = 'Select branch...',
   onCreateChangeOrder: onCreateChangeOrder,
+  'aria-labelledby': labelledBy,
 }: BranchSelectorProps) {
   const invalidate = useInvalidateResources()
   const [showCreateDialog, setShowCreateDialog] = useState(false)
@@ -166,7 +169,11 @@ export function BranchSelector({
           onValueChange={handleValueChange}
           disabled={disabled}
         >
-          <SelectTrigger aria-label="Branch" className="w-56">
+          <SelectTrigger
+            aria-label={labelledBy ? undefined : 'Branch'}
+            aria-labelledby={labelledBy}
+            className="w-56"
+          >
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-fg-muted" />
               <SelectValue placeholder={placeholder}>

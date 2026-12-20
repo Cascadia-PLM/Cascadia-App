@@ -464,16 +464,27 @@ function ItemTypeConfigEditPage() {
 
       {/* Code Defaults Reference */}
       {codeConfig && (
-        <Card className="opacity-70">
+        <Card>
           <CardHeader>
-            <CardTitle>Code Defaults (Read-Only Reference)</CardTitle>
+            {/* Read-only is said in words, not by fading the card: at 70%
+                opacity its description fell to 3.1:1 contrast. */}
+            <div className="flex items-center gap-2">
+              <CardTitle>Code Defaults</CardTitle>
+              <Badge variant="secondary">Read-only</Badge>
+            </div>
             <CardDescription>
               Original configuration defined in code. Cannot be modified at
               runtime.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <pre className="text-xs bg-surface-muted p-4 rounded overflow-auto max-h-64">
+            {/* Focusable, so a keyboard user can scroll it. */}
+            <pre
+              tabIndex={0}
+              role="region"
+              aria-label="Code defaults (JSON)"
+              className="text-xs bg-surface-muted p-4 rounded overflow-auto max-h-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               {JSON.stringify(codeConfig, null, 2)}
             </pre>
           </CardContent>

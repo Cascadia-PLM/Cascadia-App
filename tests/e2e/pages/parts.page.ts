@@ -7,6 +7,7 @@
  * Handles parts list and create/edit part flows.
  */
 
+import { DESIGN_SELECT } from '../seed'
 import { BasePage } from './base.page'
 import type { Locator, Page } from '@playwright/test'
 
@@ -56,7 +57,7 @@ export class PartsPage extends BasePage {
   }
 
   get designSelector(): Locator {
-    return this.page.locator('[data-testid="design-selector"]')
+    return this.page.locator(DESIGN_SELECT)
   }
 
   get designOptions(): Locator {

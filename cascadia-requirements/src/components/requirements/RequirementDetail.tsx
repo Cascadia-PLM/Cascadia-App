@@ -42,6 +42,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -596,7 +597,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -655,7 +656,7 @@ export function RequirementDetail({
                           itemLabel="requirement"
                         />
                       )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -667,7 +668,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
                       label="Type"
                       value={
@@ -725,7 +726,7 @@ export function RequirementDetail({
                       rows={4}
                       className="md:col-span-2"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -738,7 +739,7 @@ export function RequirementDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
                       label="Verification Method"
                       value={
@@ -756,7 +757,7 @@ export function RequirementDetail({
                     <VerificationStatusControl
                       requirement={currentRequirement}
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -795,41 +796,43 @@ export function RequirementDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentRequirement.createdAt
-                            ? new Date(
-                                currentRequirement.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentRequirement.modifiedAt
-                            ? new Date(
-                                currentRequirement.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentRequirement.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Requirement ID"
-                            value={currentRequirement.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        <ViewEditStatic
+                          label="Created"
+                          value={
+                            currentRequirement.createdAt
+                              ? new Date(
+                                  currentRequirement.createdAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={
+                            currentRequirement.modifiedAt
+                              ? new Date(
+                                  currentRequirement.modifiedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentRequirement.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Requirement ID"
+                              value={currentRequirement.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>

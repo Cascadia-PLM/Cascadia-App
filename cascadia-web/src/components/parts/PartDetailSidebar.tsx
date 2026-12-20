@@ -17,6 +17,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   ViewEditStatic,
 } from '@/components/ui'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
@@ -86,7 +87,7 @@ export function PartDetailSidebar({
             <CollapsibleContent>
               <CardContent className="pt-0">
                 {Object.keys(part.attributes ?? {}).length > 0 ? (
-                  <dl className="space-y-3">
+                  <FieldList className="space-y-3">
                     {sortedAttributeEntries(part.attributes).map(
                       ([key, value]) => (
                         <div key={key} className="space-y-1">
@@ -99,7 +100,7 @@ export function PartDetailSidebar({
                         </div>
                       ),
                     )}
-                  </dl>
+                  </FieldList>
                 ) : (
                   <p className="text-sm text-fg-muted">
                     No custom attributes defined.
@@ -148,33 +149,35 @@ export function PartDetailSidebar({
             </CollapsibleTrigger>
           </CardHeader>
           <CollapsibleContent>
-            <CardContent className="space-y-3">
-              <ViewEditStatic
-                label="Created"
-                value={
-                  part.createdAt
-                    ? new Date(part.createdAt).toLocaleDateString()
-                    : '-'
-                }
-              />
-              <ViewEditStatic
-                label="Last Modified"
-                value={
-                  part.modifiedAt
-                    ? new Date(part.modifiedAt).toLocaleDateString()
-                    : '-'
-                }
-              />
-              {!isCreateMode && (
-                <>
-                  <ViewEditStatic
-                    label="Master ID"
-                    value={part.masterId}
-                    mono
-                  />
-                  <ViewEditStatic label="Part ID" value={part.id} mono />
-                </>
-              )}
+            <CardContent>
+              <FieldList className="space-y-3">
+                <ViewEditStatic
+                  label="Created"
+                  value={
+                    part.createdAt
+                      ? new Date(part.createdAt).toLocaleDateString()
+                      : '-'
+                  }
+                />
+                <ViewEditStatic
+                  label="Last Modified"
+                  value={
+                    part.modifiedAt
+                      ? new Date(part.modifiedAt).toLocaleDateString()
+                      : '-'
+                  }
+                />
+                {!isCreateMode && (
+                  <>
+                    <ViewEditStatic
+                      label="Master ID"
+                      value={part.masterId}
+                      mono
+                    />
+                    <ViewEditStatic label="Part ID" value={part.id} mono />
+                  </>
+                )}
+              </FieldList>
             </CardContent>
           </CollapsibleContent>
         </Card>

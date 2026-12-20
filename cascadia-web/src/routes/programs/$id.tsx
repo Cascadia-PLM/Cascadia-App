@@ -36,6 +36,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -280,7 +281,7 @@ function ProgramDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Program Code"
                       value={isEditing ? editProgram.code : program.code}
@@ -367,7 +368,7 @@ function ProgramDetail({
                       isEditing={isEditing}
                       className="md:col-span-2"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -505,7 +506,7 @@ function ProgramDetail({
                     <CollapsibleContent>
                       <CardContent className="pt-0">
                         {Object.keys(program.attributes || {}).length > 0 ? (
-                          <dl className="space-y-3">
+                          <FieldList className="space-y-3">
                             {Object.entries(program.attributes || {}).map(
                               ([key, value]) => (
                                 <div key={key} className="space-y-1">
@@ -518,7 +519,7 @@ function ProgramDetail({
                                 </div>
                               ),
                             )}
-                          </dl>
+                          </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
                             No custom attributes defined.

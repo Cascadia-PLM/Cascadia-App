@@ -54,6 +54,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  FieldList,
   Input,
   Label,
   Tabs,
@@ -522,7 +523,7 @@ export function ChangeOrderDetail({
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         {isCreateMode ? (
                           <ViewEditStatic
                             label="Change Order Number"
@@ -607,7 +608,7 @@ export function ChangeOrderDetail({
                           placeholder="What will be affected?"
                           className="md:col-span-2"
                         />
-                      </dl>
+                      </FieldList>
                     </CardContent>
                   </Card>
                 </>
@@ -821,7 +822,7 @@ export function ChangeOrderDetail({
                       <CardContent className="pt-0">
                         {Object.keys(currentChangeOrder.attributes || {})
                           .length > 0 ? (
-                          <dl className="space-y-3">
+                          <FieldList className="space-y-3">
                             {Object.entries(
                               currentChangeOrder.attributes || {},
                             ).map(([key, value]) => (
@@ -834,7 +835,7 @@ export function ChangeOrderDetail({
                                 </dd>
                               </div>
                             ))}
-                          </dl>
+                          </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
                             No custom attributes defined.
@@ -855,61 +856,63 @@ export function ChangeOrderDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentChangeOrder.createdAt
-                            ? new Date(
-                                currentChangeOrder.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentChangeOrder.modifiedAt
-                            ? new Date(
-                                currentChangeOrder.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Submitted"
-                        value={
-                          currentChangeOrder.submittedAt
-                            ? new Date(
-                                currentChangeOrder.submittedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Approved"
-                        value={
-                          currentChangeOrder.approvedAt
-                            ? new Date(
-                                currentChangeOrder.approvedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentChangeOrder.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Change Order ID"
-                            value={currentChangeOrder.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        <ViewEditStatic
+                          label="Created"
+                          value={
+                            currentChangeOrder.createdAt
+                              ? new Date(
+                                  currentChangeOrder.createdAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={
+                            currentChangeOrder.modifiedAt
+                              ? new Date(
+                                  currentChangeOrder.modifiedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Submitted"
+                          value={
+                            currentChangeOrder.submittedAt
+                              ? new Date(
+                                  currentChangeOrder.submittedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Approved"
+                          value={
+                            currentChangeOrder.approvedAt
+                              ? new Date(
+                                  currentChangeOrder.approvedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentChangeOrder.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Change Order ID"
+                              value={currentChangeOrder.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>

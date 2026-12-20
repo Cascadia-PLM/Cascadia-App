@@ -41,6 +41,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -151,7 +152,7 @@ function ExternalSourcePanel({ software }: { software: Software }) {
           maintained manually; Cascadia does not fetch, mirror, or synchronize
           the repository.
         </p>
-        <dl className="grid grid-cols-1 gap-5 md:grid-cols-2">
+        <FieldList className="grid grid-cols-1 gap-5 md:grid-cols-2">
           <ExternalRepositoryField
             url={software.externalRepositoryUrl}
             className="md:col-span-2"
@@ -164,7 +165,7 @@ function ExternalSourcePanel({ software }: { software: Software }) {
             label="Commit SHA"
             value={software.externalCommitSha}
           />
-        </dl>
+        </FieldList>
       </CardContent>
     </Card>
   )
@@ -662,7 +663,7 @@ export function SoftwareDetail({
                   <CardTitle>Overview</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -704,7 +705,7 @@ export function SoftwareDetail({
                         }
                       />
                     )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -713,7 +714,7 @@ export function SoftwareDetail({
                   <CardTitle>Software Information</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditSelect
                       label="Software Type"
                       value={
@@ -791,7 +792,7 @@ export function SoftwareDetail({
                       isEditing={isEditing}
                       placeholder="e.g., arm-none-eabi-gcc 13.2, CMake"
                     />
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -800,15 +801,18 @@ export function SoftwareDetail({
                   <CardTitle>Description</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <ViewEditTextarea
-                    label=""
-                    value={
-                      isEditing ? software.description : current.description
-                    }
-                    onChange={(v) => updateField('description', v)}
-                    isEditing={isEditing}
-                    placeholder="What this software does, its scope, and constraints..."
-                  />
+                  <FieldList>
+                    <ViewEditTextarea
+                      label="Description"
+                      hideLabel
+                      value={
+                        isEditing ? software.description : current.description
+                      }
+                      onChange={(v) => updateField('description', v)}
+                      isEditing={isEditing}
+                      placeholder="What this software does, its scope, and constraints..."
+                    />
+                  </FieldList>
                 </CardContent>
               </Card>
             </div>
@@ -819,45 +823,47 @@ export function SoftwareDetail({
                 <CardHeader>
                   <CardTitle>Source</CardTitle>
                 </CardHeader>
-                <CardContent className="space-y-3">
-                  <ViewEditStatic
-                    label="Mode"
-                    value={current.sourceMode ?? 'internal'}
-                  />
-                  {(current.sourceMode ?? 'internal') === 'external' ? (
-                    <>
-                      <ExternalRepositoryField
-                        url={current.externalRepositoryUrl}
-                      />
-                      <ViewEditStatic
-                        label="Pinned reference"
-                        value={current.externalRef}
-                      />
-                      {current.externalCommitSha && (
-                        <ViewEditStatic
-                          label="Commit SHA"
-                          value={current.externalCommitSha}
+                <CardContent>
+                  <FieldList className="space-y-3">
+                    <ViewEditStatic
+                      label="Mode"
+                      value={current.sourceMode ?? 'internal'}
+                    />
+                    {(current.sourceMode ?? 'internal') === 'external' ? (
+                      <>
+                        <ExternalRepositoryField
+                          url={current.externalRepositoryUrl}
                         />
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      <ViewEditStatic
-                        label="Source snapshot"
-                        value={
-                          current.manifestId
-                            ? 'Imported (see Source tab)'
-                            : 'No source imported yet'
-                        }
-                      />
-                      {current.draftManifestId && (
                         <ViewEditStatic
-                          label="Draft"
-                          value="Uncommitted changes (see Source tab)"
+                          label="Pinned reference"
+                          value={current.externalRef}
                         />
-                      )}
-                    </>
-                  )}
+                        {current.externalCommitSha && (
+                          <ViewEditStatic
+                            label="Commit SHA"
+                            value={current.externalCommitSha}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <ViewEditStatic
+                          label="Source snapshot"
+                          value={
+                            current.manifestId
+                              ? 'Imported (see Source tab)'
+                              : 'No source imported yet'
+                          }
+                        />
+                        {current.draftManifestId && (
+                          <ViewEditStatic
+                            label="Draft"
+                            value="Uncommitted changes (see Source tab)"
+                          />
+                        )}
+                      </>
+                    )}
+                  </FieldList>
                 </CardContent>
               </Card>
 
@@ -889,7 +895,7 @@ export function SoftwareDetail({
                     <CollapsibleContent>
                       <CardContent className="pt-0">
                         {Object.keys(current.attributes ?? {}).length > 0 ? (
-                          <dl className="space-y-3">
+                          <FieldList className="space-y-3">
                             {Object.entries(current.attributes ?? {}).map(
                               ([key, value]) => (
                                 <div key={key} className="space-y-1">
@@ -902,7 +908,7 @@ export function SoftwareDetail({
                                 </div>
                               ),
                             )}
-                          </dl>
+                          </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
                             No custom attributes defined.
@@ -923,19 +929,21 @@ export function SoftwareDetail({
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
-                      <CardContent className="space-y-3">
-                        <ViewEditStatic
-                          label="Revision"
-                          value={current.revision}
-                        />
-                        <ViewEditStatic
-                          label="Created"
-                          value={formatDate(current.createdAt)}
-                        />
-                        <ViewEditStatic
-                          label="Modified"
-                          value={formatDate(current.modifiedAt)}
-                        />
+                      <CardContent>
+                        <FieldList className="space-y-3">
+                          <ViewEditStatic
+                            label="Revision"
+                            value={current.revision}
+                          />
+                          <ViewEditStatic
+                            label="Created"
+                            value={formatDate(current.createdAt)}
+                          />
+                          <ViewEditStatic
+                            label="Modified"
+                            value={formatDate(current.modifiedAt)}
+                          />
+                        </FieldList>
                       </CardContent>
                     </CollapsibleContent>
                   </Card>

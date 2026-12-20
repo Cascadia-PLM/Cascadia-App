@@ -27,6 +27,10 @@ interface DesignMultiSelectorProps {
   disabled?: boolean
   /** Custom className for the trigger */
   className?: string
+  /** The id of a visible label that names the selector */
+  'aria-labelledby'?: string
+  /** A name for the selector when no visible label exists */
+  'aria-label'?: string
 }
 
 /**
@@ -51,6 +55,8 @@ export function DesignMultiSelector({
   placeholder = 'Select designs...',
   disabled = false,
   className,
+  'aria-labelledby': labelledBy,
+  'aria-label': ariaLabel,
 }: DesignMultiSelectorProps) {
   const [open, setOpen] = useState(false)
 
@@ -88,6 +94,10 @@ export function DesignMultiSelector({
           variant="outline"
           role="combobox"
           aria-expanded={open}
+          // A combobox is not named by its content: without one of these the
+          // placeholder is never read.
+          aria-labelledby={labelledBy}
+          aria-label={labelledBy ? undefined : (ariaLabel ?? 'Designs')}
           disabled={disabled}
           className={cn(
             'w-full justify-between min-h-[2.5rem] h-auto',

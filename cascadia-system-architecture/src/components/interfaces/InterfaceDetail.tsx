@@ -44,6 +44,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -507,7 +508,7 @@ export function InterfaceDetail({
                   </CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditText
                       label="Item Number"
                       value={
@@ -578,7 +579,7 @@ export function InterfaceDetail({
                           itemLabel="interface"
                         />
                       )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </Card>
             </div>
@@ -592,41 +593,43 @@ export function InterfaceDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      <ViewEditStatic
-                        label="Created"
-                        value={
-                          currentInterface.createdAt
-                            ? new Date(
-                                currentInterface.createdAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      <ViewEditStatic
-                        label="Last Modified"
-                        value={
-                          currentInterface.modifiedAt
-                            ? new Date(
-                                currentInterface.modifiedAt,
-                              ).toLocaleDateString()
-                            : '-'
-                        }
-                      />
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentInterface.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Interface ID"
-                            value={currentInterface.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        <ViewEditStatic
+                          label="Created"
+                          value={
+                            currentInterface.createdAt
+                              ? new Date(
+                                  currentInterface.createdAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        <ViewEditStatic
+                          label="Last Modified"
+                          value={
+                            currentInterface.modifiedAt
+                              ? new Date(
+                                  currentInterface.modifiedAt,
+                                ).toLocaleDateString()
+                              : '-'
+                          }
+                        />
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentInterface.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Interface ID"
+                              value={currentInterface.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>

@@ -36,6 +36,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -553,7 +554,7 @@ export function TestPlanDetail({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <ViewEditText
                   label="Item Number"
                   value={
@@ -597,7 +598,7 @@ export function TestPlanDetail({
                       itemLabel="test plan"
                     />
                   )}
-              </dl>
+              </FieldList>
             </CardContent>
           </Card>
 
@@ -609,7 +610,7 @@ export function TestPlanDetail({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <ViewEditTextarea
                   label="Scope"
                   value={isEditing ? testPlan.scope : currentTestPlan.scope}
@@ -653,7 +654,7 @@ export function TestPlanDetail({
                   rows={3}
                   className="md:col-span-2"
                 />
-              </dl>
+              </FieldList>
             </CardContent>
           </Card>
 
@@ -711,7 +712,7 @@ export function TestPlanDetail({
               </CardHeader>
               <CollapsibleContent>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditStatic
                       label="Created"
                       value={
@@ -746,7 +747,7 @@ export function TestPlanDetail({
                         />
                       </>
                     )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </CollapsibleContent>
             </Card>

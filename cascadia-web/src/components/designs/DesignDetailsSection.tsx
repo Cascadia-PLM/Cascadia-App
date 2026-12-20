@@ -19,6 +19,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   LoadingSpinner,
 } from '@/components/ui'
 import {
@@ -240,7 +241,7 @@ export const DesignDetailsSection = forwardRef<
       <div className="min-w-0">
         <Card>
           <CardContent className="pt-4">
-            <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Description */}
               <ViewEditTextarea
                 label="Description"
@@ -285,25 +286,23 @@ export const DesignDetailsSection = forwardRef<
 
               {/* Parent Family (only for design type) */}
               {showParentSelector && (
-                <div className="relative">
-                  <ViewEditSelect
-                    label="Parent Family"
-                    value={
-                      isEditing
-                        ? editValues.parentDesignId || 'none'
-                        : design.parentDesignId || ''
-                    }
-                    onChange={(v) => updateField('parentDesignId', v)}
-                    isEditing={isEditing}
-                    options={familyOptions}
-                    emptyText="No family"
-                  />
-                  {isEditing && loadingFamilies && (
-                    <div className="absolute right-2 top-8">
+                <ViewEditSelect
+                  label="Parent Family"
+                  value={
+                    isEditing
+                      ? editValues.parentDesignId || 'none'
+                      : design.parentDesignId || ''
+                  }
+                  onChange={(v) => updateField('parentDesignId', v)}
+                  isEditing={isEditing}
+                  options={familyOptions}
+                  emptyText="No family"
+                  adornment={
+                    isEditing && loadingFamilies ? (
                       <LoadingSpinner size="sm" />
-                    </div>
-                  )}
-                </div>
+                    ) : undefined
+                  }
+                />
               )}
 
               {showWorkflowSelectors && !isEditing && !hasWorkflowOverride && (
@@ -316,45 +315,45 @@ export const DesignDetailsSection = forwardRef<
               )}
 
               {showWorkflowSelectors && (isEditing || hasWorkflowOverride) && (
-                <div className="md:col-span-2 space-y-3 rounded-md border border-border p-3">
-                  <div>
-                    <h3 className="text-sm font-semibold text-fg">
-                      Change Order Workflows
-                    </h3>
+                <div className="md:col-span-2 rounded-md border border-border p-3">
+                  <dt className="text-sm font-semibold text-fg">
+                    Change Order Workflows
+                  </dt>
+                  <dd className="space-y-3">
                     <p className="text-xs text-fg-muted">
                       The workflow chosen here applies to new change orders for
                       this design. Change orders that already contain its parts
                       keep the workflow they started with. Leave a type on
                       Default to use the Change Order type setting.
                     </p>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {workflowFields.map((workflowField) => (
-                      <ViewEditSelect
-                        key={workflowField.key}
-                        label={workflowField.label}
-                        value={
-                          (isEditing
-                            ? editValues[workflowField.key]
-                            : design.workflowPolicies?.[
-                                workflowField.changeType
-                              ]) || 'default'
-                        }
-                        onChange={(value) =>
-                          updateField(
-                            workflowField.key,
-                            value === 'default' ? '' : value,
-                          )
-                        }
-                        isEditing={isEditing}
-                        options={workflowOptions}
-                        emptyText="Use default"
-                      />
-                    ))}
-                  </div>
+                    <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {workflowFields.map((workflowField) => (
+                        <ViewEditSelect
+                          key={workflowField.key}
+                          label={workflowField.label}
+                          value={
+                            (isEditing
+                              ? editValues[workflowField.key]
+                              : design.workflowPolicies?.[
+                                  workflowField.changeType
+                                ]) || 'default'
+                          }
+                          onChange={(value) =>
+                            updateField(
+                              workflowField.key,
+                              value === 'default' ? '' : value,
+                            )
+                          }
+                          isEditing={isEditing}
+                          options={workflowOptions}
+                          emptyText="Use default"
+                        />
+                      ))}
+                    </FieldList>
+                  </dd>
                 </div>
               )}
-            </dl>
+            </FieldList>
           </CardContent>
         </Card>
       </div>
@@ -389,7 +388,7 @@ export const DesignDetailsSection = forwardRef<
               <CollapsibleContent>
                 <CardContent className="pt-0">
                   {attributeCount > 0 ? (
-                    <dl className="divide-y divide-border">
+                    <FieldList className="divide-y divide-border">
                       {Object.entries(design.attributes || {}).map(
                         ([key, value]) => (
                           <div
@@ -403,7 +402,7 @@ export const DesignDetailsSection = forwardRef<
                           </div>
                         ),
                       )}
-                    </dl>
+                    </FieldList>
                   ) : (
                     <p className="text-sm text-fg-muted">
                       No custom attributes defined.

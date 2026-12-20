@@ -97,47 +97,49 @@ export function VerificationStatusControl({
   }
 
   return (
+    // A label/value pair: this renders inside the Verification card's
+    // FieldList, so the label is the <dt> and everything else the <dd>.
     <div>
-      <div className="text-sm font-medium text-fg-secondary mb-1">
-        Verification Status
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={statusVariant(status)}>
-          {STATUS_LABELS[status] ?? status}
-        </Badge>
-        {requirement.id &&
-          (waiver ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={submitClear}
-              disabled={clearWaiver.isPending}
-              title="Let the derived status take over again"
-            >
-              {clearWaiver.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin mr-1" />
-              ) : null}
-              Clear waiver
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setDialogOpen(true)}
-              title="Record that verification is waived, with the reason"
-            >
-              <ShieldOff className="h-4 w-4 mr-1" />
-              Waive
-            </Button>
-          ))}
-      </div>
-      <p className="mt-1 text-xs text-fg-muted">
-        {waiver
-          ? `Waived ${new Date(waiver.waivedAt).toLocaleDateString()}: ${waiver.note}`
-          : "Derived from the verifying tests' latest executions."}
-      </p>
+      <dt className="text-sm font-medium text-fg-muted">Verification Status</dt>
+      <dd className="mt-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant={statusVariant(status)}>
+            {STATUS_LABELS[status] ?? status}
+          </Badge>
+          {requirement.id &&
+            (waiver ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={submitClear}
+                disabled={clearWaiver.isPending}
+                title="Let the derived status take over again"
+              >
+                {clearWaiver.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin mr-1" />
+                ) : null}
+                Clear waiver
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setDialogOpen(true)}
+                title="Record that verification is waived, with the reason"
+              >
+                <ShieldOff className="h-4 w-4 mr-1" />
+                Waive
+              </Button>
+            ))}
+        </div>
+        <p className="mt-1 text-xs text-fg-muted">
+          {waiver
+            ? `Waived ${new Date(waiver.waivedAt).toLocaleDateString()}: ${waiver.note}`
+            : "Derived from the verifying tests' latest executions."}
+        </p>
+      </dd>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent>

@@ -6,6 +6,7 @@ import { Check, ChevronsUpDown } from 'lucide-react'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Popover, PopoverContent, PopoverTrigger } from './Popover'
+import { useFormFieldControl } from './FormField'
 import { cn } from '@/utils'
 
 export interface SearchableSelectOption {
@@ -22,6 +23,10 @@ interface SearchableSelectProps {
   searchPlaceholder?: string
   emptyMessage?: string
   className?: string
+  /** The id of a visible label that names the select */
+  'aria-labelledby'?: string
+  /** A name for the select when no visible label exists */
+  'aria-label'?: string
 }
 
 export function SearchableSelect({
@@ -32,7 +37,13 @@ export function SearchableSelect({
   searchPlaceholder = 'Search...',
   emptyMessage = 'No results found.',
   className,
+  'aria-labelledby': labelledBy,
+  'aria-label': ariaLabel,
 }: SearchableSelectProps) {
+  // Inside a FormField the trigger is the control its label points at. A
+  // combobox is not named by its content, so outside one the caller has to
+  // name it.
+  const field = useFormFieldControl()
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -69,8 +80,11 @@ export function SearchableSelect({
       <PopoverTrigger asChild>
         <Button
           variant="outline"
+          {...field}
           role="combobox"
           aria-expanded={open}
+          aria-labelledby={labelledBy}
+          aria-label={ariaLabel}
           className={cn(
             'w-full justify-between font-normal',
             !value && 'text-fg-muted',

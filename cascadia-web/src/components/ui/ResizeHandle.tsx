@@ -23,6 +23,9 @@ interface ResizeHandleProps {
   currentWidth: number
 }
 
+/** Pixels per arrow-key press. */
+const KEYBOARD_STEP = 16
+
 export function ResizeHandle({
   side,
   onResize,
@@ -86,18 +89,40 @@ export function ResizeHandle({
     }
   }, [isDragging])
 
+  // Arrow keys move the edge the way a drag would: toward the panel shrinks
+  // it, away grows it. Home and End jump to the limits.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const grow = side === 'left' ? 'ArrowLeft' : 'ArrowRight'
+    const shrink = side === 'left' ? 'ArrowRight' : 'ArrowLeft'
+    let next: number | null = null
+    if (e.key === grow) next = currentWidth + KEYBOARD_STEP
+    else if (e.key === shrink) next = currentWidth - KEYBOARD_STEP
+    else if (e.key === 'Home') next = minWidth
+    else if (e.key === 'End') next = maxWidth
+    if (next === null) return
+    e.preventDefault()
+    onResize(Math.min(maxWidth, Math.max(minWidth, next)))
+  }
+
   return (
     <div
       onMouseDown={handleMouseDown}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
       className={cn(
         'absolute top-0 bottom-0 w-1 cursor-col-resize z-50',
         'hover:bg-accent/50 transition-colors',
+        'focus-visible:outline-none focus-visible:bg-accent',
         isDragging && 'bg-accent',
         side === 'left' ? 'left-0' : 'right-0',
       )}
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize panel"
+      aria-valuenow={Math.round(currentWidth)}
+      aria-valuemin={minWidth}
+      aria-valuemax={maxWidth}
+      aria-valuetext={`${Math.round(currentWidth)} pixels`}
     />
   )
 }

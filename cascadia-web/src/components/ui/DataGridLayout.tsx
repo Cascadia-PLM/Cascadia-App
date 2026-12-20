@@ -227,11 +227,18 @@ export function ColumnResizeHandle<T>({
     onResizeStart()
     header.getResizeHandler()(event)
   }
+  // A focusable separator is a control with a value: say the column's width,
+  // so a screen reader reads it on focus and announces each arrow-key nudge.
+  const width = header.getSize()
   return (
     <div
       role="separator"
       aria-orientation="vertical"
       aria-label={`Resize ${label} column`}
+      aria-valuenow={width}
+      aria-valuemin={MIN_COLUMN_WIDTH}
+      aria-valuemax={MAX_COLUMN_WIDTH}
+      aria-valuetext={`${width} pixels`}
       tabIndex={0}
       onMouseDown={start}
       onTouchStart={start}

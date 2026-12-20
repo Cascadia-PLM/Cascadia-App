@@ -53,6 +53,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -607,7 +608,7 @@ export function DocumentDetail({
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <ViewEditText
                           label="Item Number"
                           value={
@@ -671,7 +672,7 @@ export function DocumentDetail({
                               itemLabel="document"
                             />
                           )}
-                      </dl>
+                      </FieldList>
                     </CardContent>
                   </Card>
 
@@ -684,7 +685,7 @@ export function DocumentDetail({
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
-                      <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                      <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <ViewEditText
                           label="File Name"
                           value={
@@ -726,7 +727,7 @@ export function DocumentDetail({
                           mono
                           className="md:col-span-2"
                         />
-                      </dl>
+                      </FieldList>
                     </CardContent>
                   </Card>
                 </>
@@ -807,59 +808,61 @@ export function DocumentDetail({
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
-                    <CardContent className="space-y-3">
-                      {showForm && (
-                        <>
-                          <ViewEditStatic
-                            label="Created"
-                            value={
-                              currentDocument.createdAt
-                                ? new Date(
-                                    currentDocument.createdAt,
-                                  ).toLocaleDateString()
-                                : '-'
-                            }
-                          />
-                          <ViewEditStatic
-                            label="Last Modified"
-                            value={
-                              currentDocument.modifiedAt
-                                ? new Date(
-                                    currentDocument.modifiedAt,
-                                  ).toLocaleDateString()
-                                : '-'
-                            }
-                          />
-                        </>
-                      )}
-                      {!showForm && (
-                        <>
-                          <ViewEditStatic
-                            label="File ID"
-                            value={currentDocument.fileId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Storage Path"
-                            value={currentDocument.storagePath}
-                            mono
-                          />
-                        </>
-                      )}
-                      {!isCreateMode && (
-                        <>
-                          <ViewEditStatic
-                            label="Master ID"
-                            value={currentDocument.masterId}
-                            mono
-                          />
-                          <ViewEditStatic
-                            label="Document ID"
-                            value={currentDocument.id}
-                            mono
-                          />
-                        </>
-                      )}
+                    <CardContent>
+                      <FieldList className="space-y-3">
+                        {showForm && (
+                          <>
+                            <ViewEditStatic
+                              label="Created"
+                              value={
+                                currentDocument.createdAt
+                                  ? new Date(
+                                      currentDocument.createdAt,
+                                    ).toLocaleDateString()
+                                  : '-'
+                              }
+                            />
+                            <ViewEditStatic
+                              label="Last Modified"
+                              value={
+                                currentDocument.modifiedAt
+                                  ? new Date(
+                                      currentDocument.modifiedAt,
+                                    ).toLocaleDateString()
+                                  : '-'
+                              }
+                            />
+                          </>
+                        )}
+                        {!showForm && (
+                          <>
+                            <ViewEditStatic
+                              label="File ID"
+                              value={currentDocument.fileId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Storage Path"
+                              value={currentDocument.storagePath}
+                              mono
+                            />
+                          </>
+                        )}
+                        {!isCreateMode && (
+                          <>
+                            <ViewEditStatic
+                              label="Master ID"
+                              value={currentDocument.masterId}
+                              mono
+                            />
+                            <ViewEditStatic
+                              label="Document ID"
+                              value={currentDocument.id}
+                              mono
+                            />
+                          </>
+                        )}
+                      </FieldList>
                     </CardContent>
                   </CollapsibleContent>
                 </Card>

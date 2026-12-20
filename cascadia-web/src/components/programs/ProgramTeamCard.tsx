@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Shield, Trash2, UserPlus } from 'lucide-react'
 import type {
@@ -258,6 +258,7 @@ function AddMemberDialog({
   })
 
   const [userId, setUserId] = useState('')
+  const userLabelId = useId()
   const [role, setRole] = useState<ProgramMemberRole>('engineer')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -295,8 +296,9 @@ function AddMemberDialog({
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>User</Label>
+            <Label id={userLabelId}>User</Label>
             <SearchableSelect
+              aria-labelledby={userLabelId}
               value={userId}
               onValueChange={setUserId}
               options={candidates.map((u) => ({

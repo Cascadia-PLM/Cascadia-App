@@ -41,6 +41,7 @@ import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
+  FieldList,
   FormField,
   Tabs,
   TabsContent,
@@ -788,7 +789,7 @@ export function TestCaseDetail({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <ViewEditText
                   label="Item Number"
                   value={
@@ -868,7 +869,7 @@ export function TestCaseDetail({
                     />
                   )
                 )}
-              </dl>
+              </FieldList>
             </CardContent>
           </Card>
 
@@ -880,7 +881,7 @@ export function TestCaseDetail({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <ViewEditSelect
                   label="Test Type"
                   value={
@@ -930,7 +931,7 @@ export function TestCaseDetail({
                   rows={3}
                   className="md:col-span-2"
                 />
-              </dl>
+              </FieldList>
             </CardContent>
           </Card>
 
@@ -1050,7 +1051,7 @@ export function TestCaseDetail({
               </CardHeader>
               <CollapsibleContent>
                 <CardContent>
-                  <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <ViewEditStatic
                       label="Created"
                       value={
@@ -1085,7 +1086,7 @@ export function TestCaseDetail({
                         />
                       </>
                     )}
-                  </dl>
+                  </FieldList>
                 </CardContent>
               </CollapsibleContent>
             </Card>

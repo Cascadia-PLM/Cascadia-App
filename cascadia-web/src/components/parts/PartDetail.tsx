@@ -72,6 +72,7 @@ import {
   CardHeader,
   CardTitle,
   DropdownMenuItem,
+  FieldList,
   Tabs,
   TabsContent,
   TabsList,
@@ -853,7 +854,7 @@ export function PartDetail({
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
-                        <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           <ViewEditText
                             label="Item Number"
                             value={
@@ -913,7 +914,7 @@ export function PartDetail({
                                 itemLabel="part"
                               />
                             )}
-                        </dl>
+                        </FieldList>
                       </CardContent>
                     </Card>
 

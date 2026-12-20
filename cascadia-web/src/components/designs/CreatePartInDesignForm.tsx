@@ -8,6 +8,7 @@ import type { FormEvent } from 'react'
 import type { PartType } from '@cascadia/commons/items/types/part'
 import {
   Button,
+  FieldList,
   ViewEditNumber,
   ViewEditSelect,
   ViewEditText,
@@ -175,7 +176,7 @@ export function CreatePartInDesignForm({
 
   return (
     <form onSubmit={handleSubmit} data-testid="create-part-form">
-      <dl className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ViewEditText
           label="Item Number"
           value={itemNumber}
@@ -231,7 +232,7 @@ export function CreatePartInDesignForm({
             />
           </>
         )}
-      </dl>
+      </FieldList>
 
       {blocked && (
         <div className="flex items-start gap-2 mt-4 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">

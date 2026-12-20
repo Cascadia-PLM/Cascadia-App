@@ -16,6 +16,7 @@ import {
 import { z } from 'zod'
 import { MAX_ENRICHMENT_IMAGES } from '@cascadia/commons/items/enrichment/limits'
 import { FILE_CATEGORY_VALUES } from '@cascadia/commons/vault/file-categories'
+import { partTypeSchema } from '@cascadia/commons/items/types/part'
 import { tagged } from '../../adapter'
 import { readableItemTypes } from './shared'
 import type { FileCategory } from '@cascadia/commons/vault/file-categories'
@@ -42,6 +43,7 @@ import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { CheckoutService } from '@/services/CheckoutService'
+import { DesignTransferService } from '@/services/DesignTransferService'
 import { apiHandler, created, parseQuery } from '@/api/handler'
 import { itemUpdateSchemaFor } from '@/api/schemas'
 import { itemReadEchoFields } from '@/api/item-read-echo'
@@ -1347,6 +1349,63 @@ app.put(
         return {
           item: result.item,
           commit: result.commit,
+        }
+      },
+    ),
+  ),
+)
+
+/**
+ * Move an item from its design into another design of the same program,
+ * preserving its identity (id/masterId), files and history continuity.
+ *
+ * `childPolicy` is required and never defaults: `refuse` refuses when the item
+ * has outgoing BOM children; `detach` deletes outgoing BOM edges only, leaving
+ * the children unchanged in their own designs. Subtree moves are not offered.
+ *
+ * `partType` is an optional, explicit type change for a Part item. Omitted
+ * leaves the part's type unchanged (including into a Library target); a
+ * supplied value on a non-Part item is refused.
+ */
+const moveDesignSchema = z.object({
+  targetDesignId: z.string().uuid(),
+  childPolicy: z.enum(['refuse', 'detach']),
+  partType: partTypeSchema.optional(),
+})
+
+app.post(
+  '/:id/move-design',
+  adapt(
+    apiHandler<{ id: string }, z.infer<typeof moveDesignSchema>>(
+      { body: moveDesignSchema },
+      async ({ request, params, user, body }) => {
+        await requireItemAccess(user.id, params.id)
+        const item = await ItemService.findById(params.id)
+        if (!item) {
+          throw new NotFoundError('Item', params.id)
+        }
+
+        await requirePermission(
+          request,
+          getResourceType(item.itemType),
+          'update',
+        )
+        // The target design is named in the body, not the path, so charge its
+        // access explicitly — the move publishes the item into that program.
+        await requireDesignAccess(user.id, body.targetDesignId)
+
+        const result = await DesignTransferService.moveDesign(
+          params.id,
+          body.targetDesignId,
+          body.childPolicy,
+          user.id,
+          body.partType,
+        )
+
+        return {
+          item: result.item,
+          commit: result.commit,
+          detachedRelationships: result.detachedRelationshipIds,
         }
       },
     ),

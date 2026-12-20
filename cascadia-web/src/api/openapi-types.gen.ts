@@ -3346,6 +3346,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/move-design": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["postApiV1ItemsByIdMoveDesign"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/relationships": {
         parameters: {
             query?: never;
@@ -14045,6 +14061,35 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            400: components["responses"]["ValidationError"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["ServerError"];
+        };
+    };
+    postApiV1ItemsByIdMoveDesign: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    childPolicy: "refuse" | "detach";
+                    /** @enum {string} */
+                    partType?: "Manufacture" | "Purchase" | "Software" | "Phantom";
+                    /** Format: uuid */
+                    targetDesignId: string;
+                };
+            };
+        };
         responses: {
             400: components["responses"]["ValidationError"];
             401: components["responses"]["Unauthorized"];

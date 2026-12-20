@@ -12,6 +12,7 @@ import {
   itemRelationships,
   items,
   parts,
+  tags,
   vaultFiles,
 } from '../db/schema'
 import { notDeleted } from '../db/filters'
@@ -34,8 +35,10 @@ import {
 import { LifecycleService } from './LifecycleService'
 import { BranchService } from './BranchService'
 import { CommitService } from './CommitService'
+import { VersionResolver } from './VersionResolver'
 import { ThreadCacheService } from './ThreadCacheService'
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
+import type { PartType } from '@cascadia/commons/items/types/part'
 
 /**
  * How a design transfer resolves an item's outgoing BOM children.
@@ -46,14 +49,6 @@ import type { PersistedItem } from '@cascadia/commons/items/types/base'
  * separate, larger decision the owner has not made yet.
  */
 export type DesignTransferChildPolicy = 'refuse' | 'detach'
-
-/**
- * The `parts.partType` value a bought part carries
- * (`cascadia-commons/src/items/types/part.ts` `partTypeSchema`: Manufacture |
- * Purchase | Software | Phantom). Moving a Part into a Library design is the
- * make→buy decision, so the transfer reclassifies it Manufacture → Purchase.
- */
-const PURCHASE_PART_TYPE = 'Purchase'
 
 export interface DesignTransferResult {
   item: PersistedItem
@@ -89,10 +84,18 @@ export class DesignTransferService {
    * - no usages; cross-design references naming it are kept and re-pointed, but
    *   a reference already held by the target design is refused
    *   (`MOVE_DESIGN_REFERENCE_SAME_DESIGN`),
+   * - no tag on the source design whose commit baseline includes the item
+   *   (`MOVE_DESIGN_TAG_INCLUDES_ITEM`) — moving out from under a baseline
+   *   would silently change what that baseline means,
    * - source and target in the same program,
    * - target design exists, is not archived, has a `main` branch and admits
    *   the item (its branch-protection verdict),
    * - target has no `(itemNumber, revision, itemType)` collision.
+   *
+   * `partType` is an optional, explicit type change for a `Part` item: omitted
+   * leaves the part's type unchanged (including into a Library target); a
+   * supplied value equal to the current one records no change; a supplied
+   * value on a non-Part item is refused (`MOVE_DESIGN_PART_TYPE_NOT_PART`).
    *
    * The whole write is one transaction: a failure at any step rolls the move,
    * the edge detach, the reference re-point and the event log back together.
@@ -102,6 +105,7 @@ export class DesignTransferService {
     targetDesignId: string,
     childPolicy: DesignTransferChildPolicy,
     userId: string,
+    partType?: PartType,
   ): Promise<DesignTransferResult> {
     // Reads and validations run against the pool; the write below is a single
     // transaction. This matches ItemService.update's read-then-write shape —
@@ -109,6 +113,22 @@ export class DesignTransferService {
     const item = await ItemService.findById(itemId)
     if (!item) {
       throw new NotFoundError('Item', itemId, { operation: 'moveDesign' })
+    }
+
+    // A `partType` request only means anything for a Part row; refuse it on
+    // every other item type before any other check, with a stable code.
+    if (partType !== undefined && item.itemType !== 'Part') {
+      throw new ValidationError(
+        `partType can only be set when moving a Part item`,
+        [
+          {
+            field: 'partType',
+            message: 'partType is only valid for Part items',
+            code: 'MOVE_DESIGN_PART_TYPE_NOT_PART',
+          },
+        ],
+        { operation: 'moveDesign', itemId },
+      )
     }
 
     // A design-less item (ChangeOrder, Tool, PhysicalPart, …) has no design to
@@ -163,6 +183,38 @@ export class DesignTransferService {
       throw new NotFoundError('Design', item.designId, {
         operation: 'moveDesign',
       })
+    }
+
+    // A tag on the source design names an auditable baseline. Moving the item
+    // out from under a baseline whose commit history includes it would change
+    // what that baseline means, so refuse before any write. `getItemAtTag`
+    // resolves the item only when the tag's commit ancestry actually includes
+    // a version of it — a tag made before the item existed, or on another
+    // design, resolves to null and must not block.
+    const sourceTags = await db
+      .select({ id: tags.id, name: tags.name })
+      .from(tags)
+      .where(eq(tags.designId, item.designId))
+    for (const tag of sourceTags) {
+      const atTag = await VersionResolver.getItemAtTag(item.masterId, tag.id)
+      if (atTag) {
+        throw new ValidationError(
+          `Cannot move item '${item.itemNumber}': tag '${tag.name}' on the source design includes this item`,
+          [
+            {
+              field: 'itemId',
+              message: 'a tag on the source design includes this item',
+              code: 'MOVE_DESIGN_TAG_INCLUDES_ITEM',
+            },
+          ],
+          {
+            operation: 'moveDesign',
+            itemId,
+            tagId: tag.id,
+            tagName: tag.name,
+          },
+        )
+      }
     }
 
     const targetDesign = await db
@@ -511,22 +563,22 @@ export class DesignTransferService {
       )
     }
 
-    // Moving a Part into a Library design is the make→buy decision: the part
-    // is reclassified Manufacture → Purchase in the same transaction. A
-    // non-Library target, or a Part already Purchase, changes nothing.
+    // An explicit `partType` rides the move in the same transaction. Omitted
+    // leaves the part's type unchanged (including into a Library target); a
+    // supplied value equal to the current one records no change.
     let partTypeChange: { oldValue: string | null; newValue: string } | null =
       null
-    if (item.itemType === 'Part' && targetDesign.designType === 'Library') {
+    if (partType !== undefined) {
       const currentPartType = await db
         .select({ partType: parts.partType })
         .from(parts)
         .where(eq(parts.itemId, itemId))
         .limit(1)
         .then((rows) => rows.at(0)?.partType ?? null)
-      if (currentPartType !== PURCHASE_PART_TYPE) {
+      if (currentPartType !== partType) {
         partTypeChange = {
           oldValue: currentPartType,
-          newValue: PURCHASE_PART_TYPE,
+          newValue: partType,
         }
       }
     }
@@ -599,9 +651,9 @@ export class DesignTransferService {
         }
 
         // One transfer commit on the target's main branch re-anchors history. It
-        // carries the designId change, the partType reclassification (when the
-        // target is a Library), and any detached BOM lines; the pre-move commits
-        // stay in the source design.
+        // carries the designId change, the explicit partType change (when
+        // supplied), and any detached BOM lines; the pre-move commits stay in
+        // the source design.
         const commit = await CommitService.create(
           {
             branchId: targetMainBranch.id,
@@ -662,7 +714,7 @@ export class DesignTransferService {
             .where(eq(designCrossReferences.referencedItemId, itemId))
         }
 
-        // The make→buy reclassification, applied with the move in one write.
+        // The explicit partType change, applied with the move in one write.
         if (partTypeChange) {
           await tx
             .update(parts)
@@ -700,8 +752,8 @@ export class DesignTransferService {
           itemId,
           ...outgoingBom.map((e) => e.targetId),
         ])
-        // Return the post-move row (with the partType reclassification applied)
-        // rather than the pre-move snapshot captured above.
+        // Return the post-move row (with any partType change applied) rather
+        // than the pre-move snapshot captured above.
         const refreshed = await ItemService.findById(itemId)
         return refreshed ? { ...result, item: refreshed } : result
       })

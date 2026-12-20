@@ -146,6 +146,36 @@ describe('DesignTransferService', () => {
     return item
   }
 
+  async function insertDocument(options?: {
+    designId?: string
+    itemNumber?: string
+    revision?: string
+    state?: string
+  }) {
+    const masterId = randomUUID()
+    return takeFirst(
+      await testDb.db
+        .insert(items)
+        .values({
+          masterId,
+          itemNumber: options?.itemNumber ?? uniqueNumber('D'),
+          revision: options?.revision ?? '-',
+          itemType: 'Document',
+          name: 'Test Document',
+          state: options?.state ?? 'Draft',
+          designId: options?.designId ?? sourceDesignId,
+          usageOf: null,
+          sysmlType: 'DocumentDefinition',
+          metamodel: 'cascadia',
+          isCurrent: true,
+          inDesignStructure: true,
+          createdBy: user.id,
+          modifiedBy: user.id,
+        })
+        .returning(),
+    )
+  }
+
   async function insertBomEdge(sourceId: string, targetId: string) {
     return takeFirst(
       await testDb.db
@@ -367,26 +397,25 @@ describe('DesignTransferService', () => {
         .find((f) => f.fieldName === 'bom_removed')
       expect(bomRemoved).toBeDefined()
 
-      // The make→buy reclassification rides the same transfer commit.
+      // Without an explicit partType the part's type is unchanged, and no
+      // partType field change rides the transfer commit.
       const partRow = await testDb.db
         .select({ partType: parts.partType })
         .from(parts)
         .where(eq(parts.itemId, parent.id))
         .limit(1)
         .then((rows) => rows.at(0))
-      expect(partRow!.partType).toBe('Purchase')
+      expect(partRow!.partType).toBe('Manufacture')
 
       const partTypeChange = history
         .flatMap((h) => h.fieldChanges)
         .find((f) => f.fieldName === 'partType')
-      expect(partTypeChange).toBeDefined()
-      expect(partTypeChange!.newValue).toBe('Purchase')
-      expect(partTypeChange!.oldValue).toBe('Manufacture')
+      expect(partTypeChange).toBeUndefined()
     })
   })
 
-  describe('partType reclassification', () => {
-    it('reclassifies Manufacture → Purchase when moving to a Library design', async () => {
+  describe('partType', () => {
+    it('leaves partType unchanged (no field change) without an explicit partType, into a Library design', async () => {
       const item = await insertPart()
       const result = await DesignTransferService.moveDesign(
         item.id,
@@ -401,13 +430,45 @@ describe('DesignTransferService', () => {
         .where(eq(parts.itemId, item.id))
         .limit(1)
         .then((rows) => rows.at(0))
+      expect(partRow!.partType).toBe('Manufacture')
+
+      // The returned item (re-read after the move) carries the unchanged partType.
+      const returned = result.item as unknown as { partType?: string }
+      expect(returned.partType).toBe('Manufacture')
+
+      // No partType field change was recorded.
+      const history = await CommitService.getItemCommits(
+        item.masterId,
+        targetDesignId,
+      )
+      expect(
+        history
+          .flatMap((h) => h.fieldChanges)
+          .some((f) => f.fieldName === 'partType'),
+      ).toBe(false)
+    })
+
+    it('applies an explicit partType and records the change', async () => {
+      const item = await insertPart()
+      const result = await DesignTransferService.moveDesign(
+        item.id,
+        targetDesignId,
+        'detach',
+        user.id,
+        'Purchase',
+      )
+
+      const partRow = await testDb.db
+        .select({ partType: parts.partType })
+        .from(parts)
+        .where(eq(parts.itemId, item.id))
+        .limit(1)
+        .then((rows) => rows.at(0))
       expect(partRow!.partType).toBe('Purchase')
 
-      // The returned item (re-read after the move) carries the new partType.
       const returned = result.item as unknown as { partType?: string }
       expect(returned.partType).toBe('Purchase')
 
-      // The transfer commit records the partType change.
       const history = await CommitService.getItemCommits(
         item.masterId,
         targetDesignId,
@@ -418,6 +479,63 @@ describe('DesignTransferService', () => {
       expect(change).toBeDefined()
       expect(change!.oldValue).toBe('Manufacture')
       expect(change!.newValue).toBe('Purchase')
+    })
+
+    it('records no partType change when the supplied value equals the current one', async () => {
+      const item = await insertPart({ partType: 'Purchase' })
+
+      await DesignTransferService.moveDesign(
+        item.id,
+        targetDesignId,
+        'detach',
+        user.id,
+        'Purchase',
+      )
+
+      const partRow = await testDb.db
+        .select({ partType: parts.partType })
+        .from(parts)
+        .where(eq(parts.itemId, item.id))
+        .limit(1)
+        .then((rows) => rows.at(0))
+      expect(partRow!.partType).toBe('Purchase')
+
+      const history = await CommitService.getItemCommits(
+        item.masterId,
+        targetDesignId,
+      )
+      expect(
+        history
+          .flatMap((h) => h.fieldChanges)
+          .some((f) => f.fieldName === 'partType'),
+      ).toBe(false)
+    })
+
+    it('rejects an explicit partType for a non-Part item', async () => {
+      const document = await insertDocument()
+
+      await expect(
+        DesignTransferService.moveDesign(
+          document.id,
+          targetDesignId,
+          'detach',
+          user.id,
+          'Purchase',
+        ),
+      ).rejects.toMatchObject({
+        fieldErrors: expect.arrayContaining([
+          expect.objectContaining({ code: 'MOVE_DESIGN_PART_TYPE_NOT_PART' }),
+        ]),
+      })
+
+      // Nothing changed.
+      const still = await testDb.db
+        .select()
+        .from(items)
+        .where(eq(items.id, document.id))
+        .limit(1)
+        .then((rows) => rows.at(0))
+      expect(still!.designId).toBe(sourceDesignId)
     })
 
     it('preserves partType when moving to a non-Library design', async () => {
@@ -447,7 +565,6 @@ describe('DesignTransferService', () => {
         .then((rows) => rows.at(0))
       expect(partRow!.partType).toBe('Manufacture')
 
-      // No partType field change was recorded for a non-Library move.
       const history = await CommitService.getItemCommits(
         item.masterId,
         otherEngineering.id,
@@ -458,34 +575,136 @@ describe('DesignTransferService', () => {
           .some((f) => f.fieldName === 'partType'),
       ).toBe(false)
     })
+  })
 
-    it('is a no-op when the part is already Purchase', async () => {
-      const item = await insertPart({ partType: 'Purchase' })
+  describe('tag baselines', () => {
+    it('refuses a move when a source-design tag includes the item', async () => {
+      const item = await insertPart()
+      const sourceMain = await BranchService.getMainBranch(sourceDesignId)
+      await CommitService.create(
+        {
+          branchId: sourceMain!.id,
+          message: 'Part created',
+          itemChanges: [{ itemId: item.id, changeType: 'added' }],
+        },
+        user.id,
+      )
+      await DesignService.createTag(
+        sourceDesignId,
+        { name: 'baseline-v1', tagType: 'baseline' },
+        user.id,
+      )
 
-      await DesignTransferService.moveDesign(
+      await expect(
+        DesignTransferService.moveDesign(
+          item.id,
+          targetDesignId,
+          'detach',
+          user.id,
+        ),
+      ).rejects.toMatchObject({
+        fieldErrors: expect.arrayContaining([
+          expect.objectContaining({ code: 'MOVE_DESIGN_TAG_INCLUDES_ITEM' }),
+        ]),
+      })
+
+      // Nothing was written: the item still lives in the source design.
+      const still = await testDb.db
+        .select()
+        .from(items)
+        .where(eq(items.id, item.id))
+        .limit(1)
+        .then((rows) => rows.at(0))
+      expect(still!.designId).toBe(sourceDesignId)
+    })
+
+    it('does not block a source-design tag whose baseline predates the item', async () => {
+      const sourceMain = await BranchService.getMainBranch(sourceDesignId)
+      // An empty baseline committed before the item existed: the tag's commit
+      // ancestry does not include the item, so the tag must not block.
+      await CommitService.create(
+        {
+          branchId: sourceMain!.id,
+          message: 'empty baseline',
+          itemChanges: [],
+        },
+        user.id,
+      )
+      await DesignService.createTag(
+        sourceDesignId,
+        { name: 'empty-baseline', tagType: 'baseline' },
+        user.id,
+      )
+
+      const item = await insertPart()
+      await CommitService.create(
+        {
+          branchId: sourceMain!.id,
+          message: 'Part created',
+          itemChanges: [{ itemId: item.id, changeType: 'added' }],
+        },
+        user.id,
+      )
+
+      const result = await DesignTransferService.moveDesign(
         item.id,
         targetDesignId,
         'detach',
         user.id,
       )
+      expect(result.commit.id).toBeTruthy()
 
-      const partRow = await testDb.db
-        .select({ partType: parts.partType })
-        .from(parts)
-        .where(eq(parts.itemId, item.id))
+      const moved = await testDb.db
+        .select()
+        .from(items)
+        .where(eq(items.id, item.id))
         .limit(1)
         .then((rows) => rows.at(0))
-      expect(partRow!.partType).toBe('Purchase')
+      expect(moved!.designId).toBe(targetDesignId)
+    })
 
-      const history = await CommitService.getItemCommits(
-        item.masterId,
-        targetDesignId,
+    it('does not block a tag on another design', async () => {
+      const otherDesign = await DesignService.create(
+        {
+          programId,
+          name: 'Tagged Design',
+          code: `TAG-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        user.id,
       )
-      expect(
-        history
-          .flatMap((h) => h.fieldChanges)
-          .some((f) => f.fieldName === 'partType'),
-      ).toBe(false)
+      const otherMain = await BranchService.getMainBranch(otherDesign.id)
+      const otherItem = await insertPart({ designId: otherDesign.id })
+      await CommitService.create(
+        {
+          branchId: otherMain!.id,
+          message: 'Other part created',
+          itemChanges: [{ itemId: otherItem.id, changeType: 'added' }],
+        },
+        user.id,
+      )
+      await DesignService.createTag(
+        otherDesign.id,
+        { name: 'other-baseline', tagType: 'baseline' },
+        user.id,
+      )
+
+      const item = await insertPart()
+      const result = await DesignTransferService.moveDesign(
+        item.id,
+        targetDesignId,
+        'detach',
+        user.id,
+      )
+      expect(result.commit.id).toBeTruthy()
+
+      const moved = await testDb.db
+        .select()
+        .from(items)
+        .where(eq(items.id, item.id))
+        .limit(1)
+        .then((rows) => rows.at(0))
+      expect(moved!.designId).toBe(targetDesignId)
     })
   })
 

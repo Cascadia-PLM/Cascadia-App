@@ -171,6 +171,7 @@ An npm workspace of four packages with a one-way dependency graph, a module that
 - **Item types** are defined in code, with a Zod schema, a table and a registered handler. See [adding item types](./docs/development/adding-item-types.md).
 - **Extensions** react to domain events in three phases: guard an operation, join its transaction, or consume it afterwards. See [writing extensions](./docs/development/writing-extensions.md).
 - **Integrations** use the [REST API](./docs/api/README.md), signed [webhooks](./docs/features/webhooks.md) or the [MCP server](./docs/features/mcp.md).
+- **Claude Code** can find existing parts and check CAD work in, with the [Cascadia plugin](./docs/features/claude-code-plugin.md): `/plugin install cascadia --marketplace Cascadia-PLM/Cascadia-App`.
 
 ## Documentation
 

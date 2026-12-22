@@ -137,10 +137,10 @@ async function waitForJob(jobId, what, timeout) {
 // --------------------------------------------------------------- searching
 
 /**
- * The spellings to try for one search. Cascadia matches whole words by how
- * they start, and "M5×16mm" is stored as the words "M5" and "16mm" while
- * "M5x16mm" is one word. So a size is tried as typed and with its × or x
- * turned into a space.
+ * The spellings to try for one search, for a Cascadia whose own search does not
+ * yet match a size however it is written. It matches words by how they start,
+ * and "M5×16mm" is stored as the words "M5" and "16mm" while "M5x16mm" is one
+ * word. So a size is tried as typed and with its × or x turned into a space.
  */
 function searchSpellings(text) {
   const spaced = text.replace(/(\d)\s*[x×*]\s*(?=\d)/gi, '$1 ')
@@ -161,7 +161,7 @@ async function searchParts(text) {
 
 /**
  * The part with exactly this number. By column filter, not by search: a search
- * drops the dots and slashes from a number such as "AB.100/2" and misses it.
+ * also finds longer numbers, and in an older Cascadia misses "AB.100/2".
  */
 async function findByNumber(itemNumber) {
   const { items } = await api('GET', '/items', {

@@ -30,6 +30,7 @@ import {
 } from '../../db/schema'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
 import { getTypeHandler } from '../type-handlers'
+import { itemTextCondition } from './item-text-search'
 // Registers the handlers this file reads the extension tables from.
 import '../type-handlers/init'
 import type { AccessScope } from '../../db/filters'
@@ -38,6 +39,7 @@ import type { BaseItem } from '@cascadia/commons/items/types/base'
 import { paginatedOrderBy } from '@/db/paginated-order'
 
 export interface SearchCriteria {
+  /** Free text over item number and name — see `itemTextCondition`. */
   query?: string
   state?: string
   createdBy?: string
@@ -71,7 +73,7 @@ export interface SearchCriteria {
     string | Array<string> | { min?: number; max?: number }
   >
 
-  // Global search (ILIKE across multiple columns)
+  /** The same free text as `query`, under the name the grids send. */
   globalSearch?: string
 }
 
@@ -193,36 +195,11 @@ export class ItemSearchService {
     const searchAccessScope = accessScopeCondition(criteria.accessScope)
     if (searchAccessScope) conditions.push(searchAccessScope)
 
-    // Global search: full-text search for 3+ chars, ILIKE fallback for short queries
-    if (criteria.globalSearch && criteria.globalSearch.trim()) {
-      const term = criteria.globalSearch.trim()
-
-      if (term.length >= 3) {
-        // Build tsquery with prefix matching: "PRT 001" -> "PRT:* & 001:*"
-        const words = term
-          .replace(/[^a-zA-Z0-9\s\-_]/g, '') // Strip tsquery-unsafe characters
-          .split(/\s+/)
-          .filter(Boolean)
-        if (words.length === 0) {
-          // A term that is nothing but punctuation matches nothing, rather
-          // than falling through and matching everything.
-          conditions.push(sql`false`)
-        } else {
-          const tsquery = words.map((w) => `${w}:*`).join(' & ')
-          conditions.push(
-            sql`to_tsvector('simple', coalesce(${items.itemNumber}, '') || ' ' || coalesce(${items.name}, ''))
-              @@ to_tsquery('simple', ${tsquery})`,
-          )
-        }
-      } else {
-        const searchTerm = likeContains(term)
-        conditions.push(
-          or(
-            ilike(items.itemNumber, searchTerm),
-            ilike(items.name, searchTerm),
-          ) as SQL<unknown>,
-        )
-      }
+    // `query` and `globalSearch` are the same condition under two names. When
+    // both are set each applies, as in `VersionResolver.itemFilterConditions`.
+    for (const text of new Set([criteria.query, criteria.globalSearch])) {
+      const textCondition = itemTextCondition(text)
+      if (textCondition) conditions.push(textCondition)
     }
 
     // Column filters
@@ -402,33 +379,12 @@ export class ItemSearchService {
       accessScope?: AccessScope | null
     },
   ): Promise<Array<BaseItem>> {
-    if (!query || query.length < 2) {
+    if (query.trim().length < 2) {
       return []
     }
 
-    // Full-text search for 3+ chars, ILIKE fallback for short queries
-    let searchCondition
-    if (query.length >= 3) {
-      const words = query
-        .replace(/[^a-zA-Z0-9\s\-_]/g, '') // Strip tsquery-unsafe characters
-        .split(/\s+/)
-        .filter(Boolean)
-      if (words.length === 0) {
-        return []
-      }
-      const tsquery = words.map((w) => `${w}:*`).join(' & ')
-      searchCondition = sql`to_tsvector('simple', coalesce(${items.itemNumber}, '') || ' ' || coalesce(${items.name}, ''))
-        @@ to_tsquery('simple', ${tsquery})`
-    } else {
-      const searchTerm = likeContains(query)
-      searchCondition = or(
-        ilike(items.itemNumber, searchTerm),
-        ilike(items.name, searchTerm),
-      )
-    }
-
     const conditions = [
-      searchCondition,
+      itemTextCondition(query),
       notDeleted(),
       moduleVisibleItemsCondition(),
     ]
@@ -513,13 +469,8 @@ export class ItemSearchService {
     const globalAccessScope = accessScopeCondition(criteria.accessScope)
     if (globalAccessScope) conditions.push(globalAccessScope)
 
-    const textCondition = this.buildTextSearchCondition(criteria.query)
-    if (textCondition === 'no-match') {
-      return { items: [], total: 0 }
-    }
-    if (textCondition) {
-      conditions.push(textCondition)
-    }
+    const textCondition = itemTextCondition(criteria.query)
+    if (textCondition) conditions.push(textCondition)
 
     if (criteria.columnFilters) {
       for (const [columnId, filterValue] of Object.entries(
@@ -585,38 +536,6 @@ export class ItemSearchService {
   // ============================================================================
   // Private Helper Methods
   // ============================================================================
-
-  /**
-   * Free-text condition over itemNumber and name: prefix-matched full-text
-   * for 3+ chars (with tsquery-unsafe characters stripped), ILIKE for
-   * shorter terms. Returns `'no-match'` when sanitising removed the whole
-   * term — such a query can match nothing, not everything.
-   */
-  private static buildTextSearchCondition(
-    query: string | undefined,
-  ): SQL<unknown> | 'no-match' | null {
-    const term = query?.trim()
-    if (!term) return null
-
-    if (term.length >= 3) {
-      const words = term
-        .replace(/[^a-zA-Z0-9\s\-_]/g, '') // Strip tsquery-unsafe characters
-        .split(/\s+/)
-        .filter(Boolean)
-      if (words.length === 0) {
-        return 'no-match'
-      }
-      const tsquery = words.map((w) => `${w}:*`).join(' & ')
-      return sql`to_tsvector('simple', coalesce(${items.itemNumber}, '') || ' ' || coalesce(${items.name}, ''))
-        @@ to_tsquery('simple', ${tsquery})`
-    }
-
-    const searchTerm = likeContains(term)
-    return or(
-      ilike(items.itemNumber, searchTerm),
-      ilike(items.name, searchTerm),
-    ) as SQL<unknown>
-  }
 
   /** Column filters available on the cross-type search grid. */
   private static buildGlobalFilterCondition(

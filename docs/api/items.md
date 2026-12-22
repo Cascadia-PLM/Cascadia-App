@@ -33,7 +33,7 @@ Lists items with optional version context (branch, commit, or tag). Requires aut
 | `tag`                | UUID    | No          | -       | View items at a tagged version                                                   |
 | `itemType`           | string  | No          | -       | Filter by type: `Part`, `Document`, `Requirement`, `Task`, `ChangeOrder`         |
 | `state`              | string  | No          | -       | Filter by lifecycle state                                                        |
-| `search`             | string  | No          | -       | Full-text search query                                                           |
+| `search`             | string  | No          | -       | Text to find in the item number and name                                         |
 | `includeDeleted`     | boolean | No          | `false` | Include soft-deleted items                                                       |
 | `limit`              | integer | No          | `100`   | Maximum results (1-500)                                                          |
 | `offset`             | integer | No          | `0`     | Pagination offset                                                                |
@@ -121,7 +121,7 @@ curl /api/v1/items?designId=UUID&branch=eco/ECO-2024-001
 # Search across all items in a design
 curl /api/v1/items?designId=UUID&search=motor&limit=20
 
-# Without designId, falls back to legacy search
+# Without designId, searches the current items of every design you can access
 curl /api/v1/items?itemType=Part&search=motor
 
 # What each item on an ECO branch has attached

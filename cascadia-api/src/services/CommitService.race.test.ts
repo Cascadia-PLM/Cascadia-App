@@ -52,6 +52,12 @@ import { ItemService } from '@/items/services/ItemService'
 // Import to register item types
 import '@/items/registerItemTypes.server'
 
+// What a write to a change-order branch imports when it gets there. Here all
+// of it is loaded first, so that several at once race for the branch and not
+// for a module the test runner is still evaluating.
+import '@/items/services/ChangeOrderService'
+import '@/lifecycles/LifecycleInstanceService'
+
 describe('CommitService — commits on one branch under real concurrency', () => {
   const concurrent = new ConcurrentTestDatabase()
 

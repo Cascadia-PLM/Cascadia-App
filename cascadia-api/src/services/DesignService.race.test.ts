@@ -26,6 +26,10 @@ import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { domainEvents } from '@/db/schema'
 import { ConflictError, ValidationError } from '@/errors'
 
+// What a move imports when it gets there. Loaded first, so that two at once
+// race for the design and not for a module the test runner is still evaluating.
+import '@/auth/design-authority'
+
 const ROUNDS = 6
 
 describe('DesignService — moves between programs under real concurrency', () => {

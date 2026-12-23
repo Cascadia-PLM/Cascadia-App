@@ -357,7 +357,14 @@ When you meet it, in this order:
 Work that may fail without failing the write (a best-effort `try`/`catch`) needs
 a savepoint of its own, `tx.transaction(async (savepoint) => …)`, with every
 query on `savepoint`. PostgreSQL refuses everything after a failed statement
-until the savepoint around it is rolled back.
+until the savepoint around it is rolled back. Rethrow a failure for which
+`isConcurrencyFailure` (`cascadia-api/src/db/retry.ts`) is true: a deadlock or a
+serialization failure undid the work for another transaction's sake, and the
+whole write has to be sent again.
+
+Open savepoints on one `tx` one after another, not in a `Promise.all`. They
+share a connection, so the second would be inside the first and go with it when
+the first is rolled back.
 
 `currentTransaction()` finds the transaction without a parameter. It is for the
 two shared caches (`items/registry.ts`, `extensions/enablement.ts`) and for

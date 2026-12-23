@@ -11,6 +11,9 @@
  * transaction's connection a failed query refuses every one after it, the
  * COMMIT included, so the courtesy needs a savepoint to stay one.
  *
+ * A failure that was another transaction's doing is not one to go on after: the
+ * write is refused as a whole, and has its commit when it is sent again.
+ *
  * And a cache is told of a write when there is a write to be told of: a reader
  * who comes back before the commit finds the old rows and stores them again,
  * with nothing left to invalidate them.
@@ -34,9 +37,11 @@ import type { TransactionClient } from '@/db'
 import { createDesign, createPart } from '@/__tests__/fixtures/pool-scenarios'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { db } from '@/db'
+import { isConcurrencyFailure } from '@/db/retry'
 import { items, threadPathCache } from '@/db/schema'
 import { ItemService } from '@/items/services/ItemService'
 import { BranchService } from '@/services/BranchService'
+import { CommitService } from '@/services/CommitService'
 import { ThreadCacheService } from '@/services/ThreadCacheService'
 import { ThreadService } from '@/services/ThreadService'
 import { UsageService } from '@/services/UsageService'
@@ -120,6 +125,62 @@ describe('a failure the write was written to survive', () => {
     )
 
     expect(await storedItem(usage.id)).toEqual({ name: 'Bracket' })
+  })
+})
+
+/**
+ * The two refusals that are about the moment and not about the query: another
+ * transaction was in the way. Sent again, the same write succeeds, so none of
+ * it may stay behind without its commit.
+ */
+describe.each([
+  ['a deadlock', '40P01'],
+  ['a serialization failure', '40001'],
+])('%s while a write is being recorded', (_what, code) => {
+  /** Lose to another transaction, on the connection the commit is written on. */
+  function loseWhileRecording(): void {
+    vi.spyOn(CommitService, 'create').mockImplementation(
+      async (_input, _userId, tx) => {
+        await tx!.execute(
+          sql.raw(
+            `do $$ begin raise exception using errcode = '${code}'; end $$`,
+          ),
+        )
+        throw new Error('the database raised nothing')
+      },
+    )
+  }
+
+  it('refuses a new item and leaves none', async () => {
+    const scope = await concurrent.seedScope('lost-race')
+    loseWhileRecording()
+
+    await expect(createPart(scope)).rejects.toSatisfy(isConcurrencyFailure)
+
+    const stored = await concurrent.db
+      .select({ id: items.id })
+      .from(items)
+      .where(eq(items.designId, scope.designId))
+    expect(stored).toEqual([])
+  })
+
+  it('refuses an edit and leaves the item as it was', async () => {
+    const scope = await concurrent.seedScope('lost-race')
+    const part = await createPart(scope, { name: 'Bracket' })
+    const wholeRow = () =>
+      concurrent.db.select().from(items).where(eq(items.id, part.id))
+    const before = await wholeRow()
+    loseWhileRecording()
+
+    await expect(
+      ItemService.update<Part>(
+        part.id,
+        { name: 'Bracket, left' },
+        scope.user.id,
+      ),
+    ).rejects.toSatisfy(isConcurrencyFailure)
+
+    expect(await wholeRow()).toEqual(before)
   })
 })
 

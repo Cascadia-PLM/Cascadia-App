@@ -35,13 +35,14 @@ import { MaterializationService } from './materialize'
 import { DesignSessionService } from './session-service'
 import { beginVariant, reconcileVariant } from './variant'
 import { findBomNode } from './bom-mutations'
+import type { MaterializationActor } from './materialize-access'
 import type { BomNodeDraft, DesignArtifacts } from './types'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { ValidationError } from '@/errors'
-import { itemRelationships, items, programs } from '@/db/schema'
+import { itemRelationships, items, programMembers, programs } from '@/db/schema'
 import { designSessionFiles } from '@/db/schema/design-engine'
 
 import '@/items/registerItemTypes.server'
@@ -260,6 +261,7 @@ describe('reconcileVariant', () => {
 describe('variant sessions', () => {
   const testDb = new TestDatabase()
   let user: TestUser
+  let actor: MaterializationActor
   let programId: string
 
   beforeAll(async () => {
@@ -273,7 +275,8 @@ describe('variant sessions', () => {
 
   beforeEach(async () => {
     await testDb.beginTransaction()
-    user = await insertTestUser(testDb.db)
+    user = (await insertTestUserWithRole(testDb.db, 'Power User')).user
+    actor = { userId: user.id, keyScope: null }
     const [program] = await testDb.db
       .insert(programs)
       .values({
@@ -283,6 +286,13 @@ describe('variant sessions', () => {
       })
       .returning()
     programId = program!.id
+    await testDb.db.insert(programMembers).values({
+      programId,
+      userId: user.id,
+      role: 'lead',
+      canCreateEco: true,
+      canManageDesigns: true,
+    })
   })
 
   afterEach(async () => {
@@ -307,7 +317,7 @@ describe('variant sessions', () => {
     await DesignSessionService.updateArtifacts(session.id, artifacts)
     const result = await MaterializationService.execute(
       { ...session, artifacts },
-      user.id,
+      actor,
     )
     return { sessionId: session.id, result }
   }
@@ -394,7 +404,7 @@ describe('variant sessions', () => {
 
     const result = await MaterializationService.execute(
       { ...variant, artifacts },
-      user.id,
+      actor,
     )
 
     // A design of its own.
@@ -476,7 +486,7 @@ describe('variant sessions', () => {
 
     const result = await MaterializationService.execute(
       { ...variant, artifacts },
-      user.id,
+      actor,
     )
 
     const shared = new Map(

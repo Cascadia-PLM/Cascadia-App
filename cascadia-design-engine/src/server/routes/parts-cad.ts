@@ -17,7 +17,8 @@ import { JobService } from '@/jobs/JobService'
 import { assertCadConversionEnabled } from '@/jobs/definitions/conversion/mode'
 import { apiHandler, created } from '@/api/handler'
 
-import { requireItemAccess } from '@/auth/access'
+import { requireFileAccess, requireItemAccess } from '@/auth/access'
+import { requireItemFileMutation } from '@/vault/file-mutation-policy'
 import { NotFoundError, ValidationError } from '@/errors'
 
 /**
@@ -76,9 +77,10 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof generateCadSchema>>(
       { body: generateCadSchema },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
         const { id } = params
-        await requireItemAccess(user.id, id)
+        // The job attaches what it generates to the part, as an upload would
+        const { branch } = await requireItemFileMutation(request, id, user.id)
         const item = await ItemService.findById(id)
         if (!item) {
           throw new NotFoundError('Part', id)
@@ -94,9 +96,9 @@ app.post(
 
         const { method, template, parameters, units } = body
 
-        // Resolve the branch ID — use item's branchId if set, otherwise
-        // look up the main branch for the design
-        let branchId = (item as any).branchId as string | null
+        // The branch the part was just found editable on, else its design's
+        // main
+        let branchId = branch?.branchId ?? null
         if (!branchId && part.designId) {
           const mainBranch = await BranchService.getMainBranch(part.designId)
           branchId = mainBranch?.id ?? null
@@ -210,17 +212,15 @@ app.post(
   adapt(
     apiHandler<{ id: string }, { vaultFileId: string }>(
       { body: z.object({ vaultFileId: z.string().uuid() }) },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
         const { id } = params
         // 503 when the deployment runs no converter (CAD_CONVERTER=off).
         assertCadConversionEnabled()
-        await requireItemAccess(user.id, id)
-        const item = await ItemService.findById(id)
-        if (!item) {
-          throw new NotFoundError('Part', id)
-        }
-
+        // As `POST /files/:id/convert` asks: the source has to be readable,
+        // and the part, which gains the mesh, editable.
+        const { branch } = await requireItemFileMutation(request, id, user.id)
         const { vaultFileId } = body
+        await requireFileAccess(vaultFileId, user.id)
 
         // Submit the conversion job (STEP -> GLB/STL). Which converter runs
         // it is the deployment's CAD_CONVERTER setting, not this route's.
@@ -229,6 +229,7 @@ app.post(
           {
             vaultFileId,
             itemId: id,
+            outputBranchId: branch?.branchId ?? null,
             outputFormat: 'stl',
             meshQuality: 'standard',
             decompose: false,

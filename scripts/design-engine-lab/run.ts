@@ -421,7 +421,10 @@ async function main() {
       log(
         `  before materialization: ${staged.length} staged file(s), session design ${session?.materializedDesignId ?? 'none'}, ${liveItemsBefore.length} live item(s) in the lab program`,
       )
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, {
+        userId: user.id,
+        keyScope: null,
+      })
       timings.materialization = Date.now() - t0
       record('materialization', {
         type: 'materialized',

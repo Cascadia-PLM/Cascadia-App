@@ -22,7 +22,8 @@ the rows are written by the job, not inside the HTTP request that sends them.
 
 1. `POST` the rows. The route checks everything that can be checked up front
    — the body's shape, the `create` permission for the item type, access to
-   the design and branch, the Administrator role for `bypassBranchProtection`
+   the design and branch, the branch being one of that design's, the
+   Administrator role for `bypassBranchProtection`
    and `importAsReleased`, and the post-release branch requirement — and
    refuses the whole request if any fails. Nothing is queued for a refused
    request.
@@ -193,9 +194,12 @@ release already happened in the source system. This mode is restricted to the
 When `bomRelationships` are provided, the endpoint:
 
 1. Builds a map from item numbers to item IDs using newly created items
-2. Searches existing items in the design to resolve parent references not in the import batch
-3. Processes each relationship, creating `BOM` type links via `ItemService.addRelationship`
-4. Reports relationship successes and failures separately in the response
+2. Resolves the item numbers not in the import batch to existing items, as `branchId` shows them: what that branch holds, else main's current version. Without `branchId`, main's
+3. Processes each relationship, creating `BOM` type links via `ItemService.addRelationship`. An existing parent is checked out to the branch first and the line goes on its working copy; without a branch it must be editable on main, unless `bypassBranchProtection` is set
+4. Reports relationship successes and failures separately in the response. A parent that cannot be edited fails its own lines, with the reason, and nothing else
+5. Gives back the checkouts it took, leaving any the user already held
+
+Relationships are processed even when no row of the request created an item.
 
 A parent lists a child once per distinct line: two rows naming the same child
 are two lines only when they differ in reference designators, option

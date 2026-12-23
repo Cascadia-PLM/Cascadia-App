@@ -406,6 +406,10 @@ If the target design has released items (plan mode `eco_required`), an ECO is cr
 
 The generated part and assembly STEPs, staged against the session until now, are attached to the created items as vault files on the same branch; the result reports the count as `attachedFiles`.
 
+An existing assembly the BOM adds lines to is changed on the ECO's working copy when the design is protected, never on `main`; see [Assemblies that already exist](../features/design-engine.md#assemblies-that-already-exist).
+
+Needs the permissions the same work takes by hand — `parts:create`, and as the plan requires `parts:update`, `requirements:create`, `work_instructions:create`, `change_orders:create` and the program's rights to create change orders or designs — and access to every item the BOM names. An API key's scope counts. A `403` or `400` from these checks has written nothing: the session can be materialized again.
+
 Can only be executed once per session, and only when the session is at the `materialization` stage. After successful materialization the session stage is `complete` and its status `completed`.
 
 ### Response

@@ -11,11 +11,13 @@ import { formatCount, throwIfStopped } from '@/import/bulk-run'
 import {
   FIRST_DATA_ROW,
   emptyResult,
+  importContext,
   importErrorMessage,
   writesOnBranch,
 } from '@/import/ImportService'
 import { planRequirementHierarchy } from '@/import/requirement-hierarchy'
 import { ItemService } from '@/items/services/ItemService'
+import { visibleItemsByNumber } from '@/services/system-edit'
 
 /**
  * The requirements sheet import: every row a requirement, parents before
@@ -28,6 +30,7 @@ export async function importRequirements(
   options: BulkRunOptions = {},
 ): Promise<ImportRequirementsResult> {
   const { designId, rows, bypassBranchProtection, importAsReleased } = request
+  const context = await importContext(request)
 
   const result: ImportRequirementsResult = {
     ...emptyResult(rows.length),
@@ -53,15 +56,13 @@ export async function importRequirements(
   for (const [rowNumber, message] of plan.errors) fail(rowNumber, message)
 
   // A parent the sheet names but does not define is one the design already
-  // holds — looked up by exact item number, current rows only, the way the
-  // BOM import resolves an external parent.
-  const existingByNumber =
-    plan.externalParents.length > 0
-      ? await ItemService.findIdsByItemNumbers(plan.externalParents, {
-          designIds: [designId],
-          currentOnly: true,
-        })
-      : new Map<string, string>()
+  // holds — looked up by exact item number, as this import's branch or main
+  // shows it, the way the BOM import resolves an external parent.
+  const existingByNumber = await visibleItemsByNumber(
+    context,
+    'Requirement',
+    plan.externalParents,
+  )
   const createdByNumber = new Map<string, string>()
 
   // One row of the plan: resolve its parent, then create it.
@@ -81,7 +82,7 @@ export async function importRequirements(
         }
         parentRequirementId = createdByNumber.get(key)
       } else {
-        parentRequirementId = existingByNumber.get(key)
+        parentRequirementId = existingByNumber.get(key)?.id
       }
       if (!parentRequirementId) {
         fail(rowNumber, `Parent requirement not found: ${row.parentItemNumber}`)

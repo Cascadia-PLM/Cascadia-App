@@ -3,7 +3,9 @@
 
 import type { DesignSession } from '@/design-engine/session-service'
 import { AccessControlService } from '@/auth/AccessControlService'
-import { PermissionDeniedError } from '@/errors'
+import { requireDesignAccess } from '@/auth/access'
+import { PermissionDeniedError, ValidationError } from '@/errors'
+import { DesignService } from '@/services/DesignService'
 
 /**
  * Verify user can access a design engine session.
@@ -35,5 +37,29 @@ export async function requireSessionAccess(
   // Write access requires ownership
   if (mode === 'write' && session.userId !== userId) {
     throw new PermissionDeniedError('design_session', mode)
+  }
+}
+
+/**
+ * The design a session is for, if it names one: the user can open it, and it
+ * is the session's program's.
+ *
+ * The session's own access is decided on its program alone, so a design of
+ * another program would be reached through it by people who cannot open that
+ * design. Asked wherever a session is given its design, and again before
+ * anything is read from or written to it, since memberships and a design's
+ * program can both change in between.
+ */
+export async function requireSessionDesign(
+  userId: string,
+  session: { programId: string; designId?: string | null },
+): Promise<void> {
+  if (!session.designId) return
+  await requireDesignAccess(userId, session.designId)
+  const design = await DesignService.getById(session.designId)
+  if (design?.programId !== session.programId) {
+    throw new ValidationError(
+      "The design does not belong to the session's program. Name a design of that program, or none to create a new one.",
+    )
   }
 }

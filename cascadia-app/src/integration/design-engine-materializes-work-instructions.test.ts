@@ -29,6 +29,7 @@ import {
   expect,
   it,
 } from 'vitest'
+import type { MaterializationActor } from '@/design-engine/materialize-access'
 import type { BomDraft, DesignArtifacts } from '@/design-engine/types'
 import type { WorkInstructionDraft } from '@/design-engine/multidomain-types'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -37,9 +38,9 @@ import { DesignSessionService } from '@/design-engine/session-service'
 import { registerInstructionContentWriter } from '@/design-engine/work-instructions/content-writer'
 import { WorkInstructionContentService } from '@/services/WorkInstructionContentService'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
-import { programs } from '@/db/schema'
+import { programMembers, programs } from '@/db/schema'
 import {
   workInstructionOperations,
   workInstructionPartAttachments,
@@ -157,6 +158,7 @@ function buildArtifacts(): DesignArtifacts {
 describe('materializing a drafted work instruction', () => {
   const testDb = new TestDatabase()
   let user: TestUser
+  let actor: MaterializationActor
   let programId: string
 
   beforeAll(async () => {
@@ -170,7 +172,8 @@ describe('materializing a drafted work instruction', () => {
 
   beforeEach(async () => {
     await testDb.beginTransaction()
-    user = await insertTestUser(testDb.db)
+    user = (await insertTestUserWithRole(testDb.db, 'Power User')).user
+    actor = { userId: user.id, keyScope: null }
     const [program] = await testDb.db
       .insert(programs)
       .values({
@@ -180,6 +183,13 @@ describe('materializing a drafted work instruction', () => {
       })
       .returning()
     programId = program!.id
+    await testDb.db.insert(programMembers).values({
+      programId,
+      userId: user.id,
+      role: 'lead',
+      canCreateEco: true,
+      canManageDesigns: true,
+    })
   })
 
   afterEach(async () => {
@@ -196,7 +206,7 @@ describe('materializing a drafted work instruction', () => {
 
     const result = await MaterializationService.execute(
       { ...session, artifacts },
-      user.id,
+      actor,
     )
 
     expect(result.workInstructions).toEqual({ created: 1, failed: [] })

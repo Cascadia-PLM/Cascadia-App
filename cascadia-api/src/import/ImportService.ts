@@ -16,7 +16,14 @@ import type {
   ImportPartsWithBomRequest,
   ImportResult,
 } from '@cascadia/commons/import'
+import type { EditContext, ItemRow } from '@/services/system-edit'
 import { ItemService } from '@/items/services/ItemService'
+import {
+  SystemEdits,
+  listsBomLine,
+  resolveEditContext,
+  visibleItemsByNumber,
+} from '@/services/system-edit'
 import { AlreadyExistsError, AppError } from '@/errors'
 import '@/items/registerItemTypes.server'
 
@@ -56,6 +63,18 @@ export function writesOnBranch(request: {
   )
 }
 
+/**
+ * Where a design-scoped import resolves item numbers and writes lines: its
+ * branch, or main. Asked before the first row, so that a branch of another
+ * design is refused with nothing written.
+ */
+export async function importContext(
+  request: Parameters<typeof writesOnBranch>[0] & { designId: string },
+): Promise<EditContext> {
+  const named = await resolveEditContext(request.designId, request.branchId)
+  return writesOnBranch(request) ? named : { designId: request.designId }
+}
+
 export function emptyResult(totalRows: number): ImportResult {
   return {
     totalRows,
@@ -64,6 +83,24 @@ export function emptyResult(totalRows: number): ImportResult {
     createdItems: [],
     failedRows: [],
   }
+}
+
+type BomLine = NonNullable<
+  ImportPartsWithBomRequest['bomRelationships']
+>[number]
+
+/** What the BOM lines of one parts import share. Parts by lowercased number. */
+interface BomRun {
+  /** Ids of the parts this import created. */
+  created: Map<string, string>
+  /** Parts that were there before it, as its branch or main shows them. */
+  existing: Map<string, ItemRow>
+  edits: SystemEdits
+  /** An administrator said to write on a protected main. */
+  bypassBranchProtection: boolean
+  seenEdges: Set<string>
+  userId: string
+  result: BomImportResult
 }
 
 /**
@@ -89,6 +126,7 @@ export class ImportService {
   ): Promise<ImportResult> {
     const { designId, rows, bypassBranchProtection, importAsReleased } = request
     const result = emptyResult(rows.length)
+    await importContext(request)
 
     for (const [i, row] of rows.entries()) {
       throwIfStopped(options.signal)
@@ -250,6 +288,7 @@ export class ImportService {
       relationshipsFailed: 0,
       failedRelationships: [],
     }
+    const context = await importContext(request)
 
     // Rows first, then the BOM lines between them: one progress bar over both.
     const total = rows.length + bomRelationships.length
@@ -317,55 +356,59 @@ export class ImportService {
       })
     }
 
-    if (bomRelationships.length > 0 && result.successCount > 0) {
-      // itemNumber -> itemId for the parts this import created
-      const itemNumberToId = new Map<string, string>()
-      for (const item of result.createdItems) {
-        itemNumberToId.set(item.itemNumber.toLowerCase(), item.itemId)
-      }
+    if (bomRelationships.length > 0) {
+      const created = new Map(
+        result.createdItems.map((item) => [
+          item.itemNumber.toLowerCase(),
+          item.itemId,
+        ]),
+      )
 
       // Resolve the parents/children this import references but did not
       // create. Looked up by exact item number rather than by paging a
       // search: a page cap here silently mapped nothing for designs larger
       // than the page, and every such relationship then failed with a "not
-      // found" naming an item that plainly existed.
+      // found" naming an item that plainly existed. A failure here makes
+      // every external reference look missing, so it fails the run rather
+      // than degrading to a misleading per-relationship error.
       //
-      // `.toLowerCase()` with no trim, matching how this map is keyed above
-      // and read below.
-      const unresolved = bomRelationships
-        .flatMap((rel) => [rel.parentItemNumber, rel.childItemNumber])
-        .filter((n) => !itemNumberToId.has(n.toLowerCase()))
+      // `.toLowerCase()` with no trim, matching how `created` is keyed above
+      // and both maps are read below.
+      const existing = await visibleItemsByNumber(
+        context,
+        'Part',
+        bomRelationships
+          .flatMap((rel) => [rel.parentItemNumber, rel.childItemNumber])
+          .filter((n) => !created.has(n.toLowerCase())),
+      )
 
-      if (unresolved.length > 0) {
-        // A failure here makes every external reference look missing, so it
-        // fails the run rather than degrading to a misleading
-        // per-relationship error.
-        const existing = await ItemService.findIdsByItemNumbers(unresolved, {
-          designIds: [designId],
-          currentOnly: true,
-        })
-        for (const [itemNumber, id] of existing) {
-          if (!itemNumberToId.has(itemNumber)) {
-            itemNumberToId.set(itemNumber, id)
-          }
-        }
+      const run: BomRun = {
+        created,
+        existing,
+        edits: new SystemEdits(context, userId),
+        bypassBranchProtection,
+        // Keep this identity aligned with ItemRelationshipService.edgeKey and
+        // the unique index: one child may occur more than once when its option
+        // condition, selected execution or reference designators differ.
+        seenEdges: new Set(),
+        userId,
+        result,
       }
 
-      // Keep this identity aligned with ItemRelationshipService.edgeKey and
-      // the unique index: one child may occur more than once when its option
-      // condition, selected execution or reference designators differ.
-      const seenEdges = new Set<string>()
+      try {
+        for (const [r, rel] of bomRelationships.entries()) {
+          throwIfStopped(options.signal)
+          await this.importBomLine(rel, run)
 
-      for (const [r, rel] of bomRelationships.entries()) {
-        throwIfStopped(options.signal)
-        await this.importBomLine(rel, itemNumberToId, seenEdges, userId, result)
-
-        done++
-        await options.onProgress?.({
-          done,
-          total,
-          message: `Processed ${formatCount(r + 1)} of ${formatCount(bomRelationships.length)} BOM lines`,
-        })
+          done++
+          await options.onProgress?.({
+            done,
+            total,
+            message: `Processed ${formatCount(r + 1)} of ${formatCount(bomRelationships.length)} BOM lines`,
+          })
+        }
+      } finally {
+        await run.edits.close()
       }
     }
 
@@ -373,13 +416,8 @@ export class ImportService {
   }
 
   /** One BOM line of a parts import, its outcome recorded on `result`. */
-  private static async importBomLine(
-    rel: NonNullable<ImportPartsWithBomRequest['bomRelationships']>[number],
-    itemNumberToId: Map<string, string>,
-    seenEdges: Set<string>,
-    userId: string,
-    result: BomImportResult,
-  ): Promise<void> {
+  private static async importBomLine(rel: BomLine, run: BomRun): Promise<void> {
+    const { created, existing, seenEdges, userId, result } = run
     const fail = (error: string) => {
       result.relationshipsFailed++
       result.failedRelationships.push({
@@ -389,12 +427,16 @@ export class ImportService {
       })
     }
 
-    const parentId = itemNumberToId.get(rel.parentItemNumber.toLowerCase())
+    const parentKey = rel.parentItemNumber.toLowerCase()
+    const existingParent = existing.get(parentKey)
+    let parentId = created.get(parentKey) ?? existingParent?.id
     if (!parentId) {
       fail(`Parent item not found: ${rel.parentItemNumber}`)
       return
     }
-    const childId = itemNumberToId.get(rel.childItemNumber.toLowerCase())
+    const childKey = rel.childItemNumber.toLowerCase()
+    const existingChild = existing.get(childKey)
+    const childId = created.get(childKey) ?? existingChild?.id
     if (!childId) {
       fail(`Child item not found: ${rel.childItemNumber}`)
       return
@@ -403,8 +445,8 @@ export class ImportService {
     try {
       const option = rel.option ? parseOptionText(rel.option) : null
       const edgeKey = [
-        rel.parentItemNumber.toLowerCase(),
-        rel.childItemNumber.toLowerCase(),
+        parentKey,
+        childKey,
         optionConditionKey(option),
         rel.targetMakeCode?.trim().toUpperCase() ?? '',
         referenceDesignatorKey('BOM', rel.referenceDesignator),
@@ -418,21 +460,37 @@ export class ImportService {
       }
       seenEdges.add(edgeKey)
 
-      // Bulk import wires up items it just created — a system flow, exempt
-      // from the per-user edit lock.
+      const line = {
+        option,
+        targetMakeCode: rel.targetMakeCode,
+        referenceDesignator: rel.referenceDesignator,
+      }
+      if (existingParent) {
+        // Before opening it: a sheet that restates a line changes nothing, so
+        // it must not put the assembly on the change order either
+        if (
+          existingChild &&
+          (await listsBomLine(parentId, existingChild.masterId, line))
+        ) {
+          fail(`${rel.parentItemNumber} already lists ${rel.childItemNumber}`)
+          return
+        }
+        const opened = await run.edits.open(existingParent)
+        existing.set(parentKey, opened)
+        parentId = opened.id
+      }
+
       await ItemService.addRelationship(
         parentId,
         childId,
         'BOM',
         userId,
+        { quantity: String(rel.quantity), findNumber: rel.findNumber, ...line },
+        // An assembly this import created is its own to wire up. One that was
+        // there before answers to the per-user edit gate like any other edit.
         {
-          quantity: String(rel.quantity),
-          findNumber: rel.findNumber,
-          referenceDesignator: rel.referenceDesignator,
-          option,
-          targetMakeCode: rel.targetMakeCode,
+          bypassEditGuard: !existingParent || run.bypassBranchProtection,
         },
-        { bypassEditGuard: true },
       )
       result.relationshipsCreated++
     } catch (error) {

@@ -666,14 +666,15 @@ export function ConflictsList({
       </div>
 
       {/* Merge Conflict Resolution Dialog */}
-      <MergeConflictDialog
-        open={dialogOpen}
-        onOpenChange={setDialogOpen}
-        conflicts={blockingConflicts.map(transformToMergeConflict)}
-        changeOrderNumber={changeOrderNumber || 'this change order'}
-        onResolve={resolveConflicts.mutate}
-        isResolving={resolveConflicts.isPending}
-      />
+      {dialogOpen && (
+        <MergeConflictDialog
+          onClose={() => setDialogOpen(false)}
+          conflicts={blockingConflicts.map(transformToMergeConflict)}
+          changeOrderNumber={changeOrderNumber || 'this change order'}
+          onResolve={resolveConflicts.mutate}
+          isResolving={resolveConflicts.isPending}
+        />
+      )}
     </div>
   )
 }

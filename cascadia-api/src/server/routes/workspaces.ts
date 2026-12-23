@@ -15,11 +15,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { apiHandler, created } from '@/api/handler'
 import { AccessControlService } from '@/auth/AccessControlService'
-import {
-  requireBranchAccess,
-  requireChangeOrderAccess,
-  requireDesignAccess,
-} from '@/auth/access'
+import { requireBranchAccess, requireChangeOrderAccess } from '@/auth/access'
 import { requireDesignUpdateAuthority } from '@/auth/design-authority'
 import { requireKeyScope } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'

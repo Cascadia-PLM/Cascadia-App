@@ -11,6 +11,7 @@ import {
   ne,
 } from 'drizzle-orm'
 import { db } from '../db'
+import { withSerializableRetry } from '../db/retry'
 import {
   branchItems,
   branches,
@@ -95,6 +96,12 @@ export interface RebaseResult {
   autoMerged: boolean
   manualResolutionRequired: boolean
   fieldConflicts: Array<FieldConflict>
+  /**
+   * The names of those `fieldConflicts` that are a file or a relationship
+   * line. A field nobody answered for can be given a default; for one of these
+   * that would drop somebody's work without having shown it to anyone.
+   */
+  attachedConflicts?: Array<string>
   error?: string
 }
 
@@ -144,6 +151,24 @@ type AttachedChange = Pick<FileChange, 'conflict' | 'display'>
 /** Those both sides changed, in the form the item's fields conflict in. */
 const conflictsIn = (changes: Array<AttachedChange>): Array<FieldConflict> =>
   changes.filter((change) => change.conflict).map((change) => change.display)
+
+/** Of several merges and saves that wait together, one gets through a time. */
+const MERGE_RETRIES = 6
+
+/** A rebase or a pull, worked out and not yet written. */
+interface WorkingCopyMerge {
+  branchItem: typeof branchItems.$inferSelect
+  ourItem: PersistedItem
+  mainItem: PersistedItem
+  copy: {
+    data: Record<string, unknown>
+    inPlace: boolean
+    fieldChanges: Array<FieldChange>
+  }
+  sideOf: (change: AttachedChange) => FileMergeSide | null
+  message: string
+  userId: string
+}
 
 /** What happened to an item on main since the version a branch started from. */
 export interface MainChanges {
@@ -1137,7 +1162,8 @@ export class ConflictDetectionService {
       newBase as unknown as Record<string, unknown>,
     )
     const attached = await this.attachedChanges(bi, ourItem.id, newBaseItemId)
-    fieldConflicts.push(...conflictsIn(attached))
+    const attachedConflicts = conflictsIn(attached)
+    fieldConflicts.push(...attachedConflicts)
 
     // A field left out of the resolutions takes main's value. A file or a line
     // may not: whichever one that dropped, nobody would have been asked.
@@ -1153,6 +1179,7 @@ export class ConflictDetectionService {
         autoMerged: false,
         manualResolutionRequired: true,
         fieldConflicts,
+        attachedConflicts: attachedConflicts.map((c) => c.fieldName),
         error: 'Manual resolution required for field conflicts',
       }
     }
@@ -1178,26 +1205,15 @@ export class ConflictDetectionService {
     }
     const copy = await this.planWorkingCopy(bi, ourItem, mergedData)
 
-    // Apply rebase (repeatable read to prevent phantom reads during conflict resolution)
-    const written = await db.transaction(
-      async (tx) => {
-        // Again under the row's lock: main or the checkout may have moved
-        await assertMainsCurrentVersion(branchItemId, newBaseItemId, userId, tx)
-
-        return await this.writeWorkingCopy({
-          branchItem: bi,
-          ourItem,
-          mainItem: newBase,
-          copy,
-          sideOf: (change) => chosenSide(change, resolutions),
-          message: `Rebased ${ourItem.itemType} ${ourItem.itemNumber} onto main (${newBase.revision})`,
-          userId,
-          tx,
-        })
-      },
-      { isolationLevel: 'repeatable read' },
-    )
-    ThreadCacheService.invalidateForItemsSoon(written.touchedItemIds)
+    await this.applyToWorkingCopy({
+      branchItem: bi,
+      ourItem,
+      mainItem: newBase,
+      copy,
+      sideOf: (change) => chosenSide(change, resolutions),
+      message: `Rebased ${ourItem.itemType} ${ourItem.itemNumber} onto main (${newBase.revision})`,
+      userId,
+    })
 
     return {
       success: true,
@@ -1279,6 +1295,98 @@ export class ConflictDetectionService {
   }
 
   /**
+   * The transaction of a rebase or a pull.
+   *
+   * Everybody who changes an item of a change order commits to its branch, and
+   * so do these two. They take that row with their first statement, behind the
+   * rows of the item itself, which is the order every other writer takes them
+   * in. Somebody saving another item meanwhile then waits for this merge to
+   * end instead of undoing it.
+   *
+   * Repeatable read, so that nothing read in here changes while it is merged.
+   * The price is that a transaction which had to wait for one of the locks
+   * cannot go on, because what it waited for is newer than what it reads; it
+   * is started again. What was worked out beforehand is not worked out anew,
+   * so each start checks that it still holds, and refuses if it does not.
+   */
+  private static async applyToWorkingCopy(
+    merge: WorkingCopyMerge,
+  ): Promise<{ itemId: string }> {
+    const { branchItem, mainItem, userId } = merge
+    const written = await withSerializableRetry(
+      () =>
+        db.transaction(
+          async (tx) => {
+            await tx
+              .select({ id: branchItems.id })
+              .from(branchItems)
+              .innerJoin(items, eq(items.id, branchItems.currentItemId))
+              .innerJoin(branches, eq(branches.id, branchItems.branchId))
+              .where(eq(branchItems.id, branchItem.id))
+              .for('no key update', { of: [branchItems, items, branches] })
+
+            // Again under the locks: main or the checkout may have moved
+            await assertMainsCurrentVersion(
+              branchItem.id,
+              mainItem.id,
+              userId,
+              tx,
+            )
+            await this.assertUnchanged(merge, tx)
+            return await this.writeWorkingCopy(merge, tx)
+          },
+          { isolationLevel: 'repeatable read' },
+        ),
+      MERGE_RETRIES,
+      ['40001', '40P01'],
+    )
+    ThreadCacheService.invalidateForItemsSoon(written.touchedItemIds)
+    return written
+  }
+
+  /**
+   * What goes in was worked out before the transaction. If the copy was saved,
+   * or rebased by somebody else, since then, writing it would undo that; and
+   * if main's version was, it would bring in what main no longer says.
+   */
+  private static async assertUnchanged(
+    { branchItem, ourItem, mainItem }: WorkingCopyMerge,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const now = (
+      await tx
+        .select({
+          currentItemId: branchItems.currentItemId,
+          baseItemId: branchItems.baseItemId,
+        })
+        .from(branchItems)
+        .where(eq(branchItems.id, branchItem.id))
+    ).at(0)
+    const saved = new Map(
+      (
+        await tx
+          .select({ id: items.id, modifiedAt: items.modifiedAt })
+          .from(items)
+          .where(inArray(items.id, [ourItem.id, mainItem.id]))
+      ).map((item) => [item.id, item.modifiedAt.getTime()]),
+    )
+    const asRead = ({ id, modifiedAt }: PersistedItem) =>
+      saved.get(id) === modifiedAt.getTime()
+
+    if (
+      now?.currentItemId !== ourItem.id ||
+      now.baseItemId !== branchItem.baseItemId ||
+      !asRead(ourItem) ||
+      !asRead(mainItem)
+    ) {
+      throw new ConflictError(
+        `${ourItem.itemNumber} was changed in the meantime. Look at it again, then repeat this`,
+        { operation: 'applyToWorkingCopy' },
+      )
+    }
+  }
+
+  /**
    * Write what a rebase or a pull merged: the content, the files and the
    * relationship lines, on the branch's working copy, with main's version as
    * its base from here on.
@@ -1287,46 +1395,12 @@ export class ConflictDetectionService {
    * branch row says 'modified', because a row without a change type is neither
    * shown nor released, and the next save on it would mint a second copy.
    */
-  private static async writeWorkingCopy(args: {
-    branchItem: typeof branchItems.$inferSelect
-    ourItem: PersistedItem
-    mainItem: PersistedItem
-    copy: {
-      data: Record<string, unknown>
-      inPlace: boolean
-      fieldChanges: Array<FieldChange>
-    }
-    sideOf: (change: AttachedChange) => FileMergeSide | null
-    message: string
-    userId: string
-    tx: TransactionClient
-  }): Promise<{ itemId: string; touchedItemIds: Array<string> }> {
-    const { branchItem, ourItem, mainItem, copy, sideOf, userId, tx } = args
+  private static async writeWorkingCopy(
+    merge: WorkingCopyMerge,
+    tx: TransactionClient,
+  ): Promise<{ itemId: string; touchedItemIds: Array<string> }> {
+    const { branchItem, ourItem, mainItem, copy, sideOf, userId } = merge
     const { baseItemId, branchId } = branchItem
-
-    // What goes in was worked out before the transaction. If the copy was
-    // saved, or rebased by somebody else, since then, writing it would undo
-    // that.
-    const [held] = await tx
-      .select({
-        currentItemId: branchItems.currentItemId,
-        baseItemId: branchItems.baseItemId,
-        modifiedAt: items.modifiedAt,
-      })
-      .from(branchItems)
-      .innerJoin(items, eq(items.id, branchItems.currentItemId))
-      .where(eq(branchItems.id, branchItem.id))
-      .for('update', { of: branchItems })
-    if (
-      held?.currentItemId !== ourItem.id ||
-      held.baseItemId !== baseItemId ||
-      held.modifiedAt.getTime() !== ourItem.modifiedAt.getTime()
-    ) {
-      throw new ConflictError(
-        `${ourItem.itemNumber} was changed on the branch in the meantime. Look at it again, then repeat this`,
-        { operation: 'writeWorkingCopy' },
-      )
-    }
 
     let itemId = ourItem.id
     if (copy.inPlace) {
@@ -1371,7 +1445,7 @@ export class ConflictDetectionService {
     const commit = await CommitService.create(
       {
         branchId,
-        message: args.message,
+        message: merge.message,
         itemChanges: [
           {
             itemId,
@@ -1532,26 +1606,15 @@ export class ConflictDetectionService {
       ...(mainItem as unknown as Record<string, unknown>),
     })
 
-    // Apply pull within a transaction (repeatable read to prevent phantom reads)
-    const written = await db.transaction(
-      async (tx) => {
-        // Again under the row's lock: main or the checkout may have moved
-        await assertMainsCurrentVersion(branchItemId, mainItemId, userId, tx)
-
-        return await this.writeWorkingCopy({
-          branchItem: bi,
-          ourItem,
-          mainItem,
-          copy,
-          sideOf: () => null,
-          message: `Pulled ${ourItem.itemType} ${ourItem.itemNumber} from main (${mainItem.revision})`,
-          userId,
-          tx,
-        })
-      },
-      { isolationLevel: 'repeatable read' },
-    )
-    ThreadCacheService.invalidateForItemsSoon(written.touchedItemIds)
+    const written = await this.applyToWorkingCopy({
+      branchItem: bi,
+      ourItem,
+      mainItem,
+      copy,
+      sideOf: () => null,
+      message: `Pulled ${ourItem.itemType} ${ourItem.itemNumber} from main (${mainItem.revision})`,
+      userId,
+    })
 
     return {
       success: true,

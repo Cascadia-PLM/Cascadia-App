@@ -200,7 +200,7 @@ export class CommitService {
       // update.
       //
       // The lock is for the third: `headCommitId` is read here and rewritten at
-      // step 4, and every caller but `saveChanges` opens a plain READ COMMITTED
+      // step 4, and nearly every caller opens a plain READ COMMITTED
       // transaction. Two commits landing on one branch at once both read the
       // same head, both parent on it, and whichever UPDATE runs second wins —
       // leaving the loser's commit row in place but unreachable, because
@@ -208,9 +208,9 @@ export class CommitService {
       // versions disappear from history along with it, and the item rows it
       // stamped with `commitId` point at a commit no longer on the branch.
       // The lock makes the second caller queue behind the first and read the
-      // head that was actually written. Under `saveChanges`' REPEATABLE READ
-      // the loser cannot see that newer row and gets a 40001 instead, which
-      // `handleApiError` already reports as a retryable conflict.
+      // head that was actually written. Under the REPEATABLE READ of
+      // `saveChanges`, a rebase and a pull the loser cannot see that newer row
+      // and gets a 40001 instead, on which each of them starts again.
       const branch = await BranchService.getByIdForUpdate(
         validated.branchId,
         tx,

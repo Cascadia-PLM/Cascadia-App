@@ -607,8 +607,29 @@ describe('files of a part that two change orders release in turn', () => {
       expect(await historyOnMain()).toContain('bracket.step: by B')
     })
 
-    it('can be answered file by file', async () => {
-      await resolve(b, 'keep_ours', { 'File notes.txt': 'theirs' })
+    it('can be answered file by file, once every file has an answer', async () => {
+      const before = await on(b)
+      const [half] = await ChangeOrderService.resolveConflicts(
+        b.id,
+        [
+          {
+            itemId: part.masterId,
+            resolution: 'keep_ours',
+            fieldResolutions: { 'File notes.txt': 'theirs' },
+          },
+        ],
+        userId,
+      )
+      expect(half).toMatchObject({
+        success: false,
+        error: expect.stringContaining('File bracket.step') as string,
+      })
+      expect(await on(b)).toEqual(before)
+
+      await resolve(b, 'keep_ours', {
+        'File notes.txt': 'theirs',
+        'File bracket.step': 'ours',
+      })
       await release(b)
 
       expect(await onMain()).toEqual([

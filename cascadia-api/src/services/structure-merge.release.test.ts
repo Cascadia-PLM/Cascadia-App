@@ -516,9 +516,14 @@ describe('the lines of an assembly that two change orders release in turn', () =
       const conflicts = await asked('BOLT')
       expect(new Set(conflicts.map((c) => c.fieldName)).size).toBe(2)
       const about32 = conflicts.find((c) => text(c.ourValue).includes('32'))
+      const about31 = conflicts.find((c) => text(c.ourValue).includes('31'))
       if (!about32) throw new Error('nothing is asked about the second line')
+      if (!about31) throw new Error('nothing is asked about the first line')
 
-      await resolved('keep_ours', { [about32.fieldName]: 'theirs' })
+      await resolved('keep_ours', {
+        [about31.fieldName]: 'ours',
+        [about32.fieldName]: 'theirs',
+      })
       await s.release(b)
       expect(await s.linesOnMain('ASM')).toEqual(
         reads({ ...one, quantity: '31' }, { ...other, quantity: '22' }, NUT),
@@ -665,9 +670,13 @@ describe('the lines of an assembly that two change orders release in turn', () =
 
     it('can be answered by itself, beside the fields and the other lines', async () => {
       const [bolt] = await asked('BOLT')
-      if (!bolt) throw new Error('the line is not asked about')
+      const [spec] = await asked('SPEC')
+      if (!bolt || !spec) throw new Error('a line is not asked about')
 
-      await resolved('keep_ours', { [bolt.fieldName]: 'theirs' })
+      await resolved('keep_ours', {
+        [bolt.fieldName]: 'theirs',
+        [spec.fieldName]: 'ours',
+      })
       await s.release(b)
 
       expect(await s.linesOnMain('ASM')).toEqual(

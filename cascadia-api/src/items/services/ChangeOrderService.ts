@@ -79,6 +79,7 @@ import {
   isUniqueViolation,
   safeErrorMessage,
 } from '../../errors/pg'
+import { mainVersions } from '../../services/main-version'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { ItemService } from './ItemService'
 import { ItemRelationshipService } from './ItemRelationshipService'
@@ -196,14 +197,18 @@ export type ConflictResolution = 'keep_ours' | 'keep_theirs' | 'skip'
 export interface ConflictResolutionInput {
   /** The item's master id — what the dialog calls `itemId`. */
   itemId: string
-  resolution: ConflictResolution
-  /** Per-field overrides of the item-level choice, keyed by field name. */
+  /** One choice for everything the two sides disagree about. */
+  resolution?: ConflictResolution
+  /**
+   * A choice for each, keyed by the name the conflict came with. A field left
+   * out falls back to `resolution`; a file or a relationship line does not.
+   */
   fieldResolutions?: Record<string, 'ours' | 'theirs'>
 }
 
 export interface ConflictResolutionOutcome {
   itemId: string
-  resolution: ConflictResolution
+  resolution?: ConflictResolution
   success: boolean
   error?: string
 }
@@ -441,7 +446,7 @@ export class ChangeOrderService {
     }
     if (instance?.scopeLocked) {
       throw new ValidationError(
-        `Cannot ${verb}: the change order's scope is locked after leaving its initial state`,
+        `Cannot ${verb}: the change order's scope is locked after leaving its initial state. Move the change order back to that state first`,
       )
     }
     return instance
@@ -1745,9 +1750,12 @@ export class ChangeOrderService {
    *   main's current version through `ConflictDetectionService.rebaseItem`:
    *   a three-way merge under REPEATABLE READ. The two differ only where a
    *   field changed on both sides — the branch's value wins, or main's.
-   *   Changes made on one side only survive either way, and a per-field
-   *   choice overrides the item-level one. The item stays in scope and is
-   *   still released, with main's changes underneath its own.
+   *   Changes made on one side only survive either way. The item stays in
+   *   scope and is still released, with main's changes underneath its own.
+   * - Choices made one by one do the same, and are held to be complete: a
+   *   file or a relationship line without one has come up since they were
+   *   made, so the item is refused and the conflicts are to be read again.
+   *   The item-level choice, if there is one as well, covers fields only.
    * - `skip` removes the item from the change order — the scope row and the
    *   branch content together — through `removeAffectedItem`, which refuses
    *   once the scope is locked, like any other scope change. After submit,
@@ -1873,8 +1881,8 @@ export class ChangeOrderService {
   private static async rebaseConflictingItem(
     itemMasterId: string,
     branchIds: Array<string>,
-    resolution: 'keep_ours' | 'keep_theirs',
-    fieldResolutions: Record<string, 'ours' | 'theirs'> | undefined,
+    resolution: 'keep_ours' | 'keep_theirs' | undefined,
+    fieldResolutions: Record<string, 'ours' | 'theirs'> = {},
     userId: string,
   ): Promise<void> {
     const branchRows =
@@ -1897,22 +1905,13 @@ export class ChangeOrderService {
       )
     }
 
+    const itemSide =
+      resolution && (resolution === 'keep_ours' ? 'ours' : 'theirs')
     const ConflictDetectionService = await getConflictDetectionService()
     for (const { branchItem, designId } of branchRows) {
-      const mainBranch = await BranchService.getMainBranch(designId)
-      if (!mainBranch) continue
-
-      const mainCurrentItemId = await db
-        .select({ currentItemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, mainBranch.id),
-            eq(branchItems.itemMasterId, itemMasterId),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows.at(0)?.currentItemId ?? null)
+      const mainCurrentItemId = (
+        await mainVersions(designId, [itemMasterId])
+      ).get(itemMasterId)?.id
       // Deleted there meanwhile. Saying it was settled would leave the change
       // order just as blocked, with nothing to show why.
       if (!mainCurrentItemId) {
@@ -1933,13 +1932,26 @@ export class ChangeOrderService {
         throw new ValidationError(attempt.error ?? 'Rebase failed')
       }
 
+      const oneByOne = Object.keys(fieldResolutions).length > 0
+      const mustBeAnswered = new Set(oneByOne ? attempt.attachedConflicts : [])
       const resolved: Record<string, unknown> = {}
-      for (const conflict of attempt.fieldConflicts) {
+      const unanswered: Array<string> = []
+      for (const {
+        fieldName,
+        ourValue,
+        theirValue,
+      } of attempt.fieldConflicts) {
         const side =
-          fieldResolutions?.[conflict.fieldName] ??
-          (resolution === 'keep_ours' ? 'ours' : 'theirs')
-        resolved[conflict.fieldName] =
-          side === 'ours' ? conflict.ourValue : conflict.theirValue
+          fieldResolutions[fieldName] ??
+          (mustBeAnswered.has(fieldName) ? undefined : itemSide)
+        if (side) resolved[fieldName] = side === 'ours' ? ourValue : theirValue
+        else unanswered.push(fieldName)
+      }
+      if (unanswered.length > 0) {
+        throw new ConflictError(
+          `Nobody has chosen what to keep of ${unanswered.join(', ')}. Reload the conflicts and choose again`,
+          { operation: 'resolveConflicts' },
+        )
       }
       const applied = await ConflictDetectionService.rebaseItem(
         branchItem.id,

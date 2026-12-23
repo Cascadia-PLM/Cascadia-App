@@ -246,6 +246,11 @@ return db.transaction(async (tx) => {
 }, { isolationLevel: 'repeatable read' })
 ```
 
+Such a transaction cannot go on once it had to wait for a row somebody else then changed: PostgreSQL ends it with `40001`. Whatever writes a commit writes the branch's row, so two people working on one branch are enough. Two things follow:
+
+- Take the locks with the first statement, in the order every other writer takes them: the `branch_items` row, the item, and the branch last (`CommitService.create` locks it).
+- Wrap the transaction in `withSerializableRetry(fn, retries, ['40001', '40P01'])` from `cascadia-api/src/db/retry.ts`. `fn` must read or check again everything it relies on, because the reason for starting over is that something changed. `CheckoutService.saveChanges` repeats the whole save; `ConflictDetectionService.applyToWorkingCopy` checks that what it compared beforehand still holds.
+
 ### Composing Transactions Across Services — `withTx`
 
 A service that always calls `db.transaction()` cannot take part in a

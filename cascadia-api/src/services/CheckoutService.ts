@@ -12,6 +12,7 @@ import {
 import { z } from 'zod'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
+import { withSerializableRetry } from '../db/retry'
 import {
   ITEM_CHECKED_IN,
   ITEM_CHECKED_OUT,
@@ -273,6 +274,9 @@ export const saveChangesSchema = z.object({
 
 export type CheckoutInput = z.infer<typeof checkoutSchema>
 export type SaveChangesInput = z.infer<typeof saveChangesSchema>
+
+/** Of several saves on one branch that wait together, one gets through a time. */
+const SAVE_RETRIES = 6
 
 // The wire shape lives in commons so the web can name it; the row type is
 // bound here, where the schema is.
@@ -943,6 +947,24 @@ export class CheckoutService {
        */
       dispatchGuards?: boolean
     } = {},
+  ): Promise<{
+    item: typeof items.$inferSelect
+    commit: typeof commits.$inferSelect
+  }> {
+    // The save commits to the branch, and so does everybody else's save on it.
+    // One that had to wait for another cannot go on in the same transaction
+    // (`CommitService.create`), so it is made again, from its first check on.
+    return withSerializableRetry(
+      () => this.saveChangesOnce(data, userId, options),
+      SAVE_RETRIES,
+      ['40001', '40P01'],
+    )
+  }
+
+  private static async saveChangesOnce(
+    data: SaveChangesInput,
+    userId: string,
+    options: { dispatchGuards?: boolean },
   ): Promise<{
     item: typeof items.$inferSelect
     commit: typeof commits.$inferSelect

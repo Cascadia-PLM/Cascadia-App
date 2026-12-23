@@ -2,15 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * Taking main's version into a change order while somebody else is at it
+ * Bringing one item of a change order up to date while others work on the same
+ * change order.
  *
- * Data-integrity gate. A rebase and a pull rewrite the working copy from the
- * version main holds, and only while nobody else has the copy checked out.
- * Both are asked before the merge is worked out, which reads files, lines and
- * settings and takes its time — and asked again in the transaction that
- * writes. The second answer is the one that counts: a colleague's checkout or
- * another release that lands in between must not be written over. Leave it out
- * and every other suite passes; these do not.
+ * Everybody who changes an item of a change order commits to its branch, so
+ * all of them write one row. That is no reason to turn anybody down: a rebase
+ * and a pull fail for what happened to *their* item and for nothing else, and
+ * the others' saves succeed as well.
  *
  * Run: npx vitest run cascadia-api/src/services/ConflictDetectionService.race.test.ts
  */
@@ -19,35 +17,52 @@ import {
   afterAll,
   afterEach,
   beforeAll,
+  beforeEach,
   describe,
   expect,
   it,
   vi,
 } from 'vitest'
-import { and, eq } from 'drizzle-orm'
-import type { Part } from '@cascadia/commons/items/types/part'
+import { eq } from 'drizzle-orm'
+import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
-import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import {
-  branchItems,
-  changeOrderDesigns,
-  commits,
-  itemVersions,
-  items,
-} from '@/db/schema'
+  StructureScenario,
+  describeLine,
+} from '@/__tests__/fixtures/structure-scenario'
+import { commits, itemRelationships, items } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
-import { ConflictError, ResourceLockedError } from '@/errors'
-import { ChangeOrderService } from '@/items/services/ChangeOrderService'
-import { ItemService } from '@/items/services/ItemService'
+import { ConflictError } from '@/errors'
 import { BranchService } from '@/services/BranchService'
-import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
-import { ConflictDetectionService } from '@/services/ConflictDetectionService'
-
+import { CommitService } from '@/services/CommitService'
+import { FileService } from '@/vault/services/FileService'
 import '@/items/registerItemTypes.server'
 
-describe('taking main in under real concurrency', () => {
+const WAYS = ['rebase', 'pull'] as const
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+/** A point one flow reaches and stops at, until the test lets it go on. */
+function halt() {
+  let arrive!: () => void
+  let goOn!: () => void
+  const reached = new Promise<void>((done) => (arrive = done))
+  const released = new Promise<void>((done) => (goOn = done))
+  return {
+    reached,
+    goOn,
+    here: async () => {
+      arrive()
+      await released
+    },
+  }
+}
+
+describe('a rebase or a pull while others work on the same change order', () => {
   const concurrent = new ConcurrentTestDatabase()
+  const s = new StructureScenario(concurrent)
+  let a: Order
+  let b: Order
 
   beforeAll(() => {
     concurrent.setup()
@@ -57,202 +72,173 @@ describe('taking main in under real concurrency', () => {
     await concurrent.teardown()
   })
 
+  beforeEach(async () => {
+    await s.start()
+    concurrent.trackUser(s.user.id)
+    concurrent.trackProgram(s.programId)
+    concurrent.trackDesign(s.designId)
+    for (const name of ['ARM', 'LEG', 'LID', 'BOLT']) await s.part(name)
+    await s.releaseAll()
+    a = await s.order('A')
+    b = await s.order('B')
+    for (const name of ['ARM', 'LEG']) {
+      await s.open(a, name)
+      await s.open(b, name)
+      await s.add(a, name, { to: 'BOLT', quantity: '4' })
+      await s.edit(b, name, { description: `${name} described by B` })
+    }
+    await s.lock(b, 'LID')
+    await s.release(a)
+  })
+
   afterEach(async () => {
     vi.restoreAllMocks()
     await concurrent.cleanup()
   })
 
-  /**
-   * A change order that revises a part, and main one release ahead of it:
-   * what a rebase and a pull are for.
-   */
-  async function seed() {
-    const { user, designId } = await concurrent.seedScope('take-main-in')
-    const { user: colleague } = await insertTestUserWithRole(
-      concurrent.db,
-      'User',
-    )
-    concurrent.trackUser(colleague.id)
-    const main = await BranchService.getMainBranch(designId)
-    const part = await ItemService.create<Part>(
-      'Part',
+  const bolts = [describeLine('BOLT', { quantity: '4' })]
+  /** The first save of an item somebody has only checked out. */
+  const saveLid = (name: string) =>
+    CheckoutService.saveChanges(
       {
-        itemType: 'Part',
-        designId,
-        revision: 'A',
-        name: 'Bracket',
-        partType: 'Manufacture',
+        branchId: b.branchId,
+        itemId: s.item('LID').id,
+        changes: { name },
+        commitMessage: 'edit the lid',
       },
-      user.id,
+      s.user.id,
     )
-    await concurrent.db.insert(branchItems).values({
-      branchId: main!.id,
-      itemMasterId: part.masterId!,
-      currentItemId: part.id!,
-      baseItemId: part.id!,
-    })
+  const nameOnB = async (item: string) =>
+    takeFirst(
+      await concurrent.db
+        .select({ name: items.name })
+        .from(items)
+        .where(eq(items.id, await s.on(b, item))),
+    ).name
 
-    const rowOn = (branchId: string) =>
-      concurrent.db
-        .select()
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, branchId),
-            eq(branchItems.itemMasterId, part.masterId!),
-          ),
-        )
-        .then(takeFirst)
-
-    /** A change order with a working copy of what main holds now. */
-    async function changeOrder(name: string, changes: Partial<Part>) {
-      const order = await ChangeOrderService.create(
-        { revision: 'A', changeType: 'ECO', name },
-        [designId],
-        user.id,
-      )
-      const { branchId } = takeFirst(
-        await concurrent.db
-          .select({ branchId: changeOrderDesigns.branchId })
-          .from(changeOrderDesigns)
-          .where(eq(changeOrderDesigns.changeOrderId, order.id!)),
-      )
-      const itemMasterId = part.masterId!
-      await CheckoutService.checkout(
-        { branchId: branchId!, itemMasterId },
-        user.id,
-      )
-      await CheckoutService.saveChanges(
-        {
-          branchId: branchId!,
-          itemId: (await rowOn(branchId!)).currentItemId!,
-          changes,
-          commitMessage: 'edit',
+  it.each(WAYS)(
+    'a %s and a save of another item, made in the middle of it, both succeed',
+    async (way) => {
+      const merge = FileService.mergeFilesFromMain.bind(FileService)
+      const middle = halt()
+      vi.spyOn(FileService, 'mergeFilesFromMain').mockImplementationOnce(
+        async (args) => {
+          await middle.here()
+          return merge(args)
         },
-        user.id,
       )
-      await CheckoutService.checkin(itemMasterId, branchId!, user.id)
-      return {
-        branchId: branchId!,
-        copyId: (await rowOn(branchId!)).currentItemId!,
-        release: () => ChangeOrderMergeService.merge(order.id!, user.id),
-      }
-    }
+      const merged = s[way](b, 'ARM')
+      await middle.reached
+      const save = saveLid('Lid by a colleague')
+      // The save waits for its turn. Had it gone first, the merge would have
+      // had to start over, and over again for as long as anybody saves.
+      const finished = await Promise.race([
+        save.then(() => 'the save'),
+        pause(400).then(() => 'neither'),
+      ])
+      middle.goOn()
+      expect(finished).toBe('neither')
 
-    const ours = await changeOrder('Ours', { name: 'Ours' })
-    const first = await changeOrder('Released first', { description: 'First' })
-    await first.release()
-    const target = await rowOn(ours.branchId)
-    const mainItemId = (await rowOn(main!.id)).currentItemId!
-    expect(mainItemId).not.toBe(target.baseItemId)
+      expect(await merged).toMatchObject({ success: true })
+      await save
+      expect(await s.linesOn(b, 'ARM')).toEqual(bolts)
+      expect(await nameOnB('LID')).toBe('Lid by a colleague')
+    },
+  )
 
-    return {
-      user,
-      colleague,
-      target,
-      mainItemId,
-      changeOrder,
-      checkOut: (client: Pick<typeof concurrent.db, 'update'>) =>
-        client
-          .update(branchItems)
-          .set({ checkedOutBy: colleague.id, checkedOutAt: new Date() })
-          .where(eq(branchItems.id, target.id)),
-      /** Everything either operation writes, besides who holds the checkout. */
-      written: async () => {
-        const {
-          checkedOutBy: _by,
-          checkedOutAt: _at,
-          ...row
-        } = await rowOn(ours.branchId)
-        return {
-          row,
-          versions: await concurrent.db
-            .select()
-            .from(items)
-            .where(eq(items.id, ours.copyId)),
-          commits: await concurrent.db
-            .select({ id: commits.id, versions: itemVersions.itemId })
-            .from(commits)
-            .leftJoin(itemVersions, eq(itemVersions.commitId, commits.id))
-            .where(eq(commits.branchId, ours.branchId))
-            .orderBy(commits.id),
-        }
-      },
-      holder: async () => (await rowOn(ours.branchId)).checkedOutBy,
-    }
-  }
-
-  /** Have something happen, and commit, before the next transaction opens. */
-  function beforeItWrites(event: () => Promise<unknown>) {
-    const open = concurrent.db.transaction.bind(concurrent.db)
-    vi.spyOn(concurrent.db, 'transaction').mockImplementationOnce(
-      async (...args: Parameters<typeof open>) => {
-        await event()
-        return open(...args)
-      },
-    )
-  }
-
-  type TakeIn = (
-    branchItemId: string,
-    mainItemId: string,
-    userId: string,
-  ) => Promise<{ success: boolean }>
-  const takeIn: Record<'rebase' | 'pull', TakeIn> = {
-    rebase: (...named) => ConflictDetectionService.rebaseItem(...named),
-    pull: (...named) => ConflictDetectionService.pullChangesFromMain(...named),
-  }
-
-  describe.each(['rebase', 'pull'] as const)('a %s', (action) => {
-    it('is refused by a checkout made after it was let in', async () => {
-      const s = await seed()
-      const before = await s.written()
-      beforeItWrites(() => s.checkOut(concurrent.db))
-
-      await expect(
-        takeIn[action](s.target.id, s.mainItemId, s.user.id),
-      ).rejects.toThrow(ResourceLockedError)
-
-      expect(await s.holder()).toBe(s.colleague.id)
-      expect(await s.written()).toEqual(before)
-    })
-
-    it('waits for a checkout being made, and does not write over it', async () => {
-      const s = await seed()
-      const before = await s.written()
-
-      const outcome = await concurrent.overtakenBy(s.checkOut, () =>
-        takeIn[action](s.target.id, s.mainItemId, s.user.id),
+  it.each(WAYS)('a %s waits for a commit that is being made', async (way) => {
+    const before = await BranchService.getById(b.branchId)
+    const made = halt()
+    const colleague = concurrent.db.transaction(async (tx) => {
+      const commit = await CommitService.create(
+        { branchId: b.branchId, message: 'a colleague', itemChanges: [] },
+        s.user.id,
+        tx,
       )
-
-      expect(outcome.status).toBe('rejected')
-      expect(await s.holder()).toBe(s.colleague.id)
-      expect(await s.written()).toEqual(before)
+      await made.here()
+      return commit
     })
+    await made.reached
+    const merged = s[way](b, 'ARM')
+    await Promise.race([merged.catch(() => {}), pause(400)])
+    made.goOn()
 
-    it('is refused when main has moved on since it was let in', async () => {
-      const s = await seed()
-      const next = await s.changeOrder('Released in between', {
-        description: 'In between',
-      })
-      const before = await s.written()
-      beforeItWrites(next.release)
-
-      await expect(
-        takeIn[action](s.target.id, s.mainItemId, s.user.id),
-      ).rejects.toThrow(ConflictError)
-
-      expect(await s.written()).toEqual(before)
-    })
-
-    it('takes main’s version in when nobody interferes', async () => {
-      const s = await seed()
-
-      expect(
-        await takeIn[action](s.target.id, s.mainItemId, s.user.id),
-      ).toMatchObject({ success: true })
-
-      expect((await s.written()).row.baseItemId).toBe(s.mainItemId)
-    })
+    expect(await merged).toMatchObject({ success: true })
+    expect(await s.linesOn(b, 'ARM')).toEqual(bolts)
+    // Both commits are on the branch, one behind the other
+    const { id, parentId } = await colleague
+    expect(parentId).toBe(before?.headCommitId)
+    const head = await BranchService.getById(b.branchId)
+    const [last] = await concurrent.db
+      .select({ parentId: commits.parentId })
+      .from(commits)
+      .where(eq(commits.id, head!.headCommitId!))
+    expect(last?.parentId).toBe(id)
   })
+
+  it('two of different items at once both succeed', async () => {
+    const results = await Promise.all([s.rebase(b, 'ARM'), s.pull(b, 'LEG')])
+    expect(results).toMatchObject([{ success: true }, { success: true }])
+    expect(await s.linesOn(b, 'ARM')).toEqual(bolts)
+    expect(await s.linesOn(b, 'LEG')).toEqual(bolts)
+  })
+
+  it('several of one item at once leave it brought up to date once', async () => {
+    const outcomes = await Promise.allSettled(
+      Array.from({ length: 4 }, () => s.rebase(b, 'ARM')),
+    )
+    const refusals = outcomes.flatMap((outcome) =>
+      outcome.status === 'rejected' ? [outcome.reason as unknown] : [],
+    )
+    expect(refusals.length).toBeLessThan(outcomes.length)
+    // Whoever came second is told to look again, which is an answer. A
+    // failure of the database to serialize them is not.
+    for (const refusal of refusals) {
+      expect(refusal).toBeInstanceOf(ConflictError)
+    }
+    expect(await s.linesOn(b, 'ARM')).toEqual(bolts)
+  })
+
+  it('two first saves of different items at once both succeed', async () => {
+    await s.lock(b, 'BOLT')
+    const saveBolt = CheckoutService.saveChanges(
+      {
+        branchId: b.branchId,
+        itemId: await s.onMain('BOLT'),
+        changes: { name: 'Bolt by B' },
+        commitMessage: 'edit the bolt',
+      },
+      s.user.id,
+    )
+    await Promise.all([saveLid('Lid by B'), saveBolt])
+    expect(await nameOnB('LID')).toBe('Lid by B')
+    expect(await nameOnB('BOLT')).toBe('Bolt by B')
+  })
+
+  it.each(WAYS)(
+    'a line of the item edited in the middle of a %s is never lost',
+    async (way) => {
+      const merge = FileService.mergeFilesFromMain.bind(FileService)
+      const [line] = await s.rows(await s.on(b, 'ARM'))
+      expect(line).toBeUndefined()
+      vi.spyOn(FileService, 'mergeFilesFromMain').mockImplementationOnce(
+        async (args) => {
+          // Straight to the table: the services take more locks than that
+          await concurrent.db.insert(itemRelationships).values({
+            sourceId: args.ourItemId,
+            targetId: s.item('LEG').id,
+            relationshipType: 'Reference',
+            createdBy: s.user.id,
+          })
+          return merge(args)
+        },
+      )
+      await s[way](b, 'ARM').catch((error: unknown) => {
+        expect(error).toBeInstanceOf(ConflictError)
+      })
+      expect(await s.linesOn(b, 'ARM')).toContain(
+        describeLine('LEG', { type: 'Reference' }),
+      )
+    },
+  )
 })

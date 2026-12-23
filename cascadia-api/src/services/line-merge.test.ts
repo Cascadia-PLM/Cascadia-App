@@ -325,3 +325,230 @@ describe('what a release takes from main', () => {
     ])
   })
 })
+
+/**
+ * Older data can hold one line twice, naming two versions of the child: nothing
+ * but the version tells them apart, and they are two all the same.
+ */
+describe('a child listed twice', () => {
+  const v1 = { targetId: 'A-version-1' }
+  const v2 = { targetId: 'A-version-2' }
+
+  it.each<[string, Lines, Lines]>([
+    [
+      'main added the second line, saying the same',
+      [line('A x2', v1)],
+      [line('A x2', v1), line('A x2', v2)],
+    ],
+    [
+      'main added the second line, saying another thing',
+      [line('A x2', v1)],
+      [line('A x2', v1), line('A x3', v2)],
+    ],
+    [
+      'main removed one of the two',
+      [line('A x2', v1), line('A x2', v2)],
+      [line('A x2', v2)],
+    ],
+    [
+      'main changed one of the two into what the other says',
+      [line('A x2', v1), line('A x3', v2)],
+      [line('A x2', v1), line('A x2', v2)],
+    ],
+    [
+      'main exchanged what the two say',
+      [line('A x2', v1), line('A x3', v2)],
+      [line('A x3', v1), line('A x2', v2)],
+    ],
+  ])('is main’s on an untouched branch: %s', (_what, base, theirs) => {
+    const { asked, keepOurs, keepTheirs } = merge(base, base, theirs)
+    expect(asked).toEqual([])
+    expect(keepOurs).toEqual(lines(theirs).map(written).sort())
+    expect(keepTheirs).toEqual(keepOurs)
+  })
+
+  it('leaves main’s two lines, or the branch’s one, as answered', () => {
+    const { asked, keepOurs, keepTheirs } = merge(
+      [line('A x1', v1)],
+      [line('A x2', v1)],
+      [line('A x2', v1), line('A x2', v2)],
+    )
+    expect(asked).toHaveLength(1)
+    expect(asked[0]!.ourValue).not.toEqual(asked[0]!.theirValue)
+    expect(keepOurs).toEqual(['A x2'])
+    expect(keepTheirs).toEqual(['A x2', 'A x2'])
+  })
+
+  it('never takes a line the database would hold for one it keeps', () => {
+    const ours = [line('A x1', v1)]
+    const changes = planLineMerge({
+      base: ours,
+      ours,
+      theirs: [line('A x2', v1), line('A x1', v2)],
+    })
+    const { take, drop } = lineMergeActions(changes, () => null)
+    const kept = [...ours.filter((held) => !drop.includes(held)), ...take]
+    expect(kept.map(({ row }) => row.targetId).sort()).toEqual([
+      'A-version-1',
+      'A-version-2',
+    ])
+  })
+})
+
+/**
+ * The rules themselves, over structures nobody thought of. The numbers come
+ * from a fixed seed, so a run that fails fails again.
+ */
+describe('whatever the three versions hold', () => {
+  /** mulberry32: a few lines of arithmetic, the same numbers every run. */
+  function numbersFrom(seed: number): () => number {
+    let state = seed
+    return () => {
+      state = (state + 0x6d2b79f5) | 0
+      let t = Math.imul(state ^ (state >>> 15), 1 | state)
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+      return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32
+    }
+  }
+  const random = numbersFrom(815)
+  const pick = <T>(from: ReadonlyArray<T>): T =>
+    from[Math.floor(random() * from.length)]!
+
+  /** The lines of a version, one of them listed twice now and then. */
+  function version(): Array<ItemLine> {
+    const held = new Map<string, ItemLine>()
+    for (let wanted = Math.floor(random() * 5); wanted > 0; wanted--) {
+      const child = pick(['A', 'B'])
+      const at = pick(['', ' at R1', ' at R2', ' at R3'])
+      const made = line(`${child} x${pick([1, 2])}${at}`, {
+        targetId: `${child}-version-${pick([1, 1, 1, 2])}`,
+      })
+      held.set(`${made.key} ${made.row.targetId}`, made)
+    }
+    return [...held.values()]
+  }
+  /** The same lines as rows of another version. */
+  const copyOf = (of: Array<ItemLine>) =>
+    of.map(({ row, ...rest }) => ({
+      ...rest,
+      row: { ...row, id: crypto.randomUUID() },
+    }))
+  const read = (of: Array<ItemLine>) => of.map(written).sort()
+  const cases = Array.from({ length: 4000 }, () => {
+    const base = version()
+    const other = () => (random() < 0.3 ? copyOf(base) : version())
+    const [ours, theirs] = [other(), other()]
+    const changes = planLineMerge({ base, ours, theirs })
+    const merged = (side: LineMergeSide) => {
+      const { take, drop } = lineMergeActions(changes, () => side)
+      return [...ours.filter((held) => !drop.includes(held)), ...take]
+    }
+    return { base, ours, theirs, changes, merged }
+  })
+  const listedTwice = (of: Array<ItemLine>) =>
+    new Set(of.map((held) => held.key)).size < of.length
+
+  it('covers a child listed twice, among others', () => {
+    const twice = cases.filter(({ theirs }) => listedTwice(theirs))
+    expect(twice.length).toBeGreaterThan(100)
+    expect(cases.length - twice.length).toBeGreaterThan(1000)
+  })
+
+  it('a branch that changed nothing ends as main, and is asked nothing', () => {
+    for (const { base, ours, theirs, changes, merged } of cases) {
+      if (read(ours).join() !== read(base).join()) continue
+      expect(changes.filter((change) => change.conflict)).toEqual([])
+      expect(read(merged('ours'))).toEqual(read(theirs))
+    }
+  })
+
+  it('main having changed nothing, the branch stays as it is', () => {
+    for (const { base, ours, theirs, merged } of cases) {
+      if (read(theirs).join() !== read(base).join()) continue
+      expect(merged('ours')).toEqual(ours)
+      expect(merged('theirs')).toEqual(ours)
+    }
+  })
+
+  it.each(['ours', 'theirs'] as const)(
+    'a question answered "%s" leaves exactly the lines of that side',
+    (side) => {
+      for (const { changes, merged } of cases) {
+        const result = merged(side)
+        for (const change of changes.filter(({ conflict }) => conflict)) {
+          const asked = new Set(
+            [...change.ours, ...change.theirs].map((held) => held.key),
+          )
+          expect(read(result.filter((held) => asked.has(held.key)))).toEqual(
+            read(change[side]),
+          )
+        }
+      }
+    },
+  )
+
+  it('no line is there twice under one version of its child', () => {
+    for (const { merged } of cases) {
+      for (const side of ['ours', 'theirs'] as const) {
+        const result = merged(side)
+        expect(
+          new Set(result.map((held) => `${held.key} ${held.row.targetId}`))
+            .size,
+        ).toBe(result.length)
+      }
+    }
+  })
+
+  it('every question has a name of its own and two answers to tell apart', () => {
+    for (const { changes } of cases) {
+      const names = changes.map(({ display }) => display.fieldName)
+      expect(new Set(names).size).toBe(names.length)
+      for (const { conflict, display } of changes) {
+        if (conflict) expect(display.ourValue).not.toEqual(display.theirValue)
+      }
+    }
+  })
+
+  it('a line main has and the release would not is listed', () => {
+    for (const { ours, theirs } of cases) {
+      const kept = read(ours)
+      const lost = read(theirs).filter((said) => {
+        const at = kept.indexOf(said)
+        if (at !== -1) kept.splice(at, 1)
+        return at === -1
+      })
+      if (lost.length === 0) continue
+      expect(linesLost(theirs, ours)).not.toEqual([])
+    }
+  })
+})
+
+/**
+ * A big assembly is released twice in a row like a small one, and everybody
+ * else's request waits while its lines are compared. The bound is far above
+ * what it takes and far below what a comparison of each line with every other
+ * one would.
+ */
+describe('five thousand changed lines', () => {
+  const COUNT = 5000
+  const many = (write: (i: number) => string) =>
+    Array.from({ length: COUNT }, (_, i) => line(write(i)))
+
+  it.each<[string, (i: number) => string, (i: number) => string]>([
+    ['of as many children', (i) => `P${i} x1`, (i) => `P${i} x2`],
+    ['of one child', (i) => `P x1 at R${i}`, (i) => `P x2 at R${i}`],
+    [
+      'of one child, each given another place',
+      (i) => `P x1 at R${i}`,
+      (i) => `P x1 at S${i}`,
+    ],
+  ])('%s are compared and settled at once', (_what, was, is) => {
+    const [base, ours, theirs] = [many(was), many(was), many(is)]
+    // Its own work, not the time it takes on a machine that has more to do
+    const started = process.cpuUsage()
+    const changes = planLineMerge({ base, ours, theirs })
+    const { take, drop } = lineMergeActions(changes, () => null)
+    expect(process.cpuUsage(started).user / 1000).toBeLessThan(1500)
+    expect([take.length, drop.length]).toEqual([COUNT, COUNT])
+  })
+})

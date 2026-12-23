@@ -73,6 +73,9 @@ import type { OptionCondition } from '@cascadia/commons/types/variants'
 import { itemLogger } from '@/logging/logger'
 import { takeFirst } from '@/db/take-first'
 
+/** Edges per insert: some 20 values each, under Postgres's 65,535. */
+const EDGES_PER_INSERT = 1000
+
 /**
  * The columns an edge keeps when a copy of it is minted for another version
  * row: its SysML composition and multiplicity, and its cross-design
@@ -1207,24 +1210,25 @@ export class ItemRelationshipService {
       })
     }
 
-    await executor
-      .insert(itemRelationships)
-      .values(
-        sourceRelationships.map((rel) => ({
-          sourceId: targetItemId,
-          targetId: rel.targetId,
-          relationshipType: rel.relationshipType,
-          quantity: rel.quantity,
-          referenceDesignator: rel.referenceDesignator,
-          findNumber: rel.findNumber,
-          metadata: metadataFor(rel),
-          option: rel.option,
-          targetMakeCode: rel.targetMakeCode,
-          ...carriedEdgeColumns(rel),
-          createdBy: userId,
-        })),
-      )
-      .onConflictDoNothing()
+    const copies = sourceRelationships.map((rel) => ({
+      sourceId: targetItemId,
+      targetId: rel.targetId,
+      relationshipType: rel.relationshipType,
+      quantity: rel.quantity,
+      referenceDesignator: rel.referenceDesignator,
+      findNumber: rel.findNumber,
+      metadata: metadataFor(rel),
+      option: rel.option,
+      targetMakeCode: rel.targetMakeCode,
+      ...carriedEdgeColumns(rel),
+      createdBy: userId,
+    }))
+    for (let i = 0; i < copies.length; i += EDGES_PER_INSERT) {
+      await executor
+        .insert(itemRelationships)
+        .values(copies.slice(i, i + EDGES_PER_INSERT))
+        .onConflictDoNothing()
+    }
 
     // A cached thread of either item's lineage read these edges on the old
     // row; the copy is a new version row the branch now answers with.

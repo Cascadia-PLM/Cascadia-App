@@ -438,6 +438,7 @@ app.delete(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'delete'] },
       async ({ params, user }) => {
+        // The whole of it, as `ItemService.delete` asks for a change order
         await requireChangeOrderAccess(user.id, params.id)
         await ItemService.delete(params.id, user.id)
         return { success: true }
@@ -651,7 +652,7 @@ app.delete(
           },
         },
       },
-      async ({ params, query }) => {
+      async ({ params, query, user }) => {
         const options = {
           discardBranchChanges: query.discardBranchChanges === 'true',
         }
@@ -660,6 +661,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItemByMasterId(
             params.id,
             query.itemMasterId,
+            user.id,
             options,
           )
         } else {
@@ -667,6 +669,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItem(
             params.id,
             query.itemId!,
+            user.id,
             options,
           )
         }

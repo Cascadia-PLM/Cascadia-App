@@ -269,6 +269,11 @@ Pass `discardBranchChanges=true` to discard the ECO working copy and release
 any checkout together with the scope row. After removal, the item is no longer
 available in that ECO's version-context selector.
 
+The caller has to be able to open the design whose branch holds the item, or the
+item's own design when no branch of the change order holds it (`403`). While
+another user has the item checked out on that branch the removal is refused with
+`423`, with or without `discardBranchChanges`.
+
 ## Checkout Item to a Change Order
 
 ```

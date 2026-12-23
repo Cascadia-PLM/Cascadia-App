@@ -572,14 +572,29 @@ export class ItemService {
    * a caller who may not touch the item learns that rather than which of its
    * fields are immutable.
    *
-   * Items with no design (change orders, tools, physical parts) fall through:
-   * there is no design to check. ECOs are gated on their own routes.
+   * Items with no design (tools, physical parts) fall through: there is no
+   * design to check. A change order has several. Whoever may open it, which
+   * every route asks first, reaches one of them, and that is enough to update
+   * its header; deleting it archives the branch on every one, so it asks for
+   * all it changes, as a cancel does.
    */
   private static async requireDesignAccess(
     item: BaseItem,
     userId: string,
     action: 'update' | 'delete',
   ): Promise<void> {
+    if (item.itemType === 'ChangeOrder' && item.id && action === 'delete') {
+      // Imported here: `auth/access` imports the services that import this one
+      const { resolveChangeOrderDesignScope } =
+        await import('../../auth/access')
+      const { hasRestricted } = await resolveChangeOrderDesignScope(
+        userId,
+        item.id,
+      )
+      if (hasRestricted) {
+        throw new PermissionDeniedError('the whole change order', action)
+      }
+    }
     if (!item.designId) return
     if (await AccessControlService.canAccessDesign(userId, item.designId)) {
       return

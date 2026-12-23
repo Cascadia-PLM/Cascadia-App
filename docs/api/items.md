@@ -629,6 +629,9 @@ DELETE /api/v1/change-orders/:id # permission: change_orders.delete
 
 These follow the same patterns as the generic `/api/v1/items/:id` endpoints but enforce type-specific permissions.
 
+Deleting a change order, on either path, also takes access to every design it
+changes, as cancelling one does (`403` otherwise).
+
 ## Branch-Aware Operations
 
 Cascadia's versioning model means items can exist on multiple branches simultaneously. Key behaviors:

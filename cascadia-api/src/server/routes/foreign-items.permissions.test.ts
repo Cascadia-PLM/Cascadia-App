@@ -1562,8 +1562,9 @@ describe('items of another design', () => {
       'is cleaned up by its owner before submit, and then releases (%s)',
       async (changeType) => {
         const target = await withOwnWork([other], outsider)
-        const { masterId } = await plantForeignRow(target, changeType)
+        const { row, masterId } = await plantForeignRow(target, changeType)
         const mainBefore = await branchRow(home.mainBranchId, masterId)
+        const planted = await itemRow(row.currentItemId!)
 
         const removed = await as(outsider).delete(
           `/change-orders/${target.id}/affected-items` +
@@ -1572,6 +1573,8 @@ describe('items of another design', () => {
 
         expect(removed.status).toBe(200)
         expect(await branchRow(target.branchId, masterId)).toBeUndefined()
+        // The row was theirs to take off; the item it named is not
+        expect(await itemRow(row.currentItemId!)).toEqual(planted)
         expect((await transition(outsider, target.id, REVIEW)).status).toBe(200)
         expect((await transition(outsider, target.id, APPROVED)).status).toBe(
           200,

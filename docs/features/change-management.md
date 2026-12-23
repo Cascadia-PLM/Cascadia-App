@@ -455,7 +455,10 @@ release, naming items it had never been given the chance to list.
   (`ChangeOrderService.unregisterBranchChange()`) when no branch of that change
   order carries the master any more — the item existed only on the branch, so
   leaving the scope row would have the branchless merge path release a draft
-  that no longer exists.
+  that no longer exists. The lines on the branch that name the item go with it,
+  or name main's usage of the same definition when main has one by now (see
+  [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)).
+  Taking the item off the change order with its branch changes does the same.
 - Otherwise, sets `branch_items.changeType = 'deleted'` and records the master
   on the owning change order as an `obsolete` affected item
   (`ChangeOrderService.registerBranchChange()`), so deletions appear in the
@@ -581,6 +584,13 @@ For each revised item the preview lists `lineChanges`: every BOM line or link ma
 version has that the release would remove or change, with what it says now and what it will say.
 The transition dialog shows them, so a revision that drops a part says so before it is approved.
 It reads main's version as it is at that moment, not the version the branch started from.
+`fieldChanges` says the same of the item's fields. Together they are what shows that a branch
+started from an older version than main holds: main edits an unreleased item in the same row, so
+a workspace's version of one can lack those edits by the time the workspace becomes a change
+order, and there is no newer version on main for conflict detection to notice.
+
+An item the change order adds and main has already, saying the same, is not in the preview's
+items. A `validationIssue` that does not block says that the release uses main's.
 
 The preview also carries `traceImpact`: the trace claims the release will leave suspect — the
 working copies' claims nobody affirmed on the branch, released `source_revised`, and every claim
@@ -623,7 +633,7 @@ For each `change_order_designs` record with a branch:
 
 3. **Merge branch to main** via `mergeBranchToMain()`, running in a serializable transaction:
 
-   For each changed `branch_items` record:
+   First, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). Then, for each remaining changed `branch_items` record:
    - **`added` items**: Creates a new released item version with the initial revision letter (e.g., `A`). Updates or creates the main branch's `branch_items` record. Marks the draft item as `isCurrent = false`.
 
    - **`modified` items** (with working copy): If the working copy has a placeholder revision (starts with `-`), calculates the next revision from main's current version (not the base, since another change order may have released a newer revision between branch creation and now). Updates the working copy to `Released` state with the final revision. Marks the old version on main as `Superseded`.
@@ -793,9 +803,21 @@ What is recorded about a line rather than by it — its dates and authors, and t
 
 The merged structure answers to the rules a hand edit does. A rebase or a pull is refused, with nothing written, if a line taken from main would put the item beneath itself, or if an option condition or execution would name something the other side retired.
 
+### Two change orders that bring in the same part
+
+A design has one usage of a definition. Two change orders that need the same part of another design each bring in a copy, because neither sees the other's until it is released. `cascadia-api/src/services/duplicate-usages.ts` settles that for whichever is released second. An item the branch **adds** whose number and type main's design has by then is one of three things:
+
+- **A usage of the same definition that says the same.** Fields, type-specific fields and lines are compared, and a file uploaded to the branch's copy counts as a difference. Lines are compared with such pairs taken as one item, so an assembly both change orders brought in pairs as a whole. The release uses main's item: the lines of the change order's items name it, the copy is not published, and the affected items list shows main's item in its place. Nobody is asked.
+- **A usage of the same definition that says something else.** A blocking `field_conflict` that names what differs. The definition's revision, a different approved initial revision, main's item being out of service, and an assembly that names both items are such differences as well. **Keep main** and **Skip item** both put main's item in the copy's place; the first keeps it on the change order's list and is allowed after submit, the second is a change of scope. **Keep ours** is refused: use main's item, and edit that one on the change order.
+- **Another item with that number**, or a number that was given out before in this design. A blocking conflict that only a new number or taking the item out settles.
+
+The release asks again inside its transaction, so two change orders released at the same moment also end with one item.
+
 ### What counts as a change on main
 
 `ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped.
+
+Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state from which the item's lifecycle configures neither a release nor a revision. That is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
 
 ### Cross-change-order Conflict Detection
 

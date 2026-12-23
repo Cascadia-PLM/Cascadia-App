@@ -124,6 +124,41 @@ function describe(files: Array<VaultFileRow>): string {
 }
 
 /**
+ * The current files of `ours` that `theirs` does not have, by name,
+ * applicability and content, as they read in a conflict list. For two items
+ * that descend from no common version. Previews and converted models are left
+ * out: each stands for a file that is compared itself.
+ */
+export function filesOnlyOn(
+  ours: Array<VaultFileRow>,
+  theirs: Array<VaultFileRow>,
+): Array<FieldConflict> {
+  const compared = (files: Array<VaultFileRow>) =>
+    files.filter(
+      (file) =>
+        isCurrent(file) &&
+        file.fileCategory !== THUMBNAIL_FILE_CATEGORY &&
+        convertedFrom(file) === null,
+    )
+  return compared(ours).flatMap((file) => {
+    const named = compared(theirs).filter(
+      (other) => keyOf(other) === keyOf(file),
+    )
+    return named.some((other) => other.fileHash === file.fileHash)
+      ? []
+      : [
+          {
+            fieldName:
+              `File ${file.originalFileName}` + applicabilityLabel(file),
+            baseValue: null,
+            ourValue: describe([file]),
+            theirValue: named.length > 0 ? describe(named) : null,
+          },
+        ]
+  })
+}
+
+/**
  * Compare the rows of three versions of one item, each already narrowed to
  * what its reader may see, dead rows included.
  */

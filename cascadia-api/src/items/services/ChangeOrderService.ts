@@ -60,8 +60,10 @@ import {
   assertBranchHoldsOwnItems,
   assertItemOfBranchDesign,
   designsChangedBy,
+  findForeignBranchItems,
 } from '../../services/design-boundary'
 import { AccessControlService } from '../../auth/AccessControlService'
+import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -1717,14 +1719,41 @@ export class ChangeOrderService {
       )
     }
 
+    // An item of another design is not this change order's to discard, whatever
+    // its row says: the row goes and the item stays as it is
+    const holdsForeign = new Set(
+      (
+        await findForeignBranchItems(
+          [...designIdByBranch.keys()],
+          { itemMasterId },
+          tx,
+        )
+      ).map((row) => row.branchId),
+    )
     for (const trackedRow of trackedRows) {
+      const branch = {
+        id: trackedRow.branchId,
+        designId: designIdByBranch.get(trackedRow.branchId)!,
+      }
+      // An item this branch added is gone with it, and the lines that name it
+      // have to name something else
+      if (
+        trackedRow.changeType === 'added' &&
+        trackedRow.currentItemId &&
+        !holdsForeign.has(branch.id)
+      ) {
+        const itemId = trackedRow.currentItemId
+        await discardAdded({ branch, itemId, userId, tx })
+        continue
+      }
+
       // A lock on the change goes with it, recorded as a cancellation: the
       // edits it guarded are being discarded.
       await releaseBranchLocks(
         tx,
         {
-          branchId: trackedRow.branchId,
-          designId: designIdByBranch.get(trackedRow.branchId)!,
+          branchId: branch.id,
+          designId: branch.designId,
           itemMasterIds: [trackedRow.itemMasterId],
         },
         'checkout_cancelled',
@@ -1752,6 +1781,9 @@ export class ChangeOrderService {
    *   field changed on both sides — the branch's value wins, or main's.
    *   Changes made on one side only survive either way. The item stays in
    *   scope and is still released, with main's changes underneath its own.
+   *   An item the branch *added*, and main has by now from another change
+   *   order, has no version in common with main's to merge from: only
+   *   `keep_theirs` settles it, by using main's item in its place.
    * - Choices made one by one do the same, and are held to be complete: a
    *   file or a relationship line without one has come up since they were
    *   made, so the item is refused and the conflicts are to be read again.
@@ -1909,9 +1941,23 @@ export class ChangeOrderService {
       resolution && (resolution === 'keep_ours' ? 'ours' : 'theirs')
     const ConflictDetectionService = await getConflictDetectionService()
     for (const { branchItem, designId } of branchRows) {
-      const mainCurrentItemId = (
-        await mainVersions(designId, [itemMasterId])
-      ).get(itemMasterId)?.id
+      if (branchItem.changeType === 'added') {
+        if (
+          resolution !== 'keep_theirs' ||
+          Object.values(fieldResolutions).includes('ours')
+        ) {
+          throw new ValidationError(
+            "This change order added the item, and main has one of its own by now. Use main's, and edit that one on this change order; or renumber this one",
+          )
+        }
+        await settleWithMains(branchItem.branchId, itemMasterId, userId)
+        continue
+      }
+
+      const onMain = (await mainVersions(designId, [itemMasterId])).get(
+        itemMasterId,
+      )
+      const mainCurrentItemId = onMain?.id
       // Deleted there meanwhile. Saying it was settled would leave the change
       // order just as blocked, with nothing to show why.
       if (!mainCurrentItemId) {
@@ -1919,8 +1965,16 @@ export class ChangeOrderService {
           'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
         )
       }
-      // Main has not moved under this branch: nothing to rebase onto
-      if (mainCurrentItemId === branchItem.baseItemId) continue
+      // Main has not moved under this branch: nothing to rebase onto. It can
+      // have retired the item where it stood, which no rebase changes.
+      if (mainCurrentItemId === branchItem.baseItemId) {
+        if (await ConflictDetectionService.changesOnMain(branchItem, onMain)) {
+          throw new ValidationError(
+            `Main has taken this item out of service: it is ${onMain.state} there. Skip the item to take it out of this change order`,
+          )
+        }
+        continue
+      }
 
       const attempt = await ConflictDetectionService.rebaseItem(
         branchItem.id,

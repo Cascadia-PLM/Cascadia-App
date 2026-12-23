@@ -18,7 +18,6 @@ import {
   ITEM_CHECKED_OUT,
   ITEM_CHECKOUT_CANCELLED,
   ITEM_CREATED,
-  ITEM_DELETED,
   ITEM_UPDATED,
   publishDomainEvent,
 } from '../events'
@@ -50,6 +49,7 @@ import {
   assertItemOfBranchDesign,
 } from './design-boundary'
 import { publishCheckoutEvent } from './checkout-locks'
+import { discardAdded } from './duplicate-usages'
 import type { TransactionClient } from '../db'
 import type { commits } from '../db/schema'
 import type { FieldChange } from './CommitService'
@@ -542,7 +542,7 @@ export class CheckoutService {
         throw new ValidationError(
           onMain.refusal === 'design-protected'
             ? 'Cannot checkout items on the protected main branch. Use an ECO or workspace branch.'
-            : `Cannot checkout this item on the protected main branch: ${onMain.reason}`,
+            : `Cannot checkout this item on the main branch: ${onMain.reason}`,
         )
       }
     }
@@ -1728,64 +1728,13 @@ export class CheckoutService {
             operation: 'deleteOnBranch',
           })
         }
-        // The death of a branch-born master, before the tracking row that
-        // names it goes. With 2.1 putting its birth on the bus, a draft
-        // created and destroyed entirely on one branch would otherwise
-        // produce a creation and nothing else — a consumer's projection would
-        // carry it forever.
-        const doomed = (
-          await tx
-            .select()
-            .from(items)
-            .where(eq(items.id, locked.currentItemId))
-            .limit(1)
-        ).at(0)
-        if (doomed) {
-          await publishDomainEvent(tx, ITEM_DELETED, {
-            actorId: userId,
-            subject: { id: doomed.id, masterId: doomed.masterId },
-            context: {
-              designId: doomed.designId ?? undefined,
-              branchId,
-            },
-            payload: {
-              itemId: doomed.id,
-              masterId: doomed.masterId,
-              itemType: doomed.itemType,
-              itemNumber: doomed.itemNumber,
-              name: doomed.name,
-              designId: doomed.designId,
-              revision: doomed.revision,
-              state: doomed.state,
-            },
-          })
-        }
-
-        await tx.delete(branchItems).where(eq(branchItems.id, locked.id))
-
-        // Retire the working copy too. Dropping only the tracking left the
-        // `items` row itself current and undeleted, owned by no branch:
-        // `ItemSearchService` reads `items` directly on notDeleted() plus
-        // isCurrent and never consults branch_items, so the deleted draft went
-        // on answering global searches under its working revision while every
-        // version-resolved view showed nothing — and it could not be deleted
-        // again either, because `ItemEditPolicy.getItemBranchInfo` finds no
-        // branch for it and the main-context protection gate then refuses.
-        // Soft, not hard: `itemVersions.itemId` is ON DELETE CASCADE, so
-        // removing the row would take the version row of the very commit
-        // below with it and blank the history entry recording the deletion.
-        // `state` is deliberately left alone — the release-time deletion maps
-        // to an obsolete state because it is retiring a released item on main,
-        // and this draft never left its branch.
-        await tx
-          .update(items)
-          .set({
-            isCurrent: false,
-            isDeleted: true,
-            deletedAt: new Date(),
-            deletedBy: userId,
-          })
-          .where(eq(items.id, locked.currentItemId))
+        const commit = await discardAdded({
+          branch,
+          itemId: locked.currentItemId,
+          message: commitMessage,
+          userId,
+          tx,
+        })
 
         // The item existed only on this branch, so the change order has
         // nothing left to release for it — leave the scope row behind and the
@@ -1796,21 +1745,7 @@ export class CheckoutService {
           tx,
         )
 
-        // Create commit for the removal
-        return CommitService.create(
-          {
-            branchId,
-            message: commitMessage,
-            itemChanges: [
-              {
-                itemId: locked.currentItemId,
-                changeType: 'deleted',
-              },
-            ],
-          },
-          userId,
-          tx,
-        )
+        return commit
       }
 
       if (!workingItem) {

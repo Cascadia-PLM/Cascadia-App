@@ -55,9 +55,17 @@ import {
   assertBranchHoldsOwnItems,
   findForeignBranchItems,
 } from './design-boundary'
+import {
+  duplicateReason,
+  findDuplicatesOnMain,
+  releaseActsOn,
+  useMainsOnRelease,
+  usesMains,
+} from './duplicate-usages'
 import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
 import { mainVersions } from './main-version'
+import { contentOf, fieldsThatDiffer } from './version-content'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -72,6 +80,7 @@ import type {
 } from '@cascadia/commons/items/types/change-order'
 import type {
   MergeConflict,
+  ReleaseFieldChange,
   ReleaseLineChange,
 } from '@cascadia/commons/services/types/conflicts'
 import { serviceLogger } from '@/logging/logger'
@@ -105,6 +114,7 @@ export interface ChangeOrderMergeResult {
 // server callers keep importing them from here.
 export type {
   MergeConflict,
+  ReleaseFieldChange,
   ReleaseLineChange,
 } from '@cascadia/commons/services/types/conflicts'
 
@@ -112,6 +122,11 @@ export interface MergeValidation {
   canMerge: boolean
   conflicts: Array<MergeConflict>
   warnings: Array<string>
+  /**
+   * Main's item for each item the branch adds and the release will not, by the
+   * master of the branch's.
+   */
+  replacedByMains: Map<string, typeof items.$inferSelect>
 }
 
 export interface ReleasePreviewItem {
@@ -125,6 +140,12 @@ export interface ReleasePreviewItem {
    * removes and those it changes. On a revised item only.
    */
   lineChanges?: Array<ReleaseLineChange>
+  /**
+   * The fields the release changes on main. On a revised item only, and
+   * against main as it is now: the branch may have started from an older
+   * version of the item than main holds.
+   */
+  fieldChanges?: Array<ReleaseFieldChange>
 }
 
 export interface ReleasePreview {
@@ -2107,6 +2128,14 @@ export class ChangeOrderMergeService {
             // so a row of any other design stops it
             await assertBranchHoldsOwnItems([branchId], {}, tx)
 
+            // An item main has got meanwhile, from another change order that
+            // needed it too, is used and not added a second time. First, so
+            // that everything below finds the lines naming main's.
+            const replaced = await useMainsOnRelease(branch, userId, tx)
+            const releasing = changedItems.filter(
+              (bi) => !replaced.has(bi.itemMasterId),
+            )
+
             // Re-check for concurrent modifications inside the transaction,
             // against its own snapshot. validateMerge ran the same check
             // earlier, but outside the transaction its answer can go stale:
@@ -2119,7 +2148,7 @@ export class ChangeOrderMergeService {
             // instead of being silently overwritten.
             const concurrentConflicts =
               await this.detectConcurrentModifications(
-                changedItems,
+                releasing,
                 mainBranch.designId,
                 { tx, states: lifecycleStateCache },
               )
@@ -2137,7 +2166,7 @@ export class ChangeOrderMergeService {
               )
             }
 
-            for (const bi of changedItems) {
+            for (const bi of releasing) {
               if (!bi.currentItemId || !bi.changeType) continue
 
               // Get the current item version on the ECO branch
@@ -2475,7 +2504,7 @@ export class ChangeOrderMergeService {
             // This is done after all items are processed so we can resolve child references
             // to their new released versions when both parent and child are revised
             const nestedOnRelease = new Set<string>()
-            for (const bi of changedItems) {
+            for (const bi of releasing) {
               if (!bi.currentItemId || bi.changeType === 'deleted') continue
 
               // Get the released item ID for this item
@@ -2922,9 +2951,11 @@ export class ChangeOrderMergeService {
       conflicts.push({
         itemId: bi.itemMasterId,
         itemNumber: (base ?? main ?? ours)?.itemNumber ?? '',
-        reason: main
-          ? `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`
-          : 'Item was deleted on main since branch creation',
+        reason: !main
+          ? 'Item was deleted on main since branch creation'
+          : main.id === bi.baseItemId
+            ? `Item was taken out of service on main (it is ${main.state} there)`
+            : `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`,
         mainVersion: main?.id,
         branchBase: bi.baseItemId ?? undefined,
         conflictType: 'concurrent_modification',
@@ -2951,6 +2982,7 @@ export class ChangeOrderMergeService {
           },
         ],
         warnings: [],
+        replacedByMains: new Map(),
       }
     }
 
@@ -3021,6 +3053,26 @@ export class ChangeOrderMergeService {
       })
     }
 
+    // Advisory as well: a release asks again in its transaction
+    const replacedByMains: MergeValidation['replacedByMains'] = new Map()
+    for (const duplicate of await findDuplicatesOnMain(branch)) {
+      const { copy, onMain } = duplicate
+      if (usesMains(duplicate)) {
+        replacedByMains.set(copy.masterId, duplicate.onMain)
+        warnings.push(
+          `${copy.itemNumber} is in this design already (revision ${duplicate.onMain.revision}); the release uses that one`,
+        )
+        continue
+      }
+      conflicts.push({
+        itemId: copy.masterId,
+        itemNumber: copy.itemNumber,
+        reason: duplicateReason(duplicate),
+        mainVersion: onMain?.id,
+        conflictType: 'concurrent_modification',
+      })
+    }
+
     // Check for concurrent modifications on main
     // If an item's base (what was on main when we branched) differs from main's current item,
     // someone else modified it while we were working on the ECO branch.
@@ -3042,28 +3094,56 @@ export class ChangeOrderMergeService {
       canMerge: conflicts.length === 0,
       conflicts,
       warnings,
+      replacedByMains,
     }
   }
 
   /**
-   * The lines main has now that releasing a branch's version of an item would
-   * remove or change. Read against main's current version and not against the
-   * branch's base, so a branch whose base was moved on without main's lines
-   * shows that it lacks them.
+   * What releasing a branch's version of each of these items changes on main:
+   * the fields, and the lines it removes or changes, by the item's master.
+   *
+   * Read against main's current version and not against the branch's base, so a
+   * branch whose base was moved on without main's changes, or that started from
+   * an older version, shows what it lacks.
+   *
+   * One set of queries for the whole branch, however many items it revises.
    */
-  private static async linesReleaseChanges(
-    itemMasterId: string,
-    branchVersionId: string,
+  private static async releaseChanges(
+    revised: Array<typeof items.$inferSelect>,
     designId: string,
-  ): Promise<Array<ReleaseLineChange>> {
-    const mainVersionId = (await mainVersions(designId, [itemMasterId])).get(
-      itemMasterId,
-    )?.id
-    if (!mainVersionId) return []
-    const lines = await linesOf([mainVersionId, branchVersionId])
-    return linesLost(
-      lines.get(mainVersionId) ?? [],
-      lines.get(branchVersionId) ?? [],
+  ): Promise<
+    Map<string, Pick<ReleasePreviewItem, 'lineChanges' | 'fieldChanges'>>
+  > {
+    if (revised.length === 0) return new Map()
+    const onMain = await mainVersions(
+      designId,
+      revised.map((item) => item.masterId),
+    )
+    const versions = [...onMain.values(), ...revised]
+    const content = await contentOf(versions)
+    const lines = await linesOf(versions.map((version) => version.id))
+
+    return new Map(
+      revised.map((item) => {
+        const main = onMain.get(item.masterId)
+        const before = main && content.get(main.id)
+        const after = content.get(item.id) ?? {}
+        return [
+          item.masterId,
+          {
+            lineChanges: main
+              ? linesLost(lines.get(main.id) ?? [], lines.get(item.id) ?? [])
+              : [],
+            fieldChanges: before
+              ? fieldsThatDiffer(before, after).map((field) => ({
+                  field,
+                  before: before[field] ?? null,
+                  after: after[field] ?? null,
+                }))
+              : [],
+          },
+        ]
+      }),
     )
   }
 
@@ -3126,6 +3206,9 @@ export class ChangeOrderMergeService {
     // by master listed a checked-out item twice: once as the branch working
     // copy and once as the released row it is based on.
     const seenMasterIds = new Set<string>()
+    // Copies the release drops, and main's item that it uses instead: listed
+    // from here on in the copy's place
+    const replacedByMains = new Map<string, typeof items.$inferSelect>()
     const affectedItems =
       await ChangeOrderService.getAffectedItems(changeOrderId)
     const initialRevisionOverrides = new Map(
@@ -3178,9 +3261,21 @@ export class ChangeOrderMergeService {
         changeOrderDesign.designId,
       )
       const previewItems: Array<ReleasePreviewItem> = []
+      const releaseChanges = await this.releaseChanges(
+        changedItems.flatMap(({ branchItem, item }) =>
+          item && branchItem.changeType === 'modified' ? [item] : [],
+        ),
+        changeOrderDesign.designId,
+      )
+
+      // Validate this branch (includes conflict detection)
+      const validation = await this.validateMerge(changeOrderDesign.branchId)
+      for (const [masterId, onMain] of validation.replacedByMains) {
+        replacedByMains.set(masterId, onMain)
+      }
 
       for (const { branchItem, item } of changedItems) {
-        if (!item) continue
+        if (!item || replacedByMains.has(branchItem.itemMasterId)) continue
 
         const previewScheme = await LifecycleService.getRevisionScheme(
           item.itemType,
@@ -3234,20 +3329,9 @@ export class ChangeOrderMergeService {
           currentRevision,
           newRevision,
           changeType: branchItem.changeType as 'added' | 'modified' | 'deleted',
-          ...(branchItem.changeType === 'modified' && mainBranch
-            ? {
-                lineChanges: await this.linesReleaseChanges(
-                  branchItem.itemMasterId,
-                  item.id,
-                  mainBranch.designId,
-                ),
-              }
-            : {}),
+          ...releaseChanges.get(branchItem.itemMasterId),
         })
       }
-
-      // Validate this branch (includes conflict detection)
-      const validation = await this.validateMerge(changeOrderDesign.branchId)
 
       // Collect conflicts for this design
       const designConflicts = validation.conflicts.map((c) => ({
@@ -3293,25 +3377,24 @@ export class ChangeOrderMergeService {
     const designEntryById = new Map(designs.map((d) => [d.designId, d]))
 
     for (const affected of affectedItems) {
-      const item = affected.affectedItemDetails
+      const mains = replacedByMains.get(affected.affectedItemMasterId ?? '')
+      const item = mains ?? affected.affectedItemDetails
       if (!affected.affectedItemId || !item) continue
 
       const action = affected.changeAction
       if (!isKnownChangeAction(action)) continue
       // By master, not by item id: the branch holds a different row of the
       // same item, and matching on ids reported both.
-      const masterId = affected.affectedItemMasterId ?? item.masterId
+      const masterId =
+        mains?.masterId ?? affected.affectedItemMasterId ?? item.masterId
       if (seenMasterIds.has(masterId)) continue
 
-      const outcome = await this.applyChangeAction(
-        action,
-        item,
-        await LifecycleService.resolveActionStates(item.itemType),
-        {
-          dryRun: true,
-          initialRevisionOverride: affected.initialRevisionOverride,
-        },
-      )
+      const states = await LifecycleService.resolveActionStates(item.itemType)
+      if (mains && !releaseActsOn(mains, states)) continue
+      const outcome = await this.applyChangeAction(action, item, states, {
+        dryRun: true,
+        initialRevisionOverride: affected.initialRevisionOverride,
+      })
       if (outcome.kind === 'invalid') {
         issues.push({
           message: `${item.itemNumber}: ${outcome.error}`,

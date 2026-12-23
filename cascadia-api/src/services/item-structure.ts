@@ -239,9 +239,9 @@ export async function mergeLinesFromMain(args: {
 }
 
 /** The entry the relationship service records for a line edited by hand. */
-function lineFieldChange(
+export function lineFieldChange(
   what: 'added' | 'removed',
-  { row, targetNumber }: ItemLine,
+  { row, targetNumber }: Pick<ItemLine, 'row' | 'targetNumber'>,
 ): FieldChange {
   const line = {
     targetId: row.targetId,

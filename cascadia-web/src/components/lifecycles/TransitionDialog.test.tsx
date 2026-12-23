@@ -12,7 +12,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TransitionDialog } from './TransitionDialog'
-import type { ReleaseLineChange } from '@cascadia/commons/services/types/conflicts'
+import type {
+  ReleaseFieldChange,
+  ReleaseLineChange,
+} from '@cascadia/commons/services/types/conflicts'
 import type { LifecycleState } from '@cascadia/commons/lifecycles/types'
 
 const apiFetch = vi.hoisted(() => vi.fn())
@@ -35,6 +38,7 @@ const RELEASED = state({
 
 describe('confirming a release', () => {
   let lineChanges: Array<ReleaseLineChange> | undefined
+  let fieldChanges: Array<ReleaseFieldChange> | undefined
   let hasRestricted: boolean
 
   beforeEach(() => {
@@ -58,6 +62,7 @@ describe('confirming a release', () => {
                   newRevision: 'C',
                   changeType: 'modified',
                   lineChanges,
+                  fieldChanges,
                 },
               ],
             },
@@ -119,8 +124,21 @@ describe('confirming a release', () => {
     expect(changed.textContent).not.toMatch(/removed/)
   })
 
+  it('names each field it changes on main', async () => {
+    fieldChanges = [
+      { field: 'material', before: 'Steel', after: null },
+      { field: 'optionModel', before: null, after: { options: [] } },
+    ]
+    open()
+
+    const material = await screen.findByText(/Material/)
+    expect(material.textContent).toMatch(/ASM-1.*Steel.*empty/)
+    expect(screen.getByText(/Option Model/).textContent).toMatch(/ASM-1/)
+  })
+
   it('has nothing to say of a release that takes nothing away', async () => {
     lineChanges = []
+    fieldChanges = []
     open()
 
     await screen.findByText(/ASM-1 B→C/)

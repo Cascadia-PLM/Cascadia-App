@@ -10,12 +10,13 @@ import {
 } from '@cascadia/commons/types/program'
 import { db } from '../db'
 import {
+  DESIGN_PROGRAM_CHANGED,
   PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED,
   PROGRAM_CREATED,
   publishDomainEvent,
 } from '../events'
 import { likeContains } from '../db/like-pattern'
-import { programMembers, programs, users } from '../db/schema'
+import { designs, programMembers, programs, users } from '../db/schema'
 import {
   NotFoundError,
   PermissionDeniedError,
@@ -385,14 +386,61 @@ export class ProgramService {
 
   /**
    * Delete a program
+   *
+   * A design outlives its program: the foreign key leaves it in none, and a
+   * design in no program is open to every user. So deleting a program that
+   * still holds designs is moving each of them out of it — the caller vouches
+   * for `system:manage` as that move does (see `requireDesignMoveAuthority`),
+   * and each is recorded as moved. With no authorizer it is refused.
    */
-  static async delete(id: string) {
+  static async delete(
+    id: string,
+    options?: { userId: string; authorizeOpeningDesigns: () => Promise<void> },
+  ) {
     const existing = await this.getById(id)
     if (!existing) {
       throw new NotFoundError('Program', id, { operation: 'delete' })
     }
 
-    await db.delete(programs).where(eq(programs.id, id))
+    const [held] = await db
+      .select({ id: designs.id })
+      .from(designs)
+      .where(eq(designs.programId, id))
+      .limit(1)
+    if (held) await options?.authorizeOpeningDesigns()
+    const mayOpenDesigns = Boolean(held && options)
+
+    await db.transaction(async (tx) => {
+      // Held, so that no design joins the program between this and the delete
+      await tx
+        .select({ id: programs.id })
+        .from(programs)
+        .where(eq(programs.id, id))
+        .for('update')
+      const opened = await tx
+        .select({ id: designs.id, code: designs.code })
+        .from(designs)
+        .where(eq(designs.programId, id))
+      if (opened.length > 0 && !mayOpenDesigns) {
+        throw new PermissionDeniedError('system', 'manage')
+      }
+
+      for (const design of opened) {
+        await publishDomainEvent(tx, DESIGN_PROGRAM_CHANGED, {
+          actorId: options?.userId,
+          subject: { id: design.id },
+          context: { designId: design.id },
+          payload: {
+            designId: design.id,
+            code: design.code,
+            previousProgramId: id,
+            programId: null,
+          },
+        })
+      }
+
+      await tx.delete(programs).where(eq(programs.id, id))
+    })
   }
 
   /**

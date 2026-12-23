@@ -143,7 +143,7 @@ A type absent there is a type nothing in that instance publishes.
 | Items        | `item.created`, `item.updated`, `item.deleted`, `item.released`, `item.obsoleted`, `item.checked_out`, `item.checked_in`, `item.checkout_cancelled` |
 | Change       | `change_order.released`, `change_order.cancelled`, `design.released`, `lifecycle.transitioned`, `approval.voted`                                    |
 | Structure    | `relationship.added`, `relationship.removed`, `relationship.updated`                                                                                |
-| Hierarchy    | `program.created`, `program.branch_protection_scope_changed`, `design.created`, `branch.created`, `branch.archived`                                 |
+| Hierarchy    | `program.created`, `program.branch_protection_scope_changed`, `design.created`, `design.program_changed`, `branch.created`, `branch.archived`       |
 | Files        | `file.uploaded`, `file.checked_in`, `file.deleted`, `file.restored`                                                                                 |
 | Work         | `work_order.run_completed`, `work_order.sign_off_submitted`                                                                                         |
 | Verification | `test.executed`, `requirement.verification_changed`                                                                                                 |
@@ -306,7 +306,8 @@ of the two switched an extension off.
 ## Known gaps
 
 1. **Not every fact names a program.** `context.programId` is set by
-   `program.created`, `design.created`, and a change order's facts when every
+   `program.created`, `design.created`, `design.program_changed` (the program the
+   design is in now), and a change order's facts when every
    design it links belongs to one program; most other facts name a design, and a
    design names its program. A fact about something outside any design — an item
    with no design, a work order outside one, a change order spanning programs —

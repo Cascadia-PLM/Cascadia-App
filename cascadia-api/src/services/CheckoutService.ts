@@ -301,7 +301,7 @@ async function getChangeOrderService() {
  * change order's workflow, and a workspace, or a branch whose change order
  * was deleted, has no workflow to ask.
  */
-async function assertBranchAcceptsNewItems(
+export async function assertBranchAcceptsNewItems(
   branch: typeof branches.$inferSelect,
 ): Promise<void> {
   if (

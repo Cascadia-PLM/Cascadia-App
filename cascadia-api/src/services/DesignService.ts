@@ -17,7 +17,11 @@ import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 import { moduleVisibleDesignsCondition } from '../modules/visibility'
 import { db } from '../db'
-import { DESIGN_CREATED, publishDomainEvent } from '../events'
+import {
+  DESIGN_CREATED,
+  DESIGN_PROGRAM_CHANGED,
+  publishDomainEvent,
+} from '../events'
 import { likeContains } from '../db/like-pattern'
 import { notDeleted } from '../db/filters'
 import {
@@ -28,7 +32,7 @@ import {
   items,
   tags,
 } from '../db/schema'
-import { NotFoundError, ValidationError } from '../errors'
+import { ConflictError, NotFoundError, ValidationError } from '../errors'
 import { paginatedOrderBy } from '../db/paginated-order'
 import { LifecycleDefinitionService } from '../lifecycles/LifecycleDefinitionService'
 import type { SQL } from 'drizzle-orm'
@@ -241,11 +245,16 @@ export class DesignService {
    * - Parent must be a 'family' type
    * - Parent must be in the same program (or both null)
    * - Child cannot be a 'family' type (no nested families)
+   *
+   * Given the transaction that writes the child, the parent's row is held as
+   * it was judged: a family that moves at the same moment waits, and then
+   * finds the child in it.
    */
   static async validateParentDesign(
     parentId: string,
     childProgramId: string | null | undefined,
     childDesignType: string,
+    tx?: TransactionClient,
   ): Promise<void> {
     // Families cannot have parents (no nested families)
     if (childDesignType === 'Family') {
@@ -259,7 +268,14 @@ export class DesignService {
     }
 
     // Fetch parent design
-    const parent = await this.getById(parentId)
+    const parentRow = (tx ?? db)
+      .select({
+        designType: designs.designType,
+        programId: designs.programId,
+      })
+      .from(designs)
+      .where(eq(designs.id, parentId))
+    const parent = (await (tx ? parentRow.for('share') : parentRow)).at(0)
     if (!parent) {
       throw new ValidationError('Parent design not found', undefined, {
         field: 'parentDesignId',
@@ -310,20 +326,21 @@ export class DesignService {
       })
     }
 
-    // Validate parent design if provided
-    if (validated.parentDesignId) {
+    const designType = validated.designType
+    const validateParent = async (tx?: TransactionClient) => {
+      if (!validated.parentDesignId) return
       await this.validateParentDesign(
         validated.parentDesignId,
         validated.programId,
-        validated.designType,
+        designType,
+        tx,
       )
     }
-
-    const designType = validated.designType
     await validateDesignWorkflowPolicies(validated.workflowPolicies)
 
     // Family designs don't have branches/commits - they're just containers
     if (designType === 'Family') {
+      await validateParent()
       // Wrapped for the emit: this was a bare pool insert, and the fact has to
       // commit with the row. Both arms emit the same shape, so a consumer
       // cannot tell them apart except by the two fields that legitimately
@@ -387,6 +404,8 @@ export class DesignService {
 
     // Use a transaction to ensure atomicity for regular designs
     return db.transaction(async (tx) => {
+      await validateParent(tx)
+
       // 1. Insert design
       const design = takeFirst(
         await tx
@@ -547,6 +566,11 @@ export class DesignService {
 
   /**
    * Update a design
+   *
+   * Whether the caller may change this design at all is the caller's gate to
+   * have passed. What the update names beyond it is charged here, where every
+   * caller passes: the program it would move to, and the family it would join.
+   * Each only when it changes — the edit form re-sends both with every save.
    */
   static async update(id: string, data: UpdateDesignInput, userId: string) {
     const validated = designUpdateSchema.parse(data)
@@ -555,6 +579,26 @@ export class DesignService {
     if (!existing) {
       throw new NotFoundError('Design', id, { operation: 'update' })
     }
+
+    const {
+      workflowPolicies,
+      programId = existing.programId,
+      parentDesignId = existing.parentDesignId,
+      ...designFields
+    } = validated
+    const moves = programId !== existing.programId
+    const changesFamily = parentDesignId !== existing.parentDesignId
+
+    if (moves || (changesFamily && parentDesignId)) {
+      // Lazy: the access layer is built on this service.
+      const { requireDesignMoveAuthority, requireDesignUpdateAuthority } =
+        await import('../auth/design-authority')
+      if (moves) await requireDesignMoveAuthority(userId, existing, programId)
+      if (changesFamily && parentDesignId) {
+        await requireDesignUpdateAuthority(userId, parentDesignId)
+      }
+    }
+
     await validateDesignWorkflowPolicies(
       validated.workflowPolicies,
       existing.workflowPolicies,
@@ -575,12 +619,22 @@ export class DesignService {
       }
     }
 
-    const { workflowPolicies, ...designFields } = validated
     return db.transaction(async (tx) => {
+      if (moves || changesFamily) {
+        await this.assertPlacementHolds(tx, existing, {
+          programId,
+          parentDesignId,
+        })
+      }
+
       const updatedRows = await tx
         .update(designs)
         .set({
           ...designFields,
+          // Only when they change: written back unchanged, they would undo a
+          // move another request made since this one was read.
+          ...(moves ? { programId } : {}),
+          ...(changesFamily ? { parentDesignId } : {}),
           updatedBy: userId,
           updatedAt: new Date(),
         })
@@ -595,6 +649,20 @@ export class DesignService {
         await replaceDesignWorkflowPolicies(tx, id, workflowPolicies, userId)
       }
 
+      if (moves) {
+        await publishDomainEvent(tx, DESIGN_PROGRAM_CHANGED, {
+          actorId: userId,
+          subject: { id },
+          context: { designId: id, programId: programId ?? undefined },
+          payload: {
+            designId: id,
+            code: updated.code,
+            previousProgramId: existing.programId,
+            programId,
+          },
+        })
+      }
+
       return {
         ...updated,
         workflowPolicies:
@@ -603,6 +671,63 @@ export class DesignService {
             : toDesignWorkflowPolicies(workflowPolicies),
       }
     })
+  }
+
+  /**
+   * Hold a design's row and assert that the program and family it is about to
+   * be in go together: a design and its family are in the same program.
+   *
+   * `judged` is the row the caller's authority was decided on. A move away
+   * from a program somebody else has moved the design out of since is a move
+   * nobody authorized, so a row that changed under the request is a conflict.
+   */
+  private static async assertPlacementHolds(
+    tx: TransactionClient,
+    judged: Pick<
+      typeof designs.$inferSelect,
+      'id' | 'designType' | 'programId' | 'parentDesignId'
+    >,
+    next: { programId: string | null; parentDesignId: string | null },
+  ): Promise<void> {
+    const [current] = await tx
+      .select({
+        programId: designs.programId,
+        parentDesignId: designs.parentDesignId,
+      })
+      .from(designs)
+      .where(eq(designs.id, judged.id))
+      .for('update')
+    if (
+      current?.programId !== judged.programId ||
+      current.parentDesignId !== judged.parentDesignId
+    ) {
+      throw new ConflictError(
+        'This design was moved while you were editing it. Reload and try again.',
+      )
+    }
+
+    if (next.parentDesignId) {
+      await this.validateParentDesign(
+        next.parentDesignId,
+        next.programId,
+        judged.designType,
+        tx,
+      )
+    }
+
+    if (judged.designType === 'Family') {
+      const members = await tx
+        .select({ programId: designs.programId })
+        .from(designs)
+        .where(eq(designs.parentDesignId, judged.id))
+      if (members.some((member) => member.programId !== next.programId)) {
+        throw new ValidationError(
+          'This family has designs in it, archived ones included. A family and its members are in the same program: take them out of it first.',
+          undefined,
+          { field: 'programId' },
+        )
+      }
+    }
   }
 
   /**
@@ -1345,48 +1470,33 @@ export class DesignService {
 
   /**
    * Set or change the parent family of a design
+   *
+   * The person must be able to change both: joining a family is an edit of
+   * the design and of the family it joins.
    */
   static async setParent(
     designId: string,
     parentDesignId: string | null,
-    _userId: string,
+    userId: string,
   ) {
     const design = await this.getById(designId)
     if (!design) {
       throw new NotFoundError('Design', designId, { operation: 'setParent' })
     }
 
-    // Validate parent if setting one
-    if (parentDesignId) {
-      // Can't set parent to self
-      if (parentDesignId === designId) {
-        throw new ValidationError(
-          'Design cannot be its own parent',
-          undefined,
-          {
-            field: 'parentDesignId',
-          },
-        )
-      }
-
-      await this.validateParentDesign(
-        parentDesignId,
-        design.programId,
-        design.designType,
-      )
+    // Can't set parent to self
+    if (parentDesignId === designId) {
+      throw new ValidationError('Design cannot be its own parent', undefined, {
+        field: 'parentDesignId',
+      })
     }
 
-    // Update the design
-    const [updated] = await db
-      .update(designs)
-      .set({
-        parentDesignId: parentDesignId,
-        updatedAt: new Date(),
-      })
-      .where(eq(designs.id, designId))
-      .returning()
+    // Lazy: the access layer is built on this service.
+    const { requireDesignUpdateAuthority } =
+      await import('../auth/design-authority')
+    await requireDesignUpdateAuthority(userId, designId)
 
-    return updated
+    return this.update(designId, { parentDesignId }, userId)
   }
 
   /**

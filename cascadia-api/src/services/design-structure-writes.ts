@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+/**
+ * Where a write to a design's structure lands, and whether it may.
+ *
+ * A structure write names a design and, on a change order or a workspace, the
+ * branch it is made on. Everything it touches is then that branch's: a copy it
+ * brings in is new content of the branch, and a line it re-points or a part it
+ * takes off the top level is the branch's working copy, never the row main
+ * reads. The questions are asked here once, for every writer, and all of them
+ * before anything is written: they read on the pool, so they run ahead of the
+ * transaction.
+ */
+
+import { and, desc, eq, inArray } from 'drizzle-orm'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { db } from '../db'
+import { notDeleted } from '../db/filters'
+import { branchItems, branches, itemRelationships, items } from '../db/schema'
+import {
+  BranchProtectionError,
+  ConflictError,
+  ItemCheckoutRequiredError,
+  NotFoundError,
+  ValidationError,
+} from '../errors'
+import { canEditOnMain } from '../items/branch-protection'
+import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
+import { ItemService } from '../items/services/ItemService'
+import { BranchService } from './BranchService'
+import { assertBranchAcceptsNewItems } from './CheckoutService'
+
+type ItemRow = typeof items.$inferSelect
+type Line = typeof itemRelationships.$inferSelect
+
+export interface StructureTarget {
+  designId: string
+  branch: typeof branches.$inferSelect
+  onMain: boolean
+}
+
+/** The branch a structure write is made on: main when none is named. */
+export async function resolveStructureTarget(
+  designId: string,
+  branchId?: string | null,
+): Promise<StructureTarget> {
+  const branch = branchId
+    ? await BranchService.getById(branchId)
+    : await BranchService.getMainBranch(designId)
+  if (branchId && branch?.designId !== designId) {
+    throw new NotFoundError('Branch', branchId)
+  }
+  if (!branch) {
+    throw new ValidationError('Target design has no main branch')
+  }
+  BranchService.assertNotArchived(branch, 'resolveStructureTarget')
+  return { designId, branch, onMain: branch.branchType === BRANCH_TYPES.main }
+}
+
+/**
+ * Assert new items of these types may be put on the target — what
+ * `ItemService.create` asks on main and `CheckoutService.createOnBranch` on a
+ * branch, since a copy brought into a design is a new item of it.
+ */
+export async function assertTakesNewItems(
+  target: StructureTarget,
+  itemTypes: Iterable<string>,
+): Promise<void> {
+  if (target.onMain) {
+    for (const itemType of new Set(itemTypes)) {
+      await requireEditableOnMain(target.designId, { itemType })
+    }
+    return
+  }
+  if (target.branch.isLocked) {
+    throw new ValidationError('Cannot create items on a locked branch')
+  }
+  await assertBranchAcceptsNewItems(target.branch)
+}
+
+async function requireEditableOnMain(
+  designId: string,
+  item: { itemType: string; masterId?: string; state?: string },
+): Promise<void> {
+  const onMain = await canEditOnMain({ designId, ...item })
+  if (!onMain.allowed) {
+    throw new BranchProtectionError(
+      `Cannot change this design's structure on main: ${onMain.reason}`,
+      { designId, refusal: onMain.refusal },
+    )
+  }
+}
+
+/** What the target reads for one item's master. */
+interface Reading {
+  /** The row read there: the branch's own when it has one, else main's. */
+  row: ItemRow | null
+  /** Main's row; null for a master that is on other branches only. */
+  mainRow: ItemRow | null
+  /** The branch's own tracking of the master, when it has any. */
+  tracked: { changeType: string | null; checkedOutBy: string | null } | null
+}
+
+/**
+ * What the target reads for an item's master. One that another branch has
+ * added is not read here at all until that branch is merged, and neither is
+ * one this branch deletes.
+ */
+async function readOnTarget(
+  target: StructureTarget,
+  masterId: string,
+): Promise<Reading> {
+  const tracking = await db
+    .select({
+      itemId: branchItems.currentItemId,
+      baseItemId: branchItems.baseItemId,
+      changeType: branchItems.changeType,
+      checkedOutBy: branchItems.checkedOutBy,
+      branchId: branches.id,
+      branchType: branches.branchType,
+    })
+    .from(branchItems)
+    .innerJoin(branches, eq(branchItems.branchId, branches.id))
+    .where(eq(branchItems.itemMasterId, masterId))
+  const versions = await db
+    .select()
+    .from(items)
+    .where(
+      and(
+        eq(items.masterId, masterId),
+        eq(items.designId, target.designId),
+        notDeleted(),
+      ),
+    )
+    .orderBy(desc(items.isCurrent), desc(items.modifiedAt), items.id)
+  const versionOf = (tracked: { itemId: string | null }) =>
+    versions.find((version) => version.id === tracked.itemId) ?? null
+
+  // Main tracks what a release or a copy put there; an item created straight
+  // under the design it does not, and then main's is the version that no
+  // branch has made for itself.
+  const onMain = tracking.find((t) => t.branchType === BRANCH_TYPES.main)
+  const ofBranches = new Set(
+    tracking
+      .filter(
+        (t) =>
+          t.changeType === 'added' ||
+          (t.changeType !== null && t.itemId !== t.baseItemId),
+      )
+      .map((t) => t.itemId),
+  )
+  const mainRow = onMain
+    ? versionOf(onMain)
+    : (versions.find((version) => !ofBranches.has(version.id)) ?? null)
+
+  const tracked = target.onMain
+    ? undefined
+    : tracking.find((t) => t.branchId === target.branch.id)
+  if (!tracked) return { row: mainRow, mainRow, tracked: null }
+  return {
+    row: tracked.changeType === 'deleted' ? null : versionOf(tracked),
+    mainRow,
+    tracked,
+  }
+}
+
+/**
+ * The usage among these that the target reads: main's or the branch's own. One
+ * another branch has added is not in this structure, and may never be.
+ */
+export async function findUsageOnTarget(
+  target: StructureTarget,
+  usages: Array<ItemRow>,
+): Promise<ItemRow | null> {
+  for (const masterId of new Set(usages.map((usage) => usage.masterId))) {
+    const { row } = await readOnTarget(target, masterId)
+    if (row) return row
+  }
+  return null
+}
+
+/**
+ * The row a structure edit of `item` writes on the target, once the caller may
+ * make it: the ordinary content gate, asked of the branch's working copy when
+ * the write is on a branch. A branch that has no copy of the item has nothing
+ * of its own to write to, and main's row is not a stand-in for it.
+ */
+async function requireWritableRow(
+  target: StructureTarget,
+  item: ItemRow,
+  userId: string,
+): Promise<ItemRow> {
+  const { row, mainRow, tracked } = await readOnTarget(target, item.masterId)
+  if (!row || (item.id !== row.id && item.id !== mainRow?.id)) {
+    throw new NotFoundError('Item', item.id)
+  }
+
+  if (!target.onMain) {
+    if (
+      !tracked ||
+      (tracked.changeType === null && tracked.checkedOutBy !== userId)
+    ) {
+      throw new ItemCheckoutRequiredError(item.itemNumber, {
+        itemId: item.id,
+        branchId: target.branch.id,
+      })
+    }
+    if (tracked.changeType === null) {
+      throw new ConflictError(
+        `'${item.itemNumber}' has no copy of its own on this branch yet, so its structure there is still main's. Save a change to it on the branch first.`,
+        { itemId: item.id, branchId: target.branch.id },
+      )
+    }
+  }
+
+  await requireRowEditable(target.designId, row, userId)
+  return row
+}
+
+/**
+ * `ItemService.requireContentEditable`, for a write that stays on the row. A
+ * checkout that has made no copy yet holds main's own row, which main's
+ * protection still speaks for.
+ */
+async function requireRowEditable(
+  designId: string,
+  row: ItemRow,
+  userId: string,
+): Promise<void> {
+  const branch = await ItemService.requireContentEditable(row, userId)
+  if (branch && branch.changeType === null) {
+    await requireEditableOnMain(designId, row)
+  }
+}
+
+async function findItem(itemId: string): Promise<ItemRow | null> {
+  const [row] = await db
+    .select()
+    .from(items)
+    .where(and(eq(items.id, itemId), notDeleted()))
+  return row ?? null
+}
+
+/**
+ * The BOM line of this design an edit on the target writes, once the caller
+ * may make it. On a branch the caller may name main's line, which is the one a
+ * structure shows until the parent is checked out: the working copy carries
+ * its own, found by what a line is known by, its child's master included.
+ */
+export async function requireWritableLine(
+  target: StructureTarget,
+  lineId: string,
+  userId: string,
+): Promise<Line> {
+  const [named] = await db
+    .select({ line: itemRelationships, parent: items })
+    .from(itemRelationships)
+    .innerJoin(items, eq(itemRelationships.sourceId, items.id))
+    .where(
+      and(
+        eq(itemRelationships.id, lineId),
+        eq(itemRelationships.relationshipType, 'BOM'),
+        eq(items.designId, target.designId),
+        notDeleted(),
+      ),
+    )
+  if (!named) throw new NotFoundError('ItemRelationship', lineId)
+
+  const parent = await requireWritableRow(target, named.parent, userId)
+  if (parent.id === named.parent.id) return named.line
+
+  const lines = await db
+    .select({ line: itemRelationships, childMasterId: items.masterId })
+    .from(itemRelationships)
+    .innerJoin(items, eq(itemRelationships.targetId, items.id))
+    .where(
+      and(
+        inArray(itemRelationships.sourceId, [named.line.sourceId, parent.id]),
+        eq(itemRelationships.relationshipType, 'BOM'),
+      ),
+    )
+  const identity = ({ line, childMasterId }: (typeof lines)[number]) =>
+    ItemRelationshipService.edgeKey({
+      ...line,
+      sourceId: parent.id,
+      targetId: childMasterId,
+    })
+  const wanted = lines.find(({ line }) => line.id === lineId)
+  const match =
+    wanted &&
+    lines.find(
+      (candidate) =>
+        candidate.line.sourceId === parent.id &&
+        identity(candidate) === identity(wanted),
+    )
+  if (!match) {
+    throw new ConflictError(
+      `The working copy of '${parent.itemNumber}' on this branch no longer has this line. Reload and try again.`,
+      { itemId: parent.id, branchId: target.branch.id },
+    )
+  }
+  return match.line
+}
+
+/**
+ * Put a part on the top level of its design's structure, or take it off. With
+ * no branch named the row written is the one named, so a branch's working copy
+ * is still reached by its own id.
+ */
+export async function setInDesignStructure(
+  input: {
+    designId: string
+    itemId: string
+    inDesignStructure: boolean
+    branchId?: string | null
+  },
+  userId: string,
+): Promise<void> {
+  const item = await findItem(input.itemId)
+  if (!item) throw new NotFoundError('Item', input.itemId)
+  if (item.designId !== input.designId) {
+    throw new ValidationError('Item does not belong to this design')
+  }
+
+  let row = item
+  if (input.branchId) {
+    const target = await resolveStructureTarget(input.designId, input.branchId)
+    row = await requireWritableRow(target, item, userId)
+  } else {
+    await requireRowEditable(input.designId, item, userId)
+  }
+
+  await db
+    .update(items)
+    .set({
+      inDesignStructure: input.inDesignStructure,
+      modifiedBy: userId,
+      modifiedAt: new Date(),
+    })
+    .where(eq(items.id, row.id))
+}

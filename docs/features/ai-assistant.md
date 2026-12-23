@@ -232,7 +232,7 @@ Reverse BOM query -- find all parent assemblies that use an item.
 | `itemId`   | string | Item UUID                        |
 | `maxDepth` | number | Max levels up (1-15, default 15) |
 
-Returns parent assemblies with depth information and cross-design references.
+Returns parent assemblies with depth information and cross-design references. Assemblies in designs the user cannot open are left out, and `hasRestricted` says that there are some, never how many.
 
 ### analyze_change_impact
 
@@ -244,7 +244,7 @@ Analyze the impact of changing a specific item.
 | `includeDocuments`      | boolean | Include related documents (default true)                   |
 | `includeRelatedChanges` | boolean | Find other active ECOs affecting same items (default true) |
 
-Returns affected assemblies, related documents, related change orders, and a risk assessment with severity levels (`low`, `medium`, `high`, `critical`).
+Returns affected assemblies, related documents, related change orders, and a risk assessment with severity levels (`low`, `medium`, `high`, `critical`). The affected assemblies are those `get_where_used` would list for the user, with the same `hasRestricted`, and the counts and the risk are derived from them.
 
 ### offer_navigation
 

@@ -39,6 +39,7 @@ import { Hono } from 'hono'
 import { RESOURCE_TYPES } from '@cascadia/commons/auth/permissions'
 import designsRoutes from './designs'
 import itemsRoutes from './items'
+import programsRoutes from './programs'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { ProgramRole } from '@/services/ProgramService'
@@ -51,7 +52,11 @@ import {
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
-import { getWhereUsedHandler } from '@/ai/tools/handlers'
+import {
+  analyzeChangeImpactHandler,
+  getWhereUsedHandler,
+} from '@/ai/tools/handlers'
+import { ApiKeyService } from '@/auth/ApiKeyService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import {
@@ -109,6 +114,7 @@ describe('changing a design, and moving it between programs', () => {
   const app = new Hono()
     .route(MOUNT, designsRoutes)
     .route('/api/v1/items', itemsRoutes)
+    .route('/api/v1/programs', programsRoutes)
 
   let sysAdmin: TestUser // Administrator: cross-program authority, system:manage
   let crossProgram: TestUser // cross-program authority, without system:manage
@@ -539,6 +545,99 @@ describe('changing a design, and moving it between programs', () => {
         expect(res.status).toBeLessThan(500)
       },
     )
+
+    /**
+     * Managing a program's designs is the owner's own standing; what a key of
+     * theirs may do with it is what the key was given. The structure routes
+     * write parts, and `designs.structure-writes.permissions.test.ts` holds
+     * them to the key's `parts` scope.
+     */
+    const DESIGN_ROUTES = WRITE_ROUTES.filter(
+      (route) => !/\/(items|cross-references)$/.test(route),
+    )
+
+    async function sendWithKey(scope: Array<string>, route: string) {
+      const { path, body } = requests[route]!()
+      const { rawKey } = await ApiKeyService.create(owner.id, {
+        name: `designs ${scope.join(' ')}`,
+        permissions: { designs: scope, parts: ['create', 'read', 'update'] },
+      })
+      return app.request(`${MOUNT}/${path}`, {
+        method: route.split(' ')[0]!,
+        headers: {
+          Authorization: `Bearer ${rawKey}`,
+          ...(body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      })
+    }
+
+    it.each(DESIGN_ROUTES)(
+      '%s refuses a read-only API key of that member, and writes nothing',
+      async (route) => {
+        const before = await footprint()
+        const res = await sendWithKey(['read'], route)
+        expect({ status: res.status, after: await footprint() }).toEqual({
+          status: 403,
+          after: before,
+        })
+      },
+    )
+
+    it.each(DESIGN_ROUTES)(
+      '%s does not refuse a key of theirs that writes designs',
+      async (route) => {
+        const res = await sendWithKey(
+          ['create', 'read', 'update', 'delete'],
+          route,
+        )
+        expect(res.status).not.toBe(403)
+        expect(res.status).toBeLessThan(500)
+      },
+    )
+  })
+
+  describe('making a design', () => {
+    const create = (headers: Record<string, string>, programId: string) =>
+      app.request(MOUNT, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({
+          programId,
+          name: 'New',
+          code: `NEW${++sequence}-${unique}`,
+        }),
+      })
+
+    it('takes a key that creates designs', async () => {
+      const withScope = async (scope: Array<string>) => {
+        const { rawKey } = await ApiKeyService.create(owner.id, {
+          name: `designs ${scope.join(' ')}`,
+          permissions: { designs: scope },
+        })
+        return create({ Authorization: `Bearer ${rawKey}` }, home.id)
+      }
+      const before = await footprint()
+      expect((await withScope(['read', 'update'])).status).toBe(403)
+      expect(await footprint()).toEqual(before)
+      expect((await withScope(['read', 'create'])).status).toBe(201)
+    })
+
+    it('by cloning takes what creating one there takes', async () => {
+      const reader = await userWith('View Only')
+      const unassigned = await createDesign(owner, null)
+      // A code already in use, so whoever is let through needs no broker.
+      const clone = (user: TestUser) =>
+        send(user, 'POST', `${MOUNT}/${unassigned}/clone`, {
+          code: home.designCode,
+          name: 'Clone',
+        })
+
+      // Everyone opens a design in no program, and its clone would be in
+      // none either.
+      expect((await clone(reader)).status).toBe(403)
+      expect(await errorCode(await clone(engineer))).toBe('VALIDATION_FAILED')
+    })
   })
 
   describe('a program member', () => {
@@ -863,6 +962,40 @@ describe('changing a design, and moving it between programs', () => {
   // Families
   // ==========================================================================
 
+  describe('deleting a program that holds designs', () => {
+    /** The designs outlive it, in no program: open to every user. */
+    const deleteProgram = (user: TestUser) =>
+      send(user, 'DELETE', `/api/v1/programs/${home.id}`)
+
+    it('is refused without system:manage, even to its admin', async () => {
+      const before = await footprint()
+      const res = await deleteProgram(homeManager)
+      expect({ status: res.status, after: await footprint() }).toEqual({
+        status: 403,
+        after: before,
+      })
+    })
+
+    it('records each of them as moved out of it', async () => {
+      const held = [home.designId, familyId, familyMemberId]
+      expect((await deleteProgram(sysAdmin)).status).toBe(200)
+
+      for (const designId of held) {
+        expect(await programOf(designId)).toBeNull()
+        expect(
+          (await eventsAbout(designId)).filter(
+            (event) => event.type === 'design.program_changed',
+          ),
+        ).toMatchObject([
+          {
+            actorId: sysAdmin.id,
+            payload: { designId, previousProgramId: home.id, programId: null },
+          },
+        ])
+      }
+    })
+  })
+
   describe('the family a design is in', () => {
     async function expectInvalid(
       user: TestUser,
@@ -905,11 +1038,17 @@ describe('changing a design, and moving it between programs', () => {
       const res = await update(owner, home.designId, {
         parentDesignId: foreignFamily,
       })
-
-      expect({ status: res.status, after: await footprint() }).toEqual({
-        status: 403,
-        after: before,
+      const created = await send(owner, 'POST', MOUNT, {
+        programId: home.id,
+        name: 'New',
+        code: `NEW${++sequence}-${unique}`,
+        parentDesignId: foreignFamily,
       })
+
+      expect({
+        statuses: [res.status, created.status],
+        after: await footprint(),
+      }).toEqual({ statuses: [403, 403], after: before })
     })
 
     it('cannot be one of another program, even to someone who manages both', async () => {
@@ -1133,6 +1272,24 @@ describe('changing a design, and moving it between programs', () => {
       for (const name of withheldNames()) {
         expect(answer).not.toContain(name)
       }
+    })
+
+    it('names no more than that when an assistant assesses a change to the item', async () => {
+      const assess = async (user: TestUser) =>
+        JSON.stringify(
+          await analyzeChangeImpactHandler(
+            { itemId: used.id },
+            { userId: user.id },
+          ),
+        )
+
+      const answer = await assess(engineer)
+      expect(answer).toContain(homeParent.itemNumber)
+      expect(answer).toContain('"hasRestricted":true')
+      for (const name of withheldNames()) {
+        expect(answer).not.toContain(name)
+      }
+      expect(await assess(sysAdmin)).toContain(foreignParent.itemNumber)
     })
 
     it('stays complete for the services that judge a change by it', async () => {

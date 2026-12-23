@@ -43,6 +43,7 @@ import { and, asc, eq, inArray, isNull, ne, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import designsRoutes from './designs'
+import type { Document } from '@cascadia/commons/items/types/document'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { BOMTreeNode } from '@cascadia/commons/types/bom'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -71,6 +72,7 @@ import {
   programs,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
+import { BranchProtectionError, NotFoundError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
@@ -79,6 +81,7 @@ import { CheckoutService } from '@/services/CheckoutService'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
+import { UsageService } from '@/services/UsageService'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -701,6 +704,43 @@ describe('writing a design’s structure', () => {
       await expectOk(await designate(approver, bracket.id))
       expect(await isTopLevel(bracket.id)).toBe(true)
     })
+
+    it('needs the create permission of what is copied, which is not always a part', async () => {
+      const role = await insertTestRole(
+        testDb.db,
+        createCustomTestRole(`Parts Only ${unique}`, {
+          parts: ['create', 'read', 'update'],
+          documents: ['read'],
+          designs: ['read'],
+        }),
+      )
+      const author = await insertTestUser(testDb.db)
+      await assignRoleToUser(testDb.db, author.id, role.id)
+      await ProgramService.addMember(
+        programId,
+        author.id,
+        'engineer',
+        engineer.id,
+      )
+      await signIn(author)
+      const sourceDesignId = takeFirst(
+        (await rowsOf([source.id])).items,
+      ).designId!
+      const manual = await ItemService.create<Document>(
+        'Document',
+        {
+          itemType: 'Document',
+          designId: sourceDesignId,
+          itemNumber: `MANUAL-${unique}`,
+          revision: '-',
+          name: 'Manual',
+        },
+        engineer.id,
+      )
+
+      await expectRefused(FORBIDDEN, () => addCopy(author, manual.id!))
+      await expectOk(await addCopy(engineer, manual.id!))
+    })
   })
 
   // ==========================================================================
@@ -777,6 +817,63 @@ describe('writing a design’s structure', () => {
       ])
     })
 
+    it('is main, whether it is named or not', async () => {
+      const [copy] = await expectCopies(
+        await pullIn(engineer, {
+          refId: referenceId,
+          itemIds: sourceChain(),
+          parentBomRelationshipId: lineId,
+          branchId: mainBranchId,
+        }),
+        sourceChain(),
+      )
+
+      const main = await mainContent()
+      expect(main.references).toEqual([])
+      expect(main.items.map((row) => row.id)).toContain(copy!.id)
+      expect(await linesFrom(assembly.id)).toMatchObject([
+        { targetId: copy!.id },
+      ])
+    })
+
+    it('leaves the structure of a copy main already has as it stands', async () => {
+      const [existing] = await expectCopies(
+        await addCopy(engineer, source.id),
+        sourceChain(),
+      )
+      const before = await rowsOf([existing!.id])
+
+      // The assembly's line moves to that copy; nothing under it is copied
+      // or lined up a second time.
+      await expectCopies(
+        await pullIn(engineer, {
+          itemIds: sourceChain(),
+          parentBomRelationshipId: lineId,
+        }),
+        [],
+      )
+      expect(await linesFrom(assembly.id)).toMatchObject([
+        { targetId: existing!.id },
+      ])
+      expect((await rowsOf([existing!.id])).lines).toEqual(before.lines)
+    })
+
+    it('does not bring in a part that would hang only under a copy already here', async () => {
+      const grandchild = await createPart(
+        takeFirst((await rowsOf([source.id])).items).designId!,
+        'GRANDCHILD',
+      )
+      await expectCopies(await addCopy(engineer, source.id), sourceChain())
+      await bomLine(sourceChild.id, grandchild.id)
+
+      await expectRefused({ status: 409, code: 'RESOURCE_CONFLICT' }, () =>
+        pullIn(engineer, {
+          itemIds: [...sourceChain(), grandchild.id],
+          parentBomRelationshipId: lineId,
+        }),
+      )
+    })
+
     it('writes to no part another user has checked out', async () => {
       for (const part of [assembly, spare, bracket]) {
         await CheckoutService.checkout(
@@ -840,6 +937,40 @@ describe('writing a design’s structure', () => {
       )
     })
 
+    it('keeps its references, and gains none', async () => {
+      await expectRefused(PROTECTED, () =>
+        send(engineer, 'PUT', '/cross-references', {
+          referencedItemId: sourceChild.id,
+        }),
+      )
+      await expectRefused(PROTECTED, () =>
+        send(engineer, 'DELETE', `/cross-references?refId=${referenceId}`),
+      )
+    })
+
+    it('is protected from a caller below the routes as well', async () => {
+      const before = await footprint()
+      await expect(
+        UsageService.createUsageSubtree(
+          { rootItemId: source.id, targetDesignId: homeId },
+          engineer.id,
+        ),
+      ).rejects.toThrow(BranchProtectionError)
+      await expect(
+        UsageService.pullInChain(
+          { designId: homeId, itemIds: sourceChain() },
+          engineer.id,
+        ),
+      ).rejects.toThrow(BranchProtectionError)
+      await expect(
+        CrossDesignReferenceService.createReference(
+          { referencingDesignId: homeId, referencedItemId: sourceChild.id },
+          engineer.id,
+        ),
+      ).rejects.toThrow(BranchProtectionError)
+      expect(await footprint()).toEqual(before)
+    })
+
     it('keeps its top-level parts, and gains none', async () => {
       await expectRefused(PROTECTED, () => undesignate(engineer, spare.id))
       await expectRefused(PROTECTED, () => designate(engineer, bracket.id))
@@ -872,6 +1003,24 @@ describe('writing a design’s structure', () => {
           parentBomRelationshipId: lineId,
         }),
       )
+    })
+
+    it('still takes references', async () => {
+      await expectOk(
+        await send(engineer, 'PUT', '/cross-references', {
+          referencedItemId: sourceChild.id,
+        }),
+      )
+      await expectOk(
+        await send(
+          engineer,
+          'DELETE',
+          `/cross-references?refId=${referenceId}`,
+        ),
+      )
+      expect((await mainContent()).references).toMatchObject([
+        { referencedItemId: sourceChild.id },
+      ])
     })
 
     it('still takes copies and changes to its other drafts', async () => {
@@ -1039,6 +1188,102 @@ describe('writing a design’s structure', () => {
       expect(await isTopLevel(workingCopyId)).toBe(true)
 
       expect(await mainContent()).toEqual(main)
+    })
+
+    it('takes main’s part for the working copy of it, when the branch is named', async () => {
+      const workingCopyId = await checkOut(changeOrder, assembly)
+      const main = await mainContent()
+
+      await expectOk(
+        await send(
+          engineer,
+          'DELETE',
+          `/items?itemId=${assembly.id}&branch=${changeOrder.branchId}`,
+        ),
+      )
+      expect(await isTopLevel(workingCopyId)).toBe(false)
+      await expectOk(
+        await send(engineer, 'PATCH', '/items', {
+          itemId: assembly.id,
+          branchId: changeOrder.branchId,
+        }),
+      )
+      expect(await isTopLevel(workingCopyId)).toBe(true)
+
+      expect(await mainContent()).toEqual(main)
+    })
+
+    it('does not take a part off the top level that it has no copy of', async () => {
+      await expectRefused(CHECKOUT_REQUIRED, () =>
+        send(
+          engineer,
+          'DELETE',
+          `/items?itemId=${spare.id}&branch=${changeOrder.branchId}`,
+        ),
+      )
+    })
+
+    it('removes no reference that is another branch’s', async () => {
+      const other = await openChangeOrder(colleague)
+      const { reference } = (await expectOk(
+        await send(colleague, 'PUT', '/cross-references', {
+          referencedItemId: sourceChild.id,
+          branchId: other.branchId,
+        }),
+      )) as { reference: { id: string } }
+
+      for (const onBranch of ['', `&branch=${changeOrder.branchId}`]) {
+        await expectRefused({ status: 404, code: 'RESOURCE_NOT_FOUND' }, () =>
+          send(
+            engineer,
+            'DELETE',
+            `/cross-references?refId=${reference.id}${onBranch}`,
+          ),
+        )
+      }
+      await expectOk(
+        await send(
+          colleague,
+          'DELETE',
+          `/cross-references?refId=${reference.id}&branch=${other.branchId}`,
+        ),
+      )
+    })
+
+    it('takes no copy of a caller who names another design’s branch', async () => {
+      const elsewhere = await DesignService.create(
+        {
+          programId,
+          name: 'Elsewhere',
+          code: `STWELSE-${unique}`,
+          designType: 'Engineering',
+        },
+        engineer.id,
+      )
+      const before = await footprint()
+      for (const write of [
+        () =>
+          UsageService.createUsageSubtree(
+            {
+              rootItemId: source.id,
+              targetDesignId: elsewhere.id,
+              branchId: changeOrder.branchId,
+            },
+            engineer.id,
+          ),
+        () =>
+          UsageService.pullInChain(
+            {
+              designId: elsewhere.id,
+              itemIds: sourceChain(),
+              branchId: changeOrder.branchId,
+            },
+            engineer.id,
+          ),
+      ]) {
+        await expect(write()).rejects.toThrow(NotFoundError)
+      }
+      expect(await footprint()).toEqual(before)
     })
 
     describe('needs the assembly checked out', () => {

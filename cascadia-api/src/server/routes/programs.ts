@@ -337,7 +337,12 @@ app.delete(
         await requirePermission(request, 'programs', 'delete')
       }
 
-      await ProgramService.delete(params.id)
+      await ProgramService.delete(params.id, {
+        userId: user.id,
+        authorizeOpeningDesigns: async () => {
+          await requirePermission(request, 'system', 'manage')
+        },
+      })
       return { success: true }
     }),
   ),

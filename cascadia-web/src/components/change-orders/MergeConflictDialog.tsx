@@ -31,6 +31,7 @@ export type FieldResolution = 'ours' | 'theirs'
 
 export interface ResolvedConflict {
   itemId: string
+  itemNumber: string
   resolution: ConflictResolution
   fieldResolutions?: Record<string, FieldResolution> // fieldName -> resolution
 }
@@ -62,7 +63,7 @@ interface MergeConflictDialogProps {
   onOpenChange: (open: boolean) => void
   conflicts: Array<ExtendedMergeConflict>
   changeOrderNumber: string
-  onResolve: (resolutions: Array<ResolvedConflict>) => Promise<void>
+  onResolve: (resolutions: Array<ResolvedConflict>) => void
   isResolving?: boolean
 }
 
@@ -147,14 +148,14 @@ function FieldConflictResolver({
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div>
                     <span className="text-fg-muted">Base:</span>
-                    <p className="text-fg-secondary truncate">
+                    <p className="text-fg-secondary break-words">
                       {formatValue(fc.baseValue)}
                     </p>
                   </div>
                   <div>
                     <span className="text-accent-fg">Ours:</span>
                     <p
-                      className={`truncate ${resolution === 'ours' ? 'font-bold text-accent-fg' : 'text-accent-fg/70'}`}
+                      className={`break-words ${resolution === 'ours' ? 'font-bold text-accent-fg' : 'text-accent-fg/70'}`}
                     >
                       {formatValue(fc.ourValue)}
                     </p>
@@ -162,7 +163,7 @@ function FieldConflictResolver({
                   <div>
                     <span className="text-warning-fg">Theirs:</span>
                     <p
-                      className={`truncate ${resolution === 'theirs' ? 'font-bold text-warning-fg' : 'text-warning-fg/70'}`}
+                      className={`break-words ${resolution === 'theirs' ? 'font-bold text-warning-fg' : 'text-warning-fg/70'}`}
                     >
                       {formatValue(fc.theirValue)}
                     </p>
@@ -240,20 +241,25 @@ export function MergeConflictDialog({
     return false
   })
 
-  const handleResolve = async () => {
+  const handleResolve = () => {
     const resolvedConflicts: Array<ResolvedConflict> = resolvableConflicts.map(
       (conflict) => {
         const itemResolution = resolutions.get(conflict.itemId)
-        const itemFieldRes = fieldResolutions.get(conflict.itemId)
 
         return {
           itemId: conflict.itemId,
+          itemNumber: conflict.itemNumber,
           resolution: itemResolution || 'keep_ours', // Default to keep_ours if using per-field resolution
-          fieldResolutions: itemFieldRes,
+          // An answer for the whole item hides the ones given field by field,
+          // and the server lets those win: sent along, they would settle a
+          // line against the choice on screen.
+          fieldResolutions: itemResolution
+            ? undefined
+            : fieldResolutions.get(conflict.itemId),
         }
       },
     )
-    await onResolve(resolvedConflicts)
+    onResolve(resolvedConflicts)
   }
 
   const handleClose = () => {

@@ -38,6 +38,10 @@ import { RevisionService } from './RevisionService'
 import { ThreadCacheService } from './ThreadCacheService'
 import { VersionResolver } from './VersionResolver'
 import { expandSourceFieldChanges } from './software-source-changes'
+import {
+  assertBranchHoldsOwnItems,
+  assertItemOfBranchDesign,
+} from './design-boundary'
 import { publishCheckoutEvent } from './checkout-locks'
 import type { TransactionClient } from '../db'
 import type { commits } from '../db/schema'
@@ -534,6 +538,9 @@ export class CheckoutService {
     // another caller can take the lock — and an unguarded UPDATE would simply
     // overwrite them, handing the same exclusive checkout to two people.
     if (existingBranchItem[0]) {
+      await assertBranchHoldsOwnItems([branch.id], {
+        itemMasterId: validated.itemMasterId,
+      })
       return await this.claimExistingCheckout(
         validated.branchId,
         validated.itemMasterId,
@@ -653,6 +660,7 @@ export class CheckoutService {
     // Refused even when there is nothing left to mint: the checkout routes
     // take the lock straight after, and that is a write too
     BranchService.assertNotArchived(branch, 'ensureRevisionWorkingCopy')
+    assertItemOfBranchDesign(branch, sourceItem.designId)
 
     // "Released" is whatever state the lifecycle revises from, not the
     // literal name — inferChangeAction reads the mappings.
@@ -986,6 +994,7 @@ export class CheckoutService {
       }
       item = branchCurrent
     }
+    assertItemOfBranchDesign(branch, item.designId)
 
     // Extension-table data of the version being edited - the items row alone
     // is not the item (weight, manifestId, ... live in the extension table).
@@ -1390,6 +1399,7 @@ export class CheckoutService {
     }
 
     BranchService.assertNotArchived(branch, 'createOnBranch')
+    assertItemOfBranchDesign(branch, data.designId)
 
     // The lifecycle decides where a new item starts; 'Draft' is only the
     // fallback for a type with no lifecycle assigned
@@ -1589,6 +1599,8 @@ export class CheckoutService {
     if (branch.isLocked) {
       throw new ValidationError('Cannot delete items on a locked branch')
     }
+
+    await assertBranchHoldsOwnItems([branchId], { itemMasterId })
 
     // A hint, not a decision. Everything below re-reads the row under a lock
     // inside the transaction; this read only answers the two questions that

@@ -631,6 +631,39 @@ describe('a branch holds the items of its own design', () => {
     })
   })
 
+  describe('rebase and pull', () => {
+    it.each(['rebaseItem', 'pullChangesFromMain'] as const)(
+      '%s takes in no item that has left the design, though its main still tracks it',
+      async (method) => {
+        const moved = await movedPart()
+        const { designId: movedFrom } = (await BranchService.getById(branchId))!
+        const oldMain = await BranchService.getMainBranch(movedFrom)
+        const track = async (onBranchId: string) =>
+          takeFirst(
+            await testDb.db
+              .insert(branchItems)
+              .values({
+                branchId: onBranchId,
+                itemMasterId: moved.masterId,
+                currentItemId: moved.id,
+                baseItemId: moved.id,
+              })
+              .onConflictDoUpdate({
+                target: [branchItems.branchId, branchItems.itemMasterId],
+                set: { currentItemId: moved.id },
+              })
+              .returning(),
+          )
+        await track(oldMain!.id)
+        const entry = await track(branchId)
+
+        await expectRefused(() =>
+          ConflictDetectionService[method](entry.id, moved.id, userId),
+        )
+      },
+    )
+  })
+
   describe('adoptWorkspaceItems', () => {
     let workspaceId: string
     let draftMasterId: string

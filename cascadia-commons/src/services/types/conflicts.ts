@@ -100,5 +100,9 @@ export interface MergeConflict {
   mainVersion?: string
   branchBase?: string
   conflictType?:
-    'checkout' | 'concurrent_modification' | 'no_changes' | 'branch_not_found'
+    | 'checkout'
+    | 'concurrent_modification'
+    | 'no_changes'
+    | 'branch_not_found'
+    | 'foreign_item'
 }

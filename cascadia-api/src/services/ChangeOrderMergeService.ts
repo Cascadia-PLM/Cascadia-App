@@ -51,6 +51,11 @@ import { ReleaseHookRegistry } from './release-hooks'
 import { RevisionService } from './RevisionService'
 import { TraceImpactService } from './TraceImpactService'
 import { bomStructureOf } from './item-structure'
+import {
+  FOREIGN_BRANCH_ITEM,
+  assertBranchHoldsOwnItems,
+  findForeignBranchItems,
+} from './design-boundary'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -1820,6 +1825,14 @@ export class ChangeOrderMergeService {
       await ChangeOrderService.getChangeOrderDesigns(changeOrderId)
     const designsWithBranches = ecoDesigns.filter((d) => d.branchId)
 
+    // Before the first design merges, for all of them: each merge commits on
+    // its own, so one refused later would leave the earlier ones released
+    await assertBranchHoldsOwnItems(
+      designsWithBranches.flatMap((d) =>
+        d.branchId && d.mergeStatus !== 'merged' ? [d.branchId] : [],
+      ),
+    )
+
     // Every row this release will move: the branches' working copies and
     // the affected items, read before the merge re-homes their edges and
     // mints the released rows. A cached thread of any of them is wrong the
@@ -2037,6 +2050,10 @@ export class ChangeOrderMergeService {
 
         return db.transaction(
           async (tx) => {
+            // A release moves the rows of one design onto that design's main,
+            // so a row of any other design stops it
+            await assertBranchHoldsOwnItems([branchId], {}, tx)
+
             // Re-check for concurrent modifications inside the transaction,
             // against its own snapshot. validateMerge ran the same check
             // earlier, but outside the transaction its answer can go stale:
@@ -3066,6 +3083,17 @@ export class ChangeOrderMergeService {
         itemNumber: '',
         reason: 'No changes to merge',
         conflictType: 'no_changes',
+      })
+    }
+
+    // Advisory like the check below; `mergeBranchToMain` enforces it. Neither
+    // the item nor its number is given: the reader may not be able to open it.
+    if ((await findForeignBranchItems([branchId])).length > 0) {
+      conflicts.push({
+        itemId: '',
+        itemNumber: '',
+        reason: FOREIGN_BRANCH_ITEM,
+        conflictType: 'foreign_item',
       })
     }
 

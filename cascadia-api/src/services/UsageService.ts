@@ -16,6 +16,7 @@ import { publishStructureEdges } from '../items/structure-events'
 import { BranchService } from './BranchService'
 import { LifecycleService } from './LifecycleService'
 import { ThreadCacheService } from './ThreadCacheService'
+import { assertItemOfBranchDesign } from './design-boundary'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import '../items/type-handlers/init'
 import { takeFirst } from '@/db/take-first'
@@ -556,6 +557,7 @@ export class UsageService {
         })
       }
       BranchService.assertNotArchived(branch, 'createUsageSubtree')
+      assertItemOfBranchDesign(branch, targetDesignId)
     }
 
     const design = await db

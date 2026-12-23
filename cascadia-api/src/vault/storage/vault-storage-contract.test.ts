@@ -13,14 +13,20 @@
  * for `S3Client`) so that contract can't drift again, and so a third
  * backend has something to satisfy.
  *
+ * `createReadStream` carries a second obligation, invisible from its result:
+ * it must not read ahead of its reader, and cancelling must release the file
+ * handle or socket.
+ *
  * Run: npm run test -- src/vault/storage/vault-storage-contract.test.ts
  */
 
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -41,6 +47,7 @@ import { NotFoundError, ValidationError } from '@/errors'
  */
 class InMemoryS3Client {
   private objects = new Map<string, Buffer>()
+  lastBody?: ObjectBody
 
   async send(
     command: unknown,
@@ -54,7 +61,8 @@ class InMemoryS3Client {
       const key = command.input.Key as string
       const data = this.objects.get(key)
       if (data === undefined) throw sdkNotFoundError('NoSuchKey')
-      return { Body: Readable.from(data) }
+      this.lastBody = new ObjectBody(data)
+      return { Body: this.lastBody }
     }
     if (command instanceof HeadObjectCommand) {
       const key = command.input.Key as string
@@ -70,6 +78,24 @@ class InMemoryS3Client {
     throw new Error(
       `Unsupported command in InMemoryS3Client: ${(command as { constructor: { name: string } }).constructor.name}`,
     )
+  }
+}
+
+/**
+ * A response body that arrives in pieces, as one read off a socket does, and
+ * counts what was taken from it the way `fs.ReadStream` does.
+ */
+class ObjectBody extends Readable {
+  bytesRead = 0
+
+  constructor(private data: Buffer) {
+    super()
+  }
+
+  override _read(size: number): void {
+    const chunk = this.data.subarray(this.bytesRead, this.bytesRead + size)
+    this.bytesRead += chunk.length
+    this.push(chunk.length > 0 ? chunk : null)
   }
 }
 
@@ -91,12 +117,15 @@ async function toBuffer(body: unknown): Promise<Buffer> {
 interface BackendUnderTest {
   name: string
   create: () => VaultStorage
+  /** Watch for the Node stream behind the next `createReadStream`. */
+  watchSource: () => () => { bytesRead: number; closed: boolean }
   cleanup: () => Promise<void>
 }
 
 describe.each<BackendUnderTest>(
   (() => {
     let localRoot: string
+    const s3Client = new InMemoryS3Client()
     return [
       {
         name: 'LocalFileStorage',
@@ -107,6 +136,10 @@ describe.each<BackendUnderTest>(
           )
           return new LocalFileStorage(localRoot)
         },
+        watchSource: () => {
+          const open = vi.spyOn(fs, 'createReadStream')
+          return () => open.mock.results.at(-1)!.value as fs.ReadStream
+        },
         cleanup: async () => {
           await fs.promises.rm(localRoot, { recursive: true, force: true })
         },
@@ -116,8 +149,9 @@ describe.each<BackendUnderTest>(
         create: () =>
           new S3Storage({
             bucket: 'contract-test-bucket',
-            client: new InMemoryS3Client() as unknown as S3Client,
+            client: s3Client as unknown as S3Client,
           }),
+        watchSource: () => () => s3Client.lastBody!,
         cleanup: async () => {},
       },
     ]
@@ -181,6 +215,39 @@ describe.each<BackendUnderTest>(
 
       await storage.delete(testPath)
       expect(await storage.exists(testPath)).toBe(false)
+    })
+  })
+
+  describe('streaming a large file', () => {
+    const testPath = 'contract/large.bin'
+    const content = randomBytes(8 * 1024 * 1024)
+
+    beforeAll(() => storage.store(testPath, content))
+
+    it('does not read ahead of a stalled reader, and cancel closes the source', async () => {
+      const openedSource = backend.watchSource()
+      const stream = await storage.createReadStream(testPath)
+      const reader = stream.getReader()
+      await reader.read()
+      // Ample time to read all 8 MB, if nothing is holding the source back.
+      await sleep(200)
+
+      const source = openedSource()
+      expect(source.bytesRead).toBeLessThan(1024 * 1024)
+      expect(source.closed).toBe(false)
+
+      await reader.cancel()
+      await vi.waitFor(() => expect(source.closed).toBe(true))
+    })
+
+    it('delivers every byte in order, then closes the source', async () => {
+      const openedSource = backend.watchSource()
+      const stream = await storage.createReadStream(testPath)
+
+      const received = await new Response(stream).arrayBuffer()
+
+      expect(content.equals(Buffer.from(received))).toBe(true)
+      await vi.waitFor(() => expect(openedSource().closed).toBe(true))
     })
   })
 })

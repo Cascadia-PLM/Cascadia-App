@@ -63,6 +63,7 @@ import {
   designsChangedBy,
 } from '../../services/design-boundary'
 import { LifecycleService } from '../../services/LifecycleService'
+import { mainVersions } from '../../services/main-version'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
 import {
@@ -1842,20 +1843,10 @@ export class ChangeOrderService {
 
     const ConflictDetectionService = await getConflictDetectionService()
     for (const { branchItem, designId } of branchRows) {
-      const mainBranch = await BranchService.getMainBranch(designId)
-      if (!mainBranch) continue
-
-      const mainCurrentItemId = await db
-        .select({ currentItemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, mainBranch.id),
-            eq(branchItems.itemMasterId, itemMasterId),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows.at(0)?.currentItemId ?? null)
+      const onMain = (await mainVersions(designId, [itemMasterId])).get(
+        itemMasterId,
+      )
+      const mainCurrentItemId = onMain?.id
       // Deleted there meanwhile. Saying it was settled would leave the change
       // order just as blocked, with nothing to show why.
       if (!mainCurrentItemId) {
@@ -1863,8 +1854,16 @@ export class ChangeOrderService {
           'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
         )
       }
-      // Main has not moved under this branch: nothing to rebase onto
-      if (mainCurrentItemId === branchItem.baseItemId) continue
+      // Main has not moved under this branch: nothing to rebase onto. It can
+      // have retired the item where it stood, which no rebase changes.
+      if (mainCurrentItemId === branchItem.baseItemId) {
+        if (await ConflictDetectionService.changesOnMain(branchItem, onMain)) {
+          throw new ValidationError(
+            `Main has taken this item out of service: it is ${onMain.state} there. Skip the item to take it out of this change order`,
+          )
+        }
+        continue
+      }
 
       const attempt = await ConflictDetectionService.rebaseItem(
         branchItem.id,

@@ -15,7 +15,10 @@ import type {
   CanApproveResult,
   EffectiveLifecycleStructure,
 } from '@cascadia/commons/lifecycles/types'
-import type { ReleaseLineChange } from '@cascadia/commons/services/types/conflicts'
+import type {
+  ReleaseFieldChange,
+  ReleaseLineChange,
+} from '@cascadia/commons/services/types/conflicts'
 import { apiFetch } from '@/api/client'
 
 /**
@@ -294,6 +297,8 @@ export interface ReleasePreviewItem {
   newRevision: string
   /** Lines of the item on main that the release removes or changes. */
   lineChanges?: Array<ReleaseLineChange>
+  /** Fields of the item on main that the release changes. */
+  fieldChanges?: Array<ReleaseFieldChange>
 }
 
 /** One end of a trace claim the release preview names. */

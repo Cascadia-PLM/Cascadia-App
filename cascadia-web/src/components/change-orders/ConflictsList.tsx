@@ -444,6 +444,7 @@ function transformToMergeConflict(
       | 'no_changes'
       | 'branch_not_found',
     fieldConflicts: conflict.fieldConflicts,
+    settledBy: conflict.settledBy,
   }
 }
 

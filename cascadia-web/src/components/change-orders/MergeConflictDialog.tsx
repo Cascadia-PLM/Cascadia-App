@@ -42,6 +42,8 @@ export interface ExtendedMergeConflict extends Omit<
   'conflictType'
 > {
   fieldConflicts?: Array<FieldConflict>
+  /** The only answers that settle it, when not every one does. */
+  settledBy?: Array<ConflictResolution>
   conflictType?:
     | 'checkout'
     | 'concurrent_modification'
@@ -317,6 +319,9 @@ export function MergeConflictDialog({
               </h4>
               {resolvableConflicts.map((conflict) => {
                 const currentResolution = resolutions.get(conflict.itemId)
+                const { settledBy } = conflict
+                const cannot = (resolution: ConflictResolution) =>
+                  settledBy !== undefined && !settledBy.includes(resolution)
 
                 return (
                   <div
@@ -351,7 +356,7 @@ export function MergeConflictDialog({
                         onClick={() =>
                           setResolution(conflict.itemId, 'keep_ours')
                         }
-                        disabled={isResolving}
+                        disabled={isResolving || cannot('keep_ours')}
                       >
                         <Check className="h-4 w-4 mr-1" />
                         Keep ECO Changes
@@ -366,7 +371,7 @@ export function MergeConflictDialog({
                         onClick={() =>
                           setResolution(conflict.itemId, 'keep_theirs')
                         }
-                        disabled={isResolving}
+                        disabled={isResolving || cannot('keep_theirs')}
                       >
                         <RefreshCw className="h-4 w-4 mr-1" />
                         Keep Main Version
@@ -400,7 +405,7 @@ export function MergeConflictDialog({
                               resolution,
                             )
                           }
-                          disabled={isResolving}
+                          disabled={isResolving || settledBy !== undefined}
                         />
                       )}
                   </div>

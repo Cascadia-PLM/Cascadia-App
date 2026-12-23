@@ -241,4 +241,54 @@ describe('the working copy a rebase leaves', () => {
     ])
     await expect(s.release(b)).rejects.toEqual(blocked)
   })
+
+  describe('when main retires the version the branch started from', () => {
+    beforeEach(async () => {
+      const c = await s.order('C')
+      await ChangeOrderService.addAffectedItem(
+        c.id,
+        { affectedItemId: await s.onMain('ASM'), changeAction: 'obsolete' },
+        s.user.id,
+      )
+      await s.release(c)
+      // The same row, in another state: there is no newer version to notice
+      expect((await s.rowOn(b.branchId, 'ASM')).baseItemId).toBe(
+        await s.onMain('ASM'),
+      )
+    })
+
+    it('the branch does not put it back into service', async () => {
+      expect(await conflictsOf(b)).toMatchObject([
+        {
+          conflictType: 'concurrent_modification',
+          severity: 'error',
+          fieldConflicts: [{ fieldName: 'state' }],
+        },
+      ])
+      expect(
+        (await ChangeOrderMergeService.previewMerge(b.id)).canRelease,
+      ).toBe(false)
+      const before = await s.onMain('ASM')
+      await expect(s.release(b)).rejects.toEqual(blocked)
+      expect(await s.onMain('ASM')).toBe(before)
+
+      // There is nothing of main's to take in, so no answer but one settles it
+      for (const keep of ['keep_ours', 'keep_theirs'] as const) {
+        expect(await resolve(keep)).toMatchObject([{ success: false }])
+      }
+      expect(await resolve('skip')).toMatchObject([{ success: true }])
+      expect(await conflictsOf(b)).toEqual([])
+    })
+
+    it('a branch that deletes it is released', async () => {
+      await CheckoutService.deleteOnBranch(
+        s.item('ASM').masterId,
+        b.branchId,
+        'no longer built',
+        s.user.id,
+      )
+      expect(await conflictsOf(b)).toEqual([])
+      await s.release(b)
+    })
+  })
 })

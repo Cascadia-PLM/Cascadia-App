@@ -173,6 +173,20 @@ describe('settling a line both change orders changed', () => {
     })
   })
 
+  it('offers only the answers that settle it', async () => {
+    conflict = { ...ASSEMBLY, settledBy: ['skip'] }
+    const dialog = await openDialog()
+    const enabled = within(dialog)
+      .getAllByRole<HTMLButtonElement>('button')
+      .filter((button) => !button.disabled)
+      .map((button) => button.textContent)
+    expect(enabled).toContain('Skip Item')
+    for (const refused of ['Ours', 'Theirs']) {
+      expect(enabled).not.toContain(refused)
+    }
+    expect(enabled.filter((name) => name.startsWith('Keep'))).toEqual([])
+  })
+
   it('says why an item could not be settled, when the answer names one that failed', async () => {
     answer = () =>
       Promise.resolve({

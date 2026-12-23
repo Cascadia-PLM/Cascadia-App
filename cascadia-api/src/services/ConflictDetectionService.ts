@@ -29,9 +29,10 @@ import '../items/type-handlers/init'
 import { BranchService } from './BranchService'
 import { computeFieldChanges } from './CheckoutService'
 import { CommitService } from './CommitService'
-import { LifecycleService } from './LifecycleService'
+import { LifecycleService, isOutOfService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
+import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
@@ -97,42 +98,6 @@ export interface RebaseResult {
   fieldConflicts: Array<FieldConflict>
   error?: string
 }
-
-// ============================================
-// Constants
-// ============================================
-
-/**
- * Fields to ignore when comparing item versions.
- * These are metadata fields that naturally differ between versions
- * and should not trigger conflict detection:
- * - id, masterId: Different records have different IDs
- * - designId, commitId: Version context fields
- * - timestamps and user tracking: createdAt/By, modifiedAt/By
- * - state tracking: isCurrent, lockedBy/At, isDeleted, deletedAt/By
- * - revision: Managed by the merge process, not user-editable
- * - itemId: Foreign key from type-specific tables (parts, documents, etc.)
- */
-const IGNORED_COMPARISON_FIELDS = [
-  'id',
-  'masterId',
-  'designId',
-  'commitId',
-  'createdAt',
-  'createdBy',
-  'modifiedAt',
-  'modifiedBy',
-  'isCurrent',
-  'lockedBy',
-  'lockedAt',
-  'isDeleted',
-  'deletedAt',
-  'deletedBy',
-  'revision',
-  'itemId',
-  'state', // Lifecycle state changes are managed by workflow, not user-editable
-  'draftManifestId', // Uncommitted editor state - only committed manifests conflict
-] as const
 
 /**
  * What main changed about an item beyond its columns: a file or a relationship
@@ -364,6 +329,8 @@ export class ConflictDetectionService {
         if (!ourFullItem) continue
         // Main's own row, or, once it is deleted there, nothing to compare
         const latestMainItem = main ?? baseItem ?? ourFullItem
+        // The very version the branch started from: nothing of it to take in
+        const retiredInPlace = main !== null && main.id === baseItem?.id
         const attached: Array<AttachedChange> = [
           ...mainChanges.files,
           ...mainChanges.lines,
@@ -435,13 +402,17 @@ export class ConflictDetectionService {
           baseRevision: baseItem?.revision,
 
           fieldConflicts: displayFieldChanges,
-          suggestedResolution: hasFieldConflicts || !main ? 'manual' : 'rebase',
+          suggestedResolution:
+            hasFieldConflicts || !main || retiredInPlace ? 'manual' : 'rebase',
+          ...(!main || retiredInPlace ? { settledBy: ['skip'] } : {}),
           resolutionNotes: !main
             ? 'Item was deleted on main. Skip it to take it out of this change order.'
-            : (hasFieldConflicts
-                ? `${fieldConflicts.length} change(s) were made on both branches`
-                : 'Item was updated on main. Pull latest changes to incorporate them.') +
-              (standing ? ` Its state on main is now ${main.state}.` : ''),
+            : retiredInPlace
+              ? `Main has taken this item out of service: it is ${main.state} there. Skip it to take it out of this change order.`
+              : (hasFieldConflicts
+                  ? `${fieldConflicts.length} change(s) were made on both branches`
+                  : 'Item was updated on main. Pull latest changes to incorporate them.') +
+                (standing ? ` Its state on main is now ${main.state}.` : ''),
         }
 
         result.conflicts.push(conflict)
@@ -478,7 +449,9 @@ export class ConflictDetectionService {
    * A release rewrites the revision and the state of every version it touches,
    * so neither says that anybody changed the item. A state that no release
    * leaves a version in does: main has retired the item, or moved it on by
-   * hand, and the branch's release would put it back into service.
+   * hand, and the branch's release would put it back into service. Main can do
+   * that to the very version the branch started from, and then the state is
+   * all there is to see: one from which nothing is released or revised.
    *
    * `onMain` is the version main holds now (`mainVersions`), looked up by the
    * caller for all of its items at once. `release` is for the release, which
@@ -494,7 +467,8 @@ export class ConflictDetectionService {
       | 'currentItemId'
       | 'changeType'
     >,
-    onMain: { id: string } | undefined,
+    onMain:
+      Pick<typeof items.$inferSelect, 'id' | 'itemType' | 'state'> | undefined,
     release?: {
       tx: TransactionClient
       states: ReadonlyMap<string, ResolvedActionStates>
@@ -506,7 +480,35 @@ export class ConflictDetectionService {
     if (!baseItemId || !currentItemId) return null
 
     const dbc = tx ?? db
-    if (onMain?.id === baseItemId) return null
+    const statesOf = async (itemType: string) =>
+      release?.states.get(itemType) ??
+      (await LifecycleService.resolveActionStates(itemType))
+    if (onMain?.id === baseItemId) {
+      if (
+        branchItem.changeType === 'deleted' ||
+        !isOutOfService(onMain.state, await statesOf(onMain.itemType))
+      ) {
+        return null
+      }
+      const [retired, ours] = await Promise.all([
+        ItemService.findById(baseItemId, tx),
+        ItemService.findById(currentItemId, tx),
+      ])
+      return {
+        base: retired,
+        ours,
+        main: retired,
+        fields: [],
+        files: [],
+        lines: [],
+        standing: {
+          fieldName: 'state',
+          baseValue: null,
+          ourValue: ours?.state ?? null,
+          theirValue: onMain.state,
+        },
+      }
+    }
 
     const [base, ours, main] = await Promise.all([
       ItemService.findById(baseItemId, tx),
@@ -562,10 +564,9 @@ export class ConflictDetectionService {
         theirItemId: main.id,
         tx,
       }),
-      release?.states.get(main.itemType) ??
-        LifecycleService.resolveActionStates(main.itemType),
+      statesOf(main.itemType),
     ])
-    const fields = this.fieldsThatDiffer(
+    const fields = fieldsThatDiffer(
       base as unknown as Record<string, unknown> | null,
       main as unknown as Record<string, unknown>,
     )
@@ -587,24 +588,6 @@ export class ConflictDetectionService {
       standing !== null
       ? { base, ours, main, fields, files, lines, standing }
       : null
-  }
-
-  /**
-   * The compared columns two versions differ in. An absent extension row and
-   * one whose columns are all null say the same thing.
-   */
-  private static fieldsThatDiffer(
-    one: Record<string, unknown> | null,
-    other: Record<string, unknown>,
-  ): Array<string> {
-    const ignored = new Set<string>(IGNORED_COMPARISON_FIELDS)
-    return [...new Set([...Object.keys(one ?? {}), ...Object.keys(other)])]
-      .filter((field) => !ignored.has(field))
-      .filter(
-        (field) =>
-          JSON.stringify(one?.[field] ?? null) !==
-          JSON.stringify(other[field] ?? null),
-      )
   }
 
   /**
@@ -690,12 +673,7 @@ export class ConflictDetectionService {
     ])
 
     for (const field of allFields) {
-      if (
-        IGNORED_COMPARISON_FIELDS.includes(
-          field as (typeof IGNORED_COMPARISON_FIELDS)[number],
-        )
-      )
-        continue
+      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -748,12 +726,7 @@ export class ConflictDetectionService {
     ])
 
     for (const field of allFields) {
-      if (
-        IGNORED_COMPARISON_FIELDS.includes(
-          field as (typeof IGNORED_COMPARISON_FIELDS)[number],
-        )
-      )
-        continue
+      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -1572,12 +1545,7 @@ export class ConflictDetectionService {
     const changes: Record<string, unknown> = {}
 
     for (const [field, value] of Object.entries(current)) {
-      if (
-        IGNORED_COMPARISON_FIELDS.includes(
-          field as (typeof IGNORED_COMPARISON_FIELDS)[number],
-        )
-      )
-        continue
+      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
       if (JSON.stringify(base[field]) !== JSON.stringify(value)) {
         changes[field] = value
       }

@@ -52,6 +52,13 @@ export interface ReleaseLineChange {
   after: string | null
 }
 
+/** A field of a revised item, as main has it and as the release would leave it. */
+export interface ReleaseFieldChange {
+  field: string
+  before: unknown
+  after: unknown
+}
+
 /**
  * A conflict on a specific item
  */
@@ -87,6 +94,8 @@ export interface ItemConflict {
   // Suggested resolution
   suggestedResolution?: 'rebase' | 'merge' | 'manual' | 'coordinate'
   resolutionNotes?: string
+  /** The only answers that settle it, when not every one does. */
+  settledBy?: Array<'keep_theirs' | 'skip'>
 }
 
 /**

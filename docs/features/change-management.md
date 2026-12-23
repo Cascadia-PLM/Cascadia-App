@@ -581,6 +581,10 @@ For each revised item the preview lists `lineChanges`: every BOM line or link ma
 version has that the release would remove or change, with what it says now and what it will say.
 The transition dialog shows them, so a revision that drops a part says so before it is approved.
 It reads main's version as it is at that moment, not the version the branch started from.
+`fieldChanges` says the same of the item's fields. Together they are what shows that a branch
+started from an older version than main holds: main edits an unreleased item in the same row, so
+a workspace's version of one can lack those edits by the time the workspace becomes a change
+order, and there is no newer version on main for conflict detection to notice.
 
 The preview also carries `traceImpact`: the trace claims the release will leave suspect — the
 working copies' claims nobody affirmed on the branch, released `source_revised`, and every claim
@@ -794,6 +798,8 @@ The merged structure answers to the rules a hand edit does. A rebase or a pull i
 ### What counts as a change on main
 
 `ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped.
+
+Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state from which the item's lifecycle configures neither a release nor a revision. That is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
 
 ### Cross-change-order Conflict Detection
 

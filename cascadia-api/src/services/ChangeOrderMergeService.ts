@@ -58,6 +58,7 @@ import {
 import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
 import { mainVersions } from './main-version'
+import { contentOf, fieldsThatDiffer } from './version-content'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -72,6 +73,7 @@ import type {
 } from '@cascadia/commons/items/types/change-order'
 import type {
   MergeConflict,
+  ReleaseFieldChange,
   ReleaseLineChange,
 } from '@cascadia/commons/services/types/conflicts'
 import { serviceLogger } from '@/logging/logger'
@@ -105,6 +107,7 @@ export interface ChangeOrderMergeResult {
 // server callers keep importing them from here.
 export type {
   MergeConflict,
+  ReleaseFieldChange,
   ReleaseLineChange,
 } from '@cascadia/commons/services/types/conflicts'
 
@@ -125,6 +128,12 @@ export interface ReleasePreviewItem {
    * removes and those it changes. On a revised item only.
    */
   lineChanges?: Array<ReleaseLineChange>
+  /**
+   * The fields the release changes on main. On a revised item only, and
+   * against main as it is now: the branch may have started from an older
+   * version of the item than main holds.
+   */
+  fieldChanges?: Array<ReleaseFieldChange>
 }
 
 export interface ReleasePreview {
@@ -2882,9 +2891,11 @@ export class ChangeOrderMergeService {
       conflicts.push({
         itemId: bi.itemMasterId,
         itemNumber: (base ?? main ?? ours)?.itemNumber ?? '',
-        reason: main
-          ? `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`
-          : 'Item was deleted on main since branch creation',
+        reason: !main
+          ? 'Item was deleted on main since branch creation'
+          : main.id === bi.baseItemId
+            ? `Item was taken out of service on main (it is ${main.state} there)`
+            : `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`,
         mainVersion: main?.id,
         branchBase: bi.baseItemId ?? undefined,
         conflictType: 'concurrent_modification',
@@ -3003,24 +3014,51 @@ export class ChangeOrderMergeService {
   }
 
   /**
-   * The lines main has now that releasing a branch's version of an item would
-   * remove or change. Read against main's current version and not against the
-   * branch's base, so a branch whose base was moved on without main's lines
-   * shows that it lacks them.
+   * What releasing a branch's version of each of these items changes on main:
+   * the fields, and the lines it removes or changes, by the item's master.
+   *
+   * Read against main's current version and not against the branch's base, so a
+   * branch whose base was moved on without main's changes, or that started from
+   * an older version, shows what it lacks.
+   *
+   * One set of queries for the whole branch, however many items it revises.
    */
-  private static async linesReleaseChanges(
-    itemMasterId: string,
-    branchVersionId: string,
+  private static async releaseChanges(
+    revised: Array<typeof items.$inferSelect>,
     designId: string,
-  ): Promise<Array<ReleaseLineChange>> {
-    const mainVersionId = (await mainVersions(designId, [itemMasterId])).get(
-      itemMasterId,
-    )?.id
-    if (!mainVersionId) return []
-    const lines = await linesOf([mainVersionId, branchVersionId])
-    return linesLost(
-      lines.get(mainVersionId) ?? [],
-      lines.get(branchVersionId) ?? [],
+  ): Promise<
+    Map<string, Pick<ReleasePreviewItem, 'lineChanges' | 'fieldChanges'>>
+  > {
+    if (revised.length === 0) return new Map()
+    const onMain = await mainVersions(
+      designId,
+      revised.map((item) => item.masterId),
+    )
+    const versions = [...onMain.values(), ...revised]
+    const content = await contentOf(versions)
+    const lines = await linesOf(versions.map((version) => version.id))
+
+    return new Map(
+      revised.map((item) => {
+        const main = onMain.get(item.masterId)
+        const before = main && content.get(main.id)
+        const after = content.get(item.id) ?? {}
+        return [
+          item.masterId,
+          {
+            lineChanges: main
+              ? linesLost(lines.get(main.id) ?? [], lines.get(item.id) ?? [])
+              : [],
+            fieldChanges: before
+              ? fieldsThatDiffer(before, after).map((field) => ({
+                  field,
+                  before: before[field] ?? null,
+                  after: after[field] ?? null,
+                }))
+              : [],
+          },
+        ]
+      }),
     )
   }
 
@@ -3130,6 +3168,12 @@ export class ChangeOrderMergeService {
         changeOrderDesign.designId,
       )
       const previewItems: Array<ReleasePreviewItem> = []
+      const releaseChanges = await this.releaseChanges(
+        changedItems.flatMap(({ branchItem, item }) =>
+          item && branchItem.changeType === 'modified' ? [item] : [],
+        ),
+        changeOrderDesign.designId,
+      )
 
       for (const { branchItem, item } of changedItems) {
         if (!item) continue
@@ -3184,15 +3228,7 @@ export class ChangeOrderMergeService {
           currentRevision,
           newRevision,
           changeType: branchItem.changeType as 'added' | 'modified' | 'deleted',
-          ...(branchItem.changeType === 'modified' && mainBranch
-            ? {
-                lineChanges: await this.linesReleaseChanges(
-                  branchItem.itemMasterId,
-                  item.id,
-                  mainBranch.designId,
-                ),
-              }
-            : {}),
+          ...releaseChanges.get(branchItem.itemMasterId),
         })
       }
 

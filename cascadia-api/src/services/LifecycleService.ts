@@ -60,7 +60,30 @@ export interface ResolvedActionStates {
   reviseState: string | null
   /** `revise.oldVersionState` — what the version it replaces becomes */
   supersededState: string | null
+  /** The states a release and a revision start from, where configured */
+  releasableFrom: string | null
+  revisableFrom: string | null
   revisionScheme?: RevisionScheme
+}
+
+/**
+ * Whether an item in this state is out of service as far as a change order
+ * goes: its lifecycle releases or revises items, but none from here, and no
+ * release leaves one here either. "Obsolete" in the shipped lifecycles.
+ */
+export function isOutOfService(
+  state: string,
+  states: ResolvedActionStates,
+): boolean {
+  return (
+    (states.releasableFrom !== null || states.revisableFrom !== null) &&
+    ![
+      states.releasableFrom,
+      states.revisableFrom,
+      states.releaseState,
+      states.reviseState,
+    ].includes(state)
+  )
 }
 
 /**
@@ -416,9 +439,13 @@ export class LifecycleService {
     itemType: string,
   ): Promise<ResolvedActionStates> {
     const releaseState = await this.getTargetState(itemType, 'release')
+    const release = await this.getActionMapping(itemType, 'release')
+    const revise = await this.getActionMapping(itemType, 'revise')
 
     return {
       releaseState,
+      releasableFrom: release?.fromState ?? null,
+      revisableFrom: revise?.fromState ?? null,
       obsoleteState: await this.getTargetState(itemType, 'obsolete'),
       // A branch merge of a modified item IS a revise, so it follows the revise
       // mapping: the new version enters newVersionState and the version it

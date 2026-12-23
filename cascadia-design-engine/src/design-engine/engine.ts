@@ -21,7 +21,6 @@ import { runRequirementsStage } from './stages/requirements'
 import { runBomStage } from './stages/bom'
 import { runCadGenerationStage } from './stages/cad-generation'
 import { runAssemblyCompositionStage } from './stages/assembly-composition'
-import { MaterializationService } from './materialize'
 import { nextStageAfter } from './stage-flow'
 import { runElectronicsStage } from './stages/electronics'
 import { runFirmwareStage } from './stages/firmware'
@@ -47,7 +46,6 @@ import type {
   DesignSessionContext,
   DesignSessionStage,
   LlmHistoryEntry,
-  MaterializationResult,
   ReopenableStage,
   RequirementEdit,
   StageEvent,
@@ -741,13 +739,6 @@ export class CollaborativeDesignEngine implements DesignEngine {
     if (session.status !== 'active') {
       await DesignSessionService.updateStatus(sessionId, 'active')
     }
-  }
-
-  async materialize(sessionId: string): Promise<MaterializationResult> {
-    const session = await DesignSessionService.getById(sessionId)
-    if (!session) throw new Error(`Session ${sessionId} not found`)
-
-    return MaterializationService.execute(session, session.userId)
   }
 }
 

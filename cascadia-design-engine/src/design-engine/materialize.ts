@@ -25,9 +25,21 @@
  *   transaction that creates the item), not by anything here. They are
  *   released with revision letters when the ECO is reviewed, approved, and
  *   merged to main.
+ *
+ * It creates freely and changes nothing on its own authority. A line under an
+ * assembly that was already there goes where a person's would: on main where
+ * main may be edited, otherwise on that assembly's working copy on the ECO's
+ * branch, checked out for the run (`SystemEdits`). What the user may do is
+ * decided before the first write; see `materialize-access.ts`.
  */
 
 import { and, asc, eq, sql } from 'drizzle-orm'
+import {
+  authorizeMaterialization,
+  resolveReusedPart,
+  reusedItemId,
+  visibleUsage,
+} from './materialize-access'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
 import { resolveSessionBranchId } from './session-branch'
@@ -37,10 +49,13 @@ import { instructionContentWriter } from './work-instructions/content-writer'
 import { activeRequirements } from './types'
 import { reconcileVariant } from './variant'
 import type { BaseItem } from '@/items/types/base'
+import type { EditContext, ItemRow } from '@/services/system-edit'
 import type { DesignSession } from './session-service'
+import type { MaterializationActor } from './materialize-access'
 import type { WorkInstructionDraft } from './multidomain-types'
 import type {
   BomNodeDraft,
+  DesignArtifacts,
   MaterializationJournal,
   MaterializationPlan,
   MaterializationPreview,
@@ -50,15 +65,26 @@ import { isItemTypeAvailable } from '@/modules/enablement'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { UsageService } from '@/services/UsageService'
+import {
+  SystemEdits,
+  listsBomLine,
+  visibleItemsByMaster,
+} from '@/services/system-edit'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
 import { CatalogService } from '@/services/CatalogService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
-import { AlreadyExistsError, ConflictError, ValidationError } from '@/errors'
+import {
+  AlreadyExistsError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '@/errors'
 import {
   cadJobOutputFormats,
   configuredCadOutputFormats,
 } from '@/jobs/definitions/conversion/types'
+import { requireItemsAccess } from '@/auth/access'
 import { cadConverterModeFromEnv } from '@/jobs/definitions/conversion/mode'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
@@ -136,6 +162,38 @@ async function findByMaterializationKey(
 
   const row = rows.at(0)
   return row ? { itemId: row.id, itemNumber: row.itemNumber } : null
+}
+
+/** One item version by id, which must exist. */
+async function itemRow(itemId: string): Promise<ItemRow> {
+  const rows = await db
+    .select()
+    .from(itemsTable)
+    .where(eq(itemsTable.id, itemId))
+    .limit(1)
+  const row = rows.at(0)
+  if (!row) throw new NotFoundError('Item', itemId)
+  return row
+}
+
+/**
+ * The requirements a session materializes: those not rejected, where this
+ * deployment has the type. Without it they stay the design brief they
+ * already are.
+ */
+function requirementsToCreate(artifacts: DesignArtifacts) {
+  return isItemTypeAvailable('Requirement')
+    ? activeRequirements(artifacts.requirements)
+    : []
+}
+
+/** The work instructions a session materializes, on the same terms. */
+function instructionsToCreate(artifacts: DesignArtifacts) {
+  return (
+    workInstructionsAvailable()
+      ? (artifacts.workInstructions?.instructions ?? [])
+      : []
+  ).filter((draft) => draft.steps.length > 0)
 }
 
 /**
@@ -259,17 +317,11 @@ export class MaterializationService {
 
     walkNode(bom.rootAssembly)
 
-    // Count requirements to create (rejected requirements never materialize)
-    // A deployment without the System Architecture module keeps the session's
-    // requirements as the design brief they already are, and creates no
-    // Requirement items; one without Manufacturing creates no work instructions.
-    const requirementsToCreate = isItemTypeAvailable('Requirement')
-      ? activeRequirements(artifacts.requirements)
-      : []
-    const newRequirementsCount = requirementsToCreate.length
+    const requirements = requirementsToCreate(artifacts)
+    const newRequirementsCount = requirements.length
 
     // Add requirements to items list
-    for (const req of requirementsToCreate) {
+    for (const req of requirements) {
       items.push({
         tempId: req.tempId,
         name: req.name,
@@ -278,11 +330,7 @@ export class MaterializationService {
       })
     }
 
-    const instructions = (
-      workInstructionsAvailable()
-        ? (artifacts.workInstructions?.instructions ?? [])
-        : []
-    ).filter((draft) => draft.steps.length > 0)
+    const instructions = instructionsToCreate(artifacts)
     for (const draft of instructions) {
       items.push({
         tempId: `wi:${draft.id}`,
@@ -308,11 +356,15 @@ export class MaterializationService {
    * create all requirements, parts, and BOM relationships in 'Draft' state on
    * the target design's main branch (or the ECO's), then attach the session's
    * staged files to the items they were generated for.
+   *
+   * The one way into PLM, so it is where the actor's rights are checked: a
+   * caller has established that they own the session, and nothing else.
    */
   static async execute(
     session: DesignSession,
-    userId: string,
+    actor: MaterializationActor,
   ): Promise<MaterializationResult> {
+    const { userId } = actor
     const artifacts = session.artifacts
     if (!artifacts?.bom) {
       throw new ValidationError('No BOM to materialize')
@@ -325,6 +377,18 @@ export class MaterializationService {
           'Materialization is not supported for this target design',
       )
     }
+
+    // Last chance for a variant's reuse to be wrong: a correction may have
+    // regenerated a part since the BOM gate, and that part is no longer the
+    // source design's part. Before the check below, which has to see the items
+    // the run will really use.
+    const isVariant = reconcileVariant(artifacts) !== null
+    await authorizeMaterialization(session, artifacts, plan, actor, [
+      ...(requirementsToCreate(artifacts).length > 0 ? ['Requirement'] : []),
+      ...(instructionsToCreate(artifacts).length > 0
+        ? ['WorkInstruction']
+        : []),
+    ])
 
     // Claim the journal: 409 if another run is mid-flight; otherwise this
     // run owns it, carrying any previous failed run's completed steps so we
@@ -345,6 +409,10 @@ export class MaterializationService {
       DesignSessionService.saveMaterializationJournal(session.id, journal)
 
     try {
+      // Persisted, so the workspace shows what was built.
+      if (isVariant) {
+        await DesignSessionService.updateArtifacts(session.id, artifacts)
+      }
       return await this.executeWithJournal(
         session,
         userId,
@@ -407,12 +475,6 @@ export class MaterializationService {
     const artifacts = session.artifacts
     if (!artifacts?.bom) {
       throw new ValidationError('No BOM to materialize')
-    }
-    // Last chance for a variant's reuse to be wrong: a correction may have
-    // regenerated a part since the BOM gate, and that part is no longer the
-    // source design's part. Persisted, so the workspace shows what was built.
-    if (reconcileVariant(artifacts)) {
-      await DesignSessionService.updateArtifacts(session.id, artifacts)
     }
     const bom = artifacts.bom
     const tempIdToItemId = new Map<string, string>()
@@ -525,6 +587,16 @@ export class MaterializationService {
       await saveJournal()
     }
 
+    // Where the run works, and what it holds open there.
+    const context: EditContext = {
+      designId,
+      branchId: changeOrderBranchId ?? undefined,
+    }
+    const edits = new SystemEdits(context, userId)
+    // What this run created. Everything else was there before it, including
+    // what a failed run of the same session created.
+    const createdNow = new Set<string>()
+
     // Create a requirement or part, either directly on main (create/add modes)
     // or on the ECO branch (eco_required). On the ECO branch the item is an
     // 'added' working copy, and creating it there is what lists it on the ECO
@@ -565,6 +637,7 @@ export class MaterializationService {
         const item = await createItemUnjournaled(type, data)
         itemId = item.id ?? ''
         itemNumber = item.itemNumber ?? ''
+        createdNow.add(itemId)
       }
 
       journal.items[tempId] = {
@@ -617,11 +690,7 @@ export class MaterializationService {
       Other: 'Business',
     }
 
-    // Skipped with the System Architecture module off — see the plan above.
-    const requirementsToCreate = isItemTypeAvailable('Requirement')
-      ? activeRequirements(artifacts.requirements)
-      : []
-    for (const req of requirementsToCreate) {
+    for (const req of requirementsToCreate(artifacts)) {
       const { itemId, itemNumber } = await createItem(
         req.tempId,
         'Requirement',
@@ -662,27 +731,9 @@ export class MaterializationService {
     // Idempotent by lookup rather than by journal: a usage of that definition
     // already in this design is the one to use, whether an earlier line of
     // this BOM, another subtree or a failed run put it there.
-    const usageInDesign = async (
-      definitionId: string,
-    ): Promise<{ id: string; itemNumber: string } | undefined> => {
-      const [usage] = await UsageService.getUsagesOfDefinition(definitionId, {
-        designId,
-      })
-      return usage ? { id: usage.id, itemNumber: usage.itemNumber } : undefined
-    }
-    const isForeignItem = async (itemId: string): Promise<boolean> => {
-      const [row] = await db
-        .select({ designId: itemsTable.designId })
-        .from(itemsTable)
-        .where(eq(itemsTable.id, itemId))
-        .limit(1)
-      if (!row?.designId || row.designId === designId) return false
-      const owner = await DesignService.getById(row.designId)
-      return owner?.designType !== 'Library'
-    }
     const pullIn = async (node: BomNodeDraft): Promise<string> => {
-      const definitionId = node.existingItemId!
-      let usage = await usageInDesign(definitionId)
+      const definitionId = reusedItemId(node)
+      let usage = await visibleUsage(definitionId, context)
       if (!usage) {
         await UsageService.createUsageSubtree(
           {
@@ -691,8 +742,16 @@ export class MaterializationService {
             ...(changeOrderBranchId ? { branchId: changeOrderBranchId } : {}),
           },
           userId,
+          {
+            authorize: async (subtree) => {
+              await requireItemsAccess(
+                userId,
+                subtree.map((item) => item.id),
+              )
+            },
+          },
         )
-        usage = await usageInDesign(definitionId)
+        usage = await visibleUsage(definitionId, context)
       }
       if (!usage) {
         throw new ValidationError(
@@ -704,7 +763,9 @@ export class MaterializationService {
       const record = async (n: BomNodeDraft, known?: typeof usage) => {
         const found =
           known ??
-          (n.existingItemId ? await usageInDesign(n.existingItemId) : undefined)
+          (n.existingItemId
+            ? await visibleUsage(n.existingItemId, context)
+            : undefined)
         if (found) {
           tempIdToItemId.set(n.tempId, found.id)
           tempIdToItemNumber.set(n.tempId, found.itemNumber)
@@ -713,7 +774,7 @@ export class MaterializationService {
             itemId: found.id,
             itemNumber: found.itemNumber,
             name: n.name,
-            definitionItemId: n.existingItemId!,
+            definitionItemId: reusedItemId(n),
           })
         }
         for (const child of n.children) await record(child)
@@ -722,17 +783,57 @@ export class MaterializationService {
       return usage.id
     }
 
+    // An item this run did not create, as the design has it now. Found again by
+    // its master: the id at hand may be one a failed run wrote down, or a
+    // version that has been released since.
+    const currentVersion = async (itemId: string): Promise<ItemRow> => {
+      const named = await itemRow(itemId)
+      const visible = await visibleItemsByMaster(context, [named.masterId])
+      const current = visible.get(named.masterId)
+      if (!current) {
+        throw new ValidationError(
+          `${named.itemNumber} is no longer in this design, so nothing can be added to it`,
+        )
+      }
+      return current
+    }
+
+    // Add a line to an assembly this run did not create, and say which version
+    // of it now carries the line.
+    const addLineToExisting = async (
+      parentId: string,
+      childId: string,
+      line: { quantity: string; findNumber?: number },
+    ): Promise<string> => {
+      const parent = await currentVersion(parentId)
+      const child = await itemRow(childId)
+      if (await listsBomLine(parent.id, child.masterId)) return parent.id
+      const opened = await edits.open(parent)
+      await ItemService.addRelationship(opened.id, childId, 'BOM', userId, line)
+      return opened.id
+    }
+
     // Step 3: Create parts depth-first (leaves before parents for BOM relationships)
     async function createPartNode(
       node: BomNodeDraft,
       parentNode?: BomNodeDraft,
     ): Promise<string> {
-      if (
-        !node.isNew &&
-        node.existingItemId &&
-        (await isForeignItem(node.existingItemId))
-      ) {
-        return pullIn(node)
+      const reused = node.isNew
+        ? null
+        : await resolveReusedPart(
+            node,
+            await itemRow(reusedItemId(node)),
+            context,
+          )
+      if (reused?.origin === 'foreign') return pullIn(node)
+      if (reused?.origin === 'library') {
+        // Used as it stands: what the BOM shows beneath it is already there
+        const record = (n: BomNodeDraft) => {
+          if (!n.isNew) tempIdToItemId.set(n.tempId, reusedItemId(n))
+          n.children.forEach(record)
+        }
+        record(node)
+        return reused.item.id
       }
 
       // Create children first
@@ -756,7 +857,7 @@ export class MaterializationService {
       // Create or use existing item
       let itemId: string
 
-      if (node.isNew) {
+      if (!reused) {
         // Snapshot catalog specs into item attributes if catalogComponentId is
         // present. `items.attributes` is a JSON document, so these go in as
         // nested objects. They were briefly written as JSON *text* instead,
@@ -850,34 +951,38 @@ export class MaterializationService {
           name: node.name,
         })
       } else {
-        // Use existing item
-        itemId = node.existingItemId ?? node.tempId
+        itemId = reused.item.id
         tempIdToItemId.set(node.tempId, itemId)
       }
 
-      // Create BOM relationships. Materialization is a system flow assembling
-      // freshly created branch items, so it bypasses the per-user edit lock.
-      // Each landed edge is journaled by its tempId pair; on resume a
-      // journaled pair is skipped, and an edge that landed in the crash
-      // window before its journal write surfaces as AlreadyExists — equally
-      // done, so both count toward the total.
+      // Create BOM relationships. Only an assembly this run created is its
+      // own to assemble past the per-user edit gate. Each landed edge is
+      // journaled by its tempId pair; on resume a journaled pair is skipped,
+      // and an edge that landed in the crash window before its journal write
+      // is found already there — equally done, so both count toward the total.
       for (const child of childItemIds) {
         const pairKey = `${node.tempId}->${child.tempId}`
         if (!journal.relationships.includes(pairKey)) {
-          try {
-            await ItemService.addRelationship(
-              itemId,
-              child.itemId,
-              'BOM',
-              userId,
-              {
-                quantity: String(child.quantity),
-                findNumber: child.findNumber,
-              },
-              { bypassEditGuard: true },
-            )
-          } catch (error) {
-            if (!(error instanceof AlreadyExistsError)) throw error
+          const line = {
+            quantity: String(child.quantity),
+            findNumber: child.findNumber,
+          }
+          if (createdNow.has(itemId)) {
+            try {
+              await ItemService.addRelationship(
+                itemId,
+                child.itemId,
+                'BOM',
+                userId,
+                line,
+                { bypassEditGuard: true },
+              )
+            } catch (error) {
+              if (!(error instanceof AlreadyExistsError)) throw error
+            }
+          } else {
+            itemId = await addLineToExisting(itemId, child.itemId, line)
+            tempIdToItemId.set(node.tempId, itemId)
           }
           journal.relationships.push(pairKey)
           await saveJournal()
@@ -887,8 +992,6 @@ export class MaterializationService {
 
       return itemId
     }
-
-    await createPartNode(bom.rootAssembly)
 
     // Step 4: Attach what the session generated before it had items — part
     // and assembly STEPs today — to the items just created, on the branch
@@ -910,14 +1013,36 @@ export class MaterializationService {
       itemId: string
       fileName: string
     }> = []
-    const attachedFiles = await DesignSessionFileService.attachToItems({
-      sessionId: session.id,
-      artifacts,
-      tempIdToItemId: new Map(createdItems.map((i) => [i.tempId, i.itemId])),
-      branchId: filesBranchId,
-      userId,
-      onAttached: (file) => newlyAttached.push(file),
-    })
+    const attachFiles = async (): Promise<number> => {
+      const itemIds = new Map(createdItems.map((i) => [i.tempId, i.itemId]))
+      // An item an earlier run created is by now an item like any other, and
+      // takes a file as it would take a line
+      const staged = await DesignSessionFileService.listForSession(session.id)
+      for (const { nodeTempId, materializedVaultFileId } of staged) {
+        const itemId = nodeTempId ? itemIds.get(nodeTempId) : undefined
+        if (!nodeTempId || !itemId) continue
+        if (materializedVaultFileId || createdNow.has(itemId)) continue
+        const opened = await edits.open(await currentVersion(itemId))
+        await ItemService.requireContentEditable(opened, userId)
+        itemIds.set(nodeTempId, opened.id)
+      }
+      return DesignSessionFileService.attachToItems({
+        sessionId: session.id,
+        artifacts,
+        tempIdToItemId: itemIds,
+        branchId: filesBranchId,
+        userId,
+        onAttached: (file) => newlyAttached.push(file),
+      })
+    }
+
+    let attachedFiles: number
+    try {
+      await createPartNode(bom.rootAssembly)
+      attachedFiles = await attachFiles()
+    } finally {
+      await edits.close()
+    }
 
     // A STEP is not something the item page can show: the viewer reads the
     // GLB/STL the CAD converter derives from it. An upload queues that
@@ -936,12 +1061,7 @@ export class MaterializationService {
       created: 0,
       failed: [] as Array<{ name: string; reason: string }>,
     }
-    // None where work instructions are unavailable — see the plan above.
-    const instructionDrafts = workInstructionsAvailable()
-      ? (artifacts.workInstructions?.instructions ?? [])
-      : []
-    for (const draft of instructionDrafts) {
-      if (draft.steps.length === 0) continue
+    for (const draft of instructionsToCreate(artifacts)) {
       const outputPartId = tempIdToItemId.get(draft.outputTempId)
       if (!outputPartId) {
         workInstructionOutcome.failed.push({

@@ -19,9 +19,13 @@
  * one session cannot have its parts staged and its assemblies attached.
  */
 
+import { and, inArray, like } from 'drizzle-orm'
 import { resolveSessionBranchId } from './session-branch'
 import type { BomNodeDraft, DesignArtifacts } from './types'
 import type { GeneratedFileTarget } from '@/cad-generation/types'
+import { db } from '@/db'
+import { notDeleted } from '@/db/filters'
+import { items } from '@/db/schema'
 
 export interface SessionFileTargets {
   /** Set when files are staged against the session. */
@@ -39,9 +43,25 @@ export async function sessionFileTargets(
   const result = artifacts.materializationResult
   if (!result) return { sessionId }
 
+  // Only while they are still drafts: once a version is released, its files
+  // are as fixed as its fields.
+  const drafts = await db
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        inArray(
+          items.id,
+          result.createdItems.map((item) => item.itemId),
+        ),
+        like(items.revision, '-%'),
+        notDeleted(),
+      ),
+    )
+  const draftIds = new Set(drafts.map((row) => row.id))
   const tempIdToItemId = new Map<string, string>()
   for (const item of result.createdItems) {
-    tempIdToItemId.set(item.tempId, item.itemId)
+    if (draftIds.has(item.itemId)) tempIdToItemId.set(item.tempId, item.itemId)
   }
   // Best effort: a part the agent generates can still be attached without a
   // branch, and the paths that cannot say so themselves.
@@ -51,9 +71,9 @@ export async function sessionFileTargets(
 
 /**
  * The target for an assembly node's composed STEP, or null when there is
- * nowhere to attach one. An attached assembly may be an item the session
- * reused rather than created, hence the fallback to `existingItemId`; a vault
- * file needs a branch, so without one there is no target either.
+ * nowhere to attach one: the session did not create the node's item, or no
+ * branch is known, which a vault file needs. An assembly the session reuses
+ * keeps the files it has.
  */
 export function assemblyFileTarget(
   targets: SessionFileTargets,
@@ -62,7 +82,7 @@ export function assemblyFileTarget(
   if (targets.sessionId) {
     return { sessionId: targets.sessionId, nodeTempId: node.tempId }
   }
-  const itemId = targets.tempIdToItemId?.get(node.tempId) ?? node.existingItemId
+  const itemId = targets.tempIdToItemId?.get(node.tempId)
   return itemId && targets.branchId
     ? { itemId, branchId: targets.branchId }
     : null

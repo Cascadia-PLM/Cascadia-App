@@ -269,13 +269,19 @@ No ECO is created in the `create_design`/`add_to_design` modes: pre-release desi
 
 The `MaterializationPreview` component renders the plan as a "What will happen" summary, with summary cards and a scrollable item list.
 
+**What the user has to be allowed** (`authorizeMaterialization`, `design-engine/materialize-access.ts`). Materialization writes only what the session's owner could write by hand, and all of it is checked before the first write. A refusal creates nothing and leaves the session as it was:
+
+- The target design is one they may open, in the session's program. Checked when a session is created or forked as well, and again here, because memberships change in between.
+- Every existing item the BOM names is one they may open, and so is everything beneath an assembly that is pulled in from another design.
+- `parts:create` for the parts; `parts:update` when lines are added to an assembly that already exists; `requirements:create` and `work_instructions:create` when the session creates those; `change_orders:create` and the program's _Create change orders_ right for the ECO; the program's _Manage Designs_ right for a new design. An API key's scope has to cover them too.
+
 **Execution** (on user confirmation): `MaterializationService.execute()` re-derives the plan, then:
 
 1. Creates the target Design if the session has none (mode `create_design`)
 2. In `eco_required` mode, creates the ECO (`ItemService.create('ChangeOrder', …)`), starts its workflow, and creates its branch (`ChangeOrderService.addDesign`); items are then created on that branch instead of `main`
 3. Creates Requirement items in `Draft` state (mapping priority and type enums to PLM equivalents)
 4. Creates Part items in `Draft` state depth-first (leaves before parents) so BOM relationships can be established bottom-up
-5. Creates BOM relationships between parent and child parts
+5. Creates BOM relationships between parent and child parts (see [Assemblies that already exist](#assemblies-that-already-exist))
 6. Attaches the session's staged files to the items their BOM nodes became (see [Staged Files](#staged-files))
 7. Queues the CAD converter for each STEP it just attached, as an upload would, so the item page's viewer has a GLB/STL to show. Best effort: with no queue or no converter the item keeps its STEP and the conversion can be started from its page
 8. Marks the session `complete` and records the materialization result
@@ -288,7 +294,18 @@ The materialization result is persisted in `artifacts.materializationResult`: th
 
 A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file.
 
-**Sessions from the old order.** Materialization used to come straight after the BOM, with CAD and assembly generated afterwards against the items. A session that was materialized that way carries its `materializationResult` while still in a CAD stage; it is recognised by that, its remaining CAD and assemblies attach directly to its items as they did then, and confirming its assembly review completes it without a second materialization.
+#### Assemblies that already exist
+
+A session may place its parts under an assembly it did not create. That assembly is changed only the way its owner could change it:
+
+- **In a protected design**, it is checked out to the session's ECO, which lists it there, and the line goes on its working copy (`SystemEdits`, `cascadia-api/src/services/system-edit.ts`, the same path a sheet import takes). `main` holds what it held until the ECO is released. Checkouts the run took are given back when it ends; one the user already held stays held.
+- **In a design that has released nothing**, the line goes on `main` and passes the ordinary edit gate.
+- **An assembly of a library or of another design** is used as it stands. A BOM that draws new lines under one is refused before anything is written.
+- **One that cannot be edited** — somebody else has it checked out, the ECO is in review, it is retired — stops the run with the reason. Materializing again once it can be edited finishes the run.
+
+The version meant is the one the ECO's branch shows, else `main`'s current one, whichever version the BOM recorded. A line the assembly already has is left as it is.
+
+**Sessions from the old order.** Materialization used to come straight after the BOM, with CAD and assembly generated afterwards against the items. A session that was materialized that way carries its `materializationResult` while still in a CAD stage; it is recognised by that, its remaining CAD and assemblies attach directly to the items it created, for as long as those are unreleased, and confirming its assembly review completes it without a second materialization.
 
 On success the session transitions to `complete` and its status is set to `completed`.
 

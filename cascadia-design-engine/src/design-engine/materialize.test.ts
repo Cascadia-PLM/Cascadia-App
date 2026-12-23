@@ -34,6 +34,7 @@ import { MaterializationService } from './materialize'
 import { DesignSessionService } from './session-service'
 import { DesignSessionFileService } from './session-files'
 import { instructionContentWriter } from './work-instructions/content-writer'
+import type { MaterializationActor } from './materialize-access'
 import type { DesignSession } from './session-service'
 import type {
   BomDraft,
@@ -45,9 +46,10 @@ import type { WorkInstructionDraft } from './multidomain-types'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { BaseItem } from '@/items/types/base'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { DesignService } from '@/services/DesignService'
 import { ConflictError } from '@/errors'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import {
   branchItems,
@@ -57,6 +59,7 @@ import {
   designs,
   itemRelationships,
   items,
+  programMembers,
   programs,
 } from '@/db/schema'
 import {
@@ -196,6 +199,7 @@ describe('MaterializationService', () => {
   const testDb = new TestDatabase()
   let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let user: TestUser
+  let actor: MaterializationActor
   let programId: string
 
   beforeAll(async () => {
@@ -245,7 +249,8 @@ describe('MaterializationService', () => {
   beforeEach(async () => {
     await testDb.beginTransaction()
 
-    user = await insertTestUser(testDb.db)
+    user = (await insertTestUserWithRole(testDb.db, 'Power User')).user
+    actor = { userId: user.id, keyScope: null }
 
     const [program] = await testDb.db
       .insert(programs)
@@ -256,6 +261,13 @@ describe('MaterializationService', () => {
       })
       .returning()
     programId = program!.id
+    await testDb.db.insert(programMembers).values({
+      programId,
+      userId: user.id,
+      role: 'lead',
+      canCreateEco: true,
+      canManageDesigns: true,
+    })
   })
 
   afterEach(async () => {
@@ -286,7 +298,7 @@ describe('MaterializationService', () => {
     expect(preview.newRequirementsCount).toBe(1)
     expect(preview.bomRelationshipsCount).toBe(2)
 
-    const result = await MaterializationService.execute(session, user.id)
+    const result = await MaterializationService.execute(session, actor)
 
     // Execution matches the previewed plan
     expect(result.mode).toBe(preview.plan.mode)
@@ -352,7 +364,7 @@ describe('MaterializationService', () => {
 
     const result = await MaterializationService.execute(
       { ...session, artifacts },
-      user.id,
+      actor,
     )
 
     expect(result.workInstructions).toBeUndefined()
@@ -396,7 +408,7 @@ describe('MaterializationService', () => {
       preview.items.find((i) => i.tempId === 'req-rejected'),
     ).toBeUndefined()
 
-    const result = await MaterializationService.execute(updated, user.id)
+    const result = await MaterializationService.execute(updated, actor)
     expect(
       result.createdItems.find((i) => i.tempId === 'req-rejected'),
     ).toBeUndefined()
@@ -423,7 +435,7 @@ describe('MaterializationService', () => {
     expect(preview.plan.targetDesignId).toBe(design.id)
     expect(preview.plan.targetDesignName).toBe('Existing Design')
 
-    const result = await MaterializationService.execute(session, user.id)
+    const result = await MaterializationService.execute(session, actor)
     expect(result.designId).toBe(design.id)
     expect(result.mode).toBe('add_to_design')
 
@@ -482,7 +494,7 @@ describe('MaterializationService', () => {
     expect(preview.plan.supported).toBe(true)
     expect(preview.plan.ecoName).toBeTruthy()
 
-    const result = await MaterializationService.execute(session, user.id)
+    const result = await MaterializationService.execute(session, actor)
 
     // Result reflects the ECO path
     expect(result.mode).toBe('eco_required')
@@ -614,7 +626,7 @@ describe('MaterializationService', () => {
       // Message match on purpose: this is the sentinel this test injected,
       // and pinning it is how we know the run died where we aimed it.
       await expect(
-        MaterializationService.execute(session, user.id),
+        MaterializationService.execute(session, actor),
       ).rejects.toThrow('injected failure')
       spy.mockRestore()
 
@@ -626,7 +638,7 @@ describe('MaterializationService', () => {
       expect(Object.keys(journal?.items ?? {}).length).toBeGreaterThan(0)
 
       // Re-run: resumes from the journal.
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
 
       // Identical to a clean single run: 3 parts + 1 requirement, 2 edges.
       expect(result.createdItems).toHaveLength(4)
@@ -712,7 +724,7 @@ describe('MaterializationService', () => {
       // Message match on purpose: this is the sentinel this test injected,
       // and pinning it is how we know the run died where we aimed it.
       await expect(
-        MaterializationService.execute(session, user.id),
+        MaterializationService.execute(session, actor),
       ).rejects.toThrow('injected failure')
       spy.mockRestore()
 
@@ -723,7 +735,7 @@ describe('MaterializationService', () => {
       expect(journal?.ecoWorkflowStarted).toBe(true)
       expect(journal?.ecoBranchId).toBeTruthy()
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
       expect(result.ecoId).toBe(journal?.ecoId)
       expect(result.createdItems).toHaveLength(4)
 
@@ -737,12 +749,103 @@ describe('MaterializationService', () => {
       expect(changeOrderRows).toHaveLength(1)
     })
 
+    it("neither repeats nor removes a line an earlier run recorded on main's assembly", async () => {
+      const design = await DesignService.create(
+        {
+          programId,
+          name: 'Released Design',
+          code: `RELM-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+      const assembly = await ItemService.create<BaseItem>(
+        'Part',
+        {
+          name: 'Released Assembly',
+          revision: '-',
+          itemType: 'Part',
+          designId: design.id,
+        },
+        user.id,
+      )
+      await testDb.db
+        .update(items)
+        .set({ state: 'Released', revision: 'A' })
+        .where(eq(items.id, assembly.id!))
+
+      const session = await createSession(design.id)
+      const artifacts = buildArtifacts()
+      artifacts.requirements = []
+      artifacts.bom!.rootAssembly.isNew = false
+      artifacts.bom!.rootAssembly.existingItemId = assembly.id
+      await DesignSessionService.updateArtifacts(session.id, artifacts)
+
+      // Stopped before the second part, as a run that wrote its lines on
+      // main's row would have been.
+      const realCreateOnBranch = ItemService.createOnBranch.bind(ItemService)
+      const spy = vi
+        .spyOn(ItemService, 'createOnBranch')
+        .mockImplementation(async (type, data, ...rest) => {
+          if (data.name === 'M4 Screw') throw new Error('injected failure')
+          return realCreateOnBranch(type, data, ...rest)
+        })
+      await expect(
+        MaterializationService.execute({ ...session, artifacts }, actor),
+      ).rejects.toThrow('injected failure')
+      spy.mockRestore()
+      const failed = (await DesignSessionService.getById(session.id))!
+      const journal = failed.materializationJournal!
+      const plate = journal.items['part-1']!
+      await ItemService.addRelationship(
+        assembly.id!,
+        plate.itemId,
+        'BOM',
+        user.id,
+        { quantity: '1' },
+        { bypassEditGuard: true },
+      )
+      await DesignSessionService.saveMaterializationJournal(session.id, {
+        ...journal,
+        relationships: ['asm-1->part-1'],
+      })
+      const childrenOf = async (itemId: string) =>
+        (
+          await testDb.db
+            .select({ name: items.name })
+            .from(itemRelationships)
+            .innerJoin(items, eq(items.id, itemRelationships.targetId))
+            .where(eq(itemRelationships.sourceId, itemId))
+        )
+          .map((row) => row.name)
+          .sort()
+
+      const result = await MaterializationService.execute(
+        (await DesignSessionService.getById(session.id))!,
+        actor,
+      )
+
+      expect(result.bomRelationshipsCreated).toBe(2)
+      expect(await childrenOf(assembly.id!)).toEqual(['Base Plate'])
+      const [copy] = await testDb.db
+        .select({ id: branchItems.currentItemId })
+        .from(branchItems)
+        .where(
+          and(
+            eq(branchItems.branchId, journal.ecoBranchId!),
+            eq(branchItems.itemMasterId, assembly.masterId!),
+          ),
+        )
+      expect(copy!.id).not.toBe(assembly.id)
+      expect(await childrenOf(copy!.id!)).toEqual(['Base Plate', 'M4 Screw'])
+    })
+
     it('a concurrent double-execute admits exactly one run', async () => {
       const session = await createSession()
 
       const outcomes = await Promise.allSettled([
-        MaterializationService.execute(session, user.id),
-        MaterializationService.execute(session, user.id),
+        MaterializationService.execute(session, actor),
+        MaterializationService.execute(session, actor),
       ])
 
       const rejected = outcomes.filter((o) => o.status === 'rejected')
@@ -777,7 +880,7 @@ describe('MaterializationService', () => {
         relationships: [],
       })
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
       expect(result.createdItems).toHaveLength(4)
       expect(
         (await DesignSessionService.getById(session.id))
@@ -840,7 +943,7 @@ describe('MaterializationService', () => {
 
     it('adopts an item created in the crash window instead of minting a second one', async () => {
       const session = await createSession()
-      const first = await MaterializationService.execute(session, user.id)
+      const first = await MaterializationService.execute(session, actor)
 
       const screw = first.createdItems.find((i) => i.tempId === 'part-2')
       expect(screw).toBeDefined()
@@ -852,7 +955,7 @@ describe('MaterializationService', () => {
         relationships: ['asm-1->part-1'],
       })
 
-      const second = await MaterializationService.execute(session, user.id)
+      const second = await MaterializationService.execute(session, actor)
 
       // Invariant: one item for that tempId, carrying the number the first
       // run minted — a second create would have minted a second number.
@@ -898,7 +1001,7 @@ describe('MaterializationService', () => {
 
     it('adopts the design created in the crash window rather than making a second one', async () => {
       const session = await createSession()
-      const first = await MaterializationService.execute(session, user.id)
+      const first = await MaterializationService.execute(session, actor)
 
       // The design (and every item on it) exists; the journal knows none of it.
       await DesignSessionService.saveMaterializationJournal(session.id, {
@@ -908,7 +1011,7 @@ describe('MaterializationService', () => {
         relationships: [],
       })
 
-      const second = await MaterializationService.execute(session, user.id)
+      const second = await MaterializationService.execute(session, actor)
       expect(second.designId).toBe(first.designId)
 
       const programDesigns = await testDb.db
@@ -950,7 +1053,7 @@ describe('MaterializationService', () => {
         .where(eq(items.id, releasedPart.id!))
 
       const session = await createSession(design.id)
-      const first = await MaterializationService.execute(session, user.id)
+      const first = await MaterializationService.execute(session, actor)
       expect(first.ecoId).toBeTruthy()
 
       const instancesBefore = await testDb.db
@@ -966,7 +1069,7 @@ describe('MaterializationService', () => {
         items: first.createdItems.map((i) => i.tempId),
       })
 
-      const second = await MaterializationService.execute(session, user.id)
+      const second = await MaterializationService.execute(session, actor)
 
       // Invariant: the same ECO, the same workflow instance, the same items.
       expect(second.ecoId).toBe(first.ecoId)
@@ -1029,7 +1132,7 @@ describe('MaterializationService', () => {
           return realSet(id, designId)
         })
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
       spy.mockRestore()
 
       // Invariant: both writes survive. The result is recorded (the CAD stage
@@ -1150,7 +1253,7 @@ describe('MaterializationService', () => {
           .where(eq(designs.programId, programId)),
       ).toHaveLength(0)
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
       expect(result.attachedFiles).toBe(2)
 
       const itemFor = (tempId: string) =>
@@ -1210,7 +1313,7 @@ describe('MaterializationService', () => {
         .where(eq(items.id, releasedPart.id!))
 
       const { session, part } = await createSessionWithGeometry(design.id)
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
       expect(result.mode).toBe('eco_required')
 
       const [ecoDesign] = await testDb.db
@@ -1237,7 +1340,7 @@ describe('MaterializationService', () => {
         .spyOn(DesignSessionService, 'setMaterializedDesign')
         .mockRejectedValueOnce(new Error('injected failure after attach'))
       await expect(
-        MaterializationService.execute(session, user.id),
+        MaterializationService.execute(session, actor),
       ).rejects.toThrow('injected failure after attach')
       spy.mockRestore()
 
@@ -1248,7 +1351,7 @@ describe('MaterializationService', () => {
       expect(firstPass.part).toBeTruthy()
       expect(firstPass.assembly).toBeTruthy()
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
 
       // Identical to a clean run, and the same vault rows as the first pass.
       expect(result.attachedFiles).toBe(2)
@@ -1263,6 +1366,48 @@ describe('MaterializationService', () => {
           vaultFileId,
         )
       }
+    })
+
+    it('a resumed run does not attach to a version released since the failed one', async () => {
+      const design = await DesignService.create(
+        {
+          programId,
+          name: 'Released Between Runs',
+          code: `RBR-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+      const { session, part } = await createSessionWithGeometry(design.id)
+      const spy = vi
+        .spyOn(DesignSessionFileService, 'attachToItems')
+        .mockRejectedValueOnce(new Error('injected failure'))
+      await expect(
+        MaterializationService.execute(session, actor),
+      ).rejects.toThrow('injected failure')
+      spy.mockRestore()
+      const created = (await DesignSessionService.getById(session.id))!
+        .materializationJournal!.items['part-1']!
+      await testDb.db
+        .update(items)
+        .set({ state: 'Released', revision: 'A' })
+        .where(eq(items.id, created.itemId))
+
+      const result = await MaterializationService.execute(
+        (await DesignSessionService.getById(session.id))!,
+        actor,
+      )
+
+      const [file] = await vaultRowsAt(part.storagePath)
+      expect(file!.itemId).not.toBe(created.itemId)
+      const [holder] = await testDb.db
+        .select({ branchId: branchItems.branchId })
+        .from(branchItems)
+        .where(eq(branchItems.currentItemId, file!.itemId))
+      expect(holder!.branchId).toBe(
+        (await ChangeOrderService.getChangeOrderDesigns(result.ecoId!))[0]!
+          .branchId,
+      )
     })
 
     it('a resumed run attaches only what the failed run had not', async () => {
@@ -1281,7 +1426,7 @@ describe('MaterializationService', () => {
           throw new Error('injected failure between files')
         })
       await expect(
-        MaterializationService.execute(session, user.id),
+        MaterializationService.execute(session, actor),
       ).rejects.toThrow('injected failure between files')
       spy.mockRestore()
 
@@ -1289,7 +1434,7 @@ describe('MaterializationService', () => {
       expect(partVaultFileId).toBeTruthy()
       expect((await stagedRow(assembly.id)).materializedVaultFileId).toBeNull()
 
-      const result = await MaterializationService.execute(session, user.id)
+      const result = await MaterializationService.execute(session, actor)
 
       expect(result.attachedFiles).toBe(2)
       const partRows = await vaultRowsAt(part.storagePath)

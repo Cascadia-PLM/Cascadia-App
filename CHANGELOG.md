@@ -41,6 +41,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A part's first release gets revision A when it was edited on the change order.** A draft that nobody had checked out on `main`, such as an imported part, was released as B if it was changed on the change order first, so revision A never existed. Parts already released as B keep that letter.
 - **Search finds sizes and item numbers however they are written.** Searching `M5x16` or `M5×16` found nothing beside an "M5×16mm Socket Head Cap Screw", and `AB.100/2` did not find the part with that number: search deleted `×`, dots, slashes and accented letters from the text before looking, so the words it looked for were in no item. Typing now finds a size written with `×`, `x`, `*` or spaces, an item number with punctuation in it, and `PUC-1510` from `1510`. This covers the search bar, its results page, the item pickers, the item listing pages, the assistant and the API. The views inside one design match text as before.
 - **`GET /api/v1/items?search=…` without a `designId`, and `GET /api/v1/items/search?itemType=…&query=…`, filter by the text.** Both accepted it, ignored it and answered with every item of the type.
 - **_Run Impact Assessment_ runs again.** The button on a change order's Impact tab posted no request body, which the endpoint answers with a 400, and nothing on the page said so: the button appeared to do nothing. It now sends an empty JSON object, so the server defaults apply.

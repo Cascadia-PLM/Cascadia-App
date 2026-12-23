@@ -517,8 +517,8 @@ export class ChangeOrderMergeService {
    * another change order may have released a newer one since this branch was
    * cut.
    *
-   * `baseRevision` is null when the master has no released version at all —
-   * the caller decides what to show for "current"; `newRevision` still
+   * `baseRevision` is null when the master has no version in service — the
+   * caller decides what to show for "current"; `newRevision` still
    * mirrors what the merge would mint.
    */
   private static async resolveModifiedRevision(
@@ -573,12 +573,18 @@ export class ChangeOrderMergeService {
         .limit(1)
         .then((r) => r.at(0)?.revision))
     if (!mainRevision) {
+      // Nothing in service. Usually that is a part that was never released:
+      // main tracks an item only once somebody has checked it out there, so a
+      // draft edited first on a change order arrives here, and this is its
+      // first release. Bumping the initial revision gave it B, and no A ever
+      // existed. Only a lineage that did release a version continues from it.
+      const initial = RevisionService.getInitialRevision(scheme)
+      const released = await this.formalRevisionInLineage(itemMasterId, tx)
       return {
         baseRevision: null,
-        newRevision: RevisionService.getNextRevision(
-          RevisionService.getInitialRevision(scheme),
-          scheme,
-        ),
+        newRevision: released
+          ? RevisionService.getNextRevision(initial, scheme)
+          : initial,
       }
     }
 

@@ -45,6 +45,7 @@ import type {
   LifecycleTransition,
   LifecycleType,
 } from '@cascadia/commons/lifecycles/types'
+import type { TransactionClient } from '../db'
 import { serviceLogger } from '@/logging/logger'
 
 /**
@@ -183,6 +184,7 @@ export class LifecycleService {
        * lifecycle's `drivers` allow-list — an empty list stays permissive.
        */
       drivingLifecycleId?: string
+      tx?: TransactionClient
     },
   ): Promise<ActionValidationResult> {
     const lifecycle = await this.getLifecycleForItemType(itemType)
@@ -197,6 +199,7 @@ export class LifecycleService {
       const driverAllowed = await this.canDriverActOnLifecycle(
         options.drivingLifecycleId,
         lifecycle.id,
+        options.tx,
       )
       if (!driverAllowed) {
         return {
@@ -745,11 +748,8 @@ export class LifecycleService {
     const states: Array<LifecycleState> = governing ? [...governing.states] : []
     const seen = new Set(states.map((s) => s.id))
 
-    // Runtime configuration, so the same freshness check the lifecycle
-    // lookups make. (`governing` above already went through one.)
-    await ItemTypeRegistry.ensureFresh()
-    const mapped =
-      ItemTypeRegistry.getRuntimeConfig(itemType)?.lifecyclesByChangeType
+    const mapped = (await ItemTypeRegistry.getFreshRuntimeConfig(itemType))
+      ?.lifecyclesByChangeType
     if (!mapped) return states
 
     const { LifecycleDefinitionService } =
@@ -885,8 +885,11 @@ export class LifecycleService {
    * @param lifecycleId - The ID of the Driven lifecycle
    * @returns Array of Driving lifecycle IDs, or empty array if none configured
    */
-  static async getDrivers(lifecycleId: string): Promise<Array<string>> {
-    const result = await db
+  static async getDrivers(
+    lifecycleId: string,
+    tx?: TransactionClient,
+  ): Promise<Array<string>> {
+    const result = await (tx ?? db)
       .select({
         drivers: lifecycleDefinitions.drivers,
       })
@@ -908,8 +911,9 @@ export class LifecycleService {
   static async canDriverActOnLifecycle(
     drivingId: string,
     drivenId: string,
+    tx?: TransactionClient,
   ): Promise<boolean> {
-    const drivers = await this.getDrivers(drivenId)
+    const drivers = await this.getDrivers(drivenId, tx)
 
     // If no drivers are configured, any Driving lifecycle can act (permissive default)
     if (drivers.length === 0) {

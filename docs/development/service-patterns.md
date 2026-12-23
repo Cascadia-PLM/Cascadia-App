@@ -286,13 +286,12 @@ Real call sites to copy from: `ChangeOrderService.addAffectedItem` /
 `docs/architecture/service-layer.md` ("Transaction Boundaries") tells the
 same story from the architecture side.
 
-**A green test suite does not verify this.** `TestDatabase` injects its
-gate transaction as the global `db` and caps the pool at one connection,
-so a service that ignores the caller's `tx` and opens its own still lands
-on the same connection — as a savepoint nested inside the caller's — and
-rolls back with it. Ignoring `tx` therefore looks perfectly atomic under
-test and is not atomic at all in production, where the global handle is a
-pool. Review this by reading the call chain, not by trusting the suite.
+**Forgetting `tx` fails a test.** Inside a transaction the global `db` refuses
+to run a query, so any test that reaches the call shows it. In production the
+same mistake is logged and the query is answered on a second connection, outside
+the caller's transaction. A test sees only the paths it runs, so still read the
+call chain. The rule and the three ways to keep it are in
+[database-patterns.md](./database-patterns.md#one-connection-at-a-time).
 
 ## Service Composition
 

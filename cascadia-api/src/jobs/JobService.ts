@@ -16,7 +16,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { z } from 'zod'
-import { db } from '../db'
+import { afterCommit, currentTransaction, db } from '../db'
 import { dedupeKeyHeld, jobLogs, jobs } from '../db/schema/jobs'
 import { ConflictError, NotFoundError, ValidationError } from '../errors'
 import { describeError } from '../errors/describe'
@@ -26,6 +26,7 @@ import { paginatedOrderBy } from '../db/paginated-order'
 import { JobTypeRegistry } from './registry'
 import { RabbitMQClient } from './rabbitmq/client'
 import { JobReleased, PRIORITY_MAP } from './types'
+import type { DbInstance, TransactionClient } from '../db'
 import type { JobPriority, JobStatus } from '../db/schema/jobs'
 
 // Register all job type definitions when JobService is imported
@@ -214,6 +215,14 @@ export class JobService {
    * was already submitted under `options.dedupeKey`, whose job is returned,
    * since answering with it needs no broker. A publish that fails once
    * connected still marks its row 'failed'.
+   *
+   * **Inside a transaction the job is part of it** — an event handler's run,
+   * above all. The row is written through that transaction and its message is
+   * sent once it has committed, so a rollback leaves neither and a worker is
+   * never handed a job whose row it cannot see. The job is returned 'pending'.
+   * The caller has moved on by the time the message is sent, so a publish that
+   * fails then leaves the row 'pending' for the retry sweep, as a process that
+   * dies in between does.
    */
   static async submit<TPayload>(
     type: string,
@@ -240,6 +249,7 @@ export class JobService {
     }
 
     const priority = options.priority ?? config.priority
+    const transaction = currentTransaction()?.tx
 
     // Reach the broker before writing anything. A row inserted ahead of a
     // failed publish is marked 'failed', and a failed job releases its dedupe
@@ -254,7 +264,7 @@ export class JobService {
       // as the insert below would, rather than make a redelivered event wait
       // out the outage for a submission that already happened.
       const held = options.dedupeKey
-        ? await this.findKeyHolder(options.dedupeKey)
+        ? await this.findKeyHolder(options.dedupeKey, transaction ?? db)
         : undefined
       if (held) return this.mapToJob(held)
       throw error
@@ -263,23 +273,27 @@ export class JobService {
     // Insert job record. With a dedupe key, losing the insert is a success:
     // somebody already queued this exact work, and returning their job is the
     // whole point — a second broker message would run it twice.
-    const claimed = await this.insertOrFindKeyedJob(
-      {
-        type,
-        status: 'pending',
-        priority,
-        payload: payload as Record<string, unknown>,
-        itemId: options.itemId ?? null,
-        dedupeKey: options.dedupeKey ?? null,
-        createdBy: userId,
-        maxAttempts: config.maxAttempts,
-        // Snapshot the schedule alongside the attempt cap so the Python
-        // executors park on the type's own delays instead of a constant
-        // of their own (JOBS2-10).
-        retryDelays: config.retryDelays,
-      },
-      options.dedupeKey,
-    )
+    const values: typeof jobs.$inferInsert = {
+      type,
+      status: 'pending',
+      priority,
+      payload: payload as Record<string, unknown>,
+      itemId: options.itemId ?? null,
+      dedupeKey: options.dedupeKey ?? null,
+      createdBy: userId,
+      maxAttempts: config.maxAttempts,
+      // Snapshot the schedule alongside the attempt cap so the Python
+      // executors park on the type's own delays instead of a constant
+      // of their own (JOBS2-10).
+      retryDelays: config.retryDelays,
+    }
+    // A savepoint, so that a caller which survives a failed submission (a
+    // lifecycle's notification is best effort) still has its transaction.
+    const claimed = transaction
+      ? await transaction.transaction((savepoint) =>
+          this.insertOrFindKeyedJob(values, options.dedupeKey, savepoint),
+        )
+      : await this.insertOrFindKeyedJob(values, options.dedupeKey, db)
     if (claimed.existing) {
       // Returned untouched — not re-queued, not re-prioritised, not reset. It
       // is already on its way, or already done.
@@ -287,32 +301,22 @@ export class JobService {
     }
     const job = claimed.inserted
 
-    // Publish to RabbitMQ
-    try {
-      await RabbitMQClient.publish(config.routingKey, {
-        jobId: job.id,
-        type,
-        priority: PRIORITY_MAP[priority],
-        attemptNumber: 1,
+    if (transaction) {
+      await afterCommit(async () => {
+        try {
+          await this.publishInserted(job, config.routingKey)
+        } catch (error) {
+          jobLogger.warn(
+            { err: error, jobId: job.id, jobType: type },
+            'Could not queue a committed job; the retry sweep will',
+          )
+        }
       })
+      return this.mapToJob(job)
+    }
 
-      // Flip to 'queued' only while the row is still the 'pending' one this
-      // method inserted. The message is live the moment `publish` returns, so
-      // a worker can claim the job — or an operator cancel it — before this
-      // write lands, and an unguarded flip would demote that 'running' row
-      // back to 'queued': the message is already consumed, every worker-side
-      // mark is guarded to 'running', and the job wedges there forever.
-      const queued = await db
-        .update(jobs)
-        .set({ status: 'queued', queuedAt: new Date() })
-        .where(and(eq(jobs.id, job.id), eq(jobs.status, 'pending')))
-        .returning()
-
-      // Losing that race is not an error — the job is further along than
-      // 'queued', not behind it — so report what the row actually says
-      // instead of the 'queued' this used to fabricate.
-      const flipped = queued.at(0)
-      return flipped ? this.mapToJob(flipped) : await this.readBack(job)
+    try {
+      return await this.publishInserted(job, config.routingKey)
     } catch (error) {
       // Mark as failed if queue publish fails — again only from 'pending'. A
       // publish that throws may still have reached the broker (a lost ack is
@@ -328,6 +332,37 @@ export class JobService {
         .where(and(eq(jobs.id, job.id), eq(jobs.status, 'pending')))
       throw error
     }
+  }
+
+  /** Send the message of a job `submit` has written, and mark it 'queued'. */
+  private static async publishInserted(
+    job: typeof jobs.$inferSelect,
+    routingKey: string,
+  ): Promise<Job> {
+    await RabbitMQClient.publish(routingKey, {
+      jobId: job.id,
+      type: job.type,
+      priority: PRIORITY_MAP[job.priority],
+      attemptNumber: 1,
+    })
+
+    // Flip to 'queued' only while the row is still the 'pending' one `submit`
+    // inserted. The message is live the moment `publish` returns, so a worker
+    // can claim the job — or an operator cancel it — before this write lands,
+    // and an unguarded flip would demote that 'running' row back to 'queued':
+    // the message is already consumed, every worker-side mark is guarded to
+    // 'running', and the job wedges there forever.
+    const queued = await db
+      .update(jobs)
+      .set({ status: 'queued', queuedAt: new Date() })
+      .where(and(eq(jobs.id, job.id), eq(jobs.status, 'pending')))
+      .returning()
+
+    // Losing that race is not an error — the job is further along than
+    // 'queued', not behind it — so report what the row actually says instead
+    // of the 'queued' this used to fabricate.
+    const flipped = queued.at(0)
+    return flipped ? this.mapToJob(flipped) : await this.readBack(job)
   }
 
   /**
@@ -350,12 +385,13 @@ export class JobService {
   private static async insertOrFindKeyedJob(
     values: typeof jobs.$inferInsert,
     dedupeKey: string | undefined,
+    handle: DbInstance | TransactionClient,
   ): Promise<
     | { inserted: typeof jobs.$inferSelect; existing?: undefined }
     | { existing: typeof jobs.$inferSelect; inserted?: undefined }
   > {
     for (let round = 0; round < 3; round++) {
-      const [inserted] = await db
+      const [inserted] = await handle
         .insert(jobs)
         .values(values)
         .onConflictDoNothing(
@@ -378,7 +414,7 @@ export class JobService {
 
       // Only reachable with a dedupe key: without one there is no constraint
       // to conflict on.
-      const existing = await this.findKeyHolder(dedupeKey ?? '')
+      const existing = await this.findKeyHolder(dedupeKey ?? '', handle)
       if (existing) return { existing }
     }
     throw new ConflictError(
@@ -390,8 +426,9 @@ export class JobService {
   /** The job holding `dedupeKey`, if any — see `insertOrFindKeyedJob`. */
   private static async findKeyHolder(
     dedupeKey: string,
+    handle: DbInstance | TransactionClient,
   ): Promise<typeof jobs.$inferSelect | undefined> {
-    const [holder] = await db
+    const [holder] = await handle
       .select()
       .from(jobs)
       .where(and(eq(jobs.dedupeKey, dedupeKey), dedupeKeyHeld))

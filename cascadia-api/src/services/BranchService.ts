@@ -1059,10 +1059,8 @@ export class BranchService {
     },
     outerTx?: TransactionClient,
   ) {
-    // Get the design to verify it exists and get default branch. These stay on
-    // the pool even when a caller's transaction is threaded through: the design
-    // and its main branch necessarily predate anything created inside it.
-    const design = await DesignService.getById(data.designId)
+    // Get the design to verify it exists and get default branch
+    const design = await DesignService.getById(data.designId, outerTx)
     if (!design) {
       throw new NotFoundError('Design', data.designId, {
         operation: 'createBranch',
@@ -1070,7 +1068,10 @@ export class BranchService {
     }
 
     // Get the main branch to use its HEAD as base commit
-    const mainBranch = await DesignService.getDefaultBranch(data.designId)
+    const mainBranch = await DesignService.getDefaultBranch(
+      data.designId,
+      outerTx,
+    )
     if (!mainBranch) {
       throw new ValidationError('Design has no main branch')
     }
@@ -1362,7 +1363,7 @@ export class BranchService {
   /**
    * Get the main branch for a design
    */
-  static async getMainBranch(designId: string) {
-    return DesignService.getDefaultBranch(designId)
+  static async getMainBranch(designId: string, tx?: TransactionClient) {
+    return DesignService.getDefaultBranch(designId, tx)
   }
 }

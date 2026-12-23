@@ -332,8 +332,9 @@ of the two switched an extension off.
    the others serving a stale merged config. `LISTEN/NOTIFY` is the right answer;
    minting durable event types for an internal cache concern is not.
 6. **An `in-transaction` extension extends the lock window** of whatever
-   transaction it joins. The `tx`-only rule is the mitigation and is not a hard
-   stop: `import { db }` is one line away in a package the compiler accepts.
+   transaction it joins. The `tx`-only rule is the mitigation. `import { db }` is
+   one line away in a package the compiler accepts; a query on it from inside the
+   transaction is refused outside production, and logged and answered in it.
 7. **The relay has publisher confirms; the jobs path does not.** A job's broker
    publish still completes on buffer acceptance rather than broker persistence.
 8. **A regenerated migration drops the sequencing trigger.** drizzle-kit cannot

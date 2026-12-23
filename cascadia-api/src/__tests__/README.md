@@ -121,6 +121,20 @@ harness rather than erroring:
 - **Anything asserting two callers race.** One connection cannot overlap with
   itself.
 
+A third, `SmallPoolDatabase` (`helpers/small-pool.ts`), is
+`ConcurrentTestDatabase` with fewer connections than callers. It asks one
+question: does the operation finish when every connection is taken?
+
+### A query that ignores its transaction
+
+Inside a transaction `db` throws instead of asking the pool for a second
+connection (`docs/development/database-patterns.md`, "One Connection at a
+Time"). That covers every transaction the **application** opens, through
+`db.transaction` or `withTx`. The gate transaction of `TestDatabase` is not one
+of them, nor is a `testDb.db.transaction` in a test body. To prove that a
+service keeps to the transaction it is handed, open that one with `db` from
+`@/db`.
+
 ### Four disciplines, because it really commits
 
 `ConcurrentTestDatabase` writes rows that other files in the parallel pool can

@@ -11,6 +11,7 @@ import {
 } from '@cascadia/commons/types/variants'
 import type { UpstreamChangeItem } from '@/db/schema/upstream-changes'
 import type { DesignConfiguration } from '@/db/schema/designs'
+import type { ResolvedBom } from '@/services/VariantService'
 import { db } from '@/db'
 import { DESIGN_CREATED, publishDomainEvent } from '@/events'
 import {
@@ -38,6 +39,15 @@ import { MANUFACTURING_MODULE } from '@/manufacturing/definitions'
  * Relationship type for linking MBOM items back to their EBOM source
  */
 export const EBOM_SOURCE_RELATIONSHIP = 'EBOM_SOURCE'
+
+/** What an MBOM is copied from, read before its transaction opens. */
+interface EbomSource {
+  /** The source design's main branch, whose current rows are the structure. */
+  items: Array<typeof items.$inferSelect>
+  root: typeof items.$inferSelect
+  /** The BOM one configuration admits. Without one, the 150 % BOM is copied. */
+  configured?: ResolvedBom
+}
 
 /**
  * Schema for creating an MBOM from an EBOM
@@ -255,11 +265,12 @@ export class MbomService {
       })
     }
 
-    // Product variants: settle the configuration before any row is written.
-    // A root is needed only when structure is copied (or explicitly selected).
+    // Read the source and settle the configuration before any row is written:
+    // what is copied below is what was checked here. A root is needed only
+    // when structure is copied (or explicitly selected).
     // Preserve the existing ability to derive an empty MBOM from an empty
     // Engineering design and to create one without copying its structure.
-    let sourceRootItemId: string | undefined
+    let source: EbomSource | null = null
     let configuration: DesignConfiguration | null = null
     const mustResolveRoot =
       validated.copyBomStructure ||
@@ -273,6 +284,8 @@ export class MbomService {
       if (!sourceMainBranch) {
         throw new ValidationError('The source design has no main branch')
       }
+      // Proper version resolution: main's contents come from its commit
+      // history, so these are the released items
       const sourceBranchItems = (
         await VersionResolver.getBranchItems(sourceMainBranch.id)
       ).items
@@ -343,10 +356,13 @@ export class MbomService {
           { field: 'rootItemId' },
         )
       }
-      sourceRootItemId = sourceRoot?.id
+      const sourceRootItemId = sourceRoot?.id
+      if (sourceRoot) {
+        source = { items: sourceBranchItems, root: sourceRoot }
+      }
 
       if (validated.configuration) {
-        if (!sourceRoot || !sourceRootItemId) {
+        if (!sourceRoot || !sourceRootItemId || !source) {
           throw new ValidationError('The source design has no root Part')
         }
         const { VariantService } = await import('@/services/VariantService')
@@ -419,6 +435,7 @@ export class MbomService {
           makeCode: makeCode ?? null,
           selections,
         }
+        source.configured = resolved
       }
     }
 
@@ -515,10 +532,12 @@ export class MbomService {
       let linesFiltered = 0
       let instructionsInherited = 0
 
-      // 6. Create MBOM usages from EBOM definitions if requested
-      if (validated.copyBomStructure) {
+      // 6. Create MBOM usages from EBOM definitions if requested. No source
+      // means an empty Engineering design, which has nothing to copy.
+      if (validated.copyBomStructure && source) {
         const copyResult = await this.copyEbomStructureInternal(
           tx,
+          source,
           validated.sourceDesignId,
           mbomDesign.id,
           mainBranch.id,
@@ -528,8 +547,6 @@ export class MbomService {
           validated.code,
           validated.renumberItems,
           userId,
-          sourceRootItemId,
-          configuration,
         )
         itemsCopied = copyResult.itemsCopied
         relationshipsCopied = copyResult.relationshipsCopied
@@ -607,6 +624,7 @@ export class MbomService {
    */
   private static async copyEbomStructureInternal(
     tx: Parameters<Parameters<typeof db.transaction>[0]>[0],
+    source: EbomSource,
     sourceDesignId: string,
     targetDesignId: string,
     _targetBranchId: string,
@@ -616,8 +634,6 @@ export class MbomService {
     targetDesignCode: string,
     renumberItems: boolean,
     userId: string,
-    sourceRootItemId?: string,
-    configuration: DesignConfiguration | null = null,
   ): Promise<{
     itemsCopied: number
     relationshipsCopied: number
@@ -625,55 +641,7 @@ export class MbomService {
     linesFiltered: number
     itemIdMap: Map<string, string>
   }> {
-    // Get the main branch for the source design
-    const sourceMainBranch = await BranchService.getMainBranch(sourceDesignId)
-    if (!sourceMainBranch) {
-      return {
-        itemsCopied: 0,
-        relationshipsCopied: 0,
-        sourceLinks: 0,
-        linesFiltered: 0,
-        itemIdMap: new Map(),
-      }
-    }
-
-    // Get all items on the source branch using proper version resolution
-    // This uses VersionResolver.getBranchItems which:
-    // - For main branch: returns items from commit history (released items)
-    // - For ECO branches: merges released items with branch modifications
-    const result = await VersionResolver.getBranchItems(sourceMainBranch.id)
-    const allSourceItems = result.items
-
-    if (allSourceItems.length === 0) {
-      return {
-        itemsCopied: 0,
-        relationshipsCopied: 0,
-        sourceLinks: 0,
-        linesFiltered: 0,
-        itemIdMap: new Map(),
-      }
-    }
-
-    if (!sourceRootItemId) {
-      throw new ValidationError('The source design has no root Part')
-    }
-
-    const sourceItemById = new Map(
-      allSourceItems.map((item) => [item.id, item]),
-    )
-    let rootItem = sourceItemById.get(sourceRootItemId)
-    if (!rootItem) {
-      const { ItemService } = await import('@/items/services/ItemService')
-      const requestedRoot = await ItemService.findById(sourceRootItemId)
-      rootItem = requestedRoot?.masterId
-        ? allSourceItems.find(
-            (item) => item.masterId === requestedRoot.masterId,
-          )
-        : undefined
-    }
-    if (!rootItem) {
-      throw new ValidationError('The selected root is not on the source branch')
-    }
+    const { items: allSourceItems, root: rootItem, configured } = source
 
     // Read only the current source rows. Historical versions are not a second
     // structure and must never be folded into the MBOM.
@@ -711,17 +679,8 @@ export class MbomService {
     const includedMasterIds = new Set<string>([rootItem.masterId])
     const selectedRelationshipIds = new Set<string>()
     let linesFiltered = 0
-    if (configuration) {
-      const { VariantService } = await import('@/services/VariantService')
-      const resolved = await VariantService.resolve(
-        rootItem.id,
-        configuration.selections,
-        { rootMakeCode: configuration.makeCode ?? undefined },
-      )
-      if (!resolved.validation.valid || resolved.findings.length > 0) {
-        throw new ValidationError('The configuration can no longer be resolved')
-      }
-      const collect = (nodes: typeof resolved.children) => {
+    if (configured) {
+      const collect = (nodes: ResolvedBom['children']) => {
         for (const node of nodes) {
           selectedRelationshipIds.add(node.relationshipId)
           if (node.designId === sourceDesignId)
@@ -729,8 +688,8 @@ export class MbomService {
           collect(node.children)
         }
       }
-      collect(resolved.children)
-      linesFiltered = resolved.droppedLines
+      collect(configured.children)
+      linesFiltered = configured.droppedLines
     } else {
       const relationshipsBySource = new Map<
         string,
@@ -883,9 +842,9 @@ export class MbomService {
       // selections admit, and copies them as fixed lines. The condition that
       // admitted a line is kept as a derivation note. Without a
       // configuration the 150 % BOM is copied as it is, conditions included.
-      const copiedOption = configuration ? null : rel.option
+      const copiedOption = configured ? null : rel.option
       const derivationNotes =
-        configuration && rel.option
+        configured && rel.option
           ? `Selected by ${formatOptionText(rel.option)}`
           : null
 

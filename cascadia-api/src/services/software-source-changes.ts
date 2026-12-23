@@ -12,6 +12,7 @@
 import { eq } from 'drizzle-orm'
 import { db } from '../db'
 import { softwareManifests } from '../db/schema'
+import type { TransactionClient } from '../db'
 import type { SoftwareManifestEntry } from '../db/schema/software'
 import type { FieldChange } from './CommitService'
 
@@ -64,9 +65,10 @@ export function diffManifestEntries(
 
 async function getManifestEntries(
   manifestId: string | null,
+  tx?: TransactionClient,
 ): Promise<Array<SoftwareManifestEntry>> {
   if (!manifestId) return []
-  const [manifest] = await db
+  const [manifest] = await (tx ?? db)
     .select()
     .from(softwareManifests)
     .where(eq(softwareManifests.id, manifestId))
@@ -84,6 +86,7 @@ async function getManifestEntries(
 export async function expandSourceFieldChanges(
   itemType: string,
   fieldChanges: Array<FieldChange>,
+  tx?: TransactionClient,
 ): Promise<Array<FieldChange>> {
   if (itemType !== 'Software') return fieldChanges
 
@@ -93,8 +96,8 @@ export async function expandSourceFieldChanges(
   if (!manifestChange) return fieldChanges
 
   const [fromEntries, toEntries] = await Promise.all([
-    getManifestEntries((manifestChange.oldValue as string | null) ?? null),
-    getManifestEntries((manifestChange.newValue as string | null) ?? null),
+    getManifestEntries((manifestChange.oldValue as string | null) ?? null, tx),
+    getManifestEntries((manifestChange.newValue as string | null) ?? null, tx),
   ])
 
   const sourceRows: Array<FieldChange> = diffManifestEntries(

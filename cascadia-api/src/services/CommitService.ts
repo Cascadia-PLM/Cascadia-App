@@ -377,7 +377,7 @@ export class CommitService {
       const itemChangesToRecord =
         validated.itemChanges && validated.itemChanges.length > 0
           ? validated.itemChanges
-          : await this.getBranchChanges(sourceBranch.id)
+          : await this.getBranchChanges(sourceBranch.id, tx)
 
       // Calculate stats
       const stats = itemChangesToRecord.reduce(
@@ -803,20 +803,23 @@ export class CommitService {
    * Get all changes on a branch (relative to its base)
    * Used for merge operations
    */
-  static async getBranchChanges(branchId: string): Promise<
+  static async getBranchChanges(
+    branchId: string,
+    tx?: TransactionClient,
+  ): Promise<
     Array<{
       itemId: string
       changeType: 'added' | 'modified' | 'deleted'
       previousItemId: string | null
     }>
   > {
-    const branch = await BranchService.getById(branchId)
+    const branch = await BranchService.getById(branchId, tx)
     if (!branch) {
       return []
     }
 
     // Get all commits on this branch since base
-    const branchCommits = await db
+    const branchCommits = await (tx ?? db)
       .select()
       .from(commits)
       .where(eq(commits.branchId, branchId))
@@ -833,7 +836,7 @@ export class CommitService {
     >()
 
     for (const commit of branchCommits) {
-      const versions = await db
+      const versions = await (tx ?? db)
         .select({
           itemId: itemVersions.itemId,
           changeType: itemVersions.changeType,

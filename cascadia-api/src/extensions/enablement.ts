@@ -3,7 +3,8 @@
 
 import { eq } from 'drizzle-orm'
 import type { ExtensionPhase } from './types'
-import { db } from '@/db'
+import type { TransactionClient } from '@/db'
+import { afterCommit, currentTransaction, db } from '@/db'
 import { settings } from '@/db/schema'
 import { eventLogger } from '@/logging/logger'
 
@@ -43,9 +44,9 @@ let inFlight: Promise<ReadonlySet<string>> | null = null
  * made through it — a test that tried passed whether or not failing open worked.
  */
 export const enablementSource = {
-  async read(): Promise<unknown> {
+  async read(tx?: TransactionClient): Promise<unknown> {
     const row = (
-      await db
+      await (tx ?? db)
         .select({ jsonValue: settings.jsonValue })
         .from(settings)
         .where(eq(settings.key, EXTENSIONS_DISABLED_SETTING_KEY))
@@ -68,13 +69,18 @@ function parse(jsonValue: unknown): ReadonlySet<string> {
   return new Set(ids.filter((id): id is string => typeof id === 'string'))
 }
 
-async function load(): Promise<ReadonlySet<string>> {
+/**
+ * Read the row again. `tx` is the transaction the caller is inside of; the
+ * read then goes through a savepoint of it, so that failing open does not
+ * leave that transaction refusing everything after it.
+ */
+async function load(tx?: TransactionClient): Promise<Cache> {
   try {
-    const jsonValue = await enablementSource.read()
+    const jsonValue = tx
+      ? await tx.transaction((savepoint) => enablementSource.read(savepoint))
+      : await enablementSource.read()
     loadsFromDatabase += 1
-    const disabled = parse(jsonValue)
-    cache = { disabled, loadedAt: Date.now() }
-    return disabled
+    return { disabled: parse(jsonValue), loadedAt: Date.now() }
   } catch (error) {
     // **Fail open, deliberately and loudly.** A configuration lookup must
     // never be able to stop a write: without this, a database hiccup on this
@@ -90,8 +96,12 @@ async function load(): Promise<ReadonlySet<string>> {
       { err: error, key: EXTENSIONS_DISABLED_SETTING_KEY },
       'Extension enablement lookup failed; failing open',
     )
-    return cache?.disabled ?? new Set<string>()
+    return cache ?? { disabled: new Set(), loadedAt: 0 }
   }
+}
+
+function isFresh(entry: Cache): boolean {
+  return Date.now() - entry.loadedAt < CACHE_TTL_MS
 }
 
 /**
@@ -99,13 +109,37 @@ async function load(): Promise<ReadonlySet<string>> {
  *
  * Concurrent callers share one in-flight read: a burst of dispatches on a cold
  * cache must not become a burst of identical queries.
+ *
+ * A caller inside a transaction holds a connection and waits for none. It
+ * reads through its own transaction instead of joining somebody else's read,
+ * keeps the answer for the rest of that transaction, and leaves filling the
+ * shared cache for after the commit: what it saw may be its own write.
  */
 export async function disabledExtensionIds(): Promise<ReadonlySet<string>> {
-  const now = Date.now()
-  if (cache && now - cache.loadedAt < CACHE_TTL_MS) return cache.disabled
-  inFlight ??= load().finally(() => {
-    inFlight = null
-  })
+  if (cache && isFresh(cache)) return cache.disabled
+
+  const transaction = currentTransaction()
+  if (transaction) {
+    const own = transaction.memo.get(enablementSource) as Cache | undefined
+    if (own && isFresh(own)) return own.disabled
+    const read = await load(transaction.tx)
+    transaction.memo.set(enablementSource, read)
+    if (!own) {
+      await afterCommit(async () => {
+        await disabledExtensionIds()
+      })
+    }
+    return read.disabled
+  }
+
+  inFlight ??= load()
+    .then((read) => {
+      cache = read
+      return read.disabled
+    })
+    .finally(() => {
+      inFlight = null
+    })
   return inFlight
 }
 

@@ -326,9 +326,43 @@ return db.transaction(async (tx) => {
 
 ### Transaction Gotchas
 
-- **Compose with `withTx`, never with bare `db.transaction()` in callees**: a service method accepts an optional trailing `tx?: TransactionClient`, threads it to callees, and wraps its own writes in `withTx(tx, fn)` from `@/db`. A callee that ignores the caller's `tx` and opens its own transaction commits independently on another pooled connection — the caller's rollback leaves those writes behind, and the test suite cannot show it (its single-connection pool turns the mistake into a savepoint). See the `withTx` docblock in `cascadia-api/src/db/index.ts`.
-- **Use `tx` consistently**: Inside a transaction callback, always use the `tx` parameter, not the global `db` instance.
-- **Keep transactions short**: Long-running transactions hold locks. Do preparation work before starting the transaction.
+- **Compose with `withTx`, never with bare `db.transaction()` in callees**: a service method accepts an optional trailing `tx?: TransactionClient`, threads it to callees, and wraps its own writes in `withTx(tx, fn)` from `@/db`. A callee that ignores the caller's `tx` and opens its own transaction commits independently on another pooled connection — the caller's rollback leaves those writes behind. See the `withTx` docblock in `cascadia-api/src/db/index.ts`.
+- **Use `tx` consistently**: Inside a transaction callback, and in everything it calls, use the `tx` parameter, never the global `db` instance. The next section says why, and what tells you when you forget.
+- **Keep transactions short**: Long-running transactions hold locks. Do preparation work before starting the transaction. PostgreSQL ends a transaction that sits idle for a minute (`DATABASE_IDLE_TRANSACTION_TIMEOUT_MS`), so nothing waits for a file, another service or a person inside one.
+
+### One Connection at a Time
+
+**Code that holds a database connection never waits for a second one.** A
+transaction holds one connection until it ends. If something inside it asks the
+pool for another, that works until as many writers are busy as the pool has
+connections. Then each holds one and waits for one, and the process stops
+answering.
+
+The database handle enforces it. `db`, `autonomousDb`, `withTx` without a `tx`
+and `reserveConnection` know whether the running code is inside a transaction.
+Outside production they throw there, so any test that runs the code finds it. In
+production they log `Second connection in a transaction` with the call stack,
+once for each, and answer the query. That log line is a bug to fix.
+
+When you meet it, in this order:
+
+1. **Pass `tx` on.** Give the callee an optional trailing `tx?: TransactionClient`.
+2. **Do it before the transaction opens.** Permission checks, numbering and
+   reading what you are about to copy belong there.
+3. **Do it after the commit.** `await afterCommit(() => …)` from `@/db` runs its
+   work once the outermost transaction has committed, never after a rollback,
+   and at once when there is no transaction. Use it for what others act on:
+   clearing a cache, sending a message.
+
+Work that may fail without failing the write (a best-effort `try`/`catch`) needs
+a savepoint of its own, `tx.transaction(async (savepoint) => …)`, with every
+query on `savepoint`. PostgreSQL refuses everything after a failed statement
+until the savepoint around it is rolled back.
+
+`currentTransaction()` finds the transaction without a parameter. It is for the
+two shared caches (`items/registry.ts`, `extensions/enablement.ts`) and for
+`JobService.submit`, whose callers do not know that they reach the database.
+Everything else takes `tx`, where a reader can see it.
 
 ## Migration Workflow
 

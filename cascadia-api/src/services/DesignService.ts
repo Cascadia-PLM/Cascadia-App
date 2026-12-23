@@ -499,8 +499,8 @@ export class DesignService {
   /**
    * Get design by ID
    */
-  static async getById(id: string) {
-    const result = await db
+  static async getById(id: string, tx?: TransactionClient) {
+    const result = await (tx ?? db)
       .select()
       .from(designs)
       .where(eq(designs.id, id))
@@ -510,15 +510,16 @@ export class DesignService {
     if (!design) return null
     return {
       ...design,
-      workflowPolicies: await this.loadWorkflowPolicies(id),
+      workflowPolicies: await this.loadWorkflowPolicies(id, tx),
     }
   }
 
   /** The design's change-type -> workflow map, loaded from its policy rows. */
   private static async loadWorkflowPolicies(
     designId: string,
+    tx?: TransactionClient,
   ): Promise<DesignWorkflowPolicies> {
-    const rows = await db
+    const rows = await (tx ?? db)
       .select({
         changeType: designWorkflowPolicies.changeType,
         workflowDefinitionId: designWorkflowPolicies.workflowDefinitionId,
@@ -968,8 +969,8 @@ export class DesignService {
   /**
    * Get the default (main) branch for a design
    */
-  static async getDefaultBranch(designId: string) {
-    const design = await this.getById(designId)
+  static async getDefaultBranch(designId: string, tx?: TransactionClient) {
+    const design = await this.getById(designId, tx)
     if (!design) {
       throw new NotFoundError('Design', designId, {
         operation: 'getDefaultBranch',
@@ -980,7 +981,7 @@ export class DesignService {
       return null
     }
 
-    const result = await db
+    const result = await (tx ?? db)
       .select()
       .from(branches)
       .where(eq(branches.id, design.defaultBranchId))

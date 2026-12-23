@@ -4,17 +4,12 @@
 /**
  * A submitted job with a dedupe key is submitted once.
  *
- * Gate 1. Event delivery is at-least-once, and `JobService.submit` writes
- * through the module-level connection — so a `consumed` handler that submits a
- * job can be asked to submit it again, and without a key the second ask is a
- * second job, a second broker message and a second execution.
+ * Gate 1. Event delivery is at-least-once, so a `consumed` handler can be asked
+ * to submit the same job again, and without a key the second ask is a second
+ * job, a second broker message and a second execution.
  *
- * **The reason this lives on the jobs table and not in the handler** is the case
- * in `rolls back the handler's own bookkeeping but not the job` below. A handler
- * runs in a savepoint; the job does not. Every way a duplicate arises rolls back
- * anything the handler wrote to deduplicate with and leaves the job standing, so
- * a dedupe row inside the handler cannot see the thing it is deduplicating
- * against. The key can, because it is on the row that survived.
+ * A job submitted inside a transaction is part of it: it is written with the
+ * rest, its message goes out after the commit, and a rollback leaves neither.
  *
  * On `ConcurrentTestDatabase` because that is the whole point: the job row has
  * to be committed and visible from outside the transaction that caused it.
@@ -252,49 +247,86 @@ describe('job submission dedupe key', () => {
   })
 
   /**
-   * The case that decides where the fix belongs.
-   *
-   * A `consumed` handler runs in a savepoint. It submits a job — which commits
-   * immediately, through a different connection — and then throws. Its savepoint
-   * rolls back, so anything it wrote to deduplicate with is gone, while the job
-   * it queued is not. On redelivery the handler runs again with no record of
-   * what it did.
-   *
-   * This test reproduces exactly that, and asserts the outcome the dedupe key
-   * gives: one job, not two.
+   * An event handler runs in a savepoint of its run's transaction, and its run
+   * can fail after it. The job is part of that transaction: a run that did not
+   * happen has queued nothing, and the redelivery submits the work once.
    */
-  it('rolls back the handler-side bookkeeping but not the job, and still submits once', async () => {
+  it('takes the job back when the handler that submitted it fails', async () => {
     const dedupeKey = key('savepoint')
-    let attempts = 0
 
-    // One "handler run": a savepoint that submits and then fails.
-    const handlerRun = async () => {
-      await db
-        .transaction(async (tx) => {
-          await tx.transaction(async (savepoint) => {
-            // Bookkeeping the handler would use to deduplicate. It is on the
-            // savepoint, so it does not survive the throw below.
-            await savepoint.select().from(jobs).limit(1)
+    const handlerRun = (fails: boolean) =>
+      db.transaction((tx) =>
+        tx.transaction(async () => {
+          await JobService.submit(TYPE, {}, null, { dedupeKey })
+          if (fails) throw new Error('handler failed after submitting')
+        }),
+      )
 
-            attempts += 1
-            await JobService.submit(TYPE, {}, null, { dedupeKey })
+    await expect(handlerRun(true)).rejects.toThrow()
+    expect(await rowsFor(dedupeKey)).toHaveLength(0)
 
-            throw new Error('handler failed after submitting')
-          })
+    await handlerRun(false)
+    // The same event once more, as rewinding the consumer's cursor delivers it.
+    await handlerRun(false)
+
+    expect(await rowsFor(dedupeKey)).toHaveLength(1)
+    expect(RabbitMQClient.publish).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the job back with a savepoint the transaction survives', async () => {
+    const dedupeKey = key('inner')
+
+    await db.transaction(async (tx) => {
+      await tx
+        .transaction(async () => {
+          await JobService.submit(TYPE, {}, null, { dedupeKey })
+          throw new Error('handler failed after submitting')
         })
         .catch(() => undefined)
+    })
+
+    expect(await rowsFor(dedupeKey)).toHaveLength(0)
+    expect(RabbitMQClient.publish).not.toHaveBeenCalled()
+  })
+
+  /** A worker handed the message sooner finds no row, and drops it. */
+  it('sends the message only once the row is there to be found', async () => {
+    const dedupeKey = key('message')
+    const rowsWhenSent: Array<number> = []
+    vi.mocked(RabbitMQClient.publish).mockImplementation(async () => {
+      rowsWhenSent.push((await rowsFor(dedupeKey)).length)
+    })
+
+    const submitted = await db.transaction(() =>
+      JobService.submit(TYPE, {}, null, { dedupeKey }),
+    )
+
+    expect(submitted.status).toBe('pending')
+    expect(rowsWhenSent).toEqual([1])
+    expect((await rowsFor(dedupeKey)).map((row) => row.status)).toEqual([
+      'queued',
+    ])
+  })
+
+  it('leaves a committed job whose message was not sent to the retry sweep', async () => {
+    const dedupeKey = key('unsent')
+    vi.mocked(RabbitMQClient.publish).mockRejectedValue(new Error('gone'))
+
+    const submitted = await db.transaction(() =>
+      JobService.submit(TYPE, {}, null, { dedupeKey }),
+    )
+
+    // Not 'failed': that would release the key of work nobody did.
+    expect((await rowsFor(dedupeKey)).map((row) => row.status)).toEqual([
+      'pending',
+    ])
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * 60_000 })
+    try {
+      const due = await JobService.getJobsForRetry()
+      expect(due.map((job) => job.id)).toContain(submitted.id)
+    } finally {
+      vi.useRealTimers()
     }
-
-    await handlerRun()
-    // The job survived the rollback — which is the defect.
-    expect(await rowsFor(dedupeKey)).toHaveLength(1)
-
-    // Redelivery. The handler has no memory of the first attempt.
-    await handlerRun()
-
-    expect(attempts).toBe(2)
-    // …and still exactly one job.
-    expect(await rowsFor(dedupeKey)).toHaveLength(1)
   })
 
   /**

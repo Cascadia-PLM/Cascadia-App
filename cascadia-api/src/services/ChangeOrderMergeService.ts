@@ -1080,7 +1080,7 @@ export class ChangeOrderMergeService {
     tx: TransactionClient,
   ): Promise<void> {
     if (!item.designId) return
-    const mainBranch = await BranchService.getMainBranch(item.designId)
+    const mainBranch = await BranchService.getMainBranch(item.designId, tx)
     if (!mainBranch) return
 
     const current = await tx
@@ -1465,7 +1465,7 @@ export class ChangeOrderMergeService {
     for (const [designId, designData] of releasedItemsByDesign) {
       if (designData.items.length === 0) continue
 
-      const mainBranch = await BranchService.getMainBranch(designId)
+      const mainBranch = await BranchService.getMainBranch(designId, tx)
       if (!mainBranch) continue
 
       // Build revision assignments map

@@ -39,7 +39,7 @@ import {
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
-import { useInvalidateResources } from '@/query/hooks'
+import { useInvalidateResources, useResourceMutation } from '@/query/hooks'
 import { changeOrderConflictsQuery } from '@/query/options/change-orders'
 import {
   Table,
@@ -453,7 +453,7 @@ export function ConflictsList({
   onResolve,
 }: ConflictsListProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [isResolving, setIsResolving] = useState(false)
+  const { alert } = useAlertDialog()
 
   const invalidate = useInvalidateResources()
   const {
@@ -471,31 +471,49 @@ export function ConflictsList({
     onResolve?.()
   }
 
-  // Handle conflict resolution submission
-  const handleResolveConflicts = async (
-    resolutions: Array<ResolvedConflict>,
-  ) => {
-    setIsResolving(true)
-    try {
-      await apiFetch(
-        `/api/v1/change-orders/${changeOrderId}/resolve-conflicts`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            resolutions: resolutions.map((r) => ({
-              itemId: r.itemId,
-              resolution: r.resolution,
-              fieldResolutions: r.fieldResolutions,
-            })),
-          }),
-        },
-      )
+  const resolveConflicts = useResourceMutation({
+    mutationFn: (resolutions: Array<ResolvedConflict>) =>
+      apiFetch<{
+        data: {
+          results: Array<{ itemId: string; success: boolean; error?: string }>
+        }
+      }>(`/api/v1/change-orders/${changeOrderId}/resolve-conflicts`, {
+        method: 'POST',
+        body: JSON.stringify({
+          resolutions: resolutions.map((r) => ({
+            itemId: r.itemId,
+            resolution: r.resolution,
+            fieldResolutions: r.fieldResolutions,
+          })),
+        }),
+      }),
+    invalidates: ['change-orders'],
+    onSuccess: ({ data }, resolutions) => {
       setDialogOpen(false)
-      await handleResolve()
-    } finally {
-      setIsResolving(false)
-    }
-  }
+      // Each item settles or fails by itself, and settling only some is an
+      // ordinary answer. The others are still in the way of the release.
+      const failed = data.results.filter((outcome) => !outcome.success)
+      if (failed.length > 0) {
+        alert({
+          title: 'Some Conflicts Were Not Resolved',
+          description: failed
+            .map(({ itemId, error: reason }) => {
+              const { itemNumber = itemId } =
+                resolutions.find((r) => r.itemId === itemId) ?? {}
+              return `${itemNumber}: ${reason ?? 'Please try again.'}`
+            })
+            .join('; '),
+        })
+      }
+      onResolve?.()
+    },
+    // The dialog stays open, with the answers still in it
+    onError: (err) =>
+      alert({
+        title: 'Could Not Resolve Conflicts',
+        description: err.message || 'Please try again.',
+      }),
+  })
 
   // Get blocking conflicts that can be resolved via the dialog
   const blockingConflicts =
@@ -638,8 +656,8 @@ export function ConflictsList({
         onOpenChange={setDialogOpen}
         conflicts={blockingConflicts.map(transformToMergeConflict)}
         changeOrderNumber={changeOrderNumber || 'this change order'}
-        onResolve={handleResolveConflicts}
-        isResolving={isResolving}
+        onResolve={resolveConflicts.mutate}
+        isResolving={resolveConflicts.isPending}
       />
     </div>
   )

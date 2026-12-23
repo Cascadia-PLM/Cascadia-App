@@ -1,77 +1,441 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq } from 'drizzle-orm'
-import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
-import { optionConditionKey } from '@cascadia/commons/types/variants'
-import { db } from '../db'
-import { itemRelationships } from '../db/schema'
-
 /**
- * An item's BOM structure, reduced to something two versions can be compared
- * on.
+ * An item's structure, as conflict detection, the rebase and the release read
+ * it.
  *
- * The `items` row is not the item: a BOM edit changes no column on it. Both
- * the merge's pre-flight check and conflict detection need to know whether two
- * versions' structures diverged, and they used to answer differently — the
- * merge compared structure and refused, while detection compared only the item
- * row and reported nothing, so a BOM-only divergence on main was invisible in
- * the Conflicts tab and fatal at merge. One comparator, both callers.
+ * The `items` row is not the item: a line added, changed or removed alters no
+ * column on it. Whoever compares two versions of an item, or merges them, has
+ * to load their lines, and does it here, so that all of them mean the same by
+ * "the structure changed". What a line is and how two versions of one compare
+ * is `line-merge.ts`; this file is the database around it.
  */
-export interface BomStructure {
-  /** Number of BOM lines, for display */
-  lineCount: number
-  /**
-   * Order-independent identity of the line set: child, quantity, find number,
-   * option, execution, reference designators. The designators count because
-   * they tell two lines of one child apart; left out, a designator edited on
-   * both sides compared equal and main's edit was released over.
-   */
-  signature: string
-}
 
-export async function bomStructureOf(
-  itemId: string,
-  tx?: Pick<typeof db, 'select'>,
-): Promise<BomStructure> {
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
+import { db } from '../db'
+import { notDeleted } from '../db/filters'
+import { branchItems, itemRelationships, items, parts } from '../db/schema'
+import { ConflictError, ValidationError } from '../errors'
+import { RELATIONSHIP_ADDED, RELATIONSHIP_REMOVED } from '../events'
+import { runRelationshipEffects } from '../items/relationship-effects'
+import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
+import { publishStructureEdges } from '../items/structure-events'
+import { carryAffirmation } from '../items/trace-affirmation'
+import { VariantService } from './VariantService'
+import { childOf, lineMergeActions, planLineMerge } from './line-merge'
+import type { TransactionClient } from '../db'
+import type { FieldChange } from './CommitService'
+import type { ItemLine, LineChange, LineMergeSide } from './line-merge'
+
+/** The relationship lines of each item version asked for. */
+export async function linesOf(
+  itemIds: Array<string>,
+  tx?: TransactionClient,
+): Promise<Map<string, Array<ItemLine>>> {
+  const lines = new Map<string, Array<ItemLine>>(itemIds.map((id) => [id, []]))
+  if (lines.size === 0) return lines
+
   const rows = await (tx ?? db)
     .select({
-      targetId: itemRelationships.targetId,
-      quantity: itemRelationships.quantity,
-      findNumber: itemRelationships.findNumber,
-      option: itemRelationships.option,
-      targetMakeCode: itemRelationships.targetMakeCode,
-      referenceDesignator: itemRelationships.referenceDesignator,
+      row: itemRelationships,
+      targetMasterId: items.masterId,
+      targetNumber: items.itemNumber,
     })
     .from(itemRelationships)
-    .where(
-      and(
-        eq(itemRelationships.sourceId, itemId),
-        eq(itemRelationships.relationshipType, 'BOM'),
+    .innerJoin(items, eq(itemRelationships.targetId, items.id))
+    .where(inArray(itemRelationships.sourceId, [...lines.keys()]))
+  for (const { row, targetMasterId, targetNumber } of rows) {
+    lines.get(row.sourceId)?.push({
+      row,
+      // An edge's identity, with the version rows at its two ends left out
+      key: ItemRelationshipService.edgeKey({
+        ...row,
+        sourceId: '',
+        targetId: targetMasterId,
+      }),
+      targetMasterId,
+      targetNumber,
+    })
+  }
+  return lines
+}
+
+/**
+ * What a branch's working copy has to take in because main released other
+ * lines meanwhile; empty when there is nothing. Conflict detection and the
+ * release ask, `mergeLinesFromMain` acts.
+ */
+export async function planLinesFromMain(args: {
+  baseItemId: string | null
+  /** The branch's version: its working copy, or still main's own row. */
+  ourItemId: string
+  theirItemId: string
+  tx?: TransactionClient
+}): Promise<Array<LineChange>> {
+  const { baseItemId, ourItemId, theirItemId, tx } = args
+  const lines = await linesOf(
+    [...(baseItemId ? [baseItemId] : []), ourItemId, theirItemId],
+    tx,
+  )
+  return planLineMerge({
+    base: lines.get(baseItemId ?? '') ?? [],
+    ours: lines.get(ourItemId) ?? [],
+    theirs: lines.get(theirItemId) ?? [],
+  })
+}
+
+/**
+ * Bring the lines main released onto a branch's working copy, as a rebase
+ * brings the fields and `FileService.mergeFilesFromMain` the files.
+ *
+ * A line only one side changed is settled by that change, a removal included.
+ * One that both changed needs a side, and without it nothing is written: the
+ * callers put the question before they open their transaction, so reaching here
+ * without an answer means main moved in between.
+ *
+ * The working copy must hold the branch's lines already, and the merged
+ * content: what a line may say depends on the option model it hangs under.
+ *
+ * Returns what changed, for the caller's commit, and the items the changed
+ * lines name, for the caches that show them.
+ */
+export async function mergeLinesFromMain(args: {
+  baseItemId: string | null
+  workingCopy: { id: string; masterId: string; itemNumber: string }
+  theirItemId: string
+  branchId: string
+  userId: string
+  sideOf: (change: LineChange) => LineMergeSide | null
+  tx: TransactionClient
+}): Promise<{ fieldChanges: Array<FieldChange>; targetIds: Array<string> }> {
+  const { baseItemId, workingCopy, theirItemId, branchId, userId, tx } = args
+
+  const before = await linesOf(
+    [...(baseItemId ? [baseItemId] : []), workingCopy.id, theirItemId],
+    tx,
+  )
+  const ours = before.get(workingCopy.id) ?? []
+  const theirs = before.get(theirItemId) ?? []
+  const changes = planLineMerge({
+    base: before.get(baseItemId ?? '') ?? [],
+    ours,
+    theirs,
+  })
+  const unanswered = changes.find(
+    (change) => change.conflict && !args.sideOf(change),
+  )
+  if (unanswered) {
+    throw new ConflictError(
+      `${unanswered.display.fieldName} was changed on main and on the branch; choose which one to keep`,
+      { operation: 'mergeLinesFromMain' },
+    )
+  }
+  const { take, drop } = lineMergeActions(changes, args.sideOf)
+
+  if (drop.length > 0) {
+    await tx.delete(itemRelationships).where(
+      inArray(
+        itemRelationships.id,
+        drop.map((line) => line.row.id),
       ),
     )
+  }
+  if (take.length > 0) {
+    await ItemRelationshipService.copyRelationshipsToItem({
+      sourceItemId: theirItemId,
+      targetItemId: workingCopy.id,
+      only: new Set(take.map((line) => line.row.id)),
+      userId,
+      tx,
+    })
+  }
 
-  // JSON rather than a joined string: a designator is free text and may hold
-  // any separator a join could pick.
+  const taken = new Set(take.map((line) => line.key))
+  const merged = await nameCurrentChildren({
+    lines: (await linesOf([workingCopy.id], tx)).get(workingCopy.id) ?? [],
+    theirs,
+    branchId,
+    tx,
+  })
+  const added = merged.filter((line) => taken.has(line.key))
+
+  const childrenBefore = new Set(ours.map(childOf))
+  await assertNoLoop(
+    workingCopy,
+    added.filter((line) => !childrenBefore.has(childOf(line))),
+    branchId,
+    tx,
+  )
+  // Main can have retired the option value a line of the branch hangs under,
+  // or the branch the one a line of main's does. The gate every edit of the
+  // option model passes answers for the two together as well.
+  if (merged.some((line) => line.row.option !== null)) {
+    const part = (
+      await tx
+        .select({ optionModel: parts.optionModel, makes: parts.makes })
+        .from(parts)
+        .where(eq(parts.itemId, workingCopy.id))
+        .limit(1)
+    ).at(0)
+    if (part) {
+      await VariantService.assertPartVariantWrite(workingCopy.id, part, {}, tx)
+    }
+  }
+
+  await ItemRelationshipService.clearDesignationOfNestedTargets(
+    added.map((line) => line.row),
+    tx,
+  )
+  for (const [cause, lines] of [
+    ['unlink', drop],
+    ['link', added],
+  ] as const) {
+    for (const type of new Set(lines.map((l) => l.row.relationshipType))) {
+      await runRelationshipEffects(tx, type, {
+        cause,
+        actorId: userId,
+        sourceId: workingCopy.id,
+        targetMasterIds: [
+          ...new Set(
+            lines
+              .filter((line) => line.row.relationshipType === type)
+              .map((line) => line.targetMasterId),
+          ),
+        ],
+      })
+    }
+  }
+  const byUser = (line: ItemLine) => ({ edge: line.row, actorId: userId })
+  await publishStructureEdges(tx, RELATIONSHIP_REMOVED, drop.map(byUser))
+  await publishStructureEdges(tx, RELATIONSHIP_ADDED, added.map(byUser))
+
   return {
-    lineCount: rows.length,
-    signature: rows
-      .map((r) =>
-        JSON.stringify([
-          r.targetId,
-          r.quantity ?? '',
-          r.findNumber ?? '',
-          optionConditionKey(r.option),
-          r.targetMakeCode ?? '',
-          referenceDesignatorKey('BOM', r.referenceDesignator),
-        ]),
-      )
-      .sort()
-      .join('|'),
+    fieldChanges: [
+      ...drop.map((line) => lineFieldChange('removed', line)),
+      ...added.map((line) => lineFieldChange('added', line)),
+    ],
+    targetIds: [...drop, ...added].map((line) => line.row.targetId),
   }
 }
 
-/** How a BOM structure reads in a conflict list. */
-export function describeBomStructure(structure: BomStructure): string {
-  return `${structure.lineCount} BOM line${structure.lineCount === 1 ? '' : 's'}`
+/** The entry the relationship service records for a line edited by hand. */
+function lineFieldChange(
+  what: 'added' | 'removed',
+  { row, targetNumber }: ItemLine,
+): FieldChange {
+  const line = {
+    targetId: row.targetId,
+    targetItemNumber: targetNumber,
+    quantity: row.quantity,
+    findNumber: row.findNumber,
+    referenceDesignator: row.referenceDesignator,
+    option: row.option,
+    targetMakeCode: row.targetMakeCode,
+  }
+  return {
+    fieldName: `${row.relationshipType.toLowerCase()}_${what}`,
+    fieldPath: `relationships.${row.relationshipType}`,
+    oldValue: what === 'removed' ? line : null,
+    newValue: what === 'added' ? line : null,
+    fieldCategory: 'relationship',
+  }
+}
+
+/** The branch's own version of each of `masterIds` it has one of. */
+async function heldOnBranch(
+  branchId: string,
+  masterIds: Array<string>,
+  tx: TransactionClient,
+): Promise<Map<string, { itemId: string | null; deleted: boolean }>> {
+  if (masterIds.length === 0) return new Map()
+  const rows = await tx
+    .select({
+      masterId: branchItems.itemMasterId,
+      itemId: branchItems.currentItemId,
+      changeType: branchItems.changeType,
+    })
+    .from(branchItems)
+    .where(
+      and(
+        eq(branchItems.branchId, branchId),
+        inArray(branchItems.itemMasterId, masterIds),
+        // Without a change the row tracks a version that is main's
+        isNotNull(branchItems.changeType),
+      ),
+    )
+  return new Map(
+    rows.map(({ masterId, itemId, changeType }) => [
+      masterId,
+      { itemId, deleted: changeType === 'deleted' },
+    ]),
+  )
+}
+
+/**
+ * Point each line at the version of its child the branch works with: the
+ * branch's own where it has one, else the one main's line names. Neither side
+ * chose the version, so it is not a change and is not reported as one.
+ */
+async function nameCurrentChildren(args: {
+  lines: Array<ItemLine>
+  theirs: Array<ItemLine>
+  branchId: string
+  tx: TransactionClient
+}): Promise<Array<ItemLine>> {
+  const { lines, theirs, branchId, tx } = args
+  const held = await heldOnBranch(
+    branchId,
+    [...new Set(lines.map((line) => line.targetMasterId))],
+    tx,
+  )
+  const named = new Map(theirs.map((line) => [line.key, line.row.targetId]))
+
+  const moved = new Set<string>()
+  const current: Array<ItemLine> = []
+  for (const line of lines) {
+    const { row } = line
+    const own = held.get(line.targetMasterId)
+    const ownId = own && !own.deleted ? own.itemId : null
+    const targetId = ownId ?? named.get(line.key) ?? row.targetId
+    // Older data can hold one line twice, under two versions of the child.
+    // Naming one version in both would make them one row to the database.
+    const twice = lines.some(
+      (other) => other !== line && other.key === line.key,
+    )
+    if (twice || targetId === row.targetId) {
+      current.push(line)
+      continue
+    }
+    // A claim checked against the version this branch then revised follows it,
+    // as it does when the two are released together. One checked against a
+    // version main has replaced stays with it, and reads as suspect.
+    const metadata = ownId
+      ? carryAffirmation(row.metadata, {
+          fromSourceId: row.sourceId,
+          toSourceId: row.sourceId,
+          resolveTarget: (id) => (id === row.targetId ? ownId : id),
+        })
+      : row.metadata
+    await tx
+      .update(itemRelationships)
+      .set({ targetId, metadata })
+      .where(eq(itemRelationships.id, row.id))
+    moved.add(row.id)
+    current.push({ ...line, row: { ...row, targetId, metadata } })
+  }
+
+  await assertExecutionsExist(
+    current.filter(
+      (line) => moved.has(line.row.id) && line.row.targetMakeCode !== null,
+    ),
+    tx,
+  )
+  return current
+}
+
+/**
+ * An execution is a code on one version of the child, so a line that now names
+ * another version may pin one that is not there.
+ */
+async function assertExecutionsExist(
+  lines: Array<ItemLine>,
+  tx: TransactionClient,
+): Promise<void> {
+  if (lines.length === 0) return
+  const makes = new Map(
+    (
+      await tx
+        .select({ itemId: parts.itemId, makes: parts.makes })
+        .from(parts)
+        .where(
+          inArray(
+            parts.itemId,
+            lines.map((line) => line.row.targetId),
+          ),
+        )
+    ).map((part) => [part.itemId, part.makes ?? []]),
+  )
+  const missing = lines.find(
+    ({ row }) =>
+      !makes
+        .get(row.targetId)
+        ?.some((make) => make.code === row.targetMakeCode && make.active),
+  )
+  if (!missing) return
+  const why = `${missing.targetNumber} no longer has the execution ${missing.row.targetMakeCode} that a BOM line pins`
+  throw new ValidationError(why, [
+    { field: 'targetMakeCode', message: why, code: 'TARGET_MAKE_NOT_FOUND' },
+  ])
+}
+
+/**
+ * Refuse a child taken over from main that would put the item beneath itself,
+ * the structure read as the branch sees it: its own versions where it has them,
+ * main's elsewhere. Each side alone can be a tree and the two together a loop.
+ */
+async function assertNoLoop(
+  item: { masterId: string; itemNumber: string },
+  added: Array<ItemLine>,
+  branchId: string,
+  tx: TransactionClient,
+): Promise<void> {
+  const nesting = added.filter(
+    ({ row }) =>
+      row.relationshipType === 'BOM' ||
+      catalogEntry(row.relationshipType)?.acyclic,
+  )
+  for (const start of nesting) {
+    const type = start.row.relationshipType
+    const seen = new Set<string>()
+    let level = [start.targetMasterId]
+    while (level.length > 0) {
+      if (level.includes(item.masterId)) {
+        const why =
+          start.targetMasterId === item.masterId
+            ? `Main puts ${item.itemNumber} beneath itself`
+            : `Main puts ${start.targetNumber} beneath ${item.itemNumber}, and on this branch ${item.itemNumber} is already beneath ${start.targetNumber}. Change one of the two first`
+        throw new ValidationError(why, [{ field: 'targetId', message: why }])
+      }
+      level.forEach((masterId) => seen.add(masterId))
+      const lines = await linesOf(
+        await versionsOnBranch(branchId, level, tx),
+        tx,
+      )
+      level = [
+        ...new Set(
+          [...lines.values()]
+            .flat()
+            .filter((line) => line.row.relationshipType === type)
+            .map((line) => line.targetMasterId),
+        ),
+      ].filter((masterId) => !seen.has(masterId))
+    }
+  }
+}
+
+/** The row that stands for each of `masterIds` on the branch. */
+async function versionsOnBranch(
+  branchId: string,
+  masterIds: Array<string>,
+  tx: TransactionClient,
+): Promise<Array<string>> {
+  const held = await heldOnBranch(branchId, masterIds, tx)
+  const own = [...held.values()].flatMap(({ itemId, deleted }) =>
+    itemId && !deleted ? [itemId] : [],
+  )
+  const others = masterIds.filter((masterId) => !held.has(masterId))
+  if (others.length === 0) return own
+  const mains = await tx
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      and(
+        inArray(items.masterId, others),
+        eq(items.isCurrent, true),
+        notDeleted(),
+      ),
+    )
+  return [...own, ...mains.map((row) => row.id)]
 }

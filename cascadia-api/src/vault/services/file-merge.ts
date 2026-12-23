@@ -243,10 +243,11 @@ export function planFileMerge(versions: {
 
 /**
  * Which side a resolution picked. It carries the chosen *value*, as it does
- * for an item's fields; anything else is not an answer.
+ * for an item's fields; anything else is not an answer. Relationship lines are
+ * answered the same way (`services/line-merge.ts`).
  */
 export function chosenSide(
-  change: FileChange,
+  change: Pick<FileChange, 'display'>,
   resolutions: Record<string, unknown> | undefined,
 ): FileMergeSide | null {
   const { fieldName, ourValue, theirValue } = change.display

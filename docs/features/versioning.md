@@ -253,7 +253,8 @@ written onto the copy (the released row, by its author, when it was made), so
 it is suspect there like any other while main's own row is left as it was.
 Taken off a working copy -- a rebase or a pull from main minting a fresh row --
 it follows the edge onto the new row, so a claim affirmed on the branch stays
-affirmed through either.
+affirmed through either. The affirmation is no part of the claim when versions
+are compared: a link main removed meanwhile goes, affirmed on the branch or not.
 
 The release preview (`traceImpact` on `GET /api/v1/change-orders/{id}/release`)
 lists the claims a release will leave suspect, computed by the same rule
@@ -571,7 +572,9 @@ Before merge, the system runs conflict detection via `ConflictDetectionService`:
 
 Error-severity conflicts block the release, and the same verdict is reported by
 the Conflicts tab, the release preview, and the merge itself. Resolve them with
-rebase or pull-from-main.
+rebase or pull-from-main. An item's fields, files and relationship lines are all
+compared, and all merged: see
+[change-management.md](./change-management.md#relationship-lines).
 
 Warnings do not block. They can be marked reviewed (`conflictReviews`) to record
 that someone looked at them -- an audit annotation, not an override: nothing is

@@ -32,7 +32,6 @@ import {
   ITEM_RELEASED,
   publishDomainEvent,
 } from '../events'
-import { getTypeHandler } from '../items/type-handlers'
 import { affirmationOf, carryAffirmation } from '../items/trace-affirmation'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
 import '../items/type-handlers/init'
@@ -43,6 +42,7 @@ import { FileService } from '../vault/services/FileService'
 import { ThreadCacheService } from './ThreadCacheService'
 import { BranchService } from './BranchService'
 import { CommitService } from './CommitService'
+import { ConflictDetectionService } from './ConflictDetectionService'
 import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { LifecycleService } from './LifecycleService'
@@ -50,12 +50,13 @@ import { mergedDesignObservers } from './merge-observers'
 import { ReleaseHookRegistry } from './release-hooks'
 import { RevisionService } from './RevisionService'
 import { TraceImpactService } from './TraceImpactService'
-import { bomStructureOf } from './item-structure'
 import {
   FOREIGN_BRANCH_ITEM,
   assertBranchHoldsOwnItems,
   findForeignBranchItems,
 } from './design-boundary'
+import { linesOf } from './item-structure'
+import { linesLost } from './line-merge'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -68,7 +69,10 @@ import type {
   ChangeAction,
   ChangeOrder,
 } from '@cascadia/commons/items/types/change-order'
-import type { MergeConflict } from '@cascadia/commons/services/types/conflicts'
+import type {
+  MergeConflict,
+  ReleaseLineChange,
+} from '@cascadia/commons/services/types/conflicts'
 import { serviceLogger } from '@/logging/logger'
 import { takeFirst } from '@/db/take-first'
 import { parseBaselineReleaseRevision } from '@/import/baseline-revision'
@@ -98,7 +102,10 @@ export interface ChangeOrderMergeResult {
 }
 // Wire types live in commons so the web can name them; re-exported so
 // server callers keep importing them from here.
-export type { MergeConflict } from '@cascadia/commons/services/types/conflicts'
+export type {
+  MergeConflict,
+  ReleaseLineChange,
+} from '@cascadia/commons/services/types/conflicts'
 
 export interface MergeValidation {
   canMerge: boolean
@@ -112,6 +119,11 @@ export interface ReleasePreviewItem {
   currentRevision: string
   newRevision: string
   changeType: 'added' | 'modified' | 'deleted'
+  /**
+   * What the release takes away from the item's lines on main: those it
+   * removes and those it changes. On a revised item only.
+   */
+  lineChanges?: Array<ReleaseLineChange>
 }
 
 export interface ReleasePreview {
@@ -2068,7 +2080,7 @@ export class ChangeOrderMergeService {
               await this.detectConcurrentModifications(
                 changedItems,
                 mainBranch.id,
-                tx,
+                { tx, states: lifecycleStateCache },
               )
             if (concurrentConflicts.length > 0) {
               // Not a 40001: the retry wrapper surfaces this to the caller
@@ -2824,94 +2836,31 @@ export class ChangeOrderMergeService {
   }
 
   /**
-   * Whether two versions of an item differ in their type-specific data or
-   * their BOM structure - the parts of an item that do not live on the
-   * `items` row and were therefore invisible to the merge's conflict check.
-   */
-  private static async hasExtensionOrStructureChanges(
-    itemType: string,
-    baseItemId: string,
-    otherItemId: string,
-    tx?: TransactionClient,
-  ): Promise<boolean> {
-    const handler = getTypeHandler(itemType)
-    if (handler) {
-      const [baseExt, otherExt] = await Promise.all([
-        handler.get(baseItemId, tx) as Promise<
-          Record<string, unknown> | undefined
-        >,
-        handler.get(otherItemId, tx) as Promise<
-          Record<string, unknown> | undefined
-        >,
-      ])
-
-      const normalise = (row: Record<string, unknown> | undefined) => {
-        if (!row) return {}
-        const {
-          itemId: _itemId,
-          // Uncommitted editor state, never part of what was released
-          draftManifestId: _draft,
-          ...rest
-        } = row
-        return rest
-      }
-
-      const baseFields = normalise(baseExt)
-      const otherFields = normalise(otherExt)
-      for (const key of new Set([
-        ...Object.keys(baseFields),
-        ...Object.keys(otherFields),
-      ])) {
-        // An absent extension row and one whose columns are all null say the
-        // same thing, so null and undefined compare equal here.
-        const baseVal = baseFields[key] ?? null
-        const otherVal = otherFields[key] ?? null
-        if (JSON.stringify(baseVal) !== JSON.stringify(otherVal)) {
-          return true
-        }
-      }
-    }
-
-    // BOM structure, through the comparator conflict detection also uses, so
-    // both engines agree on what "the structure changed" means
-    const [baseStructure, otherStructure] = await Promise.all([
-      bomStructureOf(baseItemId, tx),
-      bomStructureOf(otherItemId, tx),
-    ])
-
-    return baseStructure.signature !== otherStructure.signature
-  }
-
-  /**
    * Items on `main` that moved past a branch's base versions — the concurrent
    * modifications that make a merge unsafe to apply as-is.
    *
    * Compares each modified branch item's base (what main held when the branch
-   * took its copy) against main's current version. A difference in revision or
-   * metadata alone is not a conflict — releases mint those — so the comparison
-   * skips those columns, then falls through to the extension table and BOM
-   * structure, which is where most real edits live.
+   * took its copy) against main's current version. What counts as a change is
+   * `ConflictDetectionService.changesOnMain`, which the conflict list shows as
+   * well: columns, extension fields, files and relationship lines.
    *
    * Called twice with different stakes: `validateMerge` runs it outside any
    * transaction for fail-fast UX and the release preview, and
    * `mergeBranchToMain` re-runs it as the first statement inside its
    * serializable transaction — the only read whose answer cannot go stale
-   * before the merge commits. Batched (one branch-items query, one items
-   * query, regardless of item count) because the in-transaction call holds
+   * before the merge commits. The items main has left alone, which are most of
+   * them, cost one query between them, because the in-transaction call holds
    * the release's locks while it runs.
    */
   private static async detectConcurrentModifications(
     changedBranchItems: Array<typeof branchItems.$inferSelect>,
     mainBranchId: string,
-    tx?: TransactionClient,
+    release?: Parameters<typeof ConflictDetectionService.changesOnMain>[2],
   ): Promise<Array<MergeConflict>> {
-    const dbc = tx ?? db
+    const dbc = release?.tx ?? db
 
     // Only items with a base can have diverged from it; added items have none.
-    const withBase = changedBranchItems.filter(
-      (bi): bi is typeof branchItems.$inferSelect & { baseItemId: string } =>
-        bi.baseItemId !== null,
-    )
+    const withBase = changedBranchItems.filter((bi) => bi.baseItemId !== null)
     if (withBase.length === 0) return []
 
     const mainRows = await dbc
@@ -2926,88 +2875,32 @@ export class ChangeOrderMergeService {
           ),
         ),
       )
-    const mainByMaster = new Map(mainRows.map((r) => [r.itemMasterId, r]))
-
-    // Main moved iff its current version is no longer the branch's base
-    const candidates = withBase.flatMap((bi) => {
-      const main = mainByMaster.get(bi.itemMasterId)
-      return main?.currentItemId && main.currentItemId !== bi.baseItemId
-        ? [{ bi, mainCurrentId: main.currentItemId }]
-        : []
-    })
-    if (candidates.length === 0) return []
-
-    const itemIds = [
-      ...new Set(candidates.flatMap((c) => [c.bi.baseItemId, c.mainCurrentId])),
-    ]
-    const itemById = new Map(
-      (await dbc.select().from(items).where(inArray(items.id, itemIds))).map(
-        (r) => [r.id, r],
-      ),
+    const mainByMaster = new Map(
+      mainRows.map((r) => [r.itemMasterId, r.currentItemId]),
     )
 
-    // Fields a release rewrites on every version — a difference here says
-    // "someone released", not "someone changed the item".
-    const ignoreFields = new Set([
-      'id',
-      'masterId',
-      'designId',
-      'commitId',
-      'createdAt',
-      'createdBy',
-      'modifiedAt',
-      'modifiedBy',
-      'isCurrent',
-      'lockedBy',
-      'lockedAt',
-      'isDeleted',
-      'deletedAt',
-      'deletedBy',
-      'revision',
-    ])
-
     const conflicts: Array<MergeConflict> = []
-    for (const { bi, mainCurrentId } of candidates) {
-      const baseItem = itemById.get(bi.baseItemId)
-      const mainItem = itemById.get(mainCurrentId)
-      if (!baseItem || !mainItem) continue
+    for (const bi of withBase) {
+      // Main moved iff its current version is no longer the branch's base
+      if (mainByMaster.get(bi.itemMasterId) === bi.baseItemId) continue
 
-      let hasMeaningfulChanges = false
-      for (const key of Object.keys(mainItem)) {
-        if (ignoreFields.has(key)) continue
-        const baseVal = (baseItem as Record<string, unknown>)[key]
-        const mainVal = (mainItem as Record<string, unknown>)[key]
-        if (JSON.stringify(baseVal) !== JSON.stringify(mainVal)) {
-          hasMeaningfulChanges = true
-          break
-        }
-      }
-
-      // The items row is not the item. Part weight and material, software
-      // manifests and the rest live on the extension table, and a BOM edit is
-      // not on the item row at all - so comparing only `items` columns
-      // declared "no meaningful change" for exactly the edits an ECO usually
-      // makes. The merge then replaced main's structure with the branch's,
-      // silently reverting whatever the other change order had released.
-      if (!hasMeaningfulChanges) {
-        hasMeaningfulChanges = await this.hasExtensionOrStructureChanges(
-          mainItem.itemType,
-          baseItem.id,
-          mainItem.id,
-          tx,
-        )
-      }
-
-      if (hasMeaningfulChanges) {
-        conflicts.push({
-          itemId: bi.itemMasterId,
-          itemNumber: baseItem.itemNumber,
-          reason: `Item was modified on main since branch creation (main has ${mainItem.revision}, branch based on ${baseItem.revision})`,
-          mainVersion: mainCurrentId,
-          branchBase: bi.baseItemId,
-          conflictType: 'concurrent_modification',
-        })
-      }
+      const changes = await ConflictDetectionService.changesOnMain(
+        bi,
+        mainBranchId,
+        release,
+      )
+      if (!changes) continue
+      const { base, ours, main } = changes
+      conflicts.push({
+        itemId: bi.itemMasterId,
+        itemNumber: (base ?? main ?? ours)?.itemNumber ?? '',
+        reason: main
+          ? `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`
+          : 'Item was deleted on main since branch creation',
+        mainVersion: main?.id,
+        branchBase: bi.baseItemId ?? undefined,
+        conflictType: 'concurrent_modification',
+      })
     }
 
     return conflicts
@@ -3119,6 +3012,37 @@ export class ChangeOrderMergeService {
       conflicts,
       warnings,
     }
+  }
+
+  /**
+   * The lines main has now that releasing a branch's version of an item would
+   * remove or change. Read against main's current version and not against the
+   * branch's base, so a branch whose base was moved on without main's lines
+   * shows that it lacks them.
+   */
+  private static async linesReleaseChanges(
+    itemMasterId: string,
+    branchVersionId: string,
+    mainBranchId: string,
+  ): Promise<Array<ReleaseLineChange>> {
+    const mainVersionId = (
+      await db
+        .select({ itemId: branchItems.currentItemId })
+        .from(branchItems)
+        .where(
+          and(
+            eq(branchItems.branchId, mainBranchId),
+            eq(branchItems.itemMasterId, itemMasterId),
+          ),
+        )
+        .limit(1)
+    ).at(0)?.itemId
+    if (!mainVersionId) return []
+    const lines = await linesOf([mainVersionId, branchVersionId])
+    return linesLost(
+      lines.get(mainVersionId) ?? [],
+      lines.get(branchVersionId) ?? [],
+    )
   }
 
   /**
@@ -3281,6 +3205,15 @@ export class ChangeOrderMergeService {
           currentRevision,
           newRevision,
           changeType: branchItem.changeType as 'added' | 'modified' | 'deleted',
+          ...(branchItem.changeType === 'modified' && mainBranch
+            ? {
+                lineChanges: await this.linesReleaseChanges(
+                  branchItem.itemMasterId,
+                  item.id,
+                  mainBranch.id,
+                ),
+              }
+            : {}),
         })
       }
 

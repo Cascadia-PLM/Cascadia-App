@@ -5,7 +5,8 @@
  * How the thing two branches disagree about reads in a list.
  *
  * Most are columns, `partType`, and get their words spaced out. One with a
- * space in it is a phrase already, `BOM structure` or `File Bracket.STEP`.
+ * space in it is a phrase already, `BOM line BOLT-10 at R1` or
+ * `File Bracket.STEP`.
  */
 export function formatConflictName(name: string): string {
   if (name.includes(' ')) return name

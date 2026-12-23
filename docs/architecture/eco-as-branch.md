@@ -334,14 +334,17 @@ divergence and the user resolves it before releasing:
 
 - **Same field with the same value** -- no conflict
 - **Same field with different values** -- `field_conflict`, blocking
-- **Main diverged at all (fields, extension data, BOM structure or files)** --
+- **Main diverged at all (fields, extension data, relationship lines or files)** --
   `concurrent_modification`, also blocking: releasing would replace main's
   content with this branch's and revert whatever released in between
 
 Resolution is explicit and user-driven, via `rebaseItem()` (start from main's
 current version and re-apply our non-conflicting changes) or
-`pullChangesFromMain()` (main's values win). Both merge main's files into the
-working copy as well. Both run under `REPEATABLE READ`.
+`pullChangesFromMain()` (main's values win). Both merge main's files and
+relationship lines into the working copy as well, line by line: what only main
+changed is taken, what only the branch changed stays, and a line both changed is
+a question the user answers. Both run under `REPEATABLE READ`. See
+[Conflict Detection](../features/change-management.md#conflict-detection).
 
 ---
 

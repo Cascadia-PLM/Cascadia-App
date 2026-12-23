@@ -84,7 +84,9 @@ export type RelationshipAddedPayload = z.infer<
  * - **The version-carry path.** Every working-copy mint, rebase and release
  *   re-creates the same logical edges onto a new version row. Those are not new
  *   BOM lines — nobody edited anything — and emitting them would turn a single
- *   checkout into a structure storm.
+ *   checkout into a structure storm. What a rebase or a pull *changes* about the
+ *   branch's lines, because main changed them meanwhile, is not carried but
+ *   edited, by whoever asked for it, and is published.
  * - **The release's re-pointing** of edges onto the revision that reached main,
  *   for the same reason.
  * - **`Consumes`, `Produces` and `Evidences` edges**, which the work-order and

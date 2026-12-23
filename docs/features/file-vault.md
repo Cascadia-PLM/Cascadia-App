@@ -982,12 +982,14 @@ A new row starts with no files. Promoting `branchId` does nothing about this: th
 rows still point at the version that was superseded, so the part's CAD and
 attachments simply stop appearing. Each of these steps therefore calls
 `FileService.copyFilesToItem()`, the same way each already carries type-specific
-data and BOM structure forward.
+data and relationship lines forward.
 
 A rebase or a pull also has to bring in the files main has released since, which
 is `FileService.mergeFilesFromMain()`. Without it the branch's next release
 replaces main's version with one that lacks them. See
-[Conflict Detection](./change-management.md#files).
+[Conflict Detection](./change-management.md#files). The item's relationship
+lines are merged the same way, by `mergeLinesFromMain()` in
+`cascadia-api/src/services/item-structure.ts`.
 
 The revise path that promotes a working copy **in place** (the common case) needs
 no copy at merge time — the released row and the working copy are the same row —

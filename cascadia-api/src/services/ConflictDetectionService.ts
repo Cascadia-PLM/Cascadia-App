@@ -18,18 +18,28 @@ import {
   items,
   lifecycleInstances,
 } from '../db/schema'
+import { ConflictError } from '../errors'
 import { ItemService } from '../items/services/ItemService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { getTypeHandler } from '../items/type-handlers'
 import { FileService } from '../vault/services/FileService'
 import { chosenSide } from '../vault/services/file-merge'
-import { bomStructureOf, describeBomStructure } from './item-structure'
+import { mergeLinesFromMain, planLinesFromMain } from './item-structure'
 import '../items/type-handlers/init'
 import { BranchService } from './BranchService'
+import { computeFieldChanges } from './CheckoutService'
+import { CommitService } from './CommitService'
+import { LifecycleService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
 import { assertMainsCurrentVersion } from './main-version'
+import { ThreadCacheService } from './ThreadCacheService'
+import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
-import type { FileChange } from '../vault/services/file-merge'
+import type { FieldChange } from './CommitService'
+import type { ResolvedActionStates } from './LifecycleService'
+import type { LineChange } from './line-merge'
+import type { FileChange, FileMergeSide } from '../vault/services/file-merge'
+import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import type {
   ConflictDetectionResult,
   FieldConflict,
@@ -38,21 +48,30 @@ import type {
 import { takeFirst } from '@/db/take-first'
 
 /**
- * Columns that identify an item version rather than describe it.
+ * Columns that identify an item version, or say where it stands, rather than
+ * describe it.
  *
  * A rebase writes merged *content* onto a working copy; it never re-identifies
  * it. `revision` in particular: the branch working revision is what the merge
  * recognises as unreleased, and the merged data carries the *base's* revision,
- * so copying it across would release the branch copy by accident.
+ * so copying it across would release the branch copy by accident. `state` for
+ * the same reason: main's version is released and the copy is not.
  */
 const VERSION_IDENTITY_COLUMNS = new Set([
   'id',
   'masterId',
   'itemNumber',
   'revision',
+  'state',
   'designId',
+  'commitId',
   'itemType',
   'isCurrent',
+  'isDeleted',
+  'deletedAt',
+  'deletedBy',
+  'lockedBy',
+  'lockedAt',
   'createdAt',
   'createdBy',
 ])
@@ -115,9 +134,34 @@ const IGNORED_COMPARISON_FIELDS = [
   'draftManifestId', // Uncommitted editor state - only committed manifests conflict
 ] as const
 
-/** The files both sides changed, in the form the item's fields conflict in. */
-const fileConflictsIn = (changes: Array<FileChange>): Array<FieldConflict> =>
+/**
+ * What main changed about an item beyond its columns: a file or a relationship
+ * line. Both read as the item's fields do in a conflict list, and both are
+ * answered by name.
+ */
+type AttachedChange = Pick<FileChange, 'conflict' | 'display'>
+
+/** Those both sides changed, in the form the item's fields conflict in. */
+const conflictsIn = (changes: Array<AttachedChange>): Array<FieldConflict> =>
   changes.filter((change) => change.conflict).map((change) => change.display)
+
+/** What happened to an item on main since the version a branch started from. */
+export interface MainChanges {
+  base: PersistedItem | null
+  /** The branch's version. */
+  ours: PersistedItem | null
+  /** Main's version now; null when main has deleted the item. */
+  main: PersistedItem | null
+  /** The columns main changed. */
+  fields: Array<string>
+  files: Array<FileChange>
+  lines: Array<LineChange>
+  /**
+   * Main took the item out of service: it is deleted there, or in a state no
+   * release leaves a version in.
+   */
+  standing: FieldConflict | null
+}
 
 // ============================================
 // ConflictDetectionService
@@ -299,60 +343,22 @@ export class ConflictDetectionService {
       // Skip newly added items - they can't conflict with main
       if (branchItem.changeType === 'added') continue
 
-      // Check if this item was modified on main after the branch was created
-      const mainChanges = await this.getMainChangesAfterBranchCreation(
-        branchItem.itemMasterId,
-        branchItem.baseItemId,
-        mainBranch.id,
-      )
+      const mainChanges = await this.changesOnMain(branchItem, mainBranch.id)
 
       if (mainChanges) {
-        // There's a potential conflict - main changed this item after we branched
-        // Get full item data including type-specific fields for all three versions
-        const [ourFullItem, baseItem, latestMainItem] = await Promise.all([
-          ItemService.findById(branchItem.currentItemId),
-          branchItem.baseItemId
-            ? ItemService.findById(branchItem.baseItemId)
-            : null,
-          ItemService.findById(mainChanges.id),
-        ])
-
-        if (!ourFullItem || !latestMainItem) continue
-
-        // A BOM edit changes no column on the items row, so the field
-        // comparison below cannot see one. The merge does compare structure and
-        // refuses on a divergence — without this the Conflicts tab reported
-        // nothing at all for a BOM-only change on main, and the release then
-        // failed with a hard error the user had never been warned about.
-        const structureConflict = await this.detectStructureConflict(
-          branchItem.baseItemId,
-          ourFullItem.id,
-          latestMainItem.id,
-        )
-
-        // Nor does a file, which hangs off the item version. A release that
-        // only added one was reported as no change at all.
-        const fileChanges = await FileService.planMergeFromMain({
-          baseItemId: branchItem.baseItemId,
-          ourItemId: ourFullItem.id,
-          theirItemId: latestMainItem.id,
-          branchId: branch.id,
-        })
-
-        // Check if main actually has meaningful changes (not just revision)
-        // If the only change on main is revision, skip conflict detection entirely
-        const mainChangesFromBase = this.getChangesFromBase(
-          baseItem as unknown as Record<string, unknown> | null,
-          latestMainItem as unknown as Record<string, unknown>,
-        )
-        if (
-          Object.keys(mainChangesFromBase).length === 0 &&
-          !structureConflict.mainDiverged &&
-          fileChanges.length === 0
-        ) {
-          // No meaningful changes on main (only revision changed) - skip conflict
-          continue
-        }
+        const {
+          base: baseItem,
+          ours: ourFullItem,
+          main,
+          standing,
+        } = mainChanges
+        if (!ourFullItem) continue
+        // Main's own row, or, once it is deleted there, nothing to compare
+        const latestMainItem = main ?? baseItem ?? ourFullItem
+        const attached: Array<AttachedChange> = [
+          ...mainChanges.files,
+          ...mainChanges.lines,
+        ]
 
         // Detect field-level conflicts using three-way comparison
         // (Software manifest conflicts are refined to per-file granularity)
@@ -366,10 +372,7 @@ export class ConflictDetectionService {
             latestMainItem as unknown as Record<string, unknown>,
           ),
         )
-        if (structureConflict.conflict) {
-          fieldConflicts.push(structureConflict.conflict)
-        }
-        fieldConflicts.push(...fileConflictsIn(fileChanges))
+        fieldConflicts.push(...conflictsIn(attached))
 
         const hasFieldConflicts = fieldConflicts.length > 0
 
@@ -383,8 +386,13 @@ export class ConflictDetectionService {
               ourFullItem as unknown as Record<string, unknown>,
               latestMainItem as unknown as Record<string, unknown>,
             ),
-            ...fileChanges.map((change) => change.display),
+            ...attached.map((change) => change.display),
           ]
+        }
+        if (standing && !hasFieldConflicts) {
+          displayFieldChanges = main
+            ? [standing, ...displayFieldChanges]
+            : [standing]
         }
 
         const conflict: ItemConflict = {
@@ -409,8 +417,8 @@ export class ConflictDetectionService {
           ourBranchId: branch.id,
           ourBranchName: branch.name,
 
-          theirItemId: latestMainItem.id,
-          theirRevision: latestMainItem.revision,
+          theirItemId: main?.id,
+          theirRevision: main?.revision,
           theirBranchId: mainBranch.id,
           theirBranchName: 'main',
 
@@ -418,10 +426,13 @@ export class ConflictDetectionService {
           baseRevision: baseItem?.revision,
 
           fieldConflicts: displayFieldChanges,
-          suggestedResolution: hasFieldConflicts ? 'manual' : 'rebase',
-          resolutionNotes: hasFieldConflicts
-            ? `${fieldConflicts.length} field(s) were modified on both branches`
-            : 'Item was updated on main. Pull latest changes to incorporate them.',
+          suggestedResolution: hasFieldConflicts || !main ? 'manual' : 'rebase',
+          resolutionNotes: !main
+            ? 'Item was deleted on main. Skip it to take it out of this change order.'
+            : (hasFieldConflicts
+                ? `${fieldConflicts.length} change(s) were made on both branches`
+                : 'Item was updated on main. Pull latest changes to incorporate them.') +
+              (standing ? ` Its state on main is now ${main.state}.` : ''),
         }
 
         result.conflicts.push(conflict)
@@ -448,46 +459,153 @@ export class ConflictDetectionService {
   }
 
   /**
-   * Get the current main branch item if it differs from the base
+   * What main changed about an item since the version a branch's copy was taken
+   * from, or null when nothing did that a release of the branch could undo.
+   *
+   * The one comparison behind the conflict list, the release preview and the
+   * release itself: a change one of them saw and another did not was either
+   * refused without warning or released over in silence.
+   *
+   * A release rewrites the revision and the state of every version it touches,
+   * so neither says that anybody changed the item. A state that no release
+   * leaves a version in does: main has retired the item, or moved it on by
+   * hand, and the branch's release would put it back into service.
+   *
+   * `release` is for the release, which asks inside its own transaction and has
+   * resolved the lifecycles before it opened it.
    */
-  private static async getMainChangesAfterBranchCreation(
-    itemMasterId: string,
-    baseItemId: string | null,
+  static async changesOnMain(
+    branchItem: Pick<
+      typeof branchItems.$inferSelect,
+      | 'branchId'
+      | 'itemMasterId'
+      | 'baseItemId'
+      | 'currentItemId'
+      | 'changeType'
+    >,
     mainBranchId: string,
-  ): Promise<typeof items.$inferSelect | null> {
-    if (!baseItemId) {
-      return null
-    }
+    release?: {
+      tx: TransactionClient
+      states: ReadonlyMap<string, ResolvedActionStates>
+    },
+  ): Promise<MainChanges | null> {
+    const tx = release?.tx
+    const { branchId, itemMasterId, baseItemId, currentItemId } = branchItem
+    // Only an item with a base can have been overtaken; an added one has none
+    if (!baseItemId || !currentItemId) return null
 
-    // Get main's current branchItem for this master ID
-    const mainBranchItem = await db
-      .select()
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, mainBranchId),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
-      .limit(1)
-
-    const mainCurrentItemId = mainBranchItem[0]?.currentItemId
-    if (!mainCurrentItemId) {
-      return null
-    }
-
-    // If main's current item is different from our base, there was a change
-    if (mainCurrentItemId !== baseItemId) {
-      const mainItem = await db
-        .select()
-        .from(items)
-        .where(eq(items.id, mainCurrentItemId))
+    const dbc = tx ?? db
+    const mainItemId = (
+      await dbc
+        .select({ currentItemId: branchItems.currentItemId })
+        .from(branchItems)
+        .where(
+          and(
+            eq(branchItems.branchId, mainBranchId),
+            eq(branchItems.itemMasterId, itemMasterId),
+          ),
+        )
         .limit(1)
+    ).at(0)?.currentItemId
+    if (mainItemId === baseItemId) return null
 
-      return mainItem.at(0) || null
+    const [base, ours, main] = await Promise.all([
+      ItemService.findById(baseItemId, tx),
+      ItemService.findById(currentItemId, tx),
+      mainItemId ? ItemService.findById(mainItemId, tx) : null,
+    ])
+
+    if (!main) {
+      // Main may never have tracked an item that is there all the same. It is
+      // gone only if the version that was current is marked so.
+      const deleted = (
+        await dbc
+          .select({ revision: items.revision })
+          .from(items)
+          .where(
+            and(
+              eq(items.masterId, itemMasterId),
+              eq(items.isCurrent, true),
+              eq(items.isDeleted, true),
+            ),
+          )
+          .limit(1)
+      ).at(0)
+      // Deleted here as well: the two agree
+      if (!deleted || branchItem.changeType === 'deleted') return null
+      return {
+        base,
+        ours,
+        main,
+        fields: [],
+        files: [],
+        lines: [],
+        standing: {
+          fieldName: 'item on main',
+          baseValue: base?.revision ?? deleted.revision,
+          ourValue: ours?.revision ?? null,
+          theirValue: 'deleted',
+        },
+      }
     }
 
-    return null
+    const [files, lines, states] = await Promise.all([
+      FileService.planMergeFromMain({
+        baseItemId,
+        ourItemId: currentItemId,
+        theirItemId: main.id,
+        branchId,
+        tx,
+      }),
+      planLinesFromMain({
+        baseItemId,
+        ourItemId: currentItemId,
+        theirItemId: main.id,
+        tx,
+      }),
+      release?.states.get(main.itemType) ??
+        LifecycleService.resolveActionStates(main.itemType),
+    ])
+    const fields = this.fieldsThatDiffer(
+      base as unknown as Record<string, unknown> | null,
+      main as unknown as Record<string, unknown>,
+    )
+    const standing =
+      base?.state !== main.state &&
+      main.state !== states.releaseState &&
+      main.state !== states.reviseState
+        ? {
+            fieldName: 'state',
+            baseValue: base?.state ?? null,
+            ourValue: ours?.state ?? null,
+            theirValue: main.state,
+          }
+        : null
+
+    return fields.length > 0 ||
+      files.length > 0 ||
+      lines.length > 0 ||
+      standing !== null
+      ? { base, ours, main, fields, files, lines, standing }
+      : null
+  }
+
+  /**
+   * The compared columns two versions differ in. An absent extension row and
+   * one whose columns are all null say the same thing.
+   */
+  private static fieldsThatDiffer(
+    one: Record<string, unknown> | null,
+    other: Record<string, unknown>,
+  ): Array<string> {
+    const ignored = new Set<string>(IGNORED_COMPARISON_FIELDS)
+    return [...new Set([...Object.keys(one ?? {}), ...Object.keys(other)])]
+      .filter((field) => !ignored.has(field))
+      .filter(
+        (field) =>
+          JSON.stringify(one?.[field] ?? null) !==
+          JSON.stringify(other[field] ?? null),
+      )
   }
 
   /**
@@ -549,45 +667,6 @@ export class ConflictDetectionService {
       ...fieldConflicts.filter((c) => c.fieldName !== 'manifestId'),
       ...perFile,
     ]
-  }
-
-  /**
-   * Three-way comparison of BOM structure.
-   *
-   * `mainDiverged` says main's structure moved away from the base at all,
-   * which is what makes it a concurrent modification the merge will refuse.
-   * `conflict` is set only when *both* sides restructured differently, which
-   * escalates it to a blocking field conflict.
-   */
-  private static async detectStructureConflict(
-    baseItemId: string | null,
-    ourItemId: string,
-    theirItemId: string,
-  ): Promise<{ mainDiverged: boolean; conflict?: FieldConflict }> {
-    if (!baseItemId) return { mainDiverged: false }
-
-    const [base, ours, theirs] = await Promise.all([
-      bomStructureOf(baseItemId),
-      bomStructureOf(ourItemId),
-      bomStructureOf(theirItemId),
-    ])
-
-    const weChanged = ours.signature !== base.signature
-    const theyChanged = theirs.signature !== base.signature
-
-    if (weChanged && theyChanged && ours.signature !== theirs.signature) {
-      return {
-        mainDiverged: true,
-        conflict: {
-          fieldName: 'BOM structure',
-          baseValue: describeBomStructure(base),
-          ourValue: describeBomStructure(ours),
-          theirValue: describeBomStructure(theirs),
-        },
-      }
-    }
-
-    return { mainDiverged: theyChanged }
   }
 
   /**
@@ -962,22 +1041,20 @@ export class ConflictDetectionService {
    * this exists to close: the *normal* case, an item revised on an ECO branch,
    * could never be rebased or pulled at all.
    *
-   * Only content moves. `VERSION_IDENTITY_COLUMNS` are excluded because a
-   * rebase re-bases a version, it does not re-identify one, and the merged
-   * record carries the base's identity by construction.
+   * `content` is without `VERSION_IDENTITY_COLUMNS`: a rebase re-bases a
+   * version, it does not re-identify one, and the merged record carries the
+   * base's identity by construction.
    */
   private static async applyMergedDataInPlace(
     tx: TransactionClient,
     workingCopy: { id: string; itemType: string },
-    mergedData: Record<string, unknown>,
+    content: Record<string, unknown>,
     userId: string,
   ): Promise<void> {
     const itemColumns = getTableColumns(items)
     const coreUpdate: Record<string, unknown> = {}
-    for (const [key, value] of Object.entries(mergedData)) {
-      if (key in itemColumns && !VERSION_IDENTITY_COLUMNS.has(key)) {
-        coreUpdate[key] = value
-      }
+    for (const [key, value] of Object.entries(content)) {
+      if (key in itemColumns) coreUpdate[key] = value
     }
     coreUpdate.modifiedAt = new Date()
     coreUpdate.modifiedBy = userId
@@ -991,7 +1068,7 @@ export class ConflictDetectionService {
     // nothing the insert path would have carried is dropped here.
     const typeHandler = getTypeHandler(workingCopy.itemType)
     if (typeHandler) {
-      const { itemId: _ignored, ...extFields } = mergedData
+      const { itemId: _ignored, ...extFields } = content
       await typeHandler.update(workingCopy.id, extFields, tx)
     }
   }
@@ -1025,10 +1102,10 @@ export class ConflictDetectionService {
       }
     }
 
-    // A rebase rewrites the branch's working copy, and it neither commits nor
-    // checks out, so nothing downstream would refuse an archived branch for
-    // it. Thrown rather than returned as a failed result: it is not a
-    // conflict anyone can resolve.
+    // A rebase rewrites the branch's working copy, which an archived branch
+    // does not allow. Its commit would be refused as well, but only once the
+    // conflicts had been answered. Thrown rather than returned as a failed
+    // result: it is not a conflict anyone can resolve.
     const branch = await BranchService.getById(bi.branchId)
     if (branch) {
       BranchService.assertNotArchived(branch, 'rebaseItem')
@@ -1060,20 +1137,15 @@ export class ConflictDetectionService {
       ourItem as unknown as Record<string, unknown>,
       newBase as unknown as Record<string, unknown>,
     )
-    const fileChanges = await FileService.planMergeFromMain({
-      baseItemId: bi.baseItemId,
-      ourItemId: ourItem.id,
-      theirItemId: newBaseItemId,
-      branchId: bi.branchId,
-    })
-    fieldConflicts.push(...fileConflictsIn(fileChanges))
+    const attached = await this.attachedChanges(bi, ourItem.id, newBaseItemId)
+    fieldConflicts.push(...conflictsIn(attached))
 
-    // A field left out of the resolutions takes main's value. A file may not:
-    // whichever one that dropped, nobody would have been asked.
-    const unansweredFile = fileChanges.some(
+    // A field left out of the resolutions takes main's value. A file or a line
+    // may not: whichever one that dropped, nobody would have been asked.
+    const unanswered = attached.some(
       (change) => change.conflict && !chosenSide(change, resolutions),
     )
-    if (fieldConflicts.length > 0 && (!resolutions || unansweredFile)) {
+    if (fieldConflicts.length > 0 && (!resolutions || unanswered)) {
       // Conflicts exist and no resolutions provided - return for manual resolution
       return {
         success: false,
@@ -1086,169 +1158,308 @@ export class ConflictDetectionService {
       }
     }
 
+    // Merge the fields: main's values, with the branch's changes on top
+    const mergedData: Record<string, unknown> = {
+      ...(newBase as unknown as Record<string, unknown>),
+    }
+    const ourChanges = this.getChangesFromBase(
+      oldBase as unknown as Record<string, unknown> | null,
+      ourItem as unknown as Record<string, unknown>,
+    )
+    for (const [field, value] of Object.entries(ourChanges)) {
+      const hasConflict = fieldConflicts.some((c) => c.fieldName === field)
+      if (!hasConflict) {
+        // No conflict - apply our change
+        mergedData[field] = value
+      } else if (resolutions && field in resolutions) {
+        // Conflict resolved - apply resolution
+        mergedData[field] = resolutions[field]
+      }
+      // If conflict and no resolution, keep newBase value
+    }
+    const copy = await this.planWorkingCopy(bi, ourItem, mergedData)
+
     // Apply rebase (repeatable read to prevent phantom reads during conflict resolution)
-    return await db.transaction(
+    const written = await db.transaction(
       async (tx) => {
         // Again under the row's lock: main or the checkout may have moved
         await assertMainsCurrentVersion(branchItemId, newBaseItemId, userId, tx)
 
-        // Create new working copy with merged values
-        const mergedData: Record<string, unknown> = {
-          ...(newBase as unknown as Record<string, unknown>),
-        }
-
-        // Apply our changes that don't conflict
-        const ourChanges = this.getChangesFromBase(
-          oldBase as unknown as Record<string, unknown> | null,
-          ourItem as unknown as Record<string, unknown>,
-        )
-
-        for (const [field, value] of Object.entries(ourChanges)) {
-          const hasConflict = fieldConflicts.some((c) => c.fieldName === field)
-          if (!hasConflict) {
-            // No conflict - apply our change
-            mergedData[field] = value
-          } else if (resolutions && field in resolutions) {
-            // Conflict resolved - apply resolution
-            mergedData[field] = resolutions[field]
-          }
-          // If conflict and no resolution, keep newBase value
-        }
-
-        // The branch already has its own working copy in the normal case
-        // (createRevisionWorkingCopy mints one when the item joins the ECO).
-        // Update it; do not insert a second row carrying the same working
-        // revision, which the items unique constraint rejects.
-        if (this.isBranchWorkingCopy(bi, ourItem)) {
-          await this.applyMergedDataInPlace(tx, ourItem, mergedData, userId)
-
-          // The working copy already owns the branch's files and edges, so
-          // only what main released since is brought in.
-          await FileService.mergeFilesFromMain({
-            baseItemId: bi.baseItemId,
-            ourItemId: ourItem.id,
-            theirItemId: newBaseItemId,
-            targetItemId: ourItem.id,
-            branchId: bi.branchId,
-            userId,
-            sideOf: (change) => chosenSide(change, resolutions),
-            tx,
-          })
-
-          // currentItemId is unchanged — the row it names is the row just
-          // written. Only the base moves.
-          await tx
-            .update(branchItems)
-            .set({ baseItemId: newBaseItemId })
-            .where(eq(branchItems.id, branchItemId))
-
-          return {
-            success: true,
-            itemMasterId: bi.itemMasterId,
-            newBaseItemId,
-            autoMerged: fieldConflicts.length === 0,
-            manualResolutionRequired: false,
-            fieldConflicts: [],
-          }
-        }
-
-        // Plain-checkout shape: currentItemId is still the shared released
-        // row, which belongs to main. Mint the branch's working copy.
-        //
-        // The branch-scoped working revision is what the merge recognises as
-        // an unreleased copy; a literal 'DRAFT' sent it down the legacy path
-        // where it minted a revision from that marker text.
-        const newWorkingCopy = takeFirst(
-          await tx
-            .insert(items)
-            .values({
-              ...(mergedData as typeof items.$inferInsert),
-              id: undefined,
-              masterId: bi.itemMasterId,
-              revision: RevisionService.getWorkingRevision(bi.branchId),
-              isCurrent: false,
-              modifiedAt: new Date(),
-              modifiedBy: userId,
-            })
-            .returning(),
-        )
-
-        // The merged record carries extension fields (weight, manifestId,
-        // ...) that the items insert drops. Without this the rebased copy
-        // loses all type-specific data.
-        const typeHandler = getTypeHandler(newWorkingCopy.itemType)
-        if (typeHandler) {
-          const { itemId: _ignored, ...extFields } = mergedData
-          await typeHandler.insert(newWorkingCopy.id, extFields, tx)
-          // The extension *row* is the merged data, so this deliberately does
-          // not go through `copyTypeSpecificData`. Content a type keeps in
-          // child tables is not part of that merge and still has to be
-          // carried, from the copy being rebased — the same authority the
-          // files and relationships below are taken from.
-          await typeHandler.copyChildren?.(ourItem.id, newWorkingCopy.id, tx)
-        }
-
-        // Rebase mints a version row like every other step that does, so the
-        // copy starts with no files unless they are carried. They come from
-        // the copy being rebased, because sourcing them from the new base
-        // would silently discard files uploaded during the ECO. What main
-        // released since is then merged in on top.
-        await FileService.copyFilesToItem({
-          sourceItemId: ourItem.id,
-          targetItemId: newWorkingCopy.id,
-          visibleOn: { branchId: bi.branchId },
-          branchId: bi.branchId,
-          tx,
-        })
-        await FileService.mergeFilesFromMain({
-          baseItemId: bi.baseItemId,
-          ourItemId: ourItem.id,
-          theirItemId: newBaseItemId,
-          targetItemId: newWorkingCopy.id,
-          branchId: bi.branchId,
-          userId,
+        return await this.writeWorkingCopy({
+          branchItem: bi,
+          ourItem,
+          mainItem: newBase,
+          copy,
           sideOf: (change) => chosenSide(change, resolutions),
-          tx,
-        })
-
-        // Relationships are branch content exactly like files: the copy being
-        // rebased is the authority on the structure (lines added, re-counted
-        // or deleted during the ECO), and the merge releases the copy's edges
-        // as the item's structure. Sourcing them from the new base would
-        // silently discard every structure edit made on the branch.
-        await ItemRelationshipService.copyRelationshipsToItem({
-          sourceItemId: ourItem.id,
-          targetItemId: newWorkingCopy.id,
+          message: `Rebased ${ourItem.itemType} ${ourItem.itemNumber} onto main (${newBase.revision})`,
           userId,
           tx,
         })
-
-        // Update branch item
-        await tx
-          .update(branchItems)
-          .set({
-            currentItemId: newWorkingCopy.id,
-            baseItemId: newBaseItemId,
-          })
-          .where(eq(branchItems.id, branchItemId))
-
-        return {
-          success: true,
-          itemMasterId: bi.itemMasterId,
-          newBaseItemId,
-          autoMerged: fieldConflicts.length === 0,
-          manualResolutionRequired: false,
-          fieldConflicts: [],
-        }
       },
       { isolationLevel: 'repeatable read' },
     )
+    ThreadCacheService.invalidateForItemsSoon(written.touchedItemIds)
+
+    return {
+      success: true,
+      itemMasterId: bi.itemMasterId,
+      newBaseItemId,
+      autoMerged: fieldConflicts.length === 0,
+      manualResolutionRequired: false,
+      fieldConflicts: [],
+    }
+  }
+
+  /** The files and the relationship lines main changed under a branch item. */
+  private static async attachedChanges(
+    branchItem: typeof branchItems.$inferSelect,
+    ourItemId: string,
+    mainItemId: string,
+  ): Promise<Array<AttachedChange>> {
+    const versions = {
+      baseItemId: branchItem.baseItemId,
+      ourItemId,
+      theirItemId: mainItemId,
+    }
+    const [files, lines] = await Promise.all([
+      FileService.planMergeFromMain({
+        ...versions,
+        branchId: branchItem.branchId,
+      }),
+      planLinesFromMain(versions),
+    ])
+    return [...files, ...lines]
+  }
+
+  /**
+   * The working copy a rebase or a pull will leave behind, worked out before
+   * their transaction opens: the content it holds, whether it exists already,
+   * and the field changes its commit records.
+   *
+   * Two shapes. The branch has its own copy in the normal case
+   * (`createRevisionWorkingCopy` mints one when the item joins the change
+   * order), and that row is written; a second row with this branch's working
+   * revision would break the items unique constraint. After a plain checkout
+   * `currentItemId` still names the released row, which belongs to main, and
+   * the copy has to be minted, as a first save would mint it: at the working
+   * revision, in the lifecycle's initial state.
+   */
+  private static async planWorkingCopy(
+    branchItem: typeof branchItems.$inferSelect,
+    ourItem: PersistedItem,
+    mergedData: Record<string, unknown>,
+  ): Promise<{
+    data: Record<string, unknown>
+    inPlace: boolean
+    fieldChanges: Array<FieldChange>
+  }> {
+    const ours = ourItem as unknown as Record<string, unknown>
+    const inPlace = this.isBranchWorkingCopy(branchItem, ourItem)
+    const data = inPlace
+      ? Object.fromEntries(
+          Object.entries(mergedData).filter(
+            ([key]) => !VERSION_IDENTITY_COLUMNS.has(key),
+          ),
+        )
+      : {
+          ...mergedData,
+          // The branch-scoped working revision is what the merge recognises as
+          // an unreleased copy; a literal 'DRAFT' sent it down the legacy path
+          // where it minted a revision from that marker text.
+          revision: RevisionService.getWorkingRevision(branchItem.branchId),
+          state: await LifecycleService.getInitialStateId(ourItem.itemType),
+        }
+    return {
+      data,
+      inPlace,
+      fieldChanges: await expandSourceFieldChanges(
+        ourItem.itemType,
+        computeFieldChanges(ours, { ...ours, ...data }, ourItem.itemType),
+      ),
+    }
+  }
+
+  /**
+   * Write what a rebase or a pull merged: the content, the files and the
+   * relationship lines, on the branch's working copy, with main's version as
+   * its base from here on.
+   *
+   * The copy is an ordinary one afterwards, whichever way it came about. The
+   * branch row says 'modified', because a row without a change type is neither
+   * shown nor released, and the next save on it would mint a second copy.
+   */
+  private static async writeWorkingCopy(args: {
+    branchItem: typeof branchItems.$inferSelect
+    ourItem: PersistedItem
+    mainItem: PersistedItem
+    copy: {
+      data: Record<string, unknown>
+      inPlace: boolean
+      fieldChanges: Array<FieldChange>
+    }
+    sideOf: (change: AttachedChange) => FileMergeSide | null
+    message: string
+    userId: string
+    tx: TransactionClient
+  }): Promise<{ itemId: string; touchedItemIds: Array<string> }> {
+    const { branchItem, ourItem, mainItem, copy, sideOf, userId, tx } = args
+    const { baseItemId, branchId } = branchItem
+
+    // What goes in was worked out before the transaction. If the copy was
+    // saved, or rebased by somebody else, since then, writing it would undo
+    // that.
+    const [held] = await tx
+      .select({
+        currentItemId: branchItems.currentItemId,
+        baseItemId: branchItems.baseItemId,
+        modifiedAt: items.modifiedAt,
+      })
+      .from(branchItems)
+      .innerJoin(items, eq(items.id, branchItems.currentItemId))
+      .where(eq(branchItems.id, branchItem.id))
+      .for('update', { of: branchItems })
+    if (
+      held?.currentItemId !== ourItem.id ||
+      held.baseItemId !== baseItemId ||
+      held.modifiedAt.getTime() !== ourItem.modifiedAt.getTime()
+    ) {
+      throw new ConflictError(
+        `${ourItem.itemNumber} was changed on the branch in the meantime. Look at it again, then repeat this`,
+        { operation: 'writeWorkingCopy' },
+      )
+    }
+
+    let itemId = ourItem.id
+    if (copy.inPlace) {
+      await this.applyMergedDataInPlace(tx, ourItem, copy.data, userId)
+    } else {
+      itemId = await this.mintWorkingCopy(tx, branchItem, ourItem, copy.data, {
+        userId,
+      })
+    }
+
+    // The copy holds the branch's own files and lines, uploads and edits made
+    // during the change order included. What main released since is merged in.
+    await FileService.mergeFilesFromMain({
+      baseItemId,
+      ourItemId: ourItem.id,
+      theirItemId: mainItem.id,
+      targetItemId: itemId,
+      branchId,
+      userId,
+      sideOf,
+      tx,
+    })
+    const lines = await mergeLinesFromMain({
+      baseItemId,
+      workingCopy: { ...ourItem, id: itemId },
+      theirItemId: mainItem.id,
+      branchId,
+      userId,
+      sideOf,
+      tx,
+    })
+
+    await tx
+      .update(branchItems)
+      .set({
+        currentItemId: itemId,
+        baseItemId: mainItem.id,
+        changeType: branchItem.changeType ?? 'modified',
+      })
+      .where(eq(branchItems.id, branchItem.id))
+
+    const commit = await CommitService.create(
+      {
+        branchId,
+        message: args.message,
+        itemChanges: [
+          {
+            itemId,
+            changeType: 'modified',
+            previousItemId: copy.inPlace ? undefined : ourItem.id,
+            fieldChanges: [...copy.fieldChanges, ...lines.fieldChanges],
+          },
+        ],
+      },
+      userId,
+      tx,
+    )
+    await tx
+      .update(items)
+      .set({ commitId: commit.id })
+      .where(eq(items.id, itemId))
+
+    return { itemId, touchedItemIds: [itemId, ...lines.targetIds] }
+  }
+
+  /**
+   * Mint the branch's working copy of an item it has only checked out.
+   * Returns its id.
+   */
+  private static async mintWorkingCopy(
+    tx: TransactionClient,
+    branchItem: typeof branchItems.$inferSelect,
+    ourItem: PersistedItem,
+    data: Record<string, unknown>,
+    { userId }: { userId: string },
+  ): Promise<string> {
+    const { branchId } = branchItem
+    const newWorkingCopy = takeFirst(
+      await tx
+        .insert(items)
+        .values({
+          ...(data as typeof items.$inferInsert),
+          id: undefined,
+          masterId: branchItem.itemMasterId,
+          isCurrent: false,
+          modifiedAt: new Date(),
+          modifiedBy: userId,
+        })
+        .returning(),
+    )
+
+    // The merged record carries extension fields (weight, manifestId,
+    // ...) that the items insert drops. Without this the rebased copy
+    // loses all type-specific data.
+    const typeHandler = getTypeHandler(newWorkingCopy.itemType)
+    if (typeHandler) {
+      const { itemId: _ignored, ...extFields } = data
+      await typeHandler.insert(newWorkingCopy.id, extFields, tx)
+      // The extension *row* is the merged data, so this deliberately does
+      // not go through `copyTypeSpecificData`. Content a type keeps in
+      // child tables is not part of that merge and still has to be
+      // carried, from the copy being rebased — the same authority the
+      // files and relationships below are taken from.
+      await typeHandler.copyChildren?.(ourItem.id, newWorkingCopy.id, tx)
+    }
+
+    // Minting a version row starts it with no files and no lines unless they
+    // are carried, like every other step that mints one. They come from the
+    // copy being rebased, because sourcing them from the new base would
+    // silently discard what was uploaded and edited during the change order.
+    await FileService.copyFilesToItem({
+      sourceItemId: ourItem.id,
+      targetItemId: newWorkingCopy.id,
+      visibleOn: { branchId },
+      branchId,
+      tx,
+    })
+    await ItemRelationshipService.copyRelationshipsToItem({
+      sourceItemId: ourItem.id,
+      targetItemId: newWorkingCopy.id,
+      userId,
+      tx,
+    })
+    return newWorkingCopy.id
   }
 
   /**
    * Pull all changes from main into a branch item's working copy.
    * Unlike rebaseItem which does three-way merge, this simply accepts all of main's
    * field values (main always wins). Used for non-conflicting concurrent modifications.
+   * Files and relationship lines are merged as a rebase merges them, and one that
+   * both sides changed is refused: a pull has no way to ask which to keep.
    *
    * @param branchItemId - The branch item to update
    * @param mainItemId - The current item on main to pull from
@@ -1304,14 +1515,10 @@ export class ConflictDetectionService {
     }
 
     // Main wins on fields, and nothing is lost by it that main does not have.
-    // A file changed on both sides is different: either answer drops one.
-    const contested = fileConflictsIn(
-      await FileService.planMergeFromMain({
-        baseItemId: bi.baseItemId,
-        ourItemId: ourItem.id,
-        theirItemId: mainItemId,
-        branchId: bi.branchId,
-      }),
+    // A file or a line changed on both sides is different: either answer drops
+    // one.
+    const contested = conflictsIn(
+      await this.attachedChanges(bi, ourItem.id, mainItemId),
     )
     if (contested.length > 0) {
       return {
@@ -1321,127 +1528,37 @@ export class ConflictDetectionService {
       }
     }
 
+    // Main's data, whole: main wins for all fields
+    const copy = await this.planWorkingCopy(bi, ourItem, {
+      ...(mainItem as unknown as Record<string, unknown>),
+    })
+
     // Apply pull within a transaction (repeatable read to prevent phantom reads)
-    return await db.transaction(
+    const written = await db.transaction(
       async (tx) => {
         // Again under the row's lock: main or the checkout may have moved
         await assertMainsCurrentVersion(branchItemId, mainItemId, userId, tx)
 
-        // Create new working copy that starts with main's values
-        // but preserves our non-conflicting changes
-        const mainData = mainItem as unknown as Record<string, unknown>
-
-        // Start with main's data (main wins for all fields)
-        const mergedData: Record<string, unknown> = { ...mainData }
-
-        // Same two shapes as rebaseItem, and the same reason: inserting a
-        // second row with this branch's working revision collides on the
-        // items unique constraint whenever the working copy already exists.
-        if (this.isBranchWorkingCopy(bi, ourItem)) {
-          await this.applyMergedDataInPlace(tx, ourItem, mergedData, userId)
-
-          // Relationships stay where they are, and main's files are merged in
-          // — see rebaseItem.
-          await FileService.mergeFilesFromMain({
-            baseItemId: bi.baseItemId,
-            ourItemId: ourItem.id,
-            theirItemId: mainItemId,
-            targetItemId: ourItem.id,
-            branchId: bi.branchId,
-            userId,
-            sideOf: () => null,
-            tx,
-          })
-          await tx
-            .update(branchItems)
-            .set({ baseItemId: mainItemId })
-            .where(eq(branchItems.id, branchItemId))
-
-          return {
-            success: true,
-            itemMasterId: bi.itemMasterId,
-            newItemId: ourItem.id,
-          }
-        }
-
-        // Create new item version with merged data
-        const newWorkingCopy = takeFirst(
-          await tx
-            .insert(items)
-            .values({
-              ...(mergedData as typeof items.$inferInsert),
-              id: undefined, // Generate new ID
-              masterId: bi.itemMasterId,
-              // Branch-scoped working revision - see rebaseItem
-              revision: RevisionService.getWorkingRevision(bi.branchId),
-              isCurrent: false,
-              modifiedAt: new Date(),
-              modifiedBy: userId,
-            })
-            .returning(),
-        )
-
-        // Extension fields would be dropped by the items insert
-        const typeHandler = getTypeHandler(newWorkingCopy.itemType)
-        if (typeHandler) {
-          const { itemId: _ignored, ...extFields } = mergedData
-          await typeHandler.insert(newWorkingCopy.id, extFields, tx)
-          // The extension *row* is the merged data, so this deliberately does
-          // not go through `copyTypeSpecificData`. Content a type keeps in
-          // child tables is not part of that merge and still has to be
-          // carried, from the copy being rebased — the same authority the
-          // files and relationships below are taken from.
-          await typeHandler.copyChildren?.(ourItem.id, newWorkingCopy.id, tx)
-        }
-
-        // Main wins on fields here, but not on files: taking main's alone
-        // would delete whatever was uploaded on the branch with no way to get
-        // it back. The branch's come across, and main's are merged in.
-        await FileService.copyFilesToItem({
-          sourceItemId: ourItem.id,
-          targetItemId: newWorkingCopy.id,
-          visibleOn: { branchId: bi.branchId },
-          branchId: bi.branchId,
-          tx,
-        })
-        await FileService.mergeFilesFromMain({
-          baseItemId: bi.baseItemId,
-          ourItemId: ourItem.id,
-          theirItemId: mainItemId,
-          targetItemId: newWorkingCopy.id,
-          branchId: bi.branchId,
-          userId,
+        return await this.writeWorkingCopy({
+          branchItem: bi,
+          ourItem,
+          mainItem,
+          copy,
           sideOf: () => null,
-          tx,
-        })
-
-        // Same for relationships: branch content, not a three-way-compared
-        // field, so they come from the branch copy — the merge releases the
-        // copy's edges as the item's structure.
-        await ItemRelationshipService.copyRelationshipsToItem({
-          sourceItemId: ourItem.id,
-          targetItemId: newWorkingCopy.id,
+          message: `Pulled ${ourItem.itemType} ${ourItem.itemNumber} from main (${mainItem.revision})`,
           userId,
           tx,
         })
-
-        // Update branch item to point to new working copy and new base
-        await tx
-          .update(branchItems)
-          .set({
-            currentItemId: newWorkingCopy.id,
-            baseItemId: mainItemId, // Main's item is now our base
-          })
-          .where(eq(branchItems.id, branchItemId))
-
-        return {
-          success: true,
-          itemMasterId: bi.itemMasterId,
-          newItemId: newWorkingCopy.id,
-        }
       },
       { isolationLevel: 'repeatable read' },
     )
+    ThreadCacheService.invalidateForItemsSoon(written.touchedItemIds)
+
+    return {
+      success: true,
+      itemMasterId: bi.itemMasterId,
+      newItemId: written.itemId,
+    }
   }
 
   /**

@@ -31,7 +31,7 @@ import { computeFieldChanges } from './CheckoutService'
 import { CommitService } from './CommitService'
 import { LifecycleService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
-import { assertMainsCurrentVersion } from './main-version'
+import { assertMainsCurrentVersion, mainVersions } from './main-version'
 import { ThreadCacheService } from './ThreadCacheService'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
@@ -336,14 +336,23 @@ export class ConflictDetectionService {
         ),
       )
 
+    // Newly added items can't conflict with main
+    const comparable = branchModifications.filter(
+      ({ branchItem }) => branchItem.changeType !== 'added',
+    )
+    const onMain = await mainVersions(
+      branch.designId,
+      comparable.map(({ branchItem }) => branchItem.itemMasterId),
+    )
+
     // For each modified item, check if main has changed since branch was created
-    for (const { branchItem, currentItem } of branchModifications) {
+    for (const { branchItem, currentItem } of comparable) {
       if (!currentItem || !branchItem.currentItemId) continue
 
-      // Skip newly added items - they can't conflict with main
-      if (branchItem.changeType === 'added') continue
-
-      const mainChanges = await this.changesOnMain(branchItem, mainBranch.id)
+      const mainChanges = await this.changesOnMain(
+        branchItem,
+        onMain.get(branchItem.itemMasterId),
+      )
 
       if (mainChanges) {
         const {
@@ -471,8 +480,10 @@ export class ConflictDetectionService {
    * leaves a version in does: main has retired the item, or moved it on by
    * hand, and the branch's release would put it back into service.
    *
-   * `release` is for the release, which asks inside its own transaction and has
-   * resolved the lifecycles before it opened it.
+   * `onMain` is the version main holds now (`mainVersions`), looked up by the
+   * caller for all of its items at once. `release` is for the release, which
+   * asks inside its own transaction and has resolved the lifecycles before it
+   * opened it.
    */
   static async changesOnMain(
     branchItem: Pick<
@@ -483,7 +494,7 @@ export class ConflictDetectionService {
       | 'currentItemId'
       | 'changeType'
     >,
-    mainBranchId: string,
+    onMain: { id: string } | undefined,
     release?: {
       tx: TransactionClient
       states: ReadonlyMap<string, ResolvedActionStates>
@@ -495,29 +506,17 @@ export class ConflictDetectionService {
     if (!baseItemId || !currentItemId) return null
 
     const dbc = tx ?? db
-    const mainItemId = (
-      await dbc
-        .select({ currentItemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, mainBranchId),
-            eq(branchItems.itemMasterId, itemMasterId),
-          ),
-        )
-        .limit(1)
-    ).at(0)?.currentItemId
-    if (mainItemId === baseItemId) return null
+    if (onMain?.id === baseItemId) return null
 
     const [base, ours, main] = await Promise.all([
       ItemService.findById(baseItemId, tx),
       ItemService.findById(currentItemId, tx),
-      mainItemId ? ItemService.findById(mainItemId, tx) : null,
+      onMain ? ItemService.findById(onMain.id, tx) : null,
     ])
 
     if (!main) {
-      // Main may never have tracked an item that is there all the same. It is
-      // gone only if the version that was current is marked so.
+      // Gone only if the version that was current is marked so: an item may
+      // also have left the design, or never have been on main.
       const deleted = (
         await dbc
           .select({ revision: items.revision })

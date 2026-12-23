@@ -20,29 +20,17 @@
  * answer. Nothing here takes a transaction: a checkout is its own.
  */
 
-import {
-  and,
-  eq,
-  inArray,
-  isNull,
-  like,
-  ne,
-  not,
-  notExists,
-  or,
-  sql,
-} from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
+import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
-import { branchItems, branches, itemRelationships, items } from '../db/schema'
+import { branchItems, itemRelationships, items } from '../db/schema'
 import { AppError, NotFoundError, ValidationError } from '../errors'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { serviceLogger } from '../logging/logger'
-import { RevisionService } from './RevisionService'
 import { BranchService } from './BranchService'
 import { CheckoutService } from './CheckoutService'
+import { currentOnMain } from './main-version'
 import type { SQL } from 'drizzle-orm'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
 
@@ -77,38 +65,6 @@ export async function resolveEditContext(
 
 /** Values per query, well under Postgres's 65,535 bind parameters. */
 const LOOKUP_CHUNK = 10_000
-
-const addedElsewhere = alias(branchItems, 'added_elsewhere')
-
-/**
- * Rows of `items` that are main's current versions.
- *
- * `isCurrent` alone does not say so: an item created on a branch is current
- * from the start. Until its branch merges, it is told from main's by the
- * branch's working revision, or by the branch that still tracks it as added.
- */
-function currentOnMain(): SQL {
-  return and(
-    eq(items.isCurrent, true),
-    not(like(items.revision, '-_%')),
-    or(
-      ne(items.revision, RevisionService.getUnreleasedRevision()),
-      notExists(
-        db
-          .select({ id: addedElsewhere.id })
-          .from(addedElsewhere)
-          .innerJoin(branches, eq(addedElsewhere.branchId, branches.id))
-          .where(
-            and(
-              eq(addedElsewhere.currentItemId, items.id),
-              eq(addedElsewhere.changeType, 'added'),
-              ne(branches.branchType, 'main'),
-            ),
-          ),
-      ),
-    ),
-  )!
-}
 
 /**
  * The version of each matching item a context sees: what its branch tracks,

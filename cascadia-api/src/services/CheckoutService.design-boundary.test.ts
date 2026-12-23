@@ -610,7 +610,7 @@ describe('a branch holds the items of its own design', () => {
 
   describe('createUsageSubtree', () => {
     it('refuses a branch of another design than the one it adds to', async () => {
-      await expectRefused(() =>
+      await expectNoSuchItem(() =>
         UsageService.createUsageSubtree(
           { rootItemId: ownPart.id, targetDesignId: otherDesignId, branchId },
           userId,

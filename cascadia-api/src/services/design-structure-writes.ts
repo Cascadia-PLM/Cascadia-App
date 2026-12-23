@@ -13,11 +13,11 @@
  * transaction.
  */
 
-import { and, desc, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
-import { branchItems, branches, itemRelationships, items } from '../db/schema'
+import { branchItems, itemRelationships, items } from '../db/schema'
 import {
   BranchProtectionError,
   ConflictError,
@@ -30,6 +30,8 @@ import { ItemRelationshipService } from '../items/services/ItemRelationshipServi
 import { ItemService } from '../items/services/ItemService'
 import { BranchService } from './BranchService'
 import { assertBranchAcceptsNewItems } from './CheckoutService'
+import { mainVersions } from './main-version'
+import type { branches } from '../db/schema'
 
 type ItemRow = typeof items.$inferSelect
 type Line = typeof itemRelationships.$inferSelect
@@ -111,55 +113,28 @@ async function readOnTarget(
   target: StructureTarget,
   masterId: string,
 ): Promise<Reading> {
-  const tracking = await db
+  const mainRow =
+    (await mainVersions(target.designId, [masterId])).get(masterId) ?? null
+  if (target.onMain) return { row: mainRow, mainRow, tracked: null }
+
+  const [own] = await db
     .select({
-      itemId: branchItems.currentItemId,
-      baseItemId: branchItems.baseItemId,
       changeType: branchItems.changeType,
       checkedOutBy: branchItems.checkedOutBy,
-      branchId: branches.id,
-      branchType: branches.branchType,
+      item: items,
     })
     .from(branchItems)
-    .innerJoin(branches, eq(branchItems.branchId, branches.id))
-    .where(eq(branchItems.itemMasterId, masterId))
-  const versions = await db
-    .select()
-    .from(items)
+    .leftJoin(items, and(eq(items.id, branchItems.currentItemId), notDeleted()))
     .where(
       and(
-        eq(items.masterId, masterId),
-        eq(items.designId, target.designId),
-        notDeleted(),
+        eq(branchItems.branchId, target.branch.id),
+        eq(branchItems.itemMasterId, masterId),
       ),
     )
-    .orderBy(desc(items.isCurrent), desc(items.modifiedAt), items.id)
-  const versionOf = (tracked: { itemId: string | null }) =>
-    versions.find((version) => version.id === tracked.itemId) ?? null
-
-  // Main tracks what a release or a copy put there; an item created straight
-  // under the design it does not, and then main's is the version that no
-  // branch has made for itself.
-  const onMain = tracking.find((t) => t.branchType === BRANCH_TYPES.main)
-  const ofBranches = new Set(
-    tracking
-      .filter(
-        (t) =>
-          t.changeType === 'added' ||
-          (t.changeType !== null && t.itemId !== t.baseItemId),
-      )
-      .map((t) => t.itemId),
-  )
-  const mainRow = onMain
-    ? versionOf(onMain)
-    : (versions.find((version) => !ofBranches.has(version.id)) ?? null)
-
-  const tracked = target.onMain
-    ? undefined
-    : tracking.find((t) => t.branchId === target.branch.id)
-  if (!tracked) return { row: mainRow, mainRow, tracked: null }
+  if (!own) return { row: mainRow, mainRow, tracked: null }
+  const { item, ...tracked } = own
   return {
-    row: tracked.changeType === 'deleted' ? null : versionOf(tracked),
+    row: tracked.changeType === 'deleted' ? null : item,
     mainRow,
     tracked,
   }

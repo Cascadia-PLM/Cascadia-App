@@ -57,6 +57,7 @@ import {
 } from './design-boundary'
 import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
+import { mainVersions } from './main-version'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -2079,7 +2080,7 @@ export class ChangeOrderMergeService {
             const concurrentConflicts =
               await this.detectConcurrentModifications(
                 changedItems,
-                mainBranch.id,
+                mainBranch.designId,
                 { tx, states: lifecycleStateCache },
               )
             if (concurrentConflicts.length > 0) {
@@ -2849,44 +2850,31 @@ export class ChangeOrderMergeService {
    * `mergeBranchToMain` re-runs it as the first statement inside its
    * serializable transaction — the only read whose answer cannot go stale
    * before the merge commits. The items main has left alone, which are most of
-   * them, cost one query between them, because the in-transaction call holds
+   * them, cost one lookup between them, because the in-transaction call holds
    * the release's locks while it runs.
    */
   private static async detectConcurrentModifications(
     changedBranchItems: Array<typeof branchItems.$inferSelect>,
-    mainBranchId: string,
+    designId: string,
     release?: Parameters<typeof ConflictDetectionService.changesOnMain>[2],
   ): Promise<Array<MergeConflict>> {
-    const dbc = release?.tx ?? db
-
-    // Only items with a base can have diverged from it; added items have none.
-    const withBase = changedBranchItems.filter((bi) => bi.baseItemId !== null)
-    if (withBase.length === 0) return []
-
-    const mainRows = await dbc
-      .select()
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, mainBranchId),
-          inArray(
-            branchItems.itemMasterId,
-            withBase.map((bi) => bi.itemMasterId),
-          ),
-        ),
-      )
-    const mainByMaster = new Map(
-      mainRows.map((r) => [r.itemMasterId, r.currentItemId]),
+    // Only an item taken from main can have been overtaken there. A usage
+    // brought in on the branch names itself as its base.
+    const taken = changedBranchItems.filter(
+      (bi) => bi.baseItemId !== null && bi.changeType !== 'added',
+    )
+    if (taken.length === 0) return []
+    const onMain = await mainVersions(
+      designId,
+      taken.map((bi) => bi.itemMasterId),
+      release?.tx,
     )
 
     const conflicts: Array<MergeConflict> = []
-    for (const bi of withBase) {
-      // Main moved iff its current version is no longer the branch's base
-      if (mainByMaster.get(bi.itemMasterId) === bi.baseItemId) continue
-
+    for (const bi of taken) {
       const changes = await ConflictDetectionService.changesOnMain(
         bi,
-        mainBranchId,
+        onMain.get(bi.itemMasterId),
         release,
       )
       if (!changes) continue
@@ -3002,7 +2990,7 @@ export class ChangeOrderMergeService {
       conflicts.push(
         ...(await this.detectConcurrentModifications(
           changedItems.map((ci) => ci.branchItem),
-          mainBranch.id,
+          mainBranch.designId,
         )),
       )
     }
@@ -3023,20 +3011,11 @@ export class ChangeOrderMergeService {
   private static async linesReleaseChanges(
     itemMasterId: string,
     branchVersionId: string,
-    mainBranchId: string,
+    designId: string,
   ): Promise<Array<ReleaseLineChange>> {
-    const mainVersionId = (
-      await db
-        .select({ itemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, mainBranchId),
-            eq(branchItems.itemMasterId, itemMasterId),
-          ),
-        )
-        .limit(1)
-    ).at(0)?.itemId
+    const mainVersionId = (await mainVersions(designId, [itemMasterId])).get(
+      itemMasterId,
+    )?.id
     if (!mainVersionId) return []
     const lines = await linesOf([mainVersionId, branchVersionId])
     return linesLost(
@@ -3210,7 +3189,7 @@ export class ChangeOrderMergeService {
                 lineChanges: await this.linesReleaseChanges(
                   branchItem.itemMasterId,
                   item.id,
-                  mainBranch.id,
+                  mainBranch.designId,
                 ),
               }
             : {}),

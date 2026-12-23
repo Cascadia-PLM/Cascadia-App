@@ -105,14 +105,13 @@ export async function visibleUsage(
   context: EditContext | null,
 ): Promise<ItemRow | undefined> {
   if (!context) return undefined
-  const usages = await UsageService.getUsagesOfDefinition(definitionId, {
-    designId: context.designId,
-  })
-  const visible = await visibleItemsByMaster(
-    context,
-    usages.map((usage) => usage.masterId),
+  return (
+    (await UsageService.findUsageInDesign(
+      definitionId,
+      context.designId,
+      context.branchId,
+    )) ?? undefined
   )
-  return visible.values().next().value
 }
 
 /** An item and everything beneath it: what copying it in would read. */

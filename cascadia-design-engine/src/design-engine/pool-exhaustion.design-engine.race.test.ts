@@ -125,10 +125,10 @@ describePoolScenarios(pool, [
     arrange: async (scope, callers) => {
       const sessions = await series(callers, () => createSession(scope))
       return sessions.map((session) => async () => {
-        const result = await MaterializationService.execute(
-          session,
-          scope.user.id,
-        )
+        const result = await MaterializationService.execute(session, {
+          userId: scope.user.id,
+          keyScope: null,
+        })
         pool.trackDesign(result.designId)
         expect(result.createdItems).toHaveLength(3)
       })
@@ -143,10 +143,10 @@ describePoolScenarios(pool, [
         return createSession(scope, designId)
       })
       return sessions.map((session) => async () => {
-        const result = await MaterializationService.execute(
-          session,
-          scope.user.id,
-        )
+        const result = await MaterializationService.execute(session, {
+          userId: scope.user.id,
+          keyScope: null,
+        })
         expect(result.createdItems).toHaveLength(3)
       })
     },

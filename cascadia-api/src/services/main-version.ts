@@ -1,19 +1,140 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq } from 'drizzle-orm'
+/**
+ * What main holds of an item. The one answer to that question for the writers
+ * that compare a branch with main, or start a branch's copy from it.
+ */
+
+import {
+  and,
+  eq,
+  getTableColumns,
+  inArray,
+  like,
+  ne,
+  not,
+  notExists,
+  or,
+} from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
+import { notDeleted } from '../db/filters'
 import { branchItems, branches, items } from '../db/schema'
 import { ConflictError, ResourceLockedError, ValidationError } from '../errors'
+import { RevisionService } from './RevisionService'
+import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../db'
+
+type Client = TransactionClient | typeof db
+type ItemRow = typeof items.$inferSelect
+
+/** Values per query, well under Postgres's 65,535 bind parameters. */
+const LOOKUP_CHUNK = 10_000
+
+const addedElsewhere = alias(branchItems, 'added_elsewhere')
+
+/**
+ * Rows of `items` that are main's current versions.
+ *
+ * `isCurrent` alone does not say so: an item created on a branch is current
+ * from the start. Until its branch merges, it is told from main's by the
+ * branch's working revision, or by the branch that still tracks it as added.
+ */
+export function currentOnMain(client: Client = db): SQL {
+  return and(
+    eq(items.isCurrent, true),
+    not(like(items.revision, '-_%')),
+    or(
+      ne(items.revision, RevisionService.getUnreleasedRevision()),
+      notExists(
+        client
+          .select({ id: addedElsewhere.id })
+          .from(addedElsewhere)
+          .innerJoin(branches, eq(addedElsewhere.branchId, branches.id))
+          .where(
+            and(
+              eq(addedElsewhere.currentItemId, items.id),
+              eq(addedElsewhere.changeType, 'added'),
+              ne(branches.branchType, BRANCH_TYPES.main),
+            ),
+          ),
+      ),
+    ),
+  )!
+}
+
+/**
+ * The version main holds of each of these items, by master. One main does not
+ * hold is absent: it is deleted, belongs to another design now, or exists only
+ * on a branch.
+ *
+ * Main tracks what a release or a copy put there. An item created straight
+ * under the design it may never have tracked, and then the item's own current
+ * version is main's.
+ */
+export async function mainVersions(
+  designId: string,
+  masterIds: Iterable<string>,
+  client: Client = db,
+): Promise<Map<string, ItemRow>> {
+  const wanted = [...new Set(masterIds)]
+  const found = new Map<string, ItemRow>()
+  for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
+    const chunk = wanted.slice(i, i + LOOKUP_CHUNK)
+    const tracked = await client
+      .select({
+        masterId: branchItems.itemMasterId,
+        item: getTableColumns(items),
+      })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .leftJoin(
+        items,
+        and(
+          eq(items.id, branchItems.currentItemId),
+          // An item moved to another design leaves its row on main behind
+          eq(items.designId, branches.designId),
+          notDeleted(),
+        ),
+      )
+      .where(
+        and(
+          eq(branches.designId, designId),
+          eq(branches.branchType, BRANCH_TYPES.main),
+          inArray(branchItems.itemMasterId, chunk),
+        ),
+      )
+    for (const { masterId, item } of tracked) {
+      if (item) found.set(masterId, item)
+    }
+
+    const known = new Set(tracked.map((row) => row.masterId))
+    const untracked = chunk.filter((masterId) => !known.has(masterId))
+    if (untracked.length === 0) continue
+    const current = await client
+      .select()
+      .from(items)
+      .where(
+        and(
+          inArray(items.masterId, untracked),
+          eq(items.designId, designId),
+          notDeleted(),
+          currentOnMain(client),
+        ),
+      )
+    for (const item of current) found.set(item.masterId, item)
+  }
+  return found
+}
 
 /**
  * Whether a branch item may take `mainItemId` in, as a rebase and a pull do.
  *
  * Both rewrite the branch's working copy from a version the caller names by
  * id, so the id is held to what the operation says it takes: the version that
- * the main branch of the branch's design tracks for this same item, now.
+ * main holds of this same item, now.
  *
  * - Another item, or another design's: `ValidationError`. So is a row of the
  *   main branch itself, where the working copy would be written past the
@@ -63,27 +184,9 @@ export async function assertMainsCurrentVersion(
   }
 
   const onMain = (
-    await client
-      .select({ currentItemId: branchItems.currentItemId })
-      .from(branchItems)
-      .innerJoin(branches, eq(branchItems.branchId, branches.id))
-      // An item moved to another design leaves its row on main behind
-      .innerJoin(
-        items,
-        and(
-          eq(branchItems.currentItemId, items.id),
-          eq(items.designId, branches.designId),
-        ),
-      )
-      .where(
-        and(
-          eq(branches.designId, branchItem.designId),
-          eq(branches.branchType, BRANCH_TYPES.main),
-          eq(branchItems.itemMasterId, branchItem.itemMasterId),
-        ),
-      )
-  ).at(0)
-  if (onMain?.currentItemId === mainItemId) return
+    await mainVersions(branchItem.designId, [branchItem.itemMasterId], client)
+  ).get(branchItem.itemMasterId)
+  if (onMain?.id === mainItemId) return
 
   const named = (
     await client

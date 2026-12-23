@@ -4,14 +4,18 @@
 /**
  * VaultStorage contract tests
  *
- * `LocalFileStorage` and `S3Storage` must classify the same refusals the
- * same way — a crafted path is a `ValidationError`, a path the backend does
+ * Every backend must classify the same refusals the same way — a crafted path is a `ValidationError`, a path the backend does
  * not hold is a `NotFoundError` from `retrieve`/`createReadStream`/`getSize`
  * — because `handleApiError` maps those classes to specific HTTP statuses
  * and anything else falls through to an opaque 500. This suite runs the
- * same assertions against both backends (S3 backed by an in-memory stand-in
- * for `S3Client`) so that contract can't drift again, and so a third
- * backend has something to satisfy.
+ * same assertions against every backend (the object stores backed by in-memory
+ * stand-ins for their SDK clients) so that contract can't drift again, and so
+ * the next backend has something to satisfy.
+ *
+ * A stand-in only throws the errors we believe the service throws. To run the
+ * Azure rows against a real one, set TEST_AZURE_STORAGE_CONNECTION_STRING —
+ * Azurite (`npx azurite-blob --inMemoryPersistence`) is enough. The suite makes
+ * a container for itself and deletes it afterwards.
  *
  * Run: npm run test -- src/vault/storage/vault-storage-contract.test.ts
  */
@@ -27,9 +31,12 @@ import {
   HeadObjectCommand,
   PutObjectCommand,
 } from '@aws-sdk/client-s3'
+import { BlobServiceClient } from '@azure/storage-blob'
+import { AzureBlobStorage } from './azure-blob-storage'
 import { LocalFileStorage } from './local-storage'
 import { S3Storage } from './s3-storage'
 import type { S3Client } from '@aws-sdk/client-s3'
+import type { ContainerClient } from '@azure/storage-blob'
 import type { VaultStorage } from './types'
 import { NotFoundError, ValidationError } from '@/errors'
 
@@ -79,6 +86,52 @@ function sdkNotFoundError(name: 'NoSuchKey' | 'NotFound'): Error {
   return error
 }
 
+/**
+ * The same for Azure's `ContainerClient`: the blob operations
+ * `AzureBlobStorage` issues, with a miss shaped like the SDK's `RestError`.
+ */
+class InMemoryContainerClient {
+  private blobs = new Map<string, Buffer>()
+
+  getBlockBlobClient(name: string) {
+    const read = () => {
+      const data = this.blobs.get(name)
+      return data === undefined
+        ? Promise.reject(restError('BlobNotFound'))
+        : Promise.resolve(data)
+    }
+    return {
+      uploadData: (data: Buffer) => {
+        this.blobs.set(name, data)
+        return Promise.resolve()
+      },
+      uploadStream: async (stream: Readable) => {
+        this.blobs.set(name, await toBuffer(stream))
+      },
+      downloadToBuffer: read,
+      download: async () => ({
+        readableStreamBody: Readable.from([await read()]),
+      }),
+      getProperties: async () => ({ contentLength: (await read()).length }),
+      deleteIfExists: () =>
+        Promise.resolve({ succeeded: this.blobs.delete(name) }),
+    }
+  }
+}
+
+/**
+ * As the SDK raises it: both 404s carry the same status and differ in
+ * `details.errorCode`. The top-level `code` is left out because the SDK leaves
+ * it unset whenever the refused request was a HEAD.
+ */
+function restError(errorCode: 'BlobNotFound' | 'ContainerNotFound'): Error {
+  return Object.assign(new Error(errorCode), {
+    name: 'RestError',
+    statusCode: 404,
+    details: { errorCode },
+  })
+}
+
 async function toBuffer(body: unknown): Promise<Buffer> {
   if (Buffer.isBuffer(body)) return body
   const chunks: Array<Buffer> = []
@@ -90,8 +143,32 @@ async function toBuffer(body: unknown): Promise<Buffer> {
 
 interface BackendUnderTest {
   name: string
-  create: () => VaultStorage
+  create: () => VaultStorage | Promise<VaultStorage>
   cleanup: () => Promise<void>
+}
+
+const liveAzure = process.env.TEST_AZURE_STORAGE_CONNECTION_STRING
+
+function liveAzureBackend(connectionString: string): BackendUnderTest {
+  const container = `vault-contract-${Date.now()}`
+  const client =
+    BlobServiceClient.fromConnectionString(connectionString).getContainerClient(
+      container,
+    )
+  return {
+    name: 'AzureBlobStorage (live)',
+    create: async () => {
+      await client.create()
+      return new AzureBlobStorage({
+        container,
+        connectionString,
+        keyPrefix: 'prefix',
+      })
+    },
+    cleanup: async () => {
+      await client.delete()
+    },
+  }
 }
 
 describe.each<BackendUnderTest>(
@@ -120,13 +197,23 @@ describe.each<BackendUnderTest>(
           }),
         cleanup: async () => {},
       },
+      {
+        name: 'AzureBlobStorage',
+        create: () =>
+          new AzureBlobStorage({
+            container: 'contract-test-container',
+            client: new InMemoryContainerClient() as unknown as ContainerClient,
+          }),
+        cleanup: async () => {},
+      },
+      ...(liveAzure ? [liveAzureBackend(liveAzure)] : []),
     ]
   })(),
 )('VaultStorage contract: $name', (backend) => {
   let storage: VaultStorage
 
-  beforeAll(() => {
-    storage = backend.create()
+  beforeAll(async () => {
+    storage = await backend.create()
   })
 
   afterAll(async () => {
@@ -182,6 +269,74 @@ describe.each<BackendUnderTest>(
       await storage.delete(testPath)
       expect(await storage.exists(testPath)).toBe(false)
     })
+
+    // Names the vault really stores: spaces survive sanitization, and a
+    // Windows host hands over backslashes.
+    it('streams back what it stored, under a name a URL would mangle', async () => {
+      const content = Buffer.alloc(300_000, 'cascadia')
+      await storage.store('contract/bracket #2 50%.step', content)
+
+      const stream = await storage.createReadStream(
+        'contract/bracket #2 50%.step',
+      )
+      expect((await toBuffer(stream)).equals(content)).toBe(true)
+
+      await storage.delete('contract/bracket #2 50%.step')
+    })
+
+    it('holds an empty file', async () => {
+      await storage.store('contract/empty.txt', Buffer.alloc(0))
+      expect(await storage.getSize('contract/empty.txt')).toBe(0)
+      expect(await storage.retrieve('contract/empty.txt')).toHaveLength(0)
+      await storage.delete('contract/empty.txt')
+    })
+
+    it('deletes a file that is not there without an error', async () => {
+      await expect(
+        storage.delete('contract/never-stored.txt'),
+      ).resolves.toBeUndefined()
+    })
+  })
+})
+
+/**
+ * A container that is missing or misspelled is a 404 from Azure, like a missing
+ * blob. Read as one, a misconfigured vault answers "no such file" to every
+ * download and "false" to every existence check, and nobody looks at the
+ * configuration.
+ */
+describe('AzureBlobStorage against a container that does not exist', () => {
+  const refusing = () => Promise.reject(restError('ContainerNotFound'))
+  const storage = liveAzure
+    ? new AzureBlobStorage({
+        container: 'vault-contract-no-such-container',
+        connectionString: liveAzure,
+      })
+    : new AzureBlobStorage({
+        container: 'missing',
+        client: {
+          getBlockBlobClient: () => ({
+            downloadToBuffer: refusing,
+            download: refusing,
+            getProperties: refusing,
+          }),
+        } as unknown as ContainerClient,
+      })
+
+  it.each([
+    ['retrieve', () => storage.retrieve('a.txt')],
+    ['createReadStream', () => storage.createReadStream('a.txt')],
+    ['getSize', () => storage.getSize('a.txt')],
+    ['exists', () => storage.exists('a.txt')],
+  ])('%s reports the fault, not a missing file', async (_name, call) => {
+    const error: unknown = await call().then(
+      () => null,
+      (thrown: unknown) => thrown,
+    )
+    expect(error).toMatchObject({
+      details: { errorCode: 'ContainerNotFound' },
+    })
+    expect(error).not.toBeInstanceOf(NotFoundError)
   })
 })
 

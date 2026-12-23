@@ -182,7 +182,7 @@ Raise the per-minute budgets for deployments where many users share one egress a
 
 | Variable                  | Default      | Description                                                                                       |
 | ------------------------- | ------------ | ------------------------------------------------------------------------------------------------- |
-| `VAULT_TYPE`              | `local`      | Storage backend: `local` or `s3`                                                                  |
+| `VAULT_TYPE`              | `local`      | Storage backend: `local`, `s3` or `azure`                                                         |
 | `VAULT_ROOT`              | `/app/vault` | Local storage directory                                                                           |
 | `VAULT_NATIVE_CAD_NAMING` | `preserve`   | `preserve` keeps uploaded filenames; `itemNumber` stores native CAD files as `<itemNumber>.<ext>` |
 
@@ -267,8 +267,8 @@ callback URL is derived from `BASE_URL` (`{BASE_URL}/api/v1/auth/callback/github
 
 `GOOGLE_ALLOWED_DOMAINS` is matched against the `hd` claim Google asserts for the
 account, so personal accounts and consumer aliases at an allowed domain are refused.
-No `AZURE_*` variable is read by any code; Azure AD is a roadmap item, not
-configuration.
+Signing in with Azure AD is a roadmap item, not configuration: the `AZURE_*`
+variables below belong to the file vault.
 
 ---
 
@@ -287,6 +287,34 @@ S3_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 S3_ENDPOINT=                        # Leave empty for AWS, set for MinIO
 S3_FORCE_PATH_STYLE=false           # Set true for MinIO
 ```
+
+For Azure Blob Storage:
+
+```bash
+VAULT_TYPE=azure
+AZURE_STORAGE_CONTAINER=cascadia-vault   # Must already exist
+AZURE_STORAGE_ACCOUNT=mystorageaccount   # Signs in with the managed identity
+# ...or, instead of the account name:
+# AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net
+```
+
+| Variable                          | Description                                                                         |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| `AZURE_STORAGE_CONTAINER`         | Container name (required)                                                           |
+| `AZURE_STORAGE_ACCOUNT`           | Account to reach with the identity the process runs as                              |
+| `AZURE_STORAGE_ENDPOINT`          | Blob endpoint in place of the account name, for sovereign clouds and custom domains |
+| `AZURE_STORAGE_CONNECTION_STRING` | Account and key in one; wins over the two above                                     |
+| `AZURE_STORAGE_KEY_PREFIX`        | Optional prefix for all blob names                                                  |
+| `AZURE_CLIENT_ID`                 | Which managed identity to use when a host has several, or a service principal's ID  |
+| `AZURE_TENANT_ID`                 | Tenant of the service principal                                                     |
+| `AZURE_CLIENT_SECRET`             | Secret of the service principal                                                     |
+
+The identity needs the **Storage Blob Data Contributor** role on the container.
+See [Azure Blob Storage](../features/file-vault.md#azure-blob-storage).
+
+The app and the jobs worker must be given the same vault settings. The Python
+workers (the design engine's, and the legacy CAD converter) work only with
+`VAULT_TYPE=local`.
 
 ---
 
@@ -414,11 +442,11 @@ SMTP_FROM=plm@yourcompany.com
 ### File Access
 
 Workers read and write vault files through the shared storage backend — a
-vault directory both containers mount, or S3.
-
-For direct S3 access:
+vault directory both containers mount, S3, or Azure Blob Storage. Give the jobs
+worker the same `VAULT_TYPE` and storage variables as the app. For S3:
 
 ```bash
+VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault
 S3_REGION=us-east-1
 S3_ACCESS_KEY_ID=...

@@ -9,7 +9,6 @@ import {
   Cloud,
   FolderOpen,
   HardDrive,
-  Key,
   KeyRound,
   Loader2,
   Lock,
@@ -23,6 +22,7 @@ import { useState } from 'react'
 import { SettingKeys } from '@cascadia/commons/config/SettingKeys'
 import { APP_VERSION } from '@cascadia/commons/version'
 import { PageContainer } from '@/components/layout'
+import { ObjectStoreConfig } from '@/components/vault/ObjectStoreConfig'
 import { Slot } from '@/ui/slot-registry'
 import {
   Badge,
@@ -160,10 +160,12 @@ function AdminPage() {
                   )}
                 </Label>
                 <div className="flex items-center gap-2">
-                  {vaultConfig.type === 's3' ? (
+                  {vaultConfig.type !== 'local' ? (
                     <Badge variant="secondary" className="gap-1.5">
                       <Cloud className="w-3.5 h-3.5" />
-                      S3 Object Storage
+                      {vaultConfig.type === 's3'
+                        ? 'S3 Object Storage'
+                        : 'Azure Blob Storage'}
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="gap-1.5">
@@ -177,112 +179,8 @@ function AdminPage() {
                 </p>
               </div>
 
-              {/* S3 Configuration */}
-              {vaultConfig.type === 's3' && (
-                <div className="space-y-4 border-l-2 border-border-strong pl-4">
-                  <h4 className="text-sm font-medium text-fg-secondary flex items-center gap-2">
-                    <Cloud className="w-4 h-4" />
-                    S3 Configuration
-                  </h4>
-
-                  {/* Bucket */}
-                  <div className="space-y-1">
-                    <Label className="text-sm flex items-center gap-2">
-                      Bucket
-                      <Lock className="w-3 h-3 text-warning-fg" />
-                    </Label>
-                    <Input
-                      value={vaultConfig.bucket || ''}
-                      disabled
-                      className="bg-surface-muted"
-                    />
-                    <p className="text-xs text-fg-muted">
-                      {getSourceDescription('env', 'S3_BUCKET')}
-                    </p>
-                  </div>
-
-                  {/* Region */}
-                  <div className="space-y-1">
-                    <Label className="text-sm flex items-center gap-2">
-                      Region
-                      {vaultConfig.envVars.S3_REGION && (
-                        <Lock className="w-3 h-3 text-warning-fg" />
-                      )}
-                    </Label>
-                    <Input
-                      value={vaultConfig.region || 'us-east-1'}
-                      disabled
-                      className="bg-surface-muted"
-                    />
-                    <p className="text-xs text-fg-muted">
-                      {getSourceDescription(
-                        vaultConfig.sources.region,
-                        'S3_REGION',
-                      )}
-                    </p>
-                  </div>
-
-                  {/* Key Prefix */}
-                  {vaultConfig.keyPrefix && (
-                    <div className="space-y-1">
-                      <Label className="text-sm flex items-center gap-2">
-                        Key Prefix
-                        <Lock className="w-3 h-3 text-warning-fg" />
-                      </Label>
-                      <Input
-                        value={vaultConfig.keyPrefix}
-                        disabled
-                        className="bg-surface-muted"
-                      />
-                      <p className="text-xs text-fg-muted">
-                        {getSourceDescription('env', 'S3_KEY_PREFIX')}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Endpoint (for S3-compatible services) */}
-                  {vaultConfig.endpoint && (
-                    <div className="space-y-1">
-                      <Label className="text-sm flex items-center gap-2">
-                        Custom Endpoint
-                        <Lock className="w-3 h-3 text-warning-fg" />
-                      </Label>
-                      <Input
-                        value={vaultConfig.endpoint}
-                        disabled
-                        className="bg-surface-muted"
-                      />
-                      <p className="text-xs text-fg-muted">
-                        {getSourceDescription('env', 'S3_ENDPOINT')}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* Credentials Status */}
-                  <div className="space-y-1">
-                    <Label className="text-sm flex items-center gap-2">
-                      <Key className="w-3.5 h-3.5" />
-                      Credentials
-                    </Label>
-                    <div className="flex items-center gap-2">
-                      {vaultConfig.hasCredentials ? (
-                        <Badge
-                          variant="secondary"
-                          className="gap-1.5 text-success-fg"
-                        >
-                          <CheckCircle className="w-3 h-3" />
-                          Configured (explicit keys)
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className="gap-1.5">
-                          <CheckCircle className="w-3 h-3" />
-                          Using IAM role / instance profile
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              )}
+              {/* S3 or Azure configuration, set by environment variables */}
+              <ObjectStoreConfig config={vaultConfig} />
 
               {/* Local Storage Configuration */}
               {vaultConfig.type === 'local' && (

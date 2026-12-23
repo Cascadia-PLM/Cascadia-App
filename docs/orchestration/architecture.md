@@ -52,11 +52,11 @@ File storage and management runs inside the Core App process:
 - File upload/download
 - Check-in/check-out workflow
 - Version management
-- Storage abstraction (local filesystem or S3-compatible)
+- Storage abstraction (local filesystem, S3-compatible or Azure Blob)
 
 **Scaling**: file I/O scales with the Core App — point every instance at shared
-S3-compatible storage for multi-server deployments. A standalone vault service
-is not currently shipped.
+object storage (S3-compatible or Azure Blob) for multi-server deployments. A
+standalone vault service is not currently shipped.
 
 ### Jobs Server (`cascadia-jobs`)
 

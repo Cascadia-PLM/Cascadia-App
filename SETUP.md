@@ -191,6 +191,18 @@ S3_SECRET_ACCESS_KEY=your-secret-key   # Optional if using IAM roles
 S3_ENDPOINT=https://s3.amazonaws.com   # Override for MinIO/LocalStack
 ```
 
+### Azure Blob Storage
+
+```
+VAULT_TYPE=azure
+AZURE_STORAGE_CONTAINER=cascadia-vault   # Must already exist
+AZURE_STORAGE_ACCOUNT=mystorageaccount   # Signs in with the managed identity
+# ...or, instead of the account name:
+# AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net
+```
+
+See [Azure Blob Storage](docs/features/file-vault.md#azure-blob-storage) for the role the identity needs and the other ways to sign in.
+
 ### Encryption at Rest
 
 Encrypt sensitive data (API keys stored in the database) with:
@@ -207,25 +219,28 @@ node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 
 ## Environment Variable Reference
 
-| Variable                | Required | Default                 | Description                         |
-| ----------------------- | -------- | ----------------------- | ----------------------------------- |
-| `DATABASE_URL`          | Yes      | —                       | PostgreSQL connection string        |
-| `BASE_URL`              | No       | `http://localhost:3000` | Application base URL                |
-| `NODE_ENV`              | No       | `development`           | Environment mode                    |
-| `VAULT_ROOT`            | No       | `./vault`               | Vault root directory                |
-| `VAULT_TYPE`            | No       | `local`                 | Storage backend (`local` or `s3`)   |
-| `RABBITMQ_URL`          | No       | —                       | RabbitMQ connection URL             |
-| `ANTHROPIC_API_KEY`     | No       | —                       | Anthropic API key for AI assistant  |
-| `OPENAI_API_KEY`        | No       | —                       | OpenAI API key for AI assistant     |
-| `GITHUB_CLIENT_ID`      | No       | —                       | GitHub OAuth app client ID          |
-| `GITHUB_CLIENT_SECRET`  | No       | —                       | GitHub OAuth app client secret      |
-| `ENCRYPTION_KEY`        | No       | —                       | 32-byte hex key for data encryption |
-| `S3_BUCKET`             | No       | —                       | S3 bucket name                      |
-| `S3_REGION`             | No       | —                       | S3 region                           |
-| `S3_ACCESS_KEY_ID`      | No       | —                       | S3 access key (or use IAM roles)    |
-| `S3_SECRET_ACCESS_KEY`  | No       | —                       | S3 secret key (or use IAM roles)    |
-| `S3_ENDPOINT`           | No       | —                       | S3 endpoint override (for MinIO)    |
-| `DATABASE_CA_CERT_PATH` | No       | —                       | Path to CA cert for database SSL    |
+| Variable                          | Required | Default                 | Description                                     |
+| --------------------------------- | -------- | ----------------------- | ----------------------------------------------- |
+| `DATABASE_URL`                    | Yes      | —                       | PostgreSQL connection string                    |
+| `BASE_URL`                        | No       | `http://localhost:3000` | Application base URL                            |
+| `NODE_ENV`                        | No       | `development`           | Environment mode                                |
+| `VAULT_ROOT`                      | No       | `./vault`               | Vault root directory                            |
+| `VAULT_TYPE`                      | No       | `local`                 | Storage backend (`local`, `s3` or `azure`)      |
+| `RABBITMQ_URL`                    | No       | —                       | RabbitMQ connection URL                         |
+| `ANTHROPIC_API_KEY`               | No       | —                       | Anthropic API key for AI assistant              |
+| `OPENAI_API_KEY`                  | No       | —                       | OpenAI API key for AI assistant                 |
+| `GITHUB_CLIENT_ID`                | No       | —                       | GitHub OAuth app client ID                      |
+| `GITHUB_CLIENT_SECRET`            | No       | —                       | GitHub OAuth app client secret                  |
+| `ENCRYPTION_KEY`                  | No       | —                       | 32-byte hex key for data encryption             |
+| `S3_BUCKET`                       | No       | —                       | S3 bucket name                                  |
+| `S3_REGION`                       | No       | —                       | S3 region                                       |
+| `S3_ACCESS_KEY_ID`                | No       | —                       | S3 access key (or use IAM roles)                |
+| `S3_SECRET_ACCESS_KEY`            | No       | —                       | S3 secret key (or use IAM roles)                |
+| `S3_ENDPOINT`                     | No       | —                       | S3 endpoint override (for MinIO)                |
+| `AZURE_STORAGE_CONTAINER`         | No       | —                       | Azure Blob container name                       |
+| `AZURE_STORAGE_ACCOUNT`           | No       | —                       | Azure storage account (managed identity)        |
+| `AZURE_STORAGE_CONNECTION_STRING` | No       | —                       | Azure connection string, instead of the account |
+| `DATABASE_CA_CERT_PATH`           | No       | —                       | Path to CA cert for database SSL                |
 
 ## Database Management
 

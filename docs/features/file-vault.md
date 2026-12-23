@@ -36,7 +36,9 @@ The file vault is Cascadia's enterprise file management system. It provides PDM-
 - [Storage Abstraction](#storage-abstraction)
   - [Local Filesystem](#local-filesystem)
   - [S3-Compatible Storage](#s3-compatible-storage)
+  - [Azure Blob Storage](#azure-blob-storage)
   - [Configuration Priority](#configuration-priority)
+  - [Moving a Vault Between Backends](#moving-a-vault-between-backends)
 - [API Reference](#api-reference)
 - [Key Files](#key-files)
 
@@ -53,7 +55,7 @@ Cascadia's vault provides:
 - **Branch isolation** -- Files uploaded on an ECO branch are invisible to users viewing the item on the main branch, until the ECO is released.
 - **File integrity** -- Every file is hashed (SHA-256) on upload and verified against storage to detect corruption.
 - **Soft delete** -- Deleted files are recoverable. Permanent deletion is a separate admin-only operation.
-- **Storage abstraction** -- The vault can store files on the local filesystem or in any S3-compatible object store (AWS S3, MinIO, DigitalOcean Spaces, etc.).
+- **Storage abstraction** -- The vault can store files on the local filesystem, in any S3-compatible object store (AWS S3, MinIO, DigitalOcean Spaces, etc.), or in Azure Blob Storage.
 
 The vault is implemented primarily in `cascadia-api/src/vault/`, with the `FileService` class providing the service layer and the `VaultStorage` interface abstracting the storage backend.
 
@@ -701,7 +703,7 @@ Every file record in the vault contains:
 | `fileSize`         | bigint            | Size in bytes                                               |
 | `mimeType`         | string            | MIME type (max 200 chars)                                   |
 | `fileHash`         | string            | SHA-256 content hash (64 hex chars)                         |
-| `storageType`      | string            | Storage backend: `local`, `s3`                              |
+| `storageType`      | string            | Storage backend: `local`, `s3`, `azure`                     |
 | `storagePath`      | string            | Relative path from vault root                               |
 | `fileVersion`      | integer           | Version number (starts at 1, increments on check-in)        |
 | `isLatestVersion`  | boolean           | True for the current version only                           |
@@ -1041,7 +1043,7 @@ interface VaultStorage {
 }
 ```
 
-Two implementations are provided. A third (Azure Blob Storage) is planned.
+Three implementations are provided.
 
 ### Local Filesystem
 
@@ -1094,15 +1096,52 @@ Stores files in any S3-compatible object store. Uses the AWS SDK v3 (`@aws-sdk/c
 
 When `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` are omitted, the SDK falls back to IAM role credentials, which is the recommended approach for AWS deployments.
 
+### Azure Blob Storage
+
+**Class:** `AzureBlobStorage`
+
+Stores files as block blobs in one container of a storage account. Uses the Azure SDK (`@azure/storage-blob`, and `@azure/identity` to sign in), which is loaded only when the vault is on Azure.
+
+**Configuration via environment variables:**
+
+| Variable                          | Required             | Description                                                                     |
+| --------------------------------- | -------------------- | ------------------------------------------------------------------------------- |
+| `VAULT_TYPE`                      | Yes (set to `azure`) | Selects the Azure backend                                                       |
+| `AZURE_STORAGE_CONTAINER`         | Yes                  | Container name. Cascadia does not create it                                     |
+| `AZURE_STORAGE_ACCOUNT`           | One of these three   | Storage account name, reached with the identity the process runs as             |
+| `AZURE_STORAGE_ENDPOINT`          | One of these three   | Full blob endpoint, for a sovereign cloud or a custom domain; wins over account |
+| `AZURE_STORAGE_CONNECTION_STRING` | One of these three   | Account and key in one. Wins over both of the above                             |
+| `AZURE_STORAGE_KEY_PREFIX`        | No                   | Optional prefix for all blob names                                              |
+
+**Signing in without a key** is the recommended approach, and the only one an account with shared-key access disabled accepts. Leave the connection string out and give the identity the **Storage Blob Data Contributor** role on the container. (_Owner_ and _Contributor_ manage the account; neither can read a blob.) The SDK's `DefaultAzureCredential` finds the identity:
+
+- **A managed identity** of the VM or container app needs no further settings. Where a host has several, `AZURE_CLIENT_ID` picks one.
+- **AKS workload identity** is set up by its webhook, which injects what the SDK reads.
+- **A service principal**, for a server outside Azure, takes `AZURE_TENANT_ID`, `AZURE_CLIENT_ID` and `AZURE_CLIENT_SECRET`.
+
+For Azure Government, set `AZURE_STORAGE_ENDPOINT=https://<account>.blob.core.usgovcloudapi.net`.
+
+A missing or misspelled container is reported as a server error, not as a missing file.
+
 ### Configuration Priority
 
 The `StorageFactory` resolves storage configuration in this order:
 
-1. **`VAULT_TYPE` environment variable** determines the backend (`local` or `s3`).
+1. **`VAULT_TYPE` environment variable** determines the backend (`local`, `s3` or `azure`).
 2. For local storage: database `vault_root` setting > `VAULT_ROOT` env var > `./vault` default.
-3. For S3 storage: all configuration comes from environment variables.
+3. For S3 and Azure storage: all configuration comes from environment variables.
 
 The factory caches the storage instance and reuses it across requests. Call `StorageFactory.clearCache()` if settings change at runtime.
+
+### Moving a Vault Between Backends
+
+Every read goes to the backend that is configured now; the `storageType` on a file record says where it was first written and is not consulted. Changing `VAULT_TYPE` on an installation that already holds files therefore makes them unreachable until they are copied across.
+
+`storagePath` is relative and means the same key in every backend, so the move is a plain copy that keeps the directory structure (`aws s3 sync`, `azcopy copy --recursive`, `rclone`), done while the app and the jobs worker are stopped. No database change is needed. If a key prefix is configured, copy under that prefix.
+
+### What Needs a Local Vault
+
+The app and the Node.js jobs worker, which converts CAD by default, use the configured backend. The Python workers do not: the design engine's workers and the legacy Python CAD converter read and write a mounted `VAULT_ROOT` directly, so they need `VAULT_TYPE=local`.
 
 ---
 
@@ -1162,6 +1201,7 @@ The factory caches the storage instance and reuses it across requests. Call `Sto
 | `cascadia-api/src/vault/storage/types.ts`                    | `VaultStorage` interface and configuration types                          |
 | `cascadia-api/src/vault/storage/local-storage.ts`            | Local filesystem storage implementation                                   |
 | `cascadia-api/src/vault/storage/s3-storage.ts`               | S3-compatible storage implementation                                      |
+| `cascadia-api/src/vault/storage/azure-blob-storage.ts`       | Azure Blob Storage implementation                                         |
 | `cascadia-api/src/vault/storage/storage-factory.ts`          | Factory for creating storage instances from config                        |
 | `cascadia-api/src/vault/utils/file-utils.ts`                 | File validation, hashing, category detection, path generation             |
 | `cascadia-commons/src/vault/file-categories.ts`              | Shared category vocabulary: labels, badges, filter options                |

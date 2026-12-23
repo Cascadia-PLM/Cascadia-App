@@ -44,7 +44,7 @@ docker build -t ghcr.io/cascadia-plm/cascadia-app -f cascadia-app/Dockerfile .
 | `DATABASE_URL` | Yes      | -                       | PostgreSQL connection string                                                                                                        |
 | `BASE_URL`     | No       | `http://localhost:3000` | Public URL for the app                                                                                                              |
 | `NODE_ENV`     | No       | `production`            | Environment mode                                                                                                                    |
-| `VAULT_TYPE`   | No       | `local`                 | Vault storage backend: `local`, `s3`                                                                                                |
+| `VAULT_TYPE`   | No       | `local`                 | Vault storage backend: `local`, `s3`, `azure`                                                                                       |
 | `VAULT_ROOT`   | No       | `./vault`               | Root directory for local storage                                                                                                    |
 | `JOBS_MODE`    | No       | —                       | Set by the compose templates only — the app reads no such variable. Run a separate jobs worker (or not); nothing else to configure. |
 | `RABBITMQ_URL` | If Jobs  | -                       | AMQP connection string                                                                                                              |
@@ -88,9 +88,12 @@ Storage backends:
   `./vault`.
 - **S3-compatible** — `VAULT_TYPE=s3` with `S3_BUCKET`, `S3_REGION`,
   credentials, and an optional `S3_ENDPOINT` for MinIO.
+- **Azure Blob Storage** — `VAULT_TYPE=azure` with `AZURE_STORAGE_CONTAINER` and
+  either `AZURE_STORAGE_ACCOUNT` (managed identity) or
+  `AZURE_STORAGE_CONNECTION_STRING`.
 
 To scale file I/O, scale the Core App horizontally and point every instance at
-shared S3-compatible storage.
+one S3 bucket or Azure container.
 
 ---
 

@@ -163,6 +163,22 @@ function generateStackEnv(
       credentials.S3_SECRET_ACCESS_KEY = config.s3SecretKey
     }
   }
+  if (!bundled && config.vaultType === 'azure') {
+    vault.length = 0
+    vault.push(
+      'VAULT_TYPE=azure',
+      `AZURE_STORAGE_CONTAINER=${config.azureContainer ?? ''}`,
+      !!config.azureAccount && `AZURE_STORAGE_ACCOUNT=${config.azureAccount}`,
+      !!config.azureAccount &&
+        '# Signs in with the managed identity of the host. Set AZURE_CLIENT_ID to',
+      !!config.azureAccount && '# pick one when the host has several.',
+      !!config.azureConnectionString &&
+        `AZURE_STORAGE_CONNECTION_STRING=${config.azureConnectionString}`,
+    )
+    if (config.azureConnectionString) {
+      credentials.AZURE_STORAGE_CONNECTION_STRING = config.azureConnectionString
+    }
+  }
 
   const tools: Array<string> = []
   if (pgAdmin) {
@@ -361,5 +377,8 @@ export function generateKubernetesEnv(
 ): GenerationResult {
   const credentials: Record<string, string> = {}
   if (config.s3SecretKey) credentials.S3_SECRET_ACCESS_KEY = config.s3SecretKey
+  if (config.azureConnectionString) {
+    credentials.AZURE_STORAGE_CONNECTION_STRING = config.azureConnectionString
+  }
   return { files: [], credentials }
 }

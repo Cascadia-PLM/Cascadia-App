@@ -129,19 +129,19 @@ Bill of Materials with hierarchical relationships, where-used tracking, and cros
 
 Enterprise-grade file management with PDM-style check-in/check-out.
 
-| Feature                   | Status | Notes                                      |
-| ------------------------- | ------ | ------------------------------------------ |
-| File upload/download      | ✅     | Attach files to any item                   |
-| Check-out for edit        | ✅     | Lock file for exclusive editing            |
-| Check-in with versioning  | ✅     | Create new file version                    |
-| Discard checkout          | ✅     | Unlock without saving                      |
-| Lock status indicators    | ✅     | Show who has file locked                   |
-| Primary file designation  | ✅     | Main file per item                         |
-| Multiple files per item   | ✅     | Supporting documents                       |
-| File metadata             | ✅     | Size, type, dates                          |
-| Branch-aware file storage | ✅     | Files isolated per change-order branch     |
-| File promotion on merge   | ✅     | Branch files visible on main after release |
-| Storage abstraction       | ✅     | Local filesystem or S3-compatible          |
+| Feature                   | Status | Notes                                         |
+| ------------------------- | ------ | --------------------------------------------- |
+| File upload/download      | ✅     | Attach files to any item                      |
+| Check-out for edit        | ✅     | Lock file for exclusive editing               |
+| Check-in with versioning  | ✅     | Create new file version                       |
+| Discard checkout          | ✅     | Unlock without saving                         |
+| Lock status indicators    | ✅     | Show who has file locked                      |
+| Primary file designation  | ✅     | Main file per item                            |
+| Multiple files per item   | ✅     | Supporting documents                          |
+| File metadata             | ✅     | Size, type, dates                             |
+| Branch-aware file storage | ✅     | Files isolated per change-order branch        |
+| File promotion on merge   | ✅     | Branch files visible on main after release    |
+| Storage abstraction       | ✅     | Local filesystem, S3-compatible or Azure Blob |
 
 ---
 
@@ -977,7 +977,7 @@ subscriptions are rows. See
 | **CAD Conversion**   | Python, pythonocc-core (STEP/IGES → STL/GLB)                 |
 | **Testing**          | Vitest, Playwright                                           |
 | **Message Queue**    | RabbitMQ                                                     |
-| **File Storage**     | Local filesystem / S3-compatible                             |
+| **File Storage**     | Local filesystem / S3-compatible / Azure Blob                |
 | **Containerization** | Docker, Docker Compose                                       |
 | **CI/CD**            | GitHub Actions                                               |
 

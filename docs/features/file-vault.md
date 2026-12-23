@@ -1041,6 +1041,8 @@ interface VaultStorage {
 }
 ```
 
+`createReadStream` reads from the backend only as fast as the client takes the bytes, so a large download costs the server a small, fixed amount of memory however slow the connection is. The file handle or S3 socket stays open for as long as the download runs, and code that opens a stream must read it to the end or call `cancel()` on it.
+
 Two implementations are provided. A third (Azure Blob Storage) is planned.
 
 ### Local Filesystem

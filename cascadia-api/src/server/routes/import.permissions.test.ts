@@ -11,7 +11,8 @@
  *
  *   - a request the route refuses queues nothing — no job row exists for it
  *     (a role without `parts:create`, a caller outside the design's program,
- *     `bypassBranchProtection` without the Administrator role)
+ *     `bypassBranchProtection` without the Administrator role, a branch that
+ *     is not one of the named design's)
  *   - an admitted request is queued whole, as the user it was admitted for,
  *     and answered 202 with where to watch it — and nothing is written yet
  *   - there is no row cap: a sheet over the old 500-row limit is queued
@@ -49,6 +50,7 @@ import {
   insertTestUser,
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
+import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { SessionManager } from '@/auth/session'
@@ -72,6 +74,7 @@ describe('import routes — what gets queued', () => {
   let engineer: TestUser
   let viewer: TestUser
   let outsider: TestUser
+  let programId: string
   let designId: string
   const cookies = new Map<string, string>()
 
@@ -104,6 +107,7 @@ describe('import routes — what gets queued', () => {
       testDb.db,
       createCustomTestRole(`Importer ${suffix}`, {
         parts: ['read', 'create'],
+        documents: ['read', 'create'],
         programs: ['read'],
       }),
     )
@@ -123,6 +127,7 @@ describe('import routes — what gets queued', () => {
       },
       admin.id,
     )
+    programId = program.id
     // Everyone but the outsider is a member (the admin already is, as the
     // program's creator); the outsider's role is the engineer's, so
     // membership is the only thing that differs.
@@ -158,7 +163,15 @@ describe('import routes — what gets queued', () => {
   })
 
   function importParts(user: TestUser, body: Record<string, unknown>) {
-    return app.request('/api/v1/import/parts', {
+    return importSheet('parts', user, body)
+  }
+
+  function importSheet(
+    sheet: 'parts' | 'documents',
+    user: TestUser,
+    body: Record<string, unknown>,
+  ) {
+    return app.request(`/api/v1/import/${sheet}`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -177,13 +190,13 @@ describe('import routes — what gets queued', () => {
   }
 
   /** Part imports this suite's users queued — rows committed by anything else are not ours to count. */
-  async function queuedImports() {
+  async function queuedImports(sheet: 'parts' | 'documents' = 'parts') {
     return testDb.db
       .select()
       .from(jobs)
       .where(
         and(
-          eq(jobs.type, IMPORT_JOB_TYPES.parts),
+          eq(jobs.type, IMPORT_JOB_TYPES[sheet]),
           inArray(
             jobs.createdBy,
             [admin, engineer, viewer, outsider].map((u) => u.id),
@@ -261,6 +274,52 @@ describe('import routes — what gets queued', () => {
     })
     expect(admitted.status).toBe(202)
   })
+
+  it.each(['parts', 'documents'] as const)(
+    'queues a %s import only onto a branch of the design it names',
+    async (sheet) => {
+      const sheetRows =
+        sheet === 'parts'
+          ? rows(1)
+          : [{ itemNumber: 'IMP-DOC-1', name: 'Imported document' }]
+      // The importer may open both designs, so access alone admits either
+      // branch: what is refused is the pair.
+      const otherDesign = await DesignService.create(
+        {
+          programId,
+          name: 'Import Gate Other Design',
+          code: `IGO-${randomUUID().slice(0, 8).toUpperCase()}`,
+          designType: 'Engineering',
+        },
+        admin.id,
+      )
+      const otherBranch = await BranchService.createWorkspaceBranch(
+        otherDesign.id,
+        engineer.id,
+        'elsewhere',
+      )
+      const ownBranch = await BranchService.createWorkspaceBranch(
+        designId,
+        engineer.id,
+        'here',
+      )
+
+      const refused = await importSheet(sheet, engineer, {
+        rows: sheetRows,
+        branchId: otherBranch.id,
+      })
+      expect(refused.status).toBeGreaterThanOrEqual(400)
+      expect(refused.status).toBeLessThan(500)
+      expect(await queuedImports(sheet)).toHaveLength(0)
+
+      const admitted = await importSheet(sheet, engineer, {
+        rows: sheetRows,
+        branchId: ownBranch.id,
+      })
+      expect(admitted.status).toBe(202)
+      expect(await queuedImports(sheet)).toHaveLength(1)
+    },
+  )
 
   it('answers 503 when the job queue cannot be reached, and queues nothing', async () => {
     connectSpy.mockRejectedValue(

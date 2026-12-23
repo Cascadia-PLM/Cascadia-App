@@ -12,6 +12,8 @@
  *     row its sheet named, matched by number case-insensitively
  *   - a parent the design already holds is linked; one nobody holds fails the
  *     child alone, by number, and the rest of the sheet still imports
+ *   - on a branch a parent is one that branch sees: its own additions and
+ *     main's requirements, never another branch's draft or one it deleted
  *   - a loop and a self-parent are refused by row, and the rest still imports
  *   - a design's export imports into another design and exports identically
  *
@@ -47,6 +49,8 @@ import { importRequirementsRequestSchema } from '@/import/types/requirement'
 import designRoutes from '@/server/routes/design-requirements'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
+import { BranchService } from '@/services/BranchService'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { ItemService } from '@/items/services/ItemService'
 import { SessionManager } from '@/auth/session'
@@ -225,6 +229,92 @@ describe('requirement import', () => {
       .innerJoin(items, eq(items.id, requirements.itemId))
       .where(eq(items.itemNumber, 'REQ-E-D1'))
     expect(child?.parentRequirementId).toBe(existing.id)
+  })
+
+  describe('on a branch', () => {
+    /** A branch of the design that holds one requirement of its own. */
+    async function branchHolding(name: string, itemNumber: string) {
+      const branch = await BranchService.createWorkspaceBranch(
+        designId,
+        userId,
+        name,
+      )
+      const drafted = await importRequirements({
+        branchId: branch.id,
+        rows: [req(itemNumber, 'Drafted here')],
+      })
+      expect(drafted.successCount).toBe(1)
+      return { branchId: branch.id, itemId: drafted.createdItems[0]!.itemId }
+    }
+
+    async function existingRequirement(itemNumber: string) {
+      return ItemService.create<PersistedItem>(
+        'Requirement',
+        {
+          itemType: 'Requirement',
+          itemNumber,
+          name: 'On main',
+          revision: '-',
+          designId,
+        } as PersistedItem,
+        userId,
+      )
+    }
+
+    it('links a child to a parent the branch or main holds', async () => {
+      const onMain = await existingRequirement('REQ-MAIN')
+      const { branchId, itemId } = await branchHolding('own', 'REQ-OWN')
+
+      const result = await importRequirements({
+        branchId,
+        rows: [
+          req('REQ-A', 'Under the draft', 'REQ-OWN'),
+          req('REQ-B', 'Under main', 'REQ-MAIN'),
+        ],
+      })
+
+      expect(result.failedRows).toEqual([])
+      const parents = await parentsOf(result.createdItems)
+      expect(parents.get('REQ-A')).toBe(itemId)
+      expect(parents.get('REQ-B')).toBe(onMain.id)
+    })
+
+    it('does not find a parent only another branch holds', async () => {
+      await branchHolding('theirs', 'REQ-THEIRS')
+      const { branchId } = await branchHolding('own', 'REQ-OWN')
+
+      const result = await importRequirements({
+        branchId,
+        rows: [
+          req('REQ-A', 'Under a foreign draft', 'REQ-THEIRS'),
+          req('REQ-B', 'Under the draft', 'REQ-OWN'),
+        ],
+      })
+
+      expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+      expect(result.createdItems.map((item) => item.itemNumber)).toEqual([
+        'REQ-B',
+      ])
+    })
+
+    it('does not find a parent the branch has deleted', async () => {
+      const onMain = await existingRequirement('REQ-MAIN')
+      const { branchId } = await branchHolding('own', 'REQ-OWN')
+      await CheckoutService.deleteOnBranch(
+        onMain.masterId,
+        branchId,
+        'Removed',
+        userId,
+      )
+
+      const result = await importRequirements({
+        branchId,
+        rows: [req('REQ-A', 'Under a deleted one', 'REQ-MAIN')],
+      })
+
+      expect(result.successCount).toBe(0)
+      expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+    })
   })
 
   it('refuses a loop and a self-parent by row, and imports the rest', async () => {

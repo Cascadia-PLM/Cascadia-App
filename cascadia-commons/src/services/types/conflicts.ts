@@ -40,6 +40,19 @@ export interface FieldConflict {
 }
 
 /**
+ * A relationship line of a revised item, as main has it and as the release
+ * would leave it.
+ */
+export interface ReleaseLineChange {
+  /** Which line: its type, the item it names and where it sits. */
+  line: string
+  /** What main's line says now. */
+  before: string
+  /** What the released one will say; null when the release removes the line. */
+  after: string | null
+}
+
+/**
  * A conflict on a specific item
  */
 export interface ItemConflict {

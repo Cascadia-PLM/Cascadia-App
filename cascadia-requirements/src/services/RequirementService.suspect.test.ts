@@ -52,6 +52,7 @@ import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { seedRequirementLifecycle } from '@/requirements/testing/lifecycles'
 import {
   branchItems,
+  changeOrderAffectedItems,
   changeOrderDesigns,
   itemRelationships,
   items,
@@ -595,6 +596,12 @@ describe('RequirementService — suspect links', () => {
         })
         .returning(),
     )
+    // The release carried the claim, as every step that mints a version does
+    await ItemRelationshipService.copyRelationshipsToItem({
+      sourceItemId: part.id,
+      targetItemId: newBase.id,
+      userId: user.id,
+    })
     const branchItem = takeFirst(
       await testDb.db
         .select()
@@ -867,6 +874,37 @@ describe('RequirementService — suspect links', () => {
     })
 
     await release(changeOrder)
+    expect(await suspectClaimsTouching([part.masterId])).toEqual(tuples)
+  })
+
+  it('the preview counts the claims of a part the release revises untouched, and the merge agrees', async () => {
+    const { part } = await releasedSatisfactionClaim('pv-asis')
+    const changeOrder = await createChangeOrder()
+    const { branch } = await BranchService.getOrCreateChangeOrderBranch(
+      designId,
+      changeOrder.id,
+      user.id,
+    )
+    await testDb.db.insert(changeOrderDesigns).values({
+      changeOrderId: changeOrder.id,
+      designId,
+      branchId: branch.id,
+      mergeStatus: 'pending',
+    })
+    // Listed for a new revision, with nothing changed on the branch: the
+    // release mints the row itself, and carries the claim onto it
+    await testDb.db.insert(changeOrderAffectedItems).values({
+      changeOrderId: changeOrder.id,
+      affectedItemId: part.id,
+      affectedItemMasterId: part.masterId,
+      changeAction: 'revise',
+      createdBy: user.id,
+    })
+
+    const { tuples } = await previewTuples(changeOrder.id)
+    await release(changeOrder)
+    expect(await currentRowOf(part.masterId)).not.toBe(part.id)
+    expect(tuples).toHaveLength(1)
     expect(await suspectClaimsTouching([part.masterId])).toEqual(tuples)
   })
 

@@ -1416,6 +1416,15 @@ export class ItemService {
         tx,
       })
 
+      // And its relationship lines, which hang off the version row the same
+      // way: an assembly revised without them ships with an empty BOM.
+      await ItemRelationshipService.copyRelationshipsToItem({
+        sourceItemId: currentItem.id,
+        targetItemId: newItem.id,
+        userId,
+        tx,
+      })
+
       return {
         ...newItem,
         name: newItem.name,

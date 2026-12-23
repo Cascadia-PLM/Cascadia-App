@@ -1025,6 +1025,15 @@ describe('ConflictDetectionService', () => {
           .returning(),
       )
 
+      // As every step that mints a version does, this one carries the lines
+      await testDb.db.insert(itemRelationships).values({
+        sourceId: newBaseItem.id,
+        targetId: child.id,
+        relationshipType: 'BOM',
+        quantity: '4',
+        createdBy: user.id,
+      })
+
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
         newBaseItem.id,

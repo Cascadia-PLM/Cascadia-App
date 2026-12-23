@@ -2,9 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * `bomStructureOf` is the one comparator the merge pre-flight and conflict
+ * `planLinesFromMain` is the one comparator the merge pre-flight and conflict
  * detection share. If it cannot tell two structures apart, a divergence
- * between them merges silently, so what it hashes is an invariant.
+ * between them merges silently, so what it tells apart is an invariant. How it
+ * merges what it finds is `line-merge.test.ts`.
  */
 
 import {
@@ -16,13 +17,13 @@ import {
   expect,
   it,
 } from 'vitest'
-import { bomStructureOf } from './item-structure'
+import { linesOf, planLinesFromMain } from './item-structure'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { insertTestPart } from '@/__tests__/fixtures/items'
 import { itemRelationships } from '@/db/schema'
 
-describe('bomStructureOf', () => {
+describe('planLinesFromMain', () => {
   const testDb = new TestDatabase()
   let userId: string
 
@@ -42,6 +43,18 @@ describe('bomStructureOf', () => {
   afterEach(async () => {
     await testDb.rollback()
   })
+
+  /** Whether main's `theirs` reads as a change to somebody holding `ours`. */
+  const differ = async (oursId: string, theirsId: string) =>
+    (
+      await planLinesFromMain({
+        baseItemId: oursId,
+        ourItemId: oursId,
+        theirItemId: theirsId,
+      })
+    ).length > 0
+  const lineCount = async (itemId: string) =>
+    (await linesOf([itemId])).get(itemId)?.length
 
   it('distinguishes two structures that differ only in a line option', async () => {
     const parentA = await insertTestPart(testDb.db, null, userId)
@@ -66,13 +79,9 @@ describe('bomStructureOf', () => {
       },
     ])
 
-    const [a, b] = await Promise.all([
-      bomStructureOf(parentA.item.id, testDb.db),
-      bomStructureOf(parentB.item.id, testDb.db),
-    ])
-    expect(a.lineCount).toBe(1)
-    expect(b.lineCount).toBe(1)
-    expect(a.signature).not.toBe(b.signature)
+    expect(await lineCount(parentA.item.id)).toBe(1)
+    expect(await lineCount(parentB.item.id)).toBe(1)
+    expect(await differ(parentA.item.id, parentB.item.id)).toBe(true)
   })
 
   it('distinguishes two structures that differ only in where a child sits', async () => {
@@ -99,16 +108,12 @@ describe('bomStructureOf', () => {
         line(parentB.item.id, 'R3'),
       ])
 
-    const [a, b] = await Promise.all([
-      bomStructureOf(parentA.item.id, testDb.db),
-      bomStructureOf(parentB.item.id, testDb.db),
-    ])
-    expect(a.lineCount).toBe(2)
-    expect(b.lineCount).toBe(2)
-    expect(a.signature).not.toBe(b.signature)
+    expect(await lineCount(parentA.item.id)).toBe(2)
+    expect(await lineCount(parentB.item.id)).toBe(2)
+    expect(await differ(parentA.item.id, parentB.item.id)).toBe(true)
   })
 
-  it('gives the same signature to one option written in two orders', async () => {
+  it('reads one option written in two orders as the same', async () => {
     const parentA = await insertTestPart(testDb.db, null, userId)
     const parentB = await insertTestPart(testDb.db, null, userId)
     const child = await insertTestPart(testDb.db, null, userId)
@@ -142,10 +147,6 @@ describe('bomStructureOf', () => {
       },
     ])
 
-    const [a, b] = await Promise.all([
-      bomStructureOf(parentA.item.id, testDb.db),
-      bomStructureOf(parentB.item.id, testDb.db),
-    ])
-    expect(a.signature).toBe(b.signature)
+    expect(await differ(parentA.item.id, parentB.item.id)).toBe(false)
   })
 })

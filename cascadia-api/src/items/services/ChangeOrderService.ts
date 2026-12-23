@@ -70,6 +70,7 @@ import {
   asPostgresError,
   constraintOf,
   isUniqueViolation,
+  safeErrorMessage,
 } from '../../errors/pg'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { ItemService } from './ItemService'
@@ -1711,7 +1712,12 @@ export class ChangeOrderService {
           itemId,
           resolution,
           success: false,
-          error: error instanceof Error ? error.message : String(error),
+          // Shown to whoever asked. A failed statement speaks SQL, and is most
+          // often two people settling one item at the same moment.
+          error: safeErrorMessage(
+            error,
+            'The item was being changed at the same moment. Try again.',
+          ),
         })
       }
     }
@@ -1815,10 +1821,15 @@ export class ChangeOrderService {
         )
         .limit(1)
         .then((rows) => rows.at(0)?.currentItemId ?? null)
-      // Main has not moved under this branch: nothing to rebase onto
-      if (!mainCurrentItemId || mainCurrentItemId === branchItem.baseItemId) {
-        continue
+      // Deleted there meanwhile. Saying it was settled would leave the change
+      // order just as blocked, with nothing to show why.
+      if (!mainCurrentItemId) {
+        throw new ValidationError(
+          'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
+        )
       }
+      // Main has not moved under this branch: nothing to rebase onto
+      if (mainCurrentItemId === branchItem.baseItemId) continue
 
       const attempt = await ConflictDetectionService.rebaseItem(
         branchItem.id,

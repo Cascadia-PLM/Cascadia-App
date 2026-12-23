@@ -1144,16 +1144,20 @@ export class ItemRelationshipService {
   static async copyRelationshipsToItem(options: {
     sourceItemId: string
     targetItemId: string
+    /** Copy just these edges of the source, by id; every one if left out. */
+    only?: ReadonlySet<string>
     userId: string
     tx?: TransactionClient
   }): Promise<void> {
-    const { sourceItemId, targetItemId, userId, tx } = options
+    const { sourceItemId, targetItemId, only, userId, tx } = options
     const executor = tx ?? db
 
-    const sourceRelationships = await executor
-      .select()
-      .from(itemRelationships)
-      .where(eq(itemRelationships.sourceId, sourceItemId))
+    const sourceRelationships = (
+      await executor
+        .select()
+        .from(itemRelationships)
+        .where(eq(itemRelationships.sourceId, sourceItemId))
+    ).filter((edge) => !only || only.has(edge.id))
     if (sourceRelationships.length === 0) return
 
     // A trace claim's affirmation names the row it was made on. Copied off a

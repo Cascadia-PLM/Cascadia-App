@@ -569,13 +569,18 @@ Cancelling deliberately skips both: it merges nothing, and a change order being 
 its conflicts must not be trapped by them.
 
 The merge then applies its own checks — the driver allow-list, scope reconciliation, and
-per-branch `validateMerge`, which compares extension-table fields and BOM structure as well as
-the base item row.
+per-branch `validateMerge`, which compares extension-table fields, files and relationship lines
+as well as the base item row (see [What counts as a change on main](#what-counts-as-a-change-on-main)).
 
 Scope reconciliation (`assertScopeMatchesBranchContent`) refuses to release branch content the
 change order does not list. `previewMerge()` reports the same finding as a `validationIssue`
 with `canRelease: false`, so `GET /api/v1/change-orders/:id/release` — and the release preview
 in the transition dialog — show it before anyone approves, rather than at the release itself.
+
+For each revised item the preview lists `lineChanges`: every BOM line or link main's current
+version has that the release would remove or change, with what it says now and what it will say.
+The transition dialog shows them, so a revision that drops a part says so before it is approved.
+It reads main's version as it is at that moment, not the version the branch started from.
 
 The preview also carries `traceImpact`: the trace claims the release will leave suspect — the
 working copies' claims nobody affirmed on the branch, released `source_revised`, and every claim
@@ -730,7 +735,7 @@ The revision scheme is configurable per lifecycle and per phase:
 | Type                      | Severity  | Description                                                                                              |
 | ------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
 | `checkout`                | `error`   | Item still checked out on the branch. Must be checked in before merge.                                   |
-| `concurrent_modification` | `warning` | Main changed this item after the branch was created, but different fields were modified. Suggest rebase. |
+| `concurrent_modification` | `error`   | Main changed this item after the branch was created, but nothing the branch changed too. Suggest rebase. |
 | `field_conflict`          | `error`   | Same field modified differently on both the branch and main (or another change order). Blocks approval.  |
 | `cross_eco`               | `warning` | Another active change order is modifying the same item. Coordinate with that change order's owner.       |
 | `no_changes`              | `info`    | No changes to merge. Branch is skipped during merge.                                                     |
@@ -769,6 +774,27 @@ Files hang off an item _version_, not the item, so they are compared separately 
 
 A model the CAD converter made (`bracket.step.glb`) raises no conflict of its own. It goes with the file it was made from.
 
+### Relationship lines
+
+BOM lines and links hang off an item _version_ as well, and are compared the same way (`planLineMerge()` in `cascadia-api/src/services/line-merge.ts`), for every relationship type:
+
+- **Only main changed the line** — added, changed or removed it: `concurrent_modification`, listed line by line, and the rebase takes main's.
+- **Only we changed it:** no conflict, ours stays.
+- **Both changed it**, or one changed what the other removed: one `field_conflict` for the line, under a name such as `BOM line BOLT-10 at R1`, answered like any other field. Without an answer nothing is rebased.
+- **Both made the same change:** no conflict.
+
+Two lines are the same line when they have the same type, child, option condition, execution (`targetMakeCode`) and, on a BOM line, reference designators. The child counts by its master: a line that only names another version of its child was changed by nobody, and after a rebase it names the branch's own version of the child if there is one, else main's.
+
+Editing the designators, the option or the execution gives a line another identity. If both sides did that to one line, or one did and the other changed the line, it is still **one** question: main's answer leaves exactly main's lines for it, and ours exactly ours. The child's other lines are not part of it.
+
+What is recorded about a line rather than by it — its dates and authors, and the affirmation of a trace link — is not a difference.
+
+The merged structure answers to the rules a hand edit does. A rebase or a pull is refused, with nothing written, if a line taken from main would put the item beneath itself, or if an option condition or execution would name something the other side retired.
+
+### What counts as a change on main
+
+`ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped.
+
 ### Cross-change-order Conflict Detection
 
 `detectCrossChangeOrderConflicts()` finds other active change orders (lifecycle instance not completed) that affect the same items:
@@ -780,13 +806,15 @@ A model the CAD converter made (`bracket.step.glb`) raises no conflict of its ow
 
 ### Resolution
 
-**Rebase** (`ConflictDetectionService.rebaseItem()`): Creates a new working copy that starts from main's current version and applies our non-conflicting changes. For conflicting fields, accepts resolution values passed by the user. Main's files are merged in as described under [Files](#files); a file both sides changed must be given a resolution, or nothing is rebased. A file somebody has checked out on the branch is never replaced: the rebase is refused until it is checked in or the checkout is cancelled.
+**Rebase** (`ConflictDetectionService.rebaseItem()`): Rewrites the branch's working copy to start from main's current version with our non-conflicting changes applied. For conflicting fields, accepts resolution values passed by the user. Main's files and lines are merged in as described under [Files](#files) and [Relationship lines](#relationship-lines); a file or a line both sides changed must be given a resolution, or nothing is rebased. A file somebody has checked out on the branch is never replaced: the rebase is refused until it is checked in or the checkout is cancelled.
 
-**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Creates a new working copy based on main's current item and updates `branch_items.baseItemId` to main's current. Files are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same file.
+**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Files and lines are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same one.
+
+Both make main's current version the working copy's base, and create a commit on the branch that records the fields and lines they changed. An item that was only checked out gets its working copy here, as its first save would give it one. The copy keeps its own lifecycle state: main's is never copied onto it. A line taken from main, or removed because main removed it, is published as `relationship.added` or `relationship.removed` like an edit by hand.
 
 Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution.
 
-**From the release-conflicts dialog** (`POST /api/v1/change-orders/:id/resolve-conflicts`, `ChangeOrderService.resolveConflicts()`): the three choices map onto those operations rather than onto raw branch writes. **Keep ours** and **Keep theirs** are the rebase, with every conflicting field resolved to the branch's value or main's respectively and a per-field choice overriding the item-level one; changes made on one side only survive either way, and the item stays in scope and is released with main's changes underneath its own. **Skip item** removes the item from the change order — its scope row and its branch content — through `removeAffectedItem()`, so it is refused once the scope is locked like any other scope change; after submit, return the change order to its initial state first. Branch content the affected items do not list is skipped by dropping it from the branch directly, which is refused once the change order's workflow has completed. The rebase and that drop act only on the change order's live branches, the ones detection walks, so neither writes to an archived branch. Each item reports its own outcome (`207 Multi-Status` when some failed).
+**From the release-conflicts dialog** (`POST /api/v1/change-orders/:id/resolve-conflicts`, `ChangeOrderService.resolveConflicts()`): the three choices map onto those operations rather than onto raw branch writes. **Keep ours** and **Keep theirs** are the rebase, with every conflicting field resolved to the branch's value or main's respectively and a per-field choice overriding the item-level one; changes made on one side only survive either way, and the item stays in scope and is released with main's changes underneath its own. What is chosen for a line is exactly what the release publishes. **Skip item** removes the item from the change order — its scope row and its branch content — through `removeAffectedItem()`, so it is refused once the scope is locked like any other scope change; after submit, return the change order to its initial state first. Branch content the affected items do not list is skipped by dropping it from the branch directly, which is refused once the change order's workflow has completed. The rebase and that drop act only on the change order's live branches, the ones detection walks, so neither writes to an archived branch. Each item reports its own outcome (`207 Multi-Status` when some failed).
 
 ---
 
@@ -876,6 +904,8 @@ It refuses a branch an open change order owns: one whose workflow has not comple
 | `cascadia-api/src/services/ChangeOrderMergeService.ts`       | Branch merge and release: merge to main, revision assignment, BOM remapping                             |
 | `cascadia-api/src/services/CheckoutService.ts`               | Item checkout, save changes, checkin, create/delete on branch                                           |
 | `cascadia-api/src/services/ConflictDetectionService.ts`      | Three-way conflict detection, cross-change-order conflicts, rebase                                      |
+| `cascadia-api/src/services/line-merge.ts`                    | The three-way merge of an item's relationship lines, as a pure function                                 |
+| `cascadia-api/src/services/item-structure.ts`                | Loading an item's lines, and writing the merged ones onto a working copy                                |
 | `cascadia-api/src/items/services/ImpactAssessmentService.ts` | Where-used traversal, cross-design impact, risk identification                                          |
 | `cascadia-api/src/services/BranchService.ts`                 | Branch CRUD, change-order branch creation, lock, archive                                                |
 | `cascadia-api/src/services/CommitService.ts`                 | Commit creation, merge commits, field change tracking                                                   |

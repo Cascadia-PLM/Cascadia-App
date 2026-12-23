@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check, Loader2 } from 'lucide-react'
+import { ReleaseLineChanges } from './ReleaseLineChanges'
 import { TraceImpactSummary } from './TraceImpactSummary'
 import type {
   AvailableTransition,
@@ -295,6 +296,7 @@ export function TransitionDialog({
                               .join(', ')}
                           </span>
                         )}
+                        <ReleaseLineChanges items={items} />
                       </div>
                     )
                   })}

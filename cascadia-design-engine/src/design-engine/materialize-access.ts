@@ -23,6 +23,7 @@ import type { DesignSession } from './session-service'
 import type {
   BomNodeDraft,
   DesignArtifacts,
+  MaterializationJournal,
   MaterializationPlan,
 } from './types'
 import type { EditContext, ItemRow } from '@/services/system-edit'
@@ -136,6 +137,52 @@ async function bomSubtreeIds(rootItemId: string): Promise<Array<string>> {
   return [...seen]
 }
 
+/**
+ * The design code a session's materialization uses, derived from the session
+ * rather than from the clock.
+ *
+ * A run that crashed after `DesignService.create` committed but before its
+ * journal write has to recognise that design when it resumes, and a timestamp
+ * code never matches one — so the previous shape created a second design, a
+ * second main branch, and a second set of item numbers for the same session.
+ * `designs.code` is UNIQUE, which makes the derived code both the
+ * reconciliation key and the backstop against two runs racing into two
+ * designs. Twelve hex digits keep the code short enough to sit inside an item
+ * number (numbering schemes may embed the design code) while leaving
+ * collisions at 2^-48 per pair.
+ */
+export function sessionDesignCode(sessionId: string): string {
+  return `CD-${sessionId.replace(/-/g, '').slice(0, 12).toUpperCase()}`
+}
+
+/** The design a run writes to. */
+export interface TargetDesign {
+  id: string
+  name: string | null
+}
+
+/**
+ * The design a run of this session will write to, or null when it will make
+ * one: the design the session names, else the one an earlier run made.
+ *
+ * With `journal` the one that run left. It names the design it made, unless
+ * the run stopped between the two; then the design's code tells.
+ */
+export async function targetDesign(
+  session: DesignSession,
+  plan: MaterializationPlan,
+  journal: MaterializationJournal | null,
+): Promise<TargetDesign | null> {
+  if (plan.targetDesignId) {
+    return { id: plan.targetDesignId, name: plan.targetDesignName }
+  }
+  if (!journal) return null
+  if (journal.designId) {
+    return { id: journal.designId, name: journal.designName ?? null }
+  }
+  return DesignService.getByCode(sessionDesignCode(session.id))
+}
+
 /** What the run will do that somebody has to be allowed to do. */
 interface PlannedWrites {
   createsParts: boolean
@@ -143,10 +190,12 @@ interface PlannedWrites {
 }
 
 /**
- * Refuse a materialization its actor could not do by hand.
+ * Refuse a materialization its actor could not do by hand, and answer with the
+ * design it may write to: null for one it is to create.
  *
  * `creates` names the item types the run makes besides parts. Resumed runs are
- * checked like first ones: a journal says what was done, not what is allowed.
+ * checked like first ones: a journal says what was done, not what is allowed,
+ * and the design it names can have left the actor's reach since.
  */
 export async function authorizeMaterialization(
   session: DesignSession,
@@ -154,13 +203,16 @@ export async function authorizeMaterialization(
   plan: MaterializationPlan,
   actor: MaterializationActor,
   creates: ReadonlyArray<string>,
-): Promise<void> {
-  await requireSessionDesign(actor.userId, session)
-
+): Promise<TargetDesign | null> {
   const journal = session.materializationJournal
-  const designId = plan.targetDesignId ?? journal?.designId
-  const context: EditContext | null = designId
-    ? { designId, branchId: journal?.ecoBranchId ?? undefined }
+  const target = await targetDesign(session, plan, journal)
+  await requireSessionDesign(actor.userId, {
+    programId: session.programId,
+    designId: target?.id,
+  })
+
+  const context: EditContext | null = target
+    ? { designId: target.id, branchId: journal?.ecoBranchId ?? undefined }
     : null
   const writes = await planWrites(artifacts, plan, context, session, actor)
 
@@ -190,7 +242,8 @@ export async function authorizeMaterialization(
       throw new PermissionDeniedError('change order', 'create')
     }
   }
-  if (!designId) await requireDesignCreation(session, plan, actor)
+  if (!target) await requireDesignCreation(session, plan, actor)
+  return target
 }
 
 /**
@@ -259,7 +312,7 @@ async function planWrites(
       const childItem = child.isNew ? undefined : named.get(reusedItemId(child))
       if (!childItem || !(await listsBomLine(item.id, childItem.masterId))) {
         throw new ValidationError(
-          `"${child.name}" cannot be added to ${item.itemNumber}: that assembly belongs to ${origin === 'library' ? 'a library' : 'another design'} and is used as it is. Change it there, or draw a new assembly here.`,
+          `"${child.name}" cannot be added to ${item.itemNumber}: that assembly belongs to ${origin === 'library' ? 'a library' : 'another design'} and is used as it is. Reopen the BOM and draw a new assembly here, or leave "${child.name}" out.`,
         )
       }
       await refuseNewLines(child, childItem, origin)

@@ -806,6 +806,11 @@ app.post(
         }
 
         await requireSessionAccess(user.id, session, 'write')
+        // Once materialized, what a session generates goes onto its items.
+        await requireSessionDesign(user.id, {
+          programId: session.programId,
+          designId: session.materializedDesignId,
+        })
 
         const parsed = { data: body }
         const { action } = body

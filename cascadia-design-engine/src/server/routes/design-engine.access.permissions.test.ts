@@ -10,7 +10,8 @@
  *
  *   - a session names a design only when its user may open it and it belongs to
  *     the session's program — at creation, on a fork or variant, and again when
- *     the session materializes, because either can change in between
+ *     the session materializes, because either can change in between; the same
+ *     goes for a design a failed run made, when the session runs again
  *   - materializing takes the role permission for everything it will create or
  *     change, an API key's scope included
  *   - every item a session names, wherever it stands in the tree and whatever
@@ -344,6 +345,13 @@ describe('design-engine routes — access', () => {
     return designId
   }
 
+  async function moveDesign(designId: string, programId: string) {
+    await testDb.db
+      .update(designs)
+      .set({ programId })
+      .where(eq(designs.id, designId))
+  }
+
   // --- requests --------------------------------------------------------------
 
   async function send(
@@ -621,6 +629,92 @@ describe('design-engine routes — access', () => {
     })
   })
 
+  // --- the design a failed run left ------------------------------------------
+
+  describe('the design a failed run made', () => {
+    /** A session whose run stopped after making its design, before any item. */
+    async function failedRun(engineer: TestUser, journalNamesDesign: boolean) {
+      const sessionId = await openSession(engineer)
+      await write(engineer, sessionId, { root: newPart('asm') })
+      vi.spyOn(ItemService, 'create').mockRejectedValueOnce(
+        new Error('Connection lost'),
+      )
+      expect((await materialize(engineer, sessionId)).status).toBe(500)
+
+      const session = await DesignSessionService.getById(sessionId)
+      const { designId, designName, ...rest } = session!.materializationJournal!
+      expect(designId).toBeDefined()
+      if (!journalNamesDesign) {
+        // As a crash leaves it between making the design and recording it
+        await DesignSessionService.saveMaterializationJournal(sessionId, rest)
+      }
+      return { sessionId, designId: designId! }
+    }
+
+    it.each([
+      ['named by the journal', true],
+      ['found again by its code', false],
+    ])(
+      'takes nothing more once it has left the program (%s)',
+      async (_, journalNamesDesign) => {
+        const engineer = await memberWith()
+        const { sessionId, designId } = await failedRun(
+          engineer,
+          journalNamesDesign,
+        )
+        await moveDesign(designId, elsewhereId)
+        const before = await plm()
+        const { materializationJournal: journal } =
+          (await DesignSessionService.getById(sessionId))!
+
+        const refused = await materialize(engineer, sessionId)
+
+        expect(rowChanges(before, await plm())).toEqual([])
+        expect(
+          (await DesignSessionService.getById(sessionId))
+            ?.materializationJournal,
+        ).toEqual(journal)
+        expect([400, 403, 404]).toContain(refused.status)
+
+        // Back within reach, the same run finishes in the same design.
+        await moveDesign(designId, homeId)
+        const result = await expectMaterialized(
+          await materialize(engineer, sessionId),
+        )
+        expect(result.designId).toBe(designId)
+      },
+    )
+
+    it('is not written to by a run that was checked before it was made', async () => {
+      const engineer = await memberWith()
+      const sessionId = await openSession(engineer)
+      await write(engineer, sessionId, { root: newPart('asm') })
+      const made = await createDesign(elsewhereId)
+      const claim =
+        DesignSessionService.claimMaterialization.bind(DesignSessionService)
+      vi.spyOn(
+        DesignSessionService,
+        'claimMaterialization',
+      ).mockImplementationOnce(async (id) => {
+        // Another run of the session comes and goes in between
+        await DesignSessionService.saveMaterializationJournal(id, {
+          status: 'failed',
+          startedAt: new Date().toISOString(),
+          designId: made,
+          items: {},
+          relationships: [],
+        })
+        return claim(id)
+      })
+      const before = await plm()
+
+      const refused = await materialize(engineer, sessionId)
+
+      expect(rowChanges(before, await plm())).toEqual([])
+      expect(refused.status).toBe(409)
+    })
+  })
+
   // --- permissions -------------------------------------------------------------
 
   describe('the permissions materializing needs', () => {
@@ -873,6 +967,36 @@ describe('design-engine routes — access', () => {
 
       expect(rowChanges(before, await plm())).toEqual([])
       await expectUnclaimed(sessionId)
+    })
+
+    it('stops for a session whose items have left its program', async () => {
+      // A session of the old order has its items before its CAD, and what it
+      // generates goes onto them.
+      const user = await memberWith()
+      const sessionId = await openSession(user)
+      await write(user, sessionId, { root: newPart('asm') })
+      const { designId } = await expectMaterialized(
+        await materialize(user, sessionId),
+      )
+      await DesignSessionService.setMaterializedDesign(
+        sessionId,
+        designId,
+        'cad_review',
+      )
+      const confirm = () =>
+        send(user, 'POST', `${SESSIONS}/${sessionId}/stream`, {
+          action: 'confirm_cad',
+        })
+      const stage = async () =>
+        (await DesignSessionService.getById(sessionId))?.stage
+
+      await moveDesign(designId, elsewhereId)
+      expect([400, 403, 404]).toContain((await confirm()).status)
+      expect(await stage()).toBe('cad_review')
+
+      await moveDesign(designId, homeId)
+      expect((await confirm()).status).toBe(200)
+      expect(await stage()).not.toBe('cad_review')
     })
   })
 

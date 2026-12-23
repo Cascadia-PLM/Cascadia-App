@@ -271,7 +271,7 @@ The `MaterializationPreview` component renders the plan as a "What will happen" 
 
 **What the user has to be allowed** (`authorizeMaterialization`, `design-engine/materialize-access.ts`). Materialization writes only what the session's owner could write by hand, and all of it is checked before the first write. A refusal creates nothing and leaves the session as it was:
 
-- The target design is one they may open, in the session's program. Checked when a session is created or forked as well, and again here, because memberships change in between.
+- The target design is one they may open, in the session's program. Checked when a session is created or forked as well, and again here, because memberships change in between. It is the design the run will really write to: for a session without one that is resumed, the design the failed run made, whether the journal names it or it is found again by its code.
 - Every existing item the BOM names is one they may open, and so is everything beneath an assembly that is pulled in from another design.
 - `parts:create` for the parts; `parts:update` when lines are added to an assembly that already exists; `requirements:create` and `work_instructions:create` when the session creates those; `change_orders:create` and the program's _Create change orders_ right for the ECO; the program's _Manage Designs_ right for a new design. An API key's scope has to cover them too.
 
@@ -292,7 +292,13 @@ The materialization result is persisted in `artifacts.materializationResult`: th
 
 `POST /sessions/:id/materialize` is refused unless the session is at the `materialization` stage: run earlier it would commit whatever geometry happened to be finished and end the session there.
 
-A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file.
+A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file. The checks above are made again for the run that resumes.
+
+**When a session cannot be finished.** A session keeps the design it was started for; it cannot be pointed at another one. What helps depends on what stands in the way:
+
+- **A right is missing** (_Manage Designs_ for a new design, `parts:create`, …): once the program or an administrator has given it, materialize again. The session waits unchanged.
+- **The design has left the session's program, or its user can no longer open it**: once it is back within reach, materialize again. Otherwise start a new session. A session that named no design can be forked instead, and the fork creates a design of its own.
+- **An earlier run failed, and since then its change order was cancelled or released, or the design it had made has come under change control**: fork the session. The fork starts from the same artifacts with a change order, or a new design, of its own; what the failed run created stays where it is.
 
 #### Assemblies that already exist
 
@@ -305,7 +311,9 @@ A session may place its parts under an assembly it did not create. That assembly
 
 The version meant is the one the ECO's branch shows, else `main`'s current one, whichever version the BOM recorded. A line the assembly already has is left as it is.
 
-**Sessions from the old order.** Materialization used to come straight after the BOM, with CAD and assembly generated afterwards against the items. A session that was materialized that way carries its `materializationResult` while still in a CAD stage; it is recognised by that, its remaining CAD and assemblies attach directly to the items it created, for as long as those are unreleased, and confirming its assembly review completes it without a second materialization.
+**Sessions from the old order.** Materialization used to come straight after the BOM, with CAD and assembly generated afterwards against the items. A session that was materialized that way carries its `materializationResult` while still in a CAD stage; it is recognised by that, its remaining CAD and assemblies attach directly to the items it created, and confirming its assembly review completes it without a second materialization.
+
+**Files generated after materialization** exist only for those sessions; in the present order everything is generated and staged first. They go to the items the session itself created, on the branch it created them on, and only while an item is still an unreleased draft. A released version, and an assembly the session merely reused, keep the files they have. The items are not checked out for it: a file is attached although a colleague has the item checked out or its change order is in review, so whoever reviews such a change order should have the session finished first. Once the design has left the session's program or its user's reach, the session generates nothing more.
 
 On success the session transitions to `complete` and its status is set to `completed`.
 

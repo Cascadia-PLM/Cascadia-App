@@ -38,6 +38,8 @@ import {
   authorizeMaterialization,
   resolveReusedPart,
   reusedItemId,
+  sessionDesignCode,
+  targetDesign,
   visibleUsage,
 } from './materialize-access'
 import { DesignSessionService } from './session-service'
@@ -51,7 +53,7 @@ import { reconcileVariant } from './variant'
 import type { BaseItem } from '@/items/types/base'
 import type { EditContext, ItemRow } from '@/services/system-edit'
 import type { DesignSession } from './session-service'
-import type { MaterializationActor } from './materialize-access'
+import type { MaterializationActor, TargetDesign } from './materialize-access'
 import type { WorkInstructionDraft } from './multidomain-types'
 import type {
   BomNodeDraft,
@@ -115,24 +117,6 @@ const MATERIALIZATION_CHANGE_TYPE = 'ECO'
 /** The marker value: unique per (session, tempId) pair. */
 function materializationKey(sessionId: string, tempId: string): string {
   return `${sessionId}:${tempId}`
-}
-
-/**
- * The design code a session's materialization uses, derived from the session
- * rather than from the clock.
- *
- * A run that crashed after `DesignService.create` committed but before its
- * journal write has to recognise that design when it resumes, and a timestamp
- * code never matches one — so the previous shape created a second design, a
- * second main branch, and a second set of item numbers for the same session.
- * `designs.code` is UNIQUE, which makes the derived code both the
- * reconciliation key and the backstop against two runs racing into two
- * designs. Twelve hex digits keep the code short enough to sit inside an item
- * number (numbering schemes may embed the design code) while leaving
- * collisions at 2^-48 per pair.
- */
-function sessionDesignCode(sessionId: string): string {
-  return `CD-${sessionId.replace(/-/g, '').slice(0, 12).toUpperCase()}`
 }
 
 /**
@@ -361,10 +345,17 @@ export class MaterializationService {
    * caller has established that they own the session, and nothing else.
    */
   static async execute(
-    session: DesignSession,
+    given: DesignSession,
     actor: MaterializationActor,
   ): Promise<MaterializationResult> {
     const { userId } = actor
+    // With the journal as it stands now: what an earlier run left decides
+    // which design this one writes to, and so what is checked below.
+    const current = await DesignSessionService.getById(given.id)
+    const session: DesignSession = {
+      ...given,
+      materializationJournal: current?.materializationJournal ?? null,
+    }
     const artifacts = session.artifacts
     if (!artifacts?.bom) {
       throw new ValidationError('No BOM to materialize')
@@ -383,12 +374,18 @@ export class MaterializationService {
     // source design's part. Before the check below, which has to see the items
     // the run will really use.
     const isVariant = reconcileVariant(artifacts) !== null
-    await authorizeMaterialization(session, artifacts, plan, actor, [
-      ...(requirementsToCreate(artifacts).length > 0 ? ['Requirement'] : []),
-      ...(instructionsToCreate(artifacts).length > 0
-        ? ['WorkInstruction']
-        : []),
-    ])
+    const target = await authorizeMaterialization(
+      session,
+      artifacts,
+      plan,
+      actor,
+      [
+        ...(requirementsToCreate(artifacts).length > 0 ? ['Requirement'] : []),
+        ...(instructionsToCreate(artifacts).length > 0
+          ? ['WorkInstruction']
+          : []),
+      ],
+    )
 
     // Claim the journal: 409 if another run is mid-flight; otherwise this
     // run owns it, carrying any previous failed run's completed steps so we
@@ -409,6 +406,18 @@ export class MaterializationService {
       DesignSessionService.saveMaterializationJournal(session.id, journal)
 
     try {
+      // Another run may have made a design between the check and the claim.
+      const claimed = await targetDesign(
+        session,
+        plan,
+        resumed ? journal : null,
+      )
+      if (claimed?.id !== target?.id) {
+        throw new ConflictError(
+          'Another run of this session has just changed what it writes to. Materialize again to continue from there.',
+          { sessionId: session.id },
+        )
+      }
       // Persisted, so the workspace shows what was built.
       if (isVariant) {
         await DesignSessionService.updateArtifacts(session.id, artifacts)
@@ -417,6 +426,7 @@ export class MaterializationService {
         session,
         userId,
         plan,
+        target,
         journal,
         resumed,
         saveJournal,
@@ -468,6 +478,7 @@ export class MaterializationService {
     session: DesignSession,
     userId: string,
     plan: MaterializationPlan,
+    target: TargetDesign | null,
     journal: MaterializationJournal,
     resumed: boolean,
     saveJournal: () => Promise<void>,
@@ -483,38 +494,24 @@ export class MaterializationService {
     const createdItems: MaterializationResult['createdItems'] = []
     let bomRelationshipsCreated = 0
 
-    // Step 1: Resolve or create the target design (journaled: a resumed run
-    // reuses the design the failed run already created — and, when the crash
-    // fell between the create and that journal write, finds it by the
-    // session-derived code rather than making a second one)
-    let resolvedDesignId = plan.targetDesignId ?? journal.designId ?? null
-    let designName = plan.targetDesignId
-      ? plan.targetDesignName
-      : (journal.designName ?? null)
-    if (!resolvedDesignId) {
-      const code = sessionDesignCode(session.id)
-      const orphan = resumed ? await DesignService.getByCode(code) : null
-      const design =
-        orphan ??
-        (await DesignService.create(
-          {
-            name: plan.newDesignName ?? 'Collaborative Design',
-            code,
-            programId: session.programId,
-            designType: 'Engineering',
-          },
-          userId,
-        ))
-      resolvedDesignId = design.id
-      designName = design.name
-      journal.designId = design.id
-      journal.designName = design.name
+    // Step 1: The design this run was authorized for, or a new one. Journaled,
+    // so a resumed run goes on in the design the failed one made.
+    const { id: designId, name: designName } =
+      target ??
+      (await DesignService.create(
+        {
+          name: plan.newDesignName ?? 'Collaborative Design',
+          code: sessionDesignCode(session.id),
+          programId: session.programId,
+          designType: 'Engineering',
+        },
+        userId,
+      ))
+    if (!plan.targetDesignId && journal.designId !== designId) {
+      journal.designId = designId
+      journal.designName = designName
       await saveJournal()
     }
-    if (!resolvedDesignId) {
-      throw new ValidationError('Failed to create design for materialization')
-    }
-    const designId = resolvedDesignId
 
     // Step 1b: For a released (branch-protected) design, create an ECO and a
     // branch to hold the new items. They are created on that branch as 'added'

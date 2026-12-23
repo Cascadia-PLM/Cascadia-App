@@ -174,6 +174,7 @@ describe('VerificationService — derived verification status', () => {
     return row?.verificationStatus ?? null
   }
 
+  /** This test's own: other suites commit theirs to the same log. */
   async function eventsOfType(type: string) {
     return testDb.db
       .select({
@@ -181,7 +182,9 @@ describe('VerificationService — derived verification status', () => {
         subjectId: domainEvents.subjectId,
       })
       .from(domainEvents)
-      .where(eq(domainEvents.type, type))
+      .where(
+        and(eq(domainEvents.type, type), eq(domainEvents.actorId, user.id)),
+      )
   }
 
   it('a failing run flips every requirement the test verifies to Failed, with no manual step', async () => {

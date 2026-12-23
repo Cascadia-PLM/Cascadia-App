@@ -7,8 +7,8 @@
  *
  * The pool is built when the module is first imported, from `DATABASE_URL` and
  * `NODE_ENV` as they are then, and a suite's process has them set for the
- * suite. Two of the questions also need a process to lose: one in production
- * mode, and one whose transaction the server ends.
+ * suite. Some of the questions also need a process to lose: one in production
+ * mode, and those whose connection or transaction the server ends.
  *
  * Run by `db-process.ts <question>`; answers with one line of JSON on stdout.
  * The application's log goes to stderr.
@@ -17,6 +17,7 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { sql } from 'drizzle-orm'
 import { db } from '../../db'
+import { surviveLostConnections } from '../../server/lost-connection'
 import type { TransactionClient } from '../../db'
 
 /** More than any pool a suite configures, so the pool is what limits it. */
@@ -103,6 +104,44 @@ async function idleTransactions() {
   }
 }
 
+/**
+ * Queries sent again until all of them are answered, as an app server's users
+ * would, while the first connections of the pool are cut (`cuttingProxy`): how
+ * long the last of them waited for its answer, or for its error.
+ */
+async function lostWhileOpening() {
+  surviveLostConnections()
+  let longestWaitMs = 0
+  let refused = true
+  while (refused) {
+    const sentAt = performance.now()
+    const outcomes = await Promise.allSettled(
+      Array.from({ length: SIMULTANEOUS }, numberOfOne),
+    )
+    refused = outcomes.some((outcome) => outcome.status === 'rejected')
+    longestWaitMs = Math.max(longestWaitMs, performance.now() - sentAt)
+  }
+  return { longestWaitMs }
+}
+
+/** An app server in which somebody forgot to handle an error. */
+async function forgottenError() {
+  surviveLostConnections()
+  void Promise.reject(new Error('nobody handles this'))
+  await sleep(500)
+  return 'still running'
+}
+
+/** The same, where the error is a lost connection's and the query is ours. */
+async function forgottenQuery() {
+  surviveLostConnections()
+  void db
+    .execute(sql`select pg_terminate_backend(pg_backend_pid())`)
+    .then(() => {})
+  await sleep(500)
+  return 'still running'
+}
+
 /** What a missed case costs in production: two places that forgot their `tx`. */
 async function missedCases() {
   const firstPlace = () => db.execute<{ one: number }>(sql`select 1 as one`)
@@ -122,6 +161,9 @@ const QUESTIONS: Record<string, () => Promise<unknown>> = {
   connections,
   idleLimitSource,
   idleTransactions,
+  lostWhileOpening,
+  forgottenError,
+  forgottenQuery,
   missedCases,
 }
 

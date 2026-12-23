@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * The two numbers an operator can set for the connection pool, read from the
- * environment. Apart from `db/index.ts` so they can be checked without opening
- * a pool.
+ * The numbers the connection pool runs on: the two an operator can set, read
+ * from the environment, and how soon a lost connection is tried again. Apart
+ * from `db/index.ts` so they can be checked without opening a pool.
  */
 
 export const DEFAULT_POOL_MAX = 10
@@ -93,4 +93,19 @@ export function resolveIdleTransactionTimeoutMs(
       LONGEST_TIMEOUT_MS,
     ) ?? DEFAULT_IDLE_TRANSACTION_TIMEOUT_MS
   )
+}
+
+/** The longest the driver waits before it tries a lost connection again. */
+const LONGEST_RECONNECT_DELAY_S = 1
+
+/**
+ * How long to wait before opening a connection again that has just failed
+ * `failures` times in a row, in seconds. The driver's own rule, which doubles
+ * and more with each one, but for the ceiling: its twenty seconds are what the
+ * requests after a database restart would wait, long after the database is
+ * back. A process has only its pool's few connections to try with.
+ */
+export function reconnectDelay(failures: number): number {
+  const delay = Math.min(3 ** failures / 100, LONGEST_RECONNECT_DELAY_S)
+  return delay * (0.5 + Math.random() / 2)
 }

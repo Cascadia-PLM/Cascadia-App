@@ -15,6 +15,7 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { logger } from '../logging/logger'
 import {
+  reconnectDelay,
   resolveIdleTransactionTimeoutMs,
   resolvePoolMax,
 } from './connection-settings'
@@ -222,6 +223,7 @@ const queryClient = postgres(cleanConnString, {
   ...options,
   ...sslOptions,
   max: poolMax,
+  backoff: reconnectDelay,
 })
 endTransactionsWithTheirConnection(queryClient)
 const defaultDb = drizzle(queryClient, { schema })
@@ -311,6 +313,18 @@ function refuseInsideTransaction(
   if (process.env.NODE_ENV !== 'production') throw error
 }
 
+/**
+ * A savepoint around the driver's own. postgres.js opens one for a nested
+ * transaction and never releases it, nor says what it is called; releasing the
+ * one around it ends both. Left open, every nested write of a transaction
+ * would be one more level the next ones are inside of, and a release of many
+ * items slower with each of them.
+ *
+ * One name is enough: to the server it means the latest that has it.
+ */
+const OPEN_NESTED = sql.raw('savepoint nested')
+const RELEASE_NESTED = sql.raw('release savepoint nested')
+
 /** `body` as the work of `flow`, which is over when `body` has settled. */
 async function runInFlow<T>(
   flow: Omit<TransactionFlow, 'open'>,
@@ -319,17 +333,24 @@ async function runInFlow<T>(
   const current: TransactionFlow = { ...flow, open: true }
   const { transaction, tx } = current
 
-  // A savepoint is a flow of its own, on its own handle. What it left for
-  // after the commit goes with it when it is rolled back.
+  // A savepoint is a flow of its own, on its own handle. It is over once its
+  // work has settled, and what it left for after the commit goes with it when
+  // it is rolled back.
   const openSavepoint = tx.transaction.bind(tx)
   tx.transaction = async (work) => {
     const left = transaction.afterCommit.length
+    await tx.execute(OPEN_NESTED)
     try {
-      return await openSavepoint((savepoint) =>
+      const result = await openSavepoint((savepoint) =>
         runInFlow({ transaction, tx: savepoint }, work),
       )
+      await tx.execute(RELEASE_NESTED)
+      return result
     } catch (error) {
       transaction.afterCommit.length = left
+      // The caller is told why its work failed. That a lost connection has
+      // nothing left to release is not news.
+      await tx.execute(RELEASE_NESTED).catch(() => {})
       throw error
     }
   }

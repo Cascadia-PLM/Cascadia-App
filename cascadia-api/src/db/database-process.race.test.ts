@@ -17,7 +17,9 @@
 import { execFile } from 'node:child_process'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Cut, CuttingProxy } from '@/__tests__/helpers/cutting-proxy'
+import { cuttingProxy } from '@/__tests__/helpers/cutting-proxy'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..')
 const DB_PROCESS = join(
@@ -155,6 +157,57 @@ describe('a transaction the server ends for sitting idle', () => {
       answer: { refused: 12, servedAfterwards: 24 },
     })
   })
+})
+
+describe('a connection the server closes while it is being opened', () => {
+  let proxy: CuttingProxy | undefined
+
+  afterEach(async () => {
+    await proxy?.close()
+  })
+
+  async function openThrough(cuts: Array<Cut>): Promise<ProcessResult> {
+    proxy = await cuttingProxy(databaseUrl(), cuts)
+    return ask('lostWhileOpening', {
+      DATABASE_URL: proxy.url,
+      DATABASE_POOL_MAX: '2',
+    })
+  }
+
+  it.each(['shutdown', 'crash'] as const)(
+    'costs its caller an error at most, in a %s',
+    async (as) => {
+      const result = await openThrough(
+        [1, 2, 3, 4, 5].map((atQuestion) => ({ atQuestion, as })),
+      )
+
+      expect(result.answer === undefined ? result.stderr : '').toBe('')
+      expect(result.exitCode).toBe(0)
+    },
+  )
+
+  it('is opened again within seconds of the server being back', async () => {
+    const { answer } = await openThrough(
+      Array.from({ length: 8 }, () => ({
+        atQuestion: 1,
+        as: 'crash' as const,
+      })),
+    )
+
+    // Four connections in a row on each of two, a second apart at the longest.
+    // By the driver's own rule the last of them alone is ten or more.
+    const { longestWaitMs } = answer as { longestWaitMs: number }
+    expect(longestWaitMs).toBeLessThan(8_000)
+  })
+
+  it.each(['forgottenError', 'forgottenQuery'])(
+    'and any other error nobody handles still ends the process: %s',
+    async (question) => {
+      const { exitCode, answer } = await ask(question)
+      expect(answer).toBeUndefined()
+      expect(exitCode).toBe(1)
+    },
+  )
 })
 
 describe('a query that forgot its transaction, in production', () => {

@@ -7,7 +7,10 @@ import 'dotenv/config'
 import { serve } from '@hono/node-server'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
 import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
+import { surviveLostConnections } from '@cascadia/api/server/lost-connection'
 import { registerModules } from '../modules.server'
+
+surviveLostConnections()
 
 // Before the app import, not after. Route contributions mount while the routers
 // are being built, so a static `import app from ...` — evaluated ahead of this

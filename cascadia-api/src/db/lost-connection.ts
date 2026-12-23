@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { pgErrorCode } from './retry'
 import type { Sql, TransactionSql } from 'postgres'
 
 type Body = (sql: TransactionSql) => unknown
@@ -126,4 +127,31 @@ function until(
  */
 function isConnectionLoss(error: unknown): error is Error {
   return error instanceof Error && 'errno' in error
+}
+
+/**
+ * Whether `reason` is the driver's own query, cut off with its connection.
+ *
+ * postgres.js asks the server for its array types on every connection it
+ * opens, and nobody waits for that query: when the connection closes right
+ * then, its rejection reaches no caller, which ends a process that does not
+ * say otherwise. Nothing is lost by it. Whoever wanted the connection has an
+ * error of its own, or is given another.
+ *
+ * Not asking (`fetch_types: false`) is no way out: Drizzle would then read
+ * the text of an array itself, which loses backslashes, and a raw query would
+ * return that text in place of the array.
+ */
+export function isLostTypeQuery(reason: unknown): boolean {
+  if (!(reason instanceof Error) || !('query' in reason)) return false
+  const isTypeQuery = String(reason.query).includes('pg_catalog.pg_type')
+  return isTypeQuery && (isConnectionLoss(reason) || isServerClosing(reason))
+}
+
+/**
+ * Class 57P is the server ending its sessions, class 08 a connection that
+ * broke, which is what a pooler in front of the server reports.
+ */
+function isServerClosing(error: Error): boolean {
+  return /^(57P|08)/.test(pgErrorCode(error) ?? '')
 }

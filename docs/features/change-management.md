@@ -814,7 +814,7 @@ The merged structure answers to the rules a hand edit does. A rebase or a pull i
 
 Both make main's current version the working copy's base, and create a commit on the branch that records the fields and lines they changed. An item that was only checked out gets its working copy here, as its first save would give it one. The copy keeps its own lifecycle state: main's is never copied onto it. A line taken from main, or removed because main removed it, is published as `relationship.added` or `relationship.removed` like an edit by hand.
 
-Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution.
+Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution. Their first statement locks the working copy and the branch, in the order a save takes them, so somebody saving another item of the same change order waits for the merge to end and is not refused, nor is the merge. A merge that had to wait itself starts its transaction again, up to six times. What was compared beforehand is checked at each start: if the working copy, its base or main's version was changed in the meantime, the answer is a conflict (`409`) that asks for the comparison to be repeated.
 
 Both take only the version of this same item that main holds now. Any other item is refused with a validation error, and a version main has since replaced with a conflict (`409`), which asks the caller to reload and compare again. Both are refused (`423`) while another user holds the item's checkout on the branch, and need the role permission to update the item's type.
 

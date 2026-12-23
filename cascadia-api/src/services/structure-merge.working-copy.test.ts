@@ -25,6 +25,7 @@ import {
 } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
+import type { Part } from '@cascadia/commons/items/types/part'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
@@ -39,6 +40,7 @@ import { AppError, ConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
@@ -193,6 +195,28 @@ describe('the working copy a rebase leaves', () => {
     expect(await s.linesOn(b, 'ASM')).toContain(
       describeLine('NUT', { quantity: '7' }),
     )
+  })
+
+  it('does not bring in what main’s version no longer says', async () => {
+    await s.edit(a, 'ASM', { description: 'released by A' })
+    await s.release(a)
+    const compare = FileService.planMergeFromMain.bind(FileService)
+    vi.spyOn(FileService, 'planMergeFromMain').mockImplementationOnce(
+      async (versions) => {
+        const plan = await compare(versions)
+        await ItemService.update<Part>(
+          await s.onMain('ASM'),
+          { description: 'corrected on main' },
+          s.user.id,
+          { bypassBranchProtection: true },
+        )
+        return plan
+      },
+    )
+
+    await expect(s.rebase(b, 'ASM')).rejects.toBeInstanceOf(ConflictError)
+    expect(await s.rebase(b, 'ASM')).toMatchObject({ success: true })
+    expect(await description(b)).toBe('corrected on main')
   })
 
   it('is not made for an item main has deleted, which only skipping settles', async () => {

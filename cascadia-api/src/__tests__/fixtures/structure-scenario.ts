@@ -73,11 +73,12 @@ interface Item {
 
 export class StructureScenario {
   user!: TestUser
+  programId!: string
   designId!: string
   mainBranchId!: string
   private readonly made = new Map<string, Item>()
 
-  constructor(private readonly testDb: TestDatabase) {}
+  constructor(private readonly testDb: Pick<TestDatabase, 'db'>) {}
 
   private get db() {
     return this.testDb.db
@@ -92,6 +93,7 @@ export class StructureScenario {
       { name: 'Structure', code: `STR-${suffix}` },
       this.user.id,
     )
+    this.programId = program.id
     const design = await DesignService.create(
       {
         programId: program.id,

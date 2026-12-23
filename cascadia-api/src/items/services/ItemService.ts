@@ -1640,17 +1640,6 @@ export class ItemService {
   }
 
   /**
-   * Resolve exact item numbers to ids, keyed by lowercased item number
-   * @delegate ItemSearchService.findIdsByItemNumbers
-   */
-  static async findIdsByItemNumbers(
-    itemNumbers: Array<string>,
-    options?: { designIds?: Array<string>; currentOnly?: boolean },
-  ): Promise<Map<string, string>> {
-    return ItemSearchService.findIdsByItemNumbers(itemNumbers, options)
-  }
-
-  /**
    * Search for items by item number or name
    * @delegate ItemSearchService.searchByItemNumber
    */

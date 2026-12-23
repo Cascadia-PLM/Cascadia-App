@@ -375,7 +375,8 @@ export function PartRelationshipsPanel({
 
           <TabsContent value="where-used" className="mt-4">
             <WhereUsedView
-              nodes={whereUsedQuery.data ?? []}
+              nodes={whereUsedQuery.data?.whereUsed ?? []}
+              hasRestricted={whereUsedQuery.data?.hasRestricted ?? false}
               loading={whereUsedQuery.isPending || whereUsedQuery.isFetching}
             />
           </TabsContent>

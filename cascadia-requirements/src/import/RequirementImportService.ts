@@ -6,18 +6,16 @@ import type {
   ImportRequirementsRequest,
   ImportRequirementsResult,
 } from '@/import/types/requirement'
-import type { BaseItem } from '@cascadia/commons/items/types/base'
 import { formatCount, throwIfStopped } from '@/import/bulk-run'
 import {
   FIRST_DATA_ROW,
   emptyResult,
   importContext,
   importErrorMessage,
-  writesOnBranch,
+  sheetRowWriter,
 } from '@/import/ImportService'
 import { planRequirementHierarchy } from '@/import/requirement-hierarchy'
-import { ItemService } from '@/items/services/ItemService'
-import { visibleItemsByNumber } from '@/services/system-edit'
+import { numberKey, visibleItemsByNumber } from '@/services/system-edit'
 
 /**
  * The requirements sheet import: every row a requirement, parents before
@@ -29,7 +27,7 @@ export async function importRequirements(
   userId: string,
   options: BulkRunOptions = {},
 ): Promise<ImportRequirementsResult> {
-  const { designId, rows, bypassBranchProtection, importAsReleased } = request
+  const { designId, rows } = request
   const context = await importContext(request)
 
   const result: ImportRequirementsResult = {
@@ -55,13 +53,20 @@ export async function importRequirements(
   )
   for (const [rowNumber, message] of plan.errors) fail(rowNumber, message)
 
-  // A parent the sheet names but does not define is one the design already
-  // holds — looked up by exact item number, as this import's branch or main
-  // shows it, the way the BOM import resolves an external parent.
+  // The parents that are there already, as this import's branch or main shows
+  // them: those the sheet does not define, and those it need not have. Such a
+  // row is refused, and its children go to the requirement that is there, the
+  // way the lines of a BOM import do.
   const existingByNumber = await visibleItemsByNumber(
     context,
     'Requirement',
-    plan.externalParents,
+    rows.flatMap((row) => row.parentItemNumber ?? []),
+  )
+  const createRow = await sheetRowWriter(
+    'Requirement',
+    request,
+    context,
+    userId,
   )
   const createdByNumber = new Map<string, string>()
 
@@ -70,19 +75,20 @@ export async function importRequirements(
     const row = rows[rowNumber - FIRST_DATA_ROW]!
     let parentRequirementId: string | undefined
     if (row.parentItemNumber) {
-      const key = row.parentItemNumber.trim().toLowerCase()
+      const key = numberKey(row.parentItemNumber)
+      parentRequirementId =
+        createdByNumber.get(key) ?? existingByNumber.get(key)?.id
       const parentRow = plan.parentRow.get(rowNumber)
-      if (parentRow !== undefined) {
-        if (failedRowNumbers.has(parentRow)) {
-          fail(
-            rowNumber,
-            `Parent requirement ${row.parentItemNumber} (row ${parentRow}) was not imported`,
-          )
-          return
-        }
-        parentRequirementId = createdByNumber.get(key)
-      } else {
-        parentRequirementId = existingByNumber.get(key)?.id
+      if (
+        !parentRequirementId &&
+        parentRow !== undefined &&
+        failedRowNumbers.has(parentRow)
+      ) {
+        fail(
+          rowNumber,
+          `Parent requirement ${row.parentItemNumber} (row ${parentRow}) was not imported`,
+        )
+        return
       }
       if (!parentRequirementId) {
         fail(rowNumber, `Parent requirement not found: ${row.parentItemNumber}`)
@@ -108,27 +114,10 @@ export async function importRequirements(
         attributes: row.attributes,
       }
 
-      let createdItem: BaseItem
-      if (writesOnBranch(request)) {
-        const branchResult = await ItemService.createOnBranch(
-          'Requirement',
-          requirementData,
-          request.branchId,
-          `Imported requirement: ${row.name}`,
-          userId,
-        )
-        createdItem = branchResult.item
-      } else {
-        createdItem = await ItemService.create(
-          'Requirement',
-          requirementData,
-          userId,
-          {
-            bypassBranchProtection: bypassBranchProtection || importAsReleased,
-            importAsReleased,
-          },
-        )
-      }
+      const createdItem = await createRow(
+        requirementData,
+        `Imported requirement: ${row.name}`,
+      )
 
       result.successCount++
       result.createdItems.push({
@@ -138,10 +127,7 @@ export async function importRequirements(
       })
       if (parentRequirementId) result.parentsLinked++
       if (createdItem.itemNumber) {
-        createdByNumber.set(
-          createdItem.itemNumber.trim().toLowerCase(),
-          createdItem.id!,
-        )
+        createdByNumber.set(numberKey(createdItem.itemNumber), createdItem.id!)
       }
     } catch (error) {
       console.error(`Import row ${rowNumber} failed:`, error)

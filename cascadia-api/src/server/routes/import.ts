@@ -17,6 +17,7 @@ import {
   templateResponse,
 } from './import-helpers'
 import { AccessControlService } from '@/auth/AccessControlService'
+import { requestMay } from '@/auth/server'
 import { apiHandler } from '@/api/handler'
 import { mountRoutes } from '@/api/route-registry'
 import { PermissionDeniedError } from '@/errors'
@@ -50,7 +51,8 @@ const app = new Hono()
  * that must answer before anything is queued: the request's shape, the
  * permission above, design and branch access, the administrator role for an
  * override, and the post-release branch requirement. The worker writes as the
- * submitting user and re-checks none of it.
+ * submitting user and re-checks none of it; what the caller may do beyond
+ * creating, the job is told (`mayUpdateParts`).
  */
 // POST /api/import/documents
 app.post(
@@ -122,7 +124,12 @@ app.post(
         await authorizeDesignImport(request, user.id, body)
         const job = await submitForRequest(
           IMPORT_JOB_TYPES.parts,
-          { userId: user.id, request: body },
+          {
+            userId: user.id,
+            request: body,
+            // A line under an assembly that is there already is an edit of it
+            mayUpdateParts: await requestMay(request, 'parts', 'update'),
+          },
           user.id,
         )
         return jobAccepted(job)

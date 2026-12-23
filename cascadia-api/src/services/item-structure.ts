@@ -29,6 +29,24 @@ import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
 import type { ItemLine, LineChange, LineMergeSide } from './line-merge'
 
+/**
+ * An edge's identity, with the version rows at its two ends left out: which
+ * line of its assembly it is, whichever version of the child it names.
+ */
+export function lineKey(
+  targetMasterId: string,
+  line: Omit<
+    Parameters<typeof ItemRelationshipService.edgeKey>[0],
+    'sourceId' | 'targetId'
+  >,
+): string {
+  return ItemRelationshipService.edgeKey({
+    ...line,
+    sourceId: '',
+    targetId: targetMasterId,
+  })
+}
+
 /** The relationship lines of each item version asked for. */
 export async function linesOf(
   itemIds: Array<string>,
@@ -49,12 +67,7 @@ export async function linesOf(
   for (const { row, targetMasterId, targetNumber } of rows) {
     lines.get(row.sourceId)?.push({
       row,
-      // An edge's identity, with the version rows at its two ends left out
-      key: ItemRelationshipService.edgeKey({
-        ...row,
-        sourceId: '',
-        targetId: targetMasterId,
-      }),
+      key: lineKey(targetMasterId, row),
       targetMasterId,
       targetNumber,
     })

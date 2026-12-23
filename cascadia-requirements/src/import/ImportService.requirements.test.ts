@@ -341,6 +341,48 @@ describe('requirement import', () => {
     })
   })
 
+  it('refuses a requirement that is there already and hangs its children under that one', async () => {
+    const sheet = [
+      req('REQ-TOP', 'Top'),
+      req('REQ-TOP-D1', 'Derived', 'REQ-TOP'),
+    ]
+    const seeded = await importRequirements({ rows: sheet })
+    expect(seeded.successCount).toBe(2)
+    // Under change control the number stands at a formal revision
+    await testDb.db
+      .update(items)
+      .set({ state: 'Released', revision: 'A' })
+      .where(eq(items.designId, designId))
+    const branch = await BranchService.createWorkspaceBranch(
+      designId,
+      userId,
+      'again',
+    )
+
+    const again = await importRequirements({
+      branchId: branch.id,
+      rows: [...sheet, req('REQ-TOP-D2', 'New', 'req-top')],
+    })
+
+    expect(again.failedRows.map((row) => row.rowNumber)).toEqual([2, 3])
+    expect(again.failedRows[0]!.errors[0]).toContain("'REQ-TOP' already exists")
+    expect(again.createdItems.map((item) => item.itemNumber)).toEqual([
+      'REQ-TOP-D2',
+    ])
+    expect((await parentsOf(again.createdItems)).get('REQ-TOP-D2')).toBe(
+      seeded.createdItems.find((item) => item.itemNumber === 'REQ-TOP')!.itemId,
+    )
+    const held = await testDb.db
+      .select({ itemNumber: items.itemNumber })
+      .from(items)
+      .where(eq(items.designId, designId))
+    expect(held.map((row) => row.itemNumber).sort()).toEqual([
+      'REQ-TOP',
+      'REQ-TOP-D1',
+      'REQ-TOP-D2',
+    ])
+  })
+
   it('refuses a loop and a self-parent by row, and imports the rest', async () => {
     const result = await importRequirements({
       rows: [

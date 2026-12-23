@@ -26,7 +26,10 @@ the rows are written by the job, not inside the HTTP request that sends them.
    Administrator role for `bypassBranchProtection`
    and `importAsReleased`, and the post-release branch requirement — and
    refuses the whole request if any fails. Nothing is queued for a refused
-   request.
+   request. For parts it also notes whether the caller holds `parts:update`,
+   which decides the lines under parts that exist already (see
+   [BOM relationship resolution](#bom-relationship-resolution)); for an API
+   key both permissions have to be in its scope.
 2. An admitted request answers **`202 Accepted`** with the job's id, and a
    `Location` header naming where to watch it:
 
@@ -106,7 +109,7 @@ Bulk-create parts from an array of row data. Optionally includes BOM relationshi
 | `branchId`               | UUID    | Conditional | Required for post-release designs unless bypass or formal baseline import is enabled       |
 | `rows`                   | Array   | Yes         | Part rows to import: at least one, no upper limit                                          |
 | `bomRelationships`       | Array   | No          | BOM parent-child relationships to create after parts are imported                          |
-| `bypassBranchProtection` | boolean | No          | If true, create directly on main even for post-release designs (default: false)            |
+| `bypassBranchProtection` | boolean | No          | Administrator-only: write to main even for post-release designs (default: false)           |
 | `importAsReleased`       | boolean | No          | Administrator-only import of existing formal revisions directly onto main (default: false) |
 
 #### Row fields
@@ -168,9 +171,27 @@ The import behavior depends on the design's lifecycle phase:
 | Pre-release  | Yes                 | -      | false           | Creates on specified branch                                  |
 | Post-release | Yes                 | false  | false           | Creates on specified branch via `ItemService.createOnBranch` |
 | Post-release | No                  | false  | false           | **Error**: Branch ID required                                |
-| Post-release | No                  | true   | false           | Creates directly, bypassing branch protection                |
+| Post-release | No                  | true   | false           | Creates directly on main (Administrators only)               |
 | Any          | No                  | -      | true            | Creates an existing formal release directly on main          |
 | Any          | Yes                 | -      | true            | **Error**: formal baseline imports cannot target a branch    |
+
+`bypassBranchProtection` lifts the protection of main and nothing else. A
+pre-release design does not need it, and an assembly another user has checked
+out still refuses its lines.
+
+### Item numbers that are taken
+
+A row creates an item, so a row whose number is there already is refused with
+`<Type> number '<number>' already exists` in `failedRows`, and the rest of the
+sheet is imported. "There" is what the import's own context shows: the branch,
+and main beneath it; without `branchId`, main. Numbers are compared without
+regard to case or surrounding spaces. The rule is the same for parts,
+documents and requirements, in every mode above, and whatever revision the row
+names.
+
+BOM lines that name a refused number go to the item that is there. Sending the
+same sheet again, on the same change order or on a later one, therefore adds
+nothing.
 
 ### Importing an existing formal release
 
@@ -194,8 +215,8 @@ release already happened in the source system. This mode is restricted to the
 When `bomRelationships` are provided, the endpoint:
 
 1. Builds a map from item numbers to item IDs using newly created items
-2. Resolves the item numbers not in the import batch to existing items, as `branchId` shows them: what that branch holds, else main's current version. Without `branchId`, main's
-3. Processes each relationship, creating `BOM` type links via `ItemService.addRelationship`. An existing parent is checked out to the branch first and the line goes on its working copy; without a branch it must be editable on main, unless `bypassBranchProtection` is set
+2. Resolves the other item numbers — not in the import batch, or refused there because they are taken — to existing items, as `branchId` shows them: what that branch holds, else main's current version. Without `branchId`, main's
+3. Processes each relationship, creating `BOM` type links via `ItemService.addRelationship`. A parent that existed before takes `parts:update` of the caller, as adding the line by hand does; without it those lines are refused. On a branch it is checked out first and the line goes on its working copy; without a branch it must be editable on main, where `bypassBranchProtection` lifts the branch protection only
 4. Reports relationship successes and failures separately in the response. A parent that cannot be edited fails its own lines, with the reason, and nothing else
 5. Gives back the checkouts it took, leaving any the user already held
 

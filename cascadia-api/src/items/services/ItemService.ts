@@ -1720,7 +1720,7 @@ export class ItemService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean },
+    options?: { bypassEditGuard?: boolean; bypassBranchProtection?: boolean },
   ): Promise<typeof itemRelationships.$inferSelect> {
     return ItemRelationshipService.addRelationship(
       sourceId,
@@ -1947,7 +1947,7 @@ export class ItemService {
       state?: string | null
     },
     userId: string,
-    options?: { allowSharedBase?: boolean },
+    options?: { allowSharedBase?: boolean; bypassBranchProtection?: boolean },
   ) {
     return ItemEditPolicy.requireContentEditable(item, userId, options)
   }

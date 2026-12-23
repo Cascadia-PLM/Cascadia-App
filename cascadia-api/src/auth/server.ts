@@ -165,26 +165,44 @@ export async function requirePermission(
   action: PermissionAction,
 ): Promise<AuthValidationResult> {
   const auth = await requireAuth(request)
-
-  // Scoped API keys narrow the user's role permissions (same semantics as
-  // apiHandler's declared-permission path).
-  let allowed: boolean
-  if (auth.scope) {
-    const userPermissions = await permissionService.getUserPermissions(
-      auth.user.id,
-    )
-    allowed = hasPermission(
-      intersectPermissions(userPermissions, auth.scope),
-      resource,
-      action,
-    )
-  } else {
-    allowed = await permissionService.canUser(auth.user.id, action, resource)
+  if (!(await isAllowed(auth, resource, action))) {
+    await denyPermission(request, auth, resource, action)
   }
-
-  if (!allowed) await denyPermission(request, auth, resource, action)
-
   return auth
+}
+
+/**
+ * What `requirePermission` decides, asked rather than required: for a request
+ * that goes on without the permission and does less.
+ */
+export async function requestMay(
+  request: Request,
+  resource: ResourceType,
+  action: PermissionAction,
+): Promise<boolean> {
+  return isAllowed(await requireAuth(request), resource, action)
+}
+
+/**
+ * Whether the caller's roles grant this. Scoped API keys narrow them (same
+ * semantics as apiHandler's declared-permission path).
+ */
+async function isAllowed(
+  auth: AuthValidationResult,
+  resource: ResourceType,
+  action: PermissionAction,
+): Promise<boolean> {
+  if (!auth.scope) {
+    return permissionService.canUser(auth.user.id, action, resource)
+  }
+  const userPermissions = await permissionService.getUserPermissions(
+    auth.user.id,
+  )
+  return hasPermission(
+    intersectPermissions(userPermissions, auth.scope),
+    resource,
+    action,
+  )
 }
 
 /** Record a refused permission check, and refuse. */

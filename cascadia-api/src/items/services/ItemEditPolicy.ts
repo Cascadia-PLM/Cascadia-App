@@ -15,6 +15,14 @@ import { BranchService } from '../../services/BranchService'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { canEditOnMain } from '../branch-protection'
+import type { MainEditRefusal } from '../branch-protection'
+
+/** The refusals that are main's protection, which an administrator may waive. */
+const MAIN_PROTECTION: ReadonlySet<MainEditRefusal> = new Set([
+  'design-protected',
+  'item-released',
+  'beneath-released-item',
+])
 
 /**
  * Who may edit an item's content right now.
@@ -192,6 +200,12 @@ export class ItemEditPolicy {
        * so for them a shared released base is rejected outright.
        */
       allowSharedBase?: boolean
+      /**
+       * An administrator said to write on a protected main. It waives that
+       * protection and nothing else: a branch's own rules, and a checkout
+       * somebody else holds, refuse as ever.
+       */
+      bypassBranchProtection?: boolean
     },
   ): Promise<{
     branchId: string
@@ -266,7 +280,11 @@ export class ItemEditPolicy {
       masterId: item.masterId,
       state: item.state ?? null,
     })
-    if (!onMain.allowed) {
+    const waived =
+      options?.bypassBranchProtection &&
+      onMain.refusal &&
+      MAIN_PROTECTION.has(onMain.refusal)
+    if (!onMain.allowed && !waived) {
       throw new BranchProtectionError(
         `Cannot modify item directly: ${onMain.reason}`,
         {

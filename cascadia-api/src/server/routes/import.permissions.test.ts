@@ -53,6 +53,7 @@ import {
 import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
+import { ApiKeyService } from '@/auth/ApiKeyService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { items, jobs, programMembers } from '@/db/schema'
@@ -273,6 +274,55 @@ describe('import routes — what gets queued', () => {
       bypassBranchProtection: true,
     })
     expect(admitted.status).toBe(202)
+  })
+
+  describe('tells the job whether its caller may change parts that are there', () => {
+    const asked = async (send: () => Response | Promise<Response>) => {
+      expect((await send()).status).toBe(202)
+      const [job] = await queuedImports()
+      return (job!.payload as { mayUpdateParts?: boolean }).mayUpdateParts
+    }
+
+    it('not a role that only creates them, and the request cannot say so', async () => {
+      const claimed = await importParts(engineer, {
+        rows: rows(1),
+        mayUpdateParts: true,
+      })
+      expect(claimed.status).toBe(400)
+      expect(await queuedImports()).toHaveLength(0)
+
+      expect(await asked(() => importParts(engineer, { rows: rows(1) }))).toBe(
+        false,
+      )
+    })
+
+    it('a role that updates them', async () => {
+      expect(await asked(() => importParts(admin, { rows: rows(1) }))).toBe(
+        true,
+      )
+    })
+
+    it.each([
+      [['read', 'create'], false],
+      [['read', 'create', 'update'], true],
+    ])('a key for %s of them: %s', async (scope, expected) => {
+      const { rawKey } = await ApiKeyService.create(admin.id, {
+        name: `Import key ${randomUUID().slice(0, 8)}`,
+        permissions: { parts: scope },
+      })
+      expect(
+        await asked(() =>
+          app.request('/api/v1/import/parts', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${rawKey}`,
+            },
+            body: JSON.stringify({ designId, rows: rows(1) }),
+          }),
+        ),
+      ).toBe(expected)
+    })
   })
 
   it.each(['parts', 'documents'] as const)(

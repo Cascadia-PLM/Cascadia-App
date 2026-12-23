@@ -1655,17 +1655,6 @@ export class ItemService {
   }
 
   /**
-   * Resolve exact item numbers to ids, keyed by lowercased item number
-   * @delegate ItemSearchService.findIdsByItemNumbers
-   */
-  static async findIdsByItemNumbers(
-    itemNumbers: Array<string>,
-    options?: { designIds?: Array<string>; currentOnly?: boolean },
-  ): Promise<Map<string, string>> {
-    return ItemSearchService.findIdsByItemNumbers(itemNumbers, options)
-  }
-
-  /**
    * Search for items by item number or name
    * @delegate ItemSearchService.searchByItemNumber
    */
@@ -1735,7 +1724,7 @@ export class ItemService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean },
+    options?: { bypassEditGuard?: boolean; bypassBranchProtection?: boolean },
   ): Promise<typeof itemRelationships.$inferSelect> {
     return ItemRelationshipService.addRelationship(
       sourceId,
@@ -1962,7 +1951,7 @@ export class ItemService {
       state?: string | null
     },
     userId: string,
-    options?: { allowSharedBase?: boolean },
+    options?: { allowSharedBase?: boolean; bypassBranchProtection?: boolean },
   ) {
     return ItemEditPolicy.requireContentEditable(item, userId, options)
   }

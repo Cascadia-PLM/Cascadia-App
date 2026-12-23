@@ -1027,11 +1027,12 @@ export class ItemRelationshipService {
     targetId: string,
     relationshipType: string,
     userId: string,
+    options?: { bypassBranchProtection?: boolean },
   ): Promise<void> {
     const { ItemService } = await import('./ItemService')
 
     if (sourceItem) {
-      await ItemService.requireContentEditable(sourceItem, userId)
+      await ItemService.requireContentEditable(sourceItem, userId, options)
     }
 
     const guardEnd = await resolveEdgeGuardEnd(
@@ -1042,7 +1043,7 @@ export class ItemRelationshipService {
 
     const targetItem = await ItemService.findById(targetId)
     if (targetItem) {
-      await ItemService.requireContentEditable(targetItem, userId)
+      await ItemService.requireContentEditable(targetItem, userId, options)
     }
   }
 
@@ -1328,7 +1329,9 @@ export class ItemRelationshipService {
    * reference structure), so they run through the same edit-lock policy as
    * field updates: requireContentEditable throws unless the caller may edit
    * the source item right now. System flows (materialization, import) that
-   * manage their own consistency pass options.bypassEditGuard.
+   * manage their own consistency pass options.bypassEditGuard. An
+   * administrator writing on a protected main passes
+   * options.bypassBranchProtection: the guard runs, less that protection.
    *
    * `data.metadata` is the caller's own keys; a reserved key in it is dropped
    * (see `items/relationships/metadata.ts` in commons).
@@ -1346,7 +1349,7 @@ export class ItemRelationshipService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean },
+    options?: { bypassEditGuard?: boolean; bypassBranchProtection?: boolean },
   ): Promise<typeof itemRelationships.$inferSelect> {
     // Lazy import to avoid circular dependency
     const { ItemService } = await import('./ItemService')
@@ -1382,6 +1385,7 @@ export class ItemRelationshipService {
         targetId,
         relationshipType,
         userId,
+        { bypassBranchProtection: options?.bypassBranchProtection },
       )
     }
 

@@ -19,7 +19,12 @@
  *   - a parent that may not be edited fails its line by name, with a reason,
  *     and costs the rest of the sheet nothing
  *   - a lock the import took is given back; one its user held is still held
- *   - restating what is already there adds nothing
+ *   - restating what is already there adds nothing: a number the branch or
+ *     main shows is given to no second item, and a line that names it means
+ *     the item that has it
+ *   - without the right to update parts, only parts the sheet itself creates
+ *     get lines
+ *   - an administrator's bypass opens a protected main, and nobody's lock
  *
  * The import runs on the jobs worker, so these call `ImportService` the way
  * the worker's handler does; the route's own gates are in
@@ -38,7 +43,10 @@ import {
   it,
 } from 'vitest'
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import { importPartsWithBomRequestSchema } from '@cascadia/commons/import'
+import {
+  importDocumentsRequestSchema,
+  importPartsWithBomRequestSchema,
+} from '@cascadia/commons/import'
 import { ImportService } from './ImportService'
 import type {
   BaseItem,
@@ -48,6 +56,8 @@ import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import {
   assignRoleToUser,
+  createCustomTestRole,
+  insertTestRole,
   insertTestUser,
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
@@ -56,6 +66,7 @@ import {
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
+import { AlreadyExistsError } from '@/errors'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import { BranchService } from '@/services/BranchService'
@@ -1078,6 +1089,296 @@ describe('part import — lines under existing parts', () => {
     )
   })
 
+  // --- numbers that are given out ------------------------------------------
+
+  describe('a row whose number is given out already', () => {
+    /** The masters that carry a number, whatever version or branch they are on. */
+    async function mastersOf(name: string, itemType = 'Part') {
+      const rows = await testDb.db
+        .selectDistinct({ masterId: items.masterId })
+        .from(items)
+        .where(
+          and(
+            eq(items.designId, designId),
+            eq(items.itemType, itemType),
+            inArray(items.itemNumber, [num(name), num(name).toLowerCase()]),
+          ),
+        )
+      return rows.map((row) => row.masterId)
+    }
+
+    it('adds nothing when a released sheet comes again on the next change order', async () => {
+      await releasedDesign()
+      const sheet = {
+        rows: ['KIT', 'PIECE'],
+        lines: [['KIT', 'PIECE', 2]] as Array<[string, string, number]>,
+      }
+      const first = await raiseChangeOrder()
+      const created = await importParts({ ...sheet, branchId: first.branchId })
+      expect(created.successCount).toBe(2)
+      await release(first.id)
+      const before = await readMain()
+      const next = await raiseChangeOrder()
+
+      const again = await importParts({ ...sheet, branchId: next.branchId })
+
+      expect(again.createdItems).toEqual([])
+      expect(again.failedRows.map((row) => row.rowNumber)).toEqual([2, 3])
+      expect(again.failedRows[0]!.errors[0]).toContain(
+        `'${num('KIT')}' already exists`,
+      )
+      expect(again.relationshipsCreated).toBe(0)
+      expect(await mastersOf('KIT')).toHaveLength(1)
+      expect(await mastersOf('PIECE')).toHaveLength(1)
+      expect(await readMain()).toEqual(before)
+      const onBranch = await testDb.db
+        .select()
+        .from(branchItems)
+        .where(eq(branchItems.branchId, next.branchId))
+      expect(onBranch).toEqual([])
+    })
+
+    it.each([
+      ['a released part of main', 'ASM', false],
+      ['a draft of main', 'SUB', false],
+      ['a part the change order has revised', 'ASM', true],
+    ] as const)(
+      'is refused for %s, and its lines go to the part that is there',
+      async (_, name, revised) => {
+        const design = await releasedDesign()
+        const parent = name === 'ASM' ? design.asm : design.sub
+        const co = await raiseChangeOrder()
+        if (revised) {
+          await ChangeOrderService.addAffectedItem(
+            co.id,
+            { affectedItemId: parent.id, changeAction: 'revise' },
+            author.id,
+          )
+        }
+        const before = await readMain()
+
+        const result = await importParts({
+          branchId: co.branchId,
+          rows: [name, 'NEW'],
+          lines: [[name, 'NEW']],
+        })
+
+        expect(result.createdItems.map((item) => item.itemNumber)).toEqual([
+          num('NEW'),
+        ])
+        expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+        expect(await mastersOf(name)).toEqual([parent.masterId])
+        expect(result.failedRelationships).toEqual([])
+        const copy = await workingCopyOf(co.branchId, parent)
+        expect(await childrenOf(copy.id)).toEqual(
+          [num('NEW'), num('OLD')].sort(),
+        )
+        expect(await readMain()).toEqual(before)
+
+        await release(co.id)
+        const released = await onMain(parent.masterId)
+        expect(await childrenOf(released.id)).toEqual(
+          [num('NEW'), num('OLD')].sort(),
+        )
+      },
+    )
+
+    it('is refused while main still shows the part, though this change order deletes it', async () => {
+      const { asm } = await releasedDesign()
+      const co = await raiseChangeOrder()
+      await CheckoutService.deleteOnBranch(
+        asm.masterId,
+        co.branchId,
+        'Removed',
+        author.id,
+      )
+
+      const result = await importParts({
+        branchId: co.branchId,
+        rows: ['ASM', 'NEW'],
+        lines: [['ASM', 'NEW']],
+      })
+      await release(co.id)
+
+      expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+      expect(result.relationshipsCreated).toBe(0)
+      expect(await mastersOf('ASM')).toEqual([asm.masterId])
+    })
+
+    it('is refused in whatever case the sheet writes it, on main and within the sheet', async () => {
+      const { asm } = await releasedDesign()
+      const co = await raiseChangeOrder()
+      const row = (itemNumber: string) => ({
+        name: itemNumber,
+        itemNumber,
+        partType: 'Manufacture',
+      })
+
+      const result = await ImportService.importParts(
+        importPartsWithBomRequestSchema.parse({
+          designId,
+          branchId: co.branchId,
+          rows: [
+            row(num('ASM').toLowerCase()),
+            row(num('TWIN')),
+            row(num('TWIN').toLowerCase()),
+          ],
+        }),
+        author.id,
+      )
+
+      expect(result.failedRows.map((failed) => failed.rowNumber)).toEqual([
+        2, 4,
+      ])
+      expect(await mastersOf('ASM')).toEqual([asm.masterId])
+      expect(await mastersOf('TWIN')).toHaveLength(1)
+    })
+
+    it("is refused on main too, at whatever revision main's part stands", async () => {
+      const { asm } = await releasedDesign()
+      const before = await readMain()
+
+      const bypassed = await importParts({
+        rows: ['ASM'],
+        bypassBranchProtection: true,
+      })
+      const baseline = await importParts({
+        rows: ['ASM'],
+        revision: 'C',
+        importAsReleased: true,
+      })
+
+      expect([bypassed.successCount, baseline.successCount]).toEqual([0, 0])
+      expect(await mastersOf('ASM')).toEqual([asm.masterId])
+      expect(await readMain()).toEqual(before)
+    })
+
+    it('is refused by name when another import took it a moment ago', async () => {
+      // Two runs that both looked before either wrote meet at the insert
+      await releasedDesign()
+      const co = await raiseChangeOrder()
+      const create = () =>
+        ItemService.createOnBranch(
+          'Part',
+          { itemType: 'Part', name: 'NEW', itemNumber: num('NEW'), designId },
+          co.branchId,
+          'Imported',
+          author.id,
+        )
+      await create()
+
+      await expect(create()).rejects.toThrow(AlreadyExistsError)
+      expect(await mastersOf('NEW')).toHaveLength(1)
+    })
+
+    it('is refused in a document sheet as well', async () => {
+      await releasedDesign()
+      const importDocuments = (branchId: string) =>
+        ImportService.importDocuments(
+          importDocumentsRequestSchema.parse({
+            designId,
+            branchId,
+            rows: [{ name: 'Drawing', itemNumber: num('DRAWING') }],
+          }),
+          author.id,
+        )
+      const first = await raiseChangeOrder()
+      expect((await importDocuments(first.branchId)).successCount).toBe(1)
+      await release(first.id)
+      const next = await raiseChangeOrder()
+
+      const again = await importDocuments(next.branchId)
+
+      expect(again.successCount).toBe(0)
+      expect(again.failedRows[0]!.errors[0]).toContain(
+        `'${num('DRAWING')}' already exists`,
+      )
+      expect(await mastersOf('DRAWING', 'Document')).toHaveLength(1)
+    })
+  })
+
+  // --- what the author may change ------------------------------------------
+
+  describe('without the right to update parts', () => {
+    it.each(['onto a change order', 'onto main'])(
+      'leaves every part that was there alone, and imports the rest, %s',
+      async (where) => {
+        const onBranch = where === 'onto a change order'
+        const asm = onBranch
+          ? (await releasedDesign()).asm
+          : await draftPart('ASM')
+        const co = onBranch ? await raiseChangeOrder() : undefined
+        const linesBefore = await linesOf(asm.id)
+
+        const result = await importParts(
+          {
+            branchId: co?.branchId,
+            rows: ['KIT', 'PIECE', 'ASM'],
+            lines: [
+              ['ASM', 'PIECE'],
+              ['KIT', 'PIECE'],
+              ['KIT', 'ASM'],
+            ],
+          },
+          { mayUpdateParts: false },
+        )
+
+        expect(result.successCount).toBe(2)
+        expect(
+          result.failedRelationships.map((line) => [
+            line.parentItemNumber,
+            line.childItemNumber,
+          ]),
+        ).toEqual([[num('ASM'), num('PIECE')]])
+        const kit = result.createdItems.find(
+          (item) => item.itemNumber === num('KIT'),
+        )!
+        expect(await childrenOf(kit.itemId)).toEqual(
+          [num('ASM'), num('PIECE')].sort(),
+        )
+        expect(await linesOf(asm.id)).toEqual(linesBefore)
+        if (co) {
+          // Not checked out for nothing, and not on the change order
+          expect(await trackingOf(co.branchId, asm.masterId)).toBeUndefined()
+          expect(await affectedRowsOf(co.id, asm.masterId)).toEqual([])
+        }
+      },
+    )
+
+    it("asks the author's own roles when nobody has answered for them", async () => {
+      const asm = await draftPart('ASM')
+      const creator = await insertTestUser(testDb.db)
+      const role = await insertTestRole(
+        testDb.db,
+        createCustomTestRole(`${prefix} Importer`, {
+          parts: ['read', 'create'],
+        }),
+      )
+      await assignRoleToUser(testDb.db, creator.id, role.id)
+
+      const result = await ImportService.importParts(
+        importPartsWithBomRequestSchema.parse({
+          designId,
+          rows: [
+            { name: 'NEW', itemNumber: num('NEW'), partType: 'Manufacture' },
+          ],
+          bomRelationships: [
+            {
+              parentItemNumber: num('ASM'),
+              childItemNumber: num('NEW'),
+              quantity: 1,
+            },
+          ],
+        }),
+        creator.id,
+      )
+
+      expect(result.successCount).toBe(1)
+      expect(result.failedRelationships).toHaveLength(1)
+      expect(await linesOf(asm.id)).toEqual([])
+    })
+  })
+
   // --- without a branch ----------------------------------------------------
 
   describe('without a branch', () => {
@@ -1157,6 +1458,55 @@ describe('part import — lines under existing parts', () => {
 
       expect(result.failedRelationships).toEqual([])
       expect(await childrenOf(asm.id)).toEqual([num('NEW'), num('OLD')].sort())
+    })
+
+    it.each([true, false])(
+      "keeps a colleague's lock in an administrator's import that bypasses protection (main protected: %s)",
+      async (mainProtected) => {
+        const held = await draftPart('HELD')
+        const free = await draftPart('FREE')
+        await CheckoutService.checkout(
+          { itemMasterId: held.masterId, branchId: mainBranchId },
+          colleague.id,
+        )
+        if (mainProtected) {
+          await setState(held, 'Released')
+          await setState(free, 'Released')
+        }
+
+        const result = await importParts({
+          rows: ['NEW'],
+          lines: [
+            ['HELD', 'NEW'],
+            ['FREE', 'NEW'],
+          ],
+          bypassBranchProtection: true,
+        })
+
+        expect(await linesOf(held.id)).toEqual([])
+        expect(await childrenOf(free.id)).toEqual([num('NEW')])
+        expect(
+          result.failedRelationships.map((line) => line.parentItemNumber),
+        ).toEqual([num('HELD')])
+        const tracking = await trackingOf(mainBranchId, held.masterId)
+        expect(tracking!.checkedOutBy).toBe(colleague.id)
+      },
+    )
+
+    it("writes the same drafts whether main's own branch is named or none", async () => {
+      // The wizard names main's branch for a design that has released nothing
+      await draftPart('ASM')
+
+      const result = await importParts({
+        branchId: mainBranchId,
+        rows: ['NEW'],
+        lines: [['ASM', 'NEW']],
+      })
+
+      expect(result.failedRelationships).toEqual([])
+      const row = await rowOf(result.createdItems[0]!.itemId)
+      expect(row.revision).toBe(RevisionService.getUnreleasedRevision())
+      expect(await trackingOf(mainBranchId, row.masterId)).toBeUndefined()
     })
 
     it('imports a formal release with the structure between its own rows', async () => {

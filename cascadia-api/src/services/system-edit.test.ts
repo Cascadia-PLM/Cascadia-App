@@ -252,6 +252,37 @@ describe('system edits', () => {
     )
   })
 
+  describe('an item number', () => {
+    it('is found in any case, in its own design, and on main however main holds it', async () => {
+      const otherDesignId = await createDesign('OTHER')
+      // Made on main's own branch, a draft carries that branch's marker
+      const main = await BranchService.getMainBranch(designId)
+      const { item: tracked } = await ItemService.createOnBranch(
+        'Part',
+        partData('TRACKED'),
+        main!.id,
+        'Added',
+        author.id,
+      )
+      const part = await releasedPart('Mixed')
+      const { branchId } = await raiseChangeOrder()
+
+      const find = async (context: { designId: string; branchId?: string }) => {
+        const found = await visibleItemsByNumber(context, 'Part', [
+          ` ${num('mixed').toUpperCase()} `,
+          num('TRACKED'),
+          num('NOBODY'),
+        ])
+        return [...found.values()].map((item) => item.id).sort()
+      }
+
+      const both = [part.id, tracked.id!].sort()
+      expect(await find({ designId })).toEqual(both)
+      expect(await find({ designId, branchId })).toEqual(both)
+      expect(await find({ designId: otherDesignId })).toEqual([])
+    })
+  })
+
   describe('a branch of another design', () => {
     it('is refused, and an import that names one writes nothing', async () => {
       const otherDesignId = await createDesign('OTHER')

@@ -58,8 +58,10 @@ export async function requireSessionDesign(
   await requireDesignAccess(userId, session.designId)
   const design = await DesignService.getById(session.designId)
   if (design?.programId !== session.programId) {
+    // Said to sessions that are there already as well as to new ones, and a
+    // session keeps the design it was started for: the way out is a new one
     throw new ValidationError(
-      "The design does not belong to the session's program. Name a design of that program, or none to create a new one.",
+      "The design does not belong to the session's program. Start a session for a design of that program, or for none to create a new one.",
     )
   }
 }

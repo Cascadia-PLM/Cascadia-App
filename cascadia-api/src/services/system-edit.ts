@@ -20,19 +20,16 @@
  * answer. Nothing here takes a transaction: a checkout is its own.
  */
 
-import { and, eq, inArray, isNull, ne, or, sql } from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, sql } from 'drizzle-orm'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
 import { branchItems, itemRelationships, items } from '../db/schema'
 import { AppError, NotFoundError, ValidationError } from '../errors'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
-import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { serviceLogger } from '../logging/logger'
 import { BranchService } from './BranchService'
 import { CheckoutService } from './CheckoutService'
-import { currentOnMain } from './main-version'
-import type { SQL } from 'drizzle-orm'
-import type { OptionCondition } from '@cascadia/commons/types/variants'
+import { mainVersions } from './main-version'
 
 export type ItemRow = typeof items.$inferSelect
 
@@ -66,106 +63,104 @@ export async function resolveEditContext(
 /** Values per query, well under Postgres's 65,535 bind parameters. */
 const LOOKUP_CHUNK = 10_000
 
-/**
- * The version of each matching item a context sees: what its branch tracks,
- * less what the branch deleted, and main's current version of the rest.
- */
-async function visibleItems(
-  { designId, branchId }: EditContext,
-  matching: (chunk: Array<string>) => SQL,
-  values: Iterable<string>,
-): Promise<Array<ItemRow>> {
+function* chunksOf(values: Iterable<string>): Generator<Array<string>> {
   const wanted = [...new Set(values)]
-  const found: Array<ItemRow> = []
   for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
-    const rows = await db
-      .select({ item: items })
-      .from(items)
-      .leftJoin(
-        branchItems,
-        branchId
-          ? and(
-              eq(branchItems.branchId, branchId),
-              eq(branchItems.itemMasterId, items.masterId),
-            )
-          : sql`false`,
-      )
-      .where(
-        and(
-          matching(wanted.slice(i, i + LOOKUP_CHUNK)),
-          eq(items.designId, designId),
-          notDeleted(),
-          or(
-            and(isNull(branchItems.id), currentOnMain()),
-            and(
-              eq(branchItems.currentItemId, items.id),
-              or(
-                isNull(branchItems.changeType),
-                ne(branchItems.changeType, 'deleted'),
-              ),
-            ),
-          ),
-        ),
-      )
-      // The branch's own rows first, for a number both sides have given out
-      .orderBy(isNull(branchItems.id))
-    found.push(...rows.map((row) => row.item))
+    yield wanted.slice(i, i + LOOKUP_CHUNK)
   }
-  return found
+}
+
+/** How item numbers compare here: without regard to case or outer spaces. */
+export function numberKey(itemNumber: string): string {
+  return itemNumber.trim().toLowerCase()
 }
 
 /**
- * Items of one type by exact number, as the context sees them, keyed by
- * lowercased number. A number the context does not show is absent.
+ * The version of each item a context sees, keyed by master id: what its branch
+ * tracks, less what the branch deleted, then what main holds of the rest. An
+ * item the context does not show is absent.
+ */
+export async function visibleItemsByMaster(
+  { designId, branchId }: EditContext,
+  masterIds: Iterable<string>,
+): Promise<Map<string, ItemRow>> {
+  const seen = new Map<string, ItemRow>()
+  const onMain = new Set(masterIds)
+  if (branchId) {
+    for (const chunk of chunksOf(onMain)) {
+      const tracked = await db
+        .select({
+          masterId: branchItems.itemMasterId,
+          changeType: branchItems.changeType,
+          item: getTableColumns(items),
+        })
+        .from(branchItems)
+        .leftJoin(
+          items,
+          and(
+            eq(items.id, branchItems.currentItemId),
+            eq(items.designId, designId),
+            notDeleted(),
+          ),
+        )
+        .where(
+          and(
+            eq(branchItems.branchId, branchId),
+            inArray(branchItems.itemMasterId, chunk),
+          ),
+        )
+      for (const { masterId, changeType, item } of tracked) {
+        onMain.delete(masterId)
+        if (item && changeType !== 'deleted') seen.set(masterId, item)
+      }
+    }
+  }
+  for (const [masterId, item] of await mainVersions(designId, onMain)) {
+    seen.set(masterId, item)
+  }
+  return seen
+}
+
+/**
+ * Items of one type by number, as the context sees them, keyed by
+ * `numberKey`. A number the context does not show is absent; of a number both
+ * the branch and main have given out, the branch's item is meant.
  */
 export async function visibleItemsByNumber(
   context: EditContext,
   itemType: string,
   itemNumbers: Iterable<string>,
 ): Promise<Map<string, ItemRow>> {
-  const wanted = [...itemNumbers]
-    .map((itemNumber) => itemNumber.trim().toLowerCase())
-    .filter(Boolean)
-  const rows = await visibleItems(
-    context,
-    (chunk) =>
-      and(
-        eq(items.itemType, itemType),
-        inArray(sql`lower(${items.itemNumber})`, chunk),
-      )!,
-    wanted,
-  )
+  const wanted = new Set([...itemNumbers].map(numberKey).filter(Boolean))
+  const masterIds: Array<string> = []
+  for (const chunk of chunksOf(wanted)) {
+    const named = await db
+      .selectDistinct({ masterId: items.masterId })
+      .from(items)
+      .where(
+        and(
+          eq(items.itemType, itemType),
+          eq(items.designId, context.designId),
+          inArray(sql`lower(trim(${items.itemNumber}))`, chunk),
+          notDeleted(),
+        ),
+      )
+    for (const { masterId } of named) masterIds.push(masterId)
+  }
+
   const byNumber = new Map<string, ItemRow>()
-  for (const row of rows) {
-    const key = row.itemNumber.toLowerCase()
-    if (!byNumber.has(key)) byNumber.set(key, row)
+  for (const item of (
+    await visibleItemsByMaster(context, masterIds)
+  ).values()) {
+    // The version seen here may go by another number than the one that matched
+    const key = numberKey(item.itemNumber)
+    if (wanted.has(key) && !byNumber.has(key)) byNumber.set(key, item)
   }
   return byNumber
 }
 
-/** The same, for items already known by master, keyed by master id. */
-export async function visibleItemsByMaster(
-  context: EditContext,
-  masterIds: Iterable<string>,
-): Promise<Map<string, ItemRow>> {
-  const rows = await visibleItems(
-    context,
-    (chunk) => inArray(items.masterId, chunk),
-    masterIds,
-  )
-  return new Map(rows.map((row) => [row.masterId, row]))
-}
-
-/** What tells two lines of one part under one assembly apart. */
-interface BomLineIdentity {
-  option?: OptionCondition | null
-  targetMakeCode?: string | null
-  referenceDesignator?: string | null
-}
-
 /**
- * Whether an assembly already lists a part: on this very line, or, with no
- * line given, at all.
+ * Whether an assembly already lists a part, on any line.
  *
  * Asked of the child's master, not its version: a line keeps naming the
  * version it was drawn to, so once the child has a working copy or a new
@@ -174,14 +169,9 @@ interface BomLineIdentity {
 export async function listsBomLine(
   parentId: string,
   childMasterId: string,
-  line?: BomLineIdentity,
 ): Promise<boolean> {
   const lines = await db
-    .select({
-      option: itemRelationships.option,
-      targetMakeCode: itemRelationships.targetMakeCode,
-      referenceDesignator: itemRelationships.referenceDesignator,
-    })
+    .select({ id: itemRelationships.id })
     .from(itemRelationships)
     .innerJoin(items, eq(itemRelationships.targetId, items.id))
     .where(
@@ -191,16 +181,8 @@ export async function listsBomLine(
         eq(items.masterId, childMasterId),
       ),
     )
-  if (!line) return lines.length > 0
-  const key = (of: BomLineIdentity) =>
-    ItemRelationshipService.edgeKey({
-      sourceId: parentId,
-      targetId: childMasterId,
-      relationshipType: 'BOM',
-      ...of,
-    })
-  const wanted = key(line)
-  return lines.some((existing) => key(existing) === wanted)
+    .limit(1)
+  return lines.length > 0
 }
 
 /**

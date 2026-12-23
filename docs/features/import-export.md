@@ -251,11 +251,17 @@ The completed job's result lists each created item with its `rowNumber`, `itemId
 
 The import behavior depends on the design's lifecycle phase:
 
-- **Pre-release design**: Items are created directly on the main branch. The `bypassBranchProtection` flag is set automatically.
+- **Pre-release design**: Items are created directly on the main branch, which is not protected yet. That takes no special role: whoever may create the items may import them.
 - **Post-release design**: Items must be created on an ECO or workspace branch. The user selects the target branch in the context step. Items are created via `ItemService.createOnBranch()`.
 - **Existing formal release import**: Administrators may import Parts or Documents directly on main at their source-system revision and release state. This mode requires a revision in every row, forbids `branchId`, and does not create intermediate ECOs.
 
 The branch must be one of the design the import names; any other is refused before a row is written.
+
+### Numbers That Are Taken
+
+A row creates an item. One whose number is there already — on the branch the import writes to, or on main — is refused by name, `Part number 'PN-000001' already exists`, and the rest of the sheet is imported. Numbers are compared without regard to case or surrounding spaces, and this goes for parts, documents and requirements alike.
+
+The BOM lines that name such a number, and the requirements that name it as their parent, go to the item that is there. So a corrected sheet can be imported again as it is: on the same change order or the next one, the rows and lines that are there are reported, and only what is new is added.
 
 ---
 
@@ -352,9 +358,11 @@ When an item number in a relationship is not among the rows being imported, the 
 An import changes an existing parent the way its user could by hand:
 
 - **On a branch**, the parent is checked out to the branch first, which lists it on the change order, and the line goes on its working copy. Main changes when the change order is released, and not at all if it is cancelled. A lock the import took is given back at the end; one the user already held stays held.
-- **Without a branch**, the line passes the ordinary rules for editing on main: a parent somebody else has checked out, or one that branch protection covers, is refused. An Administrator's explicit `bypassBranchProtection` is the one exception. Importing existing formal releases is not: a second such sheet that adds a line under a parent already released needs it too.
+- **Without a branch**, the line passes the ordinary rules for editing on main: a parent somebody else has checked out, or one that branch protection covers, is refused. An Administrator's explicit `bypassBranchProtection` lifts the protection of main and nothing else: a parent somebody else has checked out is still refused. Importing existing formal releases does not lift it: a second such sheet that adds a line under a parent already released needs `bypassBranchProtection` too.
 
-A parent that cannot be edited fails its own lines, by item number and with the reason, and the rest of the sheet is imported. A line the parent already has is reported the same way and never added twice, so importing a sheet again changes nothing. A file may also hold relationships only, between parts that all exist.
+Either way it changes a part that was there before, which takes `parts:update` as well as the `parts:create` the import itself needs; for an API key, both have to be in its scope. Without it the lines under existing parents are refused, and the parts of the sheet and the lines among them are imported.
+
+A parent that cannot be edited fails its own lines, by item number and with the reason, and the rest of the sheet is imported. A line the parent already has is reported the same way and never added twice, so importing a sheet again changes nothing. A file needs at least one part row, but its relationships may all join parts that exist already.
 
 ---
 
@@ -603,7 +611,7 @@ Creates requirements in bulk, with their hierarchy. Requirements follow the same
 | `parentItemNumber`   | string (max 100)   | No       | The parent's item number: another row of the sheet, or a requirement the design already holds |
 | `attributes`         | object             | No       | Any JSON document                                                                             |
 
-**The hierarchy.** Rows import in any order: the server orders them so a parent is created before its children, matches parent numbers case-insensitively, and looks a parent the sheet does not define up among the design's current requirements. A row that is its own parent, a chain of parents that loops back on itself, a child whose parent row failed, or a parent nobody holds fails that row alone — named by number — and the rest of the sheet still imports. The wizard runs the same plan in its Review step, so a loop or a broken parent row shows before upload, and a parent that is not in the file is flagged as one the design must already hold. The result carries `parentsLinked` beside the usual counts, and the verification status of every imported requirement starts at `NotStarted` (it is derived, never imported).
+**The hierarchy.** Rows import in any order: the server orders them so a parent is created before its children, matches parent numbers case-insensitively, and looks a parent the sheet does not define up among the design's current requirements. A row whose number the design already holds is refused, and its children are placed under the requirement that is there. A row that is its own parent, a chain of parents that loops back on itself, a child whose parent row failed, or a parent nobody holds fails that row alone — named by number — and the rest of the sheet still imports. The wizard runs the same plan in its Review step, so a loop or a broken parent row shows before upload, and a parent that is not in the file is flagged as one the design must already hold. The result carries `parentsLinked` beside the usual counts, and the verification status of every imported requirement starts at `NotStarted` (it is derived, never imported).
 
 ### Template Download Endpoints
 

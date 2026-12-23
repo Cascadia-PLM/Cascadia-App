@@ -17,14 +17,20 @@
  * Azurite (`npx azurite-blob --inMemoryPersistence`) is enough. The suite makes
  * a container for itself and deletes it afterwards.
  *
+ * `createReadStream` carries a second obligation, invisible from its result:
+ * it must not read ahead of its reader, and cancelling must release the file
+ * handle or socket.
+ *
  * Run: npm run test -- src/vault/storage/vault-storage-contract.test.ts
  */
 
+import { randomBytes } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -48,6 +54,7 @@ import { NotFoundError, ValidationError } from '@/errors'
  */
 class InMemoryS3Client {
   private objects = new Map<string, Buffer>()
+  lastBody?: ObjectBody
 
   async send(
     command: unknown,
@@ -61,7 +68,8 @@ class InMemoryS3Client {
       const key = command.input.Key as string
       const data = this.objects.get(key)
       if (data === undefined) throw sdkNotFoundError('NoSuchKey')
-      return { Body: Readable.from(data) }
+      this.lastBody = new ObjectBody(data)
+      return { Body: this.lastBody }
     }
     if (command instanceof HeadObjectCommand) {
       const key = command.input.Key as string
@@ -80,6 +88,24 @@ class InMemoryS3Client {
   }
 }
 
+/**
+ * A response body that arrives in pieces, as one read off a socket does, and
+ * counts what was taken from it the way `fs.ReadStream` does.
+ */
+class ObjectBody extends Readable {
+  bytesRead = 0
+
+  constructor(private data: Buffer) {
+    super()
+  }
+
+  override _read(size: number): void {
+    const chunk = this.data.subarray(this.bytesRead, this.bytesRead + size)
+    this.bytesRead += chunk.length
+    this.push(chunk.length > 0 ? chunk : null)
+  }
+}
+
 function sdkNotFoundError(name: 'NoSuchKey' | 'NotFound'): Error {
   const error = new Error(name)
   error.name = name
@@ -92,6 +118,7 @@ function sdkNotFoundError(name: 'NoSuchKey' | 'NotFound'): Error {
  */
 class InMemoryContainerClient {
   private blobs = new Map<string, Buffer>()
+  lastBody?: ObjectBody
 
   getBlockBlobClient(name: string) {
     const read = () => {
@@ -109,9 +136,10 @@ class InMemoryContainerClient {
         this.blobs.set(name, await toBuffer(stream))
       },
       downloadToBuffer: read,
-      download: async () => ({
-        readableStreamBody: Readable.from([await read()]),
-      }),
+      download: async () => {
+        this.lastBody = new ObjectBody(await read())
+        return { readableStreamBody: this.lastBody }
+      },
       getProperties: async () => ({ contentLength: (await read()).length }),
       deleteIfExists: () =>
         Promise.resolve({ succeeded: this.blobs.delete(name) }),
@@ -144,6 +172,8 @@ async function toBuffer(body: unknown): Promise<Buffer> {
 interface BackendUnderTest {
   name: string
   create: () => VaultStorage | Promise<VaultStorage>
+  /** Watch for the Node stream behind the next `createReadStream`. */
+  watchSource: () => () => { bytesRead: number; closed: boolean }
   cleanup: () => Promise<void>
 }
 
@@ -165,6 +195,22 @@ function liveAzureBackend(connectionString: string): BackendUnderTest {
         keyPrefix: 'prefix',
       })
     },
+    watchSource: () => {
+      const toWeb = vi.spyOn(Readable, 'toWeb')
+      return () => {
+        // The SDK's stream has no `bytesRead`. `offset` is where it would
+        // resume from after a dropped connection, so it counts the same thing.
+        const body = toWeb.mock.lastCall![0] as Readable & { offset: number }
+        return {
+          get bytesRead() {
+            return body.offset
+          },
+          get closed() {
+            return body.closed
+          },
+        }
+      }
+    },
     cleanup: async () => {
       await client.delete()
     },
@@ -174,6 +220,8 @@ function liveAzureBackend(connectionString: string): BackendUnderTest {
 describe.each<BackendUnderTest>(
   (() => {
     let localRoot: string
+    const s3Client = new InMemoryS3Client()
+    const containerClient = new InMemoryContainerClient()
     return [
       {
         name: 'LocalFileStorage',
@@ -184,6 +232,10 @@ describe.each<BackendUnderTest>(
           )
           return new LocalFileStorage(localRoot)
         },
+        watchSource: () => {
+          const open = vi.spyOn(fs, 'createReadStream')
+          return () => open.mock.results.at(-1)!.value as fs.ReadStream
+        },
         cleanup: async () => {
           await fs.promises.rm(localRoot, { recursive: true, force: true })
         },
@@ -193,8 +245,9 @@ describe.each<BackendUnderTest>(
         create: () =>
           new S3Storage({
             bucket: 'contract-test-bucket',
-            client: new InMemoryS3Client() as unknown as S3Client,
+            client: s3Client as unknown as S3Client,
           }),
+        watchSource: () => () => s3Client.lastBody!,
         cleanup: async () => {},
       },
       {
@@ -202,8 +255,9 @@ describe.each<BackendUnderTest>(
         create: () =>
           new AzureBlobStorage({
             container: 'contract-test-container',
-            client: new InMemoryContainerClient() as unknown as ContainerClient,
+            client: containerClient as unknown as ContainerClient,
           }),
+        watchSource: () => () => containerClient.lastBody!,
         cleanup: async () => {},
       },
       ...(liveAzure ? [liveAzureBackend(liveAzure)] : []),
@@ -295,6 +349,39 @@ describe.each<BackendUnderTest>(
       await expect(
         storage.delete('contract/never-stored.txt'),
       ).resolves.toBeUndefined()
+    })
+  })
+
+  describe('streaming a large file', () => {
+    const testPath = 'contract/large.bin'
+    const content = randomBytes(8 * 1024 * 1024)
+
+    beforeAll(() => storage.store(testPath, content))
+
+    it('does not read ahead of a stalled reader, and cancel closes the source', async () => {
+      const openedSource = backend.watchSource()
+      const stream = await storage.createReadStream(testPath)
+      const reader = stream.getReader()
+      await reader.read()
+      // Ample time to read all 8 MB, if nothing is holding the source back.
+      await sleep(200)
+
+      const source = openedSource()
+      expect(source.bytesRead).toBeLessThan(1024 * 1024)
+      expect(source.closed).toBe(false)
+
+      await reader.cancel()
+      await vi.waitFor(() => expect(source.closed).toBe(true))
+    })
+
+    it('delivers every byte in order, then closes the source', async () => {
+      const openedSource = backend.watchSource()
+      const stream = await storage.createReadStream(testPath)
+
+      const received = await new Response(stream).arrayBuffer()
+
+      expect(content.equals(Buffer.from(received))).toBe(true)
+      await vi.waitFor(() => expect(openedSource().closed).toBe(true))
     })
   })
 })

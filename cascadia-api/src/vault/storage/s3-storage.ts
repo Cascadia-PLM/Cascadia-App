@@ -138,24 +138,9 @@ export class S3Storage implements VaultStorage {
         })
       }
 
-      // Convert AWS SDK stream to Web ReadableStream
-      const nodeStream = response.Body as Readable
-      return new ReadableStream({
-        start(controller) {
-          nodeStream.on('data', (chunk: Buffer) => {
-            controller.enqueue(new Uint8Array(chunk))
-          })
-          nodeStream.on('end', () => {
-            controller.close()
-          })
-          nodeStream.on('error', (err) => {
-            controller.error(err)
-          })
-        },
-        cancel() {
-          nodeStream.destroy()
-        },
-      })
+      // On Node the SDK's body is a Node stream. `toWeb` pauses it, and so the
+      // socket, while the reader is behind; see LocalFileStorage.
+      return Readable.toWeb(response.Body as Readable) as ReadableStream
     } catch (error: unknown) {
       if (this.isNotFoundError(error)) {
         throw new NotFoundError('File', relativePath, {

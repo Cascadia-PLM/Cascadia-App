@@ -38,6 +38,11 @@ export interface VaultStorage {
 
   /**
    * Stream a file from the vault (for large files)
+   *
+   * The backend is read only as fast as the reader consumes, so memory stays
+   * bounded however slow the client is. The other side of that: the file handle
+   * or socket stays open until the stream ends, so whoever receives it must read
+   * it to the end or `cancel()` it.
    * @param path Relative path from vault root
    * @returns Promise that resolves to ReadableStream
    */

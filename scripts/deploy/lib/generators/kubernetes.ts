@@ -308,6 +308,19 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
         secretKeyRef: { name: 'cascadia-secrets', key: 'database-url' },
       },
     },
+    // Optional: the ConfigMap names them only where an operator sets them.
+    ...['DATABASE_POOL_MAX', 'DATABASE_IDLE_TRANSACTION_TIMEOUT_MS'].map(
+      (name) => ({
+        name,
+        valueFrom: {
+          configMapKeyRef: {
+            name: 'cascadia-config',
+            key: name,
+            optional: true,
+          },
+        },
+      }),
+    ),
   ]
 
   if (config.vaultType === 's3') {

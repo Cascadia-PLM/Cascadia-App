@@ -50,6 +50,10 @@ services:
       # on the private cascadia-network. Override to "require" if you put a
       # TLS-terminating proxy in front or swap in a managed Postgres.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
+      # Connections this process keeps, and how long a transaction may sit
+      # idle. Empty means the default; see docs/orchestration/configuration.md.
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       BASE_URL: ${BASE_URL:-http://localhost:3000}
       # Reverse proxies in front of the app (0 = none); see
       # docs/orchestration/configuration.md. Behind one that terminates TLS it
@@ -163,6 +167,9 @@ services:
       # The bundled postgres image does not advertise TLS; see the app service.
       DATABASE_SSL: ${DATABASE_SSL:-disable}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-cascadia}
+      # The app's settings, for this process's own connections.
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@rabbitmq:5672/${RABBITMQ_VHOST:-}
       # Shared with the app so conversion reads uploaded CAD and writes the
       # GLB/STL the viewer serves.
@@ -215,6 +222,8 @@ services:
       CAD_CONVERTER: ${CAD_CONVERTER:-node}
       # Use host.docker.internal when postgres runs on Windows host, or postgres when using docker compose postgres
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-host.docker.internal}:5432/${POSTGRES_DB:-cascadia}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-cascadia}:${RABBITMQ_PASSWORD:-cascadia}@cascadia-rabbitmq:5672
       WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-5}
       JOB_TYPES: ${JOB_TYPES:-*}

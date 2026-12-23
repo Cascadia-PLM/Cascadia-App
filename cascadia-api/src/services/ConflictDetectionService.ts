@@ -31,6 +31,11 @@ import { computeFieldChanges } from './CheckoutService'
 import { CommitService } from './CommitService'
 import { LifecycleService, isOutOfService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
+import {
+  duplicateReason,
+  findDuplicatesOnMain,
+  usesMains,
+} from './duplicate-usages'
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
 import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
@@ -301,7 +306,50 @@ export class ConflictDetectionService {
         ),
       )
 
-    // Newly added items can't conflict with main
+    // An added item has no version on main to compare with. What can be there
+    // is another item in its place, which another change order brought in.
+    const ourBranchItemIds = new Map(
+      branchModifications.map(({ branchItem }) => [
+        branchItem.itemMasterId,
+        branchItem.id,
+      ]),
+    )
+    for (const duplicate of await findDuplicatesOnMain(branch)) {
+      if (usesMains(duplicate)) continue
+      const { copy, onMain, sameDefinition, differences } = duplicate
+      result.conflicts.push({
+        itemMasterId: copy.masterId,
+        itemNumber: copy.itemNumber,
+        itemName: copy.name,
+        // Named so because it is answered as one: what the branch says of it,
+        // or what main says
+        conflictType: 'field_conflict',
+        severity: 'error',
+        ourBranchItemId: ourBranchItemIds.get(copy.masterId) ?? '',
+        ourItemId: copy.id,
+        ourRevision: copy.revision,
+        ourBranchId: branch.id,
+        ourBranchName: branch.name,
+        theirItemId: onMain?.id,
+        theirRevision: onMain?.revision,
+        theirBranchId: mainBranch.id,
+        theirBranchName: 'main',
+        fieldConflicts: sameDefinition
+          ? differences
+          : [
+              {
+                fieldName: 'itemNumber',
+                baseValue: null,
+                ourValue: copy.itemNumber,
+                theirValue: copy.itemNumber,
+              },
+            ],
+        suggestedResolution: 'manual',
+        resolutionNotes: `${duplicateReason(duplicate)}.`,
+        settledBy: sameDefinition ? ['keep_theirs', 'skip'] : ['skip'],
+      })
+    }
+
     const comparable = branchModifications.filter(
       ({ branchItem }) => branchItem.changeType !== 'added',
     )

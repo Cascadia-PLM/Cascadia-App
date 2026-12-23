@@ -879,7 +879,11 @@ describe('ChangeOrderService', () => {
         user.id,
       )
 
-      await ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!)
+      await ChangeOrderService.removeAffectedItem(
+        changeOrder.id,
+        affected.id!,
+        user.id,
+      )
 
       const items = await ChangeOrderService.getAffectedItems(changeOrder.id)
       expect(items).toHaveLength(0)
@@ -892,6 +896,7 @@ describe('ChangeOrderService', () => {
         ChangeOrderService.removeAffectedItem(
           changeOrder.id,
           '00000000-0000-0000-0000-000000000000',
+          user.id,
         ),
       ).rejects.toThrow(NotFoundError)
     })
@@ -913,6 +918,7 @@ describe('ChangeOrderService', () => {
         ChangeOrderService.removeAffectedItem(
           otherChangeOrder.id,
           affected.id!,
+          user.id,
         ),
       ).rejects.toThrow(NotFoundError)
 
@@ -937,7 +943,11 @@ describe('ChangeOrderService', () => {
       // Removing only the paperwork would leave the branch change to release
       // anyway - the reviewed scope and the released result must not diverge.
       await expect(
-        ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!),
+        ChangeOrderService.removeAffectedItem(
+          changeOrder.id,
+          affected.id!,
+          user.id,
+        ),
       ).rejects.toThrow(ValidationError)
 
       expect(
@@ -968,9 +978,8 @@ describe('ChangeOrderService', () => {
       await ChangeOrderService.removeAffectedItemByMasterId(
         changeOrder.id,
         part.masterId,
-        {
-          discardBranchChanges: true,
-        },
+        user.id,
+        { discardBranchChanges: true },
       )
 
       // The lock went with the change, and the log says so: a projection of
@@ -1038,7 +1047,11 @@ describe('ChangeOrderService', () => {
         .where(eq(lifecycleInstances.itemId, changeOrder.id))
 
       await expect(
-        ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!),
+        ChangeOrderService.removeAffectedItem(
+          changeOrder.id,
+          affected.id!,
+          user.id,
+        ),
       ).rejects.toThrow(ValidationError)
     })
   })

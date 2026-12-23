@@ -29,6 +29,17 @@ import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
 import type { ItemLine, LineChange, LineMergeSide } from './line-merge'
 
+/**
+ * Which line of its parent a row is, whichever version of the child it names:
+ * an edge's identity with the version rows at its two ends left out.
+ */
+export const lineKey = (row: ItemLine['row'], targetMasterId: string): string =>
+  ItemRelationshipService.edgeKey({
+    ...row,
+    sourceId: '',
+    targetId: targetMasterId,
+  })
+
 /** The relationship lines of each item version asked for. */
 export async function linesOf(
   itemIds: Array<string>,
@@ -49,12 +60,7 @@ export async function linesOf(
   for (const { row, targetMasterId, targetNumber } of rows) {
     lines.get(row.sourceId)?.push({
       row,
-      // An edge's identity, with the version rows at its two ends left out
-      key: ItemRelationshipService.edgeKey({
-        ...row,
-        sourceId: '',
-        targetId: targetMasterId,
-      }),
+      key: lineKey(row, targetMasterId),
       targetMasterId,
       targetNumber,
     })
@@ -221,9 +227,9 @@ export async function mergeLinesFromMain(args: {
 }
 
 /** The entry the relationship service records for a line edited by hand. */
-function lineFieldChange(
+export function lineFieldChange(
   what: 'added' | 'removed',
-  { row, targetNumber }: ItemLine,
+  { row, targetNumber }: Pick<ItemLine, 'row' | 'targetNumber'>,
 ): FieldChange {
   const line = {
     targetId: row.targetId,

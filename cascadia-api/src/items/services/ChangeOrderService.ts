@@ -62,6 +62,7 @@ import {
   assertItemOfBranchDesign,
   designsChangedBy,
 } from '../../services/design-boundary'
+import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
 import { LifecycleService } from '../../services/LifecycleService'
 import { mainVersions } from '../../services/main-version'
 import { RevisionService } from '../../services/RevisionService'
@@ -1539,6 +1540,7 @@ export class ChangeOrderService {
   static async removeAffectedItemByMasterId(
     changeOrderId: string,
     itemMasterId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await this.findExistingAffectedItem(
@@ -1551,7 +1553,7 @@ export class ChangeOrderService {
       })
     }
 
-    await this.removeAffectedItem(changeOrderId, affected.id, options)
+    await this.removeAffectedItem(changeOrderId, affected.id, userId, options)
   }
 
   /**
@@ -1569,6 +1571,7 @@ export class ChangeOrderService {
   static async removeAffectedItem(
     changeOrderId: string,
     affectedItemId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await db
@@ -1633,9 +1636,15 @@ export class ChangeOrderService {
       }
 
       for (const trackedRow of trackedRows) {
+        const designId = designIdByBranch.get(trackedRow.branchId)
+        // An item this branch added is gone with it, and the lines that name
+        // it have to name something else
+        if (trackedRow.changeType === 'added' && designId) {
+          await this.discardAddedItem(trackedRow, designId, userId, tx)
+          continue
+        }
         // A lock on the change goes with it, recorded as a cancellation: the
         // edits it guarded are being discarded.
-        const designId = designIdByBranch.get(trackedRow.branchId)
         if (designId) {
           await releaseBranchLocks(
             tx,
@@ -1661,6 +1670,25 @@ export class ChangeOrderService {
     })
   }
 
+  /** Take an item a branch added off it, with what `discardAdded` owes it. */
+  private static async discardAddedItem(
+    row: typeof branchItems.$inferSelect,
+    designId: string,
+    userId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    if (!row.currentItemId) {
+      await tx.delete(branchItems).where(eq(branchItems.id, row.id))
+      return
+    }
+    await discardAdded({
+      branch: { id: row.branchId, designId },
+      itemId: row.currentItemId,
+      userId,
+      tx,
+    })
+  }
+
   /**
    * Apply the resolutions chosen in the release-conflicts dialog.
    *
@@ -1675,6 +1703,9 @@ export class ChangeOrderService {
    *   Changes made on one side only survive either way, and a per-field
    *   choice overrides the item-level one. The item stays in scope and is
    *   still released, with main's changes underneath its own.
+   *   An item the branch *added*, and main has by now from another change
+   *   order, has no version in common with main's to merge from: only
+   *   `keep_theirs` settles it, by using main's item in its place.
    * - `skip` removes the item from the change order — the scope row and the
    *   branch content together — through `removeAffectedItem`, which refuses
    *   once the scope is locked, like any other scope change. After submit,
@@ -1785,7 +1816,7 @@ export class ChangeOrderService {
       .then((rows) => rows.at(0))
 
     if (affected) {
-      await this.removeAffectedItem(changeOrderId, affected.id, {
+      await this.removeAffectedItem(changeOrderId, affected.id, userId, {
         discardBranchChanges: true,
       })
       return
@@ -1797,14 +1828,26 @@ export class ChangeOrderService {
     await this.assertEditable(changeOrderId)
 
     if (branchIds.length === 0) return
-    await db
-      .delete(branchItems)
-      .where(
-        and(
-          inArray(branchItems.branchId, branchIds),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
+    await db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ row: branchItems, designId: branches.designId })
+        .from(branchItems)
+        .innerJoin(branches, eq(branchItems.branchId, branches.id))
+        .where(
+          and(
+            inArray(branchItems.branchId, branchIds),
+            eq(branchItems.itemMasterId, itemMasterId),
+          ),
+        )
+        .for('update', { of: branchItems })
+      for (const { row, designId } of rows) {
+        if (row.changeType === 'added') {
+          await this.discardAddedItem(row, designId, userId, tx)
+        } else {
+          await tx.delete(branchItems).where(eq(branchItems.id, row.id))
+        }
+      }
+    })
   }
 
   /**
@@ -1843,6 +1886,19 @@ export class ChangeOrderService {
 
     const ConflictDetectionService = await getConflictDetectionService()
     for (const { branchItem, designId } of branchRows) {
+      if (branchItem.changeType === 'added') {
+        if (
+          resolution !== 'keep_theirs' ||
+          Object.values({ ...fieldResolutions }).includes('ours')
+        ) {
+          throw new ValidationError(
+            "This change order added the item, and main has one of its own by now. Use main's, and edit that one on this change order; or renumber this one",
+          )
+        }
+        await settleWithMains(branchItem.branchId, itemMasterId, userId)
+        continue
+      }
+
       const onMain = (await mainVersions(designId, [itemMasterId])).get(
         itemMasterId,
       )

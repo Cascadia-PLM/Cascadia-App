@@ -651,7 +651,7 @@ app.delete(
           },
         },
       },
-      async ({ params, query }) => {
+      async ({ params, query, user }) => {
         const options = {
           discardBranchChanges: query.discardBranchChanges === 'true',
         }
@@ -660,6 +660,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItemByMasterId(
             params.id,
             query.itemMasterId,
+            user.id,
             options,
           )
         } else {
@@ -667,6 +668,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItem(
             params.id,
             query.itemId!,
+            user.id,
             options,
           )
         }

@@ -1,0 +1,693 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+/**
+ * Change orders that need the same part of another design, each of which brings
+ * in a copy of its own.
+ *
+ * The invariant: a design has one item for one definition, whichever orders
+ * brought it in and in whatever sequence they are released, and no line in use
+ * names an item that is not. Where the copies say different things somebody
+ * decides, and until then nothing is written.
+ *
+ * Run: npx vitest run cascadia-api/src/services/duplicate-usages.test.ts
+ */
+
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest'
+import { and, eq } from 'drizzle-orm'
+import { ErrorCode } from '@cascadia/commons/errors/codes'
+import type { Order } from '@/__tests__/fixtures/shared-parts'
+import type { TestUser } from '@/__tests__/fixtures/users'
+import { SharedParts } from '@/__tests__/fixtures/shared-parts'
+import { TestDatabase } from '@/__tests__/helpers/db'
+import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
+import {
+  branchItems,
+  itemRelationships,
+  items,
+  lifecycleInstances,
+  parts,
+  vaultFiles,
+} from '@/db/schema'
+import { ItemTypeRegistry } from '@/items/registry'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import { ItemSearchService } from '@/items/services/ItemSearchService'
+import { BranchService } from '@/services/BranchService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
+import { CheckoutService } from '@/services/CheckoutService'
+import { ConflictDetectionService } from '@/services/ConflictDetectionService'
+import { DesignService } from '@/services/DesignService'
+import { ProgramService } from '@/services/ProgramService'
+import { UsageService } from '@/services/UsageService'
+import { VersionResolver } from '@/services/VersionResolver'
+import '@/items/registerItemTypes.server'
+
+const refusedAsConflict = expect.objectContaining({
+  code: ErrorCode.MERGE_CONFLICT,
+}) as unknown
+
+describe('two change orders that bring in the same part', () => {
+  const testDb = new TestDatabase()
+  let user: TestUser
+  let designId: string
+  let s: SharedParts
+
+  beforeAll(async () => {
+    await testDb.setup()
+    await seedStandardPartLifecycle(testDb.db)
+    await ItemTypeRegistry.reload()
+  })
+
+  afterAll(async () => {
+    await testDb.teardown()
+  })
+
+  beforeEach(async () => {
+    await testDb.beginTransaction()
+    const suffix = Math.random().toString(36).slice(2, 10).toUpperCase()
+    user = (await insertTestUserWithRole(testDb.db, 'Power User')).user
+    const program = await ProgramService.create(
+      { name: 'Shared', code: `SH-${suffix}` },
+      user.id,
+    )
+    const design = (name: string) =>
+      DesignService.create(
+        {
+          programId: program.id,
+          name,
+          code: `${name}-${suffix}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+    const library = await design('LIB')
+    designId = (await design('PUMPS')).id
+    s = new SharedParts(() => testDb.db, {
+      userId: user.id,
+      libraryId: library.id,
+      designId,
+    })
+    await s.define('SCREW')
+    await s.define('PLATE', ['SCREW'])
+    await s.define('PUMP-A', ['PLATE'])
+    await s.define('PUMP-B', ['PLATE', 'SCREW'])
+    await s.define('PUMP-C', ['SCREW'])
+  })
+
+  afterEach(async () => {
+    await testDb.rollback()
+  })
+
+  const conflictsOf = async (order: Order) =>
+    (
+      await ConflictDetectionService.detectConflictsForChangeOrder(order.id)
+    ).conflicts.filter((conflict) => conflict.severity === 'error')
+
+  const resolve = (
+    order: Order,
+    itemId: string,
+    resolution: 'keep_ours' | 'keep_theirs' | 'skip',
+  ) =>
+    ChangeOrderService.resolveConflicts(
+      order.id,
+      [{ itemId, resolution }],
+      user.id,
+    )
+
+  async function checkOut(order: Order, number: string) {
+    const { masterId } = await s.copyOn(order, number)
+    await CheckoutService.checkout(
+      { branchId: order.branchId, itemMasterId: masterId },
+      user.id,
+    )
+    return s.copyOn(order, number)
+  }
+
+  /** Put an order where its reviewers have it: its scope is closed. */
+  const submit = (order: Order) =>
+    testDb.db
+      .update(lifecycleInstances)
+      .set({ scopeLocked: true, scopeLockedAt: new Date() })
+      .where(eq(lifecycleInstances.itemId, order.id))
+
+  describe('and mean the same by it', () => {
+    it('is one item on main, with everything beneath it, whoever released first', async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      const c = await s.orderWith('C', 'PUMP-C')
+
+      await s.release(a)
+      const screw = await s.onMain('SCREW')
+      await s.release(b)
+      await s.release(c)
+
+      expect(await s.main()).toEqual([
+        'PLATE A Released',
+        'PUMP-A A Released',
+        'PUMP-B A Released',
+        'PUMP-C A Released',
+        'SCREW A Released',
+      ])
+      expect(await s.linesOnMain('PUMP-A')).toEqual(['2 x PLATE A'])
+      expect(await s.linesOnMain('PUMP-B')).toEqual([
+        '2 x PLATE A',
+        '2 x SCREW A',
+      ])
+      expect(await s.linesOnMain('PUMP-C')).toEqual(['2 x SCREW A'])
+      expect((await s.onMain('SCREW')).id).toBe(screw.id)
+      expect(await s.brokenLines()).toEqual([])
+      expect(await s.finished(a, b, c)).toEqual([true, true, true])
+    })
+
+    it("lists main's item in the order that used it, and nothing it dropped", async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      await s.release(a)
+      await s.release(b)
+      expect(
+        (await s.listed(b)).filter((entry) => !entry.startsWith('PUMP-B')),
+      ).toEqual(['PLATE A Released', 'SCREW A Released'])
+    })
+
+    it('asks nothing, and says so before the release', async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      await s.release(a)
+
+      expect(await conflictsOf(b)).toEqual([])
+      const preview = await ChangeOrderMergeService.previewMerge(b.id)
+      expect(preview.allConflicts).toEqual([])
+      expect(
+        preview.designs.flatMap((design) =>
+          design.items.map((item) => item.itemNumber),
+        ),
+      ).toEqual(['PUMP-B'])
+      for (const number of ['PLATE', 'SCREW']) {
+        expect(
+          preview.validationIssues.some((issue) => issue.includes(number)),
+        ).toBe(true)
+      }
+    })
+
+    it('releases an order that brought in nothing else', async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PLATE')
+      await s.release(a)
+      const before = await s.main()
+      await s.release(b)
+      expect(await s.main()).toEqual(before)
+      expect(await s.finished(b)).toEqual([true])
+    })
+
+    it("releases main's draft, where that is what main has", async () => {
+      const b = await s.orderWith('B', 'PUMP-C')
+      // Nothing is released in the design yet, so main takes new items
+      await UsageService.createUsageSubtree(
+        {
+          rootItemId: s.definition('SCREW').id,
+          targetDesignId: designId,
+        },
+        user.id,
+      )
+      const draft = await s.onMain('SCREW')
+
+      await s.release(b)
+      expect(await s.main()).toEqual(['PUMP-C A Released', 'SCREW A Released'])
+      expect((await s.onMain('SCREW')).masterId).toBe(draft.masterId)
+      expect(await s.brokenLines()).toEqual([])
+    })
+
+    it('leaves the dropped copy neither in the history of main nor to be found', async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      // Saved, so the commits the release merges into main show it
+      const { id, masterId } = await checkOut(b, 'SCREW')
+      await CheckoutService.saveChanges(
+        {
+          itemId: id,
+          branchId: b.branchId,
+          changes: { name: 'SCREW' },
+          commitMessage: 'Saved as it was',
+        },
+        user.id,
+      )
+      await s.release(a)
+      await s.release(b)
+
+      const main = await BranchService.getMainBranch(designId)
+      const { items: then } = await VersionResolver.getItemsAtCommit(
+        main!.headCommitId!,
+      )
+      const { items: found } = await ItemSearchService.search('Part', {
+        designId,
+        currentOnly: false,
+      })
+      for (const listed of [then, found]) {
+        const screws = listed.filter(
+          (item: { itemNumber: string }) => item.itemNumber === 'SCREW',
+        )
+        expect(screws.map((item) => item.masterId)).not.toContain(masterId)
+        expect(screws.length).toBeGreaterThan(0)
+      }
+    })
+  })
+
+  describe('and say different things of it', () => {
+    let a: Order
+    let b: Order
+
+    beforeEach(async () => {
+      a = await s.orderWith('A', 'PUMP-A')
+      b = await s.orderWith('B', 'PUMP-B')
+    })
+
+    /** What B's copy of a part says that main's does not, by field name. */
+    async function differences(number: string): Promise<Array<string>> {
+      const { masterId } = await s.copyOn(b, number)
+      return (await conflictsOf(b))
+        .filter((conflict) => conflict.itemMasterId === masterId)
+        .flatMap((conflict) => conflict.fieldConflicts)
+        .map((conflict) => conflict.fieldName)
+    }
+
+    const onCopy: Array<
+      [string, string, RegExp, (id: string) => Promise<unknown>]
+    > = [
+      [
+        'a field of the item',
+        'SCREW',
+        /^name$/,
+        (id) =>
+          testDb.db.update(items).set({ name: 'Long' }).where(eq(items.id, id)),
+      ],
+      [
+        'a field of its type',
+        'SCREW',
+        /^material$/,
+        (id) =>
+          testDb.db
+            .update(parts)
+            .set({ material: 'Steel' })
+            .where(eq(parts.itemId, id)),
+      ],
+      [
+        'the revision of the definition',
+        'SCREW',
+        /^definition revision$/,
+        async (id) => {
+          const definition = s.definition('SCREW')
+          const [row] = await testDb.db
+            .select()
+            .from(items)
+            .where(eq(items.id, definition.id))
+          const [next] = await testDb.db
+            .insert(items)
+            .values({ ...row!, id: undefined, revision: 'B' })
+            .returning()
+          await testDb.db
+            .update(items)
+            .set({ usageOf: next!.id })
+            .where(eq(items.id, id))
+        },
+      ],
+      [
+        'a line',
+        'PLATE',
+        /SCREW/,
+        (id) =>
+          testDb.db
+            .update(itemRelationships)
+            .set({ quantity: '5' })
+            .where(eq(itemRelationships.sourceId, id)),
+      ],
+      [
+        'one line fewer',
+        'PLATE',
+        /SCREW/,
+        (id) =>
+          testDb.db
+            .delete(itemRelationships)
+            .where(eq(itemRelationships.sourceId, id)),
+      ],
+      [
+        'a file',
+        'SCREW',
+        /thread\.pdf/,
+        (id) =>
+          testDb.db.insert(vaultFiles).values({
+            itemId: id,
+            branchId: b.branchId,
+            fileName: 'thread.pdf',
+            originalFileName: 'thread.pdf',
+            fileSize: 1,
+            mimeType: 'application/pdf',
+            fileHash: 'a'.repeat(64),
+            storagePath: `thread-${id}.pdf`,
+            uploadedBy: user.id,
+          }),
+      ],
+    ]
+
+    it.each(onCopy)(
+      'asks about %s, and releases nothing before it is answered',
+      async (_what, number, field, change) => {
+        await change((await s.copyOn(b, number)).id)
+        // Main has none yet, so there is nothing to ask
+        expect(await conflictsOf(b)).toEqual([])
+        await s.release(a)
+
+        expect(await differences(number)).toEqual([
+          expect.stringMatching(field),
+        ])
+        const preview = await ChangeOrderMergeService.previewMerge(b.id)
+        expect(preview.allConflicts.map((c) => c.itemNumber)).toEqual([number])
+
+        const before = await s.main()
+        await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+        expect(await s.main()).toEqual(before)
+        expect(await s.finished(b)).toEqual([false])
+      },
+    )
+
+    it("asks when main's item is out of service, and when the order has a revision of its own for it", async () => {
+      const copy = await s.copyOn(b, 'SCREW')
+      await s.release(a)
+      const main = await s.onMain('SCREW')
+      await testDb.db
+        .update(items)
+        .set({ state: 'Obsolete' })
+        .where(eq(items.id, main.id))
+      expect(await differences('SCREW')).toEqual(['state'])
+
+      await testDb.db
+        .update(items)
+        .set({ state: 'Released' })
+        .where(eq(items.id, main.id))
+      const row = (await ChangeOrderService.getAffectedItems(b.id)).find(
+        (affected) => affected.affectedItemMasterId === copy.masterId,
+      )
+      await ChangeOrderService.setInitialRevisionOverride(b.id, row!.id!, 'D')
+      expect(await differences('SCREW')).toEqual(['revision'])
+    })
+
+    it('asks when the order puts at the top what main has nowhere in its structure', async () => {
+      const screw = await s.orderWith('C', 'SCREW')
+      const pump = await s.orderWith('D', 'PUMP-A')
+      await s.release(a)
+      // Beneath an assembly is somewhere, though it is not where the order has it
+      expect(await conflictsOf(screw)).toEqual([])
+      expect(await conflictsOf(pump)).toEqual([])
+
+      await testDb.db
+        .update(items)
+        .set({ inDesignStructure: false })
+        .where(eq(items.id, (await s.onMain('PUMP-A')).id))
+      expect(await conflictsOf(pump)).toMatchObject([
+        { fieldConflicts: [{ fieldName: 'inDesignStructure' }] },
+      ])
+    })
+
+    it.each(['keep_theirs', 'skip'] as const)(
+      "uses main's item for %s, and releases the rest",
+      async (resolution) => {
+        const copy = await s.copyOn(b, 'SCREW')
+        await testDb.db
+          .update(items)
+          .set({ name: 'Long' })
+          .where(eq(items.id, copy.id))
+        await s.release(a)
+
+        const [outcome] = await resolve(b, copy.masterId, resolution)
+        expect(outcome).toMatchObject({ success: true })
+
+        expect(await conflictsOf(b)).toEqual([])
+        expect(await s.brokenLines()).toEqual([])
+        expect((await s.listed(b)).filter((n) => n.includes('SCREW'))).toEqual(
+          resolution === 'skip' ? [] : ['SCREW A Released'],
+        )
+        await s.release(b)
+        expect(await s.linesOnMain('PUMP-B')).toEqual([
+          '2 x PLATE A',
+          '2 x SCREW A',
+        ])
+        expect((await s.onMain('SCREW')).name).toBe('SCREW')
+        expect(await s.brokenLines()).toEqual([])
+        expect(await s.finished(b)).toEqual([true])
+      },
+    )
+
+    it("takes main's item after the order was submitted, and shrinks no scope then", async () => {
+      const copy = await s.copyOn(b, 'SCREW')
+      await testDb.db
+        .update(items)
+        .set({ name: 'Long' })
+        .where(eq(items.id, copy.id))
+      await s.release(a)
+      await submit(b)
+
+      const [skipped] = await resolve(b, copy.masterId, 'skip')
+      expect(skipped).toMatchObject({ success: false })
+      const [taken] = await resolve(b, copy.masterId, 'keep_theirs')
+      expect(taken).toMatchObject({ success: true })
+      await s.release(b)
+      expect(await s.brokenLines()).toEqual([])
+    })
+
+    it("does not put the order's own item over main's", async () => {
+      const copy = await s.copyOn(b, 'SCREW')
+      await testDb.db
+        .update(items)
+        .set({ name: 'Long' })
+        .where(eq(items.id, copy.id))
+      await s.release(a)
+      const [outcome] = await resolve(b, copy.masterId, 'keep_ours')
+      expect(outcome).toMatchObject({ success: false })
+      expect((await s.copyOn(b, 'SCREW')).name).toBe('Long')
+      await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+    })
+
+    it('leaves an item somebody else has checked out alone', async () => {
+      const copy = await s.copyOn(b, 'SCREW')
+      await testDb.db
+        .update(items)
+        .set({ name: 'Long' })
+        .where(eq(items.id, copy.id))
+      await s.release(a)
+      const other = (await insertTestUserWithRole(testDb.db, 'Power User')).user
+      // The item itself, and then only an assembly with a line to it
+      for (const number of ['SCREW', 'PUMP-B']) {
+        const { masterId } = await s.copyOn(b, number)
+        const held = and(
+          eq(branchItems.branchId, b.branchId),
+          eq(branchItems.itemMasterId, masterId),
+        )
+        await testDb.db
+          .update(branchItems)
+          .set({ checkedOutBy: other.id, checkedOutAt: new Date() })
+          .where(held)
+        for (const resolution of ['keep_theirs', 'skip'] as const) {
+          const [outcome] = await resolve(b, copy.masterId, resolution)
+          expect(outcome).toMatchObject({ success: false })
+        }
+        expect((await s.copyOn(b, 'SCREW')).id).toBe(copy.id)
+        await testDb.db
+          .update(branchItems)
+          .set({ checkedOutBy: null, checkedOutAt: null })
+          .where(held)
+      }
+    })
+
+    it('asks when an assembly names both, and does not make one line of two', async () => {
+      await s.release(a)
+      const pump = await checkOut(b, 'PUMP-B')
+      const copy = await s.copyOn(b, 'SCREW')
+      await ItemRelationshipService.addRelationship(
+        pump.id,
+        (await s.onMain('SCREW')).id,
+        'BOM',
+        user.id,
+        { quantity: '9' },
+      )
+      expect(await differences('SCREW')).toEqual([
+        expect.stringContaining('PUMP-B'),
+      ])
+      const [outcome] = await resolve(b, copy.masterId, 'keep_theirs')
+      expect(outcome).toMatchObject({ success: false })
+      expect(await s.lines(pump.id)).toHaveLength(3)
+    })
+  })
+
+  describe('or only the same number', () => {
+    const create = (order: Order, name: string) =>
+      CheckoutService.createOnBranch(
+        { itemType: 'Part', designId, itemNumber: 'BRACKET', name },
+        order.branchId,
+        `Create ${name}`,
+        user.id,
+      )
+
+    it('asks for another number, and takes it', async () => {
+      const a = await s.order('A')
+      const b = await s.order('B')
+      await create(a, 'Short')
+      const { item } = await create(b, 'Long')
+      const { masterId } = item
+      await s.release(a)
+
+      expect((await conflictsOf(b)).map((c) => c.itemNumber)).toEqual([
+        'BRACKET',
+      ])
+      await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+      for (const resolution of ['keep_ours', 'keep_theirs'] as const) {
+        const [outcome] = await resolve(b, masterId, resolution)
+        expect(outcome).toMatchObject({ success: false })
+      }
+
+      await testDb.db
+        .update(items)
+        .set({ itemNumber: 'BRACKET-2' })
+        .where(eq(items.id, item.id))
+      expect(await conflictsOf(b)).toEqual([])
+      await s.release(b)
+      expect(await s.main()).toEqual([
+        'BRACKET A Released',
+        'BRACKET-2 A Released',
+      ])
+    })
+
+    it('goes with the lines that name it when it is taken out', async () => {
+      const a = await s.order('A')
+      const b = await s.order('B')
+      await create(a, 'Short')
+      const { item } = await create(b, 'Long')
+      const { masterId } = item
+      await s.bringIn(b, 'PUMP-C')
+      const pump = await checkOut(b, 'PUMP-C')
+      await ItemRelationshipService.addRelationship(
+        pump.id,
+        item.id,
+        'BOM',
+        user.id,
+        { quantity: '1' },
+      )
+      await s.release(a)
+
+      const [outcome] = await resolve(b, masterId, 'skip')
+      expect(outcome).toMatchObject({ success: true })
+      await s.release(b)
+      expect(await s.linesOnMain('PUMP-C')).toEqual(['2 x SCREW A'])
+      expect(await s.brokenLines()).toEqual([])
+    })
+
+    it('asks as well when the item that had the number is gone from main', async () => {
+      const a = await s.order('A')
+      await create(a, 'Short')
+      await s.release(a)
+      const old = await s.onMain('BRACKET')
+      const removal = await s.order('Removal')
+      await ChangeOrderService.addAffectedItem(
+        removal.id,
+        { affectedItemId: old.id, changeAction: 'revise' },
+        user.id,
+      )
+      await CheckoutService.deleteOnBranch(
+        old.masterId,
+        removal.branchId,
+        'No longer needed',
+        user.id,
+      )
+      await s.release(removal)
+      expect(await s.main()).toEqual([])
+
+      const b = await s.order('B')
+      await create(b, 'Long')
+      expect((await conflictsOf(b)).map((c) => c.itemNumber)).toEqual([
+        'BRACKET',
+      ])
+      await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+    })
+  })
+
+  describe('and one of them drops its copy', () => {
+    const discard = async (order: Order, number: string) =>
+      ChangeOrderService.removeAffectedItemByMasterId(
+        order.id,
+        (await s.copyOn(order, number)).masterId,
+        user.id,
+        { discardBranchChanges: true },
+      )
+    const remove = async (order: Order, number: string) =>
+      CheckoutService.deleteOnBranch(
+        (await s.copyOn(order, number)).masterId,
+        order.branchId,
+        `Delete ${number}`,
+        user.id,
+      )
+    const ways: Array<[string, typeof discard | typeof remove]> = [
+      ['taken off the change order', discard],
+      ['deleted on its branch', remove],
+    ]
+
+    it.each(ways)(
+      "names main's item in its lines once it is %s",
+      async (_how, drop) => {
+        const a = await s.orderWith('A', 'PUMP-A')
+        const b = await s.orderWith('B', 'PUMP-B')
+        await s.release(a)
+        await drop(b, 'SCREW')
+        expect(await s.brokenLines()).toEqual([])
+        await s.release(b)
+        expect(await s.linesOnMain('PUMP-B')).toEqual([
+          '2 x PLATE A',
+          '2 x SCREW A',
+        ])
+        expect(await s.brokenLines()).toEqual([])
+      },
+    )
+
+    it.each(ways)(
+      'takes its lines along once it is %s and main has none',
+      async (_how, drop) => {
+        const b = await s.orderWith('B', 'PUMP-B')
+        await drop(b, 'SCREW')
+        await s.release(b)
+        expect(await s.main()).toEqual([
+          'PLATE A Released',
+          'PUMP-B A Released',
+        ])
+        expect(await s.linesOnMain('PUMP-B')).toEqual(['2 x PLATE A'])
+        expect(await s.linesOnMain('PLATE')).toEqual([])
+      },
+    )
+  })
+
+  it('leaves an item that a part of another type shares its number with alone', async () => {
+    const a = await s.orderWith('A', 'PUMP-C')
+    await s.release(a)
+    const b = await s.order('B')
+    await CheckoutService.createOnBranch(
+      {
+        itemType: 'Document',
+        designId,
+        itemNumber: 'SCREW',
+        name: 'Drawing of the screw',
+      },
+      b.branchId,
+      'Create',
+      user.id,
+    )
+    expect(await conflictsOf(b)).toEqual([])
+    await s.release(b)
+    expect(await s.main()).toContain('PUMP-C A Released')
+  })
+})

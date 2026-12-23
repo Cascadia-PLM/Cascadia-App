@@ -18,6 +18,7 @@ import type { ToolContext } from './permission-wrapper'
 import type { ItemNumberMatch } from '@/items/services/ItemService'
 import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
 import { ItemService } from '@/items/services/ItemService'
+import { findWhereUsedForViewer } from '@/items/where-used-visibility'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { TraceLinkService } from '@/services/TraceLinkService'
@@ -645,15 +646,13 @@ export const getWhereUsedHandler = withPermissionAndAudit(
     if (!targetItem) {
       throw new Error(`Item with ID ${input.itemId} not found`)
     }
-    // Root-gated, as in get_bom: the parents walked up to are not re-checked.
+    // The item is charged here; the parents walked up to are the viewer's
+    // share of them, dialog included.
     await requireItemAccess(context.userId, targetItem.id)
-
-    // Use existing ImpactAssessmentService.findWhereUsed()
-    const whereUsed = await ImpactAssessmentService.findWhereUsed(
+    const { whereUsed, hasRestricted } = await findWhereUsedForViewer(
       input.itemId,
-      {
-        maxDepth,
-      },
+      context.userId,
+      { maxDepth },
     )
 
     const dialog =
@@ -695,6 +694,7 @@ export const getWhereUsedHandler = withPermissionAndAudit(
         designName: node.designName ?? null,
       })),
       totalUsages: whereUsed.length,
+      hasRestricted,
       dialog,
     }
   },
@@ -723,15 +723,15 @@ export const analyzeChangeImpactHandler = withPermissionAndAudit(
     if (!item) {
       throw new Error(`Item with ID ${input.itemId} not found`)
     }
-    // Root-gated, as in get_bom.
     await requireItemAccess(context.userId, item.id)
 
-    // Get where-used data
-    const whereUsed = await ImpactAssessmentService.findWhereUsed(
+    // Get where-used data, as this user may see it. Everything below — the
+    // counts, the risks, the related change orders — is derived from it, so
+    // none of them says what was withheld; `hasRestricted` says that it was.
+    const { whereUsed, hasRestricted } = await findWhereUsedForViewer(
       input.itemId,
-      {
-        maxDepth: 15,
-      },
+      context.userId,
+      { maxDepth: 15 },
     )
 
     // Calculate max depth
@@ -881,6 +881,7 @@ export const analyzeChangeImpactHandler = withPermissionAndAudit(
         depth: node.depth,
         state: node.state,
       })),
+      hasRestricted,
       relatedDocuments,
       relatedChangeOrders,
       risks,

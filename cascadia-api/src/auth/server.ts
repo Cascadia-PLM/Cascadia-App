@@ -182,28 +182,61 @@ export async function requirePermission(
     allowed = await permissionService.canUser(auth.user.id, action, resource)
   }
 
-  if (!allowed) {
-    // Log permission denial
-    await db.insert(authEvents).values({
-      userId: auth.user.id,
-      eventType: 'permission_denied',
-      ipAddress: resolveClientIp(request),
-      metadata: {
-        resource,
-        action,
-        authMethod: auth.authMethod,
-        ...(auth.keyId ? { keyId: auth.keyId } : {}),
-      },
-    })
-
-    throw createAuthErrorResponse(
-      ErrorCode.PERMISSION_DENIED,
-      `You do not have permission to ${action} ${resource}`,
-      403,
-    )
-  }
+  if (!allowed) await denyPermission(request, auth, resource, action)
 
   return auth
+}
+
+/** Record a refused permission check, and refuse. */
+async function denyPermission(
+  request: Request,
+  auth: AuthValidationResult,
+  resource: ResourceType,
+  action: PermissionAction,
+): Promise<never> {
+  // Log permission denial
+  await db.insert(authEvents).values({
+    userId: auth.user.id,
+    eventType: 'permission_denied',
+    ipAddress: resolveClientIp(request),
+    metadata: {
+      resource,
+      action,
+      authMethod: auth.authMethod,
+      ...(auth.keyId ? { keyId: auth.keyId } : {}),
+    },
+  })
+
+  throw createAuthErrorResponse(
+    ErrorCode.PERMISSION_DENIED,
+    `You do not have permission to ${action} ${resource}`,
+    403,
+  )
+}
+
+/**
+ * Assert that the credential in use covers an action, whatever the person
+ * behind it may do.
+ *
+ * `requirePermission` asks about both at once, through the person's roles. A
+ * route that admits someone on another ground — a program's `canManageDesigns`
+ * flag, cross-program authority — skips it, and a key's scope with it. The
+ * ground says what the person may do; a key drawn narrower than its owner has
+ * still not been given it. A session and an unscoped key carry everything
+ * their person may do, and pass.
+ */
+export async function requireKeyScope(
+  request: Request,
+  resource: ResourceType,
+  action: PermissionAction,
+): Promise<void> {
+  const auth = await requireAuth(request)
+  if (!auth.scope) return
+
+  const ofTheKey = intersectPermissions({ [resource]: ['manage'] }, auth.scope)
+  if (!hasPermission(ofTheKey, resource, action)) {
+    await denyPermission(request, auth, resource, action)
+  }
 }
 
 /**

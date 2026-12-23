@@ -328,7 +328,6 @@ export function AddPartFromDesignDialog({
   const handleImportSubmit = async () => {
     setSubmitting(true)
     try {
-      // Step 1: Create usages in the Library design for each selected item
       const createdUsageIds: Array<string> = []
 
       for (const item of selectedImportItems) {
@@ -351,24 +350,23 @@ export function AddPartFromDesignDialog({
         }
       }
 
-      // Step 2: Register the created usages on the ECO. They are new items on
-      // its branch, so the action is a first release — the branch merge assigns
-      // the initial revision. (This used to send 'add', which did nothing at
-      // merge; the branch merge released them anyway and the row was only ever
-      // paperwork for the scope check.)
-      if (createdUsageIds.length > 0) {
-        const itemsPayload = createdUsageIds.map((id) => ({
-          affectedItemId: id,
-          changeAction: 'release' as const,
-          changeDescription: description || null,
-        }))
-
+      // On the change order's branch the server lists each usage as it creates
+      // it. Only a design that has no branch on this change order yet leaves
+      // that to be asked for, which is also what gives it one. They are new
+      // items, so the action is a first release — the merge assigns the
+      // initial revision.
+      if (!branchId && createdUsageIds.length > 0) {
         await apiFetch(
           `/api/v1/change-orders/${changeOrderId}/affected-items`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: itemsPayload }),
+            body: JSON.stringify({
+              items: createdUsageIds.map((id) => ({
+                affectedItemId: id,
+                changeAction: 'release' as const,
+              })),
+            }),
           },
         )
       }
@@ -820,19 +818,6 @@ export function AddPartFromDesignDialog({
                   ))}
                 </TableBody>
               </Table>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="import-parts-description">
-                Description (optional)
-              </Label>
-              <Textarea
-                id="import-parts-description"
-                placeholder="Describe why these parts are being imported..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={2}
-              />
             </div>
           </div>
         ) : (

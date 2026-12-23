@@ -71,10 +71,7 @@ interface AddPartToDesignDialogProps {
   designId: string
   designCode: string
   designName: string
-  /**
-   * The branch the design page is viewing, for the create path; undefined
-   * is main. The use-existing path is unchanged and does not read it.
-   */
+  /** The branch the design page is viewing; undefined is main. */
   branchId?: string
   onSuccess?: () => void
 }
@@ -212,6 +209,7 @@ export function AddPartToDesignDialog({
             body: JSON.stringify({
               itemId: item.id,
               mode: addMode,
+              branchId,
               suffixItemNumber:
                 addMode === 'usage_copy'
                   ? suffixItemNumbers || undefined
@@ -224,20 +222,29 @@ export function AddPartToDesignDialog({
       const successCount = results.filter(
         (r) => r.status === 'fulfilled',
       ).length
-      const failedCount = results.filter((r) => r.status === 'rejected').length
+      // Each refusal as the server gave it, against the part it is about
+      const failures = results.flatMap((result, index) =>
+        result.status === 'rejected'
+          ? [{ item: items[index]?.itemNumber, reason: result.reason }]
+          : [],
+      )
 
       if (successCount === 0) {
-        throw new Error('Failed to add parts to design')
+        throw failures[0]?.reason ?? new Error('Failed to add parts to design')
       }
 
-      return { successCount, failedCount }
+      return { successCount, failures }
     },
     invalidates: ['designs'],
-    onSuccess: ({ successCount, failedCount }) => {
-      if (failedCount > 0) {
+    onSuccess: ({ successCount, failures }) => {
+      if (failures.length > 0) {
+        const reasons = failures.map(
+          ({ item, reason }) =>
+            `${item}: ${reason instanceof Error ? reason.message : 'failed to add'}`,
+        )
         alert({
           title: 'Partial Success',
-          description: `Added ${successCount} part(s). ${failedCount} failed to add.`,
+          description: `Added ${successCount} part(s). ${failures.length} failed to add. ${reasons.join(' ')}`,
           variant: 'default',
         })
       }

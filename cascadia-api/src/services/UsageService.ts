@@ -8,14 +8,29 @@ import { notDeleted } from '../db/filters'
 import { itemRelationships, items } from '../db/schema/items'
 import { branchItems } from '../db/schema/versioning'
 import { designs } from '../db/schema/designs'
-import { ITEM_CREATED, RELATIONSHIP_ADDED, publishDomainEvent } from '../events'
-import { NotFoundError, ValidationError } from '../errors'
+import {
+  ITEM_CREATED,
+  RELATIONSHIP_ADDED,
+  RELATIONSHIP_REMOVED,
+  publishDomainEvent,
+} from '../events'
+import { ConflictError, NotFoundError, ValidationError } from '../errors'
+import { ChangeOrderService } from '../items/services/ChangeOrderService'
+import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { getTypeHandler } from '../items/type-handlers'
 import { extensionRowCopy } from '../items/type-handlers/copy'
 import { publishStructureEdges } from '../items/structure-events'
-import { BranchService } from './BranchService'
+import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { LifecycleService } from './LifecycleService'
+import { RevisionService } from './RevisionService'
 import { ThreadCacheService } from './ThreadCacheService'
+import {
+  assertTakesNewItems,
+  findUsageOnTarget,
+  requireWritableLine,
+  resolveStructureTarget,
+} from './design-structure-writes'
+import type { StructureTarget } from './design-structure-writes'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import '../items/type-handlers/init'
 import { takeFirst } from '@/db/take-first'
@@ -73,10 +88,16 @@ export interface CreateUsageInput {
   /**
    * The branch the usage is born on, when that is not main. Carried as the
    * context of its `item.created`, so a consumer can tell a branch-born master
-   * from a main-born one; tracking the usage on the branch stays the caller's
-   * write.
+   * from a main-born one, and written under the branch's working revision, so
+   * two branches can each copy the same part; tracking the usage on the branch
+   * stays the caller's write.
    */
   branchId?: string
+  /**
+   * The state the usage starts in: its lifecycle's initial one. Looked up when
+   * left out, which a caller already inside a transaction does before it.
+   */
+  state?: string
 }
 
 /**
@@ -99,6 +120,43 @@ export interface ResolvedUsageItem extends BaseItem {
   definitionId: string
   /** Whether each field was inherited or is a local override */
   fieldSources?: Record<string, 'inherited' | 'local'>
+}
+
+type ItemRow = typeof items.$inferSelect
+type Line = typeof itemRelationships.$inferSelect
+
+export interface CopyOptions {
+  /**
+   * Called with every item a usage would be made of, before any of them is
+   * written; throwing refuses the copy. A usage carries its definition's
+   * fields into the target design, so the copy is a read of each item and a
+   * creation of one of its type, and this is where the caller charges both.
+   */
+  authorize?: (originals: Array<ItemRow>) => Promise<void>
+}
+
+export interface CopyResult {
+  items: Array<ItemRow>
+  relationshipsCreated: number
+}
+
+/** A copy into a design, checked and ready to write. */
+interface CopyPlan {
+  target: StructureTarget
+  /** The items to make a usage of. */
+  originals: Array<ItemRow>
+  /** Original → usage: those the design already has, and then the new ones. */
+  usageIds: Map<string, string>
+  /** The originals' BOM lines. */
+  lines: Array<Line>
+  suffixItemNumber?: boolean
+  /** What the copies' item numbers end in, '' for nothing. */
+  suffix: string
+  initialStates: Map<string, string>
+  /** The original whose usage is a top-level part, if one is. */
+  topLevelId: string | null
+  reference?: { id: string; branchId: string | null } | null
+  repoint?: { line: Line; toItemId: string } | null
 }
 
 /**
@@ -202,18 +260,18 @@ export class UsageService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<CreateUsageResult> {
-    return withTx(tx, async (client) => {
-      // 1. Resolve the canonical definition (follows usageOf chain)
-      const definition = await this.resolveDefinition(
-        input.definitionId,
-        client,
-      )
-      if (!definition) {
-        throw new NotFoundError('Definition', input.definitionId, {
-          operation: 'createUsage',
-        })
-      }
+    // 1. Resolve the canonical definition (follows usageOf chain)
+    const definition = await this.resolveDefinition(input.definitionId, tx)
+    if (!definition) {
+      throw new NotFoundError('Definition', input.definitionId, {
+        operation: 'createUsage',
+      })
+    }
+    const state =
+      input.state ??
+      (await LifecycleService.getInitialStateId(definition.itemType))
 
+    return withTx(tx, async (client) => {
       // 2. Get inheritance config for item type
       const inheritConfig = this.getInheritanceConfig(definition.itemType)
 
@@ -226,10 +284,13 @@ export class UsageService {
         designId: input.targetDesignId,
         usageOf: definition.id, // Always point to resolved definition
         itemNumber: input.overrides?.itemNumber ?? definition.itemNumber,
-        revision: '-', // Fresh start for usage
+        // Fresh start for usage
+        revision: input.branchId
+          ? RevisionService.getWorkingRevision(input.branchId)
+          : '-',
         itemType: definition.itemType,
         name: input.overrides?.name ?? definition.name,
-        state: await LifecycleService.getInitialStateId(definition.itemType),
+        state,
         sysmlType: sysmlType,
         metamodel: definition.metamodel ?? 'cascadia',
         isCurrent: true,
@@ -300,24 +361,29 @@ export class UsageService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<Array<CreateUsageResult>> {
-    const results: Array<CreateUsageResult> = []
-
-    // Use transaction if not provided
-    if (tx) {
-      for (const input of inputs) {
-        const result = await this.createUsage(input, userId, tx)
-        results.push(result)
-      }
-    } else {
-      await db.transaction(async (txClient) => {
-        for (const input of inputs) {
-          const result = await this.createUsage(input, userId, txClient)
-          results.push(result)
-        }
-      })
+    // Each usage's initial state is looked up ahead of the transaction
+    const prepared: Array<CreateUsageInput> = []
+    for (const input of inputs) {
+      const definition = await this.resolveDefinition(input.definitionId, tx)
+      prepared.push(
+        definition && !input.state
+          ? {
+              ...input,
+              state: await LifecycleService.getInitialStateId(
+                definition.itemType,
+              ),
+            }
+          : input,
+      )
     }
 
-    return results
+    return withTx(tx, async (client) => {
+      const results: Array<CreateUsageResult> = []
+      for (const input of prepared) {
+        results.push(await this.createUsage(input, userId, client))
+      }
+      return results
+    })
   }
 
   // ============================================================================
@@ -506,21 +572,41 @@ export class UsageService {
   }
 
   /**
+   * The usage of a definition a design already has, read on main or on one of
+   * its branches: main's or that branch's own, never one another branch added.
+   */
+  static async findUsageInDesign(
+    definitionId: string,
+    designId: string,
+    branchId?: string | null,
+  ): Promise<typeof items.$inferSelect | null> {
+    const target = await resolveStructureTarget(designId, branchId)
+    return this.findUsage(target, definitionId)
+  }
+
+  private static async findUsage(
+    target: StructureTarget,
+    definitionId: string,
+  ): Promise<typeof items.$inferSelect | null> {
+    return findUsageOnTarget(
+      target,
+      await this.getUsagesOfDefinition(definitionId, {
+        designId: target.designId,
+      }),
+    )
+  }
+
+  /**
    * Copy an item and its BOM subtree into a target design as usages.
    *
    * The multi-entity write behind POST /designs/:id/items (usage_copy mode),
-   * extracted from the route (DESIGNS-1). One transaction covers usage
-   * creation, branch tracking, and BOM-edge remapping, so a mid-copy failure
-   * leaves nothing behind. Within the subtree: a definition that already has
-   * a usage in the target design is reused rather than duplicated; BOM edges
-   * whose two ends both live in the subtree are remapped onto the new usage
-   * ids; an edge whose target is external (a library item) keeps its original
-   * target. When `branchId` names an ECO branch, the created usages are
-   * tracked there with changeType 'added'; otherwise they land on the
-   * design's main branch untyped.
+   * extracted from the route (DESIGNS-1). Within the subtree: a definition the
+   * target design already has a usage of is reused as it stands, its own lines
+   * included, rather than duplicated; BOM edges whose two ends both live in
+   * the subtree are remapped onto the new usage ids.
    *
-   * The per-item loops are inherited as-is — their N+1 is real but
-   * deliberately out of scope for the extraction.
+   * With a `branchId` the copies are new content of that branch, listed on its
+   * change order; otherwise they land on the design's main.
    */
   static async createUsageSubtree(
     input: {
@@ -530,108 +616,178 @@ export class UsageService {
       branchId?: string
     },
     userId: string,
-    options: {
-      /**
-       * Called with every item the copy would make a usage of — the root and
-       * its whole BOM subtree — before any of them is written or named in a
-       * refusal; throwing refuses the copy. A usage carries its definition's
-       * fields into the target design, so the copy is a read of each item,
-       * and this is where the caller charges those reads.
-       */
-      authorize?: (subtree: Array<typeof items.$inferSelect>) => Promise<void>
-    } = {},
-  ): Promise<{
-    items: Array<typeof items.$inferSelect>
-    relationshipsCreated: number
-  }> {
+    options: CopyOptions = {},
+  ): Promise<CopyResult> {
     const { rootItemId, targetDesignId, suffixItemNumber, branchId } = input
-
-    // Pulled in on a branch, the usages are that branch's content. Nothing
-    // below commits, so this is the only place an archived branch is refused.
-    if (branchId) {
-      const branch = await BranchService.getById(branchId)
-      if (!branch) {
-        throw new NotFoundError('Branch', branchId, {
-          operation: 'createUsageSubtree',
-        })
-      }
-      BranchService.assertNotArchived(branch, 'createUsageSubtree')
-    }
-
-    const design = await db
-      .select({ id: designs.id, code: designs.code })
-      .from(designs)
-      .where(eq(designs.id, targetDesignId))
-      .limit(1)
-      .then((r) => r.at(0))
-    if (!design) {
-      throw new NotFoundError('Design', targetDesignId)
-    }
-
-    const rootItem = await db
-      .select()
-      .from(items)
-      .where(and(eq(items.id, rootItemId), notDeleted()))
-      .limit(1)
-      .then((r) => r.at(0))
-    if (!rootItem) {
-      throw new NotFoundError('Item', rootItemId)
-    }
-
-    // Step 1: collect the BOM subtree via BFS.
-    const visited = new Set<string>()
-    const queue: Array<string> = [rootItemId]
-    const subtreeItemIds: Array<string> = []
-    const bomRelationships: Array<typeof itemRelationships.$inferSelect> = []
-
-    while (queue.length > 0) {
-      const currentId = queue.shift()!
-      if (visited.has(currentId)) continue
-      visited.add(currentId)
-      subtreeItemIds.push(currentId)
-
-      const childRels = await db
-        .select()
-        .from(itemRelationships)
-        .where(
-          and(
-            eq(itemRelationships.sourceId, currentId),
-            eq(itemRelationships.relationshipType, 'BOM'),
-          ),
-        )
-
-      for (const rel of childRels) {
-        bomRelationships.push(rel)
-        if (!visited.has(rel.targetId)) {
-          queue.push(rel.targetId)
-        }
-      }
-    }
-
-    const subtreeItems =
-      subtreeItemIds.length > 0
-        ? await db.select().from(items).where(inArray(items.id, subtreeItemIds))
-        : []
-
-    // Charged before any of them is written, and before either check below
-    // quotes one of their item numbers back.
-    await options.authorize?.(subtreeItems)
+    const target = await resolveStructureTarget(targetDesignId, branchId)
+    const rootItem = await this.requireItem(rootItemId)
 
     // A root already present in the target design is a caller mistake, not a
     // reuse case — reusing it would silently no-op the whole copy.
-    const existingRootUsages = await this.getUsagesOfDefinition(rootItemId, {
-      designId: targetDesignId,
-    })
-    if (existingRootUsages.length > 0) {
+    if (await this.findUsage(target, rootItemId)) {
       throw new ValidationError(
         `A usage of ${rootItem.itemNumber} already exists in this design`,
       )
     }
 
-    // Validate suffixed item numbers won't exceed column length.
-    if (suffixItemNumber && design.code) {
-      const suffix = `-${design.code}`
-      const tooLong = subtreeItems.filter(
+    // Step 1: collect the BOM subtree via BFS, down to what is already here.
+    const originals: Array<ItemRow> = []
+    const usageIds = new Map<string, string>()
+    const lines: Array<Line> = []
+    const visited = new Set<string>()
+    const queue: Array<string> = [rootItemId]
+    while (queue.length > 0) {
+      const currentId = queue.shift()!
+      if (visited.has(currentId)) continue
+      visited.add(currentId)
+
+      const existing = await this.findUsage(target, currentId)
+      if (existing) {
+        usageIds.set(currentId, existing.id)
+        continue
+      }
+      const [current] = await db
+        .select()
+        .from(items)
+        .where(eq(items.id, currentId))
+      if (!current) continue
+      originals.push(current)
+
+      const ownLines = await this.bomLinesOf([currentId])
+      lines.push(...ownLines)
+      queue.push(...ownLines.map((line) => line.targetId))
+    }
+
+    return this.writeCopies(
+      await this.planCopies(
+        { target, originals, usageIds, lines, suffixItemNumber },
+        { topLevelId: rootItemId, options },
+      ),
+      userId,
+    )
+  }
+
+  /**
+   * Pull items of other designs into this one: each becomes a usage, the BOM
+   * lines between them become lines between the usages, and what they replace
+   * goes — the cross-design reference that stood for the chain, or the line of
+   * a part of this design that pointed at its top.
+   *
+   * The write behind POST /designs/:id/cross-references. An item this design
+   * already has a usage of is that usage, as it stands.
+   */
+  static async pullInChain(
+    input: {
+      designId: string
+      /** The chain: its topmost item first. */
+      itemIds: Array<string>
+      branchId?: string | null
+      /** The reference the usages replace. One already gone is no matter. */
+      referenceId?: string | null
+      /** The line to point at the topmost usage; see `requireWritableLine`. */
+      parentLineId?: string | null
+      suffixItemNumber?: boolean
+    },
+    userId: string,
+    options: CopyOptions = {},
+  ): Promise<CopyResult> {
+    const { designId, branchId, referenceId, parentLineId } = input
+    const itemIds = [...new Set(input.itemIds)]
+    const topmostId = itemIds.at(0)
+    if (!topmostId) throw new ValidationError('No items to pull in')
+
+    const target = await resolveStructureTarget(designId, branchId)
+    const originals: Array<ItemRow> = []
+    const usageIds = new Map<string, string>()
+    for (const itemId of itemIds) {
+      const original = await this.requireItem(itemId)
+      const existing = await this.findUsage(target, itemId)
+      if (existing) usageIds.set(itemId, existing.id)
+      else originals.push(original)
+    }
+
+    // A usage that was here already keeps its own lines, so an item that would
+    // hang under nothing else has nowhere to go: it is that usage's structure
+    // to edit, not this chain's to bring in.
+    const chainLines = await this.bomLinesOf(itemIds)
+    for (const original of originals) {
+      const above = chainLines.filter((line) => line.targetId === original.id)
+      if (
+        original.id !== topmostId &&
+        above.length > 0 &&
+        above.every((line) => usageIds.has(line.sourceId))
+      ) {
+        throw new ConflictError(
+          `${original.itemNumber} sits under an item this design already has a copy of. Pull it in from under that copy.`,
+        )
+      }
+    }
+
+    if (referenceId && target.onMain) {
+      await CrossDesignReferenceService.requireMainTakesReferences(designId)
+    }
+    const parentLine = parentLineId
+      ? await requireWritableLine(target, parentLineId, userId)
+      : null
+
+    return this.writeCopies(
+      {
+        ...(await this.planCopies(
+          {
+            target,
+            originals,
+            usageIds,
+            lines: chainLines.filter((line) => !usageIds.has(line.sourceId)),
+            suffixItemNumber: input.suffixItemNumber,
+          },
+          // The topmost usage replaces a cross-design root, so it is a
+          // top-level part of this design — unless a line is pointed at it,
+          // in which case it arrives as that part's child.
+          { topLevelId: parentLine ? null : topmostId, options },
+        )),
+        reference: referenceId
+          ? { id: referenceId, branchId: target.onMain ? null : branchId! }
+          : null,
+        repoint: parentLine ? { line: parentLine, toItemId: topmostId } : null,
+      },
+      userId,
+    )
+  }
+
+  /**
+   * Everything a copy into a design has to pass and to look up, before the
+   * transaction that writes it.
+   */
+  private static async planCopies(
+    copy: Pick<
+      CopyPlan,
+      'target' | 'originals' | 'usageIds' | 'lines' | 'suffixItemNumber'
+    >,
+    {
+      topLevelId,
+      options,
+    }: { topLevelId: string | null; options: CopyOptions },
+  ): Promise<CopyPlan> {
+    const { target, originals, suffixItemNumber } = copy
+
+    // Charged before any of them is written, and before the check below quotes
+    // one of their item numbers back.
+    if (originals.length > 0) {
+      await options.authorize?.(originals)
+      await assertTakesNewItems(
+        target,
+        originals.map((item) => item.itemType),
+      )
+    }
+
+    let suffix = ''
+    if (suffixItemNumber) {
+      const [design] = await db
+        .select({ code: designs.code })
+        .from(designs)
+        .where(eq(designs.id, target.designId))
+      suffix = design?.code ? `-${design.code}` : ''
+      const tooLong = originals.filter(
         (item) => item.itemNumber.length + suffix.length > 100,
       )
       if (tooLong.length > 0) {
@@ -641,140 +797,190 @@ export class UsageService {
       }
     }
 
-    // Step 2: create usages in a transaction.
-    return db.transaction(async (tx) => {
-      // When a branchId is provided (ECO branch), use it directly; otherwise
-      // fall back to the design's main branch.
-      let trackingBranchId: string
-      let isChangeOrderBranch = false
+    const initialStates = new Map<string, string>()
+    for (const { itemType } of originals) {
+      if (!initialStates.has(itemType)) {
+        initialStates.set(
+          itemType,
+          await LifecycleService.getInitialStateId(itemType),
+        )
+      }
+    }
 
-      if (branchId) {
-        trackingBranchId = branchId
-        isChangeOrderBranch = true
-      } else {
-        const targetMainBranch =
-          await BranchService.getMainBranch(targetDesignId)
-        if (!targetMainBranch) {
-          throw new ValidationError('Target design has no main branch')
-        }
-        trackingBranchId = targetMainBranch.id
+    return { ...copy, suffix, initialStates, topLevelId }
+  }
+
+  /**
+   * Write a planned copy: one transaction over the usages, their tracking and
+   * registration on the branch, the lines between them, and what they replace,
+   * so a failure on the way leaves nothing behind.
+   */
+  private static async writeCopies(
+    plan: CopyPlan,
+    userId: string,
+  ): Promise<CopyResult> {
+    const { target, originals, usageIds, repoint, reference } = plan
+    const branchId = target.onMain ? undefined : target.branch.id
+
+    const result = await db.transaction(async (tx) => {
+      if (reference) {
+        await CrossDesignReferenceService.pullInReference(
+          reference.id,
+          reference.branchId,
+          userId,
+          tx,
+        )
       }
 
-      const itemIdMap = new Map<string, string>() // sourceItemId -> newUsageId
-      const createdUsages: Array<typeof items.$inferSelect> = []
-      // Usages that already stood in the target design and are reused as
-      // subtree children rather than copied again.
-      const reusedUsageIds = new Set<string>()
-
-      for (const sourceItem of subtreeItems) {
-        // A subtree child may already have a usage in the target design —
-        // reuse it for relationship remapping instead of duplicating.
-        const existingUsages = await this.getUsagesOfDefinition(sourceItem.id, {
-          designId: targetDesignId,
-        })
-
-        if (existingUsages.length > 0) {
-          itemIdMap.set(sourceItem.id, existingUsages[0]!.id)
-          reusedUsageIds.add(existingUsages[0]!.id)
-          continue
-        }
-
-        const overrides: { itemNumber?: string } = {}
-        if (suffixItemNumber && design.code) {
-          overrides.itemNumber = `${sourceItem.itemNumber}-${design.code}`
-        }
-
-        const usageResult = await this.createUsage(
+      const created: Array<ItemRow> = []
+      for (const original of originals) {
+        const { usage } = await this.createUsage(
           {
-            definitionId: sourceItem.id,
-            targetDesignId,
-            // The subtree's root is what the caller added to the design's
+            definitionId: original.id,
+            targetDesignId: target.designId,
+            // What the caller added is a top-level part of the design's
             // structure; everything below it arrives as a child of it.
-            inDesignStructure: sourceItem.id === rootItemId,
-            ...(isChangeOrderBranch ? { branchId: trackingBranchId } : {}),
-            ...(overrides.itemNumber ? { overrides } : {}),
+            inDesignStructure: original.id === plan.topLevelId,
+            branchId,
+            state: plan.initialStates.get(original.itemType),
+            ...(plan.suffix
+              ? {
+                  overrides: {
+                    itemNumber: `${original.itemNumber}${plan.suffix}`,
+                  },
+                }
+              : {}),
           },
           userId,
           tx,
         )
-
-        itemIdMap.set(sourceItem.id, usageResult.usage.id)
-        createdUsages.push(usageResult.usage)
+        usageIds.set(original.id, usage.id)
+        created.push(usage)
 
         await tx.insert(branchItems).values({
-          branchId: trackingBranchId,
-          itemMasterId: usageResult.usage.masterId,
-          currentItemId: usageResult.usage.id,
-          baseItemId: usageResult.usage.id,
-          changeType: isChangeOrderBranch ? 'added' : null,
+          branchId: target.branch.id,
+          itemMasterId: usage.masterId,
+          currentItemId: usage.id,
+          // No base on a branch: the usage is new there
+          baseItemId: target.onMain ? usage.id : null,
+          changeType: target.onMain ? null : 'added',
         })
+        if (branchId) {
+          await ChangeOrderService.registerBranchChange(
+            branchId,
+            usage.masterId,
+            usage.id,
+            userId,
+            tx,
+          )
+        }
       }
 
-      // Step 3: copy BOM relationships with remapped ids.
-      let relationshipsCreated = 0
-      const copiedEdges: Array<typeof itemRelationships.$inferSelect> = []
-      const nestedReusedIds = new Set<string>()
-
-      for (const rel of bomRelationships) {
-        const newSourceId = itemIdMap.get(rel.sourceId)
-        const newTargetId = itemIdMap.get(rel.targetId)
-        if (!newSourceId) continue
-        if (newTargetId && reusedUsageIds.has(newTargetId)) {
-          nestedReusedIds.add(newTargetId)
-        }
-
-        // Both ends in the subtree: remap. External target (e.g. a library
-        // item): preserve the original reference.
+      // Both ends copied: remap. An end that was not (e.g. a library item, or
+      // a child outside the chain) keeps the original reference.
+      const added: Array<Line> = []
+      for (const line of plan.lines) {
+        const sourceId = usageIds.get(line.sourceId)
+        if (!sourceId) continue
         const copied = await tx
           .insert(itemRelationships)
           .values({
-            sourceId: newSourceId,
-            targetId: newTargetId ?? rel.targetId,
-            relationshipType: rel.relationshipType,
-            quantity: rel.quantity,
-            findNumber: rel.findNumber,
-            referenceDesignator: rel.referenceDesignator,
-            metadata: rel.metadata,
-            option: rel.option,
-            targetMakeCode: rel.targetMakeCode,
-            isComposite: rel.isComposite,
-            isDirected: rel.isDirected,
-            multiplicityLower: rel.multiplicityLower,
-            multiplicityUpper: rel.multiplicityUpper,
-            usageAttributes: rel.usageAttributes,
+            sourceId,
+            targetId: usageIds.get(line.targetId) ?? line.targetId,
+            relationshipType: line.relationshipType,
+            quantity: line.quantity,
+            findNumber: line.findNumber,
+            referenceDesignator: line.referenceDesignator,
+            metadata: line.metadata,
+            option: line.option,
+            targetMakeCode: line.targetMakeCode,
+            isComposite: line.isComposite,
+            isDirected: line.isDirected,
+            multiplicityLower: line.multiplicityLower,
+            multiplicityUpper: line.multiplicityUpper,
+            usageAttributes: line.usageAttributes,
             createdBy: userId,
             modifiedBy: userId,
           })
           .returning()
-        copiedEdges.push(...copied)
-        relationshipsCreated++
+        added.push(...copied)
       }
 
-      // Each copied line is a structure edge somebody added to this design,
-      // recorded as the one-at-a-time mutators record theirs.
+      // The parent's line now points at a different master, which to a
+      // structure consumer is a line removed and a line added; its own
+      // properties did not change, so `relationship.updated` would say the
+      // wrong thing. Same relationship id on both.
+      if (repoint) {
+        const [repointed] = await tx
+          .update(itemRelationships)
+          .set({
+            targetId: usageIds.get(repoint.toItemId)!,
+            modifiedBy: userId,
+          })
+          .where(
+            and(
+              eq(itemRelationships.id, repoint.line.id),
+              eq(itemRelationships.targetId, repoint.line.targetId),
+            ),
+          )
+          .returning()
+        if (!repointed) {
+          throw new ConflictError(
+            'The line was changed while this was being pulled in. Reload and try again.',
+          )
+        }
+        await publishStructureEdges(tx, RELATIONSHIP_REMOVED, [
+          { edge: repoint.line, actorId: userId },
+        ])
+        added.push(repointed)
+      }
+
+      // Every line written, recorded as the one-at-a-time mutators record
+      // theirs: it is structure somebody added to this design.
       await publishStructureEdges(
         tx,
         RELATIONSHIP_ADDED,
-        copiedEdges.map((edge) => ({ edge, actorId: userId })),
+        added.map((edge) => ({ edge, actorId: userId })),
       )
 
-      // A usage that already stood in this design and was just nested under
-      // a copied parent is a child now, not a top-level part — the rule
-      // ItemRelationshipService applies when a line is added one at a time.
-      if (nestedReusedIds.size > 0) {
-        await tx
-          .update(items)
-          .set({ inDesignStructure: false })
-          .where(inArray(items.id, [...nestedReusedIds]))
-      }
+      // A usage that already stood in this design and now hangs under another
+      // part is a child, no longer a top-level part — as far as this write may
+      // reach it: main's row is not a branch's to change.
+      await ItemRelationshipService.clearDesignationOfNestedTargets(added, tx)
 
-      ThreadCacheService.invalidateForItemsSoon([
-        ...itemIdMap.keys(),
-        ...itemIdMap.values(),
-      ])
-
-      return { items: createdUsages, relationshipsCreated }
+      return { items: created, relationshipsCreated: added.length }
     })
+
+    // Each usage begins a thread of its own, and its definition's gains one.
+    ThreadCacheService.invalidateForItemsSoon([
+      ...usageIds.keys(),
+      ...usageIds.values(),
+    ])
+    return result
+  }
+
+  private static async requireItem(itemId: string): Promise<ItemRow> {
+    const [item] = await db
+      .select()
+      .from(items)
+      .where(and(eq(items.id, itemId), notDeleted()))
+      .limit(1)
+    if (!item) throw new NotFoundError('Item', itemId)
+    return item
+  }
+
+  private static async bomLinesOf(
+    itemIds: Array<string>,
+  ): Promise<Array<Line>> {
+    return db
+      .select()
+      .from(itemRelationships)
+      .where(
+        and(
+          inArray(itemRelationships.sourceId, itemIds),
+          eq(itemRelationships.relationshipType, 'BOM'),
+        ),
+      )
   }
 
   // ============================================================================

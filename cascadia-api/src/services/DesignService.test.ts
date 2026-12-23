@@ -26,7 +26,8 @@ import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { designs, items, programs } from '@/db/schema'
-import { NotFoundError, ValidationError } from '@/errors'
+import { ProgramService } from '@/services/ProgramService'
+import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 import { takeFirst } from '@/db/take-first'
 import '@/items/registerItemTypes.server'
 
@@ -788,6 +789,26 @@ describe('DesignService', () => {
   // ==========================================================================
 
   describe('setParent() and removeFromFamily()', () => {
+    // Both designs are charged to the person, so they are one who manages
+    // designs in the program, not only an id to record.
+    beforeEach(async () => {
+      await ProgramService.addMember(programId, user.id, 'admin', user.id)
+    })
+
+    it('refuses a person who may change neither design', async () => {
+      const family = await createDesign({ designType: 'Family' })
+      const child = await createDesign()
+      const member = await createDesign({ parentDesignId: family.id })
+      const stranger = await insertTestUser(testDb.db)
+
+      await expect(
+        DesignService.setParent(child.id, family.id, stranger.id),
+      ).rejects.toThrow(PermissionDeniedError)
+      await expect(
+        DesignService.removeFromFamily(member.id, stranger.id),
+      ).rejects.toThrow(PermissionDeniedError)
+    })
+
     it('should set parent on a design', async () => {
       const family = await createDesign({
         name: 'Parent Family',

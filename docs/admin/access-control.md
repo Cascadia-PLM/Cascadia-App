@@ -222,6 +222,17 @@ scope, a `loosensProtection` flag, the actor). `settings` is strict: only
 `approvalWorkflow`, `changeOrderNumberFormat` and `branchProtectionScope` are
 accepted, and a request writes the keys it names without removing the others.
 
+### Which Program a Design Is In
+
+A design's program decides who can open it, so moving a design takes authority
+at both ends: `can_manage_designs` in the program it is in and in the one it
+moves to, or cross-program authority. Taking a design out of every program
+opens it to all users and requires `system:manage`; so does deleting a program
+that still holds designs, which does the same to each of them. A global
+`designs:update` is not enough for any of these. Each move is recorded as a
+`design.program_changed` domain event (previous and new program, the actor).
+See [Moving a Design Between Programs](../features/programs-and-designs.md#moving-a-design-between-programs).
+
 ### Program-Level Roles
 
 Within a program, users have one of four roles that control fine-grained permissions:

@@ -281,7 +281,7 @@ Key characteristics:
 
 1. **Graph navigator** on the Part Relationships Panel -- set direction to "incoming" to see where-used as a visual graph
 2. **Impact Assessment** -- when running impact analysis on an ECO, where-used traversal identifies all assemblies that could be affected by a part change
-3. **API**: `GET /api/v1/items/:id/graph?direction=incoming` returns the where-used graph data
+3. **API**: `GET /api/v1/items/:id/graph?direction=incoming` returns the where-used graph data, and `GET /api/v1/items/:id/where-used` the parents as a list. The list holds the assemblies in designs the caller can open; `hasRestricted` says that others exist, never how many
 
 ### WhereUsedNode Type
 

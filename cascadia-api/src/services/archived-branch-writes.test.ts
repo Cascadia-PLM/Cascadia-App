@@ -565,6 +565,16 @@ describe('archived branches accept no writes', () => {
     beforeEach(async () => {
       const branchId = branchOf(shape)
 
+      // Main's own reference, from before anything here was released: a
+      // protected main takes none directly.
+      const source = await createReleasedPart(sourceDesignId)
+      const referenced = await createReleasedPart(sourceDesignId)
+      const baselineReference =
+        await CrossDesignReferenceService.createReference(
+          { referencingDesignId: designId, referencedItemId: referenced.id },
+          user.id,
+        )
+
       const untracked = await createReleasedPart()
       const idle = await trackOnBranch(branchId, { keepLock: false })
       const held = await trackOnBranch(branchId, { keepLock: true })
@@ -586,14 +596,6 @@ describe('archived branches accept no writes', () => {
           })
           .returning(),
       )
-
-      const source = await createReleasedPart(sourceDesignId)
-      const referenced = await createReleasedPart(sourceDesignId)
-      const baselineReference =
-        await CrossDesignReferenceService.createReference(
-          { referencingDesignId: designId, referencedItemId: referenced.id },
-          user.id,
-        )
 
       c = {
         branchId: await archive(shape),

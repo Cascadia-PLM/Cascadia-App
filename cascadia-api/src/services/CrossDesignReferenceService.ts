@@ -10,7 +10,11 @@ import { designCrossReferences } from '../db/schema/crossReferences'
 import { items } from '../db/schema/items'
 import { designs } from '../db/schema/designs'
 import { branchItems, branches } from '../db/schema/versioning'
-import { NotFoundError, ValidationError } from '../errors'
+import {
+  BranchProtectionError,
+  NotFoundError,
+  ValidationError,
+} from '../errors'
 import { takeFirst } from '@/db/take-first'
 
 /**
@@ -68,27 +72,54 @@ export class CrossDesignReferenceService {
    * archived branch accepts none. Neither writer commits, so nothing
    * downstream would refuse it for them.
    *
+   * Answers the branch the reference is written on, `null` for main: main's
+   * references carry no branch, whether the caller names main or nothing.
+   *
    * BranchService is reached lazily: its workspace discards import this
    * service, and a static import back would close a cycle. Resolved at call
    * time, as CheckoutService reaches ChangeOrderService.
    */
-  private static async assertBranchNotArchived(
-    branchId: string,
+  private static async requireOpenBranch(
+    branchId: string | null | undefined,
     operation: string,
     tx?: TransactionClient,
-  ): Promise<void> {
+  ): Promise<string | null> {
+    if (!branchId) return null
     const { BranchService } = await import('./BranchService')
     const branch = await BranchService.getById(branchId, tx)
     if (!branch) {
       throw new NotFoundError('Branch', branchId, { operation })
     }
     BranchService.assertNotArchived(branch, operation)
+    return branch.branchType === BRANCH_TYPES.main ? null : branch.id
+  }
+
+  /**
+   * Assert this design's main takes a reference added or removed directly. A
+   * reference roots part of the design's structure, so it is asked what a new
+   * item on main is.
+   *
+   * It reads on the pool, so a writer handed a transaction does not ask it:
+   * whoever opened that transaction has, before opening it.
+   */
+  static async requireMainTakesReferences(designId: string): Promise<void> {
+    // Lazy for the reason above: branch protection reads BranchService.
+    const { getMainProtectionSummary } =
+      await import('../items/branch-protection')
+    const { canCreateOnMain } = await getMainProtectionSummary(designId)
+    if (!canCreateOnMain) {
+      throw new BranchProtectionError(
+        'Design has released items. Use an ECO or workspace branch to change its cross-design references.',
+        { designId, refusal: 'design-protected' },
+      )
+    }
   }
 
   /**
    * Create a cross-design reference.
    * If branchId is provided, marks as 'added' on that branch.
-   * Otherwise creates on main (branchId=null, changeType=null).
+   * Otherwise creates on main (branchId=null, changeType=null), if main takes
+   * one (`requireMainTakesReferences`).
    *
    * The referenced item has to be part of its design. A draft that exists
    * only on a workspace or change-order branch is refused: a design structure
@@ -102,8 +133,13 @@ export class CrossDesignReferenceService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<typeof designCrossReferences.$inferSelect> {
-    if (input.branchId) {
-      await this.assertBranchNotArchived(input.branchId, 'createReference', tx)
+    const branchId = await this.requireOpenBranch(
+      input.branchId,
+      'createReference',
+      tx,
+    )
+    if (!branchId && !tx) {
+      await this.requireMainTakesReferences(input.referencingDesignId)
     }
 
     return withTx(tx, async (dbClient) => {
@@ -156,8 +192,8 @@ export class CrossDesignReferenceService {
             referencingDesignId: input.referencingDesignId,
             referencedItemId: input.referencedItemId,
             sourceDesignId: item.designId,
-            branchId: input.branchId || null,
-            changeType: input.branchId ? 'added' : null,
+            branchId,
+            changeType: branchId ? 'added' : null,
             notes: input.notes || null,
             createdBy: userId,
             modifiedBy: userId,
@@ -352,29 +388,31 @@ export class CrossDesignReferenceService {
   /**
    * Remove a cross-design reference.
    * On a branch: marks as 'deleted'.
-   * On main (no branch): physically deletes.
+   * On main (no branch): physically deletes, if main takes the change
+   * (`requireMainTakesReferences`).
+   *
+   * What a branch shows is main's references and its own, and those are what
+   * it can remove. Another branch's is answered as one that does not exist.
    */
   static async removeReference(
     refId: string,
-    branchId: string | null,
+    onBranchId: string | null,
     userId: string,
     tx?: TransactionClient,
   ): Promise<void> {
     const dbClient = tx || db
+    const branchId = await this.requireOpenBranch(
+      onBranchId,
+      'removeReference',
+      tx,
+    )
 
-    if (branchId) {
-      await this.assertBranchNotArchived(branchId, 'removeReference', tx)
-    }
-
-    const ref = await dbClient
-      .select()
-      .from(designCrossReferences)
-      .where(eq(designCrossReferences.id, refId))
-      .limit(1)
-      .then((r) => r.at(0))
-
+    const ref = await this.findReferenceOn(refId, branchId, dbClient)
     if (!ref) {
       throw new NotFoundError('CrossDesignReference', refId)
+    }
+    if (!branchId && !tx) {
+      await this.requireMainTakesReferences(ref.referencingDesignId)
     }
 
     if (branchId) {
@@ -408,6 +446,22 @@ export class CrossDesignReferenceService {
         .delete(designCrossReferences)
         .where(eq(designCrossReferences.id, refId))
     }
+  }
+
+  /** The row `refId` names, when it is main's or this branch's own. */
+  private static async findReferenceOn(
+    refId: string,
+    branchId: string | null,
+    client: TransactionClient | typeof db,
+  ): Promise<typeof designCrossReferences.$inferSelect | null> {
+    const ref = await client
+      .select()
+      .from(designCrossReferences)
+      .where(eq(designCrossReferences.id, refId))
+      .limit(1)
+      .then((r) => r.at(0))
+    if (!ref) return null
+    return ref.branchId === null || ref.branchId === branchId ? ref : null
   }
 
   /**
@@ -541,31 +595,27 @@ export class CrossDesignReferenceService {
    * When branchId is set (ECO/workspace branch): creates a 'deleted' marker.
    *
    * This removes the reference and returns metadata needed for the caller
-   * to invoke the existing usage-copy creation flow.
+   * to invoke the existing usage-copy creation flow, in the transaction that
+   * writes the copies.
    */
   static async pullInReference(
     refId: string,
     branchId: string | null,
     userId: string,
+    tx?: TransactionClient,
   ): Promise<{
     referencedItemId: string
     referencingDesignId: string
     sourceDesignId: string
   } | null> {
-    const ref = await db
-      .select()
-      .from(designCrossReferences)
-      .where(eq(designCrossReferences.id, refId))
-      .limit(1)
-      .then((r) => r.at(0))
-
+    const ref = await this.findReferenceOn(refId, branchId, tx ?? db)
     if (!ref) {
       // Already removed (e.g. by a prior batch chain) — idempotent
       return null
     }
 
     // Remove the reference (branch-aware)
-    await this.removeReference(refId, branchId, userId)
+    await this.removeReference(refId, branchId, userId, tx)
 
     return {
       referencedItemId: ref.referencedItemId,

@@ -665,9 +665,11 @@ export class MaterializationService {
     const usageInDesign = async (
       definitionId: string,
     ): Promise<{ id: string; itemNumber: string } | undefined> => {
-      const [usage] = await UsageService.getUsagesOfDefinition(definitionId, {
+      const usage = await UsageService.findUsageInDesign(
+        definitionId,
         designId,
-      })
+        changeOrderBranchId,
+      )
       return usage ? { id: usage.id, itemNumber: usage.itemNumber } : undefined
     }
     const isForeignItem = async (itemId: string): Promise<boolean> => {

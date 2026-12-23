@@ -78,12 +78,15 @@ export {
 } from './definitions/relationships'
 export {
   DESIGN_CREATED,
+  DESIGN_PROGRAM_CHANGED,
   PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED,
   PROGRAM_CREATED,
   designCreatedPayloadSchema,
+  designProgramChangedPayloadSchema,
   programBranchProtectionScopeChangedPayloadSchema,
   programCreatedPayloadSchema,
   type DesignCreatedPayload,
+  type DesignProgramChangedPayload,
   type ProgramBranchProtectionScopeChangedPayload,
   type ProgramCreatedPayload,
 } from './definitions/hierarchy'

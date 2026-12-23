@@ -17,8 +17,8 @@ import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
 import { getTypeHandler } from '@/items/type-handlers'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
-import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
 import { isSuspectable, suspectFields } from '@/items/trace-affirmation'
+import { findWhereUsedForViewer } from '@/items/where-used-visibility'
 import { BranchService } from '@/services/BranchService'
 import { VersionResolver } from '@/services/VersionResolver'
 import {
@@ -1007,7 +1007,7 @@ app.post(
 //
 // See the tuple note above GET /:id/at-context. As with /:id/relationships,
 // the tuple charges the path item's resource and says nothing about the
-// parents the traversal returns.
+// parents the traversal returns; those the caller cannot open are withheld.
 app.get(
   '/:id/where-used',
   adapt(
@@ -1024,14 +1024,17 @@ app.get(
         ? Math.min(Math.max(parseInt(maxDepthParam, 10) || 10, 1), 50)
         : 10
 
-      const whereUsed = await ImpactAssessmentService.findWhereUsed(params.id, {
-        maxDepth,
-      })
+      const { whereUsed, hasRestricted } = await findWhereUsedForViewer(
+        params.id,
+        user.id,
+        { maxDepth },
+      )
 
       return {
         itemId: params.id,
         whereUsed,
         totalUsages: whereUsed.length,
+        hasRestricted,
       }
     }),
   ),

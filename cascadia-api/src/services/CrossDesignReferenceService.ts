@@ -68,45 +68,48 @@ export interface CrossDesignReferenceToItem {
 
 export class CrossDesignReferenceService {
   /**
-   * A reference added or removed on a branch is that branch's content, and an
-   * archived branch accepts none. Neither writer commits, so nothing
-   * downstream would refuse it for them.
+   * A reference added or removed on a branch is that branch's content, as a
+   * copy brought into it is, and the branch is asked the same
+   * (`assertBranchTakesContent`), with its row locked until the change commits.
    *
    * Answers the branch the reference is written on, `null` for main: main's
    * references carry no branch, whether the caller names main or nothing.
    *
    * BranchService is reached lazily: its workspace discards import this
    * service, and a static import back would close a cycle. Resolved at call
-   * time, as CheckoutService reaches ChangeOrderService.
+   * time, as CheckoutService reaches ChangeOrderService. The same goes for
+   * branch protection below, which reads BranchService.
    */
   private static async requireOpenBranch(
     branchId: string | null | undefined,
     operation: string,
-    tx?: TransactionClient,
+    tx: TransactionClient,
   ): Promise<string | null> {
     if (!branchId) return null
     const { BranchService } = await import('./BranchService')
-    const branch = await BranchService.getById(branchId, tx)
+    const branch = await BranchService.getByIdForUpdate(branchId, tx)
     if (!branch) {
       throw new NotFoundError('Branch', branchId, { operation })
     }
-    BranchService.assertNotArchived(branch, operation)
-    return branch.branchType === BRANCH_TYPES.main ? null : branch.id
+    if (branch.branchType === BRANCH_TYPES.main) return null
+    const { assertBranchTakesContent } =
+      await import('./design-structure-writes')
+    await assertBranchTakesContent(branch, tx)
+    return branch.id
   }
 
   /**
    * Assert this design's main takes a reference added or removed directly. A
    * reference roots part of the design's structure, so it is asked what a new
    * item on main is.
-   *
-   * It reads on the pool, so a writer handed a transaction does not ask it:
-   * whoever opened that transaction has, before opening it.
    */
-  static async requireMainTakesReferences(designId: string): Promise<void> {
-    // Lazy for the reason above: branch protection reads BranchService.
+  private static async requireMainTakesReferences(
+    designId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
     const { getMainProtectionSummary } =
       await import('../items/branch-protection')
-    const { canCreateOnMain } = await getMainProtectionSummary(designId)
+    const { canCreateOnMain } = await getMainProtectionSummary(designId, tx)
     if (!canCreateOnMain) {
       throw new BranchProtectionError(
         'Design has released items. Use an ECO or workspace branch to change its cross-design references.',
@@ -133,16 +136,19 @@ export class CrossDesignReferenceService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<typeof designCrossReferences.$inferSelect> {
-    const branchId = await this.requireOpenBranch(
-      input.branchId,
-      'createReference',
-      tx,
-    )
-    if (!branchId && !tx) {
-      await this.requireMainTakesReferences(input.referencingDesignId)
-    }
-
     return withTx(tx, async (dbClient) => {
+      const branchId = await this.requireOpenBranch(
+        input.branchId,
+        'createReference',
+        dbClient,
+      )
+      if (!branchId) {
+        await this.requireMainTakesReferences(
+          input.referencingDesignId,
+          dbClient,
+        )
+      }
+
       // Validate the referenced item exists, and hold it until the reference
       // commits. `referenced_item_id` has no foreign key to take this lock,
       // and every hard delete of an item depends on it: the delete takes FOR
@@ -400,34 +406,26 @@ export class CrossDesignReferenceService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<void> {
-    const dbClient = tx || db
-    const branchId = await this.requireOpenBranch(
-      onBranchId,
-      'removeReference',
-      tx,
-    )
+    await withTx(tx, async (client) => {
+      const branchId = await this.requireOpenBranch(
+        onBranchId,
+        'removeReference',
+        client,
+      )
 
-    const ref = await this.findReferenceOn(refId, branchId, dbClient)
-    if (!ref) {
-      throw new NotFoundError('CrossDesignReference', refId)
-    }
-    if (!branchId && !tx) {
-      await this.requireMainTakesReferences(ref.referencingDesignId)
-    }
+      const ref = await this.findReferenceOn(refId, branchId, client)
+      if (!ref) {
+        throw new NotFoundError('CrossDesignReference', refId)
+      }
+      if (!branchId) {
+        await this.requireMainTakesReferences(ref.referencingDesignId, client)
+      }
 
-    if (branchId) {
-      // On a branch: if the ref was 'added' on this same branch, just delete it
-      if (ref.branchId === branchId && ref.changeType === 'added') {
-        await dbClient
-          .delete(designCrossReferences)
-          .where(eq(designCrossReferences.id, refId))
-      } else {
-        // Baseline ref being removed on a branch — insert a 'deleted' marker.
-        // onConflictDoNothing() makes this idempotent: if the 'deleted' marker
-        // already exists (e.g., removeReference called twice for the same ref
-        // on the same branch), the second insert is silently ignored.
-        // This is safe — the ref is already marked deleted.
-        await dbClient
+      // What main holds is removed on a branch by a 'deleted' marker, which the
+      // release carries out. Removing it twice is no matter: the marker is
+      // there already, and the second insert is ignored.
+      if (branchId && ref.changeType !== 'added') {
+        await client
           .insert(designCrossReferences)
           .values({
             referencingDesignId: ref.referencingDesignId,
@@ -439,13 +437,14 @@ export class CrossDesignReferenceService {
             createdBy: userId,
           })
           .onConflictDoNothing()
+        return
       }
-    } else {
-      // On main: physically delete
-      await dbClient
+
+      // Main's own on main, or the branch's own addition on the branch
+      await client
         .delete(designCrossReferences)
         .where(eq(designCrossReferences.id, refId))
-    }
+    })
   }
 
   /** The row `refId` names, when it is main's or this branch's own. */

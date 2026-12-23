@@ -14,7 +14,14 @@ import {
   RELATIONSHIP_REMOVED,
   publishDomainEvent,
 } from '../events'
-import { ConflictError, NotFoundError, ValidationError } from '../errors'
+import { openableItems } from '../auth/access'
+import {
+  AlreadyExistsError,
+  ConflictError,
+  NotFoundError,
+  ValidationError,
+} from '../errors'
+import { UNIQUE_VIOLATION, asPostgresError, constraintOf } from '../errors/pg'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { getTypeHandler } from '../items/type-handlers'
@@ -26,7 +33,8 @@ import { RevisionService } from './RevisionService'
 import { ThreadCacheService } from './ThreadCacheService'
 import {
   assertTakesNewItems,
-  findUsageOnTarget,
+  holdTarget,
+  itemsOnTarget,
   requireWritableLine,
   resolveStructureTarget,
 } from './design-structure-writes'
@@ -98,6 +106,19 @@ export interface CreateUsageInput {
    * left out, which a caller already inside a transaction does before it.
    */
   state?: string
+  /**
+   * What the usage is made from. Settled for this user when left out, and that
+   * too is asked before a transaction rather than inside one.
+   */
+  source?: UsageSource
+}
+
+/** What a usage of an item is made from. */
+export interface UsageSource {
+  /** What the usage is a usage of: the item, or what the item is a usage of. */
+  definition: typeof items.$inferSelect
+  /** The row whose fields it takes. See `UsageService.sourcesOf`. */
+  fields: typeof items.$inferSelect
 }
 
 /**
@@ -128,9 +149,11 @@ type Line = typeof itemRelationships.$inferSelect
 export interface CopyOptions {
   /**
    * Called with every item a usage would be made of, before any of them is
-   * written; throwing refuses the copy. A usage carries its definition's
-   * fields into the target design, so the copy is a read of each item and a
-   * creation of one of its type, and this is where the caller charges both.
+   * written; throwing refuses the copy. A usage carries the item's fields into
+   * the target design, so the copy is a read of each item and a creation of
+   * one of its type, and this is where the caller charges both. What lies
+   * behind an item that is a usage itself is not the caller's to charge: it is
+   * read only for someone who may open it (`UsageService.sourcesOf`).
    */
   authorize?: (originals: Array<ItemRow>) => Promise<void>
 }
@@ -143,13 +166,18 @@ export interface CopyResult {
 /** A copy into a design, checked and ready to write. */
 interface CopyPlan {
   target: StructureTarget
+  /** Every item the copy names: those to copy, and those already here. */
+  named: Array<ItemRow>
   /** The items to make a usage of. */
   originals: Array<ItemRow>
-  /** Original → usage: those the design already has, and then the new ones. */
-  usageIds: Map<string, string>
+  /** … and what each usage is made from. */
+  sources: Map<string, UsageSource>
+  /** The usages the design already has of the items named. */
+  existing: Map<string, ItemRow>
   /** The originals' BOM lines. */
   lines: Array<Line>
   suffixItemNumber?: boolean
+  changeDescription?: string
   /** What the copies' item numbers end in, '' for nothing. */
   suffix: string
   initialStates: Map<string, string>
@@ -157,6 +185,18 @@ interface CopyPlan {
   topLevelId: string | null
   reference?: { id: string; branchId: string | null } | null
   repoint?: { line: Line; toItemId: string } | null
+}
+
+/** An item number is given out once per revision, design and type. */
+const ITEM_NUMBER_UNIQUE =
+  'items_item_number_revision_design_id_item_type_unique'
+
+/** The constraint a failed write broke, when that is what failed it. */
+function constraintBroken(error: unknown): string | undefined {
+  const driverError = asPostgresError(error)
+  return driverError?.code === UNIQUE_VIOLATION
+    ? constraintOf(driverError)
+    : undefined
 }
 
 /**
@@ -260,13 +300,12 @@ export class UsageService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<CreateUsageResult> {
-    // 1. Resolve the canonical definition (follows usageOf chain)
-    const definition = await this.resolveDefinition(input.definitionId, tx)
-    if (!definition) {
-      throw new NotFoundError('Definition', input.definitionId, {
-        operation: 'createUsage',
-      })
-    }
+    // 1. What the usage is of, and which row it takes its fields from
+    const { definition, fields } =
+      input.source ??
+      (await this.sourcesOfIds([input.definitionId], userId, tx)).get(
+        input.definitionId,
+      )!
     const state =
       input.state ??
       (await LifecycleService.getInitialStateId(definition.itemType))
@@ -283,22 +322,19 @@ export class UsageService {
         masterId: randomUUID(),
         designId: input.targetDesignId,
         usageOf: definition.id, // Always point to resolved definition
-        itemNumber: input.overrides?.itemNumber ?? definition.itemNumber,
+        itemNumber: input.overrides?.itemNumber ?? fields.itemNumber,
         // Fresh start for usage
-        revision: input.branchId
-          ? RevisionService.getWorkingRevision(input.branchId)
-          : '-',
+        revision: this.startingRevision(input.branchId),
         itemType: definition.itemType,
-        name: input.overrides?.name ?? definition.name,
+        name: input.overrides?.name ?? fields.name,
         state,
         sysmlType: sysmlType,
-        metamodel: definition.metamodel ?? 'cascadia',
+        metamodel: fields.metamodel ?? 'cascadia',
         isCurrent: true,
         // The caller says whether the usage is a top-level part of the design
-        // it lands in; absent that, it stands where its definition stands.
-        inDesignStructure:
-          input.inDesignStructure ?? definition.inDesignStructure,
-        attributes: definition.attributes,
+        // it lands in; absent that, it stands where the copied item stands.
+        inDesignStructure: input.inDesignStructure ?? fields.inDesignStructure,
+        attributes: fields.attributes,
         createdBy: userId,
         modifiedBy: userId,
       }
@@ -311,7 +347,7 @@ export class UsageService {
       // 6. Copy type-specific data (respecting inherit vs copy config)
       const typeData = await this.copyTypeSpecificData(
         client,
-        definition,
+        fields,
         usage.id,
         inheritConfig,
         input.overrides?.typeSpecific,
@@ -361,20 +397,20 @@ export class UsageService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<Array<CreateUsageResult>> {
-    // Each usage's initial state is looked up ahead of the transaction
+    // What each usage is made from, and the state it starts in, are looked up
+    // ahead of the transaction
+    const sources = await this.sourcesOfIds(
+      inputs.filter((input) => !input.source).map((i) => i.definitionId),
+      userId,
+      tx,
+    )
     const prepared: Array<CreateUsageInput> = []
     for (const input of inputs) {
-      const definition = await this.resolveDefinition(input.definitionId, tx)
-      prepared.push(
-        definition && !input.state
-          ? {
-              ...input,
-              state: await LifecycleService.getInitialStateId(
-                definition.itemType,
-              ),
-            }
-          : input,
-      )
+      const source = input.source ?? sources.get(input.definitionId)!
+      const state =
+        input.state ??
+        (await LifecycleService.getInitialStateId(source.definition.itemType))
+      prepared.push({ ...input, source, state })
     }
 
     return withTx(tx, async (client) => {
@@ -384,6 +420,63 @@ export class UsageService {
       }
       return results
     })
+  }
+
+  /** The revision a usage is born under: unreleased, on main or on a branch. */
+  private static startingRevision(branchId?: string): string {
+    return branchId
+      ? RevisionService.getWorkingRevision(branchId)
+      : RevisionService.getUnreleasedRevision()
+  }
+
+  /**
+   * What a usage made of each of these items by this user is made from.
+   *
+   * It stands for the item's definition either way, so that everything used
+   * from one definition can be found as such. Its fields are the definition's
+   * as they are now — but copying them is a read of the definition, and an
+   * item that is itself a usage may stand for one in a program this user
+   * cannot open. To them the item is what it says itself, and so is its copy.
+   *
+   * The one place that decides it, for every way of making a usage. An item
+   * whose definition no longer exists has no source, and cannot be used again.
+   */
+  private static async sourcesOf(
+    named: Array<ItemRow>,
+    userId: string,
+    client: TransactionClient | typeof db = db,
+  ): Promise<Map<string, UsageSource>> {
+    const definitions = await this.definitionsOf(named, client)
+    const behind = new Map(
+      [...definitions]
+        .filter(([itemId, definition]) => definition.id !== itemId)
+        .map(([, definition]) => [definition.id, definition]),
+    )
+    const openable =
+      behind.size > 0
+        ? await openableItems(userId, behind.values())
+        : new Set<string>()
+
+    const sources = new Map<string, UsageSource>()
+    for (const item of named) {
+      const definition = definitions.get(item.id)
+      if (!definition) throw new NotFoundError('Definition', item.id)
+      sources.set(item.id, {
+        definition,
+        fields: openable.has(definition.id) ? definition : item,
+      })
+    }
+    return sources
+  }
+
+  /** `sourcesOf`, for items known by id. */
+  private static async sourcesOfIds(
+    itemIds: Array<string>,
+    userId: string,
+    client: TransactionClient | typeof db = db,
+  ): Promise<Map<string, UsageSource>> {
+    const rows = await this.requireItems(itemIds, 'Definition', client)
+    return this.sourcesOf(rows, userId, client)
   }
 
   // ============================================================================
@@ -403,26 +496,50 @@ export class UsageService {
     itemId: string,
     client?: TransactionClient,
   ): Promise<typeof items.$inferSelect | null> {
-    const dbClient = client ?? db
-
-    // Get the item
-    const [item] = await dbClient
+    const [item] = await (client ?? db)
       .select()
       .from(items)
       .where(and(eq(items.id, itemId), notDeleted()))
       .limit(1)
+    if (!item) return null
+    return (await this.definitionsOf([item], client)).get(item.id) ?? null
+  }
 
-    if (!item) {
-      return null
+  /**
+   * The canonical definition of each of these items, by the item's id: the
+   * item itself, or the end of its `usageOf` chain. An item whose chain leads
+   * to nothing — to a deleted item, or back to itself — is absent.
+   */
+  private static async definitionsOf(
+    rows: Array<ItemRow>,
+    client: TransactionClient | typeof db = db,
+  ): Promise<Map<string, ItemRow>> {
+    const known = new Map<string, ItemRow>()
+    let found = rows.filter((row) => !row.isDeleted)
+    while (found.length > 0) {
+      for (const row of found) known.set(row.id, row)
+      const behind = new Set(found.flatMap((row) => row.usageOf ?? []))
+      const wanted = [...behind].filter((id) => !known.has(id))
+      found =
+        wanted.length > 0
+          ? await client
+              .select()
+              .from(items)
+              .where(and(inArray(items.id, wanted), notDeleted()))
+          : []
     }
 
-    // If item has usageOf, follow the chain
-    if (item.usageOf) {
-      return this.resolveDefinition(item.usageOf, client)
+    const definitions = new Map<string, ItemRow>()
+    for (const { id } of rows) {
+      const passed = new Set<string>()
+      let at = known.get(id)
+      while (at?.usageOf && !passed.has(at.id)) {
+        passed.add(at.id)
+        at = known.get(at.usageOf)
+      }
+      if (at && !at.usageOf) definitions.set(id, at)
     }
-
-    // Item is a definition
-    return item
+    return definitions
   }
 
   // ============================================================================
@@ -581,17 +698,48 @@ export class UsageService {
     branchId?: string | null,
   ): Promise<typeof items.$inferSelect | null> {
     const target = await resolveStructureTarget(designId, branchId)
-    return this.findUsage(target, definitionId)
+    const [item] = await db
+      .select()
+      .from(items)
+      .where(eq(items.id, definitionId))
+    if (!item) return null
+    return (await this.usagesOnTarget(target, [item])).get(item.id) ?? null
   }
 
-  private static async findUsage(
+  /** The same for several items at once, by the item's id. */
+  private static async usagesOnTarget(
     target: StructureTarget,
-    definitionId: string,
-  ): Promise<typeof items.$inferSelect | null> {
-    return findUsageOnTarget(
-      target,
-      await this.getUsagesOfDefinition(definitionId, {
-        designId: target.designId,
+    named: Array<ItemRow>,
+    client: TransactionClient | typeof db = db,
+  ): Promise<Map<string, ItemRow>> {
+    const definitions = await this.definitionsOf(named, client)
+    if (definitions.size === 0) return new Map()
+    const usages = await client
+      .select()
+      .from(items)
+      .where(
+        and(
+          inArray(
+            items.usageOf,
+            [...definitions.values()].map((definition) => definition.id),
+          ),
+          eq(items.designId, target.designId),
+          notDeleted(),
+        ),
+      )
+      // The same one every time, where a design has several of one definition
+      .orderBy(items.createdAt, items.id)
+    const read = await itemsOnTarget(target, usages, client)
+
+    const byDefinition = new Map<string, ItemRow>()
+    for (const { usageOf, masterId } of usages) {
+      const row = read.get(masterId)
+      if (row && !byDefinition.has(usageOf!)) byDefinition.set(usageOf!, row)
+    }
+    return new Map(
+      [...definitions].flatMap(([itemId, definition]) => {
+        const usage = byDefinition.get(definition.id)
+        return usage ? [[itemId, usage] as const] : []
       }),
     )
   }
@@ -614,54 +762,61 @@ export class UsageService {
       targetDesignId: string
       suffixItemNumber?: boolean
       branchId?: string
+      /** What the change order says about each copy, when it lists them. */
+      changeDescription?: string
     },
     userId: string,
     options: CopyOptions = {},
   ): Promise<CopyResult> {
-    const { rootItemId, targetDesignId, suffixItemNumber, branchId } = input
+    const { rootItemId, targetDesignId, branchId } = input
     const target = await resolveStructureTarget(targetDesignId, branchId)
-    const rootItem = await this.requireItem(rootItemId)
+    const root = await this.requireItems([rootItemId])
 
     // A root already present in the target design is a caller mistake, not a
     // reuse case — reusing it would silently no-op the whole copy.
-    if (await this.findUsage(target, rootItemId)) {
+    if ((await this.usagesOnTarget(target, root)).size > 0) {
       throw new ValidationError(
-        `A usage of ${rootItem.itemNumber} already exists in this design`,
+        `A usage of ${root[0]!.itemNumber} already exists in this design`,
       )
     }
 
-    // Step 1: collect the BOM subtree via BFS, down to what is already here.
-    const originals: Array<ItemRow> = []
-    const usageIds = new Map<string, string>()
+    // Step 1: collect the BOM subtree, a level at a time, down to what is
+    // already here.
+    const named: Array<ItemRow> = []
+    const existing = new Map<string, ItemRow>()
     const lines: Array<Line> = []
-    const visited = new Set<string>()
-    const queue: Array<string> = [rootItemId]
-    while (queue.length > 0) {
-      const currentId = queue.shift()!
-      if (visited.has(currentId)) continue
-      visited.add(currentId)
-
-      const existing = await this.findUsage(target, currentId)
-      if (existing) {
-        usageIds.set(currentId, existing.id)
-        continue
+    const visited = new Set([rootItemId])
+    let level = root
+    while (level.length > 0) {
+      named.push(...level)
+      for (const [itemId, usage] of await this.usagesOnTarget(target, level)) {
+        existing.set(itemId, usage)
       }
-      const [current] = await db
-        .select()
-        .from(items)
-        .where(eq(items.id, currentId))
-      if (!current) continue
-      originals.push(current)
+      const levelLines = await this.bomLinesOf(
+        level.filter((item) => !existing.has(item.id)).map((item) => item.id),
+      )
+      lines.push(...levelLines)
 
-      const ownLines = await this.bomLinesOf([currentId])
-      lines.push(...ownLines)
-      queue.push(...ownLines.map((line) => line.targetId))
+      const below = [...new Set(levelLines.map((line) => line.targetId))]
+      const wanted = below.filter((itemId) => !visited.has(itemId))
+      for (const itemId of wanted) visited.add(itemId)
+      level =
+        wanted.length > 0
+          ? await db.select().from(items).where(inArray(items.id, wanted))
+          : []
     }
 
     return this.writeCopies(
       await this.planCopies(
-        { target, originals, usageIds, lines, suffixItemNumber },
-        { topLevelId: rootItemId, options },
+        {
+          target,
+          named,
+          existing,
+          lines,
+          suffixItemNumber: input.suffixItemNumber,
+          changeDescription: input.changeDescription,
+        },
+        { topLevelId: rootItemId, userId, options },
       ),
       userId,
     )
@@ -697,25 +852,19 @@ export class UsageService {
     if (!topmostId) throw new ValidationError('No items to pull in')
 
     const target = await resolveStructureTarget(designId, branchId)
-    const originals: Array<ItemRow> = []
-    const usageIds = new Map<string, string>()
-    for (const itemId of itemIds) {
-      const original = await this.requireItem(itemId)
-      const existing = await this.findUsage(target, itemId)
-      if (existing) usageIds.set(itemId, existing.id)
-      else originals.push(original)
-    }
+    const named = await this.requireItems(itemIds)
+    const existing = await this.usagesOnTarget(target, named)
 
     // A usage that was here already keeps its own lines, so an item that would
     // hang under nothing else has nowhere to go: it is that usage's structure
     // to edit, not this chain's to bring in.
     const chainLines = await this.bomLinesOf(itemIds)
-    for (const original of originals) {
+    for (const original of named) {
+      if (original.id === topmostId || existing.has(original.id)) continue
       const above = chainLines.filter((line) => line.targetId === original.id)
       if (
-        original.id !== topmostId &&
         above.length > 0 &&
-        above.every((line) => usageIds.has(line.sourceId))
+        above.every((line) => existing.has(line.sourceId))
       ) {
         throw new ConflictError(
           `${original.itemNumber} sits under an item this design already has a copy of. Pull it in from under that copy.`,
@@ -723,9 +872,6 @@ export class UsageService {
       }
     }
 
-    if (referenceId && target.onMain) {
-      await CrossDesignReferenceService.requireMainTakesReferences(designId)
-    }
     const parentLine = parentLineId
       ? await requireWritableLine(target, parentLineId, userId)
       : null
@@ -735,15 +881,15 @@ export class UsageService {
         ...(await this.planCopies(
           {
             target,
-            originals,
-            usageIds,
-            lines: chainLines.filter((line) => !usageIds.has(line.sourceId)),
+            named,
+            existing,
+            lines: chainLines.filter((line) => !existing.has(line.sourceId)),
             suffixItemNumber: input.suffixItemNumber,
           },
           // The topmost usage replaces a cross-design root, so it is a
           // top-level part of this design — unless a line is pointed at it,
           // in which case it arrives as that part's child.
-          { topLevelId: parentLine ? null : topmostId, options },
+          { topLevelId: parentLine ? null : topmostId, userId, options },
         )),
         reference: referenceId
           ? { id: referenceId, branchId: target.onMain ? null : branchId! }
@@ -761,14 +907,21 @@ export class UsageService {
   private static async planCopies(
     copy: Pick<
       CopyPlan,
-      'target' | 'originals' | 'usageIds' | 'lines' | 'suffixItemNumber'
+      | 'target'
+      | 'named'
+      | 'existing'
+      | 'lines'
+      | 'suffixItemNumber'
+      | 'changeDescription'
     >,
     {
       topLevelId,
+      userId,
       options,
-    }: { topLevelId: string | null; options: CopyOptions },
+    }: { topLevelId: string | null; userId: string; options: CopyOptions },
   ): Promise<CopyPlan> {
-    const { target, originals, suffixItemNumber } = copy
+    const { target, named, existing, suffixItemNumber } = copy
+    const originals = named.filter((item) => !existing.has(item.id))
 
     // Charged before any of them is written, and before the check below quotes
     // one of their item numbers back.
@@ -779,6 +932,8 @@ export class UsageService {
         originals.map((item) => item.itemType),
       )
     }
+
+    const sources = await this.sourcesOf(originals, userId)
 
     let suffix = ''
     if (suffixItemNumber) {
@@ -807,22 +962,115 @@ export class UsageService {
       }
     }
 
-    return { ...copy, suffix, initialStates, topLevelId }
+    return { ...copy, originals, sources, suffix, initialStates, topLevelId }
   }
 
   /**
    * Write a planned copy: one transaction over the usages, their tracking and
    * registration on the branch, the lines between them, and what they replace,
-   * so a failure on the way leaves nothing behind.
+   * so a failure on the way leaves nothing behind. It starts by making sure
+   * the plan still stands: other requests ran while it was made.
    */
   private static async writeCopies(
     plan: CopyPlan,
     userId: string,
   ): Promise<CopyResult> {
-    const { target, originals, usageIds, repoint, reference } = plan
+    try {
+      return await this.writeCopiesInTransaction(plan, userId)
+    } catch (error) {
+      if (constraintBroken(error) !== ITEM_NUMBER_UNIQUE) throw error
+      throw await this.itemNumberTaken(plan)
+    }
+  }
+
+  /** An item number a planned copy cannot have, as the refusal names it. */
+  private static async itemNumberTaken(
+    plan: CopyPlan,
+  ): Promise<AlreadyExistsError> {
+    const planned = plan.originals.map((original) => ({
+      itemType: original.itemType,
+      itemNumber: this.numberOfCopy(plan, original),
+    }))
+    const [taken] = await db
+      .select({ itemType: items.itemType, itemNumber: items.itemNumber })
+      .from(items)
+      .where(
+        and(
+          eq(items.designId, plan.target.designId),
+          eq(
+            items.revision,
+            this.startingRevision(
+              plan.target.onMain ? undefined : plan.target.branch.id,
+            ),
+          ),
+          inArray(
+            items.itemNumber,
+            planned.map((copy) => copy.itemNumber),
+          ),
+        ),
+      )
+      .limit(1)
+    // Taken by nothing that is there: two of the copies would share it
+    const seen = new Set<string>()
+    const twice = planned.find(
+      ({ itemNumber }) => seen.has(itemNumber) || !seen.add(itemNumber),
+    )
+    const { itemType, itemNumber } = taken ?? twice ?? planned[0]!
+    return new AlreadyExistsError(itemType, itemNumber, {
+      designId: plan.target.designId,
+    })
+  }
+
+  private static numberOfCopy(plan: CopyPlan, original: ItemRow): string {
+    return plan.suffix
+      ? `${original.itemNumber}${plan.suffix}`
+      : plan.sources.get(original.id)!.fields.itemNumber
+  }
+
+  /**
+   * Refuse a plan that no longer describes the target. A copy made meanwhile
+   * is not made again beside it, and a usage the plan was going to use and
+   * that is gone, or replaced by another version, is not used.
+   */
+  private static async assertUsagesUnchanged(
+    { target, named, existing }: CopyPlan,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const now = await this.usagesOnTarget(target, named, tx)
+    for (const { id } of named) {
+      const planned = existing.get(id)
+      const usage = now.get(id)
+      if (usage?.id === planned?.id) continue
+      if (planned) {
+        throw new ConflictError(
+          `This design's ${planned.itemNumber} was changed while this was being added. Reload and try again.`,
+        )
+      }
+      throw new AlreadyExistsError(usage!.itemType, usage!.itemNumber, {
+        designId: target.designId,
+      })
+    }
+  }
+
+  private static async writeCopiesInTransaction(
+    plan: CopyPlan,
+    userId: string,
+  ): Promise<CopyResult> {
+    const { target, originals, repoint, reference } = plan
     const branchId = target.onMain ? undefined : target.branch.id
+    /** Original → usage: those the design already has, then the new ones. */
+    const usageIds = new Map(
+      [...plan.existing].map(([itemId, usage]) => [itemId, usage.id]),
+    )
 
     const result = await db.transaction(async (tx) => {
+      await holdTarget(
+        target,
+        originals.map((item) => item.itemType),
+        tx,
+      )
+      await this.assertUsagesUnchanged(plan, tx)
+
       if (reference) {
         await CrossDesignReferenceService.pullInReference(
           reference.id,
@@ -843,13 +1091,8 @@ export class UsageService {
             inDesignStructure: original.id === plan.topLevelId,
             branchId,
             state: plan.initialStates.get(original.itemType),
-            ...(plan.suffix
-              ? {
-                  overrides: {
-                    itemNumber: `${original.itemNumber}${plan.suffix}`,
-                  },
-                }
-              : {}),
+            source: plan.sources.get(original.id),
+            overrides: { itemNumber: this.numberOfCopy(plan, original) },
           },
           userId,
           tx,
@@ -872,6 +1115,7 @@ export class UsageService {
             usage.id,
             userId,
             tx,
+            plan.changeDescription,
           )
         }
       }
@@ -959,19 +1203,30 @@ export class UsageService {
     return result
   }
 
-  private static async requireItem(itemId: string): Promise<ItemRow> {
-    const [item] = await db
+  /** These items, each of them there, in the order they are named. */
+  private static async requireItems(
+    itemIds: Array<string>,
+    resource = 'Item',
+    client: TransactionClient | typeof db = db,
+  ): Promise<Array<ItemRow>> {
+    const wanted = [...new Set(itemIds)]
+    if (wanted.length === 0) return []
+    const rows = await client
       .select()
       .from(items)
-      .where(and(eq(items.id, itemId), notDeleted()))
-      .limit(1)
-    if (!item) throw new NotFoundError('Item', itemId)
-    return item
+      .where(and(inArray(items.id, wanted), notDeleted()))
+    const byId = new Map(rows.map((row) => [row.id, row]))
+    return wanted.map((itemId) => {
+      const row = byId.get(itemId)
+      if (!row) throw new NotFoundError(resource, itemId)
+      return row
+    })
   }
 
   private static async bomLinesOf(
     itemIds: Array<string>,
   ): Promise<Array<Line>> {
+    if (itemIds.length === 0) return []
     return db
       .select()
       .from(itemRelationships)

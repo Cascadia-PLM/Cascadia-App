@@ -21,7 +21,13 @@ import {
   ITEM_UPDATED,
   publishDomainEvent,
 } from '../events'
-import { branchItems, branches, items, users } from '../db/schema'
+import {
+  branchItems,
+  branches,
+  items,
+  lifecycleInstances,
+  users,
+} from '../db/schema'
 import { takeFirst } from '../db/take-first'
 import { getTypeHandler } from '../items/type-handlers'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
@@ -304,9 +310,14 @@ async function getChangeOrderService() {
  * (`BranchService.assertNotArchived`). It could not be: it asks the owning
  * change order's workflow, and a workspace, or a branch whose change order
  * was deleted, has no workflow to ask.
+ *
+ * On a transaction it also holds the workflow, shared, until that ends: a
+ * submit or a release arriving meanwhile waits, and then covers what the
+ * transaction wrote.
  */
 export async function assertBranchAcceptsNewItems(
   branch: typeof branches.$inferSelect,
+  tx?: TransactionClient,
 ): Promise<void> {
   if (
     branch.branchType !== BRANCH_TYPES.changeOrder ||
@@ -314,10 +325,18 @@ export async function assertBranchAcceptsNewItems(
   )
     return
 
+  if (tx) {
+    await tx
+      .select({ id: lifecycleInstances.id })
+      .from(lifecycleInstances)
+      .where(eq(lifecycleInstances.itemId, branch.changeOrderItemId))
+      .for('share')
+  }
   const { LifecycleInstanceService } =
     await import('../lifecycles/LifecycleInstanceService')
   const instance = await LifecycleInstanceService.getInstanceByItemId(
     branch.changeOrderItemId,
+    tx,
   )
 
   if (instance?.scopeLocked) {
@@ -331,6 +350,13 @@ export async function assertBranchAcceptsNewItems(
       'Cannot add items to this ECO branch: the change order workflow has been completed.',
     )
   }
+  // One that goes straight from its initial state to its end is never locked:
+  // the claim is what says that its branches are being merged or archived.
+  if (instance && LifecycleInstanceService.isBeingCompleted(instance)) {
+    throw new ValidationError(
+      'Cannot add items to this change-order branch: the change order is being released or cancelled.',
+    )
+  }
 
   // An ECO branch exists on every design that uses a revised part, including
   // designs whose own parts belong on another workflow
@@ -338,6 +364,7 @@ export async function assertBranchAcceptsNewItems(
   await ChangeOrderService.assertScopeWorkflowCompatible(
     branch.changeOrderItemId,
     branch.designId,
+    tx,
   )
 }
 

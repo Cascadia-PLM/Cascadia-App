@@ -41,9 +41,9 @@ import {
 import { requireKeyScope, requirePermission } from '@/auth/server'
 import { likeContains } from '@/db/like-pattern'
 import {
+  requireAccessToRows,
   requireChangeOrderAccess,
   requireDesignAccess,
-  requireItemAccess,
 } from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
@@ -219,9 +219,7 @@ async function requireReadableItems(userId: string, itemIds: Array<string>) {
     throw new PermissionDeniedError('item', 'read')
   }
 
-  for (const row of rows) {
-    await requireItemAccess(userId, row)
-  }
+  await requireAccessToRows(userId, rows)
 }
 
 /**
@@ -256,9 +254,7 @@ function chargeCopies(request: Request, userId: string) {
     for (const itemType of new Set(originals.map((item) => item.itemType))) {
       await requirePermission(request, getResourceType(itemType), 'create')
     }
-    for (const item of originals) {
-      await requireItemAccess(userId, item)
-    }
+    await requireAccessToRows(userId, originals)
   }
 }
 
@@ -1530,6 +1526,8 @@ const designItemAddSchema = z.object({
   mode: z.enum(['usage_copy', 'cross_design_ref']).default('usage_copy'),
   suffixItemNumber: z.boolean().optional(),
   branchId: z.string().uuid().optional(),
+  /** Goes with each copy a change order lists, as its change description. */
+  changeDescription: z.string().max(10000).optional(),
 })
 
 // POST /api/designs/:id/items
@@ -1547,7 +1545,8 @@ app.post(
 
         await requireDesignAccess(user.id, designId)
 
-        const { itemId, suffixItemNumber, mode, branchId } = body
+        const { itemId, suffixItemNumber, mode, branchId, changeDescription } =
+          body
 
         if (branchId) {
           await requireBranchOfDesign(designId, branchId)
@@ -1584,6 +1583,7 @@ app.post(
             targetDesignId: designId,
             suffixItemNumber,
             branchId,
+            changeDescription,
           },
           user.id,
           // The body names the root; the copy takes its whole BOM subtree.

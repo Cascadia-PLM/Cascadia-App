@@ -23,6 +23,7 @@
  *    open: 403 to everyone but cross-program authority, which could read the
  *    item if it existed and so is told 404 — the rule an unknown change-order
  *    id already follows in `program-isolation.permissions.test.ts`
+ *  - a copy of a usage holds nothing of a definition the caller cannot read
  *  - a refusal writes nothing, and echoes nothing of the item it refused
  *  - the other ids these requests carry — a reference to remove, a BOM line to
  *    re-point, a branch — must name this design's own rows, and another
@@ -54,6 +55,7 @@ import { BranchService } from '@/services/BranchService'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
+import { UsageService } from '@/services/UsageService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import {
@@ -61,6 +63,7 @@ import {
   designCrossReferences,
   itemRelationships,
   items,
+  parts,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 
@@ -390,6 +393,157 @@ describe('bringing another design’s item into a design', () => {
         mode: 'usage_copy',
       })
       expect(res.status).toBe(200)
+    })
+  })
+
+  // ==========================================================================
+  // A usage copy of a usage
+  //
+  // The item named may itself be a usage: a part of another program that
+  // somebody who reaches both put to use here. Its copy stands for the same
+  // definition, and takes the definition's fields as they are now, which is a
+  // read of the definition. Someone who cannot open that gets what the usage
+  // they named says of itself.
+  // ==========================================================================
+
+  describe('a copy of a usage', () => {
+    let usageId: string // in the sibling design, of the foreign part
+    let parentId: string // the sibling design's assembly over it
+
+    const wholeRow = async (itemId: string) => {
+      const [row] = await testDb.db
+        .select({ item: items, part: parts })
+        .from(items)
+        .innerJoin(parts, eq(parts.itemId, items.id))
+        .where(eq(items.id, itemId))
+      return row!
+    }
+
+    /** What an item says of itself, without what only one row can have. */
+    const contentOf = async (itemId: string) => {
+      const { item, part } = await wholeRow(itemId)
+      const { itemNumber, name, itemType, attributes, metamodel } = item
+      const { itemId: _itemId, ...fields } = part
+      return { itemNumber, name, itemType, attributes, metamodel, fields }
+    }
+
+    beforeEach(async () => {
+      const siblingDesignId = (await wholeRow(siblingPart.id)).item.designId!
+      const res = await as(progAdmin).post(
+        `/api/v1/designs/${siblingDesignId}/items`,
+        { itemId: foreignPart.id, mode: 'usage_copy' },
+      )
+      expect(res.status).toBe(200)
+      const { data } = (await res.json()) as {
+        data: { items: Array<{ id: string; usageOf: string }> }
+      }
+      usageId = data.items.find((row) => row.usageOf === foreignPart.id)!.id
+      // Only the usage: what hangs under it is another test's subject
+      await testDb.db
+        .delete(itemRelationships)
+        .where(eq(itemRelationships.sourceId, usageId))
+      parentId = siblingPart.id
+      await bomLine(parentId, usageId)
+
+      // The definition moves on, in every kind of field a copy carries
+      await testDb.db
+        .update(items)
+        .set({
+          itemNumber: `${foreignPart.itemNumber}-RENUMBERED`,
+          name: 'Withheld name',
+          attributes: { note: 'Withheld note' },
+        })
+        .where(eq(items.id, foreignPart.id))
+      await testDb.db
+        .update(parts)
+        .set({
+          description: 'Withheld description',
+          material: 'Withheld material',
+          cost: '999.00',
+          leadTimeDays: 77,
+          trackingMode: 'serial',
+        })
+        .where(eq(parts.itemId, foreignPart.id))
+    })
+
+    const entries = [
+      ['POST /items', () => ({ path: '/items', body: { itemId: usageId } })],
+      [
+        'POST /items of the assembly over it',
+        () => ({ path: '/items', body: { itemId: parentId } }),
+      ],
+      [
+        'POST /cross-references',
+        () => ({ path: '/cross-references', body: { itemIds: [usageId] } }),
+      ],
+    ] as const
+
+    /** The copy of the usage that a request makes, and the answer's text. */
+    async function copyOfUsage(
+      user: TestUser,
+      { path, body }: { path: string; body: Record<string, unknown> },
+    ) {
+      const res = await as(user).post(homePath(path), body)
+      const text = await res.text()
+      expect(res.status, text).toBe(200)
+      const { data } = JSON.parse(text) as {
+        data: { items: Array<{ id: string; usageOf: string }> }
+      }
+      const copy = data.items.find((row) => row.usageOf === foreignPart.id)
+      expect(copy).toBeDefined()
+      return { copyId: copy!.id, text }
+    }
+
+    it.each(entries)(
+      '%s gives someone who cannot open the definition what the usage says',
+      async (_label, request) => {
+        const { copyId, text } = await copyOfUsage(engineer, request())
+
+        expect(await contentOf(copyId)).toEqual(await contentOf(usageId))
+        expect(text).not.toContain('Withheld')
+        expect(text).not.toContain('RENUMBERED')
+      },
+    )
+
+    it.each(entries)(
+      '%s gives someone who can the definition as it is now',
+      async (_label, request) => {
+        const { copyId } = await copyOfUsage(progAdmin, request())
+
+        expect(await contentOf(copyId)).toEqual(await contentOf(foreignPart.id))
+      },
+    )
+
+    it('is the same below the routes', async () => {
+      const make = async (user: TestUser) => {
+        const input = {
+          definitionId: usageId,
+          targetDesignId: homeDesignId,
+          overrides: { itemNumber: `COPY-${randomUUID()}` },
+        }
+        const alone = await UsageService.createUsage(input, user.id)
+        const [batched] = await UsageService.createUsagesBatch(
+          [
+            {
+              ...input,
+              overrides: { itemNumber: `COPY-${randomUUID()}` },
+            },
+          ],
+          user.id,
+        )
+        return [alone.usage, batched!.usage]
+      }
+
+      for (const [user, says] of [
+        [engineer, usageId],
+        [progAdmin, foreignPart.id],
+      ] as const) {
+        const { itemNumber: _itemNumber, ...expected } = await contentOf(says)
+        for (const usage of await make(user)) {
+          expect(usage.usageOf).toBe(foreignPart.id)
+          expect(await contentOf(usage.id)).toMatchObject(expected)
+        }
+      }
     })
   })
 

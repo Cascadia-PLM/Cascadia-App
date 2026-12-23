@@ -5,6 +5,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db'
 import { itemRelationships, items } from '../db/schema'
+import type { TransactionClient } from '../db'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 
 /**
@@ -65,10 +66,11 @@ export interface MainProtectionSummary {
 
 export async function getMainProtectionSummary(
   designId: string,
+  tx?: TransactionClient,
 ): Promise<MainProtectionSummary> {
   const { BranchService } = await import('../services/BranchService')
-  const isProtected = await BranchService.isMainBranchProtected(designId)
-  const scope = await BranchService.getBranchProtectionScope(designId)
+  const isProtected = await BranchService.isMainBranchProtected(designId, tx)
+  const scope = await BranchService.getBranchProtectionScope(designId, tx)
   return {
     isProtected,
     scope,
@@ -164,9 +166,14 @@ function refuse(
  *
  * Released means the item's own lifecycle's released family
  * (`LifecycleService.isReleasedFamilyState`), never a state name.
+ *
+ * A writer may ask on its transaction about an item it is going to create.
+ * About an existing one it asks before that: what main holds of it is read on
+ * the pool.
  */
 export async function canEditOnMain(
   target: MainEditTarget,
+  tx?: TransactionClient,
 ): Promise<MainEditDecision> {
   if (
     target.itemType !== null &&
@@ -179,12 +186,13 @@ export async function canEditOnMain(
   // matters: this runs on every content edit, and most of them are on an
   // unreleased design.
   const { BranchService } = await import('../services/BranchService')
-  if (!(await BranchService.isMainBranchProtected(target.designId))) {
+  if (!(await BranchService.isMainBranchProtected(target.designId, tx))) {
     return ALLOWED
   }
 
   if (
-    (await BranchService.getBranchProtectionScope(target.designId)) === 'design'
+    (await BranchService.getBranchProtectionScope(target.designId, tx)) ===
+    'design'
   ) {
     return refuse(
       'design-protected',

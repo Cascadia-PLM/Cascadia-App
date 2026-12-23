@@ -26,9 +26,9 @@ import type {
   MaterializationPlan,
 } from './types'
 import type { EditContext, ItemRow } from '@/services/system-edit'
-import { AccessControlService } from '@/auth/AccessControlService'
 import { requireItemsAccess } from '@/auth/access'
 import { intersectPermissions } from '@/auth/api-key-utils'
+import { mayCreateDesignIn } from '@/auth/design-authority'
 import { permissionService } from '@/auth/permission-service'
 import { requireSessionDesign } from '@/auth/session-access'
 import { db } from '@/db'
@@ -205,9 +205,7 @@ async function requireDesignCreation(
   if (actor.keyScope && !hasPermission(actor.keyScope, 'designs', 'create')) {
     throw new PermissionDeniedError('designs', 'create')
   }
-  if (await AccessControlService.hasCrossProgramAccess(actor.userId)) return
-  const member = await ProgramService.getMember(session.programId, actor.userId)
-  if (member?.canManageDesigns) return
+  if (await mayCreateDesignIn(actor.userId, session.programId)) return
   throw new AppError(
     ErrorCode.PERMISSION_DENIED,
     `This session creates a new design, and that needs the "Manage Designs" right in ${plan.programName ?? 'its program'}. ` +

@@ -1210,6 +1210,7 @@ export class ChangeOrderService {
     itemId: string | null,
     userId: string,
     tx?: TransactionClient,
+    changeDescription?: string,
   ): Promise<void> {
     const client = tx ?? db
     // Resolved through the caller's transaction, not the pool. Three write
@@ -1324,6 +1325,7 @@ export class ChangeOrderService {
         currentState: item.state,
         currentRevision: item.revision,
         targetRevision,
+        changeDescription: changeDescription || null,
         isDirectlyAffected: true,
         createdBy: userId,
       })

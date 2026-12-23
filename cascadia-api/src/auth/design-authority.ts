@@ -9,7 +9,8 @@ import { ProgramService } from '@/services/ProgramService'
 import { PermissionDeniedError } from '@/errors'
 
 /**
- * What a person needs to change a design, and to change whose it is.
+ * What a person needs to make a design, to change one, and to change whose it
+ * is.
  *
  * These answer for the person. What the API key they came with covers is the
  * route's question (`requireKeyScope`): below it there is no request to ask.
@@ -23,6 +24,20 @@ export async function managesDesignsIn(
   if (!programId) return false
   const member = await ProgramService.getMember(programId, userId)
   return member?.canManageDesigns === true
+}
+
+/**
+ * Whether the person may create a design in a program, or in none. In one, its
+ * own members who manage designs do, and cross-program authority; in none,
+ * where no membership can speak for the design, `designs:create` decides.
+ */
+export async function mayCreateDesignIn(
+  userId: string,
+  programId: string | null | undefined,
+): Promise<boolean> {
+  if (!programId) return permissionService.canUser(userId, 'create', 'designs')
+  if (await AccessControlService.hasCrossProgramAccess(userId)) return true
+  return managesDesignsIn(userId, programId)
 }
 
 /**

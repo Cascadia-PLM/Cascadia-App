@@ -1158,6 +1158,24 @@ describe('writing a design’s structure', () => {
       )
     })
 
+    it('lists each copy with the reason given for adding it', async () => {
+      await expectOk(
+        await send(engineer, 'POST', '/items', {
+          itemId: source.id,
+          branchId: changeOrder.branchId,
+          changeDescription: 'Bought in for the pilot run',
+        }),
+      )
+
+      const listed = await testDb.db
+        .select({ reason: changeOrderAffectedItems.changeDescription })
+        .from(changeOrderAffectedItems)
+        .where(eq(changeOrderAffectedItems.changeOrderId, changeOrder.id))
+      expect(listed).toEqual(
+        sourceChain().map(() => ({ reason: 'Bought in for the pilot run' })),
+      )
+    })
+
     it('adds and removes a reference without touching main', async () => {
       const main = await mainContent()
 
@@ -1328,26 +1346,69 @@ describe('writing a design’s structure', () => {
       })
     })
 
-    it('takes no copy once the change order’s scope is closed', async () => {
-      // Submitting closes it: a new item on the branch would be scope its
-      // reviewers never saw, which is why creating one there is refused too.
-      await checkOut(changeOrder, assembly)
-      await advance(changeOrder, 'InReview')
+    it.each([
+      // Submitting closes the scope: a new item on the branch would be scope
+      // its reviewers never saw, which is why creating one there is refused too.
+      [
+        'the change order’s scope is closed',
+        () => advance(changeOrder, 'InReview'),
+      ],
+      [
+        'the branch is locked',
+        () => BranchService.lockBranch(changeOrder.branchId),
+      ],
+    ] as const)(
+      'takes no copy, and no change to its references, once %s',
+      async (_label, close) => {
+        await checkOut(changeOrder, assembly)
+        const onBranch = `&branch=${changeOrder.branchId}`
+        const own = (await expectOk(
+          await send(engineer, 'PUT', '/cross-references', {
+            referencedItemId: sourceChild.id,
+            branchId: changeOrder.branchId,
+          }),
+        )) as { reference: { id: string } }
+        await close()
 
-      for (const request of [
-        () => pullInOnBranch(),
-        () => pullInOnBranch({ parentBomRelationshipId: null }),
-        () => addCopy(engineer, source.id, changeOrder.branchId),
-      ]) {
-        const before = await footprint()
-        const res = await request()
-        const refused = res.status >= 400 && res.status < 500
-        expect({ refused, after: await footprint() }).toEqual({
-          refused: true,
-          after: before,
-        })
-      }
-    })
+        for (const request of [
+          () => pullInOnBranch(),
+          () => pullInOnBranch({ parentBomRelationshipId: null }),
+          () => addCopy(engineer, source.id, changeOrder.branchId),
+          () =>
+            send(engineer, 'PUT', '/cross-references', {
+              referencedItemId: source.id,
+              branchId: changeOrder.branchId,
+            }),
+          () =>
+            send(engineer, 'POST', '/items', {
+              itemId: source.id,
+              mode: 'cross_design_ref',
+              branchId: changeOrder.branchId,
+            }),
+          // Main's, which the branch would mark removed, and its own addition
+          () =>
+            send(
+              engineer,
+              'DELETE',
+              `/cross-references?refId=${referenceId}${onBranch}`,
+            ),
+          () =>
+            send(
+              engineer,
+              'DELETE',
+              `/cross-references?refId=${own.reference.id}${onBranch}`,
+            ),
+        ]) {
+          const before = await footprint()
+          const res = await request()
+          const refused = res.status >= 400 && res.status < 500
+          expect({ refused, after: await footprint() }).toEqual({
+            refused: true,
+            after: before,
+          })
+        }
+      },
+    )
 
     it('records the re-pointed line as one line removed and one added', async () => {
       const workingCopyId = await checkOut(changeOrder, assembly)
@@ -1494,17 +1555,21 @@ describe('writing a design’s structure', () => {
 
   describe('a part already copied into the design', () => {
     /** A change order of the colleague's that has copied `source` in. */
-    async function copyOnAnotherBranch() {
+    async function copyOnAnotherBranch(fate: 'open' | 'cancelled') {
       const other = await openChangeOrder(colleague)
       const copies = await expectCopies(
         await addCopy(colleague, source.id, other.branchId),
         sourceChain(),
       )
+      if (fate === 'cancelled') await advance(other, 'Cancelled')
       const ids = copies.map((copy) => copy.id)
       return { ids, before: await rowsOf(ids) }
     }
 
-    describe('on another branch', () => {
+    describe.each([
+      ['another branch', 'open'],
+      ['a cancelled change order', 'cancelled'],
+    ] as const)('on %s', (_where, fate) => {
       it.each([
         [
           'pull-in',
@@ -1516,7 +1581,7 @@ describe('writing a design’s structure', () => {
         'is not seen by a %s on this one, which makes its own',
         async (_label, bringIn) => {
           await releaseHome()
-          const other = await copyOnAnotherBranch()
+          const other = await copyOnAnotherBranch(fate)
           const changeOrder = await openChangeOrder()
 
           const copies = await expectCopies(
@@ -1540,7 +1605,7 @@ describe('writing a design’s structure', () => {
       ] as const)(
         'is not seen by a %s on main, which makes its own',
         async (_label, bringIn) => {
-          const other = await copyOnAnotherBranch()
+          const other = await copyOnAnotherBranch(fate)
 
           const copies = await expectCopies(await bringIn(), sourceChain())
 

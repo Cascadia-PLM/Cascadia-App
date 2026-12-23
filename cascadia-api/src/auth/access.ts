@@ -18,7 +18,12 @@ import {
   itemRelationships,
   items,
 } from '@/db/schema/items'
-import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import {
+  AppError,
+  NotFoundError,
+  PermissionDeniedError,
+  ValidationError,
+} from '@/errors'
 
 /**
  * Verify user can access a design. Throws PermissionDeniedError if not.
@@ -317,8 +322,8 @@ export async function requireItemAccess(
  * every type with a registered rule — keep the rules those arms encode. A `designId`-only
  * check would silently pass every ECO, whose `designId` is always null.
  *
- * Ids are de-duplicated and read in one query; the per-item checks then run on
- * rows already in hand. An unknown id is a `NotFoundError` naming it, matching
+ * Ids are de-duplicated and read in one query; the checks then run on rows
+ * already in hand. An unknown id is a `NotFoundError` naming it, matching
  * what the by-id routes answer for the same id.
  */
 export async function requireItemsAccess(
@@ -336,11 +341,72 @@ export async function requireItemsAccess(
   const missing = uniqueIds.find((id) => !byId.has(id))
   if (missing) throw new NotFoundError('Item', missing)
 
-  for (const id of uniqueIds) {
-    await requireItemAccess(userId, byId.get(id)!)
-  }
+  await requireAccessToRows(
+    userId,
+    uniqueIds.map((id) => byId.get(id)!),
+  )
 
   return byId
+}
+
+/**
+ * These items in groups that `requireItemAccess` cannot tell apart, in the
+ * order they came: those of one type in one design. An item whose reach is its
+ * own row's stands alone.
+ */
+function byAccessDecision(
+  rows: Iterable<typeof items.$inferSelect>,
+): Array<Array<typeof items.$inferSelect>> {
+  const groups = new Map<string, Array<typeof items.$inferSelect>>()
+  for (const row of rows) {
+    const decidedByRow =
+      row.itemType === 'ChangeOrder' ||
+      row.itemType === 'Issue' ||
+      itemAccessRuleOf(row.itemType) !== undefined
+    const key = decidedByRow ? row.id : `${row.itemType}:${row.designId}`
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return [...groups.values()]
+}
+
+/**
+ * `requireItemAccess` for rows already in hand, asked once for each group of
+ * them it answers alike: a copied assembly has thousands of parts in one or
+ * two designs.
+ */
+export async function requireAccessToRows(
+  userId: string,
+  rows: Iterable<typeof items.$inferSelect>,
+): Promise<void> {
+  for (const group of byAccessDecision(rows)) {
+    await requireItemAccess(userId, group[0]!)
+  }
+}
+
+/**
+ * The ids of those among these items that the caller may open: the same as a
+ * question, for a caller that has another answer ready for an item out of
+ * reach. An item of a feature module that is switched off is not served to
+ * anyone, so it is not among them.
+ */
+export async function openableItems(
+  userId: string,
+  rows: Iterable<typeof items.$inferSelect>,
+): Promise<Set<string>> {
+  const openable = new Set<string>()
+  for (const group of byAccessDecision(rows)) {
+    try {
+      await requireItemAccess(userId, group[0]!)
+    } catch (error) {
+      // A refusal is the answer; a failure to find out is not
+      if (error instanceof AppError && error.httpStatus < 500) continue
+      throw error
+    }
+    for (const row of group) openable.add(row.id)
+  }
+  return openable
 }
 
 /**

@@ -759,6 +759,17 @@ export class LifecycleInstanceService {
     }
   }
 
+  /** Whether a release or a cancellation holds the claim on this instance. */
+  static isBeingCompleted(
+    instance: Pick<LifecycleInstance, 'releasingAt'>,
+  ): boolean {
+    return (
+      instance.releasingAt !== undefined &&
+      Date.now() - instance.releasingAt.getTime() <
+        this.RELEASE_CLAIM_TIMEOUT_MS
+    )
+  }
+
   /**
    * Release a claim taken by claimRelease (after a failed close/cancel),
    * making the instance transitionable again.
@@ -846,12 +857,7 @@ export class LifecycleInstanceService {
     }
 
     // While a release claim is held, only the claim owner may transition
-    if (
-      !options?.ownedClaim &&
-      instance.releasingAt &&
-      Date.now() - instance.releasingAt.getTime() <
-        LifecycleInstanceService.RELEASE_CLAIM_TIMEOUT_MS
-    ) {
+    if (!options?.ownedClaim && this.isBeingCompleted(instance)) {
       return {
         success: false,
         fromState: instance.currentState,

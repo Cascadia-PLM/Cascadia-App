@@ -14,11 +14,9 @@ import { assertBranchHoldsOwnItems } from '@/services/design-boundary'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { apiHandler, created } from '@/api/handler'
-import {
-  requireBranchAccess,
-  requireChangeOrderAccess,
-  requireDesignAccess,
-} from '@/auth/access'
+import { requireBranchAccess, requireChangeOrderAccess } from '@/auth/access'
+import { requireDesignUpdateAuthority } from '@/auth/design-authority'
+import { requireKeyScope } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 
 const adapt = tagged('Workspaces')
@@ -113,9 +111,10 @@ app.post(
           summary: 'Create a workspace branch on a design',
         },
       },
-      async ({ body: { designId, workspaceName }, user }) => {
-        // A workspace branch can only be opened on a design the user can access
-        await requireDesignAccess(user.id, designId)
+      async ({ body: { designId, workspaceName }, request, user }) => {
+        // What starting any branch of the design takes: what changing it does
+        await requireKeyScope(request, 'designs', 'update')
+        await requireDesignUpdateAuthority(user.id, designId)
 
         const branch = await BranchService.createWorkspaceBranch(
           designId,

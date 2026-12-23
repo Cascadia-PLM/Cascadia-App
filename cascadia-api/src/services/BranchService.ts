@@ -129,6 +129,33 @@ export class BranchService {
   }
 
   /**
+   * What a change order's branch is called on any design: eco/{its number}.
+   * Only a change order has one, so any other item is answered as missing.
+   */
+  private static async changeOrderBranchName(
+    changeOrderItemId: string,
+    operation: string,
+    tx?: TransactionClient,
+  ): Promise<string> {
+    const changeOrder = await (tx ?? db)
+      .select({ itemNumber: items.itemNumber })
+      .from(items)
+      .where(
+        and(
+          eq(items.id, changeOrderItemId),
+          eq(items.itemType, 'ChangeOrder'),
+          notDeleted(),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.at(0))
+    if (!changeOrder) {
+      throw new NotFoundError('Change Order', changeOrderItemId, { operation })
+    }
+    return `eco/${changeOrder.itemNumber}`
+  }
+
+  /**
    * Create an ECO branch for a design
    * Branch naming: eco/{changeOrderItemNumber}
    */
@@ -138,21 +165,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ) {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'createChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'createChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)
@@ -264,11 +281,12 @@ export class BranchService {
       )
     }
 
-    // Get the tag to find its commit
+    // Get the tag to find its commit: one of this design, whose content the
+    // branch then holds
     const tag = await db
       .select({ commitId: tags.commitId })
       .from(tags)
-      .where(eq(tags.id, tagId))
+      .where(and(eq(tags.id, tagId), eq(tags.designId, designId)))
       .limit(1)
 
     const sourceTag = tag[0]
@@ -306,21 +324,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<{ branch: typeof branches.$inferSelect; created: boolean }> {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'getOrCreateChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'getOrCreateChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)
@@ -1169,11 +1177,14 @@ export class BranchService {
    * whose parts used a lifecycle with a differently-named released state never
    * became protected: released items stayed directly editable on main forever.
    */
-  static async isMainBranchProtected(designId: string): Promise<boolean> {
-    const releasedStates = await this.getReleasedStateIds(designId)
+  static async isMainBranchProtected(
+    designId: string,
+    tx?: TransactionClient,
+  ): Promise<boolean> {
+    const releasedStates = await this.getReleasedStateIds(designId, tx)
     if (releasedStates.length === 0) return false
 
-    const releasedItems = await db
+    const releasedItems = await (tx ?? db)
       .select({ id: items.id })
       .from(items)
       .where(
@@ -1199,8 +1210,9 @@ export class BranchService {
    */
   static async getBranchProtectionScope(
     designId: string,
+    tx?: TransactionClient,
   ): Promise<BranchProtectionScope> {
-    const row = await db
+    const row = await (tx ?? db)
       .select({ settings: programs.settings })
       .from(designs)
       .innerJoin(programs, eq(designs.programId, programs.id))
@@ -1222,10 +1234,11 @@ export class BranchService {
    */
   private static async getReleasedStateIds(
     designId: string,
+    tx?: TransactionClient,
   ): Promise<Array<string>> {
     const { LifecycleService } = await import('./LifecycleService')
 
-    const presentTypes = await db
+    const presentTypes = await (tx ?? db)
       .selectDistinct({ itemType: items.itemType })
       .from(items)
       .where(and(eq(items.designId, designId), notDeleted()))

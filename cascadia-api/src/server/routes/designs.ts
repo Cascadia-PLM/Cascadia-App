@@ -26,6 +26,7 @@ import {
 import { CommitGraphService } from '@/services/CommitGraphService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { getResourceType } from '@/items/item-type-resources'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
 import { UsageService } from '@/services/UsageService'
@@ -34,11 +35,16 @@ import { setInDesignStructure } from '@/services/design-structure-writes'
 import { JobService } from '@/jobs/JobService'
 import {
   managesDesignsIn,
+  mayCreateDesignIn,
   requireDesignUpdateAuthority,
 } from '@/auth/design-authority'
 import { requireKeyScope, requirePermission } from '@/auth/server'
 import { likeContains } from '@/db/like-pattern'
-import { requireDesignAccess, requireItemAccess } from '@/auth/access'
+import {
+  requireAccessToRows,
+  requireChangeOrderAccess,
+  requireDesignAccess,
+} from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 import { disabledItemTypes, isItemTypeEnabled } from '@/modules/enablement'
@@ -135,24 +141,16 @@ async function requireDesignManageOrPermission(
   await requirePermission(request, 'designs', action)
 }
 
-/**
- * Assert the caller may create a design in a program, or in none. In one, its
- * own members who manage designs do, and cross-program authority; in none,
- * where no membership can speak for the design, the global permission decides.
- */
+/** Assert the caller, and the key they came with, may create a design here. */
 async function requireDesignCreate(
   request: Request,
   userId: string,
   programId: string | null | undefined,
 ) {
-  if (!programId) {
-    await requirePermission(request, 'designs', 'create')
-    return
-  }
   await requireKeyScope(request, 'designs', 'create')
-  if (await AccessControlService.hasCrossProgramAccess(userId)) return
-  if (await managesDesignsIn(userId, programId)) return
-  throw new PermissionDeniedError('designs', 'create')
+  if (!(await mayCreateDesignIn(userId, programId))) {
+    throw new PermissionDeniedError('designs', 'create')
+  }
 }
 
 const DESIGN_WORKFLOW_CHANGE_TYPES = [
@@ -221,9 +219,7 @@ async function requireReadableItems(userId: string, itemIds: Array<string>) {
     throw new PermissionDeniedError('item', 'read')
   }
 
-  for (const row of rows) {
-    await requireItemAccess(userId, row)
-  }
+  await requireAccessToRows(userId, rows)
 }
 
 /**
@@ -258,9 +254,7 @@ function chargeCopies(request: Request, userId: string) {
     for (const itemType of new Set(originals.map((item) => item.itemType))) {
       await requirePermission(request, getResourceType(itemType), 'create')
     }
-    for (const item of originals) {
-      await requireItemAccess(userId, item)
-    }
+    await requireAccessToRows(userId, originals)
   }
 }
 
@@ -902,33 +896,44 @@ app.get(
 )
 
 // POST /api/designs/:id/branches
+//
+// A branch is where a design is changed, so starting one takes what changing
+// the design takes, whichever kind it is.
 app.post(
   '/:id/branches',
   adapt(
     apiHandler<{ id: string }, z.infer<typeof createBranchSchema>>(
       {
-        access: async ({ params, request, user }) => {
-          const design = await DesignService.getById(params.id)
-          if (!design) throw new NotFoundError('Design', params.id)
-          await requireDesignAccess(user.id, params.id)
-          await requireKeyScope(request, 'designs', 'update')
-        },
+        access: ({ params, request, user }) =>
+          requireDesignManageOrPermission(
+            params.id,
+            request,
+            user.id,
+            'update',
+          ),
         body: createBranchSchema,
       },
-      async ({ params, body: data, user }) => {
+      async ({ params, body: data, request, user }) => {
         const designId = params.id
 
         // The discriminated union already guarantees each arm's own fields;
         // three sequential "X is required for Y branches" throws are gone.
         let branch
         switch (data.branchType) {
-          case 'eco':
-            branch = await BranchService.createChangeOrderBranch(
-              designId,
+          case 'eco': {
+            // A design's branch of a change order is the design being on that
+            // change order: the same act as `POST /change-orders/:id/designs`,
+            // held to the same gates and written by the same method.
+            await requirePermission(request, 'change_orders', 'update')
+            await requireChangeOrderAccess(user.id, data.changeOrderItemId)
+            const link = await ChangeOrderService.addDesign(
               data.changeOrderItemId,
+              designId,
               user.id,
             )
+            branch = await BranchService.getById(link.branchId!)
             break
+          }
 
           case 'workspace':
             branch = await BranchService.createWorkspaceBranch(
@@ -1521,6 +1526,8 @@ const designItemAddSchema = z.object({
   mode: z.enum(['usage_copy', 'cross_design_ref']).default('usage_copy'),
   suffixItemNumber: z.boolean().optional(),
   branchId: z.string().uuid().optional(),
+  /** Goes with each copy a change order lists, as its change description. */
+  changeDescription: z.string().max(10000).optional(),
 })
 
 // POST /api/designs/:id/items
@@ -1538,7 +1545,8 @@ app.post(
 
         await requireDesignAccess(user.id, designId)
 
-        const { itemId, suffixItemNumber, mode, branchId } = body
+        const { itemId, suffixItemNumber, mode, branchId, changeDescription } =
+          body
 
         if (branchId) {
           await requireBranchOfDesign(designId, branchId)
@@ -1575,6 +1583,7 @@ app.post(
             targetDesignId: designId,
             suffixItemNumber,
             branchId,
+            changeDescription,
           },
           user.id,
           // The body names the root; the copy takes its whole BOM subtree.
@@ -2731,12 +2740,16 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof tagCreateSchema>>(
       {
-        // Cross-program authority, or program admin/lead, can tag a design.
+        // Cross-program authority, or program admin/lead, can tag a design. In
+        // no program there is no such role to hold: `designs:update` decides.
         access: async ({ params, request, user }) => {
           const design = await DesignService.getById(params.id)
           if (!design) throw new NotFoundError('Design', params.id)
+          if (!design.programId) {
+            await requirePermission(request, 'designs', 'update')
+            return
+          }
           await requireKeyScope(request, 'designs', 'update')
-          if (!design.programId) return
           if (await AccessControlService.hasCrossProgramAccess(user.id)) return
 
           const role = await ProgramService.getUserRole(

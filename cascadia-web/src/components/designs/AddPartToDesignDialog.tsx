@@ -196,15 +196,21 @@ export function AddPartToDesignDialog({
     })
   }
 
-  // A fan-out of one POST per selected part, with partial-success reporting.
+  // One POST per selected part, with partial-success reporting. One after
+  // another, because a copy brings its whole subtree along: of two parts that
+  // share a child, the second is to use the copy the first made of it, and the
+  // server refuses the later of two requests that make the same one at once.
   // Resolves (rather than rejects) on a partial failure so the successful
   // writes still get invalidated; only a total failure rejects, since there
   // is then nothing new in the cache to refresh.
   const addParts = useResourceMutation({
     mutationFn: async (items: Array<Item>) => {
-      const results = await Promise.allSettled(
-        items.map((item) =>
-          apiFetch(`/api/v1/designs/${designId}/items`, {
+      let successCount = 0
+      // Each refusal as the server gave it, against the part it is about
+      const failures: Array<{ item: string; reason: unknown }> = []
+      for (const item of items) {
+        try {
+          await apiFetch(`/api/v1/designs/${designId}/items`, {
             method: 'POST',
             body: JSON.stringify({
               itemId: item.id,
@@ -215,19 +221,12 @@ export function AddPartToDesignDialog({
                   ? suffixItemNumbers || undefined
                   : undefined,
             }),
-          }),
-        ),
-      )
-
-      const successCount = results.filter(
-        (r) => r.status === 'fulfilled',
-      ).length
-      // Each refusal as the server gave it, against the part it is about
-      const failures = results.flatMap((result, index) =>
-        result.status === 'rejected'
-          ? [{ item: items[index]?.itemNumber, reason: result.reason }]
-          : [],
-      )
+          })
+          successCount++
+        } catch (reason) {
+          failures.push({ item: item.itemNumber, reason })
+        }
+      }
 
       if (successCount === 0) {
         throw failures[0]?.reason ?? new Error('Failed to add parts to design')

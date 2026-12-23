@@ -408,6 +408,14 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 
 `GET /api/v1/designs/:id/branches` returns all branches for the design with optional `includeArchived` filter. Each branch includes its type, head/base commit IDs, and lock/archive status.
 
+`POST /api/v1/designs/:id/branches` starts one, and is a change to the design whatever kind it starts: it takes `can_manage_designs` in the design's program (or cross-program authority), or the `designs:update` permission, and through an API key the `designs:update` scope. `POST /api/v1/workspaces` asks the same.
+
+| `branchType` | What it does                                                                                                                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace`  | A branch of the caller's own.                                                                                                                                                                                                                                                                                                    |
+| `release`    | A branch from a tag of this design. Another design's tag is treated as one that does not exist.                                                                                                                                                                                                                                  |
+| `eco`        | Puts the design on the change order named, exactly as `POST /api/v1/change-orders/:id/designs` does: `change_orders:update`, a change order the caller may open, its scope still open and its workflow not finished. The design is linked to it. On a change order that has the design already, the branch it has is the answer. |
+
 ### Tags and Baselines
 
 `GET /api/v1/designs/:id/tags` lists named baselines for the design. Each tag points to a specific commit and has a type:
@@ -419,7 +427,7 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 | `milestone`   | Project milestone (e.g., PDR, CDR)            |
 | `eco-release` | Automatically created when an ECO is released |
 
-Creating tags requires program `admin` or `lead` role (or cross-program authority), and through an API key its `designs:update` scope.
+Creating tags requires program `admin` or `lead` role (or cross-program authority), and through an API key its `designs:update` scope. A design in no program has no such roles: there it requires the `designs:update` permission.
 
 ---
 
@@ -518,12 +526,13 @@ When an ECO is released, branch-specific references are merged:
 **Where a structure write lands.** It is an edit, and is held to the rules of one:
 
 - With no branch named it is made on main, and refused (`403`, `BRANCH_PROTECTED`) where main is [protected](./versioning.md#branch-protection): a copy or a reference as a new item on main is, a re-pointed line or a change to the top level as an edit of that part is.
-- With a branch named -- `branchId` in a body, `branch` in a query -- everything it writes is that branch's, and main does not change until the branch is released. The usages it creates are listed on the change order as new items, so a change order whose scope is closed takes none. On a workspace they are tracked and listed nowhere.
+- With a branch named -- `branchId` in a body, `branch` in a query -- everything it writes is that branch's, and main does not change until the branch is released. The usages it creates are listed on the change order as new items, each with the `changeDescription` the request gave. A change order whose scope is closed, and a branch that is locked, takes no usage, and no reference can be added to it or removed from it. On a workspace they are tracked and listed nowhere.
 - A line or a part it changes must be checked out to the caller on that branch: `409` (`ITEM_CHECKOUT_REQUIRED`) when it is not, `423` when somebody else holds it. The line may be named by main's id; the matching line of the branch's working copy is the one written.
-- "Already used in this design" means used on main or on the branch the request names. A copy that exists only on another branch is neither found nor changed.
-- Everything is checked before anything is written, and written in one transaction.
+- "Already used in this design" means used on main or on the branch the request names. A copy that exists only on another branch, open or cancelled, is neither found nor changed, and does not stop this request from making its own.
+- Everything is checked before anything is written, and written in one transaction. What another request can change in between -- the change order submitted, the branch locked or archived, main protected by a first release -- is checked once more at the start of that transaction, and a submit that arrives while a copy is being written waits for it.
+- Of several requests that copy one part to the same place at the same moment one succeeds. The others get `409` (`RESOURCE_ALREADY_EXISTS`), as does a copy whose item number another item of the design has.
 
-**Access.** A request that brings an item into a design — creating a reference, the usage copy behind `POST /api/v1/designs/:id/items`, or a pull-in — needs read access to that item, not only to the design in the path, and a usage copy needs it to every item in the BOM subtree it copies. An item the caller cannot read and an id that names no item are refused alike, so the refusal does not say which ids exist: `403`, or `404` to a caller with cross-program authority. The other ids these requests carry — a reference to remove or pull in, a BOM line to re-point, a branch — must belong to the design in the path, and another design's is treated as one that does not exist.
+**Access.** A request that brings an item into a design — creating a reference, the usage copy behind `POST /api/v1/designs/:id/items`, or a pull-in — needs read access to that item, not only to the design in the path, and a usage copy needs it to every item in the BOM subtree it copies. An item the caller cannot read and an id that names no item are refused alike, so the refusal does not say which ids exist: `403`, or `404` to a caller with cross-program authority. An item that is itself a usage is copied for what it is: the copy is a usage of the same definition, and takes the definition's current fields if the caller can read the definition too, or the fields of the usage named if not. The other ids these requests carry — a reference to remove or pull in, a BOM line to re-point, a branch — must belong to the design in the path, and another design's is treated as one that does not exist.
 
 **Creating a reference** validates that:
 

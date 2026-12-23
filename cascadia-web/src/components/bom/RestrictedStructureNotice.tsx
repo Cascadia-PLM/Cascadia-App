@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Lock } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { cn } from '@/utils'
 
 /**
@@ -13,11 +14,16 @@ import { cn } from '@/utils'
  * is silently a line short reads as the whole BOM, and gets reviewed, exported
  * and built as one. It says that, and nothing else — no count and no program,
  * both of which were withheld on purpose.
+ *
+ * A list that is not a BOM, such as where-used, says the same of itself in the
+ * words it passes.
  */
 export function RestrictedStructureNotice({
   className,
+  children,
 }: {
   className?: string
+  children?: ReactNode
 }) {
   return (
     <div
@@ -29,10 +35,14 @@ export function RestrictedStructureNotice({
     >
       <Lock className="mt-0.5 h-4 w-4 shrink-0" />
       <span>
-        Part of this structure is in programs you do not have access to. Those
-        items, and everything under them, are not shown here and are left out of
-        anything exported from it. Ask your administrator for access to the
-        other programs this structure uses.
+        {children ?? (
+          <>
+            Part of this structure is in programs you do not have access to.
+            Those items, and everything under them, are not shown here and are
+            left out of anything exported from it. Ask your administrator for
+            access to the other programs this structure uses.
+          </>
+        )}
       </span>
     </div>
   )

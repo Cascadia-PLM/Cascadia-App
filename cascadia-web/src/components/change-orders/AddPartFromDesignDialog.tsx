@@ -342,6 +342,7 @@ export function AddPartFromDesignDialog({
             itemId: item.id,
             mode: 'usage_copy',
             branchId: branchId || undefined,
+            changeDescription: description || undefined,
           }),
         })
 
@@ -365,6 +366,7 @@ export function AddPartFromDesignDialog({
               items: createdUsageIds.map((id) => ({
                 affectedItemId: id,
                 changeAction: 'release' as const,
+                changeDescription: description || null,
               })),
             }),
           },
@@ -818,6 +820,19 @@ export function AddPartFromDesignDialog({
                   ))}
                 </TableBody>
               </Table>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="import-parts-description">
+                Description (optional)
+              </Label>
+              <Textarea
+                id="import-parts-description"
+                placeholder="Describe why these parts are being imported..."
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={2}
+              />
             </div>
           </div>
         ) : (

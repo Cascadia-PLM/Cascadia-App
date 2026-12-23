@@ -10,7 +10,8 @@
  * takes off the top level is the branch's working copy, never the row main
  * reads. The questions are asked here once, for every writer, and all of them
  * before anything is written: they read on the pool, so they run ahead of the
- * transaction.
+ * transaction. What can change until it opens, a writer of new content asks
+ * once more inside it (`holdTarget`).
  */
 
 import { and, eq, inArray } from 'drizzle-orm'
@@ -31,8 +32,10 @@ import { ItemService } from '../items/services/ItemService'
 import { BranchService } from './BranchService'
 import { assertBranchAcceptsNewItems } from './CheckoutService'
 import { mainVersions } from './main-version'
+import type { TransactionClient } from '../db'
 import type { branches } from '../db/schema'
 
+type Client = TransactionClient | typeof db
 type ItemRow = typeof items.$inferSelect
 type Line = typeof itemRelationships.$inferSelect
 
@@ -68,24 +71,68 @@ export async function resolveStructureTarget(
 export async function assertTakesNewItems(
   target: StructureTarget,
   itemTypes: Iterable<string>,
+  tx?: TransactionClient,
 ): Promise<void> {
-  if (target.onMain) {
-    for (const itemType of new Set(itemTypes)) {
-      await requireEditableOnMain(target.designId, { itemType })
-    }
-    return
+  if (!target.onMain) return assertBranchTakesContent(target.branch, tx)
+  for (const itemType of new Set(itemTypes)) {
+    await requireEditableOnMain(target.designId, { itemType }, tx)
   }
-  if (target.branch.isLocked) {
-    throw new ValidationError('Cannot create items on a locked branch')
+}
+
+/**
+ * Assert a branch takes structure it did not have: it is neither archived nor
+ * locked, and the scope of the change order it belongs to is open. A
+ * cross-design reference asks this as a copy does. On a transaction the
+ * change order's workflow is held as it is until that ends.
+ */
+export async function assertBranchTakesContent(
+  branch: typeof branches.$inferSelect,
+  tx?: TransactionClient,
+): Promise<void> {
+  assertBranchOpen(branch)
+  await assertBranchAcceptsNewItems(branch, tx)
+}
+
+function assertBranchOpen(branch: typeof branches.$inferSelect): void {
+  BranchService.assertNotArchived(branch, 'assertBranchOpen')
+  if (branch.isLocked) {
+    throw new ValidationError(
+      `Branch "${branch.name}" is locked: nothing can be added to it or taken off it`,
+    )
   }
-  await assertBranchAcceptsNewItems(target.branch)
+}
+
+/**
+ * The first step of a transaction that writes to the target's structure: ask
+ * again whether the target may be written, and takes new items of these types
+ * if there are any, and keep the answer true until the end.
+ *
+ * The change order may have been submitted, released or cancelled since the
+ * question was asked on the pool, the branch locked or archived, the first
+ * item of the design released. The branch row is locked and, on a change
+ * order, its workflow held, so that whatever would change the answer from here
+ * on waits for the write and then sees all of it. The branch comes first, as
+ * it does for a commit.
+ */
+export async function holdTarget(
+  target: StructureTarget,
+  itemTypes: ReadonlyArray<string>,
+  tx: TransactionClient,
+): Promise<void> {
+  const branch = await BranchService.getByIdForUpdate(target.branch.id, tx)
+  if (!branch) throw new NotFoundError('Branch', target.branch.id)
+  if (target.onMain) BranchService.assertNotArchived(branch, 'holdTarget')
+  else assertBranchOpen(branch)
+  if (itemTypes.length === 0) return
+  await assertTakesNewItems({ ...target, branch }, itemTypes, tx)
 }
 
 async function requireEditableOnMain(
   designId: string,
   item: { itemType: string; masterId?: string; state?: string },
+  tx?: TransactionClient,
 ): Promise<void> {
-  const onMain = await canEditOnMain({ designId, ...item })
+  const onMain = await canEditOnMain({ designId, ...item }, tx)
   if (!onMain.allowed) {
     throw new BranchProtectionError(
       `Cannot change this design's structure on main: ${onMain.reason}`,
@@ -105,20 +152,28 @@ interface Reading {
 }
 
 /**
- * What the target reads for an item's master. One that another branch has
+ * What the target reads for each of these masters. One that another branch has
  * added is not read here at all until that branch is merged, and neither is
  * one this branch deletes.
  */
 async function readOnTarget(
   target: StructureTarget,
-  masterId: string,
-): Promise<Reading> {
-  const mainRow =
-    (await mainVersions(target.designId, [masterId])).get(masterId) ?? null
-  if (target.onMain) return { row: mainRow, mainRow, tracked: null }
+  masterIds: Array<string>,
+  client: Client = db,
+): Promise<Map<string, Reading>> {
+  const readings = new Map<string, Reading>()
+  if (masterIds.length === 0) return readings
 
-  const [own] = await db
+  const onMain = await mainVersions(target.designId, masterIds, client)
+  for (const masterId of masterIds) {
+    const mainRow = onMain.get(masterId) ?? null
+    readings.set(masterId, { row: mainRow, mainRow, tracked: null })
+  }
+  if (target.onMain) return readings
+
+  const own = await client
     .select({
+      masterId: branchItems.itemMasterId,
       changeType: branchItems.changeType,
       checkedOutBy: branchItems.checkedOutBy,
       item: items,
@@ -128,31 +183,39 @@ async function readOnTarget(
     .where(
       and(
         eq(branchItems.branchId, target.branch.id),
-        eq(branchItems.itemMasterId, masterId),
+        inArray(branchItems.itemMasterId, masterIds),
       ),
     )
-  if (!own) return { row: mainRow, mainRow, tracked: null }
-  const { item, ...tracked } = own
-  return {
-    row: tracked.changeType === 'deleted' ? null : item,
-    mainRow,
-    tracked,
+  for (const { masterId, item, ...tracked } of own) {
+    readings.set(masterId, {
+      row: tracked.changeType === 'deleted' ? null : item,
+      mainRow: onMain.get(masterId) ?? null,
+      tracked,
+    })
   }
+  return readings
 }
 
 /**
- * The usage among these that the target reads: main's or the branch's own. One
- * another branch has added is not in this structure, and may never be.
+ * The items among these that the target reads, by master: main's or the
+ * branch's own. One another branch has added is not in this structure, and may
+ * never be.
  */
-export async function findUsageOnTarget(
+export async function itemsOnTarget(
   target: StructureTarget,
-  usages: Array<ItemRow>,
-): Promise<ItemRow | null> {
-  for (const masterId of new Set(usages.map((usage) => usage.masterId))) {
-    const { row } = await readOnTarget(target, masterId)
-    if (row) return row
+  rows: Array<ItemRow>,
+  client: Client = db,
+): Promise<Map<string, ItemRow>> {
+  const masterIds = [...new Set(rows.map((row) => row.masterId))]
+  const found = new Map<string, ItemRow>()
+  for (const [masterId, { row }] of await readOnTarget(
+    target,
+    masterIds,
+    client,
+  )) {
+    if (row) found.set(masterId, row)
   }
-  return null
+  return found
 }
 
 /**
@@ -166,7 +229,9 @@ async function requireWritableRow(
   item: ItemRow,
   userId: string,
 ): Promise<ItemRow> {
-  const { row, mainRow, tracked } = await readOnTarget(target, item.masterId)
+  const { row, mainRow, tracked } = (
+    await readOnTarget(target, [item.masterId])
+  ).get(item.masterId)!
   if (!row || (item.id !== row.id && item.id !== mainRow?.id)) {
     throw new NotFoundError('Item', item.id)
   }

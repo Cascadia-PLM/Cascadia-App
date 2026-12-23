@@ -5,6 +5,7 @@ import { Hono } from 'hono'
 import { decodeIdToken, generateCodeVerifier, generateState } from 'arctic'
 import { z } from 'zod'
 import { SettingKeys } from '@cascadia/commons/config/SettingKeys'
+import { safeReturnPath } from '@cascadia/commons/auth/return-path'
 import { tagged } from '../adapter'
 import { enabledModules } from '@/modules/enablement'
 import { apiHandler } from '@/api/handler'
@@ -104,12 +105,16 @@ function readCookies(request: Request): Record<string, string> {
  *
  * The codes are matched against OAUTH_ERROR_MESSAGES in
  * cascadia-web/src/routes/login.tsx, so a new code needs a message there or
- * the page shows a generic fallback.
+ * the page shows a generic fallback. The page the person was on their way to
+ * goes along, so trying again still ends up there.
  */
-function loginRedirect(error: string): Response {
+function loginRedirect(request: Request, error: string): Response {
+  const search = new URLSearchParams({ error })
+  const returnPath = readReturnPath(request)
+  if (returnPath !== '/') search.set('redirect', returnPath)
   return new Response(null, {
     status: 302,
-    headers: { Location: `/login?error=${error}` },
+    headers: { Location: `/login?${search.toString()}` },
   })
 }
 
@@ -130,6 +135,28 @@ function buildOAuthCookie(name: string, value: string, maxAge = 600): string {
   ]
   if (secureCookies()) parts.push('Secure')
   return parts.join('; ')
+}
+
+const RETURN_PATH_COOKIE = 'oauth_return_path'
+
+/**
+ * Keep the page a person was on their way to across the trip to a provider,
+ * which sends them back to one fixed address. Checked on the way in and again
+ * on the way out, since a cookie is a value the browser holds.
+ */
+function buildReturnPathCookie(request: Request): string {
+  const wanted = new URL(request.url, 'http://localhost').searchParams.get(
+    'redirect',
+  )
+  return buildOAuthCookie(
+    RETURN_PATH_COOKIE,
+    new URLSearchParams({ to: safeReturnPath(wanted) }).toString(),
+  )
+}
+
+function readReturnPath(request: Request): string {
+  const stored = readCookies(request)[RETURN_PATH_COOKIE]
+  return safeReturnPath(new URLSearchParams(stored).get('to'))
 }
 
 // POST /api/auth/login
@@ -361,18 +388,19 @@ app.get(
   '/github',
   adapt(
     // eslint-disable-next-line @typescript-eslint/require-await -- apiHandler signature requires async
-    apiHandler({ public: true }, async () => {
+    apiHandler({ public: true }, async ({ request }) => {
       const github = getGitHubProvider()
       const state = generateState()
       const url = github.createAuthorizationURL(state, ['user:email'])
 
-      return new Response(null, {
-        status: 302,
-        headers: {
-          Location: url.toString(),
-          'Set-Cookie': `github_oauth_state=${state}; HttpOnly; Path=/; Max-Age=600; SameSite=Lax`,
-        },
-      })
+      const headers = new Headers({ Location: url.toString() })
+      headers.append(
+        'Set-Cookie',
+        buildOAuthCookie('github_oauth_state', state),
+      )
+      headers.append('Set-Cookie', buildReturnPathCookie(request))
+
+      return new Response(null, { status: 302, headers })
     }),
   ),
 )
@@ -387,10 +415,7 @@ app.get(
       const state = url.searchParams.get('state')
 
       if (!code || !state) {
-        return new Response(null, {
-          status: 302,
-          headers: { Location: '/login?error=missing_params' },
-        })
+        return loginRedirect(request, 'missing_params')
       }
 
       // Validate state against cookie
@@ -398,10 +423,7 @@ app.get(
 
       const storedState = cookies['github_oauth_state']
       if (!storedState || storedState !== state) {
-        return new Response(null, {
-          status: 302,
-          headers: { Location: '/login?error=invalid_state' },
-        })
+        return loginRedirect(request, 'invalid_state')
       }
 
       try {
@@ -419,10 +441,7 @@ app.get(
         ])
 
         if (!userResponse.ok) {
-          return new Response(null, {
-            status: 302,
-            headers: { Location: '/login?error=github_api_error' },
-          })
+          return loginRedirect(request, 'github_api_error')
         }
 
         const githubUser = (await userResponse.json()) as {
@@ -445,13 +464,7 @@ app.get(
         }
 
         if (!email) {
-          return new Response(null, {
-            status: 302,
-            headers: {
-              Location:
-                '/login?error=no_email&message=Your GitHub account must have a verified email address.',
-            },
-          })
+          return loginRedirect(request, 'no_email')
         }
 
         const result = await AuthService.loginWithOAuth({
@@ -463,22 +476,23 @@ app.get(
           userAgent: request.headers.get('user-agent') || 'unknown',
         })
 
-        return new Response(null, {
-          status: 302,
-          headers: {
-            Location: '/',
-            'Set-Cookie': [
-              buildSessionCookie(result.sessionToken),
-              'github_oauth_state=; HttpOnly; Path=/; Max-Age=0',
-            ].join(', '),
-          },
-        })
+        // One header per cookie. Joined into one, the browser reads a single
+        // cookie whose last `Max-Age=0` applies to the session itself.
+        const headers = new Headers({ Location: readReturnPath(request) })
+        headers.append('Set-Cookie', buildSessionCookie(result.sessionToken))
+        headers.append(
+          'Set-Cookie',
+          buildOAuthCookie('github_oauth_state', '', 0),
+        )
+        headers.append(
+          'Set-Cookie',
+          buildOAuthCookie(RETURN_PATH_COOKIE, '', 0),
+        )
+
+        return new Response(null, { status: 302, headers })
       } catch (error) {
         console.error('GitHub OAuth error:', error)
-        return new Response(null, {
-          status: 302,
-          headers: { Location: '/login?error=oauth_failed' },
-        })
+        return loginRedirect(request, 'oauth_failed')
       }
     }),
   ),
@@ -489,7 +503,7 @@ app.get(
   '/google',
   adapt(
     // eslint-disable-next-line @typescript-eslint/require-await -- apiHandler signature requires async
-    apiHandler({ public: true }, async () => {
+    apiHandler({ public: true }, async ({ request }) => {
       const google = getGoogleProvider()
       const state = generateState()
       const codeVerifier = generateCodeVerifier()
@@ -520,6 +534,7 @@ app.get(
         'Set-Cookie',
         buildOAuthCookie('google_oauth_verifier', codeVerifier),
       )
+      headers.append('Set-Cookie', buildReturnPathCookie(request))
 
       return new Response(null, { status: 302, headers })
     }),
@@ -536,7 +551,7 @@ app.get(
       const state = url.searchParams.get('state')
 
       if (!code || !state) {
-        return loginRedirect('missing_params')
+        return loginRedirect(request, 'missing_params')
       }
 
       const cookies = readCookies(request)
@@ -544,7 +559,7 @@ app.get(
       const codeVerifier = cookies['google_oauth_verifier']
 
       if (!storedState || storedState !== state || !codeVerifier) {
-        return loginRedirect('invalid_state')
+        return loginRedirect(request, 'invalid_state')
       }
 
       try {
@@ -567,11 +582,11 @@ app.get(
         }
 
         if (!claims.sub || !claims.email) {
-          return loginRedirect('google_api_error')
+          return loginRedirect(request, 'google_api_error')
         }
 
         if (claims.email_verified !== true) {
-          return loginRedirect('email_unverified')
+          return loginRedirect(request, 'email_unverified')
         }
 
         // The organisation restriction, when one is configured: the only thing
@@ -591,7 +606,7 @@ app.get(
               hd: claims.hd ?? null,
             },
           })
-          return loginRedirect('wrong_domain')
+          return loginRedirect(request, 'wrong_domain')
         }
 
         const result = await AuthService.loginWithOAuth({
@@ -603,7 +618,7 @@ app.get(
           userAgent: request.headers.get('user-agent') || 'unknown',
         })
 
-        const headers = new Headers({ Location: '/' })
+        const headers = new Headers({ Location: readReturnPath(request) })
         headers.append('Set-Cookie', buildSessionCookie(result.sessionToken))
         headers.append(
           'Set-Cookie',
@@ -613,16 +628,20 @@ app.get(
           'Set-Cookie',
           buildOAuthCookie('google_oauth_verifier', '', 0),
         )
+        headers.append(
+          'Set-Cookie',
+          buildOAuthCookie(RETURN_PATH_COOKIE, '', 0),
+        )
 
         return new Response(null, { status: 302, headers })
       } catch (error) {
         // A deactivated account is a normal outcome worth naming, rather than
         // sending someone to the generic "try again" message forever.
         if (error instanceof AuthenticationError) {
-          return loginRedirect('account_inactive')
+          return loginRedirect(request, 'account_inactive')
         }
         console.error('Google OAuth error:', error)
-        return loginRedirect('oauth_failed')
+        return loginRedirect(request, 'oauth_failed')
       }
     }),
   ),

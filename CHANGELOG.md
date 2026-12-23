@@ -41,6 +41,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **Signing in with GitHub works.** The callback put the new session cookie and the one it was clearing into a single header, which a browser reads as one cookie that has already expired, so a GitHub sign-in ended back at the login page. Each cookie now has its own header.
+- **Signing in takes you to the page you were going to.** Somebody signed out who opened a link was asked to sign in and then left on the dashboard. This holds for password, Google and GitHub sign-in.
+- **The API Keys page gives addresses that exist.** It named the MCP endpoint `/api/v1/mcp` rather than `/api/mcp`, and its sample request answered 404.
 - **A part's first release gets revision A when it was edited on the change order.** A draft that nobody had checked out on `main`, such as an imported part, was released as B if it was changed on the change order first, so revision A never existed. Parts already released as B keep that letter.
 - **Search finds sizes and item numbers however they are written.** Searching `M5x16` or `M5×16` found nothing beside an "M5×16mm Socket Head Cap Screw", and `AB.100/2` did not find the part with that number: search deleted `×`, dots, slashes and accented letters from the text before looking, so the words it looked for were in no item. Typing now finds a size written with `×`, `x`, `*` or spaces, an item number with punctuation in it, and `PUC-1510` from `1510`. This covers the search bar, its results page, the item pickers, the item listing pages, the assistant and the API. The views inside one design match text as before.
 - **`GET /api/v1/items?search=…` without a `designId`, and `GET /api/v1/items/search?itemType=…&query=…`, filter by the text.** Both accepted it, ignored it and answered with every item of the type.

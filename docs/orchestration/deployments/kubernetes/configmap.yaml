@@ -24,6 +24,12 @@ data:
   # docs/orchestration/configuration.md.
   CASCADIA_DISABLED_MODULES: ''
 
+  # The database connections each pod may open, and how long a transaction may
+  # sit idle. Every pod together must stay under the database's
+  # max_connections. See docs/orchestration/configuration.md.
+  # DATABASE_POOL_MAX: '10'
+  # DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: '60000'
+
   # Vault configuration. The app and the jobs worker must see the same vault:
   # CAD conversion runs in the jobs worker, which reads the uploaded file and
   # writes the model the app then serves. With "s3" that is one bucket. With

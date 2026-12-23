@@ -259,6 +259,10 @@ Consider separate database users with limited permissions per service for enhanc
 
 ## Connection Pooling
 
+Each app and jobs-worker process keeps a pool of its own, ten connections by
+default. `DATABASE_POOL_MAX` changes it: see
+[Database Connections](./configuration.md#database-connections).
+
 For high-traffic deployments, use connection pooling:
 
 ### PgBouncer (Self-Managed)

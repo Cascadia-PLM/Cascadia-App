@@ -32,6 +32,17 @@ export function pgErrorCode(error: unknown): string | null {
   return null
 }
 
+/**
+ * Whether the database refused `error`'s statement because of another
+ * transaction running at the same moment, so that the same work done again is
+ * expected to succeed. A caller that survives failures on a savepoint lets
+ * this one through: it is the whole transaction that has to be repeated.
+ */
+export function isConcurrencyFailure(error: unknown): boolean {
+  const code = pgErrorCode(error)
+  return code === '40001' || code === '40P01'
+}
+
 export async function withSerializableRetry<T>(
   fn: () => Promise<T>,
   maxRetries = 3,

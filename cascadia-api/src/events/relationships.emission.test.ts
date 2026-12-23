@@ -415,16 +415,20 @@ describe('structure event emission', () => {
 
     // Still exactly the one hand-edited add, on the original row — and nothing
     // at all on the working copy, whose edges were carried rather than created.
+    // This test's own events: other suites commit theirs to the same log.
     expect(await structureEvents(parent.id)).toHaveLength(1)
     const all = await testDb.db
       .select()
       .from(domainEvents)
       .where(
-        inArray(domainEvents.type, [
-          'relationship.added',
-          'relationship.removed',
-          'relationship.updated',
-        ]),
+        and(
+          inArray(domainEvents.type, [
+            'relationship.added',
+            'relationship.removed',
+            'relationship.updated',
+          ]),
+          eq(domainEvents.actorId, user.id),
+        ),
       )
     expect(all).toHaveLength(1)
   })

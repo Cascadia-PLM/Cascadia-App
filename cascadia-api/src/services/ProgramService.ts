@@ -18,6 +18,7 @@ import {
 import { likeContains } from '../db/like-pattern'
 import { designs, programMembers, programs, users } from '../db/schema'
 import {
+  ConflictError,
   NotFoundError,
   PermissionDeniedError,
   ValidationError,
@@ -62,9 +63,11 @@ export type UpdateProgramInput = z.infer<typeof programUpdateSchema>
  * program, so changing it is not the ordinary program edit that
  * `programs:update` (or being the program's admin) admits. The route supplies
  * the check it can make — the caller's own grant, API-key scope included —
- * and the service runs it only when the stored value would actually change,
- * inside the transaction that writes it, after locking the row: a check
- * against a value read earlier could be raced by a concurrent edit.
+ * and the service runs it only when the stored value would actually change.
+ * It runs before the write's transaction opens, because it asks the database
+ * itself. A concurrent edit can still turn a write that would have changed
+ * nothing into one that does; the write finds that out under the row lock and
+ * is refused as a conflict, so no scope changes without the check having run.
  *
  * With no authorizer a scope change is refused (`PermissionDeniedError` on
  * `system:manage`), so a new caller cannot loosen change control by omission.
@@ -160,6 +163,13 @@ export class ProgramService {
       })
     }
 
+    // Born with a non-default scope: as much a change of change control as
+    // switching it later, so it takes the same authority and leaves the same
+    // record.
+    const scope = branchProtectionScopeOf(validated.settings)
+    const setsScope = scope !== DEFAULT_BRANCH_PROTECTION_SCOPE
+    if (setsScope) await this.authorizeBranchProtectionScopeChange(options)
+
     // The program row, the creator's administrator membership and the fact,
     // in one transaction.
     //
@@ -214,18 +224,13 @@ export class ProgramService {
         },
       })
 
-      // Born with a non-default scope: as much a change of change control as
-      // switching it later, so it takes the same authority and leaves the same
-      // record.
-      const scope = branchProtectionScopeOf(program.settings)
-      if (scope !== DEFAULT_BRANCH_PROTECTION_SCOPE) {
+      if (setsScope) {
         await this.recordBranchProtectionScopeChange(
           tx,
           program.id,
           null,
           scope,
           userId,
-          options,
         )
       }
 
@@ -248,15 +253,8 @@ export class ProgramService {
     return branchProtectionScopeOf(row?.settings)
   }
 
-  /**
-   * Authorize and record a scope change, inside the transaction that writes it.
-   */
-  private static async recordBranchProtectionScopeChange(
-    tx: TransactionClient,
-    programId: string,
-    previousScope: BranchProtectionScope | null,
-    scope: BranchProtectionScope,
-    userId: string,
+  /** Refuse a scope change the caller cannot vouch for. */
+  private static async authorizeBranchProtectionScopeChange(
     options: ProgramWriteOptions | undefined,
   ): Promise<void> {
     if (!options?.authorizeBranchProtectionScopeChange) {
@@ -265,7 +263,18 @@ export class ProgramService {
       })
     }
     await options.authorizeBranchProtectionScopeChange()
+  }
 
+  /**
+   * Record an authorized scope change, inside the transaction that writes it.
+   */
+  private static async recordBranchProtectionScopeChange(
+    tx: TransactionClient,
+    programId: string,
+    previousScope: BranchProtectionScope | null,
+    scope: BranchProtectionScope,
+    userId: string,
+  ): Promise<void> {
     await publishDomainEvent(tx, PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED, {
       actorId: userId,
       subject: { id: programId },
@@ -334,6 +343,17 @@ export class ProgramService {
     }
 
     const { settings: settingsUpdate, ...fields } = validated
+    const mergeSettings = (stored: typeof existing.settings) => ({
+      ...(stored ?? {}),
+      ...settingsUpdate,
+    })
+
+    // No event, and no extra authority, for a write that leaves the scope
+    // where it was — including a form that echoes the current value back.
+    const changesScope =
+      branchProtectionScopeOf(mergeSettings(existing.settings)) !==
+      branchProtectionScopeOf(existing.settings)
+    if (changesScope) await this.authorizeBranchProtectionScopeChange(options)
 
     return db.transaction(async (tx) => {
       // Settings merge key by key into what is stored, so they are read under
@@ -356,7 +376,7 @@ export class ProgramService {
           .set({
             ...fields,
             ...(settingsUpdate !== undefined
-              ? { settings: { ...(current.settings ?? {}), ...settingsUpdate } }
+              ? { settings: mergeSettings(current.settings) }
               : {}),
             updatedBy: userId,
             updatedAt: new Date(),
@@ -365,18 +385,23 @@ export class ProgramService {
           .returning(),
       )
 
-      // No event, and no extra authority, for a write that leaves the scope
-      // where it was — including a form that echoes the current value back.
       const previousScope = branchProtectionScopeOf(current.settings)
       const scope = branchProtectionScopeOf(updated.settings)
       if (scope !== previousScope) {
+        // The stored scope moved since it was read above, and nobody has
+        // vouched for changing the one that is there now.
+        if (!changesScope) {
+          throw new ConflictError(
+            'The branch-protection scope of this program has just been changed. Reload it and try again.',
+            { operation: 'changeBranchProtectionScope' },
+          )
+        }
         await this.recordBranchProtectionScopeChange(
           tx,
           id,
           previousScope,
           scope,
           userId,
-          options,
         )
       }
 

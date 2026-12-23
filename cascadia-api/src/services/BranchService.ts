@@ -90,14 +90,23 @@ export class BranchService {
    * `tx` is required, not optional: a row lock taken on the pooled handle is
    * released the moment the statement's implicit transaction ends, which would
    * make this an ordinary read wearing lock syntax.
+   *
+   * `'no key update'` lets others go on adding rows that point at the branch;
+   * `'update'` waits for those too. A commit needs the weaker one: most of its
+   * callers have added such a row themselves, and two of them would otherwise
+   * each wait for the other's.
    */
-  static async getByIdForUpdate(id: string, tx: TransactionClient) {
+  static async getByIdForUpdate(
+    id: string,
+    tx: TransactionClient,
+    strength: 'update' | 'no key update' = 'update',
+  ) {
     const result = await tx
       .select()
       .from(branches)
       .where(eq(branches.id, id))
       .limit(1)
-      .for('update')
+      .for(strength)
 
     return result.at(0) || null
   }
@@ -1050,10 +1059,8 @@ export class BranchService {
     },
     outerTx?: TransactionClient,
   ) {
-    // Get the design to verify it exists and get default branch. These stay on
-    // the pool even when a caller's transaction is threaded through: the design
-    // and its main branch necessarily predate anything created inside it.
-    const design = await DesignService.getById(data.designId)
+    // Get the design to verify it exists and get default branch
+    const design = await DesignService.getById(data.designId, outerTx)
     if (!design) {
       throw new NotFoundError('Design', data.designId, {
         operation: 'createBranch',
@@ -1061,7 +1068,10 @@ export class BranchService {
     }
 
     // Get the main branch to use its HEAD as base commit
-    const mainBranch = await DesignService.getDefaultBranch(data.designId)
+    const mainBranch = await DesignService.getDefaultBranch(
+      data.designId,
+      outerTx,
+    )
     if (!mainBranch) {
       throw new ValidationError('Design has no main branch')
     }
@@ -1353,7 +1363,7 @@ export class BranchService {
   /**
    * Get the main branch for a design
    */
-  static async getMainBranch(designId: string) {
-    return DesignService.getDefaultBranch(designId)
+  static async getMainBranch(designId: string, tx?: TransactionClient) {
+    return DesignService.getDefaultBranch(designId, tx)
   }
 }

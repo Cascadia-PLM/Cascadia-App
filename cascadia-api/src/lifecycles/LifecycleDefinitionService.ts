@@ -16,6 +16,7 @@ import { items } from '../db/schema/items'
 import { ItemTypeRegistry } from '../items/registry'
 import { notDeleted } from '../db/filters'
 import { ConflictError, NotFoundError, ValidationError } from '../errors'
+import type { TransactionClient } from '../db'
 import type {
   CreateLifecycleInput,
   ValidationError as DefinitionValidationIssue,
@@ -141,8 +142,11 @@ export class LifecycleDefinitionService {
   /**
    * Get a workflow definition by ID
    */
-  static async getById(id: string): Promise<LifecycleDefinition | null> {
-    const results = await db
+  static async getById(
+    id: string,
+    tx?: TransactionClient,
+  ): Promise<LifecycleDefinition | null> {
+    const results = await (tx ?? db)
       .select()
       .from(lifecycleDefinitions)
       .where(eq(lifecycleDefinitions.id, id))

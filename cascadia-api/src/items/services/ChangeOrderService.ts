@@ -424,10 +424,13 @@ export class ChangeOrderService {
   private static async assertScopeOpen(
     changeOrderId: string,
     verb: string,
+    tx?: TransactionClient,
   ): Promise<LifecycleInstance | null> {
     const LifecycleInstanceService = await getLifecycleInstanceService()
-    const instance =
-      await LifecycleInstanceService.getInstanceByItemId(changeOrderId)
+    const instance = await LifecycleInstanceService.getInstanceByItemId(
+      changeOrderId,
+      tx,
+    )
     if (instance?.completedAt) {
       throw new ValidationError(
         `Cannot ${verb}: the change order's workflow has completed`,
@@ -457,13 +460,12 @@ export class ChangeOrderService {
     const workflowInstance = await this.assertScopeOpen(
       changeOrderId,
       'add affected items',
+      outerTx,
     )
 
     // Everything from here writes (design association, ECO branch, working
     // copy, the affected-item row itself) — one transaction, so a failure
-    // part-way leaves nothing behind. Reads of pre-existing state
-    // (ItemService.findById, lifecycle config) stay on the pool; reads that
-    // must see this transaction's own writes take `tx`.
+    // part-way leaves nothing behind. Every read in it takes `tx` as well.
     return withTx(outerTx, async (tx) => {
       let workingCopyId: string | null = null
       let changeOrderDesign: typeof changeOrderDesigns.$inferSelect | null =
@@ -480,7 +482,7 @@ export class ChangeOrderService {
       // If we have an affectedItemId, check if the item belongs to a design
       // and auto-create the changeOrderDesigns record
       if (item.affectedItemId) {
-        affectedItem = await ItemService.findById(item.affectedItemId)
+        affectedItem = await ItemService.findById(item.affectedItemId, tx)
 
         if (affectedItem?.masterId) {
           const duplicate = await this.findExistingAffectedItem(
@@ -506,6 +508,7 @@ export class ChangeOrderService {
             {
               drivingLifecycleId:
                 workflowInstance?.workflowDefinitionId ?? undefined,
+              tx,
             },
           )
           if (!validation.valid) {
@@ -663,9 +666,8 @@ export class ChangeOrderService {
    * `BranchService.getOrCreateChangeOrderBranch`, `CommitService.create`,
    * `createRevisionWorkingCopy` — so a failure part-way leaves nothing added.
    * (An earlier version opened `db.transaction` and ignored the handle, which
-   * wrapped nothing in production while looking atomic under test; the harness
-   * cannot tell those apart, so atomicity here is reviewed by reading the call
-   * chain — see `withTx`.) In-transaction reads matter as much as the writes:
+   * wrapped nothing — see `withTx`.) In-transaction reads matter as much as the
+   * writes:
    * the duplicate check and the association/branch existence checks run on the
    * transaction so later items see what earlier items created a moment ago.
    */
@@ -684,8 +686,8 @@ export class ChangeOrderService {
         const itemMasterId =
           item.affectedItemMasterId ??
           (item.affectedItemId
-            ? ((await ItemService.findById(item.affectedItemId))?.masterId ??
-              null)
+            ? ((await ItemService.findById(item.affectedItemId, tx))
+                ?.masterId ?? null)
             : null)
 
         if (itemMasterId) {
@@ -811,7 +813,7 @@ export class ChangeOrderService {
     // Create "ChangeOrder created" commit when design is first linked
     // This makes the ECO visible in the program graph view for this design
     if (created) {
-      const changeOrder = await ItemService.findById(changeOrderId)
+      const changeOrder = await ItemService.findById(changeOrderId, tx)
       if (changeOrder) {
         await CommitService.create(
           {
@@ -1287,19 +1289,10 @@ export class ChangeOrderService {
     // no in-app way out.
     const isDeletedOnBranch = branchChangeType === 'deleted'
     // The two `LifecycleService` reads below (`inferChangeAction` here,
-    // `getRevisionScheme` for `targetRevision`) stay on the pool, on purpose.
-    // Both resolve through `ItemTypeRegistry.getLifecycleForType`, which
-    // memoises per item type for the life of the process and is invalidated
-    // by every path that can change a definition — so they touch a connection
-    // only on a cold cache, at most once per item type per process. Neither
-    // runs on the delete path at all (a 'deleted' branch row short-circuits
-    // to 'obsolete' and leaves `targetRevision` undefined), and the create
-    // path's entry already warms the same cache entry via
-    // `getInitialStateId` before its transaction opens. Threading `tx` down
-    // instead would feed a process-wide cache from an uncommitted read: a
-    // transaction that later rolls back could leave a value nothing ever
-    // committed cached for every subsequent caller. Closing the cold-cache
-    // window belongs in a startup warm of the lifecycle cache, not here.
+    // `getRevisionScheme` for `targetRevision`) take no `tx`: they answer from
+    // `ItemTypeRegistry`'s process-wide cache, which reads through the running
+    // transaction by itself when it has to and keeps what it read there out of
+    // the cache.
     const changeAction = isNewOnBranch
       ? 'release'
       : isDeletedOnBranch
@@ -2640,7 +2633,7 @@ export class ChangeOrderService {
                   .where(eq(items.id, changeOrderId))
               ).at(0)?.itemNumber ?? ''
             const designIds = (
-              await this.getChangeOrderDesigns(changeOrderId)
+              await this.getChangeOrderDesigns(changeOrderId, tx)
             ).map((d) => d.designId)
             // The program, when every linked design shares one, so a
             // program-scoped subscriber hears how its own change orders end.
@@ -3472,10 +3465,9 @@ export class ChangeOrderService {
   ): Promise<string> {
     const ItemTypeRegistry = await getItemTypeRegistry()
 
-    // `ensureFresh` first: this mapping is runtime configuration, and on
-    // another replica the cached copy could be an interval out of date.
-    await ItemTypeRegistry.ensureFresh()
-    const config = ItemTypeRegistry.getRuntimeConfig('ChangeOrder')
+    // The fresh one: this mapping is runtime configuration, and on another
+    // replica the cached copy could be an interval out of date.
+    const config = await ItemTypeRegistry.getFreshRuntimeConfig('ChangeOrder')
 
     if (!config?.lifecyclesByChangeType) {
       throw new ValidationError(
@@ -4102,8 +4094,11 @@ export class ChangeOrderService {
   /**
    * Get all designs affected by this ECO
    */
-  static async getChangeOrderDesigns(changeOrderId: string) {
-    const rows = await db
+  static async getChangeOrderDesigns(
+    changeOrderId: string,
+    tx?: TransactionClient,
+  ) {
+    const rows = await (tx ?? db)
       .select({
         id: changeOrderDesigns.id,
         changeOrderId: changeOrderDesigns.changeOrderId,

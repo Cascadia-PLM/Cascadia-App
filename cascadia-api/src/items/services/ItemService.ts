@@ -56,6 +56,7 @@ import { AccessControlService } from '../../auth/AccessControlService'
 import { RevisionService } from '../../services/RevisionService'
 import { UsageService } from '../../services/UsageService'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
+import { isConcurrencyFailure } from '../../db/retry'
 import { ItemVersioningFacade } from './ItemVersioningFacade'
 import { ItemEditPolicy } from './ItemEditPolicy'
 import { ItemSearchService } from './ItemSearchService'
@@ -437,13 +438,19 @@ export class ItemService {
               type,
             )
 
-            const mainBranch = await BranchService.getMainBranch(item.designId)
-            const targetBranchId = mainBranch?.id ?? null
+            // On a savepoint: a query the database refuses undoes this part
+            // and no more, where on `tx` itself it would refuse the item too.
+            const { designId } = item
+            await tx.transaction(async (savepoint) => {
+              const mainBranch = await BranchService.getMainBranch(
+                designId,
+                savepoint,
+              )
+              if (!mainBranch) return
 
-            if (targetBranchId) {
               const commit = await CommitService.create(
                 {
-                  branchId: targetBranchId,
+                  branchId: mainBranch.id,
                   message: options?.importAsReleased
                     ? `${type} ${validatedData.itemNumber || 'item'} imported as released revision ${revision}`
                     : `${type} ${validatedData.itemNumber || 'item'} created`,
@@ -456,15 +463,16 @@ export class ItemService {
                   ],
                 },
                 userId,
-                tx,
+                savepoint,
               )
 
-              await tx
+              await savepoint
                 .update(items)
                 .set({ commitId: commit.id })
                 .where(eq(items.id, item.id))
-            }
+            })
           } catch (error) {
+            if (isConcurrencyFailure(error)) throw error
             // Log but don't fail - commit tracking is optional during pre-release
             itemLogger.warn(
               { err: error, itemId: item.id },
@@ -481,7 +489,10 @@ export class ItemService {
         // best-effort commit block above — an import that cannot be tracked
         // must not land as a release main does not know about.
         if (options?.importAsReleased && item.designId) {
-          const mainBranch = await BranchService.getMainBranch(item.designId)
+          const mainBranch = await BranchService.getMainBranch(
+            item.designId,
+            tx,
+          )
           if (!mainBranch) {
             throw new NotFoundError('Main branch', item.designId, {
               operation: 'importBaselineRelease',
@@ -867,27 +878,31 @@ export class ItemService {
           completeItem as unknown as Record<string, unknown>,
           oldItem.itemType,
         ),
+        tx,
       )
       let commitId: string | null = null
-      let branchId: string | null = null
+      // Widened, because it is assigned inside the closure below, which
+      // control-flow analysis does not see.
+      let branchId = null as string | null
 
-      // Create commit for history tracking if item has a designId and skipCommit is not set
-      if (oldItem.designId && !options?.skipCommit) {
+      // Create commit for history tracking if item has a designId and skipCommit
+      // is not set. On a savepoint, as in `create`: what fails here is undone
+      // here and does not refuse the edit.
+      const { designId: homeDesignId } = oldItem
+      if (homeDesignId && !options?.skipCommit) {
         try {
           if (fieldChanges.length > 0) {
-            if (branchInfo) {
-              branchId = branchInfo.branchId
-            } else {
-              const mainBranch = await BranchService.getMainBranch(
-                oldItem.designId,
-              )
-              branchId = mainBranch?.id || null
-            }
+            commitId = await tx.transaction(async (savepoint) => {
+              const targetBranchId = branchInfo
+                ? branchInfo.branchId
+                : (await BranchService.getMainBranch(homeDesignId, savepoint))
+                    ?.id
+              branchId = targetBranchId ?? null
+              if (!targetBranchId) return null
 
-            if (branchId) {
               const commit = await CommitService.create(
                 {
-                  branchId,
+                  branchId: targetBranchId,
                   message:
                     options?.commitMessage ??
                     `${oldItem.itemType} ${oldItem.itemNumber || 'item'} updated`,
@@ -900,17 +915,18 @@ export class ItemService {
                   ],
                 },
                 userId,
-                tx,
+                savepoint,
               )
 
-              await tx
+              await savepoint
                 .update(items)
                 .set({ commitId: commit.id })
                 .where(eq(items.id, id))
-              commitId = commit.id
-            }
+              return commit.id
+            })
           }
         } catch (error) {
+          if (isConcurrencyFailure(error)) throw error
           itemLogger.warn(
             { err: error, itemId: id },
             'Failed to create commit for item update',

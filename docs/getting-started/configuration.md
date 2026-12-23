@@ -63,6 +63,13 @@ S3_FORCE_PATH_STYLE=false           # Set true for MinIO
 
 SSL is enabled automatically in production (`NODE_ENV=production`) unless connecting via Cloud SQL Unix socket. Provide a CA certificate path for strict verification, or the driver falls back to `ssl: 'require'`.
 
+### Database Connections
+
+`DATABASE_POOL_MAX` (default `10`) limits the connections each process opens, and
+`DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` (default `60000`) how long a transaction
+may sit idle. How to size them:
+[Configuration Reference](../orchestration/configuration.md#database-connections).
+
 ### Security
 
 | Variable         | Description                                                           |

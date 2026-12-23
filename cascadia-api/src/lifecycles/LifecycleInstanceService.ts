@@ -81,8 +81,10 @@ export class LifecycleInstanceService {
     context?: Record<string, unknown>,
     tx?: TransactionClient,
   ): Promise<LifecycleInstance> {
-    const definition =
-      await LifecycleDefinitionService.getById(workflowDefinitionId)
+    const definition = await LifecycleDefinitionService.getById(
+      workflowDefinitionId,
+      tx,
+    )
     if (!definition) {
       throw new NotFoundError('Workflow definition', workflowDefinitionId)
     }
@@ -191,8 +193,9 @@ export class LifecycleInstanceService {
    */
   static async getInstanceByItemId(
     itemId: string,
+    tx?: TransactionClient,
   ): Promise<LifecycleInstance | null> {
-    const instanceResults = await db
+    const instanceResults = await (tx ?? db)
       .select()
       .from(lifecycleInstances)
       .where(eq(lifecycleInstances.itemId, itemId))

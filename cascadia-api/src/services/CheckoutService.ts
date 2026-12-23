@@ -1093,6 +1093,7 @@ export class CheckoutService {
               { ...after, ...afterExt },
               item.itemType,
             ),
+            tx,
           )
 
           const commit = await CommitService.create(
@@ -1268,6 +1269,7 @@ export class CheckoutService {
             { ...newItem, ...newExtData },
             item.itemType,
           ),
+          tx,
         )
 
         // 3. Update branchItem to point at the working copy

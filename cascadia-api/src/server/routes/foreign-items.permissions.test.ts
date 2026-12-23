@@ -47,6 +47,7 @@ import changeOrdersRoutes from './change-orders'
 import itemsRoutes from './items'
 import workspacesRoutes from './workspaces'
 import type { RoleName } from '@cascadia/commons/auth/permissions'
+import type { BaseItem } from '@cascadia/commons/items/types/base'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { ReleasePreview } from '@/services/ChangeOrderMergeService'
@@ -62,6 +63,7 @@ import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
+import { ApiKeyService } from '@/auth/ApiKeyService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { AppError } from '@/errors'
@@ -71,6 +73,7 @@ import {
   changeOrderAffectedItems,
   changeOrderDesigns,
   commits,
+  itemRelationships,
   items,
   lifecycleInstances,
   parts,
@@ -302,7 +305,12 @@ describe('items of another design', () => {
         },
         body: body === undefined ? undefined : JSON.stringify(body),
       })
-    return { get: send('GET'), post: send('POST'), put: send('PUT') }
+    return {
+      get: send('GET'),
+      post: send('POST'),
+      put: send('PUT'),
+      delete: send('DELETE'),
+    }
   }
 
   const transition = (user: TestUser, ecoId: string, toStateId: string) =>
@@ -681,6 +689,19 @@ describe('items of another design', () => {
         expect(await designFootprint(home.designId)).toEqual(designBefore)
       },
     )
+
+    it('designs links no design the caller may not open', async () => {
+      const target = await eco(other, outsider)
+      const designBefore = await designFootprint(home.designId)
+
+      const response = await as(outsider).post(
+        `/change-orders/${target.id}/designs`,
+        { designId: home.designId },
+      )
+
+      expect.soft(response.status).toBe(403)
+      expect(await designFootprint(home.designId)).toEqual(designBefore)
+    })
 
     it('keeps bringing a second design in with its item, for someone who may open both', async () => {
       const target = await eco(home, both)
@@ -1270,6 +1291,399 @@ describe('items of another design', () => {
       const main = await mainRow(other, draft)
       expect(main.name).toBe('Drafted on the workspace')
       expect(main.isCurrent).toBe(true)
+    })
+  })
+
+  // ==========================================================================
+  // The role permission a checkout asks for
+  // ==========================================================================
+
+  describe('a checkout, for someone whose role may not update the item', () => {
+    it.each([
+      ['checkout', 'post', '/checkout'],
+      ['checkin', 'post', '/checkin'],
+      ['cancel-checkout', 'post', '/cancel-checkout'],
+      ['DELETE checkout', 'delete', '/checkout'],
+    ] as const)('refuses %s and writes nothing', async (_l, method, path) => {
+      const target = await eco(home, engineer)
+      const before = await footprint(homePart.masterId)
+
+      const url = `/items/${homePart.id}${path}`
+      const response =
+        method === 'post'
+          ? await as(viewer).post(url, { branchId: target.branchId })
+          : await as(viewer).delete(`${url}?branchId=${target.branchId}`)
+
+      expect.soft(response.status).toBe(403)
+      expect(await footprint(homePart.masterId)).toEqual(before)
+    })
+
+    it.each(['batch-checkout', 'batch-checkin'])(
+      'reports each item of a %s as denied, and writes nothing',
+      async (route) => {
+        const target = await eco(home, engineer)
+        const before = await footprint(homePart.masterId)
+
+        const response = await as(viewer).post(`/items/${route}`, {
+          itemIds: [homePart.id],
+          branchId: target.branchId,
+        })
+
+        expect.soft(response.status).toBe(400)
+        const body = await response.text()
+        expect(JSON.parse(body).data.errors).toEqual([
+          { itemId: homePart.id, error: 'Access denied' },
+        ])
+        expect(await footprint(homePart.masterId)).toEqual(before)
+      },
+    )
+
+    it('asks about the type of each item, and honours the scope of an API key', async () => {
+      const document = await ItemService.create<BaseItem>(
+        'Document',
+        {
+          itemType: 'Document',
+          designId: home.designId,
+          itemNumber: `DOC-FI-${unique()}`,
+          revision: 'A',
+          name: 'Home datasheet',
+        },
+        engineer.id,
+        { bypassBranchProtection: true },
+      )
+      const target = await eco(home, engineer)
+      const { rawKey } = await ApiKeyService.create(engineer.id, {
+        name: 'parts only',
+        permissions: { parts: ['read', 'update'], documents: ['read'] },
+      })
+
+      const response = await app.request('/api/v1/items/batch-checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${rawKey}`,
+        },
+        body: JSON.stringify({
+          itemIds: [homePart.id, document.id],
+          branchId: target.branchId,
+        }),
+      })
+
+      expect(response.status).toBe(207)
+      const own = await branchRow(target.branchId, homePart.masterId)
+      expect(own?.checkedOutBy).toBe(engineer.id)
+      expect(
+        await branchRow(target.branchId, document.masterId!),
+      ).toBeUndefined()
+    })
+  })
+
+  // ==========================================================================
+  // Items a change order or a batch names in its body
+  // ==========================================================================
+
+  describe('batch delete', () => {
+    it('stages no deletion of an item the caller may not open, and does the rest', async () => {
+      const target = await eco(other, outsider)
+      const before = await footprint(homePart.masterId)
+
+      const response = await as(outsider).post('/items/batch-delete', {
+        itemIds: [homePart.id, otherPart.id],
+        branchId: target.branchId,
+      })
+
+      expect.soft(response.status).toBe(207)
+      const { data } = (await response.json()) as {
+        data: { errors: Array<unknown> }
+      }
+      expect
+        .soft(data.errors)
+        .toEqual([{ id: homePart.id, error: 'Access denied' }])
+      expect.soft(await footprint(homePart.masterId)).toEqual(before)
+      const own = await branchRow(target.branchId, otherPart.masterId)
+      expect(own?.changeType).toBe('deleted')
+    })
+  })
+
+  describe('the structure of a change order', () => {
+    it.each(['add', 'remove'] as const)(
+      'refuses to %s a line whose child the caller may not open',
+      async (action) => {
+        const ownChild = await releasedPart(other, 'Other child', outsider)
+        const target = await eco(other, outsider)
+        const { workingCopyId } = await ChangeOrderService.addAffectedItem(
+          target.id,
+          { affectedItemId: otherPart.id, changeAction: 'revise' },
+          outsider.id,
+        )
+        const change = (child: PartRef) =>
+          as(outsider).post(`/change-orders/${target.id}/bom-changes`, {
+            parentItemId: otherPart.id,
+            childItemId: child.id,
+            action,
+          })
+        const lines = () =>
+          testDb.db
+            .select()
+            .from(itemRelationships)
+            .where(eq(itemRelationships.sourceId, workingCopyId!))
+
+        const response = await change(homePart)
+
+        expect.soft(response.status).toBe(403)
+        expectNothingOf(homePart, await response.text())
+        expect(await lines()).toEqual([])
+        // The setup is sound: a child of the design itself is accepted
+        expect((await change(ownChild)).status).toBe(
+          action === 'add' ? 201 : 200,
+        )
+      },
+    )
+
+    it('removes no line by id that joins items the caller may not open', async () => {
+      const child = await draftPart(home, 'Home child', engineer)
+      const line = takeFirst(
+        await testDb.db
+          .insert(itemRelationships)
+          .values({
+            sourceId: child.id,
+            targetId: homePart.id,
+            relationshipType: 'BOM',
+            quantity: '1',
+            createdBy: engineer.id,
+          })
+          .returning(),
+      )
+      const target = await eco(other, outsider)
+
+      const response = await as(outsider).delete(
+        `/change-orders/${target.id}/bom-changes?relationshipId=${line.id}`,
+      )
+
+      expect.soft(response.status).toBe(403)
+      const kept = await testDb.db
+        .select()
+        .from(itemRelationships)
+        .where(eq(itemRelationships.id, line.id))
+      expect(kept).toHaveLength(1)
+    })
+  })
+
+  describe('previewing affected items', () => {
+    it('says nothing about an item the caller may not open', async () => {
+      const target = await eco(other, outsider)
+
+      const response = await as(outsider).post(
+        `/change-orders/${target.id}/affected-items/preview`,
+        { itemIds: [otherPart.id, homePart.id] },
+      )
+
+      expect.soft(response.status).toBe(403)
+      expectNothingOf(homePart, await response.text())
+    })
+  })
+
+  it('an affected item is listed under its own master, whatever master the request names', async () => {
+    const target = await eco(other, both)
+
+    const response = await as(both).post(
+      `/change-orders/${target.id}/affected-items`,
+      {
+        affectedItemId: otherPart.id,
+        affectedItemMasterId: homePart.masterId,
+        changeAction: 'revise',
+      },
+    )
+
+    expect(response.status).toBe(201)
+    const listed = await testDb.db
+      .select({ masterId: changeOrderAffectedItems.affectedItemMasterId })
+      .from(changeOrderAffectedItems)
+      .where(eq(changeOrderAffectedItems.changeOrderId, target.id))
+    expect(listed).toEqual([{ masterId: otherPart.masterId }])
+  })
+
+  // ==========================================================================
+  // Rebase and pull work on a branch, never on main itself
+  // ==========================================================================
+
+  it.each([
+    ['rebase', 'newBaseItemId'],
+    ['pull-from-main', 'mainItemId'],
+  ])('%s writes no working copy onto main', async (action, idField) => {
+    const main = (await branchRow(home.mainBranchId, homePart.masterId))!
+    const before = await footprint(homePart.masterId)
+
+    const response = await as(engineer).post(
+      `/branch-items/${main.id}/${action}`,
+      { [idField]: homePart.id },
+    )
+
+    expectRefused(response)
+    expect(await footprint(homePart.masterId)).toEqual(before)
+  })
+
+  it('skipping a conflict waits for a checkout another user holds', async () => {
+    const target = await eco(home, engineer)
+    await checkout(engineer, homePart, target.branchId)
+    const before = await footprint(homePart.masterId)
+
+    const skip = (user: TestUser) =>
+      as(user).post(`/change-orders/${target.id}/resolve-conflicts`, {
+        resolutions: [{ itemId: homePart.masterId, resolution: 'skip' }],
+      })
+    const outcome = async (response: Response) =>
+      ((await response.json()) as { data: { success: boolean } }).data.success
+
+    expect.soft(await outcome(await skip(colleague))).toBe(false)
+    expect(await footprint(homePart.masterId)).toEqual(before)
+
+    expect(await outcome(await skip(engineer))).toBe(true)
+    expect(await branchRow(target.branchId, homePart.masterId)).toBeUndefined()
+  })
+
+  // ==========================================================================
+  // A change order that already holds another design's item
+  // ==========================================================================
+
+  describe('a change order that already holds an item of another design', () => {
+    async function withOwnWork(scopes: Array<Scope>, by: TestUser) {
+      const id = await changeOrder(scopes, by)
+      const target = { id, branchId: await branchOf(id, other) }
+      await checkout(by, otherPart, target.branchId)
+      await CheckoutService.checkin(otherPart.masterId, target.branchId, by.id)
+      return target
+    }
+
+    it.each(['modified', 'added', 'deleted'] as const)(
+      'is cleaned up by its owner before submit, and then releases (%s)',
+      async (changeType) => {
+        const target = await withOwnWork([other], outsider)
+        const { masterId } = await plantForeignRow(target, changeType)
+        const mainBefore = await branchRow(home.mainBranchId, masterId)
+
+        const removed = await as(outsider).delete(
+          `/change-orders/${target.id}/affected-items` +
+            `?itemMasterId=${masterId}&discardBranchChanges=true`,
+        )
+
+        expect(removed.status).toBe(200)
+        expect(await branchRow(target.branchId, masterId)).toBeUndefined()
+        expect((await transition(outsider, target.id, REVIEW)).status).toBe(200)
+        expect((await transition(outsider, target.id, APPROVED)).status).toBe(
+          200,
+        )
+        // Its own work went out; the other design never noticed
+        expect((await mainRow(other, otherPart)).id).not.toBe(otherPart.id)
+        expect(await branchRow(home.mainBranchId, masterId)).toEqual(mainBefore)
+        expect(await itemRow(homePart.id)).toMatchObject({
+          state: 'Released',
+          isCurrent: true,
+          isDeleted: false,
+        })
+      },
+    )
+
+    it.each([['Draft'], [REVIEW]])(
+      'is cancelled from %s by someone who reaches every design',
+      async (from) => {
+        const target = await withOwnWork([other], outsider)
+        if (from === REVIEW) {
+          expect((await transition(outsider, target.id, REVIEW)).status).toBe(
+            200,
+          )
+        }
+        await plantForeignRow(target, 'modified')
+        const before = await footprint(homePart.masterId)
+
+        // Its owner does not reach everything the change order touches
+        expect(
+          (await transition(outsider, target.id, 'Cancelled')).status,
+        ).toBe(403)
+        expect((await transition(admin, target.id, 'Cancelled')).status).toBe(
+          200,
+        )
+
+        expect(await workflowState(target.id)).toBe('Cancelled')
+        expect((await BranchService.getById(target.branchId))?.isArchived).toBe(
+          true,
+        )
+        expect(await footprint(homePart.masterId)).toEqual(before)
+        expect((await mainRow(other, otherPart)).id).toBe(otherPart.id)
+      },
+    )
+
+    it('releases none of its designs, not only the one whose branch holds it', async () => {
+      const target = await withOwnWork([home, other], both)
+      const homeBranch = await branchOf(target.id, home)
+      await checkout(both, homePart, homeBranch)
+      await CheckoutService.checkin(homePart.masterId, homeBranch, both.id)
+      expect((await transition(both, target.id, REVIEW)).status).toBe(200)
+      // One foreign row on each branch in turn, so that whichever design the
+      // release takes first, the other one is the one to refuse
+      const third = await releasedPart(home, 'Home cover', engineer)
+      const own = await releasedPart(other, 'Other cover', outsider)
+
+      for (const [branchId, part] of [
+        [target.branchId, third],
+        [homeBranch, own],
+      ] as const) {
+        const row = takeFirst(
+          await testDb.db
+            .insert(branchItems)
+            .values({
+              branchId,
+              itemMasterId: part.masterId,
+              currentItemId: part.id,
+              baseItemId: part.id,
+              // Never changed: no more than an old checkout
+              changeType: null,
+            })
+            .returning(),
+        )
+
+        expectRefused(await transition(both, target.id, APPROVED))
+
+        expect.soft(await workflowState(target.id)).toBe(REVIEW)
+        expect.soft((await mainRow(home, homePart)).id).toBe(homePart.id)
+        expect.soft((await mainRow(other, otherPart)).id).toBe(otherPart.id)
+        await testDb.db.delete(branchItems).where(eq(branchItems.id, row.id))
+      }
+
+      // The setup is sound: without either row it releases both
+      expect((await transition(both, target.id, APPROVED)).status).toBe(200)
+      expect((await mainRow(home, homePart)).id).not.toBe(homePart.id)
+      expect((await mainRow(other, otherPart)).id).not.toBe(otherPart.id)
+    })
+
+    it('tells its reader that part of it is out of reach', async () => {
+      const target = await withOwnWork([other], outsider)
+      const summary = async () => {
+        const response = await as(outsider).get(
+          `/change-orders/${target.id}/summary`,
+        )
+        expect(response.status).toBe(200)
+        return response.text()
+      }
+      const before = JSON.parse(await summary())
+      const planted = await plantForeignRow(target, 'modified')
+      // On the branch alone, so nothing in the listed scope gives it away
+      await testDb.db
+        .delete(changeOrderAffectedItems)
+        .where(
+          eq(changeOrderAffectedItems.affectedItemMasterId, planted.masterId),
+        )
+
+      const after = await summary()
+
+      expect(JSON.stringify(before)).toContain('"hasRestricted":false')
+      expect(after).toContain('"hasRestricted":true')
+      expectNothingOf(homePart, after)
+      // The conflict set names items of every design it covers
+      expect(
+        (await as(outsider).get(`/change-orders/${target.id}/conflicts`))
+          .status,
+      ).toBe(403)
     })
   })
 })

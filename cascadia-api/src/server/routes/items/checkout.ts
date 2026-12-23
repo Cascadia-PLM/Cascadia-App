@@ -4,14 +4,17 @@
 import { Hono } from 'hono'
 import { z } from 'zod'
 import { tagged } from '../../adapter'
+import { batchItemError } from './batch-refusal'
 import type { items } from '@/db/schema'
 import { NotFoundError, ValidationError } from '@/errors'
 import { ItemService } from '@/items/services/ItemService'
+import { getResourceType } from '@/items/item-type-resources'
 import { canEditOnMain } from '@/items/branch-protection'
 import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { apiHandler, created, jsonResponse } from '@/api/handler'
 import { requireBranchAccess, requireItemAccess } from '@/auth/access'
+import { requirePermission } from '@/auth/server'
 import {
   batchCheckinRequestSchema,
   batchCheckoutRequestSchema,
@@ -20,6 +23,21 @@ import {
 const adapt = tagged('Items')
 
 const app = new Hono()
+
+/**
+ * The role permission every route here that writes asks for: updating the
+ * item's own type, as saving it does.
+ *
+ * A checkout is the start of an edit. It takes a lock nobody else can then
+ * have, and on a released item it writes a working copy, so a caller who may
+ * not save the item may not take, return or cancel its checkout either.
+ */
+async function requireItemUpdate(
+  request: Request,
+  item: { itemType: string },
+): Promise<void> {
+  await requirePermission(request, getResourceType(item.itemType), 'update')
+}
 
 /** Body of the single-item checkout lifecycle routes. */
 const checkoutBranchBodySchema = z.object({
@@ -55,78 +73,82 @@ interface BatchCheckoutResult {
 app.post(
   '/batch-checkin',
   adapt(
-    apiHandler({ body: batchCheckinRequestSchema }, async ({ body, user }) => {
-      const { itemIds, branchId } = body
+    apiHandler(
+      { body: batchCheckinRequestSchema },
+      async ({ body, request, user }) => {
+        const { itemIds, branchId } = body
 
-      // Limit batch size to prevent abuse
-      if (itemIds.length > 100) {
-        throw new ValidationError('Batch size limited to 100 items')
-      }
-
-      // Verify branch exists and user has access
-      await requireBranchAccess(user.id, branchId)
-
-      const checkedIn: Array<{ itemId: string; masterId: string }> = []
-      const errors: Array<{
-        itemId: string
-        error: string
-        details?: string
-      }> = []
-
-      // Process each item
-      for (const itemId of itemIds) {
-        try {
-          // Get the item to retrieve masterId
-          const item = await ItemService.findById(itemId)
-          if (!item) {
-            errors.push({
-              itemId,
-              error: 'Item not found',
-            })
-            continue
-          }
-
-          if (!item.masterId) {
-            errors.push({
-              itemId,
-              error: 'Item has no masterId',
-            })
-            continue
-          }
-
-          // Check in the item (release checkout but keep changes)
-          await CheckoutService.checkin(item.masterId, branchId, user.id)
-
-          checkedIn.push({
-            itemId,
-            masterId: item.masterId,
-          })
-        } catch (error) {
-          errors.push({
-            itemId,
-            error: 'Failed to checkin item',
-            details: (error as Error).message,
-          })
+        // Limit batch size to prevent abuse
+        if (itemIds.length > 100) {
+          throw new ValidationError('Batch size limited to 100 items')
         }
-      }
 
-      const result: BatchCheckinResult = {
-        checkedIn,
-        errors,
-      }
+        // Verify branch exists and user has access
+        await requireBranchAccess(user.id, branchId)
 
-      // Return 207 Multi-Status if there are both successes and errors
-      // Return 200 OK if all succeeded
-      // Return 400 Bad Request if all failed
-      let status = 200
-      if (errors.length > 0 && checkedIn.length > 0) {
-        status = 207 // Multi-Status
-      } else if (errors.length > 0 && checkedIn.length === 0) {
-        status = 400
-      }
+        const checkedIn: Array<{ itemId: string; masterId: string }> = []
+        const errors: Array<{
+          itemId: string
+          error: string
+          details?: string
+        }> = []
 
-      return jsonResponse(result, status)
-    }),
+        // Process each item
+        for (const itemId of itemIds) {
+          try {
+            // Get the item to retrieve masterId
+            const item = await ItemService.findById(itemId)
+            if (!item) {
+              errors.push({
+                itemId,
+                error: 'Item not found',
+              })
+              continue
+            }
+            await requireItemAccess(user.id, itemId)
+            await requireItemUpdate(request, item)
+
+            if (!item.masterId) {
+              errors.push({
+                itemId,
+                error: 'Item has no masterId',
+              })
+              continue
+            }
+
+            // Check in the item (release checkout but keep changes)
+            await CheckoutService.checkin(item.masterId, branchId, user.id)
+
+            checkedIn.push({
+              itemId,
+              masterId: item.masterId,
+            })
+          } catch (error) {
+            errors.push({
+              itemId,
+              ...batchItemError(error, 'Failed to checkin item'),
+            })
+          }
+        }
+
+        const result: BatchCheckinResult = {
+          checkedIn,
+          errors,
+        }
+
+        // Return 207 Multi-Status if there are both successes and errors
+        // Return 200 OK if all succeeded
+        // Return 400 Bad Request if all failed
+        let status = 200
+        if (errors.length > 0 && checkedIn.length > 0) {
+          status = 207 // Multi-Status
+        } else if (errors.length > 0 && checkedIn.length === 0) {
+          status = 400
+        }
+
+        return jsonResponse(result, status)
+      },
+    ),
   ),
 )
 
@@ -134,96 +156,100 @@ app.post(
 app.post(
   '/batch-checkout',
   adapt(
-    apiHandler({ body: batchCheckoutRequestSchema }, async ({ body, user }) => {
-      const { itemIds, branchId } = body
+    apiHandler(
+      { body: batchCheckoutRequestSchema },
+      async ({ body, request, user }) => {
+        const { itemIds, branchId } = body
 
-      // Limit batch size to prevent abuse
-      if (itemIds.length > 100) {
-        throw new ValidationError('Batch size limited to 100 items')
-      }
-
-      // Verify branch exists and user has access
-      await requireBranchAccess(user.id, branchId)
-
-      const checkedOut: Array<{
-        itemId: string
-        masterId: string
-        branchItemId: string
-      }> = []
-      const errors: Array<{
-        itemId: string
-        error: string
-        details?: string
-      }> = []
-
-      // Process each item
-      for (const itemId of itemIds) {
-        try {
-          // Get the item to retrieve masterId
-          const item = await ItemService.findById(itemId)
-          if (!item) {
-            errors.push({
-              itemId,
-              error: 'Item not found',
-            })
-            continue
-          }
-
-          if (!item.masterId) {
-            errors.push({
-              itemId,
-              error: 'Item has no masterId',
-            })
-            continue
-          }
-
-          // Released items get a branch working copy up front, same as the
-          // single-item checkout route — edits must never target the shared
-          // released row, and the copy lands in the change order's reviewed
-          // scope (or is refused once that scope is locked).
-          await CheckoutService.ensureRevisionWorkingCopy(
-            item as unknown as typeof items.$inferSelect,
-            branchId,
-            user.id,
-          )
-
-          // Checkout the item
-          const branchItem = await CheckoutService.checkout(
-            { itemMasterId: item.masterId, branchId },
-            user.id,
-          )
-
-          checkedOut.push({
-            itemId,
-            masterId: item.masterId,
-            branchItemId: branchItem.id,
-          })
-        } catch (error) {
-          errors.push({
-            itemId,
-            error: 'Failed to checkout item',
-            details: (error as Error).message,
-          })
+        // Limit batch size to prevent abuse
+        if (itemIds.length > 100) {
+          throw new ValidationError('Batch size limited to 100 items')
         }
-      }
 
-      const result: BatchCheckoutResult = {
-        checkedOut,
-        errors,
-      }
+        // Verify branch exists and user has access
+        await requireBranchAccess(user.id, branchId)
 
-      // Return 207 Multi-Status if there are both successes and errors
-      // Return 201 Created if all succeeded
-      // Return 400 Bad Request if all failed
-      let status = 201
-      if (errors.length > 0 && checkedOut.length > 0) {
-        status = 207 // Multi-Status
-      } else if (errors.length > 0 && checkedOut.length === 0) {
-        status = 400
-      }
+        const checkedOut: Array<{
+          itemId: string
+          masterId: string
+          branchItemId: string
+        }> = []
+        const errors: Array<{
+          itemId: string
+          error: string
+          details?: string
+        }> = []
 
-      return jsonResponse(result, status)
-    }),
+        // Process each item
+        for (const itemId of itemIds) {
+          try {
+            // Get the item to retrieve masterId
+            const item = await ItemService.findById(itemId)
+            if (!item) {
+              errors.push({
+                itemId,
+                error: 'Item not found',
+              })
+              continue
+            }
+            await requireItemAccess(user.id, itemId)
+            await requireItemUpdate(request, item)
+
+            if (!item.masterId) {
+              errors.push({
+                itemId,
+                error: 'Item has no masterId',
+              })
+              continue
+            }
+
+            // Released items get a branch working copy up front, same as the
+            // single-item checkout route — edits must never target the shared
+            // released row, and the copy lands in the change order's reviewed
+            // scope (or is refused once that scope is locked).
+            await CheckoutService.ensureRevisionWorkingCopy(
+              item as unknown as typeof items.$inferSelect,
+              branchId,
+              user.id,
+            )
+
+            // Checkout the item
+            const branchItem = await CheckoutService.checkout(
+              { itemMasterId: item.masterId, branchId },
+              user.id,
+            )
+
+            checkedOut.push({
+              itemId,
+              masterId: item.masterId,
+              branchItemId: branchItem.id,
+            })
+          } catch (error) {
+            errors.push({
+              itemId,
+              ...batchItemError(error, 'Failed to checkout item'),
+            })
+          }
+        }
+
+        const result: BatchCheckoutResult = {
+          checkedOut,
+          errors,
+        }
+
+        // Return 207 Multi-Status if there are both successes and errors
+        // Return 201 Created if all succeeded
+        // Return 400 Bad Request if all failed
+        let status = 201
+        if (errors.length > 0 && checkedOut.length > 0) {
+          status = 207 // Multi-Status
+        } else if (errors.length > 0 && checkedOut.length === 0) {
+          status = 400
+        }
+
+        return jsonResponse(result, status)
+      },
+    ),
   ),
 )
 
@@ -233,7 +259,7 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof checkoutBranchBodySchema>>(
       { body: checkoutBranchBodySchema },
-      async ({ params, user, body }) => {
+      async ({ request, params, user, body }) => {
         // The body schema rejects first, but that 400 is decided by the body
         // alone — identical for any caller and any item id, so it discloses
         // nothing. With a valid body, whether the item in the path is
@@ -248,6 +274,7 @@ app.post(
         if (!item) {
           throw new NotFoundError('Item', params.id)
         }
+        await requireItemUpdate(request, item)
 
         // Check access to branch/design
         await requireBranchAccess(user.id, branchId)
@@ -266,7 +293,7 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof checkoutBranchBodySchema>>(
       { body: checkoutBranchBodySchema },
-      async ({ params, user, body }) => {
+      async ({ request, params, user, body }) => {
         // The body schema rejects first, but that 400 is decided by the body
         // alone — identical for any caller and any item id, so it discloses
         // nothing. With a valid body, whether the item in the path is
@@ -281,6 +308,7 @@ app.post(
         if (!item) {
           throw new NotFoundError('Item', params.id)
         }
+        await requireItemUpdate(request, item)
 
         // Check access to branch/design
         await requireBranchAccess(user.id, branchId)
@@ -336,7 +364,7 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof checkoutBranchBodySchema>>(
       { body: checkoutBranchBodySchema },
-      async ({ params, user, body }) => {
+      async ({ request, params, user, body }) => {
         // The body schema rejects first, but that 400 is decided by the body
         // alone — identical for any caller and any item id, so it discloses
         // nothing. With a valid body, whether the item in the path is
@@ -351,6 +379,7 @@ app.post(
         if (!item) {
           throw new NotFoundError('Item', params.id)
         }
+        await requireItemUpdate(request, item)
 
         // Check access to branch/design
         await requireBranchAccess(user.id, branchId)
@@ -479,6 +508,7 @@ app.delete(
       if (!item) {
         throw new NotFoundError('Item', params.id)
       }
+      await requireItemUpdate(request, item)
 
       // Check access to branch/design (parity with the other checkout routes)
       await requireBranchAccess(user.id, branchId)

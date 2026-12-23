@@ -86,6 +86,7 @@ import {
   itemRelationships,
   items,
 } from '@/db/schema/items'
+import { takeFirst } from '@/db/take-first'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -469,6 +470,40 @@ describe('AI write tools — program isolation', () => {
 
       expect(await footprint(memberPart.masterId)).toEqual(before)
       expect(await branchesOfDesign()).toEqual(branchesBefore)
+    })
+
+    it('create_change_order is refused whole for a design the caller may not open', async () => {
+      const branchesBefore = await branchesOfDesign()
+
+      const response = await call(createChangeOrderHandler, {
+        name: 'Reaches too far',
+        changeType: 'ECO',
+        designIds: [outsiderDesignId, designCode],
+      })
+
+      expect.soft(response.success).toBe(false)
+      expect(await branchesOfDesign()).toEqual(branchesBefore)
+    })
+
+    it('update_item describes no item the caller may not open, in a preview or a suggestion', async () => {
+      const { itemNumber } = takeFirst(
+        await testDb.db
+          .select({ itemNumber: items.itemNumber })
+          .from(items)
+          .where(eq(items.id, memberPart.id)),
+      )
+
+      for (const changeOrderId of [undefined, outsiderChangeOrderId]) {
+        const answer = (await updateItemHandler(
+          { itemId: memberPart.id, name: 'Renamed', changeOrderId },
+          ctx(outsider),
+        )) as WriteEnvelope
+
+        expect.soft(answer.success).toBe(false)
+        expect(answer.confirmationToken).toBeUndefined()
+        expect(JSON.stringify(answer)).not.toContain(itemNumber)
+        expect(JSON.stringify(answer)).not.toContain('Released Bracket')
+      }
     })
 
     it('update_item writes nothing to a change order the caller may not open', async () => {

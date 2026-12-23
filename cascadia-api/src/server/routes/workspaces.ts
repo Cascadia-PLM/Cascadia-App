@@ -10,10 +10,15 @@ import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import { db } from '@/db'
 import { branchItems, designs, items } from '@/db/schema'
 import { BranchService } from '@/services/BranchService'
+import { assertBranchHoldsOwnItems } from '@/services/design-boundary'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { apiHandler, created } from '@/api/handler'
-import { requireBranchAccess, requireDesignAccess } from '@/auth/access'
+import {
+  requireBranchAccess,
+  requireChangeOrderAccess,
+  requireDesignAccess,
+} from '@/auth/access'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 
 const adapt = tagged('Workspaces')
@@ -299,6 +304,7 @@ function convertToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
         if (counts.total === 0) {
           throw new ValidationError('Workspace has no items to convert')
         }
+        await assertBranchHoldsOwnItems([workspace.id])
 
         // TODO: route this through `ChangeOrderService.create`, which is the
         // one door for change orders — it takes the designs and refuses to
@@ -384,6 +390,8 @@ function mergeToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
         user,
       }) => {
         const workspace = await requireOwnedWorkspace(user.id, params.id)
+        // The change order is named in the body, so nothing has judged it yet
+        await requireChangeOrderAccess(user.id, changeOrderId)
 
         const changeOrder = await ItemService.findById(changeOrderId)
         if (!changeOrder || changeOrder.itemType !== 'ChangeOrder') {

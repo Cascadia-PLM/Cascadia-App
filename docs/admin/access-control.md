@@ -296,6 +296,16 @@ Two convenience functions in `cascadia-api/src/auth/access.ts` enforce design an
 
 These functions are used by API routes handling design and branch operations.
 
+An item has its own, `requireItemAccess` and `requireItemsAccess`, and an item a
+request names in its **body** is checked with them exactly like one in the path.
+In a batch each item is judged for itself: a refused item is one entry in
+`errors` that says access was denied and nothing else about it, and the rest of
+the batch goes on.
+
+Checking an item out, checking it in and cancelling a checkout need the role
+permission to `update` that item's type, as saving it does. So do a rebase and a
+pull from main.
+
 ## There is no per-item-type permission configuration
 
 Access to an item type is granted by giving a role a permission on the

@@ -3,6 +3,7 @@
 
 import { Hono } from 'hono'
 import { tagged } from '../../adapter'
+import { batchItemError } from './batch-refusal'
 import type { ResourceType } from '@cascadia/commons/auth/permissions'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import { requirePermission } from '@/auth/server'
@@ -10,7 +11,11 @@ import { ValidationError } from '@/errors'
 import { getResourceType } from '@/items/item-type-resources'
 import { ItemService } from '@/items/services/ItemService'
 import { apiHandler, jsonResponse } from '@/api/handler'
-import { requireBranchAccess, requireDesignAccess } from '@/auth/access'
+import {
+  requireBranchAccess,
+  requireDesignAccess,
+  requireItemAccess,
+} from '@/auth/access'
 import { batchCreateRequestSchema } from '@/api'
 import {
   batchDeleteRequestSchema,
@@ -225,6 +230,8 @@ app.post(
               continue
             }
 
+            await requireItemAccess(userId, itemId)
+
             // Delete the item on the branch
             await ItemService.deleteOnBranch(
               item.masterId,
@@ -240,8 +247,7 @@ app.post(
           } catch (error) {
             errors.push({
               id: itemId,
-              error: 'Failed to delete item',
-              details: (error as Error).message,
+              ...batchItemError(error, 'Failed to delete item'),
             })
           }
         }

@@ -14,7 +14,12 @@ import { assertBranchHoldsOwnItems } from '@/services/design-boundary'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { apiHandler, created } from '@/api/handler'
-import { requireBranchAccess, requireChangeOrderAccess } from '@/auth/access'
+import { AccessControlService } from '@/auth/AccessControlService'
+import {
+  requireBranchAccess,
+  requireChangeOrderAccess,
+  requireDesignAccess,
+} from '@/auth/access'
 import { requireDesignUpdateAuthority } from '@/auth/design-authority'
 import { requireKeyScope } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
@@ -209,11 +214,11 @@ app.get(
         },
       },
       async ({ params, user }) => {
-        await requireWorkspace(user.id, params.id)
+        const workspace = await requireWorkspace(user.id, params.id)
 
         // COALESCE so a row staged as deleted (currentItemId cleared) still
         // resolves the item it deletes instead of joining to nothing
-        const workspaceItems = await db
+        const rows = await db
           .select({
             id: branchItems.id,
             itemId: branchItems.currentItemId,
@@ -226,6 +231,7 @@ app.get(
             changeType: branchItems.changeType,
             checkedOutBy: branchItems.checkedOutBy,
             checkedOutAt: branchItems.checkedOutAt,
+            designId: items.designId,
           })
           .from(branchItems)
           .leftJoin(
@@ -233,6 +239,32 @@ app.get(
             sql`${items.id} = coalesce(${branchItems.currentItemId}, ${branchItems.baseItemId})`,
           )
           .where(eq(branchItems.branchId, params.id))
+
+        // An item of another design has no business here, and only a database
+        // from an earlier version can hold one. It is listed so that the owner
+        // can take it out, and named only to a reader of its own design.
+        const readable = await AccessControlService.getAccessibleDesignIds(
+          user.id,
+        )
+        const workspaceItems = rows.map(({ designId, ...row }) => {
+          const otherDesign = !!row.itemType && designId !== workspace.designId
+          const withheld =
+            otherDesign &&
+            readable !== null &&
+            !(designId && readable.includes(designId))
+          return withheld
+            ? {
+                ...row,
+                itemId: null,
+                itemNumber: null,
+                itemName: null,
+                itemType: null,
+                revision: null,
+                state: null,
+                otherDesign,
+              }
+            : { ...row, otherDesign }
+        })
 
         return { items: workspaceItems }
       },

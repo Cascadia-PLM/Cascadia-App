@@ -153,6 +153,7 @@ rule is widest for reading and narrowest for acting:
 | **Reading** it                             | Reach to **any one** linked design. What you cannot reach is redacted, and `hasRestricted` says something was withheld -- never how much, or whose. |
 | **Voting** on it                           | Membership with `canApproveEco` in the program of **every** design it changes. Approving half a change order is not a thing.                        |
 | **Advancing** it (submit, release, cancel) | Reach to **every** design it changes.                                                                                                               |
+| **Deleting** it                            | Reach to **every** design it changes, as for cancelling: its branches go with it.                                                                   |
 
 The designs a change order _changes_ are the ones it links, those of the items
 on its branches and those of its affected items (`designsChangedBy`). For a
@@ -167,6 +168,24 @@ may legally declare a releasing transition requiring no votes at all -- so the
 reach check is the gate. Submit is included because it locks the ECO's scope;
 unlike the other two it is reversible, since rework back to an initial state
 clears the lock again.
+
+Taking one item out of a change order acts on one design, and is asked about
+that one: reach to the design of the branch that holds the item's changes, or to
+the item's own design when no branch of the change order holds any. It takes the
+item off that branch, so it is refused (`423`) while another user has the item
+checked out there.
+
+What a release would do -- the preview, the conflict list and its reviews, the
+branch history -- is read by the first row of the table: only what lies in
+designs you may open is listed, with `hasRestricted: true` when something is
+left out. The verdicts are not cut down with it. `canRelease`,
+`hasBlockingConflicts` and the conflict counts always speak for the whole change
+order, and when what stops the release is not yours to see, one neutral sentence
+in `validationIssues` says so. A line that names an item you may not open is
+left out the same way. The impact report and the risks drawn from it cannot be
+cut that way, because their sentences name items of any design, so they need
+reach to every design the change order changes. The one place for these rules is
+`cascadia-api/src/items/change-order-visibility.ts`.
 
 Designs outside any program (Library and Unassigned) are reachable by everyone,
 so they never make an ECO unadvanceable. Cross-program authority bypasses all

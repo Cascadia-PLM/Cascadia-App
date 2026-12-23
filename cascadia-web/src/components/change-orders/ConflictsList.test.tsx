@@ -140,6 +140,32 @@ describe('settling a line both change orders changed', () => {
   const submit = (dialog: HTMLElement) =>
     fireEvent.click(within(dialog).getByRole('button', { name: /^Resolve/ }))
 
+  it('counts a conflict it may not list, and says that it does', async () => {
+    apiFetch.mockResolvedValue({
+      data: {
+        hasConflicts: true,
+        hasBlockingConflicts: true,
+        conflicts: [],
+        checkedAt: new Date(0),
+        summary: {
+          total: 1,
+          errors: 1,
+          warnings: 0,
+          info: 0,
+          reviewedWarnings: 0,
+          unreviewedWarnings: 0,
+        },
+        hasRestricted: true,
+      },
+    })
+    show()
+
+    expect(
+      await screen.findByTestId('conflicts-restricted-notice'),
+    ).toBeTruthy()
+    expect(screen.queryByText(/no conflicts/i)).toBeNull()
+  })
+
   it('shows each line by its own name, with what either side made of it', async () => {
     const dialog = await openDialog()
 

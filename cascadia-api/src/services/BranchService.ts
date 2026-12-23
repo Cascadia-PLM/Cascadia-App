@@ -31,6 +31,7 @@ import { getMainProtectionSummary } from '../items/branch-protection'
 import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { releaseBranchLocks } from './checkout-locks'
+import { findForeignBranchItems } from './design-boundary'
 import type { CrossDesignReferenceToItem } from './CrossDesignReferenceService'
 import type { TransactionClient } from '../db'
 import type { BranchType } from '@cascadia/commons/versioning/branch-types'
@@ -396,6 +397,9 @@ export class BranchService {
    * The rows that only record branch bookkeeping about a draft go with it —
    * see `CrossDesignReferenceService.releaseReferencesToDeletedItems`.
    *
+   * An item of another design is not the workspace's to discard, whatever its
+   * row says. The row goes and the item stays as it is.
+   *
    * Everything it does is recorded, in its one transaction: a
    * `branch.archived` with the owner as actor, an `item.deleted` per draft it
    * discards, and an `item.checkout_cancelled` per lock it releases.
@@ -462,9 +466,18 @@ export class BranchService {
               ).map((r) => r.masterId)
             : [],
         )
+        const foreignMasters = new Set(
+          (await findForeignBranchItems([branchId], {}, tx)).map(
+            (row) => row.itemMasterId,
+          ),
+        )
 
         const itemIds = workspaceOnlyItems
-          .filter((bi) => !referencedMasters.has(bi.itemMasterId))
+          .filter(
+            (bi) =>
+              !referencedMasters.has(bi.itemMasterId) &&
+              !foreignMasters.has(bi.itemMasterId),
+          )
           .map((bi) => bi.currentItemId)
           .filter((id): id is string => id !== null)
 
@@ -485,6 +498,17 @@ export class BranchService {
           { branchId, designId: branch.designId },
           'checkout_cancelled',
         )
+
+        if (foreignMasters.size > 0) {
+          await tx
+            .delete(branchItems)
+            .where(
+              and(
+                eq(branchItems.branchId, branchId),
+                inArray(branchItems.itemMasterId, [...foreignMasters]),
+              ),
+            )
+        }
 
         // Delete the actual items — tracking rows first, then the rows they
         // point at, the order removeWorkspaceItem already keeps. Deleting the
@@ -567,11 +591,12 @@ export class BranchService {
    * An 'added' row is a draft that exists nowhere else: removing it deletes
    * the draft item itself — unless a change order has since adopted the
    * master, in which case only the branch row goes and the item survives for
-   * the ECO. For every other row only the branch row is removed: the
-   * workspace stops overriding the item and it resolves to its released
-   * version again. A modified row's working copy is left behind unreferenced,
-   * exactly as deleteWorkspaceBranch leaves it; working revisions never
-   * resolve outside their branch, so it is inert.
+   * the ECO, or it belongs to another design, whose item it is to keep. For
+   * every other row only the branch row is removed: the workspace stops
+   * overriding the item and it resolves to its released version again. A
+   * modified row's working copy is left behind unreferenced, exactly as
+   * deleteWorkspaceBranch leaves it; working revisions never resolve outside
+   * their branch, so it is inert.
    *
    * A draft another design still references is not removed: the removal is
    * refused with nothing written, as deleteWorkspaceBranch refuses, and the
@@ -633,8 +658,13 @@ export class BranchService {
               )
               .limit(1)
           ).length > 0
+        const foreign =
+          (await findForeignBranchItems([branchId], { itemMasterId }, tx))
+            .length > 0
         const draftId =
-          row.changeType === 'added' && !adopted ? row.currentItemId : null
+          row.changeType === 'added' && !adopted && !foreign
+            ? row.currentItemId
+            : null
 
         // Before anything writes: a refusal returns and the transaction
         // commits, so nothing may have been written by then.

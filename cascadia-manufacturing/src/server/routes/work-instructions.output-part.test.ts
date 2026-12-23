@@ -18,8 +18,10 @@
  *  - the output attachment cannot be detached, which would strand the WI in a
  *    design nothing justifies
  *  - a WI is editable on a protected main, where an ECO-controlled type is not
+ *  - the output part never carries the WI into another design while a branch
+ *    besides main tracks it, or into one its editor cannot open
  *
- * Run: npx vitest run cascadia-api/src/server/routes/work-instructions.output-part.test.ts
+ * Run: npx vitest run cascadia-manufacturing/src/server/routes/work-instructions.output-part.test.ts
  */
 
 import {
@@ -39,10 +41,12 @@ import itemsRoutes from '@/server/routes/items'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { ItemService } from '@/items/services/ItemService'
+import { BranchService } from '@/services/BranchService'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
-import { items, programMembers, programs } from '@/db/schema'
+import { branches, items, programMembers, programs } from '@/db/schema'
 import { workInstructionPartAttachments } from '@/db/schema/manufacturing'
 import { takeFirst } from '@/db/take-first'
 
@@ -56,6 +60,7 @@ describe('work instruction output part', () => {
 
   let admin: TestUser
   let cookie: string
+  let programId: string
   let designId: string
   let otherDesignId: string
 
@@ -83,8 +88,9 @@ describe('work instruction output part', () => {
         })
         .returning(),
     )
+    programId = program.id
     await testDb.db.insert(programMembers).values({
-      programId: program.id,
+      programId,
       userId: admin.id,
       role: 'engineer',
     })
@@ -134,10 +140,15 @@ describe('work instruction output part', () => {
     )
   }
 
-  function request(path: string, method: string, body?: unknown) {
+  function request(
+    path: string,
+    method: string,
+    body?: unknown,
+    asCookie = cookie,
+  ) {
     return app.request(path, {
       method,
-      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      headers: { 'Content-Type': 'application/json', Cookie: asCookie },
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   }
@@ -284,5 +295,146 @@ describe('work instruction output part', () => {
       { title: 'Torque to 25 ft-lbs' },
     )
     expect(step.status).toBe(201)
+  })
+
+  describe('re-pointed from where it may not move', () => {
+    const partsOf = (workInstructionId: string) =>
+      `/api/v1/work-instructions/${workInstructionId}/parts`
+
+    /** Its output parts and its design: the two halves that move together. */
+    async function standing(workInstructionId: string) {
+      return {
+        outputs: (await outputAttachments(workInstructionId)).map(
+          (row) => row.partId,
+        ),
+        designId: (await ItemService.findById(workInstructionId))?.designId,
+      }
+    }
+
+    async function attach(workInstructionId: string, partId: string) {
+      await testDb.db.insert(workInstructionPartAttachments).values({
+        workInstructionId,
+        partId,
+        isOutput: false,
+        createdBy: admin.id,
+      })
+    }
+
+    it('asks for access to the part it names', async () => {
+      const output = await createPart('Own Output')
+      const wi = await createdWorkInstruction(output.id)
+
+      const engineer = (await insertTestUserWithRole(testDb.db, 'User')).user
+      await testDb.db.insert(programMembers).values({
+        programId,
+        userId: engineer.id,
+        role: 'engineer',
+      })
+      const asEngineer = `session=${(await SessionManager.createSession(engineer.id)).sessionToken}`
+
+      const elsewhere = await DesignService.create(
+        {
+          programId: takeFirst(
+            await testDb.db
+              .insert(programs)
+              .values({
+                name: 'WI Other Program',
+                code: `PROG-WI-OTHER-${Date.now()}`,
+                createdBy: admin.id,
+              })
+              .returning(),
+          ).id,
+          name: 'Out Of Reach',
+          code: `DESIGN-WI3-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        admin.id,
+      )
+      const unreadable = await createPart('Out Of Reach', elsewhere.id)
+      const attachments = () =>
+        testDb.db
+          .select()
+          .from(workInstructionPartAttachments)
+          .where(eq(workInstructionPartAttachments.workInstructionId, wi.id))
+
+      const attached = await request(
+        partsOf(wi.id),
+        'POST',
+        { partId: unreadable.id },
+        asEngineer,
+      )
+      expect(attached.status).toBe(403)
+      expect(await attachments()).toHaveLength(1)
+
+      // Attached by somebody who may open both, it is still not theirs to use
+      await attach(wi.id, unreadable.id)
+      for (const change of [{ inheritToMBOM: true }, { isOutput: true }]) {
+        const patched = await request(
+          partsOf(wi.id),
+          'PATCH',
+          { partId: unreadable.id, ...change },
+          asEngineer,
+        )
+        expect(patched.status).toBe(403)
+      }
+      expect(
+        (await attachments()).find((row) => row.partId === unreadable.id),
+      ).toMatchObject({ inheritToMBOM: false, isOutput: false })
+      expect(await standing(wi.id)).toEqual({
+        outputs: [output.id],
+        designId,
+      })
+    })
+
+    it.each(['workspace', 'change order'] as const)(
+      'stays in its design while a %s tracks it',
+      async (kind) => {
+        const output = await createPart('Tracked Output')
+        const sibling = await createPart('Same Design Output')
+        const foreign = await createPart('Other Design Output', otherDesignId)
+        const wi = await createdWorkInstruction(output.id)
+        const { masterId } = (await ItemService.findById(wi.id))!
+
+        const branch = await BranchService.createWorkspaceBranch(
+          designId,
+          admin.id,
+          'wi-output',
+        )
+        if (kind === 'change order') {
+          // Whatever kind of branch it is, and whoever put the row there
+          await testDb.db
+            .update(branches)
+            .set({ branchType: 'eco', name: 'eco/wi-output' })
+            .where(eq(branches.id, branch.id))
+        }
+        await CheckoutService.checkout(
+          { itemMasterId: masterId, branchId: branch.id },
+          admin.id,
+        )
+
+        for (const part of [sibling, foreign]) await attach(wi.id, part.id)
+
+        const across = await request(partsOf(wi.id), 'PATCH', {
+          partId: foreign.id,
+          isOutput: true,
+        })
+        expect(across.status).toBe(400)
+        expect(await standing(wi.id)).toEqual({
+          outputs: [output.id],
+          designId,
+        })
+
+        // The branch keeps it in the design, not from being edited
+        const within = await request(partsOf(wi.id), 'PATCH', {
+          partId: sibling.id,
+          isOutput: true,
+        })
+        expect(within.status).toBe(200)
+        expect(await standing(wi.id)).toEqual({
+          outputs: [sibling.id],
+          designId,
+        })
+      },
+    )
   })
 })

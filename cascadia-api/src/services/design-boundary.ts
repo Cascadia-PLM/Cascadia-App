@@ -16,6 +16,7 @@
  */
 
 import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
 import {
   branchItems,
@@ -62,11 +63,14 @@ export async function findForeignBranchItems(
   branchIds: Array<string>,
   options: { itemMasterId?: string } = {},
   client: Client = db,
-): Promise<Array<{ branchId: string; itemMasterId: string }>> {
+): Promise<
+  Array<{ branchId: string; branchType: string; itemMasterId: string }>
+> {
   if (branchIds.length === 0) return []
   return client
     .selectDistinct({
       branchId: branchItems.branchId,
+      branchType: branches.branchType,
       itemMasterId: branchItems.itemMasterId,
     })
     .from(branchItems)
@@ -87,6 +91,10 @@ export async function findForeignBranchItems(
 export const FOREIGN_BRANCH_ITEM =
   'The branch holds an item of another design, which cannot be changed from here. Remove it from the change order, or cancel the change order.'
 
+/** The same of a workspace, whose owner is the one to put it right. */
+const FOREIGN_WORKSPACE_ITEM =
+  'The workspace holds an item of another design, which cannot be changed from here. Remove it from the workspace, or delete the workspace. The item itself is not touched.'
+
 /**
  * Refuse to act on branches that already hold an item of another design —
  * all of their rows, or the one row of `itemMasterId`.
@@ -97,7 +105,13 @@ export async function assertBranchHoldsOwnItems(
   client: Client = db,
 ): Promise<void> {
   const foreign = await findForeignBranchItems(branchIds, options, client)
-  if (foreign.length > 0) throw new ValidationError(FOREIGN_BRANCH_ITEM)
+  const first = foreign.at(0)
+  if (!first) return
+  throw new ValidationError(
+    first.branchType === BRANCH_TYPES.workspace
+      ? FOREIGN_WORKSPACE_ITEM
+      : FOREIGN_BRANCH_ITEM,
+  )
 }
 
 /**

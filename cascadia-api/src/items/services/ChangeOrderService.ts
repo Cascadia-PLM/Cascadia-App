@@ -10,7 +10,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  ne,
   or,
   sql,
 } from 'drizzle-orm'
@@ -62,6 +61,7 @@ import {
   assertItemOfBranchDesign,
   designsChangedBy,
 } from '../../services/design-boundary'
+import { AccessControlService } from '../../auth/AccessControlService'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -355,7 +355,10 @@ export class ChangeOrderService {
     } catch (error) {
       // Undo the creation. The design-link rows cascade with the item, and the
       // delete archives the branches those links created in its transaction.
-      await ItemService.delete(changeOrder.id, userId).catch(() => {
+      // Not charged for its designs: a link may be what failed.
+      await ItemService.delete(changeOrder.id, userId, {
+        skipAccessCheck: true,
+      }).catch(() => {
         // The link or start failure is the error worth reporting; a cleanup
         // that also fails must not mask it.
       })
@@ -1540,6 +1543,7 @@ export class ChangeOrderService {
   static async removeAffectedItemByMasterId(
     changeOrderId: string,
     itemMasterId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await this.findExistingAffectedItem(
@@ -1552,7 +1556,7 @@ export class ChangeOrderService {
       })
     }
 
-    await this.removeAffectedItem(changeOrderId, affected.id, options)
+    await this.removeAffectedItem(changeOrderId, affected.id, userId, options)
   }
 
   /**
@@ -1560,6 +1564,11 @@ export class ChangeOrderService {
    *
    * Scoped to the owning change order: an affected-item row id alone is not
    * authority to delete it, and the caller must name the ECO it belongs to.
+   *
+   * Nor is opening the change order, which spans designs: the caller has to
+   * reach the design of each branch that holds the item, or the item's own
+   * design when none does. The branch's, so that whoever owns the branch can
+   * take out a row that names an item of a design they cannot open.
    *
    * Removing the paperwork does not remove the change. The merge releases
    * branch content (`branch_items.changeType`), not this table, so deleting
@@ -1570,11 +1579,16 @@ export class ChangeOrderService {
   static async removeAffectedItem(
     changeOrderId: string,
     affectedItemId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await db
-      .select()
+      .select({
+        itemMasterId: changeOrderAffectedItems.affectedItemMasterId,
+        designId: items.designId,
+      })
       .from(changeOrderAffectedItems)
+      .leftJoin(items, eq(items.id, changeOrderAffectedItems.affectedItemId))
       .where(
         and(
           eq(changeOrderAffectedItems.id, affectedItemId),
@@ -1592,74 +1606,132 @@ export class ChangeOrderService {
 
     await this.assertScopeOpen(changeOrderId, 'remove affected items')
 
+    // Resolved before the transaction, which must not wait for a second
+    // connection; asked in it, of the rows it has locked
+    const mayOpen = await this.designReach(userId)
+
     // Branch content for this master, across every branch this ECO owns
-    const designIdByBranch = new Map<string, string>()
-    for (const linked of await this.getChangeOrderDesigns(changeOrderId)) {
-      if (linked.branchId)
-        designIdByBranch.set(linked.branchId, linked.designId)
-    }
-    const changeOrderBranchIds = [...designIdByBranch.keys()]
+    const branchesOfChangeOrder = (
+      await this.getChangeOrderDesigns(changeOrderId)
+    ).flatMap(({ branchId, designId }) =>
+      branchId ? [{ id: branchId, designId }] : [],
+    )
 
     await db.transaction(async (tx) => {
       // The scope row and every tracking row for this master leave together.
-      // A null-change row still matters: it can carry the checkout that the
-      // user took before leaving the page, and leaving it behind keeps the ECO
-      // in the item's context picker even though the item is no longer in the
-      // reviewed scope.
-      const trackedRows =
-        affected.affectedItemMasterId && changeOrderBranchIds.length > 0
-          ? await tx
-              .select()
-              .from(branchItems)
-              .where(
-                and(
-                  inArray(branchItems.branchId, changeOrderBranchIds),
-                  eq(branchItems.itemMasterId, affected.affectedItemMasterId),
-                ),
-              )
-              .for('update')
-          : []
-
-      if (
-        trackedRows.some((row) => row.changeType !== null) &&
-        !options?.discardBranchChanges
-      ) {
-        throw new ValidationError(
-          'This item has unreleased changes on the ECO branch. Removing it from the ' +
-            'affected items list alone would leave those changes to release anyway. ' +
-            'Discard the branch changes explicitly to remove it.',
-          undefined,
-          { operation: 'removeAffectedItem', itemId: affectedItemId },
-        )
-      }
-
-      for (const trackedRow of trackedRows) {
-        // A lock on the change goes with it, recorded as a cancellation: the
-        // edits it guarded are being discarded.
-        const designId = designIdByBranch.get(trackedRow.branchId)
-        if (designId) {
-          await releaseBranchLocks(
-            tx,
-            {
-              branchId: trackedRow.branchId,
-              designId,
-              itemMasterIds: [trackedRow.itemMasterId],
-            },
-            'checkout_cancelled',
-          )
-        }
-
-        // Removing the item from an ECO means the branch no longer carries
-        // it. Resetting a revised row to changeType=null used to leave a
-        // baseline tracking row behind; VersionResolver then correctly saw a
-        // branch row and continued offering the removed ECO on the Part.
-        await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
+      const held = affected.itemMasterId
+        ? await this.discardBranchContent(tx, {
+            branches: branchesOfChangeOrder,
+            itemMasterId: affected.itemMasterId,
+            userId,
+            mayOpen,
+            keepChanges: !options?.discardBranchChanges,
+          })
+        : 0
+      if (held === 0 && affected.designId && !mayOpen(affected.designId)) {
+        throw new PermissionDeniedError('design', 'update')
       }
 
       await tx
         .delete(changeOrderAffectedItems)
         .where(eq(changeOrderAffectedItems.id, affectedItemId))
     })
+  }
+
+  /** Whether a user may open a design, answered without another query. */
+  private static async designReach(
+    userId: string,
+  ): Promise<(designId: string) => boolean> {
+    const accessible = await AccessControlService.getAccessibleDesignIds(userId)
+    if (accessible === null) return () => true
+    const designIds = new Set(accessible)
+    return (designId) => designIds.has(designId)
+  }
+
+  /**
+   * Take an item off the branches of a change order: the one place its branch
+   * content is discarded. Answers how many branches held it.
+   *
+   * Everything is decided on the rows as they are once locked, so nobody can
+   * check the item out, or change it, between the answer and the delete:
+   *
+   * - the caller has to reach the design of every branch that holds the item;
+   * - work somebody else has checked out is theirs until they let go of it;
+   * - changes on a branch go only when the caller asked for that.
+   *
+   * A row without a change is taken off as well. It can carry the checkout
+   * that the user took before leaving the page, and leaving it behind keeps
+   * the ECO in the item's context picker even though the item is no longer in
+   * the reviewed scope.
+   */
+  private static async discardBranchContent(
+    tx: TransactionClient,
+    {
+      branches: held,
+      itemMasterId,
+      userId,
+      mayOpen,
+      keepChanges = false,
+    }: {
+      branches: Array<{ id: string; designId: string }>
+      itemMasterId: string
+      userId: string
+      mayOpen: (designId: string) => boolean
+      keepChanges?: boolean
+    },
+  ): Promise<number> {
+    if (held.length === 0) return 0
+    const designIdByBranch = new Map(held.map((b) => [b.id, b.designId]))
+    const trackedRows = await tx
+      .select()
+      .from(branchItems)
+      .where(
+        and(
+          inArray(branchItems.branchId, [...designIdByBranch.keys()]),
+          eq(branchItems.itemMasterId, itemMasterId),
+        ),
+      )
+      .orderBy(asc(branchItems.id))
+      .for('update')
+
+    for (const row of trackedRows) {
+      if (!mayOpen(designIdByBranch.get(row.branchId)!)) {
+        throw new PermissionDeniedError('design', 'update')
+      }
+    }
+    if (trackedRows.some((r) => r.checkedOutBy && r.checkedOutBy !== userId)) {
+      throw new ResourceLockedError('Item', 'checked out by another user')
+    }
+    if (keepChanges && trackedRows.some((row) => row.changeType !== null)) {
+      throw new ValidationError(
+        'This item has unreleased changes on the ECO branch. Removing it from the ' +
+          'affected items list alone would leave those changes to release anyway. ' +
+          'Discard the branch changes explicitly to remove it.',
+        undefined,
+        { operation: 'removeAffectedItem', itemMasterId },
+      )
+    }
+
+    for (const trackedRow of trackedRows) {
+      // A lock on the change goes with it, recorded as a cancellation: the
+      // edits it guarded are being discarded.
+      await releaseBranchLocks(
+        tx,
+        {
+          branchId: trackedRow.branchId,
+          designId: designIdByBranch.get(trackedRow.branchId)!,
+          itemMasterIds: [trackedRow.itemMasterId],
+        },
+        'checkout_cancelled',
+      )
+
+      // Removing the item from an ECO means the branch no longer carries
+      // it. Resetting a revised row to changeType=null used to leave a
+      // baseline tracking row behind; VersionResolver then correctly saw a
+      // branch row and continued offering the removed ECO on the Part.
+      await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
+    }
+    return trackedRows.length
   }
 
   /**
@@ -1700,9 +1772,8 @@ export class ChangeOrderService {
     // so a resolution reaching one resolved a conflict nothing had reported,
     // on a branch that takes no more work: `skip` deleted its rows, and the
     // rebase arms rewrote its working copies.
-    const branchIds = (
-      await BranchService.listByChangeOrder(changeOrderId)
-    ).map((branch) => branch.id)
+    const liveBranches = await BranchService.listByChangeOrder(changeOrderId)
+    const branchIds = liveBranches.map((branch) => branch.id)
 
     const outcomes: Array<ConflictResolutionOutcome> = []
     for (const { itemId, resolution, fieldResolutions } of resolutions) {
@@ -1711,7 +1782,7 @@ export class ChangeOrderService {
           await this.skipConflictingItem(
             changeOrderId,
             itemId,
-            branchIds,
+            liveBranches,
             userId,
           )
         } else {
@@ -1754,25 +1825,9 @@ export class ChangeOrderService {
   private static async skipConflictingItem(
     changeOrderId: string,
     itemMasterId: string,
-    branchIds: Array<string>,
+    liveBranches: Array<{ id: string; designId: string }>,
     userId: string,
   ): Promise<void> {
-    const heldByAnother = await db
-      .select({ id: branchItems.id })
-      .from(branchItems)
-      .where(
-        and(
-          inArray(branchItems.branchId, branchIds),
-          eq(branchItems.itemMasterId, itemMasterId),
-          isNotNull(branchItems.checkedOutBy),
-          ne(branchItems.checkedOutBy, userId),
-        ),
-      )
-      .limit(1)
-    if (heldByAnother.length > 0) {
-      throw new ResourceLockedError('Item', 'checked out by another user')
-    }
-
     const affected = await db
       .select({ id: changeOrderAffectedItems.id })
       .from(changeOrderAffectedItems)
@@ -1786,7 +1841,7 @@ export class ChangeOrderService {
       .then((rows) => rows.at(0))
 
     if (affected) {
-      await this.removeAffectedItem(changeOrderId, affected.id, {
+      await this.removeAffectedItem(changeOrderId, affected.id, userId, {
         discardBranchChanges: true,
       })
       return
@@ -1797,15 +1852,15 @@ export class ChangeOrderService {
     // included. A completed change order takes no more changes.
     await this.assertEditable(changeOrderId)
 
-    if (branchIds.length === 0) return
-    await db
-      .delete(branchItems)
-      .where(
-        and(
-          inArray(branchItems.branchId, branchIds),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
+    const mayOpen = await this.designReach(userId)
+    await db.transaction((tx) =>
+      this.discardBranchContent(tx, {
+        branches: liveBranches,
+        itemMasterId,
+        userId,
+        mayOpen,
+      }),
+    )
   }
 
   /**

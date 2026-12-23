@@ -42,6 +42,8 @@ This is what puts a work instruction in a design at all, and it matters for more
 The output part is stored as the attachment row flagged `isOutput`, not as a column -- one fact in one place. A partial unique index (`wi_output_part_unique ... WHERE is_output`) enforces at most one per work instruction. Consequently:
 
 - `designId` and the output attachment always move together. Re-pointing the output part (`PATCH .../parts` with `isOutput: true`) moves the work instruction into the new part's design in the same transaction.
+- Attaching a part, as output or not, takes access to that part.
+- The move into another design is refused while a branch other than main tracks the work instruction (a validation error), and while somebody else has it checked out (`423`). A branch holds items of [its own design](./versioning.md#a-branch-holds-items-of-its-own-design) only, and that covers the change orders it has been released through as well: a work instruction that has one in its history stays in its design.
 - The output attachment cannot be detached; detaching it would strand the work instruction in a design nothing justifies. Point the output at another attached part instead.
 - Revision copies carry `isOutput` across (`copyChildren`), so a revised work instruction still has the attachment its design came from.
 - Attachments created by MBOM inheritance are never `isOutput` -- the MBOM twin is another part the procedure applies to, not the one it was authored against.

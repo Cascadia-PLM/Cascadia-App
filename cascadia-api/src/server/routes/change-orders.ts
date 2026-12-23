@@ -15,16 +15,21 @@ import { assertItemsModuleVisible } from '@/modules/visibility'
 import { requirePermission, requireRole } from '@/auth/server'
 import { ApprovalRegistry } from '@/lifecycles/approval-registry'
 import { assertNoUnknownKeys } from '@/api/strict-body'
+import {
+  branchGraphForViewer,
+  branchHistoryForViewer,
+  conflictReviewsForViewer,
+  conflictsForViewer,
+  findConflictForViewer,
+  releasePreviewForViewer,
+} from '@/items/change-order-visibility'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
 import { LifecycleService } from '@/services/LifecycleService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
-import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
-import { ConflictDetectionService } from '@/services/ConflictDetectionService'
 import { ConflictReviewService } from '@/services/ConflictReviewService'
-import { ChangeOrderBranchHistoryService } from '@/services/ChangeOrderBranchHistoryService'
 import { ChangeOrderStructureService } from '@/services/ChangeOrderStructureService'
 import { LifecycleDefinitionService } from '@/lifecycles/LifecycleDefinitionService'
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
@@ -65,11 +70,13 @@ const app = new Hono()
  * Assert the caller reaches the *whole* change order, not merely part of it.
  *
  * For the views that can be redacted — affected items, the design list, the
- * summary — a partial reader gets their share plus a flag. These are the ones
- * that cannot: an impact report and a conflict set are generated structures
- * that name items from every design the ECO touches, in shapes that grow as
- * the analysis grows. Redacting them field by field would be a guess about
- * what the next field contains, so they are refused whole instead.
+ * summary, the release preview, the conflicts — a partial reader gets their
+ * share plus a flag. This is for what cannot be done by halves: resolving
+ * conflicts across its designs, and the impact report with the risks it finds.
+ * The report is a generated structure that names items from every design the
+ * ECO touches, in shapes that grow as the analysis grows. Redacting it field
+ * by field would be a guess about what the next field contains, so it is
+ * refused whole instead.
  *
  * Not silent: the detail page already knows from `hasRestricted` that part of
  * this ECO is out of reach, so a refusal here reads as that same boundary
@@ -78,13 +85,14 @@ const app = new Hono()
 async function requireWholeChangeOrder(
   userId: string,
   changeOrderId: string,
+  action = 'read',
 ): Promise<void> {
   const { hasRestricted } = await requireChangeOrderAccess(
     userId,
     changeOrderId,
   )
   if (hasRestricted) {
-    throw new PermissionDeniedError('the whole change order', 'read')
+    throw new PermissionDeniedError('the whole change order', action)
   }
 }
 
@@ -438,6 +446,7 @@ app.delete(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'delete'] },
       async ({ params, user }) => {
+        // The whole of it, as `ItemService.delete` asks for a change order
         await requireChangeOrderAccess(user.id, params.id)
         await ItemService.delete(params.id, user.id)
         return { success: true }
@@ -651,7 +660,7 @@ app.delete(
           },
         },
       },
-      async ({ params, query }) => {
+      async ({ params, query, user }) => {
         const options = {
           discardBranchChanges: query.discardBranchChanges === 'true',
         }
@@ -660,6 +669,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItemByMasterId(
             params.id,
             query.itemMasterId,
+            user.id,
             options,
           )
         } else {
@@ -667,6 +677,7 @@ app.delete(
           await ChangeOrderService.removeAffectedItem(
             params.id,
             query.itemId!,
+            user.id,
             options,
           )
         }
@@ -1013,8 +1024,7 @@ app.get(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ params, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
-        return ChangeOrderBranchHistoryService.getTimeline(params.id)
+        return branchHistoryForViewer(params.id, user.id)
       },
     ),
   ),
@@ -1027,10 +1037,9 @@ app.get(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ request, params, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
         const url = new URL(request.url, 'http://localhost')
         const limitParam = url.searchParams.get('limit')
-        return ChangeOrderBranchHistoryService.getGraph(params.id, {
+        return branchGraphForViewer(params.id, user.id, {
           designId: url.searchParams.get('designId'),
           limit: limitParam ? parseInt(limitParam, 10) : undefined,
         })
@@ -1089,12 +1098,13 @@ app.get(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ params, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
-        const reviews = await ConflictReviewService.getReviewsForChangeOrder(
+        const { reviews, hasRestricted } = await conflictReviewsForViewer(
           params.id,
+          user.id,
         )
 
-        return reviews
+        // Beside the list, which has been all of `data` since v1
+        return Response.json({ data: reviews, hasRestricted })
       },
     ),
   ),
@@ -1115,20 +1125,16 @@ app.post(
           requireChangeOrderAccess(user.id, params.id),
       },
       async ({ body: parsed, params, user }) => {
-        // Get the current conflict to compute signature
-        const conflictResult =
-          await ConflictDetectionService.detectConflictsForChangeOrder(
-            params.id,
-          )
-
-        // Find the matching conflict
-        const conflict = conflictResult.conflicts.find((c) => {
-          const matchesMasterId = c.itemMasterId === parsed.itemMasterId
-          const matchesType = c.conflictType === parsed.conflictType
-          const matchesTheirChangeOrder =
-            (c.theirEcoId || null) === (parsed.theirEcoId || null)
-          return matchesMasterId && matchesType && matchesTheirChangeOrder
-        })
+        // The conflict as it is now, whose signature the review is of. One the
+        // reviewer may not be shown is no more there than one that is gone.
+        const conflict = await findConflictForViewer(
+          params.id,
+          user.id,
+          (c) =>
+            c.itemMasterId === parsed.itemMasterId &&
+            c.conflictType === parsed.conflictType &&
+            (c.theirEcoId || null) === (parsed.theirEcoId || null),
+        )
 
         if (!conflict) {
           throw new NotFoundError('Conflict')
@@ -1161,7 +1167,7 @@ app.delete(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'update'] },
       async ({ params, request, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
+        const { reviews } = await conflictReviewsForViewer(params.id, user.id)
         // Get review ID from query params
         const url = new URL(request.url)
         const reviewId = url.searchParams.get('reviewId')
@@ -1170,6 +1176,9 @@ app.delete(
           throw new ValidationError('reviewId query parameter required')
         }
 
+        if (!reviews.some((review) => review.id === reviewId)) {
+          throw new NotFoundError('Conflict review', reviewId)
+        }
         await ConflictReviewService.unmarkReview(reviewId, params.id)
 
         return { success: true }
@@ -1189,37 +1198,7 @@ app.get(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ params, user }) => {
-        await requireWholeChangeOrder(user.id, params.id)
-        const result =
-          await ConflictDetectionService.detectConflictsForChangeOrder(
-            params.id,
-          )
-
-        // Enrich conflicts with review status
-        const enrichedConflicts =
-          await ConflictReviewService.enrichConflictsWithReviewStatus(
-            params.id,
-            result.conflicts,
-          )
-
-        // Calculate reviewed/unreviewed counts for warnings
-        const warningConflicts = enrichedConflicts.filter(
-          (c) => c.severity === 'warning',
-        )
-        const reviewedWarnings = warningConflicts.filter(
-          (c) => c.isReviewed && !c.needsReReview,
-        ).length
-        const unreviewedWarnings = warningConflicts.length - reviewedWarnings
-
-        return {
-          ...result,
-          conflicts: enrichedConflicts,
-          summary: {
-            ...result.summary,
-            reviewedWarnings,
-            unreviewedWarnings,
-          },
-        }
+        return conflictsForViewer(params.id, user.id)
       },
     ),
   ),
@@ -1410,7 +1389,10 @@ app.get(
     apiHandler<{ id: string; itemId: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ params, request, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
+        const { hasRestricted } = await requireChangeOrderAccess(
+          user.id,
+          params.id,
+        )
         const { id: changeOrderId, itemId } = params
 
         // Get designId from query params
@@ -1421,11 +1403,14 @@ app.get(
           throw new ValidationError('designId query parameter is required')
         }
 
-        // Get the target item details
-        const item = await ItemService.findById(itemId)
-        if (!item) {
-          throw new NotFoundError('Item', itemId)
-        }
+        // The answer names the item, and then its ancestors in the design
+        // asked about. All of those are items of that one design, so they are
+        // the reader's to see together or not at all.
+        const item = await requireItemAccess(user.id, itemId)
+        const mayOpenDesign = await AccessControlService.canAccessDesign(
+          user.id,
+          designId,
+        )
 
         // Find ancestors within the design, as the change order's own branches
         // see it — a parent added to the assembly on this branch is a parent
@@ -1436,11 +1421,11 @@ app.get(
           .map((d) => d.branchId)
           .filter((id): id is string => id !== null)
 
-        const allAncestors = await ImpactAssessmentService.findAncestorChain(
-          itemId,
-          designId,
-          { branchIds: changeOrderBranchIds },
-        )
+        const allAncestors = mayOpenDesign
+          ? await ImpactAssessmentService.findAncestorChain(itemId, designId, {
+              branchIds: changeOrderBranchIds,
+            })
+          : []
 
         // Filter out ancestors already in this change order
         const affectedItems =
@@ -1478,6 +1463,7 @@ app.get(
           ancestors,
           releasedCount,
           draftCount,
+          hasRestricted: hasRestricted || !mayOpenDesign,
         }
       },
     ),
@@ -1494,12 +1480,7 @@ app.get(
   adapt(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
-      async ({ params, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
-        const preview = await ChangeOrderMergeService.previewMerge(params.id)
-
-        return preview
-      },
+      async ({ params, user }) => releasePreviewForViewer(params.id, user.id),
     ),
   ),
 )
@@ -1585,7 +1566,8 @@ app.get(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'read'] },
       async ({ params, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
+        // Part of the impact report, and read on the same terms
+        await requireWholeChangeOrder(user.id, params.id)
         const { id } = params
 
         const risks = await ChangeOrderService.getRisks(id)
@@ -1603,7 +1585,7 @@ app.post(
     apiHandler<{ id: string }>(
       { permission: ['change_orders', 'update'] },
       async ({ params, request, user }) => {
-        await requireChangeOrderAccess(user.id, params.id)
+        await requireWholeChangeOrder(user.id, params.id, 'update')
         const url = new URL(request.url)
         const riskId = url.searchParams.get('riskId')
 

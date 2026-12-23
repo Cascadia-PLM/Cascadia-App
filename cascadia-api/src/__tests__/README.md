@@ -174,6 +174,12 @@ and went flaky on its second full run.
 picking a number. `helpers/concurrent-db.race.test.ts` is the worked example —
 copy its shape for any later test that wants to assert overlap.
 
+For a check that is followed by a write, overlap by chance is not enough. Use
+`overtakenBy(write, caller)`: it keeps the transaction of `write` open until
+`caller` waits on a lock that it holds, commits it then, and answers how
+`caller` ended. No timing is involved, so the interleaving is the same on every
+run.
+
 ## Seeding shared tables
 
 Some tables (`workflow_definitions`, `item_type_configs`) are _not_ cleared

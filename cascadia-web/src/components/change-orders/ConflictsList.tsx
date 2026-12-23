@@ -59,6 +59,11 @@ interface EnrichedConflictDetectionResult extends Omit<
     reviewedWarnings: number
     unreviewedWarnings: number
   }
+  /**
+   * The list leaves out what lies in designs the reader may not open. The
+   * counts do not.
+   */
+  hasRestricted?: boolean
 }
 
 interface ConflictsListProps {
@@ -626,6 +631,16 @@ export function ConflictsList({
           </div>
         </CardContent>
       </Card>
+
+      {result.hasRestricted && (
+        <p
+          className="text-sm text-warning-fg"
+          data-testid="conflicts-restricted-notice"
+        >
+          Part of this change order lies in designs you cannot open. Conflicts
+          there are counted, and not listed.
+        </p>
+      )}
 
       {/* Conflicts List */}
       <div className="space-y-3">

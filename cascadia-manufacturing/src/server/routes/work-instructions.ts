@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import type { TransactionClient } from '@/db'
 import type { WorkInstruction } from '@/items/types/work-instruction'
 import type { StepContent } from '@/db/schema/manufacturing'
 import {
@@ -17,14 +19,14 @@ import { WorkOrderInstructionService } from '@/services/WorkOrderInstructionServ
 import { WorkInstructionChangeAlertService } from '@/services/WorkInstructionChangeAlertService'
 import { ParametricResolutionService } from '@/services/ParametricResolutionService'
 import { AssemblyModelResolutionService } from '@/services/AssemblyModelResolutionService'
-import { NotFoundError, ValidationError } from '@/errors'
+import { NotFoundError, ResourceLockedError, ValidationError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { workInstructionUpdateSchema } from '@/manufacturing/api-schemas'
 import { requireItemAccess } from '@/auth/access'
 import { db } from '@/db'
 import { takeFirst } from '@/db/take-first'
-import { items } from '@/db/schema'
+import { branchItems, branches, items } from '@/db/schema'
 import {
   workInstructionOperations,
   workInstructionPartAttachments,
@@ -130,6 +132,73 @@ async function requireEditableWorkInstruction(
     throw new NotFoundError('Work Instruction', itemId)
   }
   await ItemService.requireContentEditable(item, userId)
+}
+
+/**
+ * Bring a work instruction into the design its new output part lives in.
+ *
+ * A branch holds the items of its own design (`services/design-boundary`), so
+ * the instruction stays where it is while any branch besides main tracks it.
+ * Nor does it leave under somebody else's checkout.
+ *
+ * Both are read behind two locks. The one on the branch rows holds off a
+ * checkout of a row that is there, and the one on the instruction a row that is
+ * not yet: whoever puts it on a branch refers to it until they commit. The
+ * branch rows come first, the order in which a save and a release take the two.
+ */
+async function followOutputPart(
+  tx: TransactionClient,
+  workInstructionId: string,
+  designId: string,
+  userId: string,
+): Promise<void> {
+  const trackingRows = () =>
+    tx
+      .select({
+        branchType: branches.branchType,
+        checkedOutBy: branchItems.checkedOutBy,
+      })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .where(
+        inArray(
+          branchItems.itemMasterId,
+          tx
+            .select({ masterId: items.masterId })
+            .from(items)
+            .where(eq(items.id, workInstructionId)),
+        ),
+      )
+  await trackingRows().for('update', { of: branchItems })
+  const [workInstruction] = await tx
+    .select()
+    .from(items)
+    .where(eq(items.id, workInstructionId))
+    .for('update')
+  if (!workInstruction) {
+    throw new NotFoundError('Work Instruction', workInstructionId)
+  }
+  if (workInstruction.designId !== designId) {
+    const tracked = await trackingRows()
+    if (tracked.some((row) => row.branchType !== BRANCH_TYPES.main)) {
+      throw new ValidationError(
+        'This output part is in another design, and the work instruction cannot move there: a workspace or a change order of its own design holds it, or has held it. Choose an output part of the same design, or write a new instruction for this part.',
+      )
+    }
+    if (
+      tracked.some((row) => row.checkedOutBy && row.checkedOutBy !== userId)
+    ) {
+      throw new ResourceLockedError(
+        workInstruction.itemNumber,
+        'checked out by another user',
+      )
+    }
+  }
+
+  await tx
+    .update(items)
+    .set({ designId, modifiedBy: userId })
+    .where(eq(items.id, workInstructionId))
 }
 
 // GET /api/work-instructions/:id
@@ -645,6 +714,7 @@ app.post(
         body: partAttachSchema,
       },
       async ({ params, body: data, user }) => {
+        const part = await requireItemAccess(user.id, data.partId)
         await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify work instruction exists
@@ -656,17 +726,6 @@ app.post(
 
         if (!wi) {
           throw new NotFoundError('Work Instruction', params.id)
-        }
-
-        // Verify part exists and is of type Part
-        const [part] = await db
-          .select()
-          .from(items)
-          .where(eq(items.id, data.partId))
-          .limit(1)
-
-        if (!part) {
-          throw new NotFoundError('Part', data.partId)
         }
 
         if (part.itemType !== 'Part') {
@@ -724,6 +783,9 @@ app.patch(
         body: partAttachmentPatchSchema,
       },
       async ({ params, body: data, user }) => {
+        // Also the gate of the design the instruction moves into: it is this
+        // part's
+        const part = await requireItemAccess(user.id, data.partId)
         await requireEditableWorkInstruction(params.id, user.id)
 
         const [existing] = await db
@@ -770,14 +832,16 @@ app.patch(
           return { attachment: updated }
         }
 
-        const newOutputPart = await ItemService.findById(data.partId)
-        if (!newOutputPart?.designId) {
+        const { designId } = part
+        if (!designId) {
           throw new ValidationError(
             'The new output part is not in a design and cannot anchor a work instruction',
           )
         }
 
         const updated = await db.transaction(async (tx) => {
+          await followOutputPart(tx, params.id, designId, user.id)
+
           // Clear the incumbent first — the partial unique index allows only
           // one output attachment per work instruction at a time.
           await tx
@@ -795,11 +859,6 @@ app.patch(
             .set({ ...updateData, isOutput: true })
             .where(eq(workInstructionPartAttachments.id, existing.id))
             .returning()
-
-          await tx
-            .update(items)
-            .set({ designId: newOutputPart.designId, modifiedBy: user.id })
-            .where(eq(items.id, params.id))
 
           return row
         })

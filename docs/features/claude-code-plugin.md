@@ -9,7 +9,7 @@ skill, `cascadia:cad`, which has Claude:
    geometry
 3. show a plan of what is new, changed and reused, and wait for approval
 4. create or update the parts, store the files, write the BOM and make the 3D
-   viewer models
+   viewer models, on a change order where one is needed
 
 It works with STEP files from any CAD program, and has a section for 3D Builds,
 Claude's own CAD page. It adds nothing to the server: everything goes through
@@ -70,12 +70,41 @@ node claude-plugin/skills/cad/scripts/cascadia.mjs apply cascadia.json --approve
 refuses if anything has changed since, in the files or in Cascadia. After a
 failure, run `plan` again: it lists what is left to do.
 
+## Change orders
+
+Released parts, and protected designs, take changes only through a
+[change order](./change-management.md). The check-in file then names one:
+
+| To use               | Put in `cascadia.json`                              |
+| -------------------- | --------------------------------------------------- |
+| A new change order   | `"changeOrder": { "name": "...", "reason": "..." }` |
+| One that is open now | `"changeOrder": { "itemNumber": "ECO-000001" }`     |
+
+A new one is created as an ECO that covers the design, and its number is written
+into the file. To use another type, create it in Cascadia and give its number.
+
+The whole check-in goes on that change order's branch. The plan compares with
+what is on the branch, says which revision each part replaces, and points out
+parts that another open change order has too. The script checks the parts out
+while it writes, and checks them in afterwards. `main` does not change.
+
+**A person submits and approves the change order, in Cascadia.** The script has
+no command for it, and the skill tells Claude not to do it by any other route.
+With the default roles, a key from a `User` account can create a change order but
+not submit or approve one, so the server refuses it as well. Keys of the other
+editing roles can, which is one more reason to use an ordinary engineer's key.
+
+A change order takes no more check-ins once it is submitted. After its release,
+the next change needs another one.
+
 ## Limits
 
-- **No change orders yet.** A released part, or any part of a protected design,
-  is refused with a message that it needs a change order.
+- **One change order for each check-in.** To split work over two, use two
+  check-in files.
 - **BOM lines are never removed.** Lines that Cascadia has and the design does
-  not are listed for a person to deal with.
+  not are listed for a person to deal with. If a child is on several lines and
+  the total is wrong, the check-in is refused, because only a person knows which
+  line to change.
 - **Search covers item numbers and names**, not descriptions or materials.
 - **STEP leaves out mesh shapes.** Sculpted parts and imported STL files in a 3D
   Builds design have no geometry in Cascadia.

@@ -7,7 +7,7 @@
  *
  *   node cascadia.mjs designs
  *   node cascadia.mjs search "M5x16 socket head"
- *   node cascadia.mjs get PN-000123 [--out DIR]
+ *   node cascadia.mjs get PN-000123 [--out DIR] [--on ECO-000001]
  *   node cascadia.mjs plan cascadia.json
  *   node cascadia.mjs apply cascadia.json --approve CODE
  *
@@ -22,6 +22,10 @@
  * `apply` can be run again after a failure. It saves each new item number into
  * the check-in file as soon as the parts exist, so a second run carries on from
  * there instead of creating the parts twice.
+ *
+ * With a "changeOrder" in the check-in file, everything is compared with and
+ * written to that change order's branch, and `main` stays as it is. Submitting
+ * and approving a change order is a person's job: nothing here does either.
  */
 
 import { createHash } from 'node:crypto'
@@ -46,6 +50,7 @@ const PART_KEYS = new Set([
   'source',
   'bom',
 ])
+const CHANGE_ORDER_KEYS = new Set(['itemNumber', 'name', 'reason'])
 const PART_TYPES = new Set(['Manufacture', 'Purchase', 'Phantom', 'Software'])
 
 /** The import numbers its rows as a spreadsheet does: row 1 is the header. */
@@ -104,10 +109,12 @@ async function send(method, route, { query, json, form } = {}) {
     const body = await response.json().catch(() => null)
     const reason = body?.error?.message ?? response.statusText
     const details = body?.error?.details
-    throw new Stop(
+    const problem = new Stop(
       `${method} ${route} answered ${response.status}: ${reason}` +
         (details ? `\n${JSON.stringify(details, null, 2)}` : ''),
     )
+    problem.status = response.status
+    throw problem
   }
 }
 
@@ -160,24 +167,26 @@ async function searchParts(text) {
 }
 
 /**
- * The part with exactly this number. By column filter, not by search: a search
+ * The items with exactly this number. By column filter, not by search: a search
  * also finds longer numbers, and in an older Cascadia misses "AB.100/2".
  */
-async function findByNumber(itemNumber) {
+async function itemsNumbered(itemType, itemNumber) {
   const { items } = await api('GET', '/items', {
     query: {
-      itemType: 'Part',
+      itemType,
       columnFilters: JSON.stringify({ itemNumber }),
       limit: 500,
     },
   })
+  return items.filter((item) => item.itemNumber === itemNumber)
+}
+
+async function findByNumber(itemNumber) {
   const designs = await listDesigns()
-  const matches = items
-    .filter((item) => item.itemNumber === itemNumber)
-    .map((item) => ({
-      ...item,
-      designCode: designs.find((d) => d.id === item.designId)?.code,
-    }))
+  const matches = (await itemsNumbered('Part', itemNumber)).map((item) => ({
+    ...item,
+    designCode: designs.find((d) => d.id === item.designId)?.code,
+  }))
   if (matches.length > 1) {
     throw new Stop(
       `${itemNumber} is the number of more than one part: ` +
@@ -185,6 +194,17 @@ async function findByNumber(itemNumber) {
     )
   }
   return matches[0] ?? null
+}
+
+/** The version of a part that a branch of its design has, or null. */
+async function versionOn(branchName, itemId) {
+  try {
+    const query = { branch: branchName }
+    return (await api('GET', `/items/${itemId}`, { query })).item
+  } catch (error) {
+    if (error.status === 404) return null
+    throw error
+  }
 }
 
 const listDesigns = async () => (await api('GET', '/designs')).designs
@@ -214,6 +234,20 @@ async function readCheckIn(file) {
   if (typeof checkIn.design !== 'string') problems.push('"design" is missing')
   const parts = checkIn.parts ?? {}
   if (Object.keys(parts).length === 0) problems.push('"parts" is empty')
+  if (checkIn.changeOrder) {
+    const { itemNumber, name, reason } = checkIn.changeOrder
+    for (const field of Object.keys(checkIn.changeOrder)) {
+      if (!CHANGE_ORDER_KEYS.has(field)) {
+        problems.push(`changeOrder: unknown field "${field}"`)
+      }
+    }
+    if (!itemNumber && !(name && reason)) {
+      problems.push(
+        'changeOrder: needs "itemNumber" for one that exists, or "name" and ' +
+          '"reason" for a new one',
+      )
+    }
+  }
 
   for (const [key, part] of Object.entries(parts)) {
     for (const name of Object.keys(part)) {
@@ -331,6 +365,94 @@ function changedFields(part, item) {
   return changes
 }
 
+/**
+ * The change order a check-in goes on, or null when it names none. `branch` is
+ * where that change order keeps its version of the design; it is null before the
+ * change order exists and once it is closed, when `main` has the answer.
+ * `refusal` says why it takes no changes now.
+ */
+async function readChangeOrder(wanted, design) {
+  if (!wanted) return null
+  if (!wanted.itemNumber) {
+    return { ...wanted, isNew: true, branch: null, refusal: null }
+  }
+  const [item] = await itemsNumbered('ChangeOrder', wanted.itemNumber)
+  if (!item) {
+    throw new Stop(
+      `There is no change order ${wanted.itemNumber} that your key can see.`,
+    )
+  }
+  const { id, itemNumber, name, state } = item
+  const { instance } = await api('GET', `/change-orders/${id}/workflow`)
+  const { designs } = await api('GET', `/change-orders/${id}/designs`)
+  const branchId = designs.find((d) => d.designId === design.id)?.branchId
+  const branch = branchId
+    ? (await api('GET', `/branches/${branchId}`)).branch
+    : null
+
+  const known = { id, itemNumber, name, state, isNew: false }
+  if (instance?.completedAt) {
+    const refusal =
+      `${itemNumber} is closed (${state}). Put this on another change order: ` +
+      'an open one, or a new one with its own name and reason.'
+    return { ...known, branch: null, refusal }
+  }
+  let refusal = null
+  if (!branch) {
+    refusal = `${itemNumber} does not cover ${design.code}. Add the design to it in Cascadia first.`
+  } else if (instance?.scopeLocked || branch.isLocked) {
+    refusal = `${itemNumber} was submitted (${state}) and takes no more changes.`
+  }
+  return { ...known, branch, refusal }
+}
+
+/**
+ * Look up what a change order means for one changed part: whether it is on it
+ * already, who has it checked out there, and which others have it too.
+ */
+async function placeEntry(entry, branch) {
+  const route = `/items/${entry.item.id}`
+  const { branches } = await api('GET', `${route}/available-contexts`)
+  const holding = branches.filter((b) => b.exists && !b.isArchived)
+  entry.isOnChangeOrder = holding.some((b) => b.id === branch?.id)
+  entry.otherChangeOrders = holding
+    .filter((b) => b.branchType === 'eco' && b.id !== branch?.id)
+    .map((b) => b.name.replace('eco/', ''))
+  if (!entry.isOnChangeOrder) return
+  const { status } = await api('GET', `${route}/checkout`, {
+    query: { branchId: branch.id },
+  })
+  const who = status.checkedOutBy
+  if (who) entry.checkedOutBy = who.name ?? who.email
+}
+
+/** Notes about the parts that others are working on, one for each of them. */
+function sharingNotes(entries) {
+  const numbersFor = (valuesOf) => {
+    const groups = {}
+    for (const entry of entries) {
+      for (const value of valuesOf(entry)) {
+        ;(groups[value] ??= []).push(entry.item.itemNumber)
+      }
+    }
+    return Object.entries(groups).map(([of, list]) => [of, list.join(', ')])
+  }
+  return [
+    ...numbersFor((e) => e.otherChangeOrders ?? []).map(
+      ([other, numbers]) =>
+        `Also on ${other}, another open change order: ${numbers}. If both ` +
+        'change the same field or file, neither can be released until that is ' +
+        'settled in Cascadia.',
+    ),
+    ...numbersFor((e) => (e.checkedOutBy ? [e.checkedOutBy] : [])).map(
+      ([who, numbers]) =>
+        `Checked out on this change order by ${who}: ${numbers}. If that is ` +
+        'you, this check-in finishes and releases them. If it is someone ' +
+        'else, it stops there.',
+    ),
+  ]
+}
+
 async function makePlan(checkInFile) {
   const checkIn = await readCheckIn(checkInFile)
   const design = (await listDesigns()).find((d) => d.code === checkIn.design)
@@ -340,6 +462,14 @@ async function makePlan(checkInFile) {
     )
   }
   const { protection } = await api('GET', `/designs/${design.id}/status`)
+  const changeOrder = await readChangeOrder(checkIn.changeOrder, design)
+  const branch = changeOrder?.branch ?? null
+  const openChangeOrders = async () =>
+    (
+      await api('GET', '/change-orders/editable', {
+        query: { designId: design.id },
+      })
+    ).changeOrders
 
   const blockers = []
   const notes = []
@@ -361,8 +491,18 @@ async function makePlan(checkInFile) {
         blockers.push(`${key}: no part ${part.itemNumber} in Cascadia`)
         continue
       }
-      entry.item = (await api('GET', `/items/${found.id}`)).item
       entry.designCode = found.designCode
+      entry.item =
+        found.designId === design.id
+          ? await versionOn(branch?.name ?? 'main', found.id)
+          : (await api('GET', `/items/${found.id}`)).item
+      if (!entry.item) {
+        blockers.push(
+          `${key}: ${part.itemNumber} is not on ${branch?.name ?? 'main'}. It ` +
+            'was made on a change order that has not been released.',
+        )
+        continue
+      }
       if (part.reuse) continue
       if (entry.item.designId !== design.id) {
         blockers.push(
@@ -399,28 +539,41 @@ async function makePlan(checkInFile) {
     if (!part.step) notes.push(`${key}: has no STEP model`)
   }
 
+  // A line names one version of a child, and a child on a change order has a
+  // version of its own. So lines and children are matched by `masterId`, which
+  // all versions of a part share.
   for (const entry of Object.values(entries)) {
     if (!entry.part.bom) continue
     const lines = entry.item ? await bomLines(entry.item.id) : []
     const kept = new Set()
     for (const [childKey, quantity] of Object.entries(entry.part.bom)) {
       const child = entries[childKey]
-      const line = lines.find((l) => child.item && l.targetId === child.item.id)
-      if (line) kept.add(line.id)
-      if (!line) entry.lines.push({ childKey, quantity, line: null })
-      else if (Number(line.quantity) !== quantity) {
-        entry.lines.push({ childKey, quantity, line })
+      const own = lines.filter(
+        (l) => child.item && l.targetItem.masterId === child.item.masterId,
+      )
+      for (const line of own) kept.add(line.id)
+      const total = own.reduce((sum, line) => sum + Number(line.quantity), 0)
+      if (own.length > 0 && total === quantity) continue
+      if (own.length > 1) {
+        blockers.push(
+          `${entry.key}: its BOM has ${child.item.itemNumber} on ` +
+            `${own.length} lines, ${total} in total. Which line to change is ` +
+            'for a person to decide in Cascadia.',
+        )
+        continue
       }
+      entry.lines.push({ childKey, quantity, line: own[0] ?? null })
     }
     for (const line of lines.filter((l) => !kept.has(l.id))) {
-      const target = (await api('GET', `/items/${line.targetId}`)).item
+      const { itemNumber, name } = line.targetItem
       notes.push(
-        `${entry.key}: its BOM in Cascadia also has ${target.itemNumber} ` +
-          `"${target.name}", which is not in this check-in. It is left alone.`,
+        `${entry.key}: its BOM in Cascadia also has ${itemNumber} ` +
+          `"${name}", which is not in this check-in. It is left alone.`,
       )
     }
   }
 
+  const needChangeOrder = []
   for (const entry of Object.values(entries)) {
     entry.isNew = !entry.part.itemNumber
     entry.isDifferent =
@@ -430,49 +583,109 @@ async function makePlan(checkInFile) {
       entry.lines.length > 0
     entry.isChanged = entry.isDifferent || entry.convert !== null
     if (!entry.isChanged) continue
-    if (entry.isNew && protection.isMainBranchProtected) {
-      blockers.push(
-        `${entry.key}: ${design.code} has released parts, so a new part needs a change order`,
+
+    let mayWrite = true
+    if (changeOrder) {
+      if (entry.item) await placeEntry(entry, branch)
+      mayWrite = entry.isDifferent || entry.isOnChangeOrder
+    } else if (entry.isNew) {
+      mayWrite = !protection.isMainBranchProtected
+    } else if (entry.item) {
+      const { editContext } = await api(
+        'GET',
+        `/items/${entry.item.id}/edit-context`,
       )
-    }
-    if (!entry.item) continue
-    const { editContext } = await api(
-      'GET',
-      `/items/${entry.item.id}/edit-context`,
-    )
-    if (editContext.isMainProtected || editContext.branchType !== 'main') {
-      blockers.push(
-        `${entry.key}: ${entry.item.itemNumber} can only be changed through a change order`,
-      )
-    }
-    // Whoever holds it: the API does not say which user a key belongs to, and
-    // a person's own open edit in the browser is not ours to write over either.
-    if (editContext.checkedOutBy) {
+      mayWrite =
+        !editContext.isMainProtected && editContext.branchType === 'main'
+      // Whoever holds it: the API does not say which user a key belongs to, and
+      // a person's own open edit in the browser is not ours to write over either.
       const who = editContext.checkedOutBy
+      if (who) {
+        blockers.push(
+          `${entry.key}: ${entry.item.itemNumber} is checked out by ` +
+            `${who.name ?? who.email}, who has to check it in first`,
+        )
+      }
+    }
+    if (mayWrite) continue
+    if (entry.isDifferent) {
+      needChangeOrder.push(entry)
+      continue
+    }
+    // A missing viewer model alone is no reason to revise a released part.
+    notes.push(
+      `${entry.key}: ${entry.item.itemNumber} has no 3D view, and gets one ` +
+        'the next time it is changed on a change order.',
+    )
+    entry.convert = null
+    entry.isChanged = false
+  }
+
+  notes.push(...sharingNotes(Object.values(entries)))
+
+  if (needChangeOrder.length > 0) {
+    for (const { key, item } of needChangeOrder) {
       blockers.push(
-        `${entry.key}: ${entry.item.itemNumber} is checked out by ` +
-          `${who.name ?? who.email}, who has to check it in first`,
+        item
+          ? `${key}: ${item.itemNumber} can only be changed through a change order`
+          : `${key}: ${design.code} has released parts, so a new part needs a change order`,
+      )
+    }
+    const open = await openChangeOrders()
+    blockers.push(
+      'Add "changeOrder" to the check-in file. ' +
+        (open.length > 0
+          ? `Open for ${design.code}: ` +
+            open.map((c) => `${c.itemNumber} "${c.name}"`).join(', ')
+          : `None is open for ${design.code}, so it has to be a new one.`),
+    )
+  }
+  const isEmpty = !Object.values(entries).some((e) => e.isChanged)
+  if (changeOrder?.refusal && !isEmpty) blockers.push(changeOrder.refusal)
+  if (changeOrder?.isNew) {
+    for (const twin of await openChangeOrders()) {
+      if (twin.name !== changeOrder.name) continue
+      notes.push(
+        `${twin.itemNumber} is open and has exactly the name of the new change ` +
+          'order. If it is the same one, add its "itemNumber".',
       )
     }
   }
 
-  const text = describePlan(design, Object.values(entries), notes, blockers)
+  const text = describePlan(
+    design,
+    changeOrder,
+    Object.values(entries),
+    notes,
+    blockers,
+  )
   const hashes = Object.values(entries).flatMap((e) =>
     e.files.map((f) => f.hash),
   )
   return {
     design,
+    changeOrder,
     entries,
     blockers,
     notes,
     text,
-    isEmpty: !Object.values(entries).some((e) => e.isChanged),
+    isEmpty,
     code: sha256(JSON.stringify([text, hashes])).slice(0, 8),
   }
 }
 
-function describePlan(design, entries, notes, blockers) {
-  const out = [`Check-in to ${design.code} "${design.name}"`, '']
+function describePlan(design, changeOrder, entries, notes, blockers) {
+  const out = [`Check-in to ${design.code} "${design.name}"`]
+  if (changeOrder?.isNew) {
+    out.push(
+      `On a NEW change order, "${changeOrder.name}"`,
+      `    reason: ${changeOrder.reason}`,
+    )
+  } else if (changeOrder) {
+    const { itemNumber, name, state } = changeOrder
+    out.push(`On change order ${itemNumber} "${name}", ${state}`)
+  }
+  out.push('')
   const label = (e) =>
     e.item
       ? `${e.item.itemNumber} "${e.part.name ?? e.item.name}"`
@@ -520,6 +733,7 @@ function describePlan(design, entries, notes, blockers) {
     'CHANGED',
     entries.filter((e) => e.isChanged && !e.isNew),
     (e) => [
+      ...(changeOrder ? [placeOnChangeOrder(e)] : []),
       ...Object.entries(e.changes).map(
         ([field, { from, to }]) =>
           `${field}: ${field === 'weight' && from ? Number(from) : (from ?? '(empty)')} -> ${to}`,
@@ -544,7 +758,89 @@ function describePlan(design, entries, notes, blockers) {
   return out.join('\n')
 }
 
+function placeOnChangeOrder({ isOnChangeOrder, item }) {
+  if (isOnChangeOrder) return 'already on this change order'
+  // Cascadia writes a revision that is not released yet as "-".
+  return item.revision.startsWith('-')
+    ? 'not released before'
+    : `revises rev ${item.revision}`
+}
+
 // ------------------------------------------------------------- the check-in
+
+/** Change the check-in file, keeping everything else in it as it is. */
+async function updateCheckIn(checkInFile, change) {
+  const checkIn = JSON.parse(await readFile(checkInFile, 'utf8'))
+  change(checkIn)
+  await writeFile(checkInFile, `${JSON.stringify(checkIn, null, 2)}\n`)
+}
+
+async function createChangeOrder({ design, changeOrder }, checkInFile) {
+  const { name, reason } = changeOrder
+  const created = await api('POST', '/change-orders', {
+    json: {
+      designIds: [design.id],
+      changeType: 'ECO',
+      name,
+      reasonForChange: reason,
+    },
+  })
+  const { itemNumber } = created.changeOrder
+  // Saved at once, for the same reason as the item numbers below.
+  await updateCheckIn(checkInFile, (checkIn) => {
+    checkIn.changeOrder = { itemNumber, ...checkIn.changeOrder }
+  })
+  console.log(`created change order ${itemNumber} "${name}"`)
+}
+
+/**
+ * Bring every changed part onto the change order and lock it for this user,
+ * which Cascadia requires before a write. `held` collects what was locked.
+ */
+async function checkOutParts({ changeOrder, entries }, held) {
+  const branchId = changeOrder.branch.id
+  for (const { item, isChanged } of Object.values(entries)) {
+    if (!isChanged) continue
+    const { branchItem } = await api('POST', `/items/${item.id}/checkout`, {
+      json: { branchId },
+    }).catch((error) => {
+      error.message = `Could not check out ${item.itemNumber}. ${error.message}`
+      throw error
+    })
+    held.push(item.id)
+    // A part that was never released is still shared with `main` here, and a BOM
+    // line changed now would change on `main`. The first save, even of the same
+    // name, gives the change order its own copy.
+    if (branchItem.changeType === null) {
+      await api('PUT', `/items/${item.id}`, {
+        query: { branchId },
+        json: { name: item.name },
+      })
+    }
+  }
+}
+
+/** Unlock the parts. Their changes stay on the change order. */
+async function checkInParts({ changeOrder }, held) {
+  for (let i = 0; i < held.length; i += 100) {
+    try {
+      const { errors } = await api('POST', '/items/batch-checkin', {
+        json: {
+          itemIds: held.slice(i, i + 100),
+          branchId: changeOrder.branch.id,
+        },
+      })
+      if (errors.length > 0) throw new Stop(JSON.stringify(errors))
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error
+      console.log(
+        'NOT UNLOCKED: some parts are still checked out to you on ' +
+          `${changeOrder.itemNumber}. Check them in from Cascadia. ` +
+          error.message,
+      )
+    }
+  }
+}
 
 async function createParts(plan, checkInFile) {
   const fresh = Object.values(plan.entries).filter((e) => e.isNew)
@@ -557,7 +853,11 @@ async function createParts(plan, checkInFile) {
     return row
   })
   const { jobId } = await api('POST', '/import/parts', {
-    json: { designId: plan.design.id, rows },
+    json: {
+      designId: plan.design.id,
+      branchId: plan.changeOrder?.branch.id,
+      rows,
+    },
   })
   let result
   try {
@@ -574,13 +874,13 @@ async function createParts(plan, checkInFile) {
 
   // Saved before anything else is written: these numbers are the only thing
   // that stops the next run from creating the same parts again.
-  const checkIn = JSON.parse(await readFile(checkInFile, 'utf8'))
-  for (const { rowNumber, itemNumber } of result.createdItems) {
-    const { key } = fresh[rowNumber - FIRST_IMPORT_ROW]
-    checkIn.parts[key] = { itemNumber, ...checkIn.parts[key] }
-    console.log(`created ${itemNumber} "${checkIn.parts[key].name}"`)
-  }
-  await writeFile(checkInFile, `${JSON.stringify(checkIn, null, 2)}\n`)
+  await updateCheckIn(checkInFile, ({ parts }) => {
+    for (const { rowNumber, itemNumber } of result.createdItems) {
+      const { key, part } = fresh[rowNumber - FIRST_IMPORT_ROW]
+      parts[key] = { itemNumber, ...parts[key] }
+      console.log(`created ${itemNumber} "${part.name}"`)
+    }
+  })
 
   if (result.failedRows.length > 0) {
     throw new Stop(
@@ -589,7 +889,7 @@ async function createParts(plan, checkInFile) {
   }
 }
 
-async function storeFile(itemId, file, sourceFileId) {
+async function storeFile(itemId, file, sourceFileId, branch) {
   const form = new FormData()
   const blob = new Blob([await readFile(file.file)])
   if (file.replaces) {
@@ -608,32 +908,18 @@ async function storeFile(itemId, file, sourceFileId) {
     return newVersion
   }
   form.set('file0', blob, file.name)
+  if (branch) form.set('branchId', branch.id)
   if (sourceFileId) form.set('file0_derivativeSourceFileId', sourceFileId)
   const { files } = await api('POST', `/items/${itemId}/files/upload`, { form })
   return files[0]
 }
 
-async function applyPlan(checkInFile, approved) {
-  let plan = await makePlan(checkInFile)
-  if (plan.blockers.length > 0) {
-    throw new Stop(`${plan.text}\nNothing was written.`)
-  }
-  if (plan.isEmpty) {
-    console.log('Cascadia already matches this check-in. Nothing to do.')
-    return
-  }
-  if (plan.code !== approved) {
-    throw new Stop(
-      `${plan.text}\nThis is not the plan that was approved (code ` +
-        `${approved ?? 'missing'}). Nothing was written. Show the plan above ` +
-        `and ask again; its code is ${plan.code}.`,
-    )
-  }
-
-  await createParts(plan, checkInFile)
-  // Planned again so that every part, new ones included, has its id.
-  plan = await makePlan(checkInFile)
-
+/**
+ * Write the planned fields, files and BOM lines, and queue the conversions.
+ * Returns the queued jobs, and the reason for each that could not be queued.
+ */
+async function writeParts(plan) {
+  const branch = plan.changeOrder?.branch ?? null
   const toConvert = []
   for (const entry of Object.values(plan.entries)) {
     const { item, changes, files, part } = entry
@@ -641,7 +927,10 @@ async function applyPlan(checkInFile, approved) {
       const json = Object.fromEntries(
         Object.entries(changes).map(([field, { to }]) => [field, String(to)]),
       )
-      await api('PUT', `/items/${item.id}`, { json })
+      await api('PUT', `/items/${item.id}`, {
+        query: { branchId: branch?.id },
+        json,
+      })
       console.log(`updated ${item.itemNumber}: ${Object.keys(json).join(', ')}`)
     }
     for (const file of files) {
@@ -651,7 +940,7 @@ async function applyPlan(checkInFile, approved) {
               (f) => f.originalFileName === path.basename(part.source),
             )
           : null
-      const stored = await storeFile(item.id, file, source?.id)
+      const stored = await storeFile(item.id, file, source?.id, branch)
       console.log(
         `stored ${file.name} on ${item.itemNumber}, version ${stored.fileVersion}`,
       )
@@ -691,34 +980,94 @@ async function applyPlan(checkInFile, approved) {
 
   // Last, and never fatal: the parts are complete without a viewer model, and
   // the next plan offers any conversion that is still missing.
+  const jobs = []
   const failed = []
-  const convert = async ({ id, originalFileName: name }) => {
+  for (const { id, originalFileName: name } of toConvert) {
     try {
       const { jobId } = await api('POST', `/files/${id}/convert`, {
         json: { outputFormats: ['glb'] },
       })
-      await waitForJob(jobId, `Converting ${name}`, CONVERT_TIMEOUT_MS)
-      console.log(`converted ${name} for the 3D viewer`)
+      jobs.push({ jobId, name })
     } catch (error) {
       if (!(error instanceof Stop)) throw error
       failed.push(error.message)
     }
   }
-  await Promise.all(toConvert.map(convert))
+  return { jobs, failed }
+}
+
+async function applyPlan(checkInFile, approved) {
+  let plan = await makePlan(checkInFile)
+  if (plan.blockers.length > 0) {
+    throw new Stop(`${plan.text}\nNothing was written.`)
+  }
+  if (plan.isEmpty) {
+    console.log('Cascadia already matches this check-in. Nothing to do.')
+    return
+  }
+  if (plan.code !== approved) {
+    throw new Stop(
+      `${plan.text}\nThis is not the plan that was approved (code ` +
+        `${approved ?? 'missing'}). Nothing was written. Show the plan above ` +
+        `and ask again; its code is ${plan.code}.`,
+    )
+  }
+
+  if (plan.changeOrder?.isNew) {
+    await createChangeOrder(plan, checkInFile)
+    plan = await makePlan(checkInFile)
+  }
+  await createParts(plan, checkInFile)
+  // Planned again so that every part, new ones included, has its id.
+  plan = await makePlan(checkInFile)
+
+  const held = []
+  let written
+  try {
+    if (plan.changeOrder) {
+      await checkOutParts(plan, held)
+      // And again, because a part gets a new id and new BOM lines there.
+      plan = await makePlan(checkInFile)
+    }
+    written = await writeParts(plan)
+  } finally {
+    await checkInParts(plan, held)
+  }
+
+  const { jobs, failed } = written
+  await Promise.all(
+    jobs.map(async ({ jobId, name }) => {
+      try {
+        await waitForJob(jobId, `Converting ${name}`, CONVERT_TIMEOUT_MS)
+        console.log(`converted ${name} for the 3D viewer`)
+      } catch (error) {
+        if (!(error instanceof Stop)) throw error
+        failed.push(error.message)
+      }
+    }),
+  )
 
   const after = await makePlan(checkInFile)
   console.log('')
   if (failed.length > 0)
     console.log(`NOT CONVERTED\n- ${failed.join('\n- ')}\n`)
-  if (!Object.values(after.entries).some((e) => e.isDifferent)) {
-    console.log('Checked: Cascadia now matches this check-in.')
-    for (const { key, item } of Object.values(after.entries)) {
-      console.log(`${item.itemNumber}\t${key}\t${item.name}`)
-    }
-    for (const note of after.notes) console.log(`Note: ${note}`)
-  } else {
+  if (Object.values(after.entries).some((e) => e.isDifferent)) {
     throw new Stop(
       `Cascadia still differs from this check-in:\n\n${after.text}`,
+    )
+  }
+  console.log('Checked: Cascadia now matches this check-in.')
+  for (const { key, item } of Object.values(after.entries)) {
+    console.log(`${item.itemNumber}\t${key}\t${item.name}`)
+  }
+  for (const note of after.notes) console.log(`Note: ${note}`)
+  if (after.changeOrder) {
+    const { id, itemNumber } = after.changeOrder
+    const { origin } = new URL(connection().base)
+    console.log(
+      `\nNOT RELEASED: this is on ${itemNumber} and changes nothing on main ` +
+        'until somebody submits and approves it in Cascadia: ' +
+        `${origin}/change-orders/${id}`,
     )
   }
 }
@@ -728,7 +1077,8 @@ async function applyPlan(checkInFile, approved) {
 const describeItem = (item) =>
   [
     item.itemNumber,
-    `rev ${item.revision}`,
+    // A version that a change order is still working on is "-" and a branch id.
+    /^-./.test(item.revision) ? 'on a change order' : `rev ${item.revision}`,
     item.state,
     item.designCode,
     item.name,
@@ -737,17 +1087,27 @@ const describeItem = (item) =>
     .filter(Boolean)
     .join(' | ')
 
-async function getPart(itemNumber, outDir) {
+async function getPart(itemNumber, outDir, changeOrderNumber) {
   const found = await findByNumber(itemNumber)
   if (!found) throw new Stop(`There is no part ${itemNumber} your key can see.`)
-  const { item } = await api('GET', `/items/${found.id}`)
+  let { item } = await api('GET', `/items/${found.id}`)
+  if (changeOrderNumber) {
+    const { branch, refusal } = await readChangeOrder(
+      { itemNumber: changeOrderNumber },
+      { id: found.designId, code: found.designCode },
+    )
+    if (!branch) throw new Stop(refusal)
+    item = await versionOn(branch.name, found.id)
+    if (!item) throw new Stop(`${itemNumber} is not on ${changeOrderNumber}.`)
+  }
   console.log(describeItem({ ...item, designCode: found.designCode }))
   if (item.description) console.log(item.description)
   if (item.weight)
     console.log(`weight: ${Number(item.weight)} ${item.weightUnit}`)
   for (const line of await bomLines(item.id)) {
-    const child = (await api('GET', `/items/${line.targetId}`)).item
-    console.log(`BOM: ${Number(line.quantity)} x ${describeItem(child)}`)
+    console.log(
+      `BOM: ${Number(line.quantity)} x ${describeItem(line.targetItem)}`,
+    )
   }
   for (const file of await latestFiles(item.id)) {
     // Made by Cascadia from a file that is listed too. One from an earlier
@@ -787,7 +1147,7 @@ async function main(argv) {
       )
     }
   } else if (command === 'get' && subject) {
-    await getPart(subject, option('--out'))
+    await getPart(subject, option('--out'), option('--on'))
   } else if (command === 'plan' && subject) {
     const plan = await makePlan(subject)
     console.log(plan.text)
@@ -799,10 +1159,15 @@ async function main(argv) {
   } else {
     throw new Stop(
       'Usage: cascadia.mjs designs | search TEXT | get NUMBER [--out DIR] | ' +
-        'plan FILE | apply FILE --approve CODE',
+        '[--on CHANGE-ORDER] | plan FILE | apply FILE --approve CODE',
     )
   }
 }
+
+// A reader that stops early, such as `head`, must not end a check-in halfway.
+process.stdout.on('error', (error) => {
+  if (error.code !== 'EPIPE') throw error
+})
 
 try {
   await main(process.argv.slice(2))

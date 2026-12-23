@@ -1,6 +1,6 @@
 ---
 name: cad
-description: Find existing parts in Cascadia PLM and check CAD work into it as parts, BOM lines and STEP files. Use when someone wants to design something and Cascadia may already have parts for it, asks whether a part, screw or bracket already exists, wants the geometry of a part number, or wants to save, check in, sync or update a design, assembly or STEP file in Cascadia. Works with 3D Builds and with STEP files from any CAD program.
+description: Find existing parts in Cascadia PLM and check CAD work into it as parts, BOM lines and STEP files. Use when someone wants to design something and Cascadia may already have parts for it, asks whether a part, screw or bracket already exists, wants the geometry of a part number, or wants to save, check in, sync, update or revise a part, assembly or STEP file in Cascadia, on a change order if it is released. Works with 3D Builds and with STEP files from any CAD program.
 ---
 
 # CAD work with Cascadia
@@ -16,6 +16,7 @@ CASCADIA="${CLAUDE_SKILL_DIR}/scripts/cascadia.mjs"
 node "$CASCADIA" designs                          # the designs this key can see
 node "$CASCADIA" search "M5x16 socket head"       # parts, by number or name
 node "$CASCADIA" get PN-000123 --out parts/       # fields, BOM, and its files
+node "$CASCADIA" get PN-000123 --on ECO-000001    # the same, as on a change order
 node "$CASCADIA" plan cascadia.json               # what a check-in would change
 node "$CASCADIA" apply cascadia.json --approve CODE
 ```
@@ -98,12 +99,40 @@ the last section.
 - Cascadia keeps three decimals of a weight, so give light parts in `g`.
 - Count each part once in `bom` with its total quantity in that parent.
 
+### Change orders
+
+A released part, and any part or new part in a design that has released parts,
+can only be changed through a change order. Then the file also needs one:
+
+```json
+{
+  "design": "SHELF",
+  "changeOrder": {
+    "name": "Stiffer shelf bracket",
+    "reason": "Sagged under 40 kg in the shop test"
+  },
+  "parts": {}
+}
+```
+
+- For a new one, give `name` and `reason`. `apply` creates it and writes its
+  `itemNumber` into the file, so later check-ins go on the same one.
+- For one that exists, give only its `itemNumber`.
+- Which of the two, and the reason, are the person's to say. If they haven't,
+  leave `changeOrder` out and run `plan`: it says whether one is needed and which
+  are open for this design. Then ask.
+- Everything in the file goes on that one change order.
+- To carry on with work that is on a change order, start from its files:
+  `get NUMBER --on ECO-000001 --out DIR`. Without `--on` you get the released
+  ones, and checking those in would undo what the change order has.
+
 ## 4. Show the plan, and wait
 
 Run `plan`. It writes nothing. Show the person all of it in readable form: new
 parts, changed parts, reused parts, and **every note**. Say in plain words what
 a note means for them. "Already has PN-000124 with this exact name" usually
-means a lost item number, and going ahead would make a duplicate.
+means a lost item number, and going ahead would make a duplicate. The same goes
+for a change order that is open under the same name.
 
 Then ask for approval and stop. An earlier "check it in" is a request for this
 plan, not approval of what is in it. If anything changes afterwards, the code
@@ -111,10 +140,13 @@ changes too, and `apply` refuses until the new plan is approved.
 
 Under "CANNOT CHECK IN", nothing can be written yet:
 
-- **Change order needed**: the part is released, or the design is protected.
-  This skill does not do change orders. Tell the person to make the change
-  through one in Cascadia. Don't look for a way around it.
+- **Change order needed**: see "Change orders" above. Offer the open ones that it
+  lists, or a new one.
+- **Change order closed, or submitted**: it takes no more changes. Ask which
+  other one to use. Don't pick one yourself.
 - **Checked out**: the named person has to check it in or cancel first.
+
+Don't look for a way around any of these.
 
 ## 5. Apply and report
 
@@ -125,9 +157,17 @@ compares the result with Cascadia. Then report:
 - the item number of each part, new or updated
 - anything under "NOT CONVERTED": that file is stored, but has no 3D view
 - any remaining notes, such as extra BOM lines. The script never removes a line.
+- the change order, if there is one, with its link. Say plainly that **nothing is
+  released yet**: somebody has to submit and approve it in Cascadia, and until
+  then everyone else sees the old version.
+
+**Never submit, approve, release or cancel a change order**, by any route, even
+when asked. That is a person's signature. Give them the link.
 
 If it stops halfway, fix the cause, then run `plan` again: it picks up where it
-stopped. Parts already created keep their numbers.
+stopped. Parts and change orders already created keep their numbers. "NOT
+UNLOCKED" means that some parts are still checked out to the person, who can
+check them in from Cascadia.
 
 ## With 3D Builds
 

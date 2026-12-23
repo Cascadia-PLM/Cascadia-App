@@ -67,10 +67,11 @@ digests; the worker warns at startup when they are missing.
   and writes the GLB back. With local storage that means the same volume
   mounted at the same `VAULT_ROOT`; with S3, the same `VAULT_TYPE` and `S3_*`
   variables (`S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_FORCE_PATH_STYLE`,
-  `S3_KEY_PREFIX`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`). A worker that
+  `S3_KEY_PREFIX`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`); with Azure
+  Blob Storage, the same `VAULT_TYPE` and `AZURE_*` variables. A worker that
   cannot reach the vault fails every conversion.
 
-  Both kinds of vault have been run end to end. The S3 run was against an
+  Local and S3 vaults have been run end to end. The S3 run was against an
   S3-compatible server (SeaweedFS 4.48, path-style addressing, explicit
   credentials): the worker read the uploaded STEP out of the bucket, wrote the
   GLB and its thumbnail back, and the app served both. It has not been run

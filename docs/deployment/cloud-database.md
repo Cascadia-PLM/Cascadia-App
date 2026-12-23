@@ -194,8 +194,13 @@ VAULT_TYPE=local
 # VAULT_TYPE=s3
 # S3_BUCKET=cascadia-vault
 # S3_REGION=us-east-1
-# S3_ACCESS_KEY=AKIA...
-# S3_SECRET_KEY=...
+# S3_ACCESS_KEY_ID=AKIA...
+# S3_SECRET_ACCESS_KEY=...
+
+# Option 3: Azure Blob Storage, with the VM's managed identity
+# VAULT_TYPE=azure
+# AZURE_STORAGE_CONTAINER=cascadia-vault
+# AZURE_STORAGE_ACCOUNT=mystorageaccount
 ```
 
 The app does not terminate TLS itself, so an `https://` `BASE_URL` means a load balancer or reverse proxy in front of it does, and `TRUSTED_PROXY_COUNT=1` declares it. Without it the app ignores that proxy's `X-Forwarded-*` headers: it refuses every browser write as cross-origin and puts every user in one rate-limit bucket. Set `0` only if nothing sits in front of the app, and see [Reverse Proxy Trust](../orchestration/configuration.md#reverse-proxy-trust) for what the proxy must send.
@@ -237,8 +242,13 @@ services:
       VAULT_ROOT: /app/vault
       S3_BUCKET: ${S3_BUCKET:-}
       S3_REGION: ${S3_REGION:-}
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-}
+      AZURE_STORAGE_CONTAINER: ${AZURE_STORAGE_CONTAINER:-}
+      AZURE_STORAGE_ACCOUNT: ${AZURE_STORAGE_ACCOUNT:-}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-}
       JOBS_MODE: embedded
     ports:
       - '${APP_PORT:-3000}:3000'
@@ -248,7 +258,7 @@ services:
     command: sh -c "tsx scripts/boot-migrate.ts && npm run serve"
 ```
 
-When using S3 storage, the local volumes (`app_storage`, `app_vault`) are not needed for file vault data, but the app may still use them for temporary files.
+When using S3 or Azure storage, the local volumes (`app_storage`, `app_vault`) are not needed for file vault data, but the app may still use them for temporary files.
 
 ## File Storage Options
 
@@ -262,9 +272,21 @@ Files are stored on the application server's filesystem in Docker volumes. Suita
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault
 S3_REGION=us-east-1
-S3_ACCESS_KEY=AKIAIOSFODNN7EXAMPLE
-S3_SECRET_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+S3_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+S3_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 ```
+
+### Azure Blob Storage
+
+```bash
+VAULT_TYPE=azure
+AZURE_STORAGE_CONTAINER=cascadia-vault   # Must already exist
+AZURE_STORAGE_ACCOUNT=mystorageaccount   # Signs in with the managed identity
+# ...or, instead of the account name:
+# AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net
+```
+
+See [Azure Blob Storage](../features/file-vault.md#azure-blob-storage) for the role the identity needs and the other ways to sign in.
 
 ### Google Cloud Storage (via S3 Interop)
 
@@ -272,8 +294,8 @@ S3_SECRET_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault
 S3_ENDPOINT=https://storage.googleapis.com
-S3_ACCESS_KEY=GOOGXXXXXXXX
-S3_SECRET_KEY=your-hmac-secret
+S3_ACCESS_KEY_ID=GOOGXXXXXXXX
+S3_SECRET_ACCESS_KEY=your-hmac-secret
 ```
 
 ### MinIO (Self-Hosted S3-Compatible)
@@ -282,8 +304,8 @@ S3_SECRET_KEY=your-hmac-secret
 VAULT_TYPE=s3
 S3_BUCKET=cascadia-vault
 S3_ENDPOINT=http://minio-host:9000
-S3_ACCESS_KEY=cascadia
-S3_SECRET_KEY=minio-password
+S3_ACCESS_KEY_ID=cascadia
+S3_SECRET_ACCESS_KEY=minio-password
 S3_FORCE_PATH_STYLE=true
 ```
 

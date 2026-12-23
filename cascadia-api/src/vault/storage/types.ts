@@ -3,7 +3,7 @@
 
 /**
  * Vault storage interface - abstracts the underlying storage mechanism
- * Implementations: LocalFileStorage, S3Storage (Phase 2), etc.
+ * Implementations: LocalFileStorage, S3Storage, AzureBlobStorage
  *
  * Throw contract, binding on every implementation: a `path` that traverses
  * outside the vault root (contains `..`, or is absolute) throws
@@ -38,6 +38,11 @@ export interface VaultStorage {
 
   /**
    * Stream a file from the vault (for large files)
+   *
+   * The backend is read only as fast as the reader consumes, so memory stays
+   * bounded however slow the client is. The other side of that: the file handle
+   * or socket stays open until the stream ends, so whoever receives it must read
+   * it to the end or `cancel()` it.
    * @param path Relative path from vault root
    * @returns Promise that resolves to ReadableStream
    */
@@ -80,15 +85,19 @@ export interface FileUploadMetadata {
  * Storage configuration
  */
 export interface StorageConfig {
-  type: 'local' | 's3' // Storage type (Azure planned for Phase 2)
+  type: 'local' | 's3' | 'azure'
   rootPath?: string // For local storage
   bucket?: string // For S3
-  region?: string // For S3/Azure
-  keyPrefix?: string // For S3 - optional prefix for all keys
+  region?: string // For S3
+  keyPrefix?: string // For S3 and Azure - optional prefix for all keys
   credentials?: {
     accessKeyId?: string
     secretAccessKey?: string
   }
+  container?: string // For Azure
+  account?: string // For Azure
+  endpoint?: string // For Azure
+  connectionString?: string // For Azure
 }
 
 /**
@@ -104,4 +113,19 @@ export interface S3StorageConfig {
   }
   endpoint?: string // For S3-compatible services like MinIO
   forcePathStyle?: boolean // For S3-compatible services
+}
+
+/**
+ * Azure Blob Storage configuration.
+ *
+ * `connectionString` carries its own account, endpoint and key. Without one,
+ * the account is reached with the identity the process runs as, so either
+ * `account` or `endpoint` has to name it.
+ */
+export interface AzureBlobStorageConfig {
+  container: string
+  keyPrefix?: string
+  connectionString?: string
+  account?: string
+  endpoint?: string // For sovereign clouds and custom domains
 }

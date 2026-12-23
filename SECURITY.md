@@ -52,7 +52,7 @@ Only the latest release receives security patches. We recommend always running t
 
 ### File Storage
 
-- For production deployments, use S3-compatible storage with server-side encryption.
+- For production deployments, use S3-compatible storage with server-side encryption, or Azure Blob Storage, which always encrypts at rest.
 - If using local storage, ensure the vault directory has restricted file permissions.
 
 ### Secrets at Rest

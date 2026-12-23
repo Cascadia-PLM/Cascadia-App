@@ -80,6 +80,30 @@ spec:
                   name: cascadia-config
                   key: S3_FORCE_PATH_STYLE
                   optional: true
+            - name: AZURE_STORAGE_CONTAINER
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: AZURE_STORAGE_CONTAINER
+                  optional: true
+            - name: AZURE_STORAGE_ACCOUNT
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: AZURE_STORAGE_ACCOUNT
+                  optional: true
+            - name: AZURE_STORAGE_ENDPOINT
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: AZURE_STORAGE_ENDPOINT
+                  optional: true
+            - name: AZURE_STORAGE_KEY_PREFIX
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: AZURE_STORAGE_KEY_PREFIX
+                  optional: true
             - name: CAD_CONVERTER
               valueFrom:
                 configMapKeyRef:
@@ -112,6 +136,14 @@ spec:
                 secretKeyRef:
                   name: cascadia-secrets
                   key: s3-secret-key
+                  optional: true
+            # Azure Blob Storage (if using). Leave the secret key out to sign in
+            # with the pod's workload identity instead.
+            - name: AZURE_STORAGE_CONNECTION_STRING
+              valueFrom:
+                secretKeyRef:
+                  name: cascadia-secrets
+                  key: azure-storage-connection-string
                   optional: true
 
           resources:

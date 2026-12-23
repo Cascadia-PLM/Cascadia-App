@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { SettingKeys, SettingsService } from '../../config/SettingsService'
+import { AzureBlobStorage } from './azure-blob-storage'
 import { LocalFileStorage } from './local-storage'
 import { S3Storage } from './s3-storage'
 import type { StorageConfig, VaultStorage } from './types'
@@ -10,6 +11,27 @@ import type { VaultConfigInfo } from '@cascadia/commons/vault/types'
 // Wire types live in commons so the web can name them; re-exported so
 // server callers keep importing them from here.
 export type { VaultConfigInfo } from '@cascadia/commons/vault/types'
+
+/**
+ * The Azure settings as the environment states them. An empty variable reads as
+ * unset: the compose templates pass every one through, filled in or not.
+ */
+function azureConfigFromEnv() {
+  return {
+    container: process.env.AZURE_STORAGE_CONTAINER || undefined,
+    account: process.env.AZURE_STORAGE_ACCOUNT || undefined,
+    endpoint: process.env.AZURE_STORAGE_ENDPOINT || undefined,
+    keyPrefix: process.env.AZURE_STORAGE_KEY_PREFIX || undefined,
+    connectionString: process.env.AZURE_STORAGE_CONNECTION_STRING || undefined,
+  }
+}
+
+/** The account a connection string names — the one part of it safe to show. */
+function accountInConnectionString(
+  connectionString: string | undefined,
+): string | undefined {
+  return connectionString?.match(/(?:^|;)\s*AccountName=([^;]+)/i)?.[1]
+}
 
 /**
  * Factory for creating storage instances based on configuration
@@ -45,6 +67,25 @@ export class StorageFactory {
             : undefined,
         })
 
+      case 'azure':
+        if (!config.container) {
+          throw new Error(
+            'Azure Blob storage requires a container (AZURE_STORAGE_CONTAINER)',
+          )
+        }
+        if (!config.connectionString && !config.account && !config.endpoint) {
+          throw new Error(
+            'Azure Blob storage requires AZURE_STORAGE_CONNECTION_STRING, or AZURE_STORAGE_ACCOUNT (or AZURE_STORAGE_ENDPOINT) to sign in with the identity the process runs as',
+          )
+        }
+        return new AzureBlobStorage({
+          container: config.container,
+          keyPrefix: config.keyPrefix,
+          connectionString: config.connectionString,
+          account: config.account,
+          endpoint: config.endpoint,
+        })
+
       default:
         throw new Error(`Unknown storage type: ${config.type}`)
     }
@@ -61,6 +102,14 @@ export class StorageFactory {
    * - S3_ENDPOINT: optional endpoint for S3-compatible services
    * - S3_ACCESS_KEY_ID: optional explicit credentials
    * - S3_SECRET_ACCESS_KEY: optional explicit credentials
+   *
+   * For Azure Blob Storage:
+   * - AZURE_STORAGE_CONTAINER: container name (required)
+   * - AZURE_STORAGE_CONNECTION_STRING: account and key in one; wins when set
+   * - AZURE_STORAGE_ACCOUNT: account to reach with the process's own identity
+   * - AZURE_STORAGE_ENDPOINT: blob endpoint, for sovereign clouds and custom
+   *   domains (optional, derived from the account name)
+   * - AZURE_STORAGE_KEY_PREFIX: optional prefix for all blob names
    */
   static createFromEnv(): VaultStorage {
     const storageType = (process.env.VAULT_TYPE ||
@@ -92,6 +141,10 @@ export class StorageFactory {
       })
     }
 
+    if (storageType === 'azure') {
+      return StorageFactory.create({ type: 'azure', ...azureConfigFromEnv() })
+    }
+
     const rootPath = process.env.VAULT_ROOT || './vault'
     const config: StorageConfig = {
       type: storageType,
@@ -109,10 +162,12 @@ export class StorageFactory {
     const storageType = (process.env.VAULT_TYPE ||
       'local') as StorageConfig['type']
 
-    // For S3 storage, use createFromEnv (no database settings support yet)
-    if (storageType === 's3') {
-      // Generate cache key for S3
-      const cacheKey = `s3:${process.env.S3_BUCKET}:${process.env.S3_KEY_PREFIX || ''}`
+    // Object stores use createFromEnv (no database settings support yet)
+    if (storageType === 's3' || storageType === 'azure') {
+      const cacheKey =
+        storageType === 's3'
+          ? `s3:${process.env.S3_BUCKET}:${process.env.S3_KEY_PREFIX || ''}`
+          : `azure:${process.env.AZURE_STORAGE_CONTAINER}:${process.env.AZURE_STORAGE_KEY_PREFIX || ''}`
       if (this.cachedStorage && this.cachedRootPath === cacheKey) {
         return this.cachedStorage
       }
@@ -178,6 +233,12 @@ export class StorageFactory {
       S3_ACCESS_KEY_ID: !!process.env.S3_ACCESS_KEY_ID,
       S3_SECRET_ACCESS_KEY: !!process.env.S3_SECRET_ACCESS_KEY,
       S3_FORCE_PATH_STYLE: !!process.env.S3_FORCE_PATH_STYLE,
+      AZURE_STORAGE_CONTAINER: !!process.env.AZURE_STORAGE_CONTAINER,
+      AZURE_STORAGE_ACCOUNT: !!process.env.AZURE_STORAGE_ACCOUNT,
+      AZURE_STORAGE_ENDPOINT: !!process.env.AZURE_STORAGE_ENDPOINT,
+      AZURE_STORAGE_KEY_PREFIX: !!process.env.AZURE_STORAGE_KEY_PREFIX,
+      AZURE_STORAGE_CONNECTION_STRING:
+        !!process.env.AZURE_STORAGE_CONNECTION_STRING,
     }
 
     // Get database settings
@@ -187,7 +248,8 @@ export class StorageFactory {
     }
 
     // Determine storage type
-    const storageType = (process.env.VAULT_TYPE || 'local') as 'local' | 's3'
+    const storageType = (process.env.VAULT_TYPE ||
+      'local') as StorageConfig['type']
 
     if (storageType === 's3') {
       // S3 configuration
@@ -208,6 +270,35 @@ export class StorageFactory {
           region: envVars.S3_REGION ? 'env' : 'default',
           keyPrefix: envVars.S3_KEY_PREFIX ? 'env' : undefined,
           endpoint: envVars.S3_ENDPOINT ? 'env' : undefined,
+        },
+        envVars,
+        dbSettings,
+      }
+    }
+
+    if (storageType === 'azure') {
+      const azure = azureConfigFromEnv()
+      // A connection string carries its own account and endpoint, and wins:
+      // showing the variables it overrides would describe a vault not in use.
+      const usesConnectionString = !!azure.connectionString
+
+      return {
+        type: 'azure',
+        container: azure.container,
+        account: usesConnectionString
+          ? accountInConnectionString(azure.connectionString)
+          : azure.account,
+        endpoint: usesConnectionString ? undefined : azure.endpoint,
+        keyPrefix: azure.keyPrefix,
+        hasCredentials: usesConnectionString,
+        sources: {
+          type: 'env',
+          container: envVars.AZURE_STORAGE_CONTAINER ? 'env' : undefined,
+          keyPrefix: envVars.AZURE_STORAGE_KEY_PREFIX ? 'env' : undefined,
+          endpoint:
+            envVars.AZURE_STORAGE_ENDPOINT && !usesConnectionString
+              ? 'env'
+              : undefined,
         },
         envVars,
         dbSettings,

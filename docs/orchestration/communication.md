@@ -66,8 +66,8 @@ All service URLs are configurable via environment:
 | `REDIS_URL`    | Cache layer           | None (no cache)                                          |
 
 File storage is embedded in the Core App — it talks directly to local disk or
-S3-compatible storage (`VAULT_TYPE`, `S3_*` variables), not to a separate
-vault service.
+object storage (`VAULT_TYPE` with the `S3_*` or `AZURE_*` variables), not to a
+separate vault service.
 
 ## Core App ↔ Jobs Server
 

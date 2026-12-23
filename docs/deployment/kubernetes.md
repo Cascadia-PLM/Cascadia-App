@@ -141,7 +141,7 @@ data:
   LOG_LEVEL: 'info'
   TRUSTED_PROXY_COUNT: '1' # The ingress; see below
   VAULT_MODE: 'embedded'
-  VAULT_TYPE: 'local' # Change to 's3' for cloud storage
+  VAULT_TYPE: 'local' # Change to 's3' or 'azure' for cloud storage
   S3_BUCKET: 'cascadia-vault'
   S3_REGION: 'us-east-1'
   JOBS_MODE: 'embedded' # Change to 'service' for separate workers
@@ -431,7 +431,7 @@ helm install postgresql bitnami/postgresql \
 
 ## Storage Options
 
-### S3 Storage (Recommended)
+### S3 Storage
 
 Set in `configmap.yaml`:
 
@@ -448,6 +448,26 @@ And credentials in `secrets.yaml`:
 stringData:
   s3-access-key: 'AKIA...'
   s3-secret-key: '...'
+```
+
+### Azure Blob Storage
+
+Set in `configmap.yaml`:
+
+```yaml
+data:
+  VAULT_TYPE: 'azure'
+  AZURE_STORAGE_CONTAINER: 'cascadia-vault'
+  AZURE_STORAGE_ACCOUNT: 'mystorageaccount'
+```
+
+On AKS, sign in with [workload identity](https://learn.microsoft.com/azure/aks/workload-identity-overview): give both deployments a `serviceAccountName` whose service account is annotated with `azure.workload.identity/client-id`, label their pods `azure.workload.identity/use: "true"`, and grant that identity the **Storage Blob Data Contributor** role on the container.
+
+Elsewhere, leave `AZURE_STORAGE_ACCOUNT` out and put a connection string in `secrets.yaml`:
+
+```yaml
+stringData:
+  azure-storage-connection-string: 'DefaultEndpointsProtocol=https;AccountName=...'
 ```
 
 ### Persistent Volume Claims (Local Storage)
@@ -469,7 +489,7 @@ spec:
   storageClassName: standard
 ```
 
-Note that `ReadWriteOnce` PVCs cannot be shared across pods. Use S3 storage for multi-replica deployments.
+Note that `ReadWriteOnce` PVCs cannot be shared across pods. Use S3 or Azure Blob Storage for multi-replica deployments.
 
 ## Scaling
 

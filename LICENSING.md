@@ -16,7 +16,7 @@ Everything in this repository is free software under the
 - Change management — the full ECO-as-Branch workflow
 - Git-style versioning: branches, commits, merges, baselines
 - Workflow engine, lifecycles, and revision schemes
-- File vault with check-in/check-out (local or S3-compatible storage)
+- File vault with check-in/check-out (local, S3-compatible or Azure Blob storage)
 - RBAC, programs, and design hierarchy
 - Enterprise search, reporting, import/export
 - The REST and SysML v2 APIs

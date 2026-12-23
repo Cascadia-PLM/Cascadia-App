@@ -43,7 +43,7 @@ import {
   it,
   vi,
 } from 'vitest'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
@@ -52,9 +52,16 @@ import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
+import { CommitService } from '@/services/CommitService'
 import { MergeConflictError } from '@/errors'
 import { pgErrorCode } from '@/db/retry'
-import { branchItems, changeOrderDesigns, commits, items } from '@/db/schema'
+import {
+  branchItems,
+  changeOrderDesigns,
+  commits,
+  itemVersions,
+  items,
+} from '@/db/schema'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -433,6 +440,55 @@ describe('ChangeOrderMergeService — releases under real concurrency', () => {
       .flatMap((o) => (o.status === 'fulfilled' ? [o.value] : []))
       .reduce((sum, r) => sum + r.totalRevisionsAssigned, 0)
     expect(claimed).toBe(1)
+  })
+
+  it('retries a release whose history commit lost a serialization conflict', async () => {
+    // The item update records its commit best-effort: a failure is logged, not
+    // thrown. A 40001 is not that kind of failure — it aborts the release's
+    // transaction, and swallowed there it resurfaced from the next statement
+    // as 25P02, which no retry list names, so the release failed outright.
+    const { user, designId, part } = await seededDraftPart('commit-conflict')
+    const changeOrder = await branchlessReleaseChangeOrder(
+      user,
+      designId,
+      part,
+      'COMMIT-CONFLICT',
+    )
+
+    // Raised by the server on the release's own transaction, so that it is
+    // really aborted: a rejected promise alone would leave it usable.
+    vi.spyOn(CommitService, 'create').mockImplementationOnce(
+      async (_data, _userId, tx) => {
+        await tx!.execute(
+          sql`do $$ begin raise exception 'synthetic' using errcode = '40001'; end $$`,
+        )
+        throw new Error('unreachable: the statement above raises')
+      },
+    )
+
+    const result = await ChangeOrderMergeService.merge(
+      changeOrder.ecoId,
+      user.id,
+    )
+    expect(result.totalRevisionsAssigned).toBe(1)
+
+    // Released once, with the history the first attempt failed to record.
+    const rows = await concurrent.db
+      .select()
+      .from(items)
+      .where(eq(items.masterId, part.masterId!))
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.revision).toBe('A')
+    const recorded = await concurrent.db
+      .select({ id: itemVersions.id })
+      .from(itemVersions)
+      .where(
+        and(
+          eq(itemVersions.itemId, rows[0]!.id),
+          eq(itemVersions.commitId, rows[0]!.commitId!),
+        ),
+      )
+    expect(recorded).toHaveLength(1)
   })
 
   it('reports a retried branchless release once, not once per attempt', async () => {

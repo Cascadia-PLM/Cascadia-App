@@ -32,6 +32,21 @@ export function pgErrorCode(error: unknown): string | null {
   return null
 }
 
+/**
+ * Whether `error` means the whole transaction has to be run again: a
+ * serialization failure or a deadlock.
+ *
+ * For a best-effort step inside a transaction it does not own. Such a step may
+ * log its own failure and carry on, but never this one: Postgres has given up
+ * on the transaction, so the next statement fails with 25P02 ("current
+ * transaction is aborted"), and the caller's retry sees that code instead of
+ * the one it is waiting for.
+ */
+export function isTransactionConflict(error: unknown): boolean {
+  const code = pgErrorCode(error)
+  return code === '40001' || code === '40P01'
+}
+
 export async function withSerializableRetry<T>(
   fn: () => Promise<T>,
   maxRetries = 3,

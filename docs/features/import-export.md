@@ -255,6 +255,8 @@ The import behavior depends on the design's lifecycle phase:
 - **Post-release design**: Items must be created on an ECO or workspace branch. The user selects the target branch in the context step. Items are created via `ItemService.createOnBranch()`.
 - **Existing formal release import**: Administrators may import Parts or Documents directly on main at their source-system revision and release state. This mode requires a revision in every row, forbids `branchId`, and does not create intermediate ECOs.
 
+The branch must be one of the design the import names; any other is refused before a row is written.
+
 ---
 
 ## BOM Import Formats
@@ -345,7 +347,14 @@ In addition to standard part fields, BOM imports support these relationship fiel
 
 ### External Parent Support
 
-When a parent item number referenced in the file does not exist among the rows being imported, the system looks it up in existing items within the target design. If found, the relationship is created between the existing parent and the newly imported child. If not found, the relationship creation fails with an error indicating "Parent item not found."
+When an item number in a relationship is not among the rows being imported, the system looks it up in the target design, as the import's context shows it: on a branch, what that branch holds and main's current version of the rest; otherwise main. An item only another branch holds, or one this branch has deleted, is not found, and the relationship fails with an error indicating "Parent item not found."
+
+An import changes an existing parent the way its user could by hand:
+
+- **On a branch**, the parent is checked out to the branch first, which lists it on the change order, and the line goes on its working copy. Main changes when the change order is released, and not at all if it is cancelled. A lock the import took is given back at the end; one the user already held stays held.
+- **Without a branch**, the line passes the ordinary rules for editing on main: a parent somebody else has checked out, or one that branch protection covers, is refused. An Administrator's explicit `bypassBranchProtection` is the one exception. Importing existing formal releases is not: a second such sheet that adds a line under a parent already released needs it too.
+
+A parent that cannot be edited fails its own lines, by item number and with the reason, and the rest of the sheet is imported. A line the parent already has is reported the same way and never added twice, so importing a sheet again changes nothing. A file may also hold relationships only, between parts that all exist.
 
 ---
 

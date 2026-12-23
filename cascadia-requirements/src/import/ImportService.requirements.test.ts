@@ -55,6 +55,7 @@ import { DesignService } from '@/services/DesignService'
 import { ItemService } from '@/items/services/ItemService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
+import { ValidationError } from '@/errors'
 import { items, programMembers, programs } from '@/db/schema'
 import { requirements } from '@/db/schema/requirements'
 import { takeFirst } from '@/db/take-first'
@@ -229,6 +230,29 @@ describe('requirement import', () => {
       .innerJoin(items, eq(items.id, requirements.itemId))
       .where(eq(items.itemNumber, 'REQ-E-D1'))
     expect(child?.parentRequirementId).toBe(existing.id)
+  })
+
+  it('refuses a branch of another design and writes nothing', async () => {
+    const otherDesignId = await createDesign('B')
+    const branch = await BranchService.createWorkspaceBranch(
+      otherDesignId,
+      userId,
+      'elsewhere',
+    )
+
+    await expect(
+      importRequirements({
+        branchId: branch.id,
+        rows: [req(`REQ-W-${unique}`, 'Written nowhere')],
+      }),
+    ).rejects.toThrow(ValidationError)
+
+    expect(
+      await testDb.db
+        .select({ id: items.id })
+        .from(items)
+        .where(inArray(items.designId, [designId, otherDesignId])),
+    ).toEqual([])
   })
 
   describe('on a branch', () => {

@@ -21,6 +21,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
@@ -34,16 +35,21 @@ import {
   StructureScenario,
   describeLine,
 } from '@/__tests__/fixtures/structure-scenario'
-import { parts } from '@/db/schema'
+import { itemRelationships, items, parts } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { AppError, ConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
+import {
+  clearRelationshipEffects,
+  registerRelationshipEffect,
+} from '@/items/relationship-effects'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
+import { RevisionService } from '@/services/RevisionService'
 import { FileService } from '@/vault/services/FileService'
 import '@/items/registerItemTypes.server'
 
@@ -218,6 +224,94 @@ describe('the working copy a rebase leaves', () => {
     expect(await s.rebase(b, 'ASM')).toMatchObject({ success: true })
     expect(await description(b)).toBe('corrected on main')
   })
+
+  /** Somebody only locked the item, so taking main in is what mints the copy. */
+  it.each(['rebase', 'pull'] as const)(
+    'is the one a first save would have made, when a %s makes it',
+    async (way) => {
+      const saved = await s.order('saved')
+      const c = await s.order('C')
+      await s.lock(saved, 'ASM')
+      await s.lock(c, 'ASM')
+      await CheckoutService.saveChanges(
+        {
+          itemId: await s.on(saved, 'ASM'),
+          branchId: saved.branchId,
+          changes: { description: 'saved' },
+          commitMessage: 'first save',
+        },
+        s.user.id,
+      )
+      await s.edit(a, 'ASM', { description: 'released by A' })
+      await s.release(a)
+      const main = await s.onMain('ASM')
+      expect((await s.rowOn(c.branchId, 'ASM')).currentItemId).not.toBe(main)
+
+      expect(await s[way](c, 'ASM')).toMatchObject({ success: true })
+
+      const copyOn = async ({ branchId }: Order) => {
+        const { changeType, currentItemId } = await s.rowOn(branchId, 'ASM')
+        const { state, isCurrent, revision, commitId } = takeFirst(
+          await testDb.db
+            .select()
+            .from(items)
+            .where(eq(items.id, currentItemId)),
+        )
+        expect(revision).toBe(RevisionService.getWorkingRevision(branchId))
+        expect(commitId).not.toBeNull()
+        return { changeType, state, isCurrent }
+      }
+      expect(await copyOn(c)).toEqual(await copyOn(saved))
+      expect(await copyOn(c)).toEqual({
+        changeType: 'modified',
+        state: 'Draft',
+        isCurrent: false,
+      })
+      // And main's own version is not touched by any of it
+      expect(await ItemService.findById(main)).toMatchObject({
+        state: 'Released',
+        isCurrent: true,
+      })
+    },
+  )
+
+  it.each(['rebase', 'pull'] as const)(
+    'leaves what a module derives from its lines right after a %s',
+    async (way) => {
+      const nut = s.item('NUT').masterId
+      const naming = async (client: Pick<typeof testDb.db, 'select'>) =>
+        (
+          await client
+            .select({ id: itemRelationships.id })
+            .from(itemRelationships)
+            .innerJoin(items, eq(items.id, itemRelationships.targetId))
+            .where(eq(items.masterId, nut))
+        ).length
+      let derived = 0
+      registerRelationshipEffect('BOM', async (tx, { targetMasterIds }) => {
+        if (targetMasterIds.includes(nut)) derived = await naming(tx)
+      })
+      onTestFinished(clearRelationshipEffects)
+
+      // A line main has gained
+      await s.add(a, 'ASM', { to: 'NUT', quantity: '7' })
+      await s.release(a)
+      const before = derived
+      expect(await s[way](b, 'ASM')).toMatchObject({ success: true })
+      expect(derived).toBe(await naming(testDb.db))
+      expect(derived).toBeGreaterThan(before)
+
+      // And one it has dropped
+      const c = await s.order('C')
+      await s.open(c, 'ASM')
+      await s.remove(c, 'ASM', { to: 'NUT' })
+      await s.release(c)
+      const between = derived
+      expect(await s[way](b, 'ASM')).toMatchObject({ success: true })
+      expect(derived).toBe(await naming(testDb.db))
+      expect(derived).toBeLessThan(between)
+    },
+  )
 
   it('is not made for an item main has deleted, which only skipping settles', async () => {
     await s.edit(b, 'ASM', { description: 'described by B' })

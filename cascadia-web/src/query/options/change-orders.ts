@@ -337,6 +337,11 @@ export interface ReleasePreview {
   /** The change order already released; this preview describes nothing to come. */
   alreadyReleased?: boolean
   traceImpact?: ReleaseTraceImpact
+  /**
+   * Something it touches lies in designs the reader may not open and is left
+   * out. `canRelease` is the answer for the whole of it all the same.
+   */
+  hasRestricted?: boolean
 }
 
 /**

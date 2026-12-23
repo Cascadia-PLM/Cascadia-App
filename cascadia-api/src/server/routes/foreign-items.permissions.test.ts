@@ -1682,11 +1682,16 @@ describe('items of another design', () => {
       expect(JSON.stringify(before)).toContain('"hasRestricted":false')
       expect(after).toContain('"hasRestricted":true')
       expectNothingOf(homePart, after)
-      // The conflict set names items of every design it covers
-      expect(
-        (await as(outsider).get(`/change-orders/${target.id}/conflicts`))
-          .status,
-      ).toBe(403)
+      // The conflicts and the preview say as much, and name nothing of it
+      for (const about of ['conflicts', 'release']) {
+        const response = await as(outsider).get(
+          `/change-orders/${target.id}/${about}`,
+        )
+        expect(response.status).toBe(200)
+        const text = await response.text()
+        expect(text).toContain('"hasRestricted":true')
+        expectNothingOf(homePart, text)
+      }
     })
   })
 

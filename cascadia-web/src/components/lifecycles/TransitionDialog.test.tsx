@@ -35,14 +35,17 @@ const RELEASED = state({
 
 describe('confirming a release', () => {
   let lineChanges: Array<ReleaseLineChange> | undefined
+  let hasRestricted: boolean
 
   beforeEach(() => {
+    hasRestricted = false
     apiFetch.mockImplementation(() =>
       Promise.resolve({
         data: {
           canRelease: true,
           validationIssues: [],
           totalItems: 1,
+          hasRestricted,
           designs: [
             {
               designId: 'design',
@@ -122,5 +125,14 @@ describe('confirming a release', () => {
 
     await screen.findByText(/ASM-1 B→C/)
     expect(screen.queryByText(/removed/i)).toBeNull()
+    expect(screen.queryByTestId('release-restricted-notice')).toBeNull()
+  })
+
+  it('does not pass off what the reader may open as all of it', async () => {
+    hasRestricted = true
+    open()
+
+    await screen.findByText(/ASM-1 B→C/)
+    expect(screen.getByTestId('release-restricted-notice')).toBeTruthy()
   })
 })

@@ -252,6 +252,15 @@ export function TransitionDialog({
                 </div>
               ) : releasePreview ? (
                 <div className="space-y-2 text-sm">
+                  {releasePreview.hasRestricted && (
+                    <div
+                      className="text-xs text-warning-fg"
+                      data-testid="release-restricted-notice"
+                    >
+                      Part of this lies in designs you cannot open and is not
+                      shown here.
+                    </div>
+                  )}
                   {(releasePreview.validationIssues ?? []).length > 0 && (
                     <div className="space-y-1">
                       {(releasePreview.validationIssues ?? []).map(

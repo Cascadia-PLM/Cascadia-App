@@ -37,6 +37,8 @@ export interface FieldConflict {
   baseValue: unknown // Value when branch was created
   ourValue: unknown // Value on our branch
   theirValue: unknown // Value on main/other branch
+  /** On a relationship line: the master of the item the line names. */
+  lineItemMasterId?: string
 }
 
 /**
@@ -50,6 +52,8 @@ export interface ReleaseLineChange {
   before: string
   /** What the released one will say; null when the release removes the line. */
   after: string | null
+  /** The master of the item the line names. */
+  lineItemMasterId?: string
 }
 
 /**
@@ -109,6 +113,8 @@ export interface MergeConflict {
   itemId: string
   itemNumber: string
   reason: string
+  /** The design whose branch has it, in a preview across several. */
+  designId?: string
   /** For concurrent modification conflicts */
   mainVersion?: string
   branchBase?: string

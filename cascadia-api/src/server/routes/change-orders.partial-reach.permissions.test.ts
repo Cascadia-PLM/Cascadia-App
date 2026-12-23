@@ -6,9 +6,13 @@
  *
  * Security gate. A change order spans designs, and opening it takes a single
  * one of them. What such a reader may do with the rest is the subject here:
- * nothing that ends or shrinks the work of a design they cannot open. Deleting
- * the change order asks for all of it, and taking an item out of it asks for
- * the design of the branch that holds the item.
+ *
+ * - nothing that ends or shrinks the work of a design they cannot open:
+ *   deleting the change order asks for all of it, and taking an item out of it
+ *   asks for the design of the branch that holds the item;
+ * - every answer about the release leaves that work out, says that something
+ *   was left out, and still tells the truth about the whole — a change order
+ *   that something out of sight is stopping is not called releasable.
  *
  * The other half matters as much: someone who reaches all of it sees and does
  * what they did before.
@@ -34,12 +38,18 @@ import itemsRoutes from './items'
 import partsRoutes from './parts'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { TestUser } from '@/__tests__/fixtures/users'
+import type {
+  ConflictsForViewer,
+  branchHistoryForViewer,
+  releasePreviewForViewer,
+} from '@/items/change-order-visibility'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { SessionManager } from '@/auth/session'
@@ -49,6 +59,8 @@ import {
   branches,
   changeOrderAffectedItems,
   changeOrderDesigns,
+  conflictReviews,
+  itemRelationships,
   items,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
@@ -386,6 +398,385 @@ describe('a change order the caller reaches in part', () => {
         .from(branchItems)
         .where(eq(branchItems.branchId, target.hiddenBranchId))
       expect(left).toEqual([])
+    })
+  })
+
+  // ==========================================================================
+  // Reading what its release would do
+  // ==========================================================================
+
+  describe('reading it', () => {
+    /** Nothing in the answer comes from the design the reader may not open. */
+    function expectNothingHidden(answer: unknown) {
+      const text = JSON.stringify(answer)
+      for (const secret of [
+        hidden.name,
+        hidden.designId,
+        hiddenPart.itemNumber,
+        hiddenPart.name,
+        hiddenPart.id,
+        hiddenPart.masterId,
+      ]) {
+        expect(text).not.toContain(secret)
+      }
+    }
+
+    async function read<T>(user: TestUser, path: string): Promise<T> {
+      const response = await as(user).get(path)
+      expect(response.status).toBe(200)
+      return ((await response.json()) as { data: T }).data
+    }
+    type Preview = Awaited<ReturnType<typeof releasePreviewForViewer>>
+    const preview = (user: TestUser, id: string) =>
+      read<Preview>(user, `/change-orders/${id}/release`)
+    const conflicts = (user: TestUser, id: string) =>
+      read<ConflictsForViewer>(user, `/change-orders/${id}/conflicts`)
+
+    const submit = async (id: string) =>
+      expect(
+        (
+          await as(whole).post(`/change-orders/${id}/workflow/transition`, {
+            toStateId: 'InReview',
+          })
+        ).status,
+      ).toBe(200)
+
+    /** A second change order revises the part and is released first. */
+    async function mainMovesOn(
+      scope: Scope,
+      part: PartRef,
+      change: (workingCopyId: string) => Promise<unknown>,
+    ) {
+      const other = await ChangeOrderService.create(
+        { revision: 'A', changeType: 'ECO', name: `ECO ${unique()}` },
+        [scope.designId],
+        whole.id,
+      )
+      const { workingCopyId } = await ChangeOrderService.addAffectedItem(
+        other.id!,
+        { affectedItemId: part.id, changeAction: 'revise' },
+        whole.id,
+      )
+      await change(workingCopyId!)
+      await ChangeOrderMergeService.merge(other.id!, whole.id)
+    }
+    const rename = (name: string) => (id: string) =>
+      testDb.db.update(items).set({ name }).where(eq(items.id, id))
+
+    /** Which version of a part a change order works on. */
+    const workingCopy = async (branchId: string, part: PartRef) =>
+      takeFirst(
+        await testDb.db
+          .select({ id: branchItems.currentItemId })
+          .from(branchItems)
+          .where(
+            and(
+              eq(branchItems.branchId, branchId),
+              eq(branchItems.itemMasterId, part.masterId),
+            ),
+          ),
+      ).id!
+
+    const line = async (parentId: string, child: PartRef, quantity: string) =>
+      testDb.db.insert(itemRelationships).values({
+        sourceId: parentId,
+        targetId: child.id,
+        relationshipType: 'BOM',
+        quantity,
+        createdBy: whole.id,
+      })
+    const setQuantity = (quantity: string) => (parentId: string) =>
+      testDb.db
+        .update(itemRelationships)
+        .set({ quantity })
+        .where(eq(itemRelationships.sourceId, parentId))
+
+    it('previews the release of what the reader may open, and says there is more', async () => {
+      const target = await changeOrder()
+      await submit(target.id)
+
+      const all = await preview(whole, target.id)
+      const part = await preview(partial, target.id)
+
+      // The setup is sound: the whole of it is two items, and releasable
+      expect(all).toMatchObject({
+        canRelease: true,
+        totalItems: 2,
+        hasRestricted: false,
+      })
+      expect(part.designs.map((design) => design.designId)).toEqual([
+        open.designId,
+      ])
+      expect(part.designs[0]).toEqual(
+        all.designs.find((design) => design.designId === open.designId),
+      )
+      expect(part).toMatchObject({
+        canRelease: true,
+        totalItems: 1,
+        validationIssues: [],
+        hasRestricted: true,
+      })
+      expectNothingHidden(part)
+    })
+
+    it('is not called releasable when what stops it is out of sight', async () => {
+      const target = await changeOrder()
+      await submit(target.id)
+      await mainMovesOn(hidden, hiddenPart, rename('Hidden, revised'))
+
+      const all = await preview(whole, target.id)
+      const part = await preview(partial, target.id)
+
+      expect(all.canRelease).toBe(false)
+      expect(all.allConflicts.length).toBeGreaterThan(0)
+      expect(part.canRelease).toBe(false)
+      expect(part.allConflicts).toEqual([])
+      // One sentence: that there is a reason, and nothing about it
+      expect(part.validationIssues).toHaveLength(1)
+      expect(all.validationIssues).not.toContain(part.validationIssues[0])
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+    })
+
+    it('gives the reason itself when that is the reader’s to read', async () => {
+      const target = await changeOrder()
+      await submit(target.id)
+      await mainMovesOn(open, openPart, rename('Open, revised'))
+      await holdCheckout(whole, target.hiddenBranchId, hiddenPart)
+
+      const all = await preview(whole, target.id)
+      const part = await preview(partial, target.id)
+
+      expect(part.canRelease).toBe(false)
+      expect(part.allConflicts).toEqual(all.allConflicts)
+      expect(part.allConflicts.length).toBeGreaterThan(0)
+      // The checkout in the other design stops nothing, so nothing is said to
+      expect(part.validationIssues).toEqual(
+        all.validationIssues.filter((issue) => !issue.includes(hidden.name)),
+      )
+      expect(part.validationIssues.length).toBeLessThan(
+        all.validationIssues.length,
+      )
+      expectNothingHidden(part)
+    })
+
+    it('tells each reader of the unlisted changes in the designs they may open', async () => {
+      const target = await changeOrder()
+      await submit(target.id)
+      await testDb.db
+        .delete(changeOrderAffectedItems)
+        .where(eq(changeOrderAffectedItems.changeOrderId, target.id))
+
+      const all = await preview(whole, target.id)
+      const part = await preview(partial, target.id)
+
+      expect(all.validationIssues).toHaveLength(2)
+      expect(part.canRelease).toBe(false)
+      expect(JSON.stringify(part.validationIssues)).toContain(
+        openPart.itemNumber,
+      )
+      // Theirs, and the word that there is more
+      expect(part.validationIssues).toHaveLength(2)
+      expectNothingHidden(part)
+    })
+
+    it('withholds a line that names an item the reader may not open', async () => {
+      await line(openPart.id, hiddenPart, '2')
+      const target = await changeOrder()
+      await testDb.db
+        .delete(itemRelationships)
+        .where(
+          eq(
+            itemRelationships.sourceId,
+            await workingCopy(target.openBranchId, openPart),
+          ),
+        )
+      const removed = (answer: Preview) =>
+        answer.designs
+          .find((design) => design.designId === open.designId)!
+          .items.flatMap((item) => item.lineChanges ?? [])
+
+      const all = await preview(whole, target.id)
+      const part = await preview(partial, target.id)
+
+      expect(removed(all)).toHaveLength(1)
+      expect(removed(part)).toEqual([])
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+    })
+
+    it('lists the conflicts the reader may open, and counts them all', async () => {
+      const target = await changeOrder()
+      await mainMovesOn(hidden, hiddenPart, rename('Hidden, revised'))
+
+      const all = await conflicts(whole, target.id)
+      const part = await conflicts(partial, target.id)
+
+      expect(all).toMatchObject({
+        hasBlockingConflicts: true,
+        hasRestricted: false,
+      })
+      expect(all.conflicts.length).toBeGreaterThan(0)
+      expect(part).toMatchObject({
+        hasConflicts: true,
+        hasBlockingConflicts: true,
+        conflicts: [],
+        summary: all.summary,
+        hasRestricted: true,
+      })
+      expectNothingHidden(part)
+
+      await mainMovesOn(open, openPart, rename('Open, revised'))
+      const both = await conflicts(partial, target.id)
+      expect([...new Set(both.conflicts.map((c) => c.itemMasterId))]).toEqual([
+        openPart.masterId,
+      ])
+      expectNothingHidden(both)
+    })
+
+    it('leaves a line out of a conflict when it names an item the reader may not open', async () => {
+      await line(openPart.id, hiddenPart, '2')
+      const target = await changeOrder()
+      await setQuantity('5')(await workingCopy(target.openBranchId, openPart))
+      await mainMovesOn(open, openPart, setQuantity('7'))
+      const lines = (answer: ConflictsForViewer) =>
+        answer.conflicts.flatMap((c) => c.fieldConflicts)
+
+      const all = await conflicts(whole, target.id)
+      const part = await conflicts(partial, target.id)
+
+      expect(lines(all)).toHaveLength(1)
+      expect(part.conflicts).toHaveLength(all.conflicts.length)
+      expect(lines(part)).toEqual([])
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+    })
+
+    it('names nothing of an item of another design that one of its branches holds', async () => {
+      const target = await changeOrder()
+      await testDb.db.insert(branchItems).values({
+        branchId: target.openBranchId,
+        itemMasterId: hiddenPart.masterId,
+        currentItemId: hiddenPart.id,
+        baseItemId: hiddenPart.id,
+        changeType: 'modified',
+        checkedOutBy: whole.id,
+        checkedOutAt: new Date(),
+      })
+      await mainMovesOn(hidden, hiddenPart, rename('Hidden, revised'))
+
+      const part = await preview(partial, target.id)
+
+      expect(part.canRelease).toBe(false)
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+      expectNothingHidden(await conflicts(partial, target.id))
+    })
+
+    describe('the reviews of its conflicts', () => {
+      const path = (id: string) => `/change-orders/${id}/conflict-reviews`
+      const review = (user: TestUser, id: string, part: PartRef) =>
+        as(user).post(path(id), {
+          itemMasterId: part.masterId,
+          conflictType: 'checkout',
+        })
+      const kept = () => testDb.db.select().from(conflictReviews)
+
+      it('are shown, made and taken back within the reader’s designs', async () => {
+        const target = await changeOrder()
+        await holdCheckout(whole, target.hiddenBranchId, hiddenPart)
+        await holdCheckout(whole, target.openBranchId, openPart)
+        expect((await review(whole, target.id, hiddenPart)).status).toBe(201)
+        const [made] = await kept()
+
+        expect((await review(partial, target.id, hiddenPart)).status).toBe(404)
+        expect(
+          (await as(partial).delete(`${path(target.id)}?reviewId=${made!.id}`))
+            .status,
+        ).toBe(404)
+        expect(await kept()).toEqual([made])
+
+        const response = await as(partial).get(path(target.id))
+        expect(response.status).toBe(200)
+        expect(await response.json()).toEqual({ data: [], hasRestricted: true })
+
+        // Their own part of it is theirs to review
+        expect((await review(partial, target.id, openPart)).status).toBe(201)
+        expect(
+          await read<Array<{ itemMasterId: string }>>(partial, path(target.id)),
+        ).toMatchObject([{ itemMasterId: openPart.masterId }])
+        expect(
+          (await as(whole).delete(`${path(target.id)}?reviewId=${made!.id}`))
+            .status,
+        ).toBe(200)
+        expect(await kept()).toHaveLength(1)
+      })
+    })
+
+    describe('the parents of an item', () => {
+      const ancestors = (
+        user: TestUser,
+        id: string,
+        part: PartRef,
+        of: Scope,
+      ) =>
+        as(user).get(
+          `/change-orders/${id}/items/${part.id}/ancestors?designId=${of.designId}`,
+        )
+
+      it('take access to the item, and are listed for a design the reader may open', async () => {
+        const target = await changeOrder()
+        const parent = await releasedPart(hidden, 'Hidden assembly')
+        await line(parent.id, openPart, '1')
+
+        expect(
+          (await ancestors(partial, target.id, hiddenPart, open)).status,
+        ).toBe(403)
+
+        const response = await ancestors(partial, target.id, openPart, hidden)
+        expect(response.status).toBe(200)
+        const text = await response.text()
+        expect(JSON.parse(text)).toMatchObject({
+          data: { ancestors: [], releasedCount: 0, hasRestricted: true },
+        })
+        expect(text).not.toContain(parent.itemNumber)
+
+        const all = await ancestors(whole, target.id, openPart, hidden)
+        expect(await all.json()).toMatchObject({
+          data: { ancestors: [{ itemId: parent.id }], hasRestricted: false },
+        })
+      })
+    })
+
+    it('shows the history of the branches the reader may open', async () => {
+      const target = await changeOrder()
+      const history = `/change-orders/${target.id}/branch-history`
+      type History = Awaited<ReturnType<typeof branchHistoryForViewer>>
+
+      const part = await read<History>(partial, history)
+      expect(part.ecoBranches.map((branch) => branch.designId)).toEqual([
+        open.designId,
+      ])
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+      expect((await read<History>(whole, history)).ecoBranches).toHaveLength(2)
+
+      expectNothingHidden(await read(partial, `${history}/graph`))
+      expect(
+        (await as(partial).get(`${history}/graph?designId=${hidden.designId}`))
+          .status,
+      ).toBe(403)
+      expect(
+        (await as(whole).get(`${history}/graph?designId=${hidden.designId}`))
+          .status,
+      ).toBe(200)
+    })
+
+    it('reads its risks on the terms of the report they come from', async () => {
+      const target = await changeOrder()
+      const risks = `/change-orders/${target.id}/risks`
+      expect((await as(partial).get(risks)).status).toBe(403)
+      expect((await as(whole).get(risks)).status).toBe(200)
     })
   })
 })

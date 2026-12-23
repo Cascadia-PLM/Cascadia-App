@@ -207,6 +207,7 @@ export function planLineMerge(versions: {
           baseValue: before.length > 0 ? inWords(before) : null,
           ourValue: had(our),
           theirValue: had(their),
+          lineItemMasterId: named[0]!.targetMasterId,
         },
         ours: our,
         theirs: their,
@@ -277,6 +278,7 @@ export function linesLost(
               line: display.fieldName,
               before: display.baseValue,
               after: theirs.length > 0 ? inWords(theirs) : null,
+              lineItemMasterId: display.lineItemMasterId,
             },
           ]
         : [],

@@ -157,6 +157,23 @@ export interface ReleasePreview {
   traceImpact: TraceImpact
 }
 
+/** One sentence of `validationIssues`, and what it speaks of. */
+export interface ReleaseIssue {
+  message: string
+  /** Every design whose content the sentence is about or names. */
+  designIds: Array<string | null>
+  /** It is a reason for `canRelease` to be false, not a remark. */
+  blocks: boolean
+}
+
+/**
+ * The preview of the whole release, whoever asks. A reader gets it through
+ * `releasePreviewForViewer`, which needs to know what each sentence is about.
+ */
+export interface WholeReleasePreview extends ReleasePreview {
+  issues: Array<ReleaseIssue>
+}
+
 /**
  * Whether a stored `change_action` is one this build still acts on.
  *
@@ -419,16 +436,27 @@ export class ChangeOrderMergeService {
    */
   private static async findUnlistedBranchContent(
     changeOrderId: string,
-  ): Promise<Array<{ itemMasterId: string; identifier: string }>> {
+  ): Promise<
+    Array<{
+      itemMasterId: string
+      identifier: string
+      /** The design of the branch, and the item's own: one, normally. */
+      designIds: Array<string | null>
+    }>
+  > {
     const ecoDesigns =
       await ChangeOrderService.getChangeOrderDesigns(changeOrderId)
-    const branchIds = ecoDesigns
-      .map((d) => d.branchId)
-      .filter((id): id is string => id !== null)
+    const designIdByBranch = new Map(
+      ecoDesigns.flatMap((d) =>
+        d.branchId ? [[d.branchId, d.designId] as const] : [],
+      ),
+    )
+    const branchIds = [...designIdByBranch.keys()]
     if (branchIds.length === 0) return []
 
     const changedOnBranches = await db
       .select({
+        branchId: branchItems.branchId,
         itemMasterId: branchItems.itemMasterId,
         currentItemId: branchItems.currentItemId,
       })
@@ -458,23 +486,35 @@ export class ChangeOrderMergeService {
     const itemIds = unlisted
       .map((row) => row.currentItemId)
       .filter((id): id is string => Boolean(id))
-    const numbersById = new Map(
+    const itemsById = new Map(
       itemIds.length > 0
         ? (
             await db
-              .select({ id: items.id, itemNumber: items.itemNumber })
+              .select({
+                id: items.id,
+                itemNumber: items.itemNumber,
+                designId: items.designId,
+              })
               .from(items)
               .where(inArray(items.id, itemIds))
-          ).map((row) => [row.id, row.itemNumber])
+          ).map((row) => [row.id, row])
         : [],
     )
 
-    return unlisted.map((row) => ({
-      itemMasterId: row.itemMasterId,
-      identifier:
-        (row.currentItemId ? numbersById.get(row.currentItemId) : null) ||
-        row.itemMasterId,
-    }))
+    return unlisted.map((row) => {
+      const item = row.currentItemId
+        ? itemsById.get(row.currentItemId)
+        : undefined
+      const designId = designIdByBranch.get(row.branchId)!
+      return {
+        itemMasterId: row.itemMasterId,
+        identifier: item?.itemNumber || row.itemMasterId,
+        designIds:
+          item && item.designId !== designId
+            ? [designId, item.designId]
+            : [designId],
+      }
+    })
   }
 
   /** One sentence naming at most ten of them, for an error or a preview. */
@@ -2938,9 +2978,12 @@ export class ChangeOrderMergeService {
     // release" for an ECO whose engineer simply still had an item open —
     // which is every ECO, since saving keeps the checkout.
     for (const { branchItem, item } of checkedOutItems) {
-      warnings.push(
-        `${item?.itemNumber || branchItem.itemMasterId} is still checked out; releasing will check it in`,
-      )
+      // An item of another design stays unnamed, as further down
+      const name =
+        item && item.designId !== branch.designId
+          ? 'An item of another design'
+          : item?.itemNumber || branchItem.itemMasterId
+      warnings.push(`${name} is still checked out; releasing will check it in`)
     }
 
     // Check for changes
@@ -3025,9 +3068,13 @@ export class ChangeOrderMergeService {
   }
 
   /**
-   * Preview what will be merged/released
+   * Preview what will be merged/released: all of it, in every design. What a
+   * reader who may not open all of them is shown is
+   * `releasePreviewForViewer`'s to decide.
    */
-  static async previewMerge(changeOrderId: string): Promise<ReleasePreview> {
+  static async previewMerge(
+    changeOrderId: string,
+  ): Promise<WholeReleasePreview> {
     const changeOrder = await ItemService.findById(changeOrderId)
     if (!changeOrder) {
       throw new NotFoundError('Change order', changeOrderId)
@@ -3053,15 +3100,16 @@ export class ChangeOrderMergeService {
       ecoDesigns.some((d) => d.mergeStatus === 'merged')
 
     if (closure.closed) {
+      const message = alreadyReleased
+        ? `${changeOrder.itemNumber} has already been released; nothing further will merge`
+        : `${changeOrder.itemNumber} is closed in state "${changeOrder.state}"; nothing further will merge`
       return {
         designs: [],
         totalItems: 0,
         canRelease: false,
-        validationIssues: [
-          alreadyReleased
-            ? `${changeOrder.itemNumber} has already been released; nothing further will merge`
-            : `${changeOrder.itemNumber} is closed in state "${changeOrder.state}"; nothing further will merge`,
-        ],
+        validationIssues: [message],
+        // About the change order itself, and so about no design
+        issues: [{ message, designIds: [], blocks: true }],
         allConflicts: [],
         alreadyReleased,
         traceImpact: { suspectAfterRelease: 0, newlySuspect: 0, links: [] },
@@ -3070,7 +3118,7 @@ export class ChangeOrderMergeService {
 
     const designs: ReleasePreview['designs'] = []
     let totalItems = 0
-    const validationIssues: Array<string> = []
+    const issues: Array<ReleaseIssue> = []
     const allConflicts: Array<MergeConflict> = []
     // Masters a branch will release. The affected-items pass below skips
     // them, exactly as `applyRemainingActions` does - the two enumerate the
@@ -3147,9 +3195,11 @@ export class ChangeOrderMergeService {
             ? await this.formalRevisionInLineage(item.masterId)
             : null
           if (priorRelease) {
-            validationIssues.push(
-              `${item.itemNumber}: initial revision override ${revisionOverride} cannot be applied because this item already has formal release ${priorRelease}`,
-            )
+            issues.push({
+              message: `${item.itemNumber}: initial revision override ${revisionOverride} cannot be applied because this item already has formal release ${priorRelease}`,
+              designIds: [changeOrderDesign.designId, item.designId],
+              blocks: false,
+            })
           }
           newRevision = revisionOverride
             ? parseBaselineReleaseRevision(revisionOverride, previewScheme, {
@@ -3202,6 +3252,7 @@ export class ChangeOrderMergeService {
       // Collect conflicts for this design
       const designConflicts = validation.conflicts.map((c) => ({
         ...c,
+        designId: changeOrderDesign.designId,
         // Add design context to conflict reason if not already there
         reason: c.reason.includes(design?.name || '')
           ? c.reason
@@ -3209,15 +3260,17 @@ export class ChangeOrderMergeService {
       }))
       allConflicts.push(...designConflicts)
 
-      if (!validation.canMerge) {
-        validationIssues.push(
-          ...validation.conflicts.map(
-            (c) => `${design?.name || 'Design'}: ${c.reason}`,
-          ),
-        )
-      }
-      validationIssues.push(
-        ...validation.warnings.map((w) => `${design?.name || 'Design'}: ${w}`),
+      issues.push(
+        ...validation.conflicts.map((c) => ({
+          message: `${design?.name || 'Design'}: ${c.reason}`,
+          designIds: [changeOrderDesign.designId],
+          blocks: c.conflictType !== 'no_changes',
+        })),
+        ...validation.warnings.map((w) => ({
+          message: `${design?.name || 'Design'}: ${w}`,
+          designIds: [changeOrderDesign.designId],
+          blocks: false,
+        })),
       )
 
       designs.push({
@@ -3260,7 +3313,11 @@ export class ChangeOrderMergeService {
         },
       )
       if (outcome.kind === 'invalid') {
-        validationIssues.push(`${item.itemNumber}: ${outcome.error}`)
+        issues.push({
+          message: `${item.itemNumber}: ${outcome.error}`,
+          designIds: [item.designId],
+          blocks: false,
+        })
         continue
       }
       // Nothing observable would change — the merge's idempotent skip
@@ -3299,11 +3356,20 @@ export class ChangeOrderMergeService {
     // one blocker a reviewer could otherwise not see until the release button
     // failed, after the ECO had been approved.
     const unlisted = await this.findUnlistedBranchContent(changeOrderId)
-    if (unlisted.length > 0) {
-      validationIssues.push(
-        `${this.describeUnlistedBranchContent(unlisted)} Add them to the ` +
+    // One sentence per design, so that each is about what one reader may open.
+    const unlistedByDesign = new Map<string, typeof unlisted>()
+    for (const row of unlisted) {
+      const key = row.designIds.join()
+      unlistedByDesign.set(key, [...(unlistedByDesign.get(key) ?? []), row])
+    }
+    for (const ofDesign of unlistedByDesign.values()) {
+      issues.push({
+        message:
+          `${this.describeUnlistedBranchContent(ofDesign)} Add them to the ` +
           'change order, or discard the branch changes.',
-      )
+        designIds: ofDesign[0]!.designIds,
+        blocks: true,
+      })
     }
 
     // Can release if a releasing transition is reachable AND there are no
@@ -3328,7 +3394,8 @@ export class ChangeOrderMergeService {
       designs,
       totalItems,
       canRelease,
-      validationIssues,
+      validationIssues: issues.map((issue) => issue.message),
+      issues,
       allConflicts,
       alreadyReleased,
       traceImpact,

@@ -175,6 +175,18 @@ the item's own design when no branch of the change order holds any. It takes the
 item off that branch, so it is refused (`423`) while another user has the item
 checked out there.
 
+What a release would do -- the preview, the conflict list and its reviews, the
+branch history -- is read by the first row of the table: only what lies in
+designs you may open is listed, with `hasRestricted: true` when something is
+left out. The verdicts are not cut down with it. `canRelease`,
+`hasBlockingConflicts` and the conflict counts always speak for the whole change
+order, and when what stops the release is not yours to see, one neutral sentence
+in `validationIssues` says so. A line that names an item you may not open is
+left out the same way. The impact report and the risks drawn from it cannot be
+cut that way, because their sentences name items of any design, so they need
+reach to every design the change order changes. The one place for these rules is
+`cascadia-api/src/items/change-order-visibility.ts`.
+
 Designs outside any program (Library and Unassigned) are reachable by everyone,
 so they never make an ECO unadvanceable. Cross-program authority bypasses all
 three tiers. A partial-reach caller who needs to advance an ECO has two

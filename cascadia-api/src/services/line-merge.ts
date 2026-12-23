@@ -19,6 +19,10 @@
  * one agreed removal, and the assembly would end up with both. So what a side
  * removed of one child and what it added of the same child is one change, and
  * two such changes are one question as soon as they share a line.
+ *
+ * One version can hold the same line twice, naming two versions of the child.
+ * Lines are therefore counted and never just looked for: each line of one side
+ * stands for at most one line of the other.
  */
 
 import {
@@ -120,11 +124,34 @@ function describe({ row }: ItemLine): string {
     .join(', ')
 }
 
+/** What two lines have in common when nobody changed one into the other. */
+const saying = (line: ItemLine) => JSON.stringify([line.key, describe(line)])
+
 /** The same lines saying the same things, in whatever order they come. */
 function same(one: Array<ItemLine>, other: Array<ItemLine>): boolean {
-  const said = (lines: Array<ItemLine>) =>
-    JSON.stringify(lines.map((line) => [line.key, describe(line)]).sort())
-  return said(one) === said(other)
+  if (one.length !== other.length) return false
+  const said = other.map(saying).sort()
+  return one
+    .map(saying)
+    .sort()
+    .every((line, i) => line === said[i])
+}
+
+type LinesByKey = Map<string, Array<ItemLine>>
+
+/** The lines that share what `by` makes of them, together. */
+export function grouped(
+  lines: Array<ItemLine>,
+  by: (line: ItemLine) => string,
+): LinesByKey {
+  const groups: LinesByKey = new Map()
+  for (const line of lines) {
+    const name = by(line)
+    const group = groups.get(name)
+    if (group) group.push(line)
+    else groups.set(name, [line])
+  }
+  return groups
 }
 
 const inWords = (lines: Array<ItemLine>) =>
@@ -134,29 +161,31 @@ const inWords = (lines: Array<ItemLine>) =>
     .join('; ')
 
 /**
- * The lines of one child, split into the pieces that can be decided apart.
- * What a side removed and what it added are one piece, and pieces that share a
- * line are one.
+ * The lines of one child, split into the pieces that can be decided apart: the
+ * keys of each. What a side removed and what it added are one piece, and two
+ * such pieces that share a line are one. Every other line is its own.
  */
 function piecesOf(
-  base: Set<string>,
-  sides: Array<Set<string>>,
+  base: LinesByKey,
+  ours: LinesByKey,
+  theirs: LinesByKey,
 ): Array<Set<string>> {
-  let pieces = [...new Set([base, ...sides].flatMap((keys) => [...keys]))].map(
-    (key) => new Set([key]),
-  )
-  for (const side of sides) {
-    const removed = [...base].filter((key) => !side.has(key))
-    const added = [...side].filter((key) => !base.has(key))
-    if (removed.length === 0 || added.length === 0) continue
-    const moved = [...removed, ...added]
-    const touched = pieces.filter((piece) =>
-      moved.some((key) => piece.has(key)),
+  const movedBy = (side: LinesByKey) => {
+    const removed = [...base.keys()].filter((key) => !side.has(key))
+    const added = [...side.keys()].filter((key) => !base.has(key))
+    return new Set(
+      removed.length > 0 && added.length > 0 ? [...removed, ...added] : [],
     )
-    pieces = [
-      ...pieces.filter((piece) => !touched.includes(piece)),
-      new Set(touched.flatMap((piece) => [...piece])),
-    ]
+  }
+  const byUs = movedBy(ours)
+  const byThem = movedBy(theirs)
+  const pieces = [...byUs].some((key) => byThem.has(key))
+    ? [new Set([...byUs, ...byThem])]
+    : [byUs, byThem].filter((piece) => piece.size > 0)
+
+  const keys = new Set([base, ours, theirs].flatMap((side) => [...side.keys()]))
+  for (const key of keys) {
+    if (!byUs.has(key) && !byThem.has(key)) pieces.push(new Set([key]))
   }
   return pieces
 }
@@ -173,21 +202,25 @@ export function planLineMerge(versions: {
   /** Main's current version. */
   theirs: Array<ItemLine>
 }): Array<LineChange> {
-  const { base, ours, theirs } = versions
+  // By child once, and by line once within it: a big assembly has thousands
+  const allBase = grouped(versions.base, childOf)
+  const allOurs = grouped(versions.ours, childOf)
+  const allTheirs = grouped(versions.theirs, childOf)
+  const children = new Set(
+    [allBase, allOurs, allTheirs].flatMap((lines) => [...lines.keys()]),
+  )
   const changes: Array<LineChange & { order: string }> = []
 
-  for (const child of new Set([...theirs, ...ours, ...base].map(childOf))) {
-    const ofChild = (lines: Array<ItemLine>) =>
-      lines.filter((line) => childOf(line) === child)
-    const keysOf = (lines: Array<ItemLine>) =>
-      new Set(ofChild(lines).map((line) => line.key))
+  for (const child of children) {
+    const ofChild = (lines: LinesByKey) =>
+      grouped(lines.get(child) ?? [], (line) => line.key)
+    const base = ofChild(allBase)
+    const ours = ofChild(allOurs)
+    const theirs = ofChild(allTheirs)
 
-    for (const piece of piecesOf(keysOf(base), [
-      keysOf(ours),
-      keysOf(theirs),
-    ])) {
-      const inPiece = (lines: Array<ItemLine>) =>
-        ofChild(lines).filter((line) => piece.has(line.key))
+    for (const piece of piecesOf(base, ours, theirs)) {
+      const inPiece = (lines: LinesByKey) =>
+        [...piece].flatMap((key) => lines.get(key) ?? [])
       const before = inPiece(base)
       const our = inPiece(ours)
       const their = inPiece(theirs)
@@ -217,15 +250,16 @@ export function planLineMerge(versions: {
 
   // The name is what an answer goes by. Two children can share an item number,
   // one of them from another design, so those are told apart by the item.
-  const names = changes.map(({ display }) => display.fieldName)
-  const isShared = (name: string) =>
-    names.indexOf(name) !== names.lastIndexOf(name)
+  const uses = new Map<string, number>()
+  for (const { display } of changes) {
+    uses.set(display.fieldName, (uses.get(display.fieldName) ?? 0) + 1)
+  }
   return changes
     .sort((one, other) => (one.order < other.order ? -1 : 1))
     .map(({ order: _order, ...change }) => {
       const { fieldName } = change.display
       const [line] = [...change.theirs, ...change.ours]
-      return line && isShared(fieldName)
+      return line && uses.get(fieldName) !== 1
         ? {
             ...change,
             display: {
@@ -237,27 +271,60 @@ export function planLineMerge(versions: {
     })
 }
 
+/** Pair the lines two sides agree on by `by`, each with one other at most. */
+function pairOff(
+  ours: Array<ItemLine>,
+  theirs: Array<ItemLine>,
+  by: (line: ItemLine) => string,
+) {
+  const waiting = grouped(ours, by)
+  const pairs: Array<{ our: ItemLine; their: ItemLine }> = []
+  const unpaired: Array<ItemLine> = []
+  for (const their of theirs) {
+    const our = waiting.get(by(their))?.pop()
+    if (our) pairs.push({ our, their })
+    else unpaired.push(their)
+  }
+  return { pairs, ours: [...waiting.values()].flat(), theirs: unpaired }
+}
+
+/**
+ * Make the branch's lines of one change main's. A line both have as it is
+ * stays, though its neighbours are exchanged.
+ *
+ * Lines naming the same version of the child are paired first, whatever they
+ * say: to the database they are one row, so where they differ the branch's has
+ * to go before main's can come. Only what is left over is looked for under
+ * another version.
+ */
+function exchange({ ours, theirs }: LineChange): LineMergeActions {
+  const row = (line: ItemLine) => JSON.stringify([line.key, line.row.targetId])
+  const sameRow = pairOff(ours, theirs, row)
+  const changed = sameRow.pairs.filter(
+    ({ our, their }) => saying(our) !== saying(their),
+  )
+  const sameLine = pairOff(sameRow.ours, sameRow.theirs, saying)
+  return {
+    take: [...changed.map(({ their }) => their), ...sameLine.theirs],
+    drop: [...changed.map(({ our }) => our), ...sameLine.ours],
+  }
+}
+
 /** Turn a plan into row changes. Every conflict must have a side. */
 export function lineMergeActions(
   changes: Array<LineChange>,
   sideOf: (change: LineChange) => LineMergeSide | null,
 ): LineMergeActions {
-  const decided = changes.map((change) => {
+  const exchanges = changes.flatMap((change) => {
     const side = change.conflict ? sideOf(change) : 'theirs'
     if (!side) {
       throw new Error(`No side chosen for ${change.display.fieldName}`)
     }
-    return { change, side }
+    return side === 'theirs' ? [exchange(change)] : []
   })
-  // A line both have as it is stays, though its neighbours are exchanged
-  const without = (lines: Array<ItemLine>, others: Array<ItemLine>) =>
-    lines.filter((line) => !others.some((other) => same([line], [other])))
-  const mains = decided
-    .filter(({ side }) => side === 'theirs')
-    .map(({ change }) => change)
   return {
-    take: mains.flatMap(({ ours, theirs }) => without(theirs, ours)),
-    drop: mains.flatMap(({ ours, theirs }) => without(ours, theirs)),
+    take: exchanges.flatMap(({ take }) => take),
+    drop: exchanges.flatMap(({ drop }) => drop),
   }
 }
 

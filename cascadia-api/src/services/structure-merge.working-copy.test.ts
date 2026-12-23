@@ -38,6 +38,7 @@ import { takeFirst } from '@/db/take-first'
 import { AppError, ConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
@@ -240,5 +241,85 @@ describe('the working copy a rebase leaves', () => {
       },
     ])
     await expect(s.release(b)).rejects.toEqual(blocked)
+  })
+
+  /**
+   * A line keeps naming the version of its child it was written for when the
+   * child alone is released again, and a line for the new version can be put
+   * beside it. The two agree on everything but the version.
+   */
+  describe('where a child is listed twice, under two of its versions', () => {
+    const SECOND = { ...R1, quantity: '2' }
+    /** What an item version lists: which version of the child, and how many. */
+    const listed = async (itemId: string) =>
+      (await s.rows(itemId))
+        .map(
+          ({ targetId, quantity, referenceDesignator }) =>
+            `${targetId} x${Number(quantity)} at ${referenceDesignator}`,
+        )
+        .sort()
+
+    /** Main lists the bolt at R1 twice from here on. */
+    async function releaseSecondLine(): Promise<void> {
+      const c = await s.order('C')
+      await s.open(c, 'BOLT')
+      await s.edit(c, 'BOLT', { description: 'the next BOLT' })
+      await s.release(c)
+      await s.add(a, 'ASM', SECOND)
+      await s.release(a)
+      expect(
+        (await s.linesOnMain('ASM')).filter((l) => l === bolt('R1', '2')),
+      ).toHaveLength(2)
+    }
+
+    it.each(['rebase', 'pull'] as const)(
+      'a branch that left them alone ends with main’s by a %s',
+      async (way) => {
+        await s.edit(b, 'ASM', { description: 'described by B' })
+        await releaseSecondLine()
+        const both = await listed(await s.onMain('ASM'))
+
+        expect(await conflictsOf(b)).toHaveLength(1)
+        expect(await s[way](b, 'ASM')).toMatchObject({ success: true })
+        expect(await listed(await s.on(b, 'ASM'))).toEqual(both)
+
+        // Main drops the older of the two again
+        const c = await s.order('C again')
+        await s.open(c, 'ASM')
+        const newest = await s.onMain('BOLT')
+        const old = (await s.rows(await s.on(c, 'ASM'))).find(
+          (row) => row.referenceDesignator === 'R1' && row.targetId !== newest,
+        )
+        await ItemRelationshipService.removeRelationship(old!.id, s.user.id)
+        await s.release(c)
+        const one = await listed(await s.onMain('ASM'))
+        expect(one).toHaveLength(both.length - 1)
+
+        expect(await s[way](b, 'ASM')).toMatchObject({ success: true })
+        expect(await listed(await s.on(b, 'ASM'))).toEqual(one)
+        await s.release(b)
+        expect(await listed(await s.onMain('ASM'))).toEqual(one)
+      },
+    )
+
+    it('a branch’s own removal of one of them stays removed', async () => {
+      await releaseSecondLine()
+      const d = await s.order('D')
+      const e = await s.order('E')
+      await s.open(d, 'ASM')
+      await s.open(e, 'ASM')
+      const [removed] = (await s.rows(await s.on(e, 'ASM'))).filter(
+        (row) => row.referenceDesignator === 'R1',
+      )
+      await ItemRelationshipService.removeRelationship(removed!.id, s.user.id)
+      const own = await listed(await s.on(e, 'ASM'))
+
+      await s.edit(d, 'ASM', { description: 'described by D' })
+      await s.release(d)
+      expect(await s.rebase(e, 'ASM')).toMatchObject({ success: true })
+      expect(await listed(await s.on(e, 'ASM'))).toEqual(own)
+      await s.release(e)
+      expect(await listed(await s.onMain('ASM'))).toEqual(own)
+    })
   })
 })

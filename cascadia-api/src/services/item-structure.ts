@@ -12,7 +12,8 @@
  * is `line-merge.ts`; this file is the database around it.
  */
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
@@ -24,10 +25,14 @@ import { ItemRelationshipService } from '../items/services/ItemRelationshipServi
 import { publishStructureEdges } from '../items/structure-events'
 import { carryAffirmation } from '../items/trace-affirmation'
 import { VariantService } from './VariantService'
-import { childOf, lineMergeActions, planLineMerge } from './line-merge'
+import { childOf, grouped, lineMergeActions, planLineMerge } from './line-merge'
+import { currentOnMain } from './main-version'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
 import type { ItemLine, LineChange, LineMergeSide } from './line-merge'
+
+/** Lines per statement: some 25 values each, under Postgres's 65,535. */
+const LINES_PER_WRITE = 1000
 
 /** The relationship lines of each item version asked for. */
 export async function linesOf(
@@ -152,14 +157,14 @@ export async function mergeLinesFromMain(args: {
     })
   }
 
-  const taken = new Set(take.map((line) => line.key))
+  const held = new Set(ours.map((line) => line.row.id))
   const merged = await nameCurrentChildren({
     lines: (await linesOf([workingCopy.id], tx)).get(workingCopy.id) ?? [],
     theirs,
     branchId,
     tx,
   })
-  const added = merged.filter((line) => taken.has(line.key))
+  const added = merged.filter((line) => !held.has(line.row.id))
 
   const childrenBefore = new Set(ours.map(childOf))
   await assertNoLoop(
@@ -290,24 +295,22 @@ async function nameCurrentChildren(args: {
     [...new Set(lines.map((line) => line.targetMasterId))],
     tx,
   )
-  const named = new Map(theirs.map((line) => [line.key, line.row.targetId]))
+  const byKey = grouped(lines, (line) => line.key)
+  const named = grouped(theirs, (line) => line.key)
 
-  const moved = new Set<string>()
-  const current: Array<ItemLine> = []
-  for (const line of lines) {
+  const moved: Array<ItemLine> = []
+  const current = lines.map((line) => {
     const { row } = line
     const own = held.get(line.targetMasterId)
     const ownId = own && !own.deleted ? own.itemId : null
-    const targetId = ownId ?? named.get(line.key) ?? row.targetId
-    // Older data can hold one line twice, under two versions of the child.
-    // Naming one version in both would make them one row to the database.
-    const twice = lines.some(
-      (other) => other !== line && other.key === line.key,
-    )
-    if (twice || targetId === row.targetId) {
-      current.push(line)
-      continue
-    }
+    const targetId = ownId ?? named.get(line.key)?.[0]?.row.targetId
+    // One line can be there twice, under two versions of the child. Naming one
+    // version in both would make them one row to the database, and of two on
+    // main neither is the one this line stands for.
+    const twice =
+      byKey.get(line.key)?.length !== 1 ||
+      (!ownId && (named.get(line.key)?.length ?? 0) > 1)
+    if (twice || !targetId || targetId === row.targetId) return line
     // A claim checked against the version this branch then revised follows it,
     // as it does when the two are released together. One checked against a
     // version main has replaced stays with it, and reads as suspect.
@@ -318,18 +321,27 @@ async function nameCurrentChildren(args: {
           resolveTarget: (id) => (id === row.targetId ? ownId : id),
         })
       : row.metadata
+    const renamed = { ...line, row: { ...row, targetId, metadata } }
+    moved.push(renamed)
+    return renamed
+  })
+  // Every row is there already, so this only ever updates: one statement for
+  // many lines, each with a version of its own to name.
+  for (let i = 0; i < moved.length; i += LINES_PER_WRITE) {
     await tx
-      .update(itemRelationships)
-      .set({ targetId, metadata })
-      .where(eq(itemRelationships.id, row.id))
-    moved.add(row.id)
-    current.push({ ...line, row: { ...row, targetId, metadata } })
+      .insert(itemRelationships)
+      .values(moved.slice(i, i + LINES_PER_WRITE).map((line) => line.row))
+      .onConflictDoUpdate({
+        target: itemRelationships.id,
+        set: {
+          targetId: sql`excluded.target_id`,
+          metadata: sql`excluded.metadata`,
+        },
+      })
   }
 
   await assertExecutionsExist(
-    current.filter(
-      (line) => moved.has(line.row.id) && line.row.targetMakeCode !== null,
-    ),
+    moved.filter((line) => line.row.targetMakeCode !== null),
     tx,
   )
   return current
@@ -381,61 +393,79 @@ async function assertNoLoop(
   branchId: string,
   tx: TransactionClient,
 ): Promise<void> {
-  const nesting = added.filter(
-    ({ row }) =>
-      row.relationshipType === 'BOM' ||
-      catalogEntry(row.relationshipType)?.acyclic,
+  const nesting = grouped(
+    added.filter(
+      ({ row }) =>
+        row.relationshipType === 'BOM' ||
+        catalogEntry(row.relationshipType)?.acyclic,
+    ),
+    (line) => line.row.relationshipType,
   )
-  for (const start of nesting) {
-    const type = start.row.relationshipType
-    const seen = new Set<string>()
-    let level = [start.targetMasterId]
-    while (level.length > 0) {
-      if (level.includes(item.masterId)) {
-        const why =
-          start.targetMasterId === item.masterId
-            ? `Main puts ${item.itemNumber} beneath itself`
-            : `Main puts ${start.targetNumber} beneath ${item.itemNumber}, and on this branch ${item.itemNumber} is already beneath ${start.targetNumber}. Change one of the two first`
-        throw new ValidationError(why, [{ field: 'targetId', message: why }])
-      }
-      level.forEach((masterId) => seen.add(masterId))
-      const lines = await linesOf(
-        await versionsOnBranch(branchId, level, tx),
+  for (const [type, children] of nesting) {
+    // Walked together, one level at a time, so that what costs is how deep the
+    // structure is and not how much was added. Each item is remembered with
+    // the added child it was first found beneath.
+    const beneath = new Map(
+      children.map((child) => [child.targetMasterId, child]),
+    )
+    let level = [...beneath.keys()]
+    while (level.length > 0 && !beneath.has(item.masterId)) {
+      const next: Array<string> = []
+      for (const { parent, child } of await childrenOnBranch(
+        branchId,
+        level,
+        type,
         tx,
-      )
-      level = [
-        ...new Set(
-          [...lines.values()]
-            .flat()
-            .filter((line) => line.row.relationshipType === type)
-            .map((line) => line.targetMasterId),
-        ),
-      ].filter((masterId) => !seen.has(masterId))
+      )) {
+        const start = beneath.get(parent)
+        if (!start || beneath.has(child)) continue
+        beneath.set(child, start)
+        next.push(child)
+      }
+      level = next
     }
+
+    const start = beneath.get(item.masterId)
+    if (!start) continue
+    const why =
+      start.targetMasterId === item.masterId
+        ? `Main puts ${item.itemNumber} beneath itself`
+        : `Main puts ${start.targetNumber} beneath ${item.itemNumber}, and on this branch ${item.itemNumber} is already beneath ${start.targetNumber}. Change one of the two first`
+    throw new ValidationError(why, [{ field: 'targetId', message: why }])
   }
 }
 
-/** The row that stands for each of `masterIds` on the branch. */
-async function versionsOnBranch(
+/**
+ * What sits directly beneath each of `masterIds` on the branch: read from the
+ * branch's own version of an item where it has one, from main's elsewhere.
+ */
+async function childrenOnBranch(
   branchId: string,
   masterIds: Array<string>,
+  relationshipType: string,
   tx: TransactionClient,
-): Promise<Array<string>> {
+): Promise<Array<{ parent: string; child: string }>> {
   const held = await heldOnBranch(branchId, masterIds, tx)
   const own = [...held.values()].flatMap(({ itemId, deleted }) =>
     itemId && !deleted ? [itemId] : [],
   )
   const others = masterIds.filter((masterId) => !held.has(masterId))
-  if (others.length === 0) return own
-  const mains = await tx
-    .select({ id: items.id })
+  const child = alias(items, 'child')
+  return tx
+    .selectDistinct({ parent: items.masterId, child: child.masterId })
     .from(items)
-    .where(
+    .innerJoin(
+      itemRelationships,
       and(
-        inArray(items.masterId, others),
-        eq(items.isCurrent, true),
-        notDeleted(),
+        eq(itemRelationships.sourceId, items.id),
+        eq(itemRelationships.relationshipType, relationshipType),
       ),
     )
-  return [...own, ...mains.map((row) => row.id)]
+    .innerJoin(child, eq(itemRelationships.targetId, child.id))
+    .where(
+      or(
+        inArray(items.id, own),
+        and(inArray(items.masterId, others), notDeleted(), currentOnMain(tx)),
+      ),
+    )
 }

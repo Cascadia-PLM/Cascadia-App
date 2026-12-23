@@ -785,6 +785,8 @@ BOM lines and links hang off an item _version_ as well, and are compared the sam
 
 Two lines are the same line when they have the same type, child, option condition, execution (`targetMakeCode`) and, on a BOM line, reference designators. The child counts by its master: a line that only names another version of its child was changed by nobody, and after a rebase it names the branch's own version of the child if there is one, else main's.
 
+An assembly can hold the same line twice, under two versions of one child. Lines are counted, not only looked up: each line of one side stands for at most one of the other, the one that names the same version of the child first. A branch that left such lines alone ends with exactly main's, and both keep the version they name.
+
 Editing the designators, the option or the execution gives a line another identity. If both sides did that to one line, or one did and the other changed the line, it is still **one** question: main's answer leaves exactly main's lines for it, and ours exactly ours. The child's other lines are not part of it.
 
 What is recorded about a line rather than by it — its dates and authors, and the affirmation of a trace link — is not a difference.

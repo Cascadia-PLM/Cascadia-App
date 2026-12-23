@@ -595,6 +595,10 @@ describe('RequirementService — suspect links', () => {
         })
         .returning(),
     )
+    await testDb.db
+      .update(branchItems)
+      .set({ currentItemId: newBase.id })
+      .where(eq(branchItems.currentItemId, part.id))
     const branchItem = takeFirst(
       await testDb.db
         .select()

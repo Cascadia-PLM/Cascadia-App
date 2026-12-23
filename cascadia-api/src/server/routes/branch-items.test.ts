@@ -309,11 +309,36 @@ describe('branch-items error envelope', () => {
         .set({ name: 'Renamed on the branch' })
         .where(eq(items.id, workingCopyId!))
 
-      const theirs = await createPart(
-        releasedPart.itemNumber,
-        'B',
-        'Renamed on main',
+      // The next version of the same part, held by main as a release leaves it
+      const released = takeFirst(
+        await testDb.db
+          .select()
+          .from(items)
+          .where(eq(items.id, releasedPart.id)),
       )
+      const theirs = takeFirst(
+        await testDb.db
+          .insert(items)
+          .values({
+            ...released,
+            id: undefined,
+            revision: 'B',
+            name: 'Renamed on main',
+          })
+          .returning(),
+      )
+      const main = await BranchService.getMainBranch(designId)
+      await testDb.db
+        .insert(branchItems)
+        .values({
+          branchId: main!.id,
+          itemMasterId: theirs.masterId,
+          currentItemId: theirs.id,
+        })
+        .onConflictDoUpdate({
+          target: [branchItems.branchId, branchItems.itemMasterId],
+          set: { currentItemId: theirs.id },
+        })
       return theirs.id
     }
 

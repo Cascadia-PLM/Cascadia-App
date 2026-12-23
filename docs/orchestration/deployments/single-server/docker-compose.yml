@@ -153,6 +153,10 @@ services:
       # than localhost: there, set it to false, or the browser discards the
       # session cookie and every sign-in loops back to the login page.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # Sites whose apps may ask people to sign in here, over MCP. Empty means
+      # claude.ai (Claude and Claude Code); `off` means none. See
+      # docs/orchestration/configuration.md.
+      CONNECTED_APP_HOSTS: ${CONNECTED_APP_HOSTS:-}
       FILE_STORAGE_PATH: /app/storage/files
       # The same value the jobs worker is given. With `off` the app answers
       # 503 to a conversion request instead of queueing one nobody consumes.

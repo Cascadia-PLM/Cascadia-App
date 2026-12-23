@@ -16,7 +16,9 @@ Claude's own CAD page. It adds nothing to the server: everything goes through
 the [REST API](../api/README.md).
 
 It is separate from the [design engine](./design-engine.md), which runs a whole
-design from a brief inside Cascadia.
+design from a brief inside Cascadia. It is also separate from the
+[MCP connection](./mcp.md#signing-in-from-claude), which needs no API key but
+does not handle files.
 
 ## Setup
 

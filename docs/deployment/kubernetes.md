@@ -516,6 +516,10 @@ spec:
               app: postgresql
 ```
 
+This lets the app reach the database only. Anything else it calls needs a rule
+too: object storage, an AI provider, Google or GitHub sign-in, and `claude.ai`
+for [signing in from Claude](../features/mcp.md#signing-in-from-claude).
+
 ## Monitoring and Logging
 
 ### View Logs

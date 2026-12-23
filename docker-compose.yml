@@ -62,6 +62,10 @@ services:
       # false, or the browser discards the session cookie and every sign-in
       # loops back to the login page. See docs/orchestration/configuration.md.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # Sites whose apps may ask people to sign in here, over MCP. Empty means
+      # claude.ai (Claude and Claude Code); `off` means none. See
+      # docs/orchestration/configuration.md.
+      CONNECTED_APP_HOSTS: ${CONNECTED_APP_HOSTS:-}
       FILE_STORAGE_PATH: ${FILE_STORAGE_PATH:-/app/storage/files}
       VAULT_ROOT: ${VAULT_ROOT:-/app/vault}
       VAULT_TYPE: ${VAULT_TYPE:-local}

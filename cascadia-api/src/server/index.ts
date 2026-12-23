@@ -28,6 +28,7 @@ import jobs from './routes/jobs'
 import lifecycles from './routes/lifecycles'
 import manufacturerPartsRoutes from './routes/manufacturer-parts'
 import mcp from './routes/mcp'
+import oauth, { wellKnown } from './routes/oauth'
 import parts from './routes/parts'
 import variants from './routes/variants'
 import programs from './routes/programs'
@@ -116,6 +117,10 @@ app.route('/api/v1/manufacturer-parts', manufacturerPartsRoutes)
 // MCP endpoint speaks JSON-RPC (Streamable HTTP), not the REST envelope —
 // mounted outside the frozen /api/v1 contract. See docs/features/mcp.md.
 app.route('/api/mcp', mcp)
+// Signing in to that endpoint from an app: OAuth's own wire format and its
+// fixed discovery paths, so outside /api/v1 as well.
+app.route('/api/oauth', oauth)
+app.route('/.well-known', wellKnown)
 app.route('/api/v1/parts', parts)
 app.route('/api/v1/parts', variants)
 app.route('/api/v1/programs', programs)
@@ -218,6 +223,15 @@ app.all('/api/*', (c) => {
 // reported healthy while serving no UI at all.
 const DIST = './dist/cascadia'
 if (process.env.NODE_ENV === 'production') {
+  // The page that approves an app must not be framed: a site that could draw
+  // it under its own buttons could collect the click. Matched as loosely as the
+  // web app's router matches it, which ignores case and a trailing slash.
+  app.use('/*', async (c, next) => {
+    await next()
+    if (!/^\/oauth(\/|$)/i.test(c.req.path)) return
+    c.header('X-Frame-Options', 'DENY')
+    c.header('Content-Security-Policy', "frame-ancestors 'none'")
+  })
   app.use('/*', serveStatic({ root: DIST }))
   // SPA fallback: serve index.html for all non-API routes
   app.get('*', serveStatic({ path: `${DIST}/index.html` }))

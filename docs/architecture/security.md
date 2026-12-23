@@ -152,6 +152,8 @@ All authentication events are recorded in the `authEvents` table:
 | `account_locked`    | userId, IP, failedAttempts                                             |
 | `logout`            | userId, IP                                                             |
 | `permission_denied` | userId, IP, resource, action                                           |
+| `app_connected`     | userId, IP, clientId, access                                           |
+| `app_disconnected`  | userId, clientId, disconnectedBy or reason                             |
 
 ---
 
@@ -474,6 +476,23 @@ Google sign-in admits any Google account with a verified email unless `GOOGLE_AL
 
 Configuration is `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, and `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_ALLOWED_DOMAINS`; the `azure` provider value is reserved in the schema but has no client or callback route. See [user management](../admin/user-management.md#oauth-providers).
 
+Whichever way somebody signs in, they go on to the page they were asked to sign in for. That page travels in the address, or in a cookie across the trip to a provider, so `safeReturnPath()` admits only a path on this site.
+
+---
+
+## Signing In From an App
+
+Here the roles are reversed: Cascadia is the OAuth server, and an app such as Claude asks a person for access. [MCP Servers](../features/mcp.md#signing-in-from-claude) describes the flow; these are the rules it keeps.
+
+- **Only allowed sites.** An app names itself with an `https` address holding a document about itself. Cascadia reads it only from a site in `CONNECTED_APP_HOSTS`, without following redirects, so the server never fetches an address a stranger chose. Nothing is registered, so there is no open registration endpoint.
+- **Only published destinations.** The browser is sent back only to an address in that document, compared exactly. For an app on the person's own computer the port may differ, and the approval page says so. An error in the request is shown on the page, never sent to the address it named.
+- **A person approves, in a session.** The approval endpoints refuse API keys and access tokens, and the page cannot be framed.
+- **A code works once,** for one minute, and only with the PKCE secret of the app that asked. An access token lasts an hour; a refresh token is replaced at every use and lapses after 30 days unused. The administrator's maximum key lifetime ends the connection.
+- **A second use ends the connection.** A code used twice, or a refresh token used again more than a minute after it was replaced, means two parties hold it.
+- **MCP only.** An access token is refused by `/api/v1`. The MCP tools show a change before making it, and a token that also opened the REST API would be a way around that.
+- **Never more than its owner.** Each tool checks the person's current permissions, narrowed to reading if that is all they approved. Deactivating the person or disconnecting the app takes effect at the next request, and removing its site when the app restarts.
+- **Hashes only.** Codes and tokens are 256 random bits, stored as SHA-256.
+
 ---
 
 ## Session Security Summary
@@ -510,6 +529,9 @@ Configuration is `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET`, and `GOOGLE_CLIE
 | `cascadia-api/src/auth/AccessControlService.ts` | Program-based access control                                      |
 | `cascadia-api/src/auth/access.ts`               | `requireDesignAccess()`, `requireBranchAccess()`                  |
 | `cascadia-api/src/auth/UserService.ts`          | User CRUD, role assignment, password change                       |
+| `cascadia-api/src/auth/ConnectedAppService.ts`  | Apps that sign in: approval, codes, tokens, disconnecting         |
+| `cascadia-api/src/auth/app-documents.ts`        | Which apps may ask, and where they may be sent back to            |
+| `cascadia-commons/src/auth/return-path.ts`      | `safeReturnPath()`: where signing in may send somebody            |
 | `cascadia-api/src/api/handler.ts`               | `apiHandler()` with CSRF, CORS, security headers                  |
 | `cascadia-api/src/api/cors.ts`                  | `requestOrigin()`, the CORS grant and preflight, security headers |
 | `cascadia-api/src/api/client-ip.ts`             | Client address resolution; `TRUSTED_PROXY_COUNT`                  |

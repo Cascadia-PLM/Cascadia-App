@@ -79,7 +79,7 @@ Deactivation is the preferred way to remove user access without losing audit his
 When a user is deactivated:
 
 1. The `active` flag is set to `false`
-2. **All active sessions are immediately revoked** -- the user is logged out everywhere
+2. **All active sessions are immediately revoked** -- the user is logged out everywhere, and their API keys and connected apps stop working
 3. Subsequent login attempts are rejected with "Account is inactive"
 
 When reactivated (`"active": true`), the user can log in again immediately.
@@ -150,6 +150,8 @@ Password changes require the current password for verification (even when perfor
 1. The new password is hashed with Argon2id
 2. Failed login attempts and lockout state are reset
 3. All other sessions for the user are invalidated (the current session is preserved)
+
+API keys and connected apps keep working. If the password was changed because somebody else had it, check both lists too: an administrator sees everyone's under **Administration → API Keys**.
 
 **Password validation**: minimum 8 characters, maximum 128 characters.
 
@@ -291,6 +293,8 @@ Event types recorded:
 | `account_locked`    | Account locked after max failed attempts      |
 | `logout`            | User logged out                               |
 | `permission_denied` | User tried an action they lack permission for |
+| `app_connected`     | User approved an app such as Claude           |
+| `app_disconnected`  | An app's connection was ended                 |
 
 ## API Reference
 

@@ -31,6 +31,9 @@ import {
 } from '@/auth/oauth'
 import { SettingsService } from '@/config/SettingsService'
 import { ApiKeyService } from '@/auth/ApiKeyService'
+import { ConnectedAppService, MCP_PATH } from '@/auth/ConnectedAppService'
+import { isAppSignInEnabled } from '@/auth/app-documents'
+import { requestOrigin } from '@/api/cors'
 import { AuthenticationError } from '@/errors'
 import { db } from '@/db'
 import { authEvents } from '@/db/schema/users'
@@ -777,6 +780,153 @@ app.delete(
       async ({ params, user }) => {
         const key = await ApiKeyService.revoke(params.keyId, user.id)
         return { success: true, apiKey: key }
+      },
+    ),
+  ),
+)
+
+// ============ Connected apps ============
+//
+// The half of signing in from an app that a person sees: the approval page's
+// two calls, and the list of what they have connected. Session-only for the
+// reason the key routes are — a token that could approve an app could hand its
+// owner's full access to somebody else. The protocol half is in `./oauth`.
+
+const connectionRequestSchema = z.string().min(1).max(20_000)
+
+const connectionAnswerSchema = z.object({
+  request: connectionRequestSchema,
+  /** What the person grants; null refuses. */
+  access: z.enum(['read', 'write']).nullable(),
+})
+
+const connectedAppSchema = z.object({
+  id: z.string(),
+  appName: z.string(),
+  appHost: z.string(),
+  access: z.enum(['read', 'write']),
+  connectedAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  expiresAt: z.string().nullable(),
+  status: z.enum(['active', 'expired']),
+})
+
+// GET /api/auth/connected-apps/request — which app is asking, and for what
+app.get(
+  '/connected-apps/request',
+  adapt(
+    apiHandler(
+      {
+        authMethod: 'session',
+        query: z.object({ request: connectionRequestSchema }),
+        openapi: {
+          summary: 'Describe an app that is asking to connect',
+          responses: {
+            200: {
+              schema: z.object({
+                app: z.object({
+                  appName: z.string(),
+                  appHost: z.string(),
+                  returnHost: z.string(),
+                  returnsToThisComputer: z.boolean(),
+                  requestedAccess: z.enum(['read', 'write']),
+                }),
+              }),
+            },
+          },
+        },
+      },
+      async ({ request, query }) => ({
+        app: await ConnectedAppService.describeRequest(
+          query.request,
+          requestOrigin(request),
+        ),
+      }),
+    ),
+  ),
+)
+
+// POST /api/auth/connected-apps/request — the person's answer
+app.post(
+  '/connected-apps/request',
+  adapt(
+    apiHandler(
+      {
+        authMethod: 'session',
+        body: connectionAnswerSchema,
+        openapi: {
+          summary: 'Approve or refuse an app that is asking to connect',
+          description:
+            'Returns the address to send the browser to, which is the app’s own.',
+          responses: {
+            200: { schema: z.object({ redirectTo: z.string() }) },
+          },
+        },
+      },
+      async ({ request, body, user }) => {
+        const origin = requestOrigin(request)
+        return {
+          redirectTo: body.access
+            ? await ConnectedAppService.approve({
+                userId: user.id,
+                request: body.request,
+                access: body.access,
+                origin,
+                ipAddress: resolveClientIp(request),
+              })
+            : await ConnectedAppService.refuse(body.request, origin),
+        }
+      },
+    ),
+  ),
+)
+
+// GET /api/auth/connected-apps — what the caller has connected
+app.get(
+  '/connected-apps',
+  adapt(
+    apiHandler(
+      {
+        authMethod: 'session',
+        openapi: {
+          summary: 'List the apps you have connected',
+          responses: {
+            200: {
+              schema: z.object({
+                connectedApps: z.array(connectedAppSchema),
+                /** The address to give an app; null when sign-in is off. */
+                serverUrl: z.string().nullable(),
+              }),
+            },
+          },
+        },
+      },
+      async ({ request, user }) => ({
+        connectedApps: await ConnectedAppService.list(user.id),
+        serverUrl: isAppSignInEnabled()
+          ? `${requestOrigin(request)}${MCP_PATH}`
+          : null,
+      }),
+    ),
+  ),
+)
+
+// DELETE /api/auth/connected-apps/:appId — disconnect one of the caller's apps
+app.delete(
+  '/connected-apps/:appId',
+  adapt(
+    apiHandler<{ appId: string }>(
+      {
+        authMethod: 'session',
+        openapi: {
+          summary: 'Disconnect an app',
+          request: { params: z.object({ appId: z.string().uuid() }) },
+          responses: { 200: { schema: z.object({ success: z.boolean() }) } },
+        },
+      },
+      async ({ params, user }) => {
+        await ConnectedAppService.disconnect(params.appId, user.id, user.id)
+        return { success: true }
       },
     ),
   ),

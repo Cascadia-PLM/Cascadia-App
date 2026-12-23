@@ -95,6 +95,8 @@ function generateConfigMap(config: KubernetesConfig): GeneratedFile {
       // process that runs application code: the app here, and any jobs
       // worker deployed beside it.
       CASCADIA_DISABLED_MODULES: config.stack.disabledModules.join(','),
+      // Sites whose apps may ask people to sign in over MCP; `off` for none.
+      CONNECTED_APP_HOSTS: 'claude.ai',
       // node | python | multi | off. Read by the app (which refuses
       // conversion requests when it is off) and by the jobs worker.
       CAD_CONVERTER: config.stack.cadConverter,
@@ -293,6 +295,15 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
         configMapKeyRef: {
           name: 'cascadia-config',
           key: 'CASCADIA_DISABLED_MODULES',
+        },
+      },
+    },
+    {
+      name: 'CONNECTED_APP_HOSTS',
+      valueFrom: {
+        configMapKeyRef: {
+          name: 'cascadia-config',
+          key: 'CONNECTED_APP_HOSTS',
         },
       },
     },

@@ -141,6 +141,13 @@
       "when": 1797318728706,
       "tag": "0019_cad_file_structures",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798048583798,
+      "tag": "0020_connected_apps",
+      "breakpoints": true
     }
   ]
 }

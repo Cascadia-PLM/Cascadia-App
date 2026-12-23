@@ -532,6 +532,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Parse & validate query params                             | `parseQuery(request, zodSchema)`                                  |
 | Check design access                                       | `requireDesignAccess()` from `@/auth/access`                      |
 | Check branch access                                       | `requireBranchAccess()` from `@/auth/access`                      |
+| Let an app sign in to `/api/mcp` (OAuth server)           | `ConnectedAppService` from `@/auth/ConnectedAppService`           |
 | Collaborative design sessions (design-engine module)      | `DesignSessionService` from `@/design-engine`                     |
 | Run design engine stages                                  | `CollaborativeDesignEngine` from `@/design-engine`                |
 | Materialize a design session into PLM items               | `MaterializationService` from `@/design-engine`                   |

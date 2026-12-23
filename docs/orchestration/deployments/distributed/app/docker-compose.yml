@@ -33,6 +33,10 @@ services:
       # false, or the browser discards the session cookie and every sign-in
       # loops back to the login page. See docs/orchestration/configuration.md.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # Sites whose apps may ask people to sign in here, over MCP. Empty means
+      # claude.ai (Claude and Claude Code); `off` means none. See
+      # docs/orchestration/configuration.md.
+      CONNECTED_APP_HOSTS: ${CONNECTED_APP_HOSTS:-}
 
       # Vault - use S3/MinIO on infrastructure server. The credentials reach
       # the container under the names the vault reads (S3_ACCESS_KEY_ID /

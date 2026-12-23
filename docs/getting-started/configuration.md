@@ -34,10 +34,10 @@ hashed in the database, so no signing key exists to configure or rotate.
 
 Cascadia stores uploaded files (CAD models, documents, drawings) in a vault. By default, the vault uses local filesystem storage.
 
-| Variable     | Default   | Description                            |
-| ------------ | --------- | -------------------------------------- |
-| `VAULT_TYPE` | `local`   | Storage backend: `local` or `s3`       |
-| `VAULT_ROOT` | `./vault` | Root directory for local vault storage |
+| Variable     | Default   | Description                               |
+| ------------ | --------- | ----------------------------------------- |
+| `VAULT_TYPE` | `local`   | Storage backend: `local`, `s3` or `azure` |
+| `VAULT_ROOT` | `./vault` | Root directory for local vault storage    |
 
 #### S3 storage
 
@@ -53,7 +53,17 @@ S3_ENDPOINT=                        # Leave empty for AWS; set for MinIO (e.g., 
 S3_FORCE_PATH_STYLE=false           # Set true for MinIO
 ```
 
-> **Note**: The source code uses `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` (with `_ID` and `_ACCESS_KEY` suffixes). Some documentation references use the shorter `S3_ACCESS_KEY` / `S3_SECRET_KEY` names. Use the full names shown above.
+#### Azure Blob Storage
+
+```bash
+VAULT_TYPE=azure
+AZURE_STORAGE_CONTAINER=cascadia-vault   # Must already exist
+AZURE_STORAGE_ACCOUNT=mystorageaccount   # Signs in with the managed identity
+# ...or, instead of the account name:
+# AZURE_STORAGE_CONNECTION_STRING=DefaultEndpointsProtocol=https;AccountName=...;AccountKey=...;EndpointSuffix=core.windows.net
+```
+
+See [Azure Blob Storage](../features/file-vault.md#azure-blob-storage) for the role the identity needs and the other ways to sign in.
 
 ### Database SSL/TLS
 
@@ -132,7 +142,7 @@ To set up GitHub OAuth:
 
 Both variables are required. The login page shows the GitHub button either way, but clicking it fails until both are set.
 
-**Azure AD and Google are not implemented.** They are long-term roadmap items (see [cascadia-feature-list.md](../../cascadia-feature-list.md)); no `AZURE_*` or `GOOGLE_*` variable is read by any code today.
+**Azure AD sign-in is not implemented.** It is a long-term roadmap item (see [cascadia-feature-list.md](../../cascadia-feature-list.md)). The `AZURE_*` variables above configure the file vault only.
 
 ### AI providers (optional)
 

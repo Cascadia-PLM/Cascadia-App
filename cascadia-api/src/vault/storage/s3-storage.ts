@@ -10,7 +10,8 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3'
-import { NotFoundError, ValidationError } from '../../errors'
+import { NotFoundError } from '../../errors'
+import { toObjectKey } from './object-key'
 import type { S3ClientConfig } from '@aws-sdk/client-s3'
 
 import type { S3StorageConfig, VaultStorage } from './types'
@@ -63,35 +64,11 @@ export class S3Storage implements VaultStorage {
     this.client = new S3Client(clientConfig)
   }
 
-  /**
-   * Get the full S3 key from a relative path
-   * Normalizes path and applies optional prefix
-   *
-   * Throws `ValidationError`, matching `LocalFileStorage`'s traversal guard —
-   * see `storage/types.ts` for the shared `VaultStorage` throw contract.
-   */
-  private getS3Key(relativePath: string): string {
-    // Normalize path separators to forward slashes
-    const normalized = relativePath.replace(/\\/g, '/')
-
-    // Prevent directory traversal
-    if (normalized.includes('..') || normalized.startsWith('/')) {
-      throw new ValidationError('Invalid path: directory traversal detected')
-    }
-
-    // Apply prefix if configured
-    if (this.keyPrefix) {
-      return `${this.keyPrefix}/${normalized}`
-    }
-
-    return normalized
-  }
-
   async store(
     relativePath: string,
     data: Buffer | ReadableStream,
   ): Promise<void> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     let body: Buffer | Readable
     if (data instanceof Buffer) {
@@ -112,7 +89,7 @@ export class S3Storage implements VaultStorage {
   }
 
   async retrieve(relativePath: string): Promise<Buffer> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     try {
       const response = await this.client.send(
@@ -145,7 +122,7 @@ export class S3Storage implements VaultStorage {
   }
 
   async createReadStream(relativePath: string): Promise<ReadableStream> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     try {
       const response = await this.client.send(
@@ -175,7 +152,7 @@ export class S3Storage implements VaultStorage {
   }
 
   async delete(relativePath: string): Promise<void> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     // S3 DeleteObject doesn't error if key doesn't exist
     await this.client.send(
@@ -187,7 +164,7 @@ export class S3Storage implements VaultStorage {
   }
 
   async exists(relativePath: string): Promise<boolean> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     try {
       await this.client.send(
@@ -206,7 +183,7 @@ export class S3Storage implements VaultStorage {
   }
 
   async getSize(relativePath: string): Promise<number> {
-    const key = this.getS3Key(relativePath)
+    const key = toObjectKey(relativePath, this.keyPrefix)
 
     try {
       const response = await this.client.send(

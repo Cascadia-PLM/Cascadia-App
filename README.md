@@ -92,7 +92,7 @@ The demo's volumes are namespaced (`cascadia_demo_*`) and won't touch any local 
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Change management     | ECO, ECN, MCO and deviation change orders on their own branches, impact analysis, conflict detection, approval voting, configurable lifecycles             |
 | Parts and BOMs        | Multi-level BOMs, where-used, product variants, approved manufacturer lists, spreadsheet import with BOM auto-detection                                    |
-| Documents and CAD     | File vault with check-in/check-out and version history, local or S3-compatible storage, STEP/IGES conversion, in-browser 3D viewer                         |
+| Documents and CAD     | File vault with check-in/check-out and version history, local, S3-compatible or Azure Blob storage, STEP/IGES conversion, in-browser 3D viewer             |
 | Versioning            | Branches, commits, merges and baseline tags for engineering data; field-level change history; personal workspaces for exploratory work                     |
 | Requirements and V&V  | Requirement hierarchies, allocation, satisfaction and verification links, suspect-link tracking, test plans and cases, gap analysis, a traceability matrix |
 | Systems engineering   | Logical architecture (system elements) realized by parts and software, and a SysML v2 API                                                                  |

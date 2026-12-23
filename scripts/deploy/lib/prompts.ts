@@ -15,6 +15,7 @@ import {
 } from './stack.js'
 import type { CadConverter, StackChoices, StackContext } from './stack.js'
 import type {
+  AzureVaultConfig,
   CloudProvider,
   DeploymentType,
   DistributedComponent,
@@ -297,6 +298,45 @@ export async function promptDistributedConfig() {
 }
 
 /**
+ * Prompt for an Azure Blob Storage vault, and how the app signs in to it.
+ */
+async function promptAzureVault(): Promise<AzureVaultConfig> {
+  const azureContainer = await input({
+    message: 'Azure Blob container name (must already exist):',
+    default: 'cascadia-vault',
+  })
+
+  const signIn = await select({
+    message: 'How should Cascadia sign in to the storage account?',
+    choices: [
+      {
+        value: 'identity' as const,
+        name: 'Managed identity (needs the Storage Blob Data Contributor role)',
+      },
+      { value: 'connection-string' as const, name: 'Connection string' },
+    ],
+  })
+
+  if (signIn === 'identity') {
+    const azureAccount = await input({
+      message: 'Storage account name:',
+      validate: (value) =>
+        /^[a-z0-9]{3,24}$/.test(value) ||
+        'Must be 3 to 24 lowercase letters and digits',
+    })
+    return { azureContainer, azureAccount }
+  }
+
+  const azureConnectionString = await password({
+    message: 'Storage account connection string:',
+    mask: '*',
+    validate: (value) =>
+      value.trim() !== '' || 'A connection string is required',
+  })
+  return { azureContainer, azureConnectionString }
+}
+
+/**
  * Prompt for cloud database configuration
  */
 export async function promptCloudDatabaseConfig() {
@@ -338,6 +378,7 @@ export async function promptCloudDatabaseConfig() {
     choices: [
       { value: 'local' as const, name: 'Local storage (Docker volume)' },
       { value: 's3' as const, name: 'AWS S3 / S3-compatible storage' },
+      { value: 'azure' as const, name: 'Azure Blob Storage' },
     ],
   })
 
@@ -387,6 +428,8 @@ export async function promptCloudDatabaseConfig() {
     })
   }
 
+  const azure = vaultType === 'azure' ? await promptAzureVault() : {}
+
   return {
     cloudProvider,
     databaseUrl,
@@ -396,6 +439,7 @@ export async function promptCloudDatabaseConfig() {
     s3AccessKey,
     s3SecretKey,
     s3Endpoint,
+    ...azure,
   }
 }
 
@@ -457,6 +501,7 @@ export async function promptKubernetesConfig() {
     choices: [
       { value: 'local' as const, name: 'Local - PersistentVolumeClaim' },
       { value: 's3' as const, name: 'S3 - Object storage' },
+      { value: 'azure' as const, name: 'Azure Blob Storage' },
     ],
   })
 
@@ -498,6 +543,8 @@ export async function promptKubernetesConfig() {
     })
   }
 
+  const azure = vaultType === 'azure' ? await promptAzureVault() : {}
+
   return {
     namespace,
     ingressHost,
@@ -512,6 +559,7 @@ export async function promptKubernetesConfig() {
     s3AccessKey,
     s3SecretKey,
     s3Endpoint,
+    ...azure,
   }
 }
 

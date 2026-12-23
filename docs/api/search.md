@@ -79,7 +79,7 @@ curl /api/v1/enterprise-search?q=PRT-001&limit=10
 
 ### Behavior
 
-- Searches item numbers and names using prefix/substring matching.
+- Searches item numbers and names; every word of the query must start a word of either. See [How Text Is Matched](../features/search.md#how-text-is-matched).
 - Results are grouped by item type; types with zero results are omitted.
 - Only item types the caller holds `read` on are searched — a withheld type contributes no group at all, and a caller with no read grants gets an empty `results`.
 - The `limit` is distributed across all types (e.g., limit=50 with 5 types gives ~10 per type).
@@ -103,7 +103,7 @@ For real-time search/autocomplete in the UI. Uses the `q` parameter.
 
 | Parameter         | Type    | Required | Default   | Description                                     |
 | ----------------- | ------- | -------- | --------- | ----------------------------------------------- |
-| `q`               | string  | Yes      | -         | Search query (prefix match on item number/name) |
+| `q`               | string  | Yes      | -         | Search query (start of words in number or name) |
 | `types`           | string  | No       | All types | Comma-separated item types to search            |
 | `limit`           | integer | No       | 50        | Maximum results                                 |
 | `designScope`     | string  | No       | -         | `current`, `all`, or `library`                  |

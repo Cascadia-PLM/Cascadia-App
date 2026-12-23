@@ -2707,7 +2707,7 @@ describe('ChangeOrderMergeService', () => {
     })
   })
 
-  describe('items imported as released revisions', () => {
+  describe('items main does not track, or tracks from an import', () => {
     // A baseline import records a release that happened in the source system:
     // the item lands on main at its source revision (here C). The next ECO
     // continues that sequence — it must mint D, never restart at A or B.
@@ -2816,6 +2816,26 @@ describe('ChangeOrderMergeService', () => {
 
       await ChangeOrderMergeService.merge(changeOrder.id, user.id)
       expect(await currentRevisionOf(part.masterId)).toBe('D')
+    })
+
+    it('a draft first edited on a change order gets the initial revision', async () => {
+      // Main tracks an item once it is checked out there, which this one never
+      // was. Its first release skipped A and went out as B.
+      const part = await ItemService.create(
+        'Part',
+        {
+          itemNumber: `PN-${uniquePrefix}-first-release`,
+          name: 'Never released',
+          designId,
+        } as any,
+        user.id,
+      )
+
+      const { changeOrder, previewed } = await editOnChangeOrder(part)
+      expect(previewed).toBe('A')
+
+      await ChangeOrderMergeService.merge(changeOrder.id, user.id)
+      expect(await currentRevisionOf(part.masterId)).toBe('A')
     })
 
     it('a revise affected-item action on an import mints the next revision', async () => {

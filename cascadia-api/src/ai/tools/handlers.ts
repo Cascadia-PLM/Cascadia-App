@@ -313,8 +313,8 @@ export const searchItemsHandler = withPermissionAndAudit(
     }
 
     // If a text query is provided, use searchByItemNumber which searches both
-    // itemNumber and name fields. Then filter by itemType/state afterward.
-    // (ItemService.search doesn't implement text search yet)
+    // itemNumber and name fields and, unlike ItemService.search, needs no
+    // itemType. Then filter by state afterward.
     if (input.query && input.query.length >= 2) {
       const items = await ItemService.searchByItemNumber(input.query, {
         // Over-fetch when a state filter will drop rows afterwards

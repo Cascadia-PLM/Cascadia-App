@@ -56,10 +56,37 @@ Items in designs outside the user's program memberships are excluded.
 
 ---
 
+## How Text Is Matched
+
+Enterprise search, its results page, the item pickers and the item listing pages
+match text by one rule, `itemTextCondition()` in
+`cascadia-api/src/items/services/item-text-search.ts`. It covers the **item
+number and the name** and ignores case. Descriptions and other fields are not
+searched.
+
+- **Every word typed must start a word of the number or the name**, in any order.
+  `socket m5` finds "M5×16mm Socket Head Cap Screw"; `ocket` does not.
+- **A size matches however it is written.** `M5x16`, `M5×16`, `M5*16` and
+  `M5 x 16` all find each other.
+- **Punctuation is part of the text.** An item number such as `AB.100/2` is found
+  as it is typed, and so is `PUC-1510` from its digits alone, `1510`.
+- **One or two characters match anywhere** in the number or the name. The
+  enterprise search bar and the pickers start at two.
+- **A term with no letter or digit in it matches nothing**, not everything.
+
+Behind it is the PostgreSQL full-text index `idx_items_fts`. PostgreSQL splits
+stored text into words by its own rules, so a typed word is handed over whole for
+it to split the same way, never cleaned up first.
+
+Views inside one design are the exception: they match the text as a plain
+substring. See [VersionResolver Filtering](#versionresolver-filtering).
+
+---
+
 ## Type-Specific Search
 
 Each item listing page (Parts, Documents, Requirements, etc.) uses the
-`GET /api/v1/items/search` endpoint with the `itemType` parameter. This provides
+`GET /api/v1/items` endpoint with the `itemType` parameter. This provides
 richer filtering than the enterprise search bar and is backed by
 `ItemSearchService.search()`.
 
@@ -69,7 +96,7 @@ The following criteria can be combined in a single request:
 
 | Parameter           | Type           | Description                                             |
 | ------------------- | -------------- | ------------------------------------------------------- |
-| `query`             | string         | Legacy text search (not typically used by current UI)   |
+| `query`             | string         | Text to find in `itemNumber` and `name`                 |
 | `state`             | string         | Exact lifecycle state match (e.g., `Draft`, `Released`) |
 | `createdBy`         | UUID           | Filter to items created by a specific user              |
 | `designId`          | UUID           | Restrict to a single design                             |
@@ -77,7 +104,7 @@ The following criteria can be combined in a single request:
 | `currentOnly`       | boolean        | Only return `isCurrent=true` items (default: `true`)    |
 | `definitionsOnly`   | boolean        | Exclude usage items, show only definitions              |
 | `includeUsageCount` | boolean        | Include count of usages for each definition             |
-| `globalSearch`      | string         | ILIKE search across `itemNumber` and `name`             |
+| `globalSearch`      | string         | The same as `query`; both apply when both are given     |
 | `columnFilters`     | object         | Column-level filters (see below)                        |
 | `sortField`         | string         | Column to sort by                                       |
 | `sortDirection`     | `asc` / `desc` | Sort direction                                          |
@@ -86,14 +113,18 @@ The following criteria can be combined in a single request:
 
 ### Global Search
 
-The `globalSearch` parameter performs a case-insensitive ILIKE match against both
-`itemNumber` and `name`:
+Text is matched against `itemNumber` and `name` as described in
+[How Text Is Matched](#how-text-is-matched). The two endpoints name the parameter
+differently:
 
 ```
-GET /api/v1/items/search?itemType=Part&globalSearch=motor
+GET /api/v1/items?itemType=Part&search=motor
+GET /api/v1/items/search?itemType=Part&query=motor
 ```
 
-This returns any Part whose item number or name contains "motor" (case-insensitive).
+Both return any Part with a word starting with "motor" in its item number or name.
+`GET /api/v1/items` also takes it as `globalSearch`, which is what the listing
+pages send.
 
 ### Column Filters
 
@@ -199,7 +230,7 @@ GET /api/v1/items/search?q=MTR-001&types=Part,Document&limit=10
 This calls `ItemSearchService.searchByItemNumber()` which:
 
 - Requires at least 2 characters in the query
-- Searches with ILIKE on both `itemNumber` and `name`
+- Matches `itemNumber` and `name` as in [How Text Is Matched](#how-text-is-matched)
 - Returns only `isCurrent=true` items by default
 - Optionally filters by item types and design IDs
 - Enriches each result with type-specific data

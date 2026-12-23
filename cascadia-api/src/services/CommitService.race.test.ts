@@ -28,6 +28,7 @@
  * Run: npx vitest run cascadia-api/src/services/CommitService.race.test.ts
  */
 
+import { randomUUID } from 'node:crypto'
 import {
   afterAll,
   afterEach,
@@ -38,12 +39,18 @@ import {
   vi,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
+import { CheckoutService } from './CheckoutService'
 import { CommitService } from './CommitService'
 import { BranchService } from './BranchService'
 import type { TransactionClient } from '@/db'
+import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { branches, commits } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
+import { ItemService } from '@/items/services/ItemService'
+
+// Import to register item types
+import '@/items/registerItemTypes.server'
 
 describe('CommitService — commits on one branch under real concurrency', () => {
   const concurrent = new ConcurrentTestDatabase()
@@ -137,6 +144,50 @@ describe('CommitService — commits on one branch under real concurrency', () =>
       .map((row) => row.parentId)
       .filter((id): id is string => id !== null)
     expect(new Set(parents).size).toBe(parents.length)
+  })
+
+  /**
+   * Each of these writes a row that points at the branch before it commits to
+   * it. Two that had both got that far must not wait for one another.
+   */
+  it('accepts several new items on one change-order branch at once', async () => {
+    const { user, designId } = await concurrent.seedScope('create-race')
+    const changeOrder = await ItemService.create<ChangeOrder>(
+      'ChangeOrder',
+      {
+        itemType: 'ChangeOrder',
+        revision: '-',
+        name: 'Several at once',
+        changeType: 'ECO',
+      },
+      user.id,
+    )
+    const { branch } = await BranchService.getOrCreateChangeOrderBranch(
+      designId,
+      changeOrder.id!,
+      user.id,
+    )
+
+    const created = await Promise.all(
+      Array.from({ length: 4 }, (_, i) =>
+        CheckoutService.createOnBranch(
+          {
+            designId,
+            itemType: 'Part',
+            itemNumber: `PN-${randomUUID().slice(0, 8)}`,
+            name: `Part ${i}`,
+          },
+          branch.id,
+          `Create part ${i}`,
+          user.id,
+        ),
+      ),
+    )
+
+    const { walked } = await chainFromHead(branch.id)
+    expect(walked).toEqual(
+      expect.arrayContaining(created.map(({ commit }) => commit.id)),
+    )
   })
 
   it('parents a retried merge commit on the head the retry re-read', async () => {

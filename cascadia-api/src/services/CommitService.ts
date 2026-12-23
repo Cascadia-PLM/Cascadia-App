@@ -207,13 +207,14 @@ export class CommitService {
       // walking parents back from the branch head never visits it. Its item
       // versions disappear from history along with it, and the item rows it
       // stamped with `commitId` point at a commit no longer on the branch.
-      // FOR UPDATE makes the second caller queue behind the first and read the
+      // The lock makes the second caller queue behind the first and read the
       // head that was actually written. Under `saveChanges`' REPEATABLE READ
       // the loser cannot see that newer row and gets a 40001 instead, which
       // `handleApiError` already reports as a retryable conflict.
       const branch = await BranchService.getByIdForUpdate(
         validated.branchId,
         tx,
+        'no key update',
       )
       if (!branch) {
         throw new NotFoundError('Branch', validated.branchId, {
@@ -342,6 +343,7 @@ export class CommitService {
       const targetBranch = await BranchService.getByIdForUpdate(
         validated.targetBranchId,
         tx,
+        'no key update',
       )
       if (!targetBranch) {
         throw new NotFoundError('Branch', validated.targetBranchId, {

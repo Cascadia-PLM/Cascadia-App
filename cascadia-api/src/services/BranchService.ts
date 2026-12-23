@@ -90,14 +90,23 @@ export class BranchService {
    * `tx` is required, not optional: a row lock taken on the pooled handle is
    * released the moment the statement's implicit transaction ends, which would
    * make this an ordinary read wearing lock syntax.
+   *
+   * `'no key update'` lets others go on adding rows that point at the branch;
+   * `'update'` waits for those too. A commit needs the weaker one: most of its
+   * callers have added such a row themselves, and two of them would otherwise
+   * each wait for the other's.
    */
-  static async getByIdForUpdate(id: string, tx: TransactionClient) {
+  static async getByIdForUpdate(
+    id: string,
+    tx: TransactionClient,
+    strength: 'update' | 'no key update' = 'update',
+  ) {
     const result = await tx
       .select()
       .from(branches)
       .where(eq(branches.id, id))
       .limit(1)
-      .for('update')
+      .for(strength)
 
     return result.at(0) || null
   }

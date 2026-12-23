@@ -187,12 +187,17 @@ export function useStructureRowActions({
 
   // Clears inDesignStructure and keeps the designId: the part moves to
   // Non-Structure Items. Only root parts (no relationshipId) get here; a
-  // child leaves the tree through its parent's BOM.
+  // child leaves the tree through its parent's BOM. On a branch it is the
+  // branch's working copy that moves, and the server refuses a part that has
+  // none there.
   const removeFromStructure = useResourceMutation({
-    mutationFn: (itemId: string) =>
-      apiFetch(`/api/v1/designs/${designId}/items?itemId=${itemId}`, {
+    mutationFn: (itemId: string) => {
+      const params = new URLSearchParams({ itemId })
+      if (versionContext.branchId) params.set('branch', versionContext.branchId)
+      return apiFetch(`/api/v1/designs/${designId}/items?${params}`, {
         method: 'DELETE',
-      }),
+      })
+    },
     invalidates: ['designs'],
     onError: (error: Error) =>
       handleError(error, { title: 'Failed to remove from structure' }),
@@ -204,7 +209,10 @@ export function useStructureRowActions({
       apiFetch(`/api/v1/designs/${designId}/items`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ itemId }),
+        body: JSON.stringify({
+          itemId,
+          branchId: versionContext.branchId || null,
+        }),
       }),
     invalidates: ['designs'],
     onError: (error: Error) =>

@@ -76,7 +76,6 @@ import {
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -166,7 +165,6 @@ describe('design-engine routes — access', () => {
   const app = new Hono()
     .route('/api/v1/design-engine', designEngineRoutes)
     .route('/api/v1/parts', partsCadRoutes)
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
   /** Creates both programs and their designs, and never sends a request. */
   let founder: TestUser
@@ -192,28 +190,23 @@ describe('design-engine routes — access', () => {
         lifecycleType: 'Driving',
       })
       .onConflictDoNothing()
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: WORKFLOW_ID,
-        lifecyclesByChangeType: { ECO: WORKFLOW_ID },
-      },
-      SYSTEM_USER_ID,
-    )
     // A composition root supplies the writer; with one, a drafted procedure
     // becomes a WorkInstruction item, which is what its permission is about.
     registerInstructionContentWriter(() => Promise.resolve())
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and suites that commit to it and put it back undo each other
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: WORKFLOW_ID,
+      lifecyclesByChangeType: { ECO: WORKFLOW_ID },
+    })
     permissionService.clearCache()
     cookies.clear()
     // `submit` connects before it writes the job row, and no broker runs in CI.

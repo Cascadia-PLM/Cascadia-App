@@ -64,7 +64,6 @@ import {
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -95,7 +94,6 @@ const WORKFLOW_ID = '00000000-0000-4000-8000-0000000004f2'
 describe('materialization — assemblies that already exist', () => {
   const testDb = new TestDatabase()
   const app = new Hono().route('/api/v1/design-engine', designEngineRoutes)
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
   let engineer: TestUser
   let colleague: TestUser
@@ -120,25 +118,20 @@ describe('materialization — assemblies that already exist', () => {
         lifecycleType: 'Driving',
       })
       .onConflictDoNothing()
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: WORKFLOW_ID,
-        lifecyclesByChangeType: { ECO: WORKFLOW_ID },
-      },
-      SYSTEM_USER_ID,
-    )
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and suites that commit to it and put it back undo each other
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: WORKFLOW_ID,
+      lifecyclesByChangeType: { ECO: WORKFLOW_ID },
+    })
     permissionService.clearCache()
     prefix = `MEA${Date.now().toString(36)}${sequence++}`.toUpperCase()
 

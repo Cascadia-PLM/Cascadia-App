@@ -62,7 +62,6 @@ import {
   insertTestUserWithRole,
 } from '@/__tests__/fixtures/users'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -129,7 +128,6 @@ type Line = typeof itemRelationships.$inferSelect
 
 describe('part import — lines under existing parts', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
   /** Runs every import: may create and edit parts, administers nothing. */
   let author: TestUser
@@ -155,25 +153,20 @@ describe('part import — lines under existing parts', () => {
         lifecycleType: 'Driving',
       })
       .onConflictDoNothing()
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: WORKFLOW_ID,
-        lifecyclesByChangeType: { ECO: WORKFLOW_ID },
-      },
-      SYSTEM_USER_ID,
-    )
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and suites that commit to it and put it back undo each other
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: WORKFLOW_ID,
+      lifecyclesByChangeType: { ECO: WORKFLOW_ID },
+    })
     prefix = `IBP${Date.now().toString(36)}${sequence++}`.toUpperCase()
 
     const { user, role } = await insertTestUserWithRole(testDb.db, 'Power User')

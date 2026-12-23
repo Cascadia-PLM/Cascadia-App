@@ -64,6 +64,12 @@ changes nothing; the process carries on. The limit is set on each transaction
 (`SET LOCAL`), not as a connection parameter, so it works through a pooler such
 as PgBouncer.
 
+When the database restarts, requests that were using it fail with an ordinary
+error and the processes carry on; there is no need to restart them. Each opens
+its connections again as requests ask for them, and tries at least once a
+second, so requests are answered within a second or two of the database being
+back.
+
 ### Feature Modules
 
 Core PLM — programs, designs, parts, documents, files, software, change orders,

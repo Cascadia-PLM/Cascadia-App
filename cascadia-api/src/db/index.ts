@@ -15,6 +15,7 @@ import { drizzle } from 'drizzle-orm/postgres-js'
 import postgres from 'postgres'
 import { logger } from '../logging/logger'
 import {
+  reconnectDelay,
   resolveIdleTransactionTimeoutMs,
   resolvePoolMax,
 } from './connection-settings'
@@ -222,6 +223,7 @@ const queryClient = postgres(cleanConnString, {
   ...options,
   ...sslOptions,
   max: poolMax,
+  backoff: reconnectDelay,
 })
 endTransactionsWithTheirConnection(queryClient)
 const defaultDb = drizzle(queryClient, { schema })

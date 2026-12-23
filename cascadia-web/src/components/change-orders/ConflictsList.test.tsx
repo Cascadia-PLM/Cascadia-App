@@ -30,6 +30,11 @@ import { AlertDialogProvider } from '@/hooks/useAlertDialog'
 
 const apiFetch = vi.hoisted(() => vi.fn())
 vi.mock('@/api/client', () => ({ apiFetch }))
+// A write refreshes the page it was made on, through the router
+vi.mock('@tanstack/react-router', async (original) => ({
+  ...(await original<object>()),
+  useRouter: () => ({ invalidate: () => Promise.resolve() }),
+}))
 
 const CONFLICTS = '/api/v1/change-orders/order-b/conflicts'
 const RESOLVE = '/api/v1/change-orders/order-b/resolve-conflicts'

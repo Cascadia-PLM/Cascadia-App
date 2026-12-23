@@ -511,7 +511,7 @@ export class CheckoutService {
         throw new ValidationError(
           onMain.refusal === 'design-protected'
             ? 'Cannot checkout items on the protected main branch. Use an ECO or workspace branch.'
-            : `Cannot checkout this item on the protected main branch: ${onMain.reason}`,
+            : `Cannot checkout this item on the main branch: ${onMain.reason}`,
         )
       }
     }

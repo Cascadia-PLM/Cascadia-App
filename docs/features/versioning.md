@@ -492,7 +492,7 @@ Created (active) --> Merged/Archived (ECO released or cancelled)
 
 ### Branch Protection
 
-The main branch becomes protected after the first ECO release (when released items exist). Before any items are released (pre-release phase), main is unprotected and allows direct editing for initial setup. Item types whose lifecycle is Free or Driving (work instructions, change orders) are exempt and stay editable on main in either phase.
+The main branch becomes protected after the first ECO release (when released items exist). Before any items are released (pre-release phase), main is unprotected and allows direct editing for initial setup, except of an item that an open change order has changed (below). Item types whose lifecycle is Free or Driving (work instructions, change orders) are exempt and stay editable on main in either phase.
 
 What a protected main refuses is a per-program setting, `settings.branchProtectionScope`:
 
@@ -504,6 +504,8 @@ What a protected main refuses is a per-program setting, `settings.branchProtecti
 The structure rule exists because releasing an assembly does not require its children to be released. Under `released-items` without it, a Draft child of a released assembly could be edited on main, and BOM lines added under it, changing the released assembly with no change order. So the child, its own children, and the lines beneath them are protected exactly like the released item above them. Release rules themselves are unchanged under either scope.
 
 "Released" is decided from the item as main currently resolves it (`VersionResolver.getReleasedVersion`) and from the row being written, by its own lifecycle's released family (`LifecycleService.isReleasedFamilyState`) — never a state name. The structure walk follows BOM lines on main within the design, matching each line to its child by master, the same rule where-used uses. A new item may be created on main under `released-items` unless it asks to start in a released state.
+
+**An item an open change order has changed.** Protected or not, main leaves such an item alone until the change order is released, cancelled or lets go of it: the edit is made on that change order. Main edits an unreleased item in the same row, so an edit made there meanwhile would be written over by the release with nothing to notice it by. Having an item checked out without a saved change does not hold it, and neither does a workspace; what a workspace's version would undo is shown in the release preview of the change order that adopts it. Exempt types stay exempt, and a release, a cancellation and the jobs that attach converted files are not edits in this sense.
 
 **One policy.** `canEditOnMain` in `cascadia-api/src/items/branch-protection.ts` is the only place this is decided. `ItemService.create`, the content-edit gate every field edit, delete and structure edit passes (`ItemEditPolicy.requireContentEditable`), `CheckoutService.checkout` and `.createOnBranch` on main, a part copied or pulled into a design or put on its top level (`design-structure-writes.ts`), `GET /items/:id/edit-context` (which drives the Edit button), and the AI write tools' change-order suggestion all ask it, so none of them can disagree.
 

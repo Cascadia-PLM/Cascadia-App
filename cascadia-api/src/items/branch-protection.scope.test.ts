@@ -21,6 +21,10 @@
  *    editable, and cannot be checked out there.
  *  - A new item may go onto main under `released-items`, unless it asks to
  *    start released.
+ *  - Protected or not, main leaves an item alone that an open change order
+ *    has changed: an unreleased item is edited in the same row, so the release
+ *    of that change order would write over the edit. A workspace holds nothing
+ *    back, and nothing is held once the change order lets go of the item.
  *  - The edit-context the Edit button reads, the design and branch status
  *    surfaces, and the AI write tools' change-order suggestion all give the
  *    gates' answer.
@@ -38,7 +42,7 @@ import {
   it,
 } from 'vitest'
 import { Hono } from 'hono'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { TestUser } from '@/__tests__/fixtures/users'
@@ -47,13 +51,17 @@ import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { createItemHandler, updateItemHandler } from '@/ai/tools/write-handlers'
-import { items, programs } from '@/db/schema'
+import { branchItems, items, programs } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { BranchProtectionError, ValidationError } from '@/errors'
+import { canEditOnMain } from '@/items/branch-protection'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import branchesRoutes from '@/server/routes/branches'
 import designsRoutes from '@/server/routes/designs'
 import itemsRoutes from '@/server/routes/items'
+import { BranchService } from '@/services/BranchService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { CommitService } from '@/services/CommitService'
 import { DesignService } from '@/services/DesignService'
@@ -474,5 +482,187 @@ describe('branch protection scope', () => {
     await expect(
       ItemService.addRelationship(u.id!, g.id!, 'BOM', user.id),
     ).resolves.toBeDefined()
+  })
+
+  describe('an item that a branch has its own version of', () => {
+    /** Check the part out on a branch, and save a change to it there. */
+    async function changeOn(branchId: string, part: Part): Promise<void> {
+      await CheckoutService.checkout(
+        { branchId, itemMasterId: part.masterId! },
+        user.id,
+      )
+      await CheckoutService.saveChanges(
+        {
+          branchId,
+          itemId: part.id!,
+          changes: { name: 'Changed on the branch' },
+          commitMessage: 'Change',
+        },
+        user.id,
+      )
+    }
+
+    async function changeOrder(): Promise<{ id: string; branchId: string }> {
+      const order = await ChangeOrderService.create(
+        { revision: '-', changeType: 'ECO', name: 'Holder' },
+        [designId],
+        user.id,
+      )
+      const [design] = await ChangeOrderService.getChangeOrderDesigns(order.id!)
+      return { id: order.id!, branchId: design!.branchId! }
+    }
+
+    /** Every surface's answer, which has to be one and the same. */
+    async function editableOnMain(part: Part): Promise<boolean> {
+      const { allowed } = await canEditOnMain({
+        designId,
+        itemType: 'Part',
+        masterId: part.masterId,
+        state: part.state,
+      })
+      expect(await aiSuggestsChangeOrder(part.id!)).toBe(!allowed)
+      expect(await editContextSaysProtected(part.id!)).toBe(!allowed)
+      expect(await checkoutOnMainRefused(part.masterId!)).toBe(!allowed)
+      expect(await updateRefused(part.id!)).toBe(!allowed)
+      if (allowed) {
+        await CheckoutService.cancelCheckout(
+          part.masterId!,
+          mainBranchId,
+          user.id,
+        )
+      }
+      return allowed
+    }
+
+    it.each(['before anything is released', 'under released-items'])(
+      'is not edited on main while an open change order has it, %s',
+      async (when) => {
+        await setScope('released-items')
+        const held = await draftPart('HELD')
+        const child = await draftPart('NEW-CHILD')
+        const other = await draftPart('OTHER')
+        if (when === 'under released-items') {
+          await release(await draftPart('BASELINE'))
+        }
+        const order = await changeOrder()
+        await changeOn(order.branchId, held)
+
+        expect(await editableOnMain(held)).toBe(false)
+        await expect(
+          ItemService.addRelationship(held.id!, child.id!, 'BOM', user.id),
+        ).rejects.toThrow(BranchProtectionError)
+        await expect(ItemService.delete(held.id!, user.id)).rejects.toThrow(
+          BranchProtectionError,
+        )
+        // Nothing else is held back with it, a type outside branch protection
+        // included
+        expect(await editableOnMain(other)).toBe(true)
+        expect(
+          await canEditOnMain({
+            designId,
+            itemType: 'ChangeOrder',
+            masterId: held.masterId,
+          }),
+        ).toMatchObject({ allowed: true })
+
+        await ChangeOrderService.removeAffectedItemByMasterId(
+          order.id,
+          held.masterId!,
+          user.id,
+          { discardBranchChanges: true },
+        )
+        expect(await editableOnMain(held)).toBe(true)
+      },
+    )
+
+    it('is edited on main again once the change order is cancelled', async () => {
+      const held = await draftPart('HELD')
+      const order = await changeOrder()
+      await changeOn(order.branchId, held)
+      expect(await editableOnMain(held)).toBe(false)
+      await ChangeOrderService.cancel(order.id, user.id)
+      expect(await editableOnMain(held)).toBe(true)
+    })
+
+    it('is edited on main while only a workspace has it, or a change order has not changed it', async () => {
+      const part = await draftPart('SHARED')
+      const workspace = await BranchService.createWorkspaceBranch(
+        designId,
+        user.id,
+        'Trying something',
+      )
+      await changeOn(workspace.id, part)
+      const order = await changeOrder()
+      await CheckoutService.checkout(
+        { branchId: order.branchId, itemMasterId: part.masterId! },
+        user.id,
+      )
+      await CheckoutService.cancelCheckout(
+        part.masterId!,
+        order.branchId,
+        user.id,
+      )
+      expect(
+        await canEditOnMain({
+          designId,
+          itemType: 'Part',
+          masterId: part.masterId,
+        }),
+      ).toMatchObject({ allowed: true })
+    })
+
+    it.each(['tracks', 'does not track'])(
+      'shows what the release would undo, once such a workspace is a change order and main %s the item',
+      async (tracking) => {
+        const part = await draftPart('SHARED')
+        const child = await draftPart('CHILD')
+        const workspace = await BranchService.createWorkspaceBranch(
+          designId,
+          user.id,
+          'Trying something',
+        )
+        await changeOn(workspace.id, part)
+        // Main moves on in the same row, which is what the workspace lacks
+        await ItemService.update(part.id!, { name: 'Renamed on main' }, user.id)
+        await ItemService.addRelationship(part.id!, child.id!, 'BOM', user.id)
+        if (tracking === 'does not track') {
+          await testDb.db
+            .delete(branchItems)
+            .where(
+              and(
+                eq(branchItems.branchId, mainBranchId),
+                eq(branchItems.itemMasterId, part.masterId!),
+              ),
+            )
+        }
+
+        const order = await changeOrder()
+        await ChangeOrderService.adoptWorkspaceItems(
+          order.id,
+          workspace.id,
+          user.id,
+        )
+
+        const { designs } = await ChangeOrderMergeService.previewMerge(order.id)
+        expect(designs.flatMap((design) => design.items)).toMatchObject([
+          {
+            itemNumber: part.itemNumber,
+            lineChanges: [
+              {
+                line: expect.stringContaining(child.itemNumber!) as string,
+                after: null,
+              },
+            ],
+            fieldChanges: [
+              {
+                field: 'name',
+                before: 'Renamed on main',
+                after: 'Changed on the branch',
+              },
+            ],
+          },
+        ])
+      },
+    )
   })
 })

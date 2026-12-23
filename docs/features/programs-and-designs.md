@@ -336,10 +336,10 @@ Each design has a **protection status** that determines how items can be modifie
 
 ### Protection Phases
 
-| Phase            | Condition                         | Main Branch | Allowed Operations                                                               |
-| ---------------- | --------------------------------- | ----------- | -------------------------------------------------------------------------------- |
-| **Pre-Release**  | No Released items in the design   | Unprotected | Edit items directly on main, create workspace branches                           |
-| **Post-Release** | At least one Released item exists | Protected   | Must use ECO branches for changes; workspace and release branches also available |
+| Phase            | Condition                         | Main Branch | Allowed Operations                                                                                       |
+| ---------------- | --------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| **Pre-Release**  | No Released items in the design   | Unprotected | Edit items directly on main, unless an open change order has changed the item; create workspace branches |
+| **Post-Release** | At least one Released item exists | Protected   | Must use ECO branches for changes; workspace and release branches also available                         |
 
 The status endpoint:
 

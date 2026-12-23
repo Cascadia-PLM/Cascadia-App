@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
-import { itemRelationships, items } from '../db/schema'
+import { branchItems, branches, itemRelationships, items } from '../db/schema'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 
 /**
@@ -79,7 +80,7 @@ export async function getMainProtectionSummary(
   }
 }
 
-/** Why a protected main refuses a direct write. */
+/** Why main refuses a direct write. */
 export type MainEditRefusal =
   /** `design` scope: the design has released items, so all of main is frozen. */
   | 'design-protected'
@@ -91,6 +92,11 @@ export type MainEditRefusal =
    * that released assembly without a change order.
    */
   | 'beneath-released-item'
+  /**
+   * An open change order has its own version of the item, and its release puts
+   * that version on main: an edit made here meanwhile would be written over.
+   */
+  | 'held-by-change-order'
 
 export interface MainEditDecision {
   allowed: boolean
@@ -150,7 +156,8 @@ function refuse(
  *
  * 1. A type exempt from branch protection (a Free or Driving lifecycle) is
  *    always editable on main.
- * 2. Before anything in the design is released, main is unprotected.
+ * 2. Before anything in the design is released, main is unprotected, but for
+ *    rule 5.
  * 3. Under the `design` scope (the default), a protected main refuses every
  *    other direct write.
  * 4. Under `released-items`, it refuses an item that is released lineage —
@@ -160,7 +167,13 @@ function refuse(
  *    a released item. A released assembly does not require its children to be
  *    released, so without the second rule a Draft child — and any BOM line
  *    added under it — would change the released assembly with no change order.
- *    Everything else is editable on main.
+ *    Everything else is editable on main, but for rule 5.
+ * 5. An item that an open change order has changed is changed there and
+ *    nowhere else until the change order is released or lets go of it. Main
+ *    edits an unreleased item in the same row, so the release would have
+ *    nothing to notice the edit by. A workspace promises nothing to main and
+ *    holds no item back; what its version would undo is shown when it is
+ *    released.
  *
  * Released means the item's own lifecycle's released family
  * (`LifecycleService.isReleasedFamilyState`), never a state name.
@@ -180,7 +193,9 @@ export async function canEditOnMain(
   // unreleased design.
   const { BranchService } = await import('../services/BranchService')
   if (!(await BranchService.isMainBranchProtected(target.designId))) {
-    return ALLOWED
+    return target.masterId
+      ? unlessHeld(target.masterId, target.designId)
+      : ALLOWED
   }
 
   if (
@@ -244,7 +259,38 @@ export async function canEditOnMain(
     )
   }
 
-  return ALLOWED
+  return unlessHeld(target.masterId, target.designId)
+}
+
+/** Allowed, unless an open change order has its own version of the item. */
+async function unlessHeld(
+  masterId: string,
+  designId: string,
+): Promise<MainEditDecision> {
+  const holder = (
+    await db
+      .select({ itemNumber: items.itemNumber })
+      .from(branchItems)
+      .innerJoin(branches, eq(branches.id, branchItems.branchId))
+      .innerJoin(items, eq(items.id, branches.changeOrderItemId))
+      .where(
+        and(
+          eq(branchItems.itemMasterId, masterId),
+          isNotNull(branchItems.changeType),
+          eq(branches.designId, designId),
+          eq(branches.branchType, BRANCH_TYPES.changeOrder),
+          eq(branches.isArchived, false),
+        ),
+      )
+      .orderBy(items.itemNumber)
+      .limit(1)
+  ).at(0)
+  return holder
+    ? refuse(
+        'held-by-change-order',
+        `Change order ${holder.itemNumber} has its own version of this item. Make the change there, or take the item off that change order.`,
+      )
+    : ALLOWED
 }
 
 /**

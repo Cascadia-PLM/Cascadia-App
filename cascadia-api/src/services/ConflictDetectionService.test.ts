@@ -138,6 +138,43 @@ describe('ConflictDetectionService', () => {
     )
   }
 
+  // Helper to make a version the one main holds, as a release does. Only
+  // main's current version can be rebased onto or pulled
+  async function trackOnMain<T extends { id?: string; masterId?: string }>(
+    version: T,
+  ): Promise<T> {
+    await testDb.db
+      .insert(branchItems)
+      .values({
+        branchId: mainBranchId,
+        itemMasterId: version.masterId!,
+        currentItemId: version.id!,
+      })
+      .onConflictDoUpdate({
+        target: [branchItems.branchId, branchItems.itemMasterId],
+        set: { currentItemId: version.id! },
+      })
+    return version
+  }
+
+  // Helper to release a next version of a part. Inserted, because
+  // `ItemService.create` always starts a lineage of its own
+  async function newVersionOnMain(
+    part: { id?: string; masterId?: string },
+    name: string,
+  ) {
+    const previous = takeFirst(
+      await testDb.db.select().from(items).where(eq(items.id, part.id!)),
+    )
+    const version = takeFirst(
+      await testDb.db
+        .insert(items)
+        .values({ ...previous, id: undefined, revision: 'B', name })
+        .returning(),
+    )
+    return trackOnMain(version)
+  }
+
   describe('detectFieldConflicts', () => {
     it('returns empty array when no conflicts exist', () => {
       const base = {
@@ -863,6 +900,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Attempt rebase
       const result = await ConflictDetectionService.rebaseItem(
@@ -938,6 +976,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1024,6 +1063,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1100,6 +1140,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Provide resolution
       const result = await ConflictDetectionService.rebaseItem(
@@ -1172,6 +1213,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1264,6 +1306,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Rebase with resolution provided
       const result = await ConflictDetectionService.rebaseItem(
@@ -2018,18 +2061,7 @@ describe('ConflictDetectionService', () => {
       )
 
       // Create a version on main that this new item could rebase to
-      const newBaseItem = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: newPart.masterId, // Same master
-          itemNumber: newPartNumber,
-          revision: 'B',
-          name: 'Base Version',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBaseItem = await newVersionOnMain(newPart, 'Base Version')
 
       // Attempt rebase from no base to new base
       const result = await ConflictDetectionService.rebaseItem(
@@ -2125,6 +2157,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // First attempt without resolutions - should detect name conflict
       const conflictResult = await ConflictDetectionService.rebaseItem(
@@ -2175,18 +2208,7 @@ describe('ConflictDetectionService', () => {
       }
 
       // Create conflicting new base using ItemService
-      const newBase = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: part.masterId,
-          itemNumber: part.itemNumber,
-          revision: 'B',
-          name: 'Different Name',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBase = await newVersionOnMain(part, 'Different Name')
 
       // Attempt with empty resolutions - should succeed, keeping newBase values for conflicts
       const result = await ConflictDetectionService.rebaseItem(
@@ -2227,18 +2249,7 @@ describe('ConflictDetectionService', () => {
       const originalCurrentId = branchItemBefore.currentItemId
 
       // Create new base version
-      const newBase = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: part.masterId,
-          itemNumber: part.itemNumber,
-          revision: 'B',
-          name: 'New Base',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBase = await newVersionOnMain(part, 'New Base')
 
       // Rebase
       const result = await ConflictDetectionService.rebaseItem(
@@ -2306,7 +2317,7 @@ describe('ConflictDetectionService', () => {
       name: string,
       revision = 'B',
     ) {
-      return takeFirst(
+      const version = takeFirst(
         await testDb.db
           .insert(items)
           .values({
@@ -2323,6 +2334,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      return trackOnMain(version)
     }
 
     /** Every row of this master carrying this branch's working revision. */

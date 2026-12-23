@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Hono } from 'hono'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { tagged } from '../adapter'
 import type { RebaseResult } from '@/services/ConflictDetectionService'
@@ -10,25 +10,37 @@ import type { ErrorResponse } from '@/errors/api'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
 import { apiHandler } from '@/api/handler'
 import { db } from '@/db'
-import { branchItems } from '@/db/schema'
+import { branchItems, items } from '@/db/schema'
 import { requireBranchAccess } from '@/auth/access'
+import { requirePermission } from '@/auth/server'
 import { ErrorCode, NotFoundError, ValidationError } from '@/errors'
+import { getResourceType } from '@/items/item-type-resources'
 
 const adapt = tagged('Branch Items')
 
 /**
- * Rebase and pull rewrite branch working copies, so they carry the same
- * design-membership requirement as every other branch mutation. The route
- * param is a branch_items id, so the branch has to be resolved before the
- * program boundary can be checked.
+ * Rebase and pull rewrite branch working copies, so they carry the same two
+ * requirements as every other branch mutation: membership of the branch's
+ * design, and the role permission to update the item's own type. The route
+ * param is a branch_items id, so the row has to be read before either can be
+ * checked.
+ *
+ * What the body names is held to main's current version by the service
+ * (`assertMainsCurrentVersion`), for every caller of it.
  */
-async function requireAccessToBranchItem(
+async function requireBranchItemUpdate(
+  request: Request,
   userId: string,
   branchItemId: string,
 ): Promise<void> {
   const branchItem = await db
-    .select({ branchId: branchItems.branchId })
+    .select({ branchId: branchItems.branchId, itemType: items.itemType })
     .from(branchItems)
+    .leftJoin(
+      items,
+      // A row staged as a deletion may track no current version
+      sql`${items.id} = coalesce(${branchItems.currentItemId}, ${branchItems.baseItemId})`,
+    )
     .where(eq(branchItems.id, branchItemId))
     .limit(1)
     .then((r) => r.at(0))
@@ -38,6 +50,11 @@ async function requireAccessToBranchItem(
   }
 
   await requireBranchAccess(userId, branchItem.branchId)
+  await requirePermission(
+    request,
+    getResourceType(branchItem.itemType ?? ''),
+    'update',
+  )
 }
 
 const pullFromMainSchema = z.object({
@@ -57,8 +74,8 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof pullFromMainSchema>>(
       {
-        access: ({ params, user }) =>
-          requireAccessToBranchItem(user.id, params.id),
+        access: ({ params, request, user }) =>
+          requireBranchItemUpdate(request, user.id, params.id),
         body: pullFromMainSchema,
       },
       async ({ params, body, user }) => {
@@ -90,8 +107,8 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof rebaseSchema>>(
       {
-        access: ({ params, user }) =>
-          requireAccessToBranchItem(user.id, params.id),
+        access: ({ params, request, user }) =>
+          requireBranchItemUpdate(request, user.id, params.id),
         body: rebaseSchema,
       },
       async ({ params, body, user, requestId }) => {

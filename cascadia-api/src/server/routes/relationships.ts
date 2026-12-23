@@ -15,7 +15,11 @@ import type { OptionCondition } from '@cascadia/commons/types/variants'
 import { db } from '@/db'
 import { itemRelationships, items } from '@/db/schema'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
-import { requireDesignAccess, requireItemsAccess } from '@/auth/access'
+import {
+  requireDesignAccess,
+  requireEdgeAccess,
+  requireItemsAccess,
+} from '@/auth/access'
 import { intersectPermissions } from '@/auth/api-key-utils'
 import { permissionService } from '@/auth/permission-service'
 import { requireAuth, requirePermission } from '@/auth/server'
@@ -106,35 +110,6 @@ const batchCreateResponseSchema = z.object({
 type BatchCreateResponse = z.infer<typeof batchCreateResponseSchema>
 
 const app = new Hono()
-
-/**
- * Both ends of one stored edge, by the edge's own id.
- *
- * An edge is addressed here by an id that names neither of the items it joins,
- * so the route has nothing to charge until it reads the row. Without this, the
- * blanket `parts` tuple was the whole gate: any caller holding it could edit or
- * delete any edge in the instance by id, across every program, and the service
- * layer checks existence rather than access. Both ends are charged, because an
- * edge is equally a fact about each.
- */
-async function requireEdgeAccess(
-  userId: string,
-  relationshipId: string,
-): Promise<{ sourceId: string; targetId: string }> {
-  const [edge] = await db
-    .select({
-      sourceId: itemRelationships.sourceId,
-      targetId: itemRelationships.targetId,
-    })
-    .from(itemRelationships)
-    .where(eq(itemRelationships.id, relationshipId))
-    .limit(1)
-
-  if (!edge) throw new NotFoundError('ItemRelationship', relationshipId)
-
-  await requireItemsAccess(userId, [edge.sourceId, edge.targetId])
-  return edge
-}
 
 // GET /api/relationships
 app.get(

@@ -140,7 +140,7 @@ Permissions flow downward through the hierarchy:
 2. **Program membership** -- Required to access any design in a program. The membership role determines what actions are available.
 3. **Design access** -- Checked via `requireDesignAccess()`. If a design has a `programId`, the user must be a member of that program (or hold cross-program authority).
 4. **Design operations** -- Creating/updating/deleting designs within a program requires the `canManageDesigns` flag on the membership, or the global `designs` permission of a role on top of access to the design. Moving a design to another program requires the flag at both ends (see [Moving a Design Between Programs](#moving-a-design-between-programs)).
-5. **ECO operations** -- Creating ECOs requires `canCreateEco`; approving requires `canApproveEco`; advancing one through its workflow requires reach to every design it links (see below).
+5. **ECO operations** -- Creating ECOs requires `canCreateEco`; approving requires `canApproveEco`; advancing one through its workflow requires reach to every design it changes (see below).
 
 #### A change order spans designs, so its reach rule has three tiers
 
@@ -151,8 +151,12 @@ rule is widest for reading and narrowest for acting:
 | Doing this                                 | Requires                                                                                                                                            |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Reading** it                             | Reach to **any one** linked design. What you cannot reach is redacted, and `hasRestricted` says something was withheld -- never how much, or whose. |
-| **Voting** on it                           | Membership with `canApproveEco` in **every** linked program. Approving half a change order is not a thing.                                          |
-| **Advancing** it (submit, release, cancel) | Reach to **every** linked design.                                                                                                                   |
+| **Voting** on it                           | Membership with `canApproveEco` in the program of **every** design it changes. Approving half a change order is not a thing.                        |
+| **Advancing** it (submit, release, cancel) | Reach to **every** design it changes.                                                                                                               |
+
+The designs a change order _changes_ are the ones it links, those of the items
+on its branches and those of its affected items (`designsChangedBy`). For a
+change order built through the application the three are the same set.
 
 Advancing sits with voting rather than with reading because of what a final
 transition does: a release merges every linked design's branch and assigns

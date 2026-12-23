@@ -426,6 +426,22 @@ When viewing items on a branch, the `VersionResolver` follows this logic:
 
 This means an ECO branch sees a composite view: its own modified items overlaid on top of the current main baseline. Items not touched by the ECO appear exactly as they do on main.
 
+### A Branch Holds Items of Its Own Design
+
+A branch belongs to one design, and only items of that design go on it. Every
+write that puts an item on a branch, or changes one there -- checkout, save,
+create, delete, adopting a workspace -- refuses an item of another design with a
+validation error, whatever the caller may open. A change order that covers two
+designs has a branch on each, and an item goes on the branch of its own design.
+There is no exception for an item without a design: it has no main to merge
+into.
+
+The rule is `cascadia-api/src/services/design-boundary.ts`. A merge asks it
+again inside its transaction. A database written by an earlier version may still
+hold such a row: the release preview then reports it, nothing of that change
+order is released, and the way out is to remove the item from the change order
+together with its branch changes, or to cancel the change order.
+
 ### Lazy Branch Item Creation
 
 Branch items are created lazily -- only when an item is first checked out to a branch. This avoids copying the entire design's item set when a branch is created, which is critical for large designs with thousands of parts.
@@ -549,6 +565,7 @@ Before merge, the system runs conflict detection via `ConflictDetectionService`:
 | `concurrent_modification` | Error    | Main moved on for this item since the branch was created (another ECO released first) |
 | `field_conflict`          | Error    | Same field was changed differently on two branches                                    |
 | `cross_eco`               | Warning  | Same item is being modified by another active ECO                                     |
+| `foreign_item`            | Error    | The branch holds an item of another design (reported by the preview and the merge)    |
 | `no_changes`              | Info     | Branch has no changes to merge (skipped)                                              |
 | `branch_not_found`        | Error    | Invalid branch reference                                                              |
 

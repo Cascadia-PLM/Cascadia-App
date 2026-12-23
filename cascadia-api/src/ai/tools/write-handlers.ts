@@ -64,6 +64,7 @@ import {
   requireChangeOrderAccess as requireChangeOrderAccess,
   requireDesignAccess,
   requireItemAccess,
+  requireItemsAccess,
 } from '@/auth/access'
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 
@@ -639,6 +640,13 @@ async function updateItemHandlerImpl(
       return errorResponse(`Item with ID ${input.itemId} not found`)
     }
 
+    // Above every answer that describes the item: the suggestion names its
+    // design, and the preview names the item itself
+    await requireItemAccess(context.userId, item.id)
+    if (input.changeOrderId) {
+      await requireChangeOrderAccess(context.userId, input.changeOrderId)
+    }
+
     // Step 2: Check if the item needs a change order to be edited — asked of
     // the same policy the update will run into, so the two cannot disagree. A
     // working copy on a live branch is edited there, not on main.
@@ -1081,6 +1089,14 @@ async function createChangeOrderHandlerImpl(
         if (designId) resolvedDesignIds.push(designId)
       }
     }
+
+    // Creating the change order links and branches each design, and brings each
+    // item into scope with a working copy where it is a revise. All of them
+    // are checked before any of that, so one out of reach refuses the whole.
+    for (const designId of resolvedDesignIds) {
+      await requireDesignAccess(context.userId, designId)
+    }
+    await requireItemsAccess(context.userId, input.affectedItemIds ?? [])
 
     // Step 2: Without a redeemed confirmation token, return the preview
     const waiting = await awaitingApproval(input, context)

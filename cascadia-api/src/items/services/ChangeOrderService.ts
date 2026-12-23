@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
 } from 'drizzle-orm'
@@ -56,6 +57,11 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { DesignService } from '../../services/DesignService'
 import { ChangeOrderMergeService } from '../../services/ChangeOrderMergeService'
+import {
+  assertBranchHoldsOwnItems,
+  assertItemOfBranchDesign,
+  designsChangedBy,
+} from '../../services/design-boundary'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -64,6 +70,7 @@ import {
   InternalError,
   NotFoundError,
   PermissionDeniedError,
+  ResourceLockedError,
   ValidationError,
 } from '../../errors'
 import {
@@ -597,7 +604,7 @@ export class ChangeOrderService {
               changeOrderId,
               affectedItemId: item.affectedItemId || null,
               affectedItemMasterId:
-                item.affectedItemMasterId || (affectedItem?.masterId ?? null),
+                affectedItem?.masterId ?? item.affectedItemMasterId ?? null,
               changeAction: item.changeAction,
               // Snapshot the item's real state at add-time rather than trusting
               // the caller's copy of it
@@ -885,6 +892,8 @@ export class ChangeOrderService {
    * Working copies use a branch-specific placeholder revision (e.g., "-abc12345").
    * The actual revision letter is assigned at merge time (ECO release) to support
    * concurrent ECOs modifying the same item on different branches.
+   *
+   * @throws ValidationError when the branch belongs to another design
    */
   static async createRevisionWorkingCopy(
     sourceItem: typeof items.$inferSelect,
@@ -895,6 +904,14 @@ export class ChangeOrderService {
     workingCopy: typeof items.$inferSelect
     branchItem: typeof branchItems.$inferSelect
   }> {
+    const branch = await BranchService.getById(branchId, outerTx)
+    if (!branch) {
+      throw new NotFoundError('Branch', branchId, {
+        operation: 'createRevisionWorkingCopy',
+      })
+    }
+    assertItemOfBranchDesign(branch, sourceItem.designId)
+
     // Initial state comes from the lifecycle (no fallback: every type has one)
     const initialState = await LifecycleService.getInitialStateId(
       sourceItem.itemType,
@@ -1695,7 +1712,12 @@ export class ChangeOrderService {
     for (const { itemId, resolution, fieldResolutions } of resolutions) {
       try {
         if (resolution === 'skip') {
-          await this.skipConflictingItem(changeOrderId, itemId, branchIds)
+          await this.skipConflictingItem(
+            changeOrderId,
+            itemId,
+            branchIds,
+            userId,
+          )
         } else {
           await this.rebaseConflictingItem(
             itemId,
@@ -1724,12 +1746,32 @@ export class ChangeOrderService {
    * the scope lock. Branch content with no scope row — which the release
    * would refuse to merge anyway — is simply dropped from the live branches
    * it is handed, while the change order's workflow is still open.
+   *
+   * Refused while somebody else holds the item's checkout, as the rebase arms
+   * are: all three discard or rewrite the work that checkout guards.
    */
   private static async skipConflictingItem(
     changeOrderId: string,
     itemMasterId: string,
     branchIds: Array<string>,
+    userId: string,
   ): Promise<void> {
+    const heldByAnother = await db
+      .select({ id: branchItems.id })
+      .from(branchItems)
+      .where(
+        and(
+          inArray(branchItems.branchId, branchIds),
+          eq(branchItems.itemMasterId, itemMasterId),
+          isNotNull(branchItems.checkedOutBy),
+          ne(branchItems.checkedOutBy, userId),
+        ),
+      )
+      .limit(1)
+    if (heldByAnother.length > 0) {
+      throw new ResourceLockedError('Item', 'checked out by another user')
+    }
+
     const affected = await db
       .select({ id: changeOrderAffectedItems.id })
       .from(changeOrderAffectedItems)
@@ -2382,10 +2424,11 @@ export class ChangeOrderService {
    * - **Read** it: reaching *any* linked design is enough. The designs out of
    *   reach are redacted (`resolveChangeOrderDesignScope`), which is what lets a member
    *   of one program review the half that is theirs.
-   * - **Vote** on it: membership with `canApproveEco` in *every* linked
-   *   program (`requireChangeOrderApprovalAccess` in the change-orders route module).
-   * - **Advance** it — submit, release, cancel: reach to every linked design,
-   *   which is this.
+   * - **Vote** on it: membership with `canApproveEco` in the program of *every*
+   *   design it changes (`requireChangeOrderApprovalAccess` in the change-orders
+   *   route module).
+   * - **Advance** it — submit, release, cancel: reach to every design it
+   *   changes, which is this.
    *
    * Advancing is grouped with voting rather than with reading because of what
    * a final transition does, not what it is called. A release merges every
@@ -2403,8 +2446,10 @@ export class ChangeOrderService {
    * user-authored, so a releasing transition that requires no votes at all is
    * a legal configuration. This is the only gate on that path.
    *
-   * `hasRestricted` is already false whenever the caller has cross-program
-   * authority, so that bypass needs no branch here.
+   * "Every design" is every one the ECO changes: those it links, and those its
+   * branches and affected items name (`designsChangedBy`). `hasRestricted` is
+   * already false whenever the caller has cross-program authority, so that
+   * bypass needs no branch here.
    */
   private static assertWholeChangeOrderReach(
     scope: { hasRestricted: boolean },
@@ -3713,6 +3758,7 @@ export class ChangeOrderService {
     if (workspaceRows.length === 0) {
       throw new ValidationError('Workspace has no items to adopt')
     }
+    await assertBranchHoldsOwnItems([workspaceBranchId])
 
     // Adoption moves branch rows itself, so neither `addAffectedItem` nor the
     // branch gate asks this for it
@@ -3904,15 +3950,20 @@ export class ChangeOrderService {
     // true total next to a shortened list would hand back the size of the
     // restricted set by subtraction, which is the number `hasRestricted`
     // exists to withhold.
-    const { affectedItems, hasRestricted: hasRestrictedItems } =
-      await this.getAffectedItemsForViewer(changeOrderId, accessDesignIds)
+    const { affectedItems } = await this.getAffectedItemsForViewer(
+      changeOrderId,
+      accessDesignIds,
+    )
     const {
       byDesign: affectedCountByDesign,
       withoutDesign: itemsWithNoDesign,
     } = this.countAffectedItemsByDesign(affectedItems)
 
+    // The designs the transition itself is gated on, so that the hints below
+    // and the server give the same answer
     const hasRestricted =
-      hasRestrictedItems || ecoDesigns.length < allChangeOrderDesigns.length
+      allowed !== null &&
+      (await designsChangedBy(changeOrderId)).all.some((id) => !allowed.has(id))
 
     // Branches and their contents, read once for every design rather than three
     // queries per design. The change-type tally and the checked-out check are

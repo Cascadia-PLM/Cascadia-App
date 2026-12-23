@@ -786,6 +786,8 @@ A model the CAD converter made (`bracket.step.glb`) raises no conflict of its ow
 
 Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution.
 
+Both take only the version of this same item that main holds now. Any other item is refused with a validation error, and a version main has since replaced with a conflict (`409`), which asks the caller to reload and compare again. Both are refused (`423`) while another user holds the item's checkout on the branch, and need the role permission to update the item's type.
+
 **From the release-conflicts dialog** (`POST /api/v1/change-orders/:id/resolve-conflicts`, `ChangeOrderService.resolveConflicts()`): the three choices map onto those operations rather than onto raw branch writes. **Keep ours** and **Keep theirs** are the rebase, with every conflicting field resolved to the branch's value or main's respectively and a per-field choice overriding the item-level one; changes made on one side only survive either way, and the item stays in scope and is released with main's changes underneath its own. **Skip item** removes the item from the change order — its scope row and its branch content — through `removeAffectedItem()`, so it is refused once the scope is locked like any other scope change; after submit, return the change order to its initial state first. Branch content the affected items do not list is skipped by dropping it from the branch directly, which is refused once the change order's workflow has completed. The rebase and that drop act only on the change order's live branches, the ones detection walks, so neither writes to an archived branch. Each item reports its own outcome (`207 Multi-Status` when some failed).
 
 ---

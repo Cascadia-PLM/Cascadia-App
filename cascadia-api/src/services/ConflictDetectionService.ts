@@ -27,6 +27,7 @@ import { bomStructureOf, describeBomStructure } from './item-structure'
 import '../items/type-handlers/init'
 import { BranchService } from './BranchService'
 import { RevisionService } from './RevisionService'
+import { assertMainsCurrentVersion } from './main-version'
 import type { TransactionClient } from '../db'
 import type { FileChange } from '../vault/services/file-merge'
 import type {
@@ -1032,6 +1033,7 @@ export class ConflictDetectionService {
     if (branch) {
       BranchService.assertNotArchived(branch, 'rebaseItem')
     }
+    await assertMainsCurrentVersion(branchItemId, newBaseItemId, userId)
 
     // Get current working copy, old base, and new base
     const [ourItem, oldBase, newBase] = await Promise.all([
@@ -1087,6 +1089,9 @@ export class ConflictDetectionService {
     // Apply rebase (repeatable read to prevent phantom reads during conflict resolution)
     return await db.transaction(
       async (tx) => {
+        // Again under the row's lock: main or the checkout may have moved
+        await assertMainsCurrentVersion(branchItemId, newBaseItemId, userId, tx)
+
         // Create new working copy with merged values
         const mergedData: Record<string, unknown> = {
           ...(newBase as unknown as Record<string, unknown>),
@@ -1282,6 +1287,7 @@ export class ConflictDetectionService {
     if (branch) {
       BranchService.assertNotArchived(branch, 'pullChangesFromMain')
     }
+    await assertMainsCurrentVersion(branchItemId, mainItemId, userId)
 
     // Get our current working copy and main's item
     const [ourItem, mainItem] = await Promise.all([
@@ -1318,6 +1324,9 @@ export class ConflictDetectionService {
     // Apply pull within a transaction (repeatable read to prevent phantom reads)
     return await db.transaction(
       async (tx) => {
+        // Again under the row's lock: main or the checkout may have moved
+        await assertMainsCurrentVersion(branchItemId, mainItemId, userId, tx)
+
         // Create new working copy that starts with main's values
         // but preserves our non-conflicting changes
         const mainData = mainItem as unknown as Record<string, unknown>

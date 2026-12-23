@@ -2,18 +2,22 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Hono } from 'hono'
+import { inArray } from 'drizzle-orm'
 import { z } from 'zod'
 import { changeActionSchema } from '@cascadia/commons/items/types/change-order'
 import { markConflictReviewedRequestSchema } from '@cascadia/commons/services/types/conflict-review'
 import { tagged } from '../adapter'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { SessionUser } from '@/auth/session'
+import { db } from '@/db'
+import { items } from '@/db/schema'
 import { assertItemsModuleVisible } from '@/modules/visibility'
-import { requireRole } from '@/auth/server'
+import { requirePermission, requireRole } from '@/auth/server'
 import { ApprovalRegistry } from '@/lifecycles/approval-registry'
 import { assertNoUnknownKeys } from '@/api/strict-body'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ItemService } from '@/items/services/ItemService'
+import { getResourceType } from '@/items/item-type-resources'
 import { LifecycleService } from '@/services/LifecycleService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
@@ -39,6 +43,10 @@ import { DesignService } from '@/services/DesignService'
 import {
   requireChangeOrderAccess,
   requireDesignAccess,
+  requireEdgeAccess,
+  requireItemAccess,
+  requireItemsAccess,
+  requirePartMasterAccess,
   resolveChangeOrderDesignScope,
 } from '@/auth/access'
 import {
@@ -101,6 +109,9 @@ async function requireWholeChangeOrder(
  * every real change order, and the test covering it passed only because it
  * built an ECO shape the app never produces.
  *
+ * "Touches" is `changed`, not only `linked`: a design an affected item or a
+ * branch row belongs to is one the vote carries to release as well.
+ *
  * Runs before the workflow-instance lookup so a denial is a clean 403
  * regardless of workflow configuration.
  */
@@ -115,7 +126,7 @@ async function requireChangeOrderApprovalAccess(
 
   if (await AccessControlService.hasCrossProgramAccess(userId)) return
 
-  const { linked } = await resolveChangeOrderDesignScope(
+  const { linked, changed } = await resolveChangeOrderDesignScope(
     userId,
     changeOrderItemId,
   )
@@ -123,7 +134,7 @@ async function requireChangeOrderApprovalAccess(
     throw new PermissionDeniedError('change order approval', 'submit')
   }
 
-  for (const designId of linked) {
+  for (const designId of changed) {
     const design = await DesignService.getById(designId)
     if (!design?.programId) continue
 
@@ -477,11 +488,29 @@ app.post(
       },
       async ({ body: data, params, user }) => {
         const { id } = params
+        const entries = 'items' in data ? data.items : [data]
+
+        // `access` above judged the change order in the path. The items the
+        // body names may belong to any design, and adding one links its design
+        // and writes a working copy on it.
+        await requireItemsAccess(
+          user.id,
+          entries.flatMap((entry) =>
+            [entry.affectedItemId, entry.replacementItemId].filter(
+              (itemId): itemId is string => Boolean(itemId),
+            ),
+          ),
+        )
+        for (const { affectedItemMasterId } of entries) {
+          if (affectedItemMasterId) {
+            await requirePartMasterAccess(user.id, affectedItemMasterId)
+          }
+        }
 
         // An item a switched-off feature module owns cannot ride a change
         // order: it has no page to review it on.
         await assertItemsModuleVisible(
-          ('items' in data ? data.items : [data]).flatMap((entry) =>
+          entries.flatMap((entry) =>
             entry.affectedItemId ? [entry.affectedItemId] : [],
           ),
         )
@@ -584,7 +613,10 @@ app.post(
         access: ({ params, user }) =>
           requireChangeOrderAccess(user.id, params.id),
       },
-      async ({ body: { itemIds }, params }) => {
+      async ({ body: { itemIds }, params, user }) => {
+        // The answer carries each item's number, state and revision
+        await requireItemsAccess(user.id, itemIds)
+
         const options = await ChangeOrderService.getChangeActionOptions(
           params.id,
           itemIds,
@@ -920,6 +952,9 @@ app.post(
           requireChangeOrderAccess(user.id, params.id),
       },
       async ({ params, body: data, user }) => {
+        // A line is a fact about both of its ends
+        await requireItemsAccess(user.id, [data.parentItemId, data.childItemId])
+
         const { message } = await ChangeOrderService.applyBomChange(
           params.id,
           data,
@@ -950,6 +985,7 @@ app.delete(
             'relationshipId query parameter is required',
           )
         }
+        await requireEdgeAccess(user.id, relationshipId)
 
         await ChangeOrderService.removeBomRelationship(
           params.id,
@@ -1018,8 +1054,17 @@ app.post(
         access: ({ params, user }) =>
           requireChangeOrderAccess(user.id, params.id),
       },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
         const { itemId } = body
+
+        // The two gates of `POST /items/:id/checkout`, which this is by
+        // another route: reach to the item, and the right to update its type
+        const item = await requireItemAccess(user.id, itemId)
+        await requirePermission(
+          request,
+          getResourceType(item.itemType),
+          'update',
+        )
 
         const result = await ChangeOrderService.checkoutItem(
           params.id,
@@ -1217,6 +1262,7 @@ app.post(
       },
       async ({ body, params, user }) => {
         const { designId } = body
+        await requireDesignAccess(user.id, designId)
 
         const changeOrderDesign = await ChangeOrderService.addDesign(
           params.id,
@@ -1491,10 +1537,26 @@ app.post(
       {
         permission: ['change_orders', 'update'],
         body: resolveConflictsSchema,
+        // Whole, like the conflict set it answers: a resolution rewrites or
+        // drops content on any branch the change order has
         access: ({ params, user }) =>
-          requireChangeOrderAccess(user.id, params.id),
+          requireWholeChangeOrder(user.id, params.id),
       },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
+        // Keeping either side rewrites the working copy, so it asks for what
+        // `POST /branch-items/:id/rebase` asks. Skipping only takes the item
+        // off the change order, which `change_orders:update` covers.
+        const rebased = body.resolutions
+          .filter((r) => r.resolution !== 'skip')
+          .map((r) => r.itemId)
+        const rebasedTypes = await db
+          .selectDistinct({ itemType: items.itemType })
+          .from(items)
+          .where(inArray(items.masterId, rebased))
+        for (const { itemType } of rebasedTypes) {
+          await requirePermission(request, getResourceType(itemType), 'update')
+        }
+
         const results = await ChangeOrderService.resolveConflicts(
           params.id,
           body.resolutions,

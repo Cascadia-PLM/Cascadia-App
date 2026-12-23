@@ -12,7 +12,8 @@
  *  - mutations (delete, remove item, convert) require ownership — even an
  *    Administrator with design access cannot mutate someone else's workspace
  *  - non-workspace branches are not reachable through this API
- *  - creation validates its payload and the caller's design access
+ *  - creation validates its payload and takes what changing the design takes,
+ *    as `POST /designs/:id/branches` does for the same branch
  *
  * Run: npx vitest run src/server/routes/workspaces.permissions.test.ts
  */
@@ -264,6 +265,29 @@ describe('workspaces routes — authorization gates', () => {
         workspaceName: 'intruder-ws',
       })
       expect(res.status).toBe(403)
+    })
+
+    it('denies creation to a member who may only read the design', async () => {
+      const reader = (await insertTestUserWithRole(testDb.db, 'View Only')).user
+      const engineer = (await insertTestUserWithRole(testDb.db, 'User')).user
+      const { programId } = (await DesignService.getById(designId))!
+      await testDb.db.insert(programMembers).values(
+        [reader, engineer].map((user) => ({
+          programId: programId!,
+          userId: user.id,
+          role: 'engineer',
+        })),
+      )
+      const create = async (user: TestUser) =>
+        post(
+          '/api/v1/workspaces',
+          `session=${(await SessionManager.createSession(user.id)).sessionToken}`,
+          { designId, workspaceName: `ws-${user.id}` },
+        )
+
+      expect((await create(reader)).status).toBe(403)
+      expect(await BranchService.listByUser(reader.id)).toEqual([])
+      expect((await create(engineer)).status).toBe(201)
     })
   })
 })

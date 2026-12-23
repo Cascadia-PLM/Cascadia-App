@@ -129,6 +129,33 @@ export class BranchService {
   }
 
   /**
+   * What a change order's branch is called on any design: eco/{its number}.
+   * Only a change order has one, so any other item is answered as missing.
+   */
+  private static async changeOrderBranchName(
+    changeOrderItemId: string,
+    operation: string,
+    tx?: TransactionClient,
+  ): Promise<string> {
+    const changeOrder = await (tx ?? db)
+      .select({ itemNumber: items.itemNumber })
+      .from(items)
+      .where(
+        and(
+          eq(items.id, changeOrderItemId),
+          eq(items.itemType, 'ChangeOrder'),
+          notDeleted(),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.at(0))
+    if (!changeOrder) {
+      throw new NotFoundError('Change Order', changeOrderItemId, { operation })
+    }
+    return `eco/${changeOrder.itemNumber}`
+  }
+
+  /**
    * Create an ECO branch for a design
    * Branch naming: eco/{changeOrderItemNumber}
    */
@@ -138,21 +165,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ) {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'createChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'createChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)
@@ -264,11 +281,12 @@ export class BranchService {
       )
     }
 
-    // Get the tag to find its commit
+    // Get the tag to find its commit: one of this design, whose content the
+    // branch then holds
     const tag = await db
       .select({ commitId: tags.commitId })
       .from(tags)
-      .where(eq(tags.id, tagId))
+      .where(and(eq(tags.id, tagId), eq(tags.designId, designId)))
       .limit(1)
 
     const sourceTag = tag[0]
@@ -306,21 +324,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<{ branch: typeof branches.$inferSelect; created: boolean }> {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'getOrCreateChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'getOrCreateChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)

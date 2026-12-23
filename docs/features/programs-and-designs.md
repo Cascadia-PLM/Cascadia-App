@@ -408,6 +408,14 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 
 `GET /api/v1/designs/:id/branches` returns all branches for the design with optional `includeArchived` filter. Each branch includes its type, head/base commit IDs, and lock/archive status.
 
+`POST /api/v1/designs/:id/branches` starts one, and is a change to the design whatever kind it starts: it takes `can_manage_designs` in the design's program (or cross-program authority), or the `designs:update` permission, and through an API key the `designs:update` scope. `POST /api/v1/workspaces` asks the same.
+
+| `branchType` | What it does                                                                                                                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace`  | A branch of the caller's own.                                                                                                                                                                                                                                                                                                    |
+| `release`    | A branch from a tag of this design. Another design's tag is treated as one that does not exist.                                                                                                                                                                                                                                  |
+| `eco`        | Puts the design on the change order named, exactly as `POST /api/v1/change-orders/:id/designs` does: `change_orders:update`, a change order the caller may open, its scope still open and its workflow not finished. The design is linked to it. On a change order that has the design already, the branch it has is the answer. |
+
 ### Tags and Baselines
 
 `GET /api/v1/designs/:id/tags` lists named baselines for the design. Each tag points to a specific commit and has a type:
@@ -419,7 +427,7 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 | `milestone`   | Project milestone (e.g., PDR, CDR)            |
 | `eco-release` | Automatically created when an ECO is released |
 
-Creating tags requires program `admin` or `lead` role (or cross-program authority), and through an API key its `designs:update` scope.
+Creating tags requires program `admin` or `lead` role (or cross-program authority), and through an API key its `designs:update` scope. A design in no program has no such roles: there it requires the `designs:update` permission.
 
 ---
 

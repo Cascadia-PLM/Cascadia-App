@@ -37,6 +37,7 @@ import {
 import { and, asc, eq, inArray, or } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { RESOURCE_TYPES } from '@cascadia/commons/auth/permissions'
+import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import designsRoutes from './designs'
 import itemsRoutes from './items'
 import programsRoutes from './programs'
@@ -62,6 +63,7 @@ import { permissionService } from '@/auth/permission-service'
 import {
   branchItems,
   branches,
+  changeOrderDesigns,
   designCrossReferences,
   designs,
   domainEvents,
@@ -72,10 +74,13 @@ import {
   tags,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
+import { NotFoundError } from '@/errors'
 import { EventTypeRegistry } from '@/events'
 import { ItemTypeRegistry } from '@/items/registry'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
 import { ItemService } from '@/items/services/ItemService'
+import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 
@@ -597,6 +602,260 @@ describe('changing a design, and moving it between programs', () => {
     )
   })
 
+  describe('starting a branch of a design', () => {
+    const startBranch = (
+      user: TestUser,
+      designId: string,
+      body: Record<string, unknown>,
+    ) => send(user, 'POST', `${MOUNT}/${designId}/branches`, body)
+
+    const startTag = (user: TestUser, designId: string) =>
+      send(user, 'POST', `${MOUNT}/${designId}/tags`, {
+        name: 'v1',
+        tagType: 'milestone',
+      })
+
+    // Named, because other suites commit a default of their own
+    const workflowPolicies = { ECO: LIFECYCLE_IDS.changeOrder }
+
+    /** A change order on a design of its own, as its owner opens one. */
+    async function changeOrderOn(programId: string, creator: TestUser) {
+      const code = `CO${++sequence}-${unique}`
+      const design = await DesignService.create(
+        {
+          programId,
+          name: code,
+          code,
+          designType: 'Engineering',
+          workflowPolicies,
+        },
+        creator.id,
+      )
+      const changeOrder = await ChangeOrderService.create(
+        { revision: 'A', changeType: 'ECO', name: code },
+        [design.id],
+        creator.id,
+      )
+      return changeOrder.id!
+    }
+
+    const linksOf = (changeOrderId: string) =>
+      testDb.db
+        .select()
+        .from(changeOrderDesigns)
+        .where(eq(changeOrderDesigns.changeOrderId, changeOrderId))
+        .orderBy(asc(changeOrderDesigns.id))
+
+    /** Refused with this status, and neither side of the request changed. */
+    async function expectNothingStarted(
+      status: number,
+      request: () => Response | Promise<Response>,
+      changeOrderId?: string,
+    ) {
+      const state = async () => ({
+        design: await footprint(),
+        links: changeOrderId ? await linksOf(changeOrderId) : [],
+      })
+      const before = await state()
+      const res = await request()
+      expect({ status: res.status, after: await state() }).toEqual({
+        status,
+        after: before,
+      })
+    }
+
+    it('takes what changing it takes, whichever kind it is', async () => {
+      const reader = await userWith('View Only')
+      await ProgramService.addMember(home.id, reader.id, 'viewer', owner.id)
+      const changeOrderId = await changeOrderOn(home.id, owner)
+      const { id: sourceTagId } = await DesignService.createTag(
+        home.designId,
+        { name: 'baseline', tagType: 'baseline' },
+        owner.id,
+      )
+
+      for (const designId of [home.designId, libraryDesignId]) {
+        for (const body of [
+          { branchType: 'workspace', name: 'mine' },
+          { branchType: 'release', name: 'r1', sourceTagId },
+          { branchType: 'eco', changeOrderItemId: changeOrderId },
+        ]) {
+          await expectNothingStarted(
+            403,
+            () => startBranch(reader, designId, body),
+            changeOrderId,
+          )
+        }
+      }
+
+      // `designs:update` is enough: a workspace is an engineer's to open
+      expect(
+        (
+          await startBranch(engineer, home.designId, {
+            branchType: 'workspace',
+            name: 'mine',
+          })
+        ).status,
+      ).toBe(201)
+    })
+
+    it('from a release takes a tag of the same design', async () => {
+      const { id: sourceTagId } = await DesignService.createTag(
+        target.designId,
+        { name: 'baseline', tagType: 'baseline' },
+        owner.id,
+      )
+      await expectNothingStarted(404, () =>
+        startBranch(owner, home.designId, {
+          branchType: 'release',
+          name: 'r1',
+          sourceTagId,
+        }),
+      )
+    })
+
+    it('on a tag takes designs:update, in no program too', async () => {
+      const reader = await userWith('View Only')
+      await expectNothingStarted(403, () => startTag(reader, libraryDesignId))
+      expect((await startTag(engineer, libraryDesignId)).status).toBe(201)
+    })
+
+    describe('for a change order', () => {
+      const forChangeOrder = (
+        user: TestUser,
+        changeOrderId: string,
+        designId = home.designId,
+      ) =>
+        startBranch(user, designId, {
+          branchType: 'eco',
+          changeOrderItemId: changeOrderId,
+        })
+
+      let changeAdmin: TestUser // edits designs and change orders in home
+
+      beforeEach(async () => {
+        await DesignService.update(
+          home.designId,
+          { workflowPolicies },
+          owner.id,
+        )
+        changeAdmin = await userWith('Power User')
+        await ProgramService.addMember(
+          home.id,
+          changeAdmin.id,
+          'engineer',
+          owner.id,
+        )
+      })
+
+      it('puts the design on it', async () => {
+        const changeOrderId = await changeOrderOn(home.id, owner)
+
+        const res = await forChangeOrder(changeAdmin, changeOrderId)
+
+        expect(res.status).toBe(201)
+        const { data } = (await res.json()) as {
+          data: { branch: typeof branches.$inferSelect }
+        }
+        expect(data.branch).toMatchObject({
+          designId: home.designId,
+          branchType: 'eco',
+          changeOrderItemId: changeOrderId,
+        })
+        expect(await linksOf(changeOrderId)).toContainEqual(
+          expect.objectContaining({
+            designId: home.designId,
+            branchId: data.branch.id,
+          }),
+        )
+      })
+
+      it('takes a change order the caller may open', async () => {
+        const theirs = await changeOrderOn(foreign.id, outsider)
+        await expectNothingStarted(
+          403,
+          () => forChangeOrder(changeAdmin, theirs),
+          theirs,
+        )
+      })
+
+      it('takes change_orders:update, of a key as well', async () => {
+        const changeOrderId = await changeOrderOn(home.id, owner)
+        // The owner's role creates change orders and does not edit them
+        await expectNothingStarted(
+          403,
+          () => forChangeOrder(owner, changeOrderId),
+          changeOrderId,
+        )
+
+        const { rawKey } = await ApiKeyService.create(changeAdmin.id, {
+          name: 'designs only',
+          permissions: { designs: ['read', 'update'] },
+        })
+        await expectNothingStarted(
+          403,
+          () =>
+            app.request(`${MOUNT}/${home.designId}/branches`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${rawKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                branchType: 'eco',
+                changeOrderItemId: changeOrderId,
+              }),
+            }),
+          changeOrderId,
+        )
+      })
+
+      it.each(['InReview', 'Cancelled'])(
+        'takes one whose scope is still open, and %s is not',
+        async (state) => {
+          const changeOrderId = await changeOrderOn(home.id, owner)
+          await ChangeOrderService.executeWorkflowTransition(
+            changeOrderId,
+            state,
+            owner.id,
+          )
+          await expectNothingStarted(
+            400,
+            () => forChangeOrder(changeAdmin, changeOrderId),
+            changeOrderId,
+          )
+        },
+      )
+
+      it('takes a change order, not any item', async () => {
+        for (const user of [changeAdmin, sysAdmin]) {
+          const before = await footprint()
+          const res = await forChangeOrder(user, homePartId)
+          expect(res.status).toBeGreaterThanOrEqual(400)
+          expect(res.status).toBeLessThan(500)
+          expect(await footprint()).toEqual(before)
+        }
+        // Below the route too: every branch of a change order is made there
+        for (const start of [
+          () =>
+            BranchService.createChangeOrderBranch(
+              target.designId,
+              homePartId,
+              owner.id,
+            ),
+          () =>
+            BranchService.getOrCreateChangeOrderBranch(
+              target.designId,
+              homePartId,
+              owner.id,
+            ),
+        ]) {
+          await expect(start()).rejects.toThrow(NotFoundError)
+        }
+      })
+    })
+  })
+
   describe('making a design', () => {
     const create = (headers: Record<string, string>, programId: string) =>
       app.request(MOUNT, {
@@ -621,6 +880,19 @@ describe('changing a design, and moving it between programs', () => {
       expect((await withScope(['read', 'update'])).status).toBe(403)
       expect(await footprint()).toEqual(before)
       expect((await withScope(['read', 'create'])).status).toBe(201)
+    })
+
+    it('in a program takes managing its designs, whatever the role allows', async () => {
+      const as = (user: TestUser) =>
+        create({ Cookie: cookies.get(user.id)! }, home.id)
+      const before = await footprint()
+      for (const user of [engineer, targetManager, outsider]) {
+        expect((await as(user)).status).toBe(403)
+      }
+      expect(await footprint()).toEqual(before)
+      for (const user of [homeManager, crossProgram]) {
+        expect((await as(user)).status).toBe(201)
+      }
     })
 
     it('by cloning takes what creating one there takes', async () => {

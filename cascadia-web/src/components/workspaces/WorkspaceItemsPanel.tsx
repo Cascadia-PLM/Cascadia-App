@@ -66,7 +66,15 @@ export function WorkspaceItemsPanel({
   // undoing an untouched checkout does not.
   const handleRemove = (item: WorkspaceItem) => {
     const label = item.itemNumber ?? 'this item'
-    if (item.changeType === 'added') {
+    if (item.otherDesign) {
+      confirm({
+        title: 'Remove Item of Another Design',
+        description: `Remove "${label}" from this workspace? It belongs to another design and stays there as it is. Any changes made to it on this workspace are discarded.`,
+        actionLabel: 'Remove',
+        cancelLabel: 'Cancel',
+        onConfirm: () => removeItem(item),
+      })
+    } else if (item.changeType === 'added') {
       confirm({
         title: 'Delete Draft Item',
         description: `"${label}" was created on this workspace and exists nowhere else. Removing it permanently deletes the draft.\n\nThis action cannot be undone.`,
@@ -169,7 +177,8 @@ export function WorkspaceItemsPanel({
                           {item.itemNumber}
                         </ItemLink>
                       ) : (
-                        (item.itemNumber ?? '-')
+                        (item.itemNumber ??
+                        (item.otherDesign ? 'Item of another design' : '-'))
                       )}
                     </TableCell>
                     <TableCell className="text-fg-secondary">

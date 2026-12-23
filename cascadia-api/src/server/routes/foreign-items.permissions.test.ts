@@ -66,6 +66,7 @@ import { ProgramService } from '@/services/ProgramService'
 import { ApiKeyService } from '@/auth/ApiKeyService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
+import { FOREIGN_BRANCH_ITEM } from '@/services/design-boundary'
 import { AppError } from '@/errors'
 import {
   branchItems,
@@ -472,10 +473,11 @@ describe('items of another design', () => {
    * behind: a row on a change order's branch that tracks another design's
    * item, listed in the change order's scope like any other change. `modified`
    * and `deleted` are about a released part of that design; `added` is a new
-   * part for it. Returns the row and the master it is about.
+   * part for it. Returns the row and the master it is about. A workspace has
+   * no scope to list the item in, so for one there is the row alone.
    */
   async function plantForeignRow(
-    target: Eco,
+    target: { id: string | null; branchId: string },
     changeType: 'added' | 'modified' | 'deleted',
   ) {
     const added = changeType === 'added'
@@ -516,6 +518,7 @@ describe('items of another design', () => {
         })
         .returning(),
     )
+    if (target.id === null) return { row, masterId }
     await testDb.db.insert(changeOrderAffectedItems).values({
       changeOrderId: target.id,
       affectedItemId: added ? currentItemId : homePart.id,
@@ -1684,6 +1687,126 @@ describe('items of another design', () => {
         (await as(outsider).get(`/change-orders/${target.id}/conflicts`))
           .status,
       ).toBe(403)
+    })
+  })
+
+  // ==========================================================================
+  // A workspace that already holds another design's item
+  // ==========================================================================
+
+  describe('a workspace that already holds an item of another design', () => {
+    let workspaceId: string
+    let draft: PartRef
+
+    /** The outsider's workspace, with a part of their own drafted on it. */
+    beforeEach(async () => {
+      workspaceId = (
+        await BranchService.createWorkspaceBranch(
+          other.designId,
+          outsider.id,
+          `ws-${unique()}`,
+        )
+      ).id
+      const itemNumber = `PN-FI-${unique()}`
+      const name = 'Drafted on the workspace'
+      const { item } = await ItemService.createOnBranch(
+        'Part',
+        {
+          itemType: 'Part',
+          designId: other.designId,
+          itemNumber,
+          revision: 'A',
+          name,
+          partType: 'Manufacture',
+        } as Part,
+        workspaceId,
+        'draft',
+        outsider.id,
+      )
+      draft = { id: item.id!, masterId: item.masterId!, itemNumber, name }
+    })
+
+    const plant = (changeType: 'added' | 'modified' | 'deleted') =>
+      plantForeignRow({ id: null, branchId: workspaceId }, changeType)
+
+    /** What the other design holds of an item, whatever tracks it here. */
+    const itself = async (masterId: string) => {
+      const { versions, parts: partRows } = await footprint(masterId)
+      return { versions, partRows }
+    }
+
+    const adopt = async () => {
+      const ecoId = await changeOrder([other], outsider)
+      return as(outsider).post(
+        `/workspaces/${workspaceId}/merge-to-change-order`,
+        { ecoId },
+      )
+    }
+
+    it.each(['modified', 'added', 'deleted'] as const)(
+      'lets its owner take the item out, which leaves the item as it was (%s)',
+      async (changeType) => {
+        const { masterId } = await plant(changeType)
+        const before = await itself(masterId)
+        const mainBefore = await branchRow(home.mainBranchId, masterId)
+        expect((await adopt()).status).toBe(400)
+
+        const removed = await as(outsider).delete(
+          `/workspaces/${workspaceId}/items/${masterId}`,
+        )
+
+        expect(removed.status).toBe(200)
+        expect(await branchRow(workspaceId, masterId)).toBeUndefined()
+        expect(await itself(masterId)).toEqual(before)
+        expect(await branchRow(home.mainBranchId, masterId)).toEqual(mainBefore)
+        // And the workspace goes on
+        const adopted = await adopt()
+        expect(adopted.status).toBe(200)
+        expect(await adopted.json()).toMatchObject({ data: { itemsAdded: 1 } })
+      },
+    )
+
+    it.each(['modified', 'added', 'deleted'] as const)(
+      'is deleted by its owner without the item it does not own (%s)',
+      async (changeType) => {
+        const { masterId } = await plant(changeType)
+        const before = await itself(masterId)
+
+        const response = await as(outsider).delete(`/workspaces/${workspaceId}`)
+
+        expect(response.status).toBe(200)
+        expect((await BranchService.getById(workspaceId))?.isArchived).toBe(
+          true,
+        )
+        expect(await itself(masterId)).toEqual(before)
+        // Nothing is left tracking it, and the workspace's own draft is gone
+        expect(await branchRow(workspaceId, masterId)).toBeUndefined()
+        expect((await itself(draft.masterId)).versions).toEqual([])
+      },
+    )
+
+    it('is told apart from a change order, whose advice does not fit it', async () => {
+      await plant('modified')
+      const response = await adopt()
+      expect(response.status).toBe(400)
+      expect(await response.text()).not.toContain(FOREIGN_BRANCH_ITEM)
+    })
+
+    it('lists the item without saying what it is', async () => {
+      const { masterId } = await plant('modified')
+      const list = async (user: TestUser) => {
+        const response = await as(user).get(`/workspaces/${workspaceId}/items`)
+        expect(response.status).toBe(200)
+        return response.text()
+      }
+
+      const own = await list(outsider)
+
+      // Named by the one thing that takes it out again
+      expect(own).toContain(masterId)
+      expectNothingOf(homePart, own)
+      expect(own).toContain(draft.itemNumber)
+      expect(await list(both)).toContain(homePart.itemNumber)
     })
   })
 })

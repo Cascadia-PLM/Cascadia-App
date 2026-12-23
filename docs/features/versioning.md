@@ -443,6 +443,12 @@ hold such a row: the release preview then reports it, nothing of that change
 order is released, and the way out is to remove the item from the change order
 together with its branch changes, or to cancel the change order.
 
+A workspace that holds such a row is not stuck either. Its owner removes the
+item from the workspace (`DELETE /api/v1/workspaces/:id/items/:masterId`) or
+deletes the workspace. Either takes away the row that tracks the item and
+nothing else: the item belongs to its own design and stays as it is, whatever
+the row says was done to it.
+
 ### Lazy Branch Item Creation
 
 Branch items are created lazily -- only when an item is first checked out to a branch. This avoids copying the entire design's item set when a branch is created, which is critical for large designs with thousands of parts.

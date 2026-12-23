@@ -1511,15 +1511,24 @@ app.get(
 const resolveConflictsSchema = z.object({
   resolutions: z
     .array(
-      z.object({
-        // itemMasterId, despite the name the dialog sends.
-        itemId: z.string().uuid(),
-        resolution: z.enum(['keep_ours', 'keep_theirs', 'skip']),
-        // Per-field overrides of the item-level choice, keyed by field name
-        fieldResolutions: z
-          .record(z.string(), z.enum(['ours', 'theirs']))
-          .optional(),
-      }),
+      z
+        .object({
+          // itemMasterId, despite the name the dialog sends.
+          itemId: z.string().uuid(),
+          // One choice for the whole item, left out when none was made
+          resolution: z.enum(['keep_ours', 'keep_theirs', 'skip']).optional(),
+          // A choice for each conflict, keyed by the name it came with. Where
+          // any is given, every file and line in conflict needs one.
+          fieldResolutions: z
+            .record(z.string(), z.enum(['ours', 'theirs']))
+            .optional(),
+        })
+        .refine(
+          ({ resolution, fieldResolutions }) =>
+            resolution !== undefined ||
+            Object.keys(fieldResolutions ?? {}).length > 0,
+          'Say what to keep: `resolution` for the whole item, or `fieldResolutions` one by one',
+        ),
     )
     .max(1000),
 })

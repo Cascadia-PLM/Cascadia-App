@@ -218,6 +218,40 @@ describe('the lines two change orders both changed, over HTTP', () => {
     ])
   })
 
+  it('resolve-conflicts takes choices made one by one without one for the item, and not none at all', async () => {
+    await bothChange()
+    const { masterId } = s.item('ASM')
+    const settle = (answer: Record<string, unknown>) =>
+      send(`/change-orders/${b.id}/resolve-conflicts`, {
+        resolutions: [{ itemId: masterId, ...answer }],
+      })
+    const { data } = (await (
+      await send(`/change-orders/${b.id}/conflicts`)
+    ).json()) as { data: { conflicts: Array<ItemConflict> } }
+    const [conflict] = data.conflicts.filter((c) => c.severity === 'error')
+    const bolt = about(conflict!.fieldConflicts, 'BOLT')
+    const spec = about(conflict!.fieldConflicts, 'SPEC')
+
+    expect((await settle({})).status).toBe(400)
+    expect((await settle({ fieldResolutions: {} })).status).toBe(400)
+
+    // Settles only some of its items, which is a 207
+    const partly = await settle({
+      fieldResolutions: { [bolt.fieldName]: 'ours' },
+    })
+    expect(partly.status).toBe(207)
+    expect(JSON.stringify(await partly.json())).toContain(spec.fieldName)
+
+    const settled = await settle({
+      fieldResolutions: {
+        [bolt.fieldName]: 'theirs',
+        [spec.fieldName]: 'ours',
+      },
+    })
+    expect(settled.status).toBe(200)
+    expect(await s.linesOn(b, 'ASM')).toEqual(['BOM BOLT, qty 22'])
+  })
+
   it('the release preview refuses, and names a line only main has', async () => {
     await s.add(a, 'ASM', { to: 'FRAME' })
     await s.edit(b, 'ASM', { description: 'described by B' })

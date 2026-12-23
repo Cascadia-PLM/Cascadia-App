@@ -96,6 +96,12 @@ export interface RebaseResult {
   autoMerged: boolean
   manualResolutionRequired: boolean
   fieldConflicts: Array<FieldConflict>
+  /**
+   * The names of those `fieldConflicts` that are a file or a relationship
+   * line. A field nobody answered for can be given a default; for one of these
+   * that would drop somebody's work without having shown it to anyone.
+   */
+  attachedConflicts?: Array<string>
   error?: string
 }
 
@@ -1156,7 +1162,8 @@ export class ConflictDetectionService {
       newBase as unknown as Record<string, unknown>,
     )
     const attached = await this.attachedChanges(bi, ourItem.id, newBaseItemId)
-    fieldConflicts.push(...conflictsIn(attached))
+    const attachedConflicts = conflictsIn(attached)
+    fieldConflicts.push(...attachedConflicts)
 
     // A field left out of the resolutions takes main's value. A file or a line
     // may not: whichever one that dropped, nobody would have been asked.
@@ -1172,6 +1179,7 @@ export class ConflictDetectionService {
         autoMerged: false,
         manualResolutionRequired: true,
         fieldConflicts,
+        attachedConflicts: attachedConflicts.map((c) => c.fieldName),
         error: 'Manual resolution required for field conflicts',
       }
     }

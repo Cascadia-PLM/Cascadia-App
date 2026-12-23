@@ -225,6 +225,87 @@ describe('the working copy a rebase leaves', () => {
     expect(await description(b)).toBe('corrected on main')
   })
 
+  /**
+   * Somebody who answers one by one has seen a list, and main can have moved
+   * since. What was not on the list is no choice of theirs.
+   */
+  describe('of choices made one by one', () => {
+    const R9 = { to: 'BOLT', referenceDesignator: 'R9' }
+    const keep = async (
+      fieldResolutions: Record<string, 'ours' | 'theirs'>,
+      resolution?: 'keep_ours' | 'keep_theirs',
+    ) =>
+      takeFirst(
+        await ChangeOrderService.resolveConflicts(
+          b.id,
+          [{ itemId: s.item('ASM').masterId, resolution, fieldResolutions }],
+          s.user.id,
+        ),
+      )
+    let r1: string
+    let r9: string
+
+    beforeEach(async () => {
+      await s.change(a, 'ASM', R1, { quantity: '22' })
+      await s.change(a, 'ASM', R9, { quantity: '99' })
+      await s.edit(a, 'ASM', { description: 'described by A' })
+      await s.change(b, 'ASM', R1, { quantity: '21' })
+      await s.change(b, 'ASM', R9, { quantity: '91' })
+      await s.edit(b, 'ASM', { description: 'described by B' })
+      await s.release(a)
+      const names = (await conflictsOf(b))[0]!.fieldConflicts.map(
+        (conflict) => conflict.fieldName,
+      )
+      r1 = names.find((name) => name.includes('R1'))!
+      r9 = names.find((name) => name.includes('R9'))!
+    })
+
+    it.each([undefined, 'keep_ours', 'keep_theirs'] as const)(
+      'a line without one is named, and nothing is written (item: %s)',
+      async (resolution) => {
+        const before = await s.linesOn(b, 'ASM')
+        const outcome = await keep(
+          { [r1]: 'theirs', description: 'ours' },
+          resolution,
+        )
+        expect(outcome).toMatchObject({
+          success: false,
+          error: expect.stringContaining(r9) as string,
+        })
+        expect(outcome.error).not.toContain(r1)
+        expect(await s.linesOn(b, 'ASM')).toEqual(before)
+        expect(await description(b)).toBe('described by B')
+      },
+    )
+
+    it('a field without one follows the choice for the whole item, if there is one', async () => {
+      const answers = { [r1]: 'theirs', [r9]: 'ours' } as const
+      expect(await keep(answers)).toMatchObject({
+        success: false,
+        error: expect.stringContaining('description') as string,
+      })
+      expect(await description(b)).toBe('described by B')
+
+      expect(await keep(answers, 'keep_theirs')).toMatchObject({
+        success: true,
+      })
+      expect(await description(b)).toBe('described by A')
+      expect(await s.linesOn(b, 'ASM')).toEqual(
+        [bolt('R1', '22'), bolt('R9', '91')].sort(),
+      )
+    })
+
+    it('are enough without one for the whole item', async () => {
+      expect(
+        await keep({ [r1]: 'ours', [r9]: 'theirs', description: 'ours' }),
+      ).toMatchObject({ success: true })
+      expect(await description(b)).toBe('described by B')
+      expect(await s.linesOn(b, 'ASM')).toEqual(
+        [bolt('R1', '21'), bolt('R9', '99')].sort(),
+      )
+    })
+  })
+
   /** Somebody only locked the item, so taking main in is what mints the copy. */
   it.each(['rebase', 'pull'] as const)(
     'is the one a first save would have made, when a %s makes it',

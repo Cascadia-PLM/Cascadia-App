@@ -2326,6 +2326,8 @@ describe('ChangeOrderService', () => {
         user.id,
       )
       expect(outcome?.success).toBe(false)
+      // Says what to do about it, and that does help
+      expect(outcome?.error).toMatch(/back to/i)
 
       const scope = await ChangeOrderService.getAffectedItems(changeOrder.id)
       expect(scope.map((a) => a.affectedItemMasterId)).toEqual([part.masterId])
@@ -2336,6 +2338,15 @@ describe('ChangeOrderService', () => {
           .where(eq(branchItemsTable.id, branchItem.id)),
       )
       expect(branchRow.changeType).toBe('modified')
+
+      await transitionTo(changeOrder.id, 'Draft')
+      expect(
+        await ChangeOrderService.resolveConflicts(
+          changeOrder.id,
+          [{ itemId: part.masterId, resolution: 'skip' }],
+          user.id,
+        ),
+      ).toMatchObject([{ success: true }])
     })
 
     it('reports an item the change order does not change as a failed resolution', async () => {

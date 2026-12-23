@@ -128,10 +128,20 @@ describe('settling a line both change orders changed', () => {
 
   async function openDialog(): Promise<HTMLElement> {
     show()
+    return reopenDialog()
+  }
+
+  async function reopenDialog(): Promise<HTMLElement> {
     fireEvent.click(
       await screen.findByRole('button', { name: 'Resolve before releasing' }),
     )
     return screen.findByRole('dialog')
+  }
+
+  /** What the server was asked to settle, and how. */
+  const sent = (): unknown => {
+    const [, init] = apiFetch.mock.calls.find(([path]) => path === RESOLVE)!
+    return JSON.parse((init as { body: string }).body)
   }
 
   const press = (dialog: HTMLElement, name: string, nth = 0) =>
@@ -159,8 +169,8 @@ describe('settling a line both change orders changed', () => {
     await waitFor(() =>
       expect(apiFetch).toHaveBeenCalledWith(RESOLVE, expect.anything()),
     )
-    const [, init] = apiFetch.mock.calls.find(([path]) => path === RESOLVE)!
-    expect(JSON.parse((init as { body: string }).body)).toMatchObject({
+    // And nothing else: a choice for the whole item is one nobody made here
+    expect(sent()).toEqual({
       resolutions: [
         {
           itemId: 'assembly',
@@ -171,6 +181,33 @@ describe('settling a line both change orders changed', () => {
         },
       ],
     })
+  })
+
+  it('sends a choice made for the whole item, and no other', async () => {
+    const dialog = await openDialog()
+    press(dialog, 'Ours', 0)
+    press(dialog, 'Keep Main Version')
+    submit(dialog)
+
+    await waitFor(() =>
+      expect(apiFetch).toHaveBeenCalledWith(RESOLVE, expect.anything()),
+    )
+    expect(sent()).toEqual({
+      resolutions: [{ itemId: 'assembly', resolution: 'keep_theirs' }],
+    })
+  })
+
+  it('asks anew after an answer was carried out', async () => {
+    const dialog = await openDialog()
+    press(dialog, 'Ours', 0)
+    press(dialog, 'Theirs', 1)
+    submit(dialog)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // Main has moved again, and the same lines are in the way once more
+    const again = await reopenDialog()
+    const resolve = within(again).getByRole('button', { name: /^Resolve/ })
+    expect((resolve as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('says why an item could not be settled, when the answer names one that failed', async () => {

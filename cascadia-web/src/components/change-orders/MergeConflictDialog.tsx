@@ -29,10 +29,11 @@ import {
 export type ConflictResolution = 'keep_ours' | 'keep_theirs' | 'skip'
 export type FieldResolution = 'ours' | 'theirs'
 
+/** The answer for one item: one for the whole of it, or one per conflict. */
 export interface ResolvedConflict {
   itemId: string
   itemNumber: string
-  resolution: ConflictResolution
+  resolution?: ConflictResolution
   fieldResolutions?: Record<string, FieldResolution> // fieldName -> resolution
 }
 
@@ -59,8 +60,7 @@ function formatValue(value: unknown): string {
 }
 
 interface MergeConflictDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  onClose: () => void
   conflicts: Array<ExtendedMergeConflict>
   changeOrderNumber: string
   onResolve: (resolutions: Array<ResolvedConflict>) => void
@@ -178,9 +178,12 @@ function FieldConflictResolver({
   )
 }
 
+/**
+ * Rendered while it is open and no longer, so that it asks everything anew the
+ * next time: an answer belongs to the conflicts it was given for.
+ */
 export function MergeConflictDialog({
-  open,
-  onOpenChange,
+  onClose,
   conflicts,
   changeOrderNumber,
   onResolve,
@@ -249,27 +252,20 @@ export function MergeConflictDialog({
         return {
           itemId: conflict.itemId,
           itemNumber: conflict.itemNumber,
-          resolution: itemResolution || 'keep_ours', // Default to keep_ours if using per-field resolution
-          // An answer for the whole item hides the ones given field by field,
-          // and the server lets those win: sent along, they would settle a
-          // line against the choice on screen.
-          fieldResolutions: itemResolution
-            ? undefined
-            : fieldResolutions.get(conflict.itemId),
+          // Only an answer somebody gave. A choice for the whole item made up
+          // here would settle what has come up since the list was loaded, and
+          // answers given one by one are hidden behind one for the whole item.
+          ...(itemResolution
+            ? { resolution: itemResolution }
+            : { fieldResolutions: fieldResolutions.get(conflict.itemId) }),
         }
       },
     )
     onResolve(resolvedConflicts)
   }
 
-  const handleClose = () => {
-    setResolutions(new Map())
-    setFieldResolutions(new Map())
-    onOpenChange(false)
-  }
-
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -417,11 +413,7 @@ export function MergeConflictDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={handleClose}
-            disabled={isResolving}
-          >
+          <Button variant="outline" onClick={onClose} disabled={isResolving}>
             Cancel
           </Button>
           {resolvableConflicts.length > 0 && otherConflicts.length === 0 && (

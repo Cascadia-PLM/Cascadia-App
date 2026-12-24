@@ -40,6 +40,7 @@ import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import {
   branchItems,
@@ -141,7 +142,10 @@ describe('item.update guard coverage', () => {
   })
 
   /** A checked-out part on a change-order branch, ready to be saved. */
-  async function checkedOutPart(label: string) {
+  async function checkedOutPart(
+    label: string,
+    take: 'its own row' | 'the shared row' = 'its own row',
+  ) {
     const eco = await ItemService.create(
       'ChangeOrder',
       {
@@ -174,10 +178,18 @@ describe('item.update guard coverage', () => {
       } as any,
       user.id,
     )
-    await CheckoutService.checkout(
-      { branchId: branch.id, itemMasterId: part.masterId! },
-      user.id,
-    )
+    if (take === 'the shared row') {
+      await checkOutShared(
+        branch.id,
+        { id: part.id, masterId: part.masterId! },
+        user.id,
+      )
+    } else {
+      await CheckoutService.checkout(
+        { branchId: branch.id, itemMasterId: part.masterId! },
+        user.id,
+      )
+    }
     return { branch, part }
   }
 
@@ -194,7 +206,7 @@ describe('item.update guard coverage', () => {
     return row
   }
 
-  it('refuses the first save of a checked-out item, before its working copy is minted', async () => {
+  it('refuses the first save of an item the branch still shares with main, before its working copy is minted', async () => {
     defineExtension({
       id: 'test.guard-sites.frozen-names',
       on: ITEM_UPDATE,
@@ -204,7 +216,7 @@ describe('item.update guard coverage', () => {
           ? { reason: 'names are frozen' }
           : undefined,
     })
-    const { branch, part } = await checkedOutPart('mint')
+    const { branch, part } = await checkedOutPart('mint', 'the shared row')
 
     await expect(
       CheckoutService.saveChanges(

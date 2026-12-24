@@ -217,13 +217,16 @@ one program. A program's own facts carry the program. A change order belongs to
 no design — it links any number — so its facts (`change_order.released`,
 `change_order.cancelled`, and the `lifecycle.transitioned` and `approval.voted`
 of its workflow) carry a program only when **every design it links belongs to
-the same one**.
+the same one**. A design's move to another program (`design.program_changed`)
+is attributed to the program it is in now; the one it left is named in the
+payload.
 
 So a program-scoped subscription never receives:
 
 - the facts of a change order whose designs span programs, or that links no
   design yet;
-- facts about items outside any design, work orders included.
+- facts about items outside any design, work orders included;
+- a design's move to another program, unless it moved into this one.
 
 Subscribe unscoped and filter on the payload if you need those.
 

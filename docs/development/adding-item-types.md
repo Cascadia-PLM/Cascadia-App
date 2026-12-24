@@ -238,6 +238,15 @@ If the type keeps content in child tables (as WorkInstruction does with
 operations and steps), also declare `copyChildren` on the handler, so a new
 version carries them.
 
+If a column is worked out from other records and no edit writes it, as a
+requirement's verification status, name it in `derivedFields`: two versions are
+not compared in it, so it is never a conflict.
+
+If a table stores the row id of an item (`items.id`, not `masterId`), the first
+release of that item can put another row in its place. Core moves its own
+columns; a module registers a follower for its tables with
+`registerDraftFollower()` (`cascadia-api/src/services/first-release.ts`).
+
 Numbering is separate and required: add a scheme to
 `cascadia-commons/src/items/numbering/schemes.ts`, or `ItemService.create`
 throws for the new type.
@@ -275,6 +284,27 @@ export type WidgetCreate = z.infer<typeof widgetCreateSchema>
 export type WidgetUpdate = z.infer<typeof widgetUpdateSchema>
 ```
 
+If a field holds the id of something else, say so with `registerItemBodyGate`
+(`cascadia-api/src/auth/item-body-gates.ts`), beside the update schema. The
+server answers from such an id later, so whoever sends it must be able to open
+what it names:
+
+```typescript
+registerItemBodyGate('Widget', {
+  // Asked for every id the stored item does not carry yet
+  names: { mountedOnPartId: requireItemsAccess },
+  // Optional: anything else that decides whether a client may send this body
+  check: ({ changes, stored }) => {},
+})
+```
+
+The generic item routes, both batches, the sheet imports and the AI tools run
+the gate by themselves. The type's own create and update routes call
+`requireNamedReach` and `requireNamedReachOnItem`. Core's types are written out
+in that file, and a module package registers its own from its data-layer
+registration. `cascadia-app/src/integration/item-body-gates.test.ts` walks every
+id in every type's schemas and fails on one that nobody decided about.
+
 ## Step 7: Create API Routes
 
 Create a route file at `cascadia-api/src/server/routes/widgets.ts`:
@@ -286,6 +316,7 @@ import { adapt } from '../adapter'
 import { ItemService } from '@/items/services/ItemService'
 import { NotFoundError } from '@/errors'
 import { apiHandler } from '@/api/handler'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import '@/items/registerItemTypes.server'
 
 const app = new Hono()
@@ -310,6 +341,7 @@ app.put(
       { permission: ['widgets', 'update'] },
       async ({ params, request, user }) => {
         const data = await request.json()
+        await requireNamedReachOnItem(user.id, params.id, data)
         const widget = await ItemService.update(params.id, data, user.id)
         return { widget }
       },
@@ -402,6 +434,7 @@ Pinned by a test — CI fails if you skip it:
 - [ ] RBAC resource in `cascadia-api/src/items/item-type-resources.ts`, and the resource granted in `ROLE_DEFINITIONS` (`cascadia-commons/src/auth/permissions.ts`)
 - [ ] Type handler in `type-handlers/`, imported from `type-handlers/init.ts`
 - [ ] Numbering scheme in `cascadia-commons/src/items/numbering/schemes.ts`
+- [ ] A body gate for every field that names something else by id (`registerItemBodyGate`)
 
 Not pinned — forgetting one degrades quietly, so check them by hand:
 

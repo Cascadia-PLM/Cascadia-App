@@ -12,6 +12,8 @@
  *     row its sheet named, matched by number case-insensitively
  *   - a parent the design already holds is linked; one nobody holds fails the
  *     child alone, by number, and the rest of the sheet still imports
+ *   - on a branch a parent is one that branch sees: its own additions and
+ *     main's requirements, never another branch's draft or one it deleted
  *   - a loop and a self-parent are refused by row, and the rest still imports
  *   - a design's export imports into another design and exports identically
  *
@@ -47,10 +49,13 @@ import { importRequirementsRequestSchema } from '@/import/types/requirement'
 import designRoutes from '@/server/routes/design-requirements'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
+import { BranchService } from '@/services/BranchService'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { ItemService } from '@/items/services/ItemService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
+import { ValidationError } from '@/errors'
 import { items, programMembers, programs } from '@/db/schema'
 import { requirements } from '@/db/schema/requirements'
 import { takeFirst } from '@/db/take-first'
@@ -225,6 +230,157 @@ describe('requirement import', () => {
       .innerJoin(items, eq(items.id, requirements.itemId))
       .where(eq(items.itemNumber, 'REQ-E-D1'))
     expect(child?.parentRequirementId).toBe(existing.id)
+  })
+
+  it('refuses a branch of another design and writes nothing', async () => {
+    const otherDesignId = await createDesign('B')
+    const branch = await BranchService.createWorkspaceBranch(
+      otherDesignId,
+      userId,
+      'elsewhere',
+    )
+
+    await expect(
+      importRequirements({
+        branchId: branch.id,
+        rows: [req(`REQ-W-${unique}`, 'Written nowhere')],
+      }),
+    ).rejects.toThrow(ValidationError)
+
+    expect(
+      await testDb.db
+        .select({ id: items.id })
+        .from(items)
+        .where(inArray(items.designId, [designId, otherDesignId])),
+    ).toEqual([])
+  })
+
+  describe('on a branch', () => {
+    /** A branch of the design that holds one requirement of its own. */
+    async function branchHolding(name: string, itemNumber: string) {
+      const branch = await BranchService.createWorkspaceBranch(
+        designId,
+        userId,
+        name,
+      )
+      const drafted = await importRequirements({
+        branchId: branch.id,
+        rows: [req(itemNumber, 'Drafted here')],
+      })
+      expect(drafted.successCount).toBe(1)
+      return { branchId: branch.id, itemId: drafted.createdItems[0]!.itemId }
+    }
+
+    async function existingRequirement(itemNumber: string) {
+      return ItemService.create<PersistedItem>(
+        'Requirement',
+        {
+          itemType: 'Requirement',
+          itemNumber,
+          name: 'On main',
+          revision: '-',
+          designId,
+        } as PersistedItem,
+        userId,
+      )
+    }
+
+    it('links a child to a parent the branch or main holds', async () => {
+      const onMain = await existingRequirement('REQ-MAIN')
+      const { branchId, itemId } = await branchHolding('own', 'REQ-OWN')
+
+      const result = await importRequirements({
+        branchId,
+        rows: [
+          req('REQ-A', 'Under the draft', 'REQ-OWN'),
+          req('REQ-B', 'Under main', 'REQ-MAIN'),
+        ],
+      })
+
+      expect(result.failedRows).toEqual([])
+      const parents = await parentsOf(result.createdItems)
+      expect(parents.get('REQ-A')).toBe(itemId)
+      expect(parents.get('REQ-B')).toBe(onMain.id)
+    })
+
+    it('does not find a parent only another branch holds', async () => {
+      await branchHolding('theirs', 'REQ-THEIRS')
+      const { branchId } = await branchHolding('own', 'REQ-OWN')
+
+      const result = await importRequirements({
+        branchId,
+        rows: [
+          req('REQ-A', 'Under a foreign draft', 'REQ-THEIRS'),
+          req('REQ-B', 'Under the draft', 'REQ-OWN'),
+        ],
+      })
+
+      expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+      expect(result.createdItems.map((item) => item.itemNumber)).toEqual([
+        'REQ-B',
+      ])
+    })
+
+    it('does not find a parent the branch has deleted', async () => {
+      const onMain = await existingRequirement('REQ-MAIN')
+      const { branchId } = await branchHolding('own', 'REQ-OWN')
+      await CheckoutService.deleteOnBranch(
+        onMain.masterId,
+        branchId,
+        'Removed',
+        userId,
+      )
+
+      const result = await importRequirements({
+        branchId,
+        rows: [req('REQ-A', 'Under a deleted one', 'REQ-MAIN')],
+      })
+
+      expect(result.successCount).toBe(0)
+      expect(result.failedRows.map((row) => row.rowNumber)).toEqual([2])
+    })
+  })
+
+  it('refuses a requirement that is there already and hangs its children under that one', async () => {
+    const sheet = [
+      req('REQ-TOP', 'Top'),
+      req('REQ-TOP-D1', 'Derived', 'REQ-TOP'),
+    ]
+    const seeded = await importRequirements({ rows: sheet })
+    expect(seeded.successCount).toBe(2)
+    // Under change control the number stands at a formal revision
+    await testDb.db
+      .update(items)
+      .set({ state: 'Released', revision: 'A' })
+      .where(eq(items.designId, designId))
+    const branch = await BranchService.createWorkspaceBranch(
+      designId,
+      userId,
+      'again',
+    )
+
+    const again = await importRequirements({
+      branchId: branch.id,
+      rows: [...sheet, req('REQ-TOP-D2', 'New', 'req-top')],
+    })
+
+    expect(again.failedRows.map((row) => row.rowNumber)).toEqual([2, 3])
+    expect(again.failedRows[0]!.errors[0]).toContain("'REQ-TOP' already exists")
+    expect(again.createdItems.map((item) => item.itemNumber)).toEqual([
+      'REQ-TOP-D2',
+    ])
+    expect((await parentsOf(again.createdItems)).get('REQ-TOP-D2')).toBe(
+      seeded.createdItems.find((item) => item.itemNumber === 'REQ-TOP')!.itemId,
+    )
+    const held = await testDb.db
+      .select({ itemNumber: items.itemNumber })
+      .from(items)
+      .where(eq(items.designId, designId))
+    expect(held.map((row) => row.itemNumber).sort()).toEqual([
+      'REQ-TOP',
+      'REQ-TOP-D1',
+      'REQ-TOP-D2',
+    ])
   })
 
   it('refuses a loop and a self-parent by row, and imports the rest', async () => {

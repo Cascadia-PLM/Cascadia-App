@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne, not, notInArray, sql } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import {
   catalogEndMismatch,
@@ -23,6 +23,7 @@ import {
   optionConditionSchema,
 } from '@cascadia/commons/types/variants'
 import { db } from '../../db'
+import { notWorkingRevision } from '../../db/filters'
 import {
   branchItems,
   branches,
@@ -64,14 +65,21 @@ import {
   RELATIONSHIP_UPDATED,
   publishDomainEvent,
 } from '../../events'
+import { draftsNamed, holdContent } from '../hold-content'
 import { publishStructureEdges, structurePayload } from '../structure-events'
+import { RevisionService } from '../../services/RevisionService'
+import { resolveLineTargets } from '../../services/foreign-drafts'
 import { ThreadCacheService } from '../../services/ThreadCacheService'
+import type { JudgedContent } from '../hold-content'
 import type { SuspectState } from '../trace-affirmation'
 import type { TransactionClient } from '../../db'
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import type { OptionCondition } from '@cascadia/commons/types/variants'
 import { itemLogger } from '@/logging/logger'
 import { takeFirst } from '@/db/take-first'
+
+/** Edges per insert: some 20 values each, under Postgres's 65,535. */
+const EDGES_PER_INSERT = 1000
 
 /**
  * The columns an edge keeps when a copy of it is minted for another version
@@ -107,6 +115,40 @@ export function carriedEdgeColumns(edge: {
     derivationMethod: edge.derivationMethod,
     derivationNotes: edge.derivationNotes,
   }
+}
+
+/**
+ * The targets a new line may take from the top of their design's structure
+ * (`clearDesignationOfNestedTargets`), for the write to hold with the rest.
+ */
+function nestedTargets(
+  ...lines: Array<[string, PersistedItem | null]>
+): Array<string> {
+  return lines.flatMap(([relationshipType, target]) =>
+    relationshipType === 'BOM' &&
+    target &&
+    'inDesignStructure' in target &&
+    target.inDesignStructure
+      ? target.id
+      : [],
+  )
+}
+
+/**
+ * The targets of new lines that are drafts, for the write to hold. Resolved to
+ * main's version, one is the current version there; read as anything else, it
+ * was released in between.
+ */
+function draftTargets(
+  targets: Array<PersistedItem | null>,
+): Array<JudgedContent> {
+  return draftsNamed(
+    targets.map((target) =>
+      target && !RevisionService.isBranchRevision(target.revision)
+        ? { ...target, isCurrent: true }
+        : target,
+    ),
+  )
 }
 
 /**
@@ -810,6 +852,35 @@ export class ItemRelationshipService {
   }
 
   /**
+   * The lines of an unreleased version that the readings above leave out of
+   * `shown`, because the item they name was deleted since. No release takes
+   * such a line (`linesToNowhere`), so whoever has to remove it must see it.
+   */
+  static async getLinesToDeletedItems(
+    itemId: string,
+    shown: Array<{ id: string }>,
+    relationshipType?: string,
+  ) {
+    const rows = await db
+      .select({ line: itemRelationships, targetItem: items })
+      .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
+      .where(
+        and(
+          eq(itemRelationships.sourceId, itemId),
+          relationshipType
+            ? eq(itemRelationships.relationshipType, relationshipType)
+            : undefined,
+          notInArray(
+            itemRelationships.id,
+            shown.map((line) => line.id),
+          ),
+        ),
+      )
+    return rows.map(({ line, targetItem }) => ({ ...line, targetItem }))
+  }
+
+  /**
    * A conditioned line may only name option families and values that its
    * SOURCE part declares. The parent's option model is the vocabulary for its
    * own BOM; a part with no model cannot carry conditioned lines.
@@ -1013,6 +1084,37 @@ export class ItemRelationshipService {
   }
 
   /**
+   * Which of `edges` are stored already, by index into the array as given.
+   * `resolvedTargetIds` are the versions their lines would name
+   * (`resolveLineTargets`). A line stored under either id is the one asked
+   * for: whoever repeats a request holds the id they named the first time.
+   */
+  static async findStoredEdges(
+    edges: Array<Parameters<typeof ItemRelationshipService.edgeKey>[0]>,
+    resolvedTargetIds: Array<string>,
+  ): Promise<Set<number>> {
+    if (edges.length === 0) return new Set()
+    const stored = await db
+      .select()
+      .from(itemRelationships)
+      .where(
+        inArray(itemRelationships.sourceId, [
+          ...new Set(edges.map((edge) => edge.sourceId)),
+        ]),
+      )
+    const keys = new Set(stored.map((edge) => this.edgeKey(edge)))
+    return new Set(
+      edges.flatMap((edge, index) => {
+        const targetId = resolvedTargetIds[index] ?? edge.targetId
+        return keys.has(this.edgeKey(edge)) ||
+          keys.has(this.edgeKey({ ...edge, targetId }))
+          ? [index]
+          : []
+      }),
+    )
+  }
+
+  /**
    * Enforce the edit-lock policy for one edge, on whichever end answers for it.
    *
    * The source always goes through `requireContentEditable` — an edge is that
@@ -1021,29 +1123,48 @@ export class ItemRelationshipService {
    * traceability edge whose source is exempt sends the rule to its other end
    * as well; see `resolveEdgeGuardEnd` for why `VERIFIED_BY` needs it and
    * `Affects` must not have it.
+   *
+   * Returns what was judged, for the write to hold (`holdContent`).
    */
   private static async requireEdgeEditable(
     sourceItem: PersistedItem | null,
     targetId: string,
     relationshipType: string,
     userId: string,
-  ): Promise<void> {
+    options?: { bypassBranchProtection?: boolean },
+  ): Promise<Array<JudgedContent>> {
     const { ItemService } = await import('./ItemService')
+    const judged: Array<JudgedContent> = []
 
     if (sourceItem) {
-      await ItemService.requireContentEditable(sourceItem, userId)
+      judged.push({
+        item: sourceItem,
+        branch: await ItemService.requireContentEditable(
+          sourceItem,
+          userId,
+          options,
+        ),
+      })
     }
 
     const guardEnd = await resolveEdgeGuardEnd(
       sourceItem?.itemType ?? '',
       relationshipType,
     )
-    if (guardEnd === 'source') return
+    if (guardEnd === 'source') return judged
 
     const targetItem = await ItemService.findById(targetId)
     if (targetItem) {
-      await ItemService.requireContentEditable(targetItem, userId)
+      judged.push({
+        item: targetItem,
+        branch: await ItemService.requireContentEditable(
+          targetItem,
+          userId,
+          options,
+        ),
+      })
     }
+    return judged
   }
 
   /**
@@ -1144,16 +1265,41 @@ export class ItemRelationshipService {
   static async copyRelationshipsToItem(options: {
     sourceItemId: string
     targetItemId: string
+    /** Copy just these edges of the source, by id; every one if left out. */
+    only?: ReadonlySet<string>
     userId: string
     tx?: TransactionClient
   }): Promise<void> {
-    const { sourceItemId, targetItemId, userId, tx } = options
+    const { sourceItemId, targetItemId, only, userId, tx } = options
     const executor = tx ?? db
 
-    const sourceRelationships = await executor
-      .select()
+    // A line that names a draft moves when the draft is first released
+    // (`services/first-release.ts`). Written, and not only read, so that a
+    // release under way starts over and finds the copy made here, or this
+    // waits for it and copies the line as it left it.
+    const namingDrafts = executor
+      .select({ id: itemRelationships.id })
       .from(itemRelationships)
-      .where(eq(itemRelationships.sourceId, sourceItemId))
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
+      .where(
+        and(
+          eq(itemRelationships.sourceId, sourceItemId),
+          not(notWorkingRevision()),
+        ),
+      )
+      .orderBy(itemRelationships.id)
+      .for('no key update', { of: itemRelationships })
+    await executor
+      .update(itemRelationships)
+      .set({ modifiedAt: sql`${itemRelationships.modifiedAt}` })
+      .where(inArray(itemRelationships.id, namingDrafts))
+
+    const sourceRelationships = (
+      await executor
+        .select()
+        .from(itemRelationships)
+        .where(eq(itemRelationships.sourceId, sourceItemId))
+    ).filter((edge) => !only || only.has(edge.id))
     if (sourceRelationships.length === 0) return
 
     // A trace claim's affirmation names the row it was made on. Copied off a
@@ -1202,24 +1348,25 @@ export class ItemRelationshipService {
       })
     }
 
-    await executor
-      .insert(itemRelationships)
-      .values(
-        sourceRelationships.map((rel) => ({
-          sourceId: targetItemId,
-          targetId: rel.targetId,
-          relationshipType: rel.relationshipType,
-          quantity: rel.quantity,
-          referenceDesignator: rel.referenceDesignator,
-          findNumber: rel.findNumber,
-          metadata: metadataFor(rel),
-          option: rel.option,
-          targetMakeCode: rel.targetMakeCode,
-          ...carriedEdgeColumns(rel),
-          createdBy: userId,
-        })),
-      )
-      .onConflictDoNothing()
+    const copies = sourceRelationships.map((rel) => ({
+      sourceId: targetItemId,
+      targetId: rel.targetId,
+      relationshipType: rel.relationshipType,
+      quantity: rel.quantity,
+      referenceDesignator: rel.referenceDesignator,
+      findNumber: rel.findNumber,
+      metadata: metadataFor(rel),
+      option: rel.option,
+      targetMakeCode: rel.targetMakeCode,
+      ...carriedEdgeColumns(rel),
+      createdBy: userId,
+    }))
+    for (let i = 0; i < copies.length; i += EDGES_PER_INSERT) {
+      await executor
+        .insert(itemRelationships)
+        .values(copies.slice(i, i + EDGES_PER_INSERT))
+        .onConflictDoNothing()
+    }
 
     // A cached thread of either item's lineage read these edges on the old
     // row; the copy is a new version row the branch now answers with.
@@ -1323,15 +1470,23 @@ export class ItemRelationshipService {
    * Relationship changes are content edits of the SOURCE item (its BOM /
    * reference structure), so they run through the same edit-lock policy as
    * field updates: requireContentEditable throws unless the caller may edit
-   * the source item right now. System flows (materialization, import) that
-   * manage their own consistency pass options.bypassEditGuard.
+   * the source item right now. What a system flow (materialization, import)
+   * has just created is its own to assemble: it passes the item as it created
+   * it in options.created, and nobody is asked; an item that has been released
+   * or closed off since is refused all the same. An administrator writing on a
+   * protected main passes options.bypassBranchProtection: the guard runs, less
+   * that protection.
    *
    * `data.metadata` is the caller's own keys; a reserved key in it is dropped
    * (see `items/relationships/metadata.ts` in commons).
+   *
+   * The target may be named by any of its versions. The line names the one
+   * that belongs beside its source, and a target that exists only on another
+   * branch is refused; see `resolveLineTargets`.
    */
   static async addRelationship(
     sourceId: string,
-    targetId: string,
+    namedTargetId: string,
     relationshipType: string,
     userId: string,
     data?: {
@@ -1342,11 +1497,18 @@ export class ItemRelationshipService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean },
+    options?: {
+      bypassEditGuard?: boolean
+      bypassBranchProtection?: boolean
+      created?: JudgedContent
+    },
   ): Promise<typeof itemRelationships.$inferSelect> {
     // Lazy import to avoid circular dependency
     const { ItemService } = await import('./ItemService')
 
+    const [targetId = namedTargetId] = await resolveLineTargets([
+      { sourceId, targetId: namedTargetId, relationshipType },
+    ])
     const option = await this.normalizeOption(
       sourceId,
       relationshipType,
@@ -1372,12 +1534,14 @@ export class ItemRelationshipService {
       targetItemForEvent,
     )
     await this.assertBomTargetScope([{ sourceId, targetId, relationshipType }])
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
+    let judged = options?.created ? [options.created] : []
+    if (!options?.created && !options?.bypassEditGuard) {
+      judged = await this.requireEdgeEditable(
         sourceItem,
         targetId,
         relationshipType,
         userId,
+        { bypassBranchProtection: options?.bypassBranchProtection },
       )
     }
 
@@ -1389,7 +1553,8 @@ export class ItemRelationshipService {
       .where(
         and(
           eq(itemRelationships.sourceId, sourceId),
-          eq(itemRelationships.targetId, targetId),
+          // Under the id the caller holds, or the one the line would name
+          inArray(itemRelationships.targetId, [targetId, namedTargetId]),
           eq(itemRelationships.relationshipType, relationshipType),
           option
             ? eq(itemRelationships.option, option)
@@ -1414,6 +1579,12 @@ export class ItemRelationshipService {
     let relationship: typeof itemRelationships.$inferSelect
     try {
       relationship = await db.transaction(async (tx) => {
+        // What was judged comes last: a target can be among it, with its branch
+        await holdContent(
+          tx,
+          [...draftTargets([targetItemForEvent]), ...judged],
+          { items: nestedTargets([relationshipType, targetItemForEvent]) },
+        )
         const inserted = takeFirst(
           await tx
             .insert(itemRelationships)
@@ -1488,7 +1659,9 @@ export class ItemRelationshipService {
     if (sourceItem?.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(sourceId)
+        const branchInfo = await ItemService.getItemBranchInfo(sourceId, {
+          userId,
+        })
         let branchId: string | null = null
 
         if (branchInfo) {
@@ -1558,9 +1731,11 @@ export class ItemRelationshipService {
    * from a CAD export, say. The clear and the insert share one transaction, so
    * a rejected batch leaves the old structure standing; when they did not, a
    * single duplicated child left the parent with no BOM at all.
+   *
+   * Targets are resolved as `addRelationship` resolves one.
    */
   static async addRelationshipBatch(
-    relationships: Array<{
+    named: Array<{
       sourceId: string
       targetId: string
       relationshipType: string
@@ -1580,9 +1755,15 @@ export class ItemRelationshipService {
       replaceExisting?: boolean
     },
   ): Promise<Array<typeof itemRelationships.$inferSelect>> {
-    if (relationships.length === 0) return []
+    if (named.length === 0) return []
 
     const { ItemService } = await import('./ItemService')
+
+    const targetIds = await resolveLineTargets(named)
+    const relationships = named.map((line, index) => ({
+      ...line,
+      targetId: targetIds[index] ?? line.targetId,
+    }))
 
     // Canonical conditions first, so the duplicate check below and the
     // partial unique index agree on what "the same line" is.
@@ -1638,6 +1819,7 @@ export class ItemRelationshipService {
     // Each end is checked once per user however many lines name it: a
     // 500-line BOM shares one parent, and re-checking it per line would put
     // back the round trips the batching removed.
+    const judged: Array<JudgedContent> = []
     if (!options?.bypassEditGuard) {
       const sourceItems = new Map<string, PersistedItem | null>()
       const guardedSources = new Set<string>()
@@ -1653,7 +1835,13 @@ export class ItemRelationshipService {
         const sourceKey = `${rel.sourceId}:${rel.userId}`
         if (sourceItem && !guardedSources.has(sourceKey)) {
           guardedSources.add(sourceKey)
-          await ItemService.requireContentEditable(sourceItem, rel.userId)
+          judged.push({
+            item: sourceItem,
+            branch: await ItemService.requireContentEditable(
+              sourceItem,
+              rel.userId,
+            ),
+          })
         }
 
         const guardEnd = await resolveEdgeGuardEnd(
@@ -1667,7 +1855,13 @@ export class ItemRelationshipService {
         guardedTargets.add(targetKey)
         const targetItem = await ItemService.findById(rel.targetId)
         if (targetItem) {
-          await ItemService.requireContentEditable(targetItem, rel.userId)
+          judged.push({
+            item: targetItem,
+            branch: await ItemService.requireContentEditable(
+              targetItem,
+              rel.userId,
+            ),
+          })
         }
       }
     }
@@ -1679,9 +1873,11 @@ export class ItemRelationshipService {
       if (!endTypes.has(id)) endTypes.set(id, await ItemService.findById(id))
       return endTypes.get(id) ?? null
     }
+    const ends: Array<[string, PersistedItem | null]> = []
     for (const rel of relationships) {
       const source = await endType(rel.sourceId)
       const target = await endType(rel.targetId)
+      ends.push([rel.relationshipType, target])
       this.assertCatalogEnds(rel.relationshipType, source, target)
       await this.assertNoDecompositionCycle(
         rel.relationshipType,
@@ -1690,11 +1886,36 @@ export class ItemRelationshipService {
       )
     }
 
+    const alreadyThere = () =>
+      new ValidationError(
+        'One or more relationships already exist (a child may repeat on a ' +
+          'parent only under a different option condition, target ' +
+          'execution or, on a BOM line, reference designators)',
+        undefined,
+        { relationshipCount: relationships.length },
+      )
+    if (
+      !options?.replaceExisting &&
+      (
+        await this.findStoredEdges(
+          withOption,
+          named.map((line) => line.targetId),
+        )
+      ).size > 0
+    ) {
+      throw alreadyThere()
+    }
+
     // Replace + insert as one unit: either the new structure is in place or
     // the old one never moved.
     let inserted: Array<typeof itemRelationships.$inferSelect>
     try {
       inserted = await db.transaction(async (tx) => {
+        await holdContent(
+          tx,
+          [...draftTargets(ends.map(([, target]) => target)), ...judged],
+          { items: nestedTargets(...ends) },
+        )
         const cleared: Array<typeof itemRelationships.$inferSelect> = []
         if (options?.replaceExisting) {
           const typesBySource = new Map<string, Set<string>>()
@@ -1804,13 +2025,7 @@ export class ItemRelationshipService {
       // Which edge collided is in the driver's `detail`, but its `message` is
       // the whole INSERT with every bound parameter. Report neither.
       if (isUniqueViolation(error, { table: 'item_relationships' })) {
-        throw new ValidationError(
-          'One or more relationships already exist (a child may repeat on a ' +
-            'parent only under a different option condition, target ' +
-            'execution or, on a BOM line, reference designators)',
-          undefined,
-          { relationshipCount: relationships.length },
-        )
+        throw alreadyThere()
       }
       throw error
     }
@@ -1842,7 +2057,9 @@ export class ItemRelationshipService {
           const sourceItem = await ItemService.findById(rel.sourceId)
           if (!sourceItem?.designId) continue
 
-          const branchInfo = await ItemService.getItemBranchInfo(rel.sourceId)
+          const branchInfo = await ItemService.getItemBranchInfo(rel.sourceId, {
+            userId: rel.userId,
+          })
           let branchId: string | null = null
 
           if (branchInfo) {
@@ -1969,14 +2186,14 @@ export class ItemRelationshipService {
     }
 
     const sourceItem = await ItemService.findById(relationship.sourceId)
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
-        sourceItem,
-        relationship.targetId,
-        relationship.relationshipType,
-        userId,
-      )
-    }
+    const judged = options?.bypassEditGuard
+      ? []
+      : await this.requireEdgeEditable(
+          sourceItem,
+          relationship.targetId,
+          relationship.relationshipType,
+          userId,
+        )
 
     // The delete and its fact commit together. The best-effort commit below
     // stays **outside** this transaction deliberately: the event's contract is
@@ -1986,6 +2203,7 @@ export class ItemRelationshipService {
     // as a fix.
     const targetItemForEvent = await ItemService.findById(relationship.targetId)
     await db.transaction(async (tx) => {
+      await holdContent(tx, judged)
       await tx
         .delete(itemRelationships)
         .where(eq(itemRelationships.id, relationshipId))
@@ -2030,6 +2248,7 @@ export class ItemRelationshipService {
           // Determine which branch to commit to
           const branchInfo = await ItemService.getItemBranchInfo(
             relationship.sourceId,
+            { userId },
           )
           let branchId: string | null = null
 
@@ -2205,14 +2424,14 @@ export class ItemRelationshipService {
     }
 
     // Edit-lock policy: relationship properties are source-item content
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
-        await ItemService.findById(existing.sourceId),
-        existing.targetId,
-        existing.relationshipType,
-        userId,
-      )
-    }
+    const judged = options?.bypassEditGuard
+      ? []
+      : await this.requireEdgeEditable(
+          await ItemService.findById(existing.sourceId),
+          existing.targetId,
+          existing.relationshipType,
+          userId,
+        )
 
     // Build update object with only provided fields
     const updateData: Record<string, unknown> = {
@@ -2260,6 +2479,7 @@ export class ItemRelationshipService {
     const targetItem = await ItemService.findById(existing.targetId)
 
     const updated = await db.transaction(async (tx) => {
+      await holdContent(tx, judged)
       let row: typeof itemRelationships.$inferSelect | undefined
       try {
         ;[row] = await tx
@@ -2306,6 +2526,7 @@ export class ItemRelationshipService {
       try {
         const branchInfo = await ItemService.getItemBranchInfo(
           existing.sourceId,
+          { userId },
         )
         let branchId: string | null = null
 

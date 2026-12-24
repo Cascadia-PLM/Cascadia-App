@@ -5,11 +5,12 @@
  * Reading a design's traceability matrix at a version context — security gate
  *
  * The module-side half of core's `designs.version-context.permissions.test.ts`,
- * for the one such read this module adds: `GET /designs/:id/rtm`, which takes
- * `branch`, `tag` or `commit`. A branch's rows, a commit's ancestry and a
- * tag's commit each belong to one design, so a read that charged the caller
- * against the design and then resolved the context without asking whose it
- * was served another design's requirements as this design's.
+ * for the reads of this kind the module adds: `GET /designs/:id/rtm`, which
+ * takes `branch`, `tag` or `commit`, and `GET /test-plans/:id/test-cases`,
+ * which takes a `branch` of the plan's design. A branch's rows, a commit's
+ * ancestry and a tag's commit each belong to one design, so a read that
+ * charged the caller against the design and then resolved the context without
+ * asking whose it was served another design's requirements as this design's.
  *
  * The invariants are core's:
  *
@@ -35,6 +36,8 @@ import {
 } from 'vitest'
 import { Hono } from 'hono'
 import designRequirementsRoutes from './design-requirements'
+import testPlanRoutes from './test-plans'
+import type { BaseItem } from '@cascadia/commons/items/types/base'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
@@ -70,7 +73,9 @@ interface DraftContexts {
 
 describe('reading a design’s traceability matrix at a version context', () => {
   const testDb = new TestDatabase()
-  const app = new Hono().route('/api/v1/designs', designRequirementsRoutes)
+  const app = new Hono()
+    .route('/api/v1/designs', designRequirementsRoutes)
+    .route('/api/v1/test-plans', testPlanRoutes)
 
   let progAdmin: TestUser // created both programs, so a member of each
   let engineer: TestUser // a member of the home program only
@@ -284,6 +289,53 @@ describe('reading a design’s traceability matrix at a version context', () => 
       }
     })
   }
+
+  it('reads a test plan at a branch of its own design and at no other', async () => {
+    const number = randomUUID()
+    const plan = await ItemService.create<BaseItem>(
+      'TestPlan',
+      {
+        itemType: 'TestPlan',
+        itemNumber: `TP-${number}`,
+        name: 'Plan',
+        designId: homeDesignId,
+        revision: '-',
+      },
+      progAdmin.id,
+    )
+    const testCase: BaseItem & { testPlanId?: string } = {
+      itemType: 'TestCase',
+      itemNumber: `TC-${number}`,
+      name: 'Drafted on the branch',
+      designId: homeDesignId,
+      revision: '-',
+      testPlanId: plan.id,
+    }
+    await ItemService.createOnBranch(
+      'TestCase',
+      testCase,
+      home.ids.branch,
+      'Drafted a test case on workspace',
+      progAdmin.id,
+    )
+    const path = `/api/v1/test-plans/${plan.id}/test-cases`
+
+    const own = await read(engineer, `${path}?branch=${home.ids.branch}`)
+    expect(own.status).toBe(200)
+    expect(own.text).toContain(testCase.itemNumber)
+
+    for (const user of [engineer, progAdmin]) {
+      const refused = await read(user, `${path}?branch=${foreign.ids.branch}`)
+      const missing = await read(user, `${path}?branch=${randomUUID()}`)
+      expect(refused.status).toBe(404)
+      expect(missing.status).toBe(refused.status)
+      expect(missing.code).toBe(refused.code)
+    }
+
+    const onMain = await read(engineer, path)
+    expect(onMain.status).toBe(200)
+    expect(onMain.text).not.toContain(testCase.itemNumber)
+  })
 
   // Guards the fixture rather than the route. The refusals prove nothing
   // unless the foreign design is out of the engineer's reach and each of its

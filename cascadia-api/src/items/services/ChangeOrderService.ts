@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
 } from 'drizzle-orm'
@@ -20,6 +21,7 @@ import {
 import { isDrivingDefinition } from '@cascadia/commons/lifecycles/normalize'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db, withTx } from '../../db'
+import { withSerializableRetry } from '../../db/retry'
 import { parseBaselineReleaseRevision } from '../../import/baseline-revision'
 import {
   CHANGE_ORDER_CANCELLED,
@@ -56,6 +58,29 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { DesignService } from '../../services/DesignService'
 import { ChangeOrderMergeService } from '../../services/ChangeOrderMergeService'
+import {
+  assertBranchHoldsOwnItems,
+  assertItemOfBranchDesign,
+  designsChangedBy,
+  findForeignBranchItems,
+} from '../../services/design-boundary'
+import { AccessControlService } from '../../auth/AccessControlService'
+import {
+  discardAdded,
+  duplicateOf,
+  duplicateReason,
+  settleWithMains,
+} from '../../services/duplicate-usages'
+import {
+  assertNoForeignDraft,
+  findForeignDrafts,
+  foreignDraftReason,
+} from '../../services/foreign-drafts'
+import { pointLinesAtMain } from '../../services/line-targets'
+import {
+  assertItemNotReleased,
+  assertNothingReleased,
+} from '../../services/released-already'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -64,13 +89,24 @@ import {
   InternalError,
   NotFoundError,
   PermissionDeniedError,
+  ResourceLockedError,
   ValidationError,
 } from '../../errors'
 import {
   asPostgresError,
   constraintOf,
   isUniqueViolation,
+  safeErrorMessage,
 } from '../../errors/pg'
+import { linesOf } from '../../services/item-structure'
+import { mainVersions } from '../../services/main-version'
+import {
+  filesOnSharedRows,
+  freeWorkingRevision,
+  removeFilesOnSharedRows,
+  untouchedCopies,
+  workingStateOf,
+} from '../../services/working-copy'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { ItemService } from './ItemService'
 import { ItemRelationshipService } from './ItemRelationshipService'
@@ -83,7 +119,10 @@ import type {
   ImpactReport,
   Risk,
 } from '@cascadia/commons/items/types/change-order'
-import type { BaseItem } from '@cascadia/commons/items/types/base'
+import type {
+  BaseItem,
+  PersistedItem,
+} from '@cascadia/commons/items/types/base'
 import type {
   FinalKind,
   LifecycleInstance,
@@ -98,6 +137,20 @@ import type { ConflictDetectionService as ConflictDetectionServiceType } from '.
 import type { ItemTypeRegistry as ItemTypeRegistryType } from '../registry'
 import type { requireChangeOrderAccess as requireChangeOrderAccessType } from '../../auth/access'
 import { takeFirst } from '@/db/take-first'
+
+/**
+ * `withTx` for a scope change. Putting an item in scope and checking it out
+ * lock the same rows, and the database ends one of the two when they meet
+ * half way. That one starts over, unless the transaction is its caller's.
+ */
+function withScopeTx<T>(
+  outerTx: TransactionClient | undefined,
+  fn: (tx: TransactionClient) => Promise<T>,
+): Promise<T> {
+  return outerTx
+    ? fn(outerTx)
+    : withSerializableRetry(() => withTx(undefined, fn), 3, ['40001', '40P01'])
+}
 
 /** A BOM edit on the ECO's working copy of an affected item */
 export interface BomChangeInput {
@@ -188,14 +241,18 @@ export type ConflictResolution = 'keep_ours' | 'keep_theirs' | 'skip'
 export interface ConflictResolutionInput {
   /** The item's master id — what the dialog calls `itemId`. */
   itemId: string
-  resolution: ConflictResolution
-  /** Per-field overrides of the item-level choice, keyed by field name. */
+  /** One choice for everything the two sides disagree about. */
+  resolution?: ConflictResolution
+  /**
+   * A choice for each, keyed by the name the conflict came with. A field left
+   * out falls back to `resolution`; a file or a relationship line does not.
+   */
   fieldResolutions?: Record<string, 'ours' | 'theirs'>
 }
 
 export interface ConflictResolutionOutcome {
   itemId: string
-  resolution: ConflictResolution
+  resolution?: ConflictResolution
   success: boolean
   error?: string
 }
@@ -347,7 +404,10 @@ export class ChangeOrderService {
     } catch (error) {
       // Undo the creation. The design-link rows cascade with the item, and the
       // delete archives the branches those links created in its transaction.
-      await ItemService.delete(changeOrder.id, userId).catch(() => {
+      // Not charged for its designs: a link may be what failed.
+      await ItemService.delete(changeOrder.id, userId, {
+        skipAccessCheck: true,
+      }).catch(() => {
         // The link or start failure is the error worth reporting; a cleanup
         // that also fails must not mask it.
       })
@@ -416,10 +476,13 @@ export class ChangeOrderService {
   private static async assertScopeOpen(
     changeOrderId: string,
     verb: string,
+    tx?: TransactionClient,
   ): Promise<LifecycleInstance | null> {
     const LifecycleInstanceService = await getLifecycleInstanceService()
-    const instance =
-      await LifecycleInstanceService.getInstanceByItemId(changeOrderId)
+    const instance = await LifecycleInstanceService.getInstanceByItemId(
+      changeOrderId,
+      tx,
+    )
     if (instance?.completedAt) {
       throw new ValidationError(
         `Cannot ${verb}: the change order's workflow has completed`,
@@ -427,7 +490,7 @@ export class ChangeOrderService {
     }
     if (instance?.scopeLocked) {
       throw new ValidationError(
-        `Cannot ${verb}: the change order's scope is locked after leaving its initial state`,
+        `Cannot ${verb}: the change order's scope is locked after leaving its initial state. Move the change order back to that state first`,
       )
     }
     return instance
@@ -445,22 +508,27 @@ export class ChangeOrderService {
     item: AffectedItemInput,
     userId: string,
     outerTx?: TransactionClient,
+    unnamedReach?: (designId: string) => boolean,
   ): Promise<AffectedItem> {
     const workflowInstance = await this.assertScopeOpen(
       changeOrderId,
       'add affected items',
+      outerTx,
     )
+    // Resolved before the transaction, which must not wait for a second
+    // connection
+    const mayLink =
+      unnamedReach ?? (await this.unnamedDesignReach(changeOrderId, userId))
 
     // Everything from here writes (design association, ECO branch, working
     // copy, the affected-item row itself) — one transaction, so a failure
-    // part-way leaves nothing behind. Reads of pre-existing state
-    // (ItemService.findById, lifecycle config) stay on the pool; reads that
-    // must see this transaction's own writes take `tx`.
-    return withTx(outerTx, async (tx) => {
+    // part-way leaves nothing behind. Every read in it takes `tx` as well.
+    return withScopeTx(outerTx, async (tx) => {
       let workingCopyId: string | null = null
       let changeOrderDesign: typeof changeOrderDesigns.$inferSelect | null =
         null
-      let affectedItem: Awaited<ReturnType<typeof ItemService.findById>> = null
+      let named: PersistedItem | null = null
+      let affectedItem: PersistedItem | null = null
       // Target state and revision are resolved from the item's lifecycle below,
       // never taken from the caller. They used to be accepted from the request
       // body, which is how a browser-side revision guess ('[' for an item at
@@ -472,20 +540,25 @@ export class ChangeOrderService {
       // If we have an affectedItemId, check if the item belongs to a design
       // and auto-create the changeOrderDesigns record
       if (item.affectedItemId) {
-        affectedItem = await ItemService.findById(item.affectedItemId)
+        named = await ItemService.findById(item.affectedItemId, tx)
 
-        if (affectedItem?.masterId) {
+        if (named?.masterId) {
           const duplicate = await this.findExistingAffectedItem(
             changeOrderId,
-            affectedItem.masterId,
+            named.masterId,
             tx,
           )
           if (duplicate) {
             throw new ValidationError(
-              `${affectedItem.itemNumber} is already an affected item of this change order. Remove it first to change its action.`,
+              `${named.itemNumber} is already an affected item of this change order. Remove it first to change its action.`,
             )
           }
+          // A change order releases what is on its list, so what another
+          // change order or a workspace has not finished cannot be on it
+          await assertNoForeignDraft([named], new Set([changeOrderId]), tx)
         }
+        affectedItem =
+          named && (await this.versionToList(changeOrderId, named, tx))
 
         // Validate that the change action is valid for this item's current
         // state, and that this ECO's Driving lifecycle is an authorized driver
@@ -498,6 +571,7 @@ export class ChangeOrderService {
             {
               drivingLifecycleId:
                 workflowInstance?.workflowDefinitionId ?? undefined,
+              tx,
             },
           )
           if (!validation.valid) {
@@ -525,14 +599,15 @@ export class ChangeOrderService {
           // they would be associated (an ECO branch created on each) and the
           // ECO's baseline stamped onto them, even though they have no affected
           // items in this ECO. Revise/obsolete/promote still propagate.
-          if (affectedItem.id && item.changeAction !== 'release') {
+          if (named?.id && item.changeAction !== 'release') {
             await this.associateRelatedDesigns(
               changeOrderId,
               {
-                id: affectedItem.id,
-                designId: affectedItem.designId ?? null,
-                usageOf: affectedItem.usageOf ?? null,
+                id: named.id,
+                designId: named.designId ?? null,
+                usageOf: named.usageOf ?? null,
               },
+              mayLink,
               userId,
               tx,
             )
@@ -595,9 +670,9 @@ export class ChangeOrderService {
             .insert(changeOrderAffectedItems)
             .values({
               changeOrderId,
-              affectedItemId: item.affectedItemId || null,
+              affectedItemId: affectedItem?.id ?? (item.affectedItemId || null),
               affectedItemMasterId:
-                item.affectedItemMasterId || (affectedItem?.masterId ?? null),
+                affectedItem?.masterId ?? item.affectedItemMasterId ?? null,
               changeAction: item.changeAction,
               // Snapshot the item's real state at add-time rather than trusting
               // the caller's copy of it
@@ -655,9 +730,8 @@ export class ChangeOrderService {
    * `BranchService.getOrCreateChangeOrderBranch`, `CommitService.create`,
    * `createRevisionWorkingCopy` — so a failure part-way leaves nothing added.
    * (An earlier version opened `db.transaction` and ignored the handle, which
-   * wrapped nothing in production while looking atomic under test; the harness
-   * cannot tell those apart, so atomicity here is reviewed by reading the call
-   * chain — see `withTx`.) In-transaction reads matter as much as the writes:
+   * wrapped nothing — see `withTx`.) In-transaction reads matter as much as the
+   * writes:
    * the duplicate check and the association/branch existence checks run on the
    * transaction so later items see what earlier items created a moment ago.
    */
@@ -667,7 +741,8 @@ export class ChangeOrderService {
     userId: string,
     outerTx?: TransactionClient,
   ): Promise<Array<AffectedItem>> {
-    return withTx(outerTx, async (tx) => {
+    const mayLink = await this.unnamedDesignReach(changeOrderId, userId)
+    return withScopeTx(outerTx, async (tx) => {
       const results: Array<AffectedItem> = []
 
       for (const item of itemsToAdd) {
@@ -676,8 +751,8 @@ export class ChangeOrderService {
         const itemMasterId =
           item.affectedItemMasterId ??
           (item.affectedItemId
-            ? ((await ItemService.findById(item.affectedItemId))?.masterId ??
-              null)
+            ? ((await ItemService.findById(item.affectedItemId, tx))
+                ?.masterId ?? null)
             : null)
 
         if (itemMasterId) {
@@ -687,18 +762,56 @@ export class ChangeOrderService {
             tx,
           )
           if (existing) {
-            results.push(existing)
+            results.push(
+              await this.describeListedItem(
+                existing,
+                itemMasterId,
+                item.changeDescription,
+                tx,
+              ),
+            )
             continue
           }
         }
 
         results.push(
-          await this.addAffectedItem(changeOrderId, item, userId, tx),
+          await this.addAffectedItem(changeOrderId, item, userId, tx, mayLink),
         )
       }
 
       return results
     })
+  }
+
+  /**
+   * An item a checkout or a pull-in listed says nothing about why. A caller
+   * that adds it afterwards, and says so, is telling the reviewers the reason;
+   * one already given is not replaced.
+   */
+  private static async describeListedItem(
+    listed: AffectedItem,
+    itemMasterId: string,
+    changeDescription: string | null | undefined,
+    tx: TransactionClient,
+  ): Promise<AffectedItem> {
+    if (!changeDescription?.trim() || listed.changeDescription) return listed
+    await this.assertScopeOpen(
+      listed.changeOrderId,
+      'describe affected items',
+      tx,
+    )
+    const described = await tx
+      .update(changeOrderAffectedItems)
+      .set({ changeDescription })
+      .where(
+        and(
+          eq(changeOrderAffectedItems.changeOrderId, listed.changeOrderId),
+          eq(changeOrderAffectedItems.affectedItemMasterId, itemMasterId),
+          isNull(changeOrderAffectedItems.changeDescription),
+        ),
+      )
+      .returning()
+    return (described.at(0) as AffectedItem | undefined) ?? listed
   }
 
   /**
@@ -803,7 +916,7 @@ export class ChangeOrderService {
     // Create "ChangeOrder created" commit when design is first linked
     // This makes the ECO visible in the program graph view for this design
     if (created) {
-      const changeOrder = await ItemService.findById(changeOrderId)
+      const changeOrder = await ItemService.findById(changeOrderId, tx)
       if (changeOrder) {
         await CommitService.create(
           {
@@ -832,19 +945,16 @@ export class ChangeOrderService {
   }
 
   /**
-   * Auto-associate all designs containing usage copies of the given item.
-   * This ensures cross-design references are visible in the ECO's Affected Items tab.
+   * The other designs holding this item's definition or a usage copy of it.
    */
-  private static async associateRelatedDesigns(
-    changeOrderId: string,
+  private static async designsSharingDefinition(
     affectedItem: {
       id: string
       designId: string | null
       usageOf: string | null
     },
-    userId: string,
     tx?: TransactionClient,
-  ): Promise<void> {
+  ): Promise<Array<string>> {
     // Determine the definition item ID:
     // Usage copy (has usageOf) → definition is usageOf
     // Definition (no usageOf) → definition is its own id
@@ -865,26 +975,105 @@ export class ChangeOrderService {
           notDeleted(),
         ),
       )
+    return relatedDesigns.flatMap((row) => row.designId ?? [])
+  }
 
-    for (const row of relatedDesigns) {
-      if (row.designId) {
-        await this.ensureDesignAssociation(
-          changeOrderId,
-          row.designId,
-          userId,
-          tx,
-        )
+  /**
+   * Which designs may be linked to a change order that nobody named for it.
+   *
+   * Submitting, releasing or cancelling takes access to every linked design.
+   * So one that came along by itself is linked only when the person adding the
+   * item and the creator of the change order can both open it: it must not put
+   * the change order out of their hands.
+   */
+  private static async unnamedDesignReach(
+    changeOrderId: string,
+    userId: string,
+  ): Promise<(designId: string) => boolean> {
+    const changeOrder = await ItemService.findById(changeOrderId)
+    const people = new Set([userId, changeOrder?.createdBy ?? userId])
+    const reaches = await Promise.all(
+      [...people].map((person) => this.designReach(person)),
+    )
+    return (designId) => reaches.every((mayOpen) => mayOpen(designId))
+  }
+
+  /**
+   * Auto-associate the designs containing usage copies of the given item, so
+   * the ECO shows in them and its Affected Items tab shows the reach. Those
+   * that `mayLink` refuses are left out, and `leavesOutUsages` says so.
+   *
+   * The release loses nothing by it. It changes no usage copy: a copy goes on
+   * naming the version of the definition it was made from, in a linked design
+   * as in any other.
+   */
+  private static async associateRelatedDesigns(
+    changeOrderId: string,
+    affectedItem: {
+      id: string
+      designId: string | null
+      usageOf: string | null
+    },
+    mayLink: (designId: string) => boolean,
+    userId: string,
+    tx?: TransactionClient,
+  ): Promise<void> {
+    const relatedDesigns = await this.designsSharingDefinition(affectedItem, tx)
+    for (const designId of relatedDesigns) {
+      if (mayLink(designId)) {
+        await this.ensureDesignAssociation(changeOrderId, designId, userId, tx)
       }
     }
   }
 
   /**
-   * Create a working copy of a Released item for revision on an ECO branch.
+   * Whether putting these items on the change order left out a design that
+   * holds usage copies of one. A yes or no and never which design: the reader
+   * may have no access to it. A `release` links none of them by design, and
+   * says nothing.
+   */
+  static async leavesOutUsages(
+    changeOrderId: string,
+    itemIds: Array<string>,
+  ): Promise<boolean> {
+    if (itemIds.length === 0) return false
+    const [added, linked] = await Promise.all([
+      db
+        .select({
+          id: items.id,
+          designId: items.designId,
+          usageOf: items.usageOf,
+        })
+        .from(changeOrderAffectedItems)
+        .innerJoin(items, eq(items.id, changeOrderAffectedItems.affectedItemId))
+        .where(
+          and(
+            eq(changeOrderAffectedItems.changeOrderId, changeOrderId),
+            ne(changeOrderAffectedItems.changeAction, 'release'),
+            inArray(items.id, itemIds),
+          ),
+        ),
+      this.getChangeOrderDesigns(changeOrderId),
+    ])
+    const included = new Set(linked.map((design) => design.designId))
+    for (const item of added) {
+      const related = await this.designsSharingDefinition(item)
+      if (related.some((designId) => !included.has(designId))) return true
+    }
+    return false
+  }
+
+  /**
+   * Cut a branch's own row of an item from the version main holds: of a
+   * released version to revise it, of one never released to go on with it.
    * This allows users to edit the item during the ECO lifecycle.
    *
    * Working copies use a branch-specific placeholder revision (e.g., "-abc12345").
    * The actual revision letter is assigned at merge time (ECO release) to support
    * concurrent ECOs modifying the same item on different branches.
+   *
+   * @throws ValidationError when the branch belongs to another design
+   * @throws ConflictError when the branch has an item of this number already
    */
   static async createRevisionWorkingCopy(
     sourceItem: typeof items.$inferSelect,
@@ -895,15 +1084,20 @@ export class ChangeOrderService {
     workingCopy: typeof items.$inferSelect
     branchItem: typeof branchItems.$inferSelect
   }> {
-    // Initial state comes from the lifecycle (no fallback: every type has one)
-    const initialState = await LifecycleService.getInitialStateId(
-      sourceItem.itemType,
-    )
+    const branch = await BranchService.getById(branchId, outerTx)
+    if (!branch) {
+      throw new NotFoundError('Branch', branchId, {
+        operation: 'createRevisionWorkingCopy',
+      })
+    }
+    assertItemOfBranchDesign(branch, sourceItem.designId)
+
+    const workingState = await workingStateOf(sourceItem)
 
     // Use branch-specific placeholder revision to allow multiple ECOs to have
     // working copies of the same item (unique constraint is on item_number + revision)
     // Format: "-{first8CharsOfBranchId}" e.g., "-abc12345"
-    const placeholderRevision = `-${branchId.substring(0, 8)}`
+    const placeholderRevision = RevisionService.getWorkingRevision(branchId)
 
     // One transaction for the whole operation: the working copy, its
     // type-specific rows, relationships, files, branch tracking and commit
@@ -912,7 +1106,9 @@ export class ChangeOrderService {
     // split into a transaction for item creation plus a free-standing commit
     // no longer holds.
     return withTx(outerTx, async (tx) => {
-      // 1. Create the working copy with initial state and placeholder revision
+      await freeWorkingRevision(branchId, sourceItem, userId, tx)
+
+      // 1. Create the working copy under the placeholder revision
       const workingCopyData = {
         masterId: sourceItem.masterId, // Same master - it's a new revision of the same logical item
         designId: sourceItem.designId,
@@ -920,7 +1116,7 @@ export class ChangeOrderService {
         revision: placeholderRevision,
         itemType: sourceItem.itemType,
         name: sourceItem.name,
-        state: initialState, // Working copy starts in configured initial state
+        state: workingState,
         isCurrent: false, // Not current until released - original stays current
         attributes: sourceItem.attributes || {},
         // SysML metadata - preserve from source item
@@ -937,7 +1133,20 @@ export class ChangeOrderService {
       }
 
       const wc = takeFirst(
-        await tx.insert(items).values(workingCopyData).returning(),
+        await tx
+          .insert(items)
+          .values(workingCopyData)
+          .returning()
+          .catch((error: unknown) => {
+            // One of two things, told apart only by looking again: the branch
+            // was given this item since the caller looked, or an item created
+            // there goes by this number
+            if (!isUniqueViolation(error, { table: 'items' })) throw error
+            throw new ConflictError(
+              `${sourceItem.itemNumber} cannot be opened on this branch, which has an item under that number already: either somebody opened it there a moment ago, or a new item was created there with the same number. Reload to see which. A new item has to be taken off the branch first.`,
+              { operation: 'createRevisionWorkingCopy', branchId },
+            )
+          }),
       )
 
       // 2. Copy type-specific data (parts table, documents table, etc.)
@@ -968,6 +1177,21 @@ export class ChangeOrderService {
         branchId,
         tx,
       })
+      // Earlier versions attached a branch's files to main's row, and main can
+      // hold another one by now. They belong to this copy all the same.
+      const elsewhere = (
+        await filesOnSharedRows(branchId, tx, sourceItem.masterId)
+      ).filter((file) => file.item.id !== sourceItem.id)
+      for (const rowId of new Set(elsewhere.map((file) => file.item.id))) {
+        await FileService.copyFilesToItem({
+          sourceItemId: rowId,
+          targetItemId: wc.id,
+          visibleOn: { branchId },
+          branchId,
+          only: new Set(elsewhere.map((file) => file.id)),
+          tx,
+        })
+      }
 
       // 4. Create (or repoint) the branchItem entry tracking this on the
       // branch. A plain checkout may have created the row already, pointing
@@ -980,7 +1204,7 @@ export class ChangeOrderService {
             branchId,
             itemMasterId: sourceItem.masterId,
             currentItemId: wc.id,
-            baseItemId: sourceItem.id, // The Released version we're revising from
+            baseItemId: sourceItem.id, // The version main holds
             changeType: 'modified',
           })
           .onConflictDoUpdate({
@@ -998,7 +1222,9 @@ export class ChangeOrderService {
       const commit = await CommitService.create(
         {
           branchId,
-          message: `Started revision of ${sourceItem.itemType} ${sourceItem.itemNumber} (from ${sourceItem.revision})`,
+          message: RevisionService.isWorkingRevision(sourceItem.revision)
+            ? `Started work on ${sourceItem.itemType} ${sourceItem.itemNumber}`
+            : `Started revision of ${sourceItem.itemType} ${sourceItem.itemNumber} (from ${sourceItem.revision})`,
           itemChanges: [
             {
               itemId: wc.id,
@@ -1043,6 +1269,42 @@ export class ChangeOrderService {
       .limit(1)
 
     return result.at(0)?.item || null
+  }
+
+  /**
+   * The version of an item that adding it to this change order is about.
+   *
+   * Of an item that has not been released before, that is the version the
+   * change order's own open branch holds, if it holds one: approved there, it
+   * can be released from there, while main's row is the draft it was. Whoever
+   * adds it may name either, and a search finds main's.
+   *
+   * An item with a revision is judged as it is on main, where a revise starts.
+   */
+  private static async versionToList(
+    changeOrderId: string,
+    named: PersistedItem,
+    tx?: TransactionClient,
+  ): Promise<PersistedItem> {
+    if (!RevisionService.isWorkingRevision(named.revision)) {
+      return named
+    }
+    const own = await (tx ?? db)
+      .select({ itemId: branchItems.currentItemId })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .where(
+        and(
+          eq(branches.changeOrderItemId, changeOrderId),
+          eq(branches.isArchived, false),
+          eq(branchItems.itemMasterId, named.masterId),
+          inArray(branchItems.changeType, ['added', 'modified']),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.at(0)?.itemId)
+    if (!own || own === named.id) return named
+    return (await ItemService.findById(own, tx)) ?? named
   }
 
   /**
@@ -1107,8 +1369,9 @@ export class ChangeOrderService {
     const results: Array<ChangeActionOptions> = []
 
     for (const itemId of itemIds) {
-      const item = await ItemService.findById(itemId)
-      if (!item) continue
+      const named = await ItemService.findById(itemId)
+      if (!named) continue
+      const item = await this.versionToList(changeOrderId, named)
 
       const base = {
         itemId,
@@ -1123,6 +1386,19 @@ export class ChangeOrderService {
           actions: [],
           defaultAction: null,
           blockedReason: 'Already an affected item of this change order',
+        })
+        continue
+      }
+
+      const foreign = (
+        await findForeignDrafts([named], new Set([changeOrderId]))
+      ).get(named.id)
+      if (foreign) {
+        results.push({
+          ...base,
+          actions: [],
+          defaultAction: null,
+          blockedReason: foreignDraftReason(foreign),
         })
         continue
       }
@@ -1182,7 +1458,9 @@ export class ChangeOrderService {
    * AI tools), so they register here rather than relying on callers to
    * remember.
    *
-   * Idempotent, and a no-op for branches that are not ECO branches.
+   * Idempotent, and a no-op for branches that are not ECO branches. An item
+   * already listed stays as it is, except that a first release becomes a
+   * revision once the branch opens a version that has one.
    */
   static async registerBranchChange(
     branchId: string,
@@ -1190,6 +1468,7 @@ export class ChangeOrderService {
     itemId: string | null,
     userId: string,
     tx?: TransactionClient,
+    changeDescription?: string,
   ): Promise<void> {
     const client = tx ?? db
     // Resolved through the caller's transaction, not the pool. Three write
@@ -1214,7 +1493,10 @@ export class ChangeOrderService {
     const changeOrderId = branch.changeOrderItemId
 
     const existing = await client
-      .select({ id: changeOrderAffectedItems.id })
+      .select({
+        id: changeOrderAffectedItems.id,
+        changeAction: changeOrderAffectedItems.changeAction,
+      })
       .from(changeOrderAffectedItems)
       .where(
         and(
@@ -1225,7 +1507,7 @@ export class ChangeOrderService {
       .limit(1)
       .then((r) => r.at(0))
 
-    if (existing) return
+    if (existing && existing.changeAction !== 'release') return
 
     const item = itemId ? await ItemService.findById(itemId, tx) : null
     if (!item) return
@@ -1269,25 +1551,48 @@ export class ChangeOrderService {
     // no in-app way out.
     const isDeletedOnBranch = branchChangeType === 'deleted'
     // The two `LifecycleService` reads below (`inferChangeAction` here,
-    // `getRevisionScheme` for `targetRevision`) stay on the pool, on purpose.
-    // Both resolve through `ItemTypeRegistry.getLifecycleForType`, which
-    // memoises per item type for the life of the process and is invalidated
-    // by every path that can change a definition — so they touch a connection
-    // only on a cold cache, at most once per item type per process. Neither
-    // runs on the delete path at all (a 'deleted' branch row short-circuits
-    // to 'obsolete' and leaves `targetRevision` undefined), and the create
-    // path's entry already warms the same cache entry via
-    // `getInitialStateId` before its transaction opens. Threading `tx` down
-    // instead would feed a process-wide cache from an uncommitted read: a
-    // transaction that later rolls back could leave a value nothing ever
-    // committed cached for every subsequent caller. Closing the cold-cache
-    // window belongs in a startup warm of the lifecycle cache, not here.
+    // `getRevisionScheme` for `targetRevision`) take no `tx`: they answer from
+    // `ItemTypeRegistry`'s process-wide cache, which reads through the running
+    // transaction by itself when it has to and keeps what it read there out of
+    // the cache.
     const changeAction = isNewOnBranch
       ? 'release'
       : isDeletedOnBranch
         ? 'obsolete'
         : await this.inferChangeAction(item.itemType, item.state)
     if (!changeAction) return
+
+    if (existing) {
+      // Listed for its first release, which another change order has made since:
+      // the copy just cut is of a version with a revision, and will be the next
+      // one. The list says so, as it would had the item not been on it, and the
+      // first revision that was asked for has no use any more.
+      if (
+        changeAction !== 'revise' ||
+        branchChangeType !== 'modified' ||
+        RevisionService.isWorkingRevision(item.revision)
+      ) {
+        return
+      }
+      const target = await LifecycleService.resolveActionTarget(
+        item.itemType,
+        changeAction,
+        item.revision,
+      )
+      await client
+        .update(changeOrderAffectedItems)
+        .set({
+          affectedItemId: item.id,
+          changeAction,
+          currentState: item.state,
+          currentRevision: item.revision,
+          targetState: target?.toState ?? null,
+          targetRevision: target?.assignsRevision ? target.revision : null,
+          initialRevisionOverride: null,
+        })
+        .where(eq(changeOrderAffectedItems.id, existing.id))
+      return
+    }
 
     // The revision the merge will assign, so the affected-items list predicts
     // what release does rather than leaving it blank.
@@ -1313,6 +1618,7 @@ export class ChangeOrderService {
         currentState: item.state,
         currentRevision: item.revision,
         targetRevision,
+        changeDescription: changeDescription || null,
         isDirectlyAffected: true,
         createdBy: userId,
       })
@@ -1527,6 +1833,7 @@ export class ChangeOrderService {
   static async removeAffectedItemByMasterId(
     changeOrderId: string,
     itemMasterId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await this.findExistingAffectedItem(
@@ -1539,7 +1846,7 @@ export class ChangeOrderService {
       })
     }
 
-    await this.removeAffectedItem(changeOrderId, affected.id, options)
+    await this.removeAffectedItem(changeOrderId, affected.id, userId, options)
   }
 
   /**
@@ -1547,6 +1854,11 @@ export class ChangeOrderService {
    *
    * Scoped to the owning change order: an affected-item row id alone is not
    * authority to delete it, and the caller must name the ECO it belongs to.
+   *
+   * Nor is opening the change order, which spans designs: the caller has to
+   * reach the design of each branch that holds the item, or the item's own
+   * design when none does. The branch's, so that whoever owns the branch can
+   * take out a row that names an item of a design they cannot open.
    *
    * Removing the paperwork does not remove the change. The merge releases
    * branch content (`branch_items.changeType`), not this table, so deleting
@@ -1557,11 +1869,16 @@ export class ChangeOrderService {
   static async removeAffectedItem(
     changeOrderId: string,
     affectedItemId: string,
+    userId: string,
     options?: { discardBranchChanges?: boolean },
   ): Promise<void> {
     const affected = await db
-      .select()
+      .select({
+        itemMasterId: changeOrderAffectedItems.affectedItemMasterId,
+        designId: items.designId,
+      })
       .from(changeOrderAffectedItems)
+      .leftJoin(items, eq(items.id, changeOrderAffectedItems.affectedItemId))
       .where(
         and(
           eq(changeOrderAffectedItems.id, affectedItemId),
@@ -1579,74 +1896,197 @@ export class ChangeOrderService {
 
     await this.assertScopeOpen(changeOrderId, 'remove affected items')
 
+    // Resolved before the transaction, which must not wait for a second
+    // connection; asked in it, of the rows it has locked
+    const mayOpen = await this.designReach(userId)
+
     // Branch content for this master, across every branch this ECO owns
-    const designIdByBranch = new Map<string, string>()
-    for (const linked of await this.getChangeOrderDesigns(changeOrderId)) {
-      if (linked.branchId)
-        designIdByBranch.set(linked.branchId, linked.designId)
-    }
-    const changeOrderBranchIds = [...designIdByBranch.keys()]
+    const branchesOfChangeOrder = await this.branchesOf(changeOrderId)
 
+    const { itemMasterId } = affected
     await db.transaction(async (tx) => {
-      // The scope row and every tracking row for this master leave together.
-      // A null-change row still matters: it can carry the checkout that the
-      // user took before leaving the page, and leaving it behind keeps the ECO
-      // in the item's context picker even though the item is no longer in the
-      // reviewed scope.
-      const trackedRows =
-        affected.affectedItemMasterId && changeOrderBranchIds.length > 0
-          ? await tx
-              .select()
-              .from(branchItems)
-              .where(
-                and(
-                  inArray(branchItems.branchId, changeOrderBranchIds),
-                  eq(branchItems.itemMasterId, affected.affectedItemMasterId),
-                ),
-              )
-              .for('update')
-          : []
-
-      if (
-        trackedRows.some((row) => row.changeType !== null) &&
-        !options?.discardBranchChanges
-      ) {
-        throw new ValidationError(
-          'This item has unreleased changes on the ECO branch. Removing it from the ' +
-            'affected items list alone would leave those changes to release anyway. ' +
-            'Discard the branch changes explicitly to remove it.',
-          undefined,
-          { operation: 'removeAffectedItem', itemId: affectedItemId },
-        )
+      if (itemMasterId) {
+        await assertItemNotReleased(changeOrderId, itemMasterId, mayOpen, tx)
       }
 
-      for (const trackedRow of trackedRows) {
-        // A lock on the change goes with it, recorded as a cancellation: the
-        // edits it guarded are being discarded.
-        const designId = designIdByBranch.get(trackedRow.branchId)
-        if (designId) {
-          await releaseBranchLocks(
-            tx,
-            {
-              branchId: trackedRow.branchId,
-              designId,
-              itemMasterIds: [trackedRow.itemMasterId],
-            },
-            'checkout_cancelled',
-          )
-        }
-
-        // Removing the item from an ECO means the branch no longer carries
-        // it. Resetting a revised row to changeType=null used to leave a
-        // baseline tracking row behind; VersionResolver then correctly saw a
-        // branch row and continued offering the removed ECO on the Part.
-        await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
+      // The scope row and every tracking row for this master leave together.
+      const held = affected.itemMasterId
+        ? await this.discardBranchContent(tx, {
+            branches: branchesOfChangeOrder,
+            itemMasterId: affected.itemMasterId,
+            userId,
+            mayOpen,
+            keepChanges: !options?.discardBranchChanges,
+          })
+        : 0
+      if (held === 0 && affected.designId && !mayOpen(affected.designId)) {
+        throw new PermissionDeniedError('design', 'update')
       }
 
       await tx
         .delete(changeOrderAffectedItems)
         .where(eq(changeOrderAffectedItems.id, affectedItemId))
     })
+  }
+
+  /**
+   * Every branch a change order works on: those of the designs linked to it,
+   * and one that was made for a design it was never linked to.
+   */
+  private static async branchesOf(
+    changeOrderId: string,
+  ): Promise<Array<{ id: string; designId: string }>> {
+    const linked = (await this.getChangeOrderDesigns(changeOrderId)).flatMap(
+      ({ branchId, designId }) =>
+        branchId ? [{ id: branchId, designId }] : [],
+    )
+    const live = await BranchService.listByChangeOrder(changeOrderId)
+    const seen = new Set(linked.map((branch) => branch.id))
+    return [...linked, ...live.filter((branch) => !seen.has(branch.id))]
+  }
+
+  /** Whether a user may open a design, answered without another query. */
+  private static async designReach(
+    userId: string,
+  ): Promise<(designId: string) => boolean> {
+    const accessible = await AccessControlService.getAccessibleDesignIds(userId)
+    if (accessible === null) return () => true
+    const designIds = new Set(accessible)
+    return (designId) => designIds.has(designId)
+  }
+
+  /**
+   * Take an item off the branches of a change order: the one place its branch
+   * content is discarded. Answers how many branches held it.
+   *
+   * Everything is decided on the rows as they are once locked, so nobody can
+   * check the item out, or change it, between the answer and the delete:
+   *
+   * - the caller has to reach the design of every branch that holds the item;
+   * - work somebody else has checked out is theirs until they let go of it;
+   * - changes on a branch go only when the caller asked for that.
+   *
+   * A row without a change is taken off as well. It can carry the checkout
+   * that the user took before leaving the page, and leaving it behind keeps
+   * the ECO in the item's context picker even though the item is no longer in
+   * the reviewed scope.
+   */
+  private static async discardBranchContent(
+    tx: TransactionClient,
+    {
+      branches: held,
+      itemMasterId,
+      userId,
+      mayOpen,
+      keepChanges = false,
+    }: {
+      branches: Array<{ id: string; designId: string }>
+      itemMasterId: string
+      userId: string
+      mayOpen: (designId: string) => boolean
+      keepChanges?: boolean
+    },
+  ): Promise<number> {
+    if (held.length === 0) return 0
+    const designIdByBranch = new Map(held.map((b) => [b.id, b.designId]))
+    const trackedRows = await tx
+      .select()
+      .from(branchItems)
+      .where(
+        and(
+          inArray(branchItems.branchId, [...designIdByBranch.keys()]),
+          eq(branchItems.itemMasterId, itemMasterId),
+        ),
+      )
+      .orderBy(asc(branchItems.id))
+      .for('update')
+
+    for (const row of trackedRows) {
+      if (!mayOpen(designIdByBranch.get(row.branchId)!)) {
+        throw new PermissionDeniedError('design', 'update')
+      }
+    }
+    if (trackedRows.some((r) => r.checkedOutBy && r.checkedOutBy !== userId)) {
+      throw new ResourceLockedError(
+        'Item',
+        'checked out by another user. They have to check it in or cancel their checkout first; an administrator can release it for them',
+      )
+    }
+    // The copy a checkout cut and nobody changed is no change to lose
+    const untouched = keepChanges
+      ? await untouchedCopies(trackedRows, { tx })
+      : null
+    if (
+      untouched &&
+      trackedRows.some((r) => r.changeType !== null && !untouched.has(r.id))
+    ) {
+      throw new ValidationError(
+        'This item has unreleased changes on the ECO branch. Removing it from the ' +
+          'affected items list alone would leave those changes to release anyway. ' +
+          'Discard the branch changes explicitly to remove it.',
+        undefined,
+        { operation: 'removeAffectedItem', itemMasterId },
+      )
+    }
+
+    // An item of another design is not this change order's to discard, whatever
+    // its row says: the row goes and the item stays as it is
+    const holdsForeign = new Set(
+      (
+        await findForeignBranchItems(
+          [...designIdByBranch.keys()],
+          { itemMasterId },
+          tx,
+        )
+      ).map((row) => row.branchId),
+    )
+    for (const trackedRow of trackedRows) {
+      const branch = {
+        id: trackedRow.branchId,
+        designId: designIdByBranch.get(trackedRow.branchId)!,
+      }
+      // An item this branch added is gone with it, and the lines that name it
+      // have to name something else
+      if (
+        trackedRow.changeType === 'added' &&
+        trackedRow.currentItemId &&
+        !holdsForeign.has(branch.id)
+      ) {
+        const itemId = trackedRow.currentItemId
+        await discardAdded({ branch, itemId, userId, tx })
+        continue
+      }
+
+      // Its assembly can stay on the change order, and names this version
+      if (!holdsForeign.has(branch.id)) {
+        await pointLinesAtMain({ branch, copy: trackedRow, userId, tx })
+      }
+
+      // A lock on the change goes with it, recorded as a cancellation: the
+      // edits it guarded are being discarded.
+      await releaseBranchLocks(
+        tx,
+        {
+          branchId: branch.id,
+          designId: branch.designId,
+          itemMasterIds: [trackedRow.itemMasterId],
+        },
+        'checkout_cancelled',
+      )
+
+      // Removing the item from an ECO means the branch no longer carries
+      // it. Resetting a revised row to changeType=null used to leave a
+      // baseline tracking row behind; VersionResolver then correctly saw a
+      // branch row and continued offering the removed ECO on the Part.
+      await removeFilesOnSharedRows(
+        branch.id,
+        userId,
+        tx,
+        trackedRow.itemMasterId,
+      )
+      await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
+    }
+    return trackedRows.length
   }
 
   /**
@@ -1660,9 +2100,15 @@ export class ChangeOrderService {
    *   main's current version through `ConflictDetectionService.rebaseItem`:
    *   a three-way merge under REPEATABLE READ. The two differ only where a
    *   field changed on both sides — the branch's value wins, or main's.
-   *   Changes made on one side only survive either way, and a per-field
-   *   choice overrides the item-level one. The item stays in scope and is
-   *   still released, with main's changes underneath its own.
+   *   Changes made on one side only survive either way. The item stays in
+   *   scope and is still released, with main's changes underneath its own.
+   *   An item the branch *added*, and main has by now from another change
+   *   order, has no version in common with main's to merge from: only
+   *   `keep_theirs` settles it, by using main's item in its place.
+   * - Choices made one by one do the same, and are held to be complete: a
+   *   file or a relationship line without one has come up since they were
+   *   made, so the item is refused and the conflicts are to be read again.
+   *   The item-level choice, if there is one as well, covers fields only.
    * - `skip` removes the item from the change order — the scope row and the
    *   branch content together — through `removeAffectedItem`, which refuses
    *   once the scope is locked, like any other scope change. After submit,
@@ -1687,15 +2133,19 @@ export class ChangeOrderService {
     // so a resolution reaching one resolved a conflict nothing had reported,
     // on a branch that takes no more work: `skip` deleted its rows, and the
     // rebase arms rewrote its working copies.
-    const branchIds = (
-      await BranchService.listByChangeOrder(changeOrderId)
-    ).map((branch) => branch.id)
+    const liveBranches = await BranchService.listByChangeOrder(changeOrderId)
+    const branchIds = liveBranches.map((branch) => branch.id)
 
     const outcomes: Array<ConflictResolutionOutcome> = []
     for (const { itemId, resolution, fieldResolutions } of resolutions) {
       try {
         if (resolution === 'skip') {
-          await this.skipConflictingItem(changeOrderId, itemId, branchIds)
+          await this.skipConflictingItem(
+            changeOrderId,
+            itemId,
+            liveBranches,
+            userId,
+          )
         } else {
           await this.rebaseConflictingItem(
             itemId,
@@ -1711,7 +2161,12 @@ export class ChangeOrderService {
           itemId,
           resolution,
           success: false,
-          error: error instanceof Error ? error.message : String(error),
+          // Shown to whoever asked. A failed statement speaks SQL, and is most
+          // often two people settling one item at the same moment.
+          error: safeErrorMessage(
+            error,
+            'The item was being changed at the same moment. Try again.',
+          ),
         })
       }
     }
@@ -1724,11 +2179,15 @@ export class ChangeOrderService {
    * the scope lock. Branch content with no scope row — which the release
    * would refuse to merge anyway — is simply dropped from the live branches
    * it is handed, while the change order's workflow is still open.
+   *
+   * Refused while somebody else holds the item's checkout, as the rebase arms
+   * are: all three discard or rewrite the work that checkout guards.
    */
   private static async skipConflictingItem(
     changeOrderId: string,
     itemMasterId: string,
-    branchIds: Array<string>,
+    liveBranches: Array<{ id: string; designId: string }>,
+    userId: string,
   ): Promise<void> {
     const affected = await db
       .select({ id: changeOrderAffectedItems.id })
@@ -1743,7 +2202,7 @@ export class ChangeOrderService {
       .then((rows) => rows.at(0))
 
     if (affected) {
-      await this.removeAffectedItem(changeOrderId, affected.id, {
+      await this.removeAffectedItem(changeOrderId, affected.id, userId, {
         discardBranchChanges: true,
       })
       return
@@ -1754,15 +2213,15 @@ export class ChangeOrderService {
     // included. A completed change order takes no more changes.
     await this.assertEditable(changeOrderId)
 
-    if (branchIds.length === 0) return
-    await db
-      .delete(branchItems)
-      .where(
-        and(
-          inArray(branchItems.branchId, branchIds),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
+    const mayOpen = await this.designReach(userId)
+    await db.transaction((tx) =>
+      this.discardBranchContent(tx, {
+        branches: liveBranches,
+        itemMasterId,
+        userId,
+        mayOpen,
+      }),
+    )
   }
 
   /**
@@ -1775,15 +2234,15 @@ export class ChangeOrderService {
   private static async rebaseConflictingItem(
     itemMasterId: string,
     branchIds: Array<string>,
-    resolution: 'keep_ours' | 'keep_theirs',
-    fieldResolutions: Record<string, 'ours' | 'theirs'> | undefined,
+    resolution: 'keep_ours' | 'keep_theirs' | undefined,
+    fieldResolutions: Record<string, 'ours' | 'theirs'> = {},
     userId: string,
   ): Promise<void> {
     const branchRows =
       branchIds.length === 0
         ? []
         : await db
-            .select({ branchItem: branchItems, designId: branches.designId })
+            .select({ branchItem: branchItems, branch: branches })
             .from(branchItems)
             .innerJoin(branches, eq(branchItems.branchId, branches.id))
             .where(
@@ -1799,25 +2258,46 @@ export class ChangeOrderService {
       )
     }
 
+    const itemSide =
+      resolution && (resolution === 'keep_ours' ? 'ours' : 'theirs')
     const ConflictDetectionService = await getConflictDetectionService()
-    for (const { branchItem, designId } of branchRows) {
-      const mainBranch = await BranchService.getMainBranch(designId)
-      if (!mainBranch) continue
-
-      const mainCurrentItemId = await db
-        .select({ currentItemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, mainBranch.id),
-            eq(branchItems.itemMasterId, itemMasterId),
-          ),
-        )
-        .limit(1)
-        .then((rows) => rows.at(0)?.currentItemId ?? null)
-      // Main has not moved under this branch: nothing to rebase onto
-      if (!mainCurrentItemId || mainCurrentItemId === branchItem.baseItemId) {
+    for (const { branchItem, branch } of branchRows) {
+      if (branchItem.changeType === 'added') {
+        if (
+          resolution !== 'keep_theirs' ||
+          Object.values(fieldResolutions).includes('ours')
+        ) {
+          throw new ValidationError(
+            duplicateReason(await duplicateOf(branch, itemMasterId)),
+          )
+        }
+        await settleWithMains(branchItem.branchId, itemMasterId, userId)
         continue
+      }
+
+      const mains = await mainVersions(branch.designId, [itemMasterId])
+      const onMain = mains.get(itemMasterId)
+      const mainCurrentItemId = onMain?.id
+      // Deleted there meanwhile. Saying it was settled would leave the change
+      // order just as blocked, with nothing to show why.
+      if (!mainCurrentItemId) {
+        throw new ValidationError(
+          'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
+        )
+      }
+      // Main still has the row this branch started from: nothing to rebase
+      // onto, unless it was changed where it stands. It can also have been
+      // retired there, which no rebase changes.
+      if (mainCurrentItemId === branchItem.baseItemId) {
+        const changes = (
+          await ConflictDetectionService.changesOnMain([branchItem], mains)
+        ).get(branchItem.id)
+        if (!changes) continue
+        if (changes.standing) {
+          throw new ValidationError(
+            `Main has taken this item out of service: it is ${onMain.state} there. Skip the item to take it out of this change order`,
+          )
+        }
       }
 
       const attempt = await ConflictDetectionService.rebaseItem(
@@ -1830,13 +2310,26 @@ export class ChangeOrderService {
         throw new ValidationError(attempt.error ?? 'Rebase failed')
       }
 
+      const oneByOne = Object.keys(fieldResolutions).length > 0
+      const mustBeAnswered = new Set(oneByOne ? attempt.attachedConflicts : [])
       const resolved: Record<string, unknown> = {}
-      for (const conflict of attempt.fieldConflicts) {
+      const unanswered: Array<string> = []
+      for (const {
+        fieldName,
+        ourValue,
+        theirValue,
+      } of attempt.fieldConflicts) {
         const side =
-          fieldResolutions?.[conflict.fieldName] ??
-          (resolution === 'keep_ours' ? 'ours' : 'theirs')
-        resolved[conflict.fieldName] =
-          side === 'ours' ? conflict.ourValue : conflict.theirValue
+          fieldResolutions[fieldName] ??
+          (mustBeAnswered.has(fieldName) ? undefined : itemSide)
+        if (side) resolved[fieldName] = side === 'ours' ? ourValue : theirValue
+        else unanswered.push(fieldName)
+      }
+      if (unanswered.length > 0) {
+        throw new ConflictError(
+          `Nobody has chosen what to keep of ${unanswered.join(', ')}. Reload the conflicts and choose again`,
+          { operation: 'resolveConflicts' },
+        )
       }
       const applied = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1855,10 +2348,11 @@ export class ChangeOrderService {
    */
   static async getAffectedItems(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<
     Array<AffectedItem & { affectedItemDetails?: typeof items.$inferSelect }>
   > {
-    const results = await db
+    const results = await (tx ?? db)
       .select({
         affectedItem: changeOrderAffectedItems,
         itemDetails: items,
@@ -2136,16 +2630,23 @@ export class ChangeOrderService {
       userId,
     )
 
-    // The first completion wins; a retry keeps the original timestamp
-    await db
-      .update(changeOrders)
-      .set({ closedAt: new Date() })
-      .where(
-        and(
-          eq(changeOrders.itemId, changeOrderId),
-          isNull(changeOrders.closedAt),
-        ),
-      )
+    await db.transaction(async (tx) => {
+      // The merge archives what it merged. A branch it had nothing to take
+      // from, or one of a design the change order was never linked to, ends
+      // with the release all the same: nothing is released from it any more
+      await ItemService.retireOwnedBranches(changeOrderId, userId, tx)
+
+      // The first completion wins; a retry keeps the original timestamp
+      await tx
+        .update(changeOrders)
+        .set({ closedAt: new Date() })
+        .where(
+          and(
+            eq(changeOrders.itemId, changeOrderId),
+            isNull(changeOrders.closedAt),
+          ),
+        )
+    })
 
     return mergeResult
   }
@@ -2165,31 +2666,15 @@ export class ChangeOrderService {
       })
     }
 
-    const ecoDesigns = await this.getChangeOrderDesigns(changeOrderId)
-
     // One transaction: every branch's locks released and the branch archived,
     // and the change order closed — or none of it. The locks are released as
     // cancellations, since the edits under them are being discarded, and each
     // is recorded; they used to be cleared on the pool with nothing recorded,
     // and each branch archived in a transaction of its own.
     await db.transaction(async (tx) => {
-      for (const changeOrderDesign of ecoDesigns) {
-        if (!changeOrderDesign.branchId) continue
-
-        await releaseBranchLocks(
-          tx,
-          {
-            branchId: changeOrderDesign.branchId,
-            designId: changeOrderDesign.designId,
-          },
-          'checkout_cancelled',
-        )
-        await BranchService.archiveBranch(
-          changeOrderDesign.branchId,
-          tx,
-          userId,
-        )
-      }
+      // Asked under the claim the transition took, so no release is running
+      await assertNothingReleased(changeOrderId, 'cancel', tx)
+      await ItemService.retireOwnedBranches(changeOrderId, userId, tx)
 
       await tx
         .update(changeOrders)
@@ -2382,10 +2867,11 @@ export class ChangeOrderService {
    * - **Read** it: reaching *any* linked design is enough. The designs out of
    *   reach are redacted (`resolveChangeOrderDesignScope`), which is what lets a member
    *   of one program review the half that is theirs.
-   * - **Vote** on it: membership with `canApproveEco` in *every* linked
-   *   program (`requireChangeOrderApprovalAccess` in the change-orders route module).
-   * - **Advance** it — submit, release, cancel: reach to every linked design,
-   *   which is this.
+   * - **Vote** on it: membership with `canApproveEco` in the program of *every*
+   *   design it changes (`requireChangeOrderApprovalAccess` in the change-orders
+   *   route module).
+   * - **Advance** it — submit, release, cancel: reach to every design it
+   *   changes, which is this.
    *
    * Advancing is grouped with voting rather than with reading because of what
    * a final transition does, not what it is called. A release merges every
@@ -2403,8 +2889,10 @@ export class ChangeOrderService {
    * user-authored, so a releasing transition that requires no votes at all is
    * a legal configuration. This is the only gate on that path.
    *
-   * `hasRestricted` is already false whenever the caller has cross-program
-   * authority, so that bypass needs no branch here.
+   * "Every design" is every one the ECO changes: those it links, and those its
+   * branches and affected items name (`designsChangedBy`). `hasRestricted` is
+   * already false whenever the caller has cross-program authority, so that
+   * bypass needs no branch here.
    */
   private static assertWholeChangeOrderReach(
     scope: { hasRestricted: boolean },
@@ -2584,7 +3072,7 @@ export class ChangeOrderService {
                   .where(eq(items.id, changeOrderId))
               ).at(0)?.itemNumber ?? ''
             const designIds = (
-              await this.getChangeOrderDesigns(changeOrderId)
+              await this.getChangeOrderDesigns(changeOrderId, tx)
             ).map((d) => d.designId)
             // The program, when every linked design shares one, so a
             // program-scoped subscriber hears how its own change orders end.
@@ -2761,13 +3249,17 @@ export class ChangeOrderService {
    * Acquire (or verify) this user's edit lock on the parent's working copy
    * on the change order's branch: editing a BOM is checkout-to-ECO intent.
    * A lock held by another user rejects with 423.
+   *
+   * Answers with the row to write to: the branch's own, whichever version of
+   * the parent the caller named. Null where the change order has no branch for
+   * the parent's design.
    */
   private static async checkoutBomParent(
     changeOrderId: string,
     parentItem: { masterId: string; designId?: string | null },
     userId: string,
-  ): Promise<void> {
-    if (!parentItem.designId) return
+  ): Promise<string | null> {
+    if (!parentItem.designId) return null
     const changeOrderDesign = await db
       .select({ branchId: changeOrderDesigns.branchId })
       .from(changeOrderDesigns)
@@ -2779,24 +3271,24 @@ export class ChangeOrderService {
       )
       .limit(1)
       .then((r) => r.at(0))
-    if (changeOrderDesign?.branchId) {
-      await CheckoutService.checkout(
-        {
-          itemMasterId: parentItem.masterId,
-          branchId: changeOrderDesign.branchId,
-        },
-        userId,
-      )
-    }
+    if (!changeOrderDesign?.branchId) return null
+    const { currentItemId } = await CheckoutService.checkout(
+      {
+        itemMasterId: parentItem.masterId,
+        branchId: changeOrderDesign.branchId,
+      },
+      userId,
+    )
+    return currentItemId
   }
 
   /**
    * Add, remove or modify a BOM relationship on the ECO's working copy of an
    * affected item.
    *
-   * The write goes to the ECO's working copy of the parent whenever one
-   * exists, never to the row on main: the parent is matched by master, so
-   * the client can legitimately pass the released item's id, and writing the
+   * The write goes to the ECO's working copy of the parent, which the checkout
+   * answers with, never to the row on main: the parent is matched by master,
+   * so the client can legitimately pass the released item's id, and writing the
    * relationship against that id edited the released baseline in place,
    * outside the branch and outside the change order entirely. The edit lock
    * is checked on the row being written, whichever id the client named.
@@ -2823,7 +3315,7 @@ export class ChangeOrderService {
         'Parent item must be an affected item in this change order. BOM changes require a revision on the parent item.',
       )
     }
-    const targetId = affected.workingCopyId ?? input.parentItemId
+    let targetId = affected.workingCopyId ?? input.parentItemId
 
     const childItem = await ItemService.findById(input.childItemId)
     if (!childItem) {
@@ -2831,7 +3323,9 @@ export class ChangeOrderService {
     }
 
     if (parentItem?.designId) {
-      await this.checkoutBomParent(changeOrderId, parentItem, userId)
+      targetId =
+        (await this.checkoutBomParent(changeOrderId, parentItem, userId)) ??
+        targetId
       const target =
         targetId === parentItem.id
           ? parentItem
@@ -2852,16 +3346,24 @@ export class ChangeOrderService {
       return { message: 'BOM relationship added.' }
     }
 
-    const existing = await db
-      .select({ id: itemRelationships.id })
+    const ofChild = await db
+      .select({
+        id: itemRelationships.id,
+        targetId: itemRelationships.targetId,
+      })
       .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
       .where(
         and(
           eq(itemRelationships.sourceId, targetId),
-          eq(itemRelationships.targetId, input.childItemId),
+          eq(items.masterId, childItem.masterId),
           eq(itemRelationships.relationshipType, 'BOM'),
         ),
       )
+    // A line names the version its branch works with, which need not be the
+    // one the caller holds
+    const named = ofChild.filter((line) => line.targetId === input.childItemId)
+    const existing = named.length > 0 ? named : ofChild
 
     if (input.action === 'remove') {
       for (const relationship of existing) {
@@ -2915,13 +3417,45 @@ export class ChangeOrderService {
         'Parent item must be an affected item in this change order to remove BOM relationships.',
       )
     }
-    if (parentItem?.designId) {
-      await this.checkoutBomParent(changeOrderId, parentItem, userId)
-    }
+    const parentId = parentItem?.designId
+      ? await this.checkoutBomParent(changeOrderId, parentItem, userId)
+      : null
 
     // Through the audited service, which also enforces the edit lock on the
     // source item
-    await ItemRelationshipService.removeRelationship(relationshipId, userId)
+    await ItemRelationshipService.removeRelationship(
+      parentId && parentId !== relationship.sourceId
+        ? await this.sameLineOn(parentId, relationship)
+        : relationshipId,
+      userId,
+    )
+  }
+
+  /**
+   * The line of another version of the parent that says what this one says: to
+   * the same child, in the same place.
+   */
+  private static async sameLineOn(
+    parentId: string,
+    relationship: typeof itemRelationships.$inferSelect,
+  ): Promise<string> {
+    const lines = await linesOf([relationship.sourceId, parentId])
+    const named = lines
+      .get(relationship.sourceId)
+      ?.find(({ row }) => row.id === relationship.id)
+    const same = lines
+      .get(parentId)
+      ?.find(
+        ({ row, key }) =>
+          key === named?.key &&
+          row.relationshipType === relationship.relationshipType,
+      )
+    if (!same) {
+      throw new NotFoundError('Relationship', relationship.id, {
+        operation: 'removeBomRelationship',
+      })
+    }
+    return same.row.id
   }
 
   /**
@@ -3416,10 +3950,9 @@ export class ChangeOrderService {
   ): Promise<string> {
     const ItemTypeRegistry = await getItemTypeRegistry()
 
-    // `ensureFresh` first: this mapping is runtime configuration, and on
-    // another replica the cached copy could be an interval out of date.
-    await ItemTypeRegistry.ensureFresh()
-    const config = ItemTypeRegistry.getRuntimeConfig('ChangeOrder')
+    // The fresh one: this mapping is runtime configuration, and on another
+    // replica the cached copy could be an interval out of date.
+    const config = await ItemTypeRegistry.getFreshRuntimeConfig('ChangeOrder')
 
     if (!config?.lifecyclesByChangeType) {
       throw new ValidationError(
@@ -3589,13 +4122,11 @@ export class ChangeOrderService {
     // and only failed much later, at merge, after the ECO had been through
     // review. Whether the lifecycle allows the action — and whether this
     // change order's workflow may drive it — is the intake's check, below.
-    const inferredAction = await this.inferChangeAction(
-      item.itemType,
-      item.state,
-    )
+    const { state } = await this.versionToList(changeOrderId, item)
+    const inferredAction = await this.inferChangeAction(item.itemType, state)
     if (!inferredAction) {
       throw new ValidationError(
-        `Cannot add ${item.itemNumber} to this change order: no release or revise action is configured for ${item.itemType} items in "${item.state}" state`,
+        `Cannot add ${item.itemNumber} to this change order: no release or revise action is configured for ${item.itemType} items in "${state}" state`,
       )
     }
 
@@ -3713,6 +4244,7 @@ export class ChangeOrderService {
     if (workspaceRows.length === 0) {
       throw new ValidationError('Workspace has no items to adopt')
     }
+    await assertBranchHoldsOwnItems([workspaceBranchId])
 
     // Adoption moves branch rows itself, so neither `addAffectedItem` nor the
     // branch gate asks this for it
@@ -3904,15 +4436,20 @@ export class ChangeOrderService {
     // true total next to a shortened list would hand back the size of the
     // restricted set by subtraction, which is the number `hasRestricted`
     // exists to withhold.
-    const { affectedItems, hasRestricted: hasRestrictedItems } =
-      await this.getAffectedItemsForViewer(changeOrderId, accessDesignIds)
+    const { affectedItems } = await this.getAffectedItemsForViewer(
+      changeOrderId,
+      accessDesignIds,
+    )
     const {
       byDesign: affectedCountByDesign,
       withoutDesign: itemsWithNoDesign,
     } = this.countAffectedItemsByDesign(affectedItems)
 
+    // The designs the transition itself is gated on, so that the hints below
+    // and the server give the same answer
     const hasRestricted =
-      hasRestrictedItems || ecoDesigns.length < allChangeOrderDesigns.length
+      allowed !== null &&
+      (await designsChangedBy(changeOrderId)).all.some((id) => !allowed.has(id))
 
     // Branches and their contents, read once for every design rather than three
     // queries per design. The change-type tally and the checked-out check are
@@ -4040,8 +4577,11 @@ export class ChangeOrderService {
   /**
    * Get all designs affected by this ECO
    */
-  static async getChangeOrderDesigns(changeOrderId: string) {
-    const rows = await db
+  static async getChangeOrderDesigns(
+    changeOrderId: string,
+    tx?: TransactionClient,
+  ) {
+    const rows = await (tx ?? db)
       .select({
         id: changeOrderDesigns.id,
         changeOrderId: changeOrderDesigns.changeOrderId,

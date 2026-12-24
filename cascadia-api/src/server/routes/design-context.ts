@@ -18,6 +18,15 @@ import { DesignService } from '@/services/DesignService'
 import { NotFoundError } from '@/errors'
 
 /**
+ * Whether a value could be an id at all. The three checks below answer one
+ * that could not, such as the name `main`, as one that does not exist: the
+ * database takes no other spelling of an id, and refusing it here says so.
+ */
+function isId(value: string): boolean {
+  return z.guid().safeParse(value).success
+}
+
+/**
  * Assert a branch a request names is one of the design in its path.
  *
  * A branch belongs to one design, and a request naming one reads that
@@ -30,10 +39,11 @@ export async function requireBranchOfDesign(
   designId: string,
   branchId: string,
 ) {
-  const branch = await BranchService.getById(branchId)
+  const branch = isId(branchId) ? await BranchService.getById(branchId) : null
   if (branch?.designId !== designId) {
     throw new NotFoundError('Branch', branchId)
   }
+  return branch
 }
 
 /**
@@ -41,7 +51,7 @@ export async function requireBranchOfDesign(
  * so resolving at another design's tag reads that design's contents.
  */
 export async function requireTagOfDesign(designId: string, tagId: string) {
-  const tag = await DesignService.getTag(tagId)
+  const tag = isId(tagId) ? await DesignService.getTag(tagId) : null
   if (tag?.designId !== designId) {
     throw new NotFoundError('Tag', tagId)
   }
@@ -55,7 +65,7 @@ export async function requireCommitOfDesign(
   designId: string,
   commitId: string,
 ) {
-  const commit = await CommitService.getById(commitId)
+  const commit = isId(commitId) ? await CommitService.getById(commitId) : null
   if (commit?.designId !== designId) {
     throw new NotFoundError('Commit', commitId)
   }

@@ -102,7 +102,7 @@ describe('branch-items error envelope', () => {
 
   beforeAll(async () => {
     await testDb.setup()
-    // The revise inference behind ensureRevisionWorkingCopy reads the Part
+    // The change action a checkout asks for comes from the Part
     // lifecycle's mappings — seed the canonical link rather than trusting what
     // another suite left behind (item_type_configs is one shared row per type).
     await seedStandardPartLifecycle(testDb.db)
@@ -176,20 +176,6 @@ describe('branch-items error envelope', () => {
       admin.id,
     )
 
-    // The same two calls POST /items/:id/checkout makes: mint the branch-local
-    // working copy, then take the checkout row that points at it.
-    const releasedRow = takeFirst(
-      await testDb.db
-        .select()
-        .from(items)
-        .where(eq(items.id, releasedPart.id))
-        .limit(1),
-    )
-    await CheckoutService.ensureRevisionWorkingCopy(
-      releasedRow,
-      branch.id,
-      admin.id,
-    )
     const branchItem = await CheckoutService.checkout(
       { itemMasterId: releasedPart.masterId, branchId: branch.id },
       admin.id,
@@ -309,11 +295,36 @@ describe('branch-items error envelope', () => {
         .set({ name: 'Renamed on the branch' })
         .where(eq(items.id, workingCopyId!))
 
-      const theirs = await createPart(
-        releasedPart.itemNumber,
-        'B',
-        'Renamed on main',
+      // The next version of the same part, held by main as a release leaves it
+      const released = takeFirst(
+        await testDb.db
+          .select()
+          .from(items)
+          .where(eq(items.id, releasedPart.id)),
       )
+      const theirs = takeFirst(
+        await testDb.db
+          .insert(items)
+          .values({
+            ...released,
+            id: undefined,
+            revision: 'B',
+            name: 'Renamed on main',
+          })
+          .returning(),
+      )
+      const main = await BranchService.getMainBranch(designId)
+      await testDb.db
+        .insert(branchItems)
+        .values({
+          branchId: main!.id,
+          itemMasterId: theirs.masterId,
+          currentItemId: theirs.id,
+        })
+        .onConflictDoUpdate({
+          target: [branchItems.branchId, branchItems.itemMasterId],
+          set: { currentItemId: theirs.id },
+        })
       return theirs.id
     }
 

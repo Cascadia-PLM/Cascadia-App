@@ -7,9 +7,10 @@
  * Shared seeding helpers for tests that need the Part lifecycle definition
  * and the Part -> lifecycle link in `item_type_configs`.
  *
- * All helpers are **beforeAll-safe** (idempotent, first-writer-wins on conflict)
- * and MUST NOT be called from `beforeEach` — see the TestDatabase memory note
- * on lock contention inside gate transactions.
+ * The seeding helpers are **beforeAll-safe** (idempotent, first-writer-wins on
+ * conflict) and MUST NOT be called from `beforeEach` — see the TestDatabase
+ * memory note on lock contention inside gate transactions.
+ * `overrideItemTypeConfig` is the opposite case, and says why.
  *
  * For ECO / ChangeOrder workflow definitions, keep those inline in the test
  * file — they intentionally vary in state/transition shape per test.
@@ -115,8 +116,7 @@ export async function seedPartItemTypeConfig(
 }
 
 /**
- * Point an item type at a lifecycle for the duration of a suite, and give back
- * the undo.
+ * Point an item type at a lifecycle for the duration of a test.
  *
  * `item_type_configs` holds **one row per item type for the whole instance**,
  * so an override is not scoped to the suite that wrote it: written in
@@ -125,14 +125,16 @@ export async function seedPartItemTypeConfig(
  * database carried, say, Task-linked-to-Driven from whichever suite last
  * touched it — and the next run's expectations depended on file order.
  *
- * Capture-then-write, and call the returned `restore()` in `afterAll` *before*
- * `testDb.teardown()`. It puts the original row back, or deletes the row if
- * there was none, and reloads the registry either way.
+ * Call it in `beforeEach`, right after `beginTransaction()`. The rollback is
+ * the undo then, for an interrupted run too, and two suites overriding the same
+ * type take turns on the row. Only the row: `ItemTypeRegistry` keeps what this
+ * loaded, so a later block of the same file that wants the default back reloads
+ * it.
  *
- * This fixes pollution **across runs**. It cannot fix contention *within* one:
- * forks share the database, so two suites overriding the same item type at the
- * same time still race, and a suite that needs a link must seed it itself
- * rather than trusting one another suite left behind.
+ * The returned `restore()` puts the original row back, or deletes the row if
+ * there was none, and reloads the registry either way. Committing the override
+ * and calling that in `afterAll`, *before* `testDb.teardown()`, is for an item
+ * type no other suite has: a run that is stopped never gets there.
  */
 export async function overrideItemTypeConfig(
   db: TestDbInstance,

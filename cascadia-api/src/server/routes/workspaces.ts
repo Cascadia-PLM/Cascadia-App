@@ -10,10 +10,14 @@ import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import { db } from '@/db'
 import { branchItems, designs, items } from '@/db/schema'
 import { BranchService } from '@/services/BranchService'
+import { assertBranchHoldsOwnItems } from '@/services/design-boundary'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { apiHandler, created } from '@/api/handler'
-import { requireBranchAccess, requireDesignAccess } from '@/auth/access'
+import { AccessControlService } from '@/auth/AccessControlService'
+import { requireBranchAccess, requireChangeOrderAccess } from '@/auth/access'
+import { requireDesignUpdateAuthority } from '@/auth/design-authority'
+import { requireKeyScope } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 
 const adapt = tagged('Workspaces')
@@ -108,9 +112,10 @@ app.post(
           summary: 'Create a workspace branch on a design',
         },
       },
-      async ({ body: { designId, workspaceName }, user }) => {
-        // A workspace branch can only be opened on a design the user can access
-        await requireDesignAccess(user.id, designId)
+      async ({ body: { designId, workspaceName }, request, user }) => {
+        // What starting any branch of the design takes: what changing it does
+        await requireKeyScope(request, 'designs', 'update')
+        await requireDesignUpdateAuthority(user.id, designId)
 
         const branch = await BranchService.createWorkspaceBranch(
           designId,
@@ -205,11 +210,11 @@ app.get(
         },
       },
       async ({ params, user }) => {
-        await requireWorkspace(user.id, params.id)
+        const workspace = await requireWorkspace(user.id, params.id)
 
         // COALESCE so a row staged as deleted (currentItemId cleared) still
         // resolves the item it deletes instead of joining to nothing
-        const workspaceItems = await db
+        const rows = await db
           .select({
             id: branchItems.id,
             itemId: branchItems.currentItemId,
@@ -222,6 +227,7 @@ app.get(
             changeType: branchItems.changeType,
             checkedOutBy: branchItems.checkedOutBy,
             checkedOutAt: branchItems.checkedOutAt,
+            designId: items.designId,
           })
           .from(branchItems)
           .leftJoin(
@@ -229,6 +235,32 @@ app.get(
             sql`${items.id} = coalesce(${branchItems.currentItemId}, ${branchItems.baseItemId})`,
           )
           .where(eq(branchItems.branchId, params.id))
+
+        // An item of another design has no business here, and only a database
+        // from an earlier version can hold one. It is listed so that the owner
+        // can take it out, and named only to a reader of its own design.
+        const readable = await AccessControlService.getAccessibleDesignIds(
+          user.id,
+        )
+        const workspaceItems = rows.map(({ designId, ...row }) => {
+          const otherDesign = !!row.itemType && designId !== workspace.designId
+          const withheld =
+            otherDesign &&
+            readable !== null &&
+            !(designId && readable.includes(designId))
+          return withheld
+            ? {
+                ...row,
+                itemId: null,
+                itemNumber: null,
+                itemName: null,
+                itemType: null,
+                revision: null,
+                state: null,
+                otherDesign,
+              }
+            : { ...row, otherDesign }
+        })
 
         return { items: workspaceItems }
       },
@@ -299,6 +331,7 @@ function convertToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
         if (counts.total === 0) {
           throw new ValidationError('Workspace has no items to convert')
         }
+        await assertBranchHoldsOwnItems([workspace.id])
 
         // TODO: route this through `ChangeOrderService.create`, which is the
         // one door for change orders — it takes the designs and refuses to
@@ -384,6 +417,8 @@ function mergeToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
         user,
       }) => {
         const workspace = await requireOwnedWorkspace(user.id, params.id)
+        // The change order is named in the body, so nothing has judged it yet
+        await requireChangeOrderAccess(user.id, changeOrderId)
 
         const changeOrder = await ItemService.findById(changeOrderId)
         if (!changeOrder || changeOrder.itemType !== 'ChangeOrder') {

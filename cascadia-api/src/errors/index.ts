@@ -71,12 +71,16 @@ export class AccountLockedError extends AppError {
  * Thrown when a user lacks permission to perform an action.
  */
 export class PermissionDeniedError extends AppError {
-  constructor(resource: string, action: string, context?: ErrorContext) {
-    super(
-      ErrorCode.PERMISSION_DENIED,
-      `You do not have permission to ${action} ${resource}`,
-      { context: { ...context, resource, operation: action } },
-    )
+  constructor(
+    resource: string,
+    action: string,
+    context?: ErrorContext,
+    /** What to tell the person, where naming the permission explains nothing. */
+    message = `You do not have permission to ${action} ${resource}`,
+  ) {
+    super(ErrorCode.PERMISSION_DENIED, message, {
+      context: { ...context, resource, operation: action },
+    })
   }
 }
 

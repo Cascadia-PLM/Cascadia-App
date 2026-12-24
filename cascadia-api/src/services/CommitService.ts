@@ -17,6 +17,7 @@ import {
 } from '../db/schema'
 import { takeFirst } from '../db/take-first'
 import { NotFoundError, ValidationError } from '../errors'
+import { holdInOrder } from '../items/hold-content'
 import { BranchService } from './BranchService'
 import type { TransactionClient } from '../db'
 
@@ -191,6 +192,15 @@ export class CommitService {
     // Otherwise, create a new transaction.
     const run = outerTx ?? db
     return run.transaction(async (tx) => {
+      // The versions recorded below name their items, which locks them. A
+      // caller that writes the items holds them by now; a commit of its own
+      // takes them here, ahead of the branch (see `items/hold-content.ts`)
+      if (!outerTx) {
+        await holdInOrder(tx, {
+          named: validated.itemChanges.map((change) => change.itemId),
+        })
+      }
+
       // Get the branch inside the transaction, under a row lock. Two things
       // depend on this read seeing the transaction's own state: a branch
       // created by the caller's still-uncommitted transaction (a pool read
@@ -200,20 +210,21 @@ export class CommitService {
       // update.
       //
       // The lock is for the third: `headCommitId` is read here and rewritten at
-      // step 4, and every caller but `saveChanges` opens a plain READ COMMITTED
+      // step 4, and nearly every caller opens a plain READ COMMITTED
       // transaction. Two commits landing on one branch at once both read the
       // same head, both parent on it, and whichever UPDATE runs second wins —
       // leaving the loser's commit row in place but unreachable, because
       // walking parents back from the branch head never visits it. Its item
       // versions disappear from history along with it, and the item rows it
       // stamped with `commitId` point at a commit no longer on the branch.
-      // FOR UPDATE makes the second caller queue behind the first and read the
-      // head that was actually written. Under `saveChanges`' REPEATABLE READ
-      // the loser cannot see that newer row and gets a 40001 instead, which
-      // `handleApiError` already reports as a retryable conflict.
+      // The lock makes the second caller queue behind the first and read the
+      // head that was actually written. Under the REPEATABLE READ of
+      // `saveChanges`, a rebase and a pull the loser cannot see that newer row
+      // and gets a 40001 instead, on which each of them starts again.
       const branch = await BranchService.getByIdForUpdate(
         validated.branchId,
         tx,
+        'no key update',
       )
       if (!branch) {
         throw new NotFoundError('Branch', validated.branchId, {
@@ -342,6 +353,7 @@ export class CommitService {
       const targetBranch = await BranchService.getByIdForUpdate(
         validated.targetBranchId,
         tx,
+        'no key update',
       )
       if (!targetBranch) {
         throw new NotFoundError('Branch', validated.targetBranchId, {
@@ -375,7 +387,7 @@ export class CommitService {
       const itemChangesToRecord =
         validated.itemChanges && validated.itemChanges.length > 0
           ? validated.itemChanges
-          : await this.getBranchChanges(sourceBranch.id)
+          : await this.getBranchChanges(sourceBranch.id, tx)
 
       // Calculate stats
       const stats = itemChangesToRecord.reduce(
@@ -801,20 +813,23 @@ export class CommitService {
    * Get all changes on a branch (relative to its base)
    * Used for merge operations
    */
-  static async getBranchChanges(branchId: string): Promise<
+  static async getBranchChanges(
+    branchId: string,
+    tx?: TransactionClient,
+  ): Promise<
     Array<{
       itemId: string
       changeType: 'added' | 'modified' | 'deleted'
       previousItemId: string | null
     }>
   > {
-    const branch = await BranchService.getById(branchId)
+    const branch = await BranchService.getById(branchId, tx)
     if (!branch) {
       return []
     }
 
     // Get all commits on this branch since base
-    const branchCommits = await db
+    const branchCommits = await (tx ?? db)
       .select()
       .from(commits)
       .where(eq(commits.branchId, branchId))
@@ -831,7 +846,7 @@ export class CommitService {
     >()
 
     for (const commit of branchCommits) {
-      const versions = await db
+      const versions = await (tx ?? db)
         .select({
           itemId: itemVersions.itemId,
           changeType: itemVersions.changeType,

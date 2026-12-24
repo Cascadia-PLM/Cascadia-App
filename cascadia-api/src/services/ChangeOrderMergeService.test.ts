@@ -1636,7 +1636,6 @@ describe('ChangeOrderMergeService', () => {
         changeType: null,
       })
 
-      await CheckoutService.ensureRevisionWorkingCopy(part, branch.id, user.id)
       await CheckoutService.checkout(
         { itemMasterId: part.masterId!, branchId: branch.id },
         user.id,
@@ -2836,6 +2835,31 @@ describe('ChangeOrderMergeService', () => {
 
       await ChangeOrderMergeService.merge(changeOrder.id, user.id)
       expect(await currentRevisionOf(part.masterId)).toBe('A')
+    })
+
+    it('an item with a released version, and none in service, goes on from that version', async () => {
+      // Neither a first release nor one main can tell the revision of
+      const part = await importAtRevision('imp-lapsed', 'C')
+      const { changeOrder } = await editOnChangeOrder(part)
+      const mainBranch = await BranchService.getMainBranch(designId)
+      await testDb.db
+        .update(branchItems)
+        .set({ currentItemId: null })
+        .where(
+          and(
+            eq(branchItems.branchId, mainBranch!.id),
+            eq(branchItems.itemMasterId, part.masterId),
+          ),
+        )
+      await testDb.db
+        .update(items)
+        .set({ isCurrent: false })
+        .where(eq(items.id, part.id))
+
+      const preview = await ChangeOrderMergeService.previewMerge(changeOrder.id)
+      expect(
+        preview.designs.flatMap((d) => d.items).map((i) => i.newRevision),
+      ).toEqual(['D'])
     })
 
     it('a revise affected-item action on an import mints the next revision', async () => {

@@ -37,6 +37,30 @@ export interface FieldConflict {
   baseValue: unknown // Value when branch was created
   ourValue: unknown // Value on our branch
   theirValue: unknown // Value on main/other branch
+  /** On a relationship line: the master of the item the line names. */
+  lineItemMasterId?: string
+}
+
+/**
+ * A relationship line of a revised item, as main has it and as the release
+ * would leave it.
+ */
+export interface ReleaseLineChange {
+  /** Which line: its type, the item it names and where it sits. */
+  line: string
+  /** What main's line says now. */
+  before: string
+  /** What the released one will say; null when the release removes the line. */
+  after: string | null
+  /** The master of the item the line names. */
+  lineItemMasterId?: string
+}
+
+/** A field of a revised item, as main has it and as the release would leave it. */
+export interface ReleaseFieldChange {
+  field: string
+  before: unknown
+  after: unknown
 }
 
 /**
@@ -74,6 +98,8 @@ export interface ItemConflict {
   // Suggested resolution
   suggestedResolution?: 'rebase' | 'merge' | 'manual' | 'coordinate'
   resolutionNotes?: string
+  /** The only answers that settle it, when not every one does. */
+  settledBy?: Array<'keep_theirs' | 'skip'>
 }
 
 /**
@@ -96,9 +122,15 @@ export interface MergeConflict {
   itemId: string
   itemNumber: string
   reason: string
+  /** The design whose branch has it, in a preview across several. */
+  designId?: string
   /** For concurrent modification conflicts */
   mainVersion?: string
   branchBase?: string
   conflictType?:
-    'checkout' | 'concurrent_modification' | 'no_changes' | 'branch_not_found'
+    | 'checkout'
+    | 'concurrent_modification'
+    | 'no_changes'
+    | 'branch_not_found'
+    | 'foreign_item'
 }

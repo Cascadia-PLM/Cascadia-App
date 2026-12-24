@@ -16,6 +16,7 @@ import { apiHandler, parseQuery } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { softwareUpdateSchema } from '@/api/schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import '@/items/registerItemTypes.server'
 
 const adapt = tagged('Software')
@@ -104,6 +105,7 @@ app.put(
         },
       },
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         const sw = await ItemService.update<Software>(
           params.id,
           body as Partial<Software>,

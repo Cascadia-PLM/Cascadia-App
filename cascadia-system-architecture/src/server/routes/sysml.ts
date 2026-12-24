@@ -14,6 +14,7 @@ import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { SysMLSerializer } from '@/sysml'
 import { requireDesignAccess } from '@/auth/access'
+import { requireNamedReach } from '@/auth/item-body-gates'
 import { requirePermission } from '@/auth/server'
 import { getResourceType } from '@/items/item-type-resources'
 import { apiHandler, created, parseQuery } from '@/api/handler'
@@ -195,6 +196,8 @@ app.post(
           getResourceType(itemData.itemType),
           'create',
         )
+
+        await requireNamedReach(user.id, itemData.itemType, itemData)
 
         // Create item on branch. The cast is for `sysmlType` and `metamodel`,
         // which are columns on `items` but not fields on `BaseItem`.

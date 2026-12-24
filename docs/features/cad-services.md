@@ -562,7 +562,7 @@ Jobs are submitted via `JobService.submit()` and tracked in the `jobs` table wit
 
 **`POST /api/v1/files/:fileId/convert`**: Submits a CAD conversion job for an existing vault file. Validates that the file extension is a supported CAD format (`.step`, `.stp`, `.iges`, `.igs`). Accepts optional `meshQuality`, `decompose`, and `targetItemId` parameters. Returns `202 Accepted` with the job ID.
 
-**`POST /api/v1/parts/:id/generate-cad`**: Submits generation for a Manufacture part — `method: "parametric"` with a template and parameters, or `method: "freecad"` for the agent. Returns `201 Created` with the job ID. **`/assess`** asks the LLM whether a template fits; **`/convert`** submits the follow-up STEP-to-STL conversion.
+**`POST /api/v1/parts/:id/generate-cad`**: Submits generation for a Manufacture part — `method: "parametric"` with a template and parameters, or `method: "freecad"` for the agent. Returns `201 Created` with the job ID. **`/assess`** asks the LLM whether a template fits; **`/convert`** submits the follow-up STEP-to-STL conversion. Generating and converting both add a file to the part, so they take what uploading one does: `parts:update`, and a part the caller can edit; the file to convert has to be one they may open.
 
 **`GET`/`POST /api/v1/admin/cad-settings`**: Read and write the AI CAD generation settings (switch, attempt budget, script timeout). **`POST /api/v1/admin/cad-settings/test`**: Run the FreeCAD worker smoke test.
 

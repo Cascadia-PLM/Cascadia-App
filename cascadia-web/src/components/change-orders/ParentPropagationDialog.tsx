@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, ChevronRight, Loader2 } from 'lucide-react'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { leftOutDesignsNote } from './added-items-answer'
+import type { AddedItemsAnswer } from './added-items-answer'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import { changeActionOptionsQuery } from '@/query'
 import {
@@ -191,15 +193,18 @@ export function ParentPropagationDialog({
       }
 
       // Batch add
-      await apiFetch(`/api/v1/change-orders/${changeOrderId}/affected-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: itemsToAdd }),
-      })
+      const answer = await apiFetch<AddedItemsAnswer>(
+        `/api/v1/change-orders/${changeOrderId}/affected-items`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: itemsToAdd }),
+        },
+      )
 
       alert({
         title: 'Items Added',
-        description: `${itemsToAdd.length} item(s) have been added to the change order.`,
+        description: `${itemsToAdd.length} item(s) have been added to the change order.${leftOutDesignsNote(answer)}`,
       })
 
       onSuccess()

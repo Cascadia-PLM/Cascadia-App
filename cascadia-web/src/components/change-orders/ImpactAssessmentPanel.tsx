@@ -93,6 +93,7 @@ export interface ImpactData {
   maxDepth: number
   risks: Array<Risk>
   crossDesignImpacts?: Array<CrossDesignImpact>
+  hasRestricted?: boolean
 }
 
 export interface ImpactAssessmentPanelProps {
@@ -703,6 +704,12 @@ export function ImpactAssessmentPanel({
         impactData.crossDesignImpacts.length > 0 && (
           <CrossDesignImpactCard impacts={impactData.crossDesignImpacts} />
         )}
+      {impactData.hasRestricted && (
+        <p className="text-sm text-fg-muted">
+          This change also reaches designs you have no access to. They are not
+          listed here.
+        </p>
+      )}
 
       {/* Where-Used Hierarchical View */}
       {impactData.whereUsed.length > 0 && (

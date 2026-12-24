@@ -30,6 +30,7 @@ import {
   requireBranchAccess,
   requireDesignAccess,
   requireItemAccess,
+  requireItemsAccess,
 } from '@/auth/access'
 import { apiHandler, created, parseQuery } from '@/api/handler'
 
@@ -202,6 +203,11 @@ app.post(
           await requireBranchOfDesign(params.designId, branchId)
           await requireBranchAccess(user.id, branchId)
         }
+        // Before the service, whose refusals name the element
+        await requireItemsAccess(
+          user.id,
+          input.ends.map((end) => end.elementId),
+        )
         return created(
           await InterfaceService.connect(params.designId, input, user.id, {
             branchId,
@@ -241,7 +247,7 @@ app.post(
         },
       },
       async ({ params, body: { end, branchId }, user }) => {
-        await requireItemAccess(user.id, params.interfaceId)
+        await requireItemsAccess(user.id, [params.interfaceId, end.elementId])
         if (branchId) {
           await requireBranchOfDesign(params.designId, branchId)
           await requireBranchAccess(user.id, branchId)

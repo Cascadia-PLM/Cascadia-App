@@ -26,15 +26,26 @@ import {
 import { CommitGraphService } from '@/services/CommitGraphService'
 import { ProgramService } from '@/services/ProgramService'
 import { BranchService } from '@/services/BranchService'
-import { ItemService } from '@/items/services/ItemService'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { getResourceType } from '@/items/item-type-resources'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
+import { offeredTo, ownersOn } from '@/services/foreign-drafts'
 import { UsageService } from '@/services/UsageService'
 import { VersionResolver } from '@/services/VersionResolver'
-import { ThreadCacheService } from '@/services/ThreadCacheService'
+import { setInDesignStructure } from '@/services/design-structure-writes'
 import { JobService } from '@/jobs/JobService'
-import { requirePermission } from '@/auth/server'
+import {
+  managesDesignsIn,
+  mayCreateDesignIn,
+  requireDesignUpdateAuthority,
+} from '@/auth/design-authority'
+import { requireKeyScope, requirePermission } from '@/auth/server'
 import { likeContains } from '@/db/like-pattern'
-import { requireDesignAccess, requireItemAccess } from '@/auth/access'
+import {
+  requireAccessToRows,
+  requireChangeOrderAccess,
+  requireDesignAccess,
+} from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 import { disabledItemTypes, isItemTypeEnabled } from '@/modules/enablement'
@@ -52,8 +63,6 @@ import {
 } from '@/api/scope-graph'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
-import { RELATIONSHIP_ADDED, RELATIONSHIP_REMOVED } from '@/events'
-import { publishStructureEdges } from '@/items/structure-events'
 import { withholdUnreadableNodes } from '@/items/design-structure-visibility'
 import { paginatedOrderBy } from '@/db/paginated-order'
 import {
@@ -110,10 +119,13 @@ const cloneInputSchema = z.object({
 })
 
 /**
- * A design's own program members with `canManageDesigns` may act on it; anyone
- * else needs the global RBAC permission. Four routes ask exactly this question,
- * and it has to be answerable before a body is parsed, so it lives here rather
- * than as the first four lines of each handler.
+ * Assert the caller may change a design: open it, and then either manage the
+ * designs of its program (`canManageDesigns`) or hold the global RBAC
+ * permission. Neither of those opens a design the caller cannot, and the
+ * member flag widens no API key: it says what the person may do. Every write
+ * to a design asks exactly this question, about each design it names, and it
+ * has to be answerable before a body is parsed, so it lives here rather than
+ * as the first lines of each handler.
  */
 async function requireDesignManageOrPermission(
   designId: string,
@@ -124,11 +136,28 @@ async function requireDesignManageOrPermission(
   const design = await DesignService.getById(designId)
   if (!design) throw new NotFoundError('Design', designId)
 
-  if (design.programId) {
-    const member = await ProgramService.getMember(design.programId, userId)
-    if (member?.canManageDesigns) return
-  }
+  await requireDesignAccess(userId, designId)
+  await requireKeyScope(request, 'designs', action)
+  if (await managesDesignsIn(userId, design.programId)) return
   await requirePermission(request, 'designs', action)
+}
+
+/** Assert the caller, and the key they came with, may create a design here. */
+async function requireDesignCreate(
+  request: Request,
+  userId: string,
+  programId: string | null | undefined,
+) {
+  await requireKeyScope(request, 'designs', 'create')
+  if (await mayCreateDesignIn(userId, programId)) return
+  throw new PermissionDeniedError(
+    'designs',
+    'create',
+    undefined,
+    programId
+      ? 'To create a design in this program you need the "Manage Designs" right there. Someone who manages its team can give it to you.'
+      : 'You cannot create a design outside every program. Choose a program in which you have the "Manage Designs" right.',
+  )
 }
 
 const DESIGN_WORKFLOW_CHANGE_TYPES = [
@@ -197,9 +226,7 @@ async function requireReadableItems(userId: string, itemIds: Array<string>) {
     throw new PermissionDeniedError('item', 'read')
   }
 
-  for (const row of rows) {
-    await requireItemAccess(userId, row)
-  }
+  await requireAccessToRows(userId, rows)
 }
 
 /**
@@ -225,28 +252,17 @@ async function findReferenceOfDesign(designId: string, refId: string) {
 }
 
 /**
- * Assert a BOM line a pull-in would re-point is a line of this design's
- * structure: its parent is one of this design's items. Another design's line
- * is answered as one that does not exist.
+ * What a structure write charges for the items it makes copies of: a read of
+ * each, whose fields the copy carries, and — a copy being a new item of its
+ * type — the permission creating one of that type takes.
  */
-async function requireBomLineOfDesign(
-  designId: string,
-  relationshipId: string,
-) {
-  const line = await db
-    .select({ id: itemRelationships.id })
-    .from(itemRelationships)
-    .innerJoin(items, eq(itemRelationships.sourceId, items.id))
-    .where(
-      and(
-        eq(itemRelationships.id, relationshipId),
-        eq(itemRelationships.relationshipType, 'BOM'),
-        eq(items.designId, designId),
-      ),
-    )
-    .limit(1)
-    .then((r) => r.at(0))
-  if (!line) throw new NotFoundError('ItemRelationship', relationshipId)
+function chargeCopies(request: Request, userId: string) {
+  return async (originals: Array<typeof items.$inferSelect>) => {
+    for (const itemType of new Set(originals.map((item) => item.itemType))) {
+      await requirePermission(request, getResourceType(itemType), 'create')
+    }
+    await requireAccessToRows(userId, originals)
+  }
 }
 
 /**
@@ -520,25 +536,9 @@ app.post(
         },
       },
       async ({ body: data, request, user }) => {
-        // If programId is provided, check user has permission in that program
-        // (canManageDesigns member flag, or the cross-program bypass — this
-        // endpoint used to lack the bypass its sibling create endpoint has).
-        if (data.programId) {
-          const hasBypass = await AccessControlService.hasCrossProgramAccess(
-            user.id,
-          )
-          if (!hasBypass) {
-            const member = await ProgramService.getMember(
-              data.programId,
-              user.id,
-            )
-            if (!member || !member.canManageDesigns) {
-              throw new PermissionDeniedError('designs', 'create')
-            }
-          }
-        } else {
-          // Creating design without program requires global permission
-          await requirePermission(request, 'designs', 'create')
+        await requireDesignCreate(request, user.id, data.programId)
+        if (data.parentDesignId) {
+          await requireDesignUpdateAuthority(user.id, data.parentDesignId)
         }
 
         // Which workflow a design's change orders run is workflow
@@ -770,6 +770,14 @@ app.put(
           params.id,
           body.workflowPolicies,
         )
+        // Out of every program takes `system:manage`. The service asks the
+        // person for it; whether their key covers it can only be asked here.
+        if (body.programId === null) {
+          const current = await DesignService.getById(params.id)
+          if (current?.programId) {
+            await requireKeyScope(request, 'system', 'manage')
+          }
+        }
         const updated = await DesignService.update(params.id, body, user.id)
         return { design: updated }
       },
@@ -783,18 +791,12 @@ app.delete(
   adapt(
     apiHandler<{ id: string }>({}, async ({ params, request, user }) => {
       const { id: designId } = params
-      const design = await DesignService.getById(designId)
-      if (!design) throw new NotFoundError('Design', designId)
-
-      // Check permission
-      if (design.programId) {
-        const member = await ProgramService.getMember(design.programId, user.id)
-        if (!member || !member.canManageDesigns) {
-          await requirePermission(request, 'designs', 'delete')
-        }
-      } else {
-        await requirePermission(request, 'designs', 'delete')
-      }
+      await requireDesignManageOrPermission(
+        designId,
+        request,
+        user.id,
+        'delete',
+      )
 
       await DesignService.archive(designId, user.id)
       return { success: true }
@@ -814,7 +816,7 @@ app.get(
 
       await requireDesignAccess(user.id, designId)
 
-      const [branchList, tagList, programs] = await Promise.all([
+      const [branchList, tagList, programs, program] = await Promise.all([
         DesignService.getBranches(designId).catch((err) => {
           serviceLogger.error(
             { err, designId: designId },
@@ -829,11 +831,20 @@ app.get(
           )
           return []
         }),
-        ProgramService.listAll().catch((err) => {
+        AccessControlService.getAccessiblePrograms(user.id).catch((err) => {
           serviceLogger.error({ err }, 'Failed to fetch programs')
           return []
         }),
+        design.programId ? ProgramService.getById(design.programId) : null,
       ])
+
+      // What the page's program picker shows, of the programs the reader has.
+      // The rest of a program's row is `GET /programs`, for its own members.
+      const listed = ({ id, code, name }: (typeof programs)[number]) => ({
+        id,
+        code,
+        name,
+      })
 
       const defaultBranch = await DesignService.getDefaultBranch(
         designId,
@@ -844,10 +855,6 @@ app.get(
         )
         return null
       })
-
-      const program = design.programId
-        ? programs.find((p: { id: string }) => p.id === design.programId)
-        : null
 
       let parentDesign: { id: string; code: string; name: string } | null = null
       if (design.parentDesignId) {
@@ -863,12 +870,12 @@ app.get(
         design: {
           ...design,
           defaultBranch,
-          program,
+          program: program ? listed(program) : null,
           parentDesign,
         },
         branches: branchList,
         tags: tagList,
-        programs,
+        programs: programs.map(listed),
       }
     }),
   ),
@@ -901,32 +908,44 @@ app.get(
 )
 
 // POST /api/designs/:id/branches
+//
+// A branch is where a design is changed, so starting one takes what changing
+// the design takes, whichever kind it is.
 app.post(
   '/:id/branches',
   adapt(
     apiHandler<{ id: string }, z.infer<typeof createBranchSchema>>(
       {
-        access: async ({ params, user }) => {
-          const design = await DesignService.getById(params.id)
-          if (!design) throw new NotFoundError('Design', params.id)
-          await requireDesignAccess(user.id, params.id)
-        },
+        access: ({ params, request, user }) =>
+          requireDesignManageOrPermission(
+            params.id,
+            request,
+            user.id,
+            'update',
+          ),
         body: createBranchSchema,
       },
-      async ({ params, body: data, user }) => {
+      async ({ params, body: data, request, user }) => {
         const designId = params.id
 
         // The discriminated union already guarantees each arm's own fields;
         // three sequential "X is required for Y branches" throws are gone.
         let branch
         switch (data.branchType) {
-          case 'eco':
-            branch = await BranchService.createChangeOrderBranch(
-              designId,
+          case 'eco': {
+            // A design's branch of a change order is the design being on that
+            // change order: the same act as `POST /change-orders/:id/designs`,
+            // held to the same gates and written by the same method.
+            await requirePermission(request, 'change_orders', 'update')
+            await requireChangeOrderAccess(user.id, data.changeOrderItemId)
+            const link = await ChangeOrderService.addDesign(
               data.changeOrderItemId,
+              designId,
               user.id,
             )
+            branch = await BranchService.getById(link.branchId!)
             break
+          }
 
           case 'workspace':
             branch = await BranchService.createWorkspaceBranch(
@@ -958,7 +977,7 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof cloneInputSchema>>(
       { body: cloneInputSchema },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
         const { id: designId } = params
         // Validate source design exists
         const sourceDesign = await DesignService.getById(designId)
@@ -974,21 +993,8 @@ app.post(
         // Determine target program
         const targetProgramId = input.programId ?? sourceDesign.programId
 
-        // Check create permission in target program
-        if (targetProgramId) {
-          const hasBypass = await AccessControlService.hasCrossProgramAccess(
-            user.id,
-          )
-          if (!hasBypass) {
-            const member = await ProgramService.getMember(
-              targetProgramId,
-              user.id,
-            )
-            if (!member || !member.canManageDesigns) {
-              throw new PermissionDeniedError('design', 'create')
-            }
-          }
-        }
+        // The clone is a new design there
+        await requireDesignCreate(request, user.id, targetProgramId)
 
         // Check for duplicate code
         const existing = await DesignService.getByCode(input.code)
@@ -1063,8 +1069,8 @@ app.post(
   '/:id/cross-references',
   adapt(
     apiHandler<{ id: string }, z.infer<typeof pullInCrossReferenceSchema>>(
-      { body: pullInCrossReferenceSchema },
-      async ({ body, params, user }) => {
+      { permission: ['parts', 'update'], body: pullInCrossReferenceSchema },
+      async ({ body, params, request, user }) => {
         const { id: designId } = params
         const design = await DesignService.getById(designId)
         if (!design) {
@@ -1081,8 +1087,6 @@ app.post(
           parentBomRelationshipId,
         } = body
 
-        // Everything is checked before anything is written, the reference's
-        // removal included, so a refused pull-in leaves the design as it was.
         if (branchId) {
           await requireBranchOfDesign(designId, branchId)
         }
@@ -1104,231 +1108,22 @@ app.post(
           throw new ValidationError('No items to pull in')
         }
 
-        // Each chain item becomes a usage copy carrying its fields, so each
-        // one is read.
+        // Ahead of any other look at them, so an unknown id is answered as an
+        // unreadable one is.
         await requireReadableItems(user.id, chainItemIds)
 
-        // Fetch all chain items and assert IDs exist (items from DB always have IDs)
-        const chainItems = await Promise.all(
-          chainItemIds.map(async (id: string) => {
-            const item = await ItemService.findById(id)
-            if (!item || !item.id) throw new NotFoundError('Item', id)
-            return item
-          }),
+        const result = await UsageService.pullInChain(
+          {
+            designId,
+            itemIds: chainItemIds,
+            branchId,
+            referenceId: reference?.id,
+            parentLineId: parentBomRelationshipId,
+            suffixItemNumber,
+          },
+          user.id,
+          { authorize: chargeCopies(request, user.id) },
         )
-
-        if (parentBomRelationshipId) {
-          await requireBomLineOfDesign(designId, parentBomRelationshipId)
-        }
-
-        if (reference) {
-          await CrossDesignReferenceService.pullInReference(
-            reference.id,
-            branchId || null,
-            user.id,
-          )
-        }
-
-        const result = await db.transaction(async (tx) => {
-          const targetMainBranch = await BranchService.getMainBranch(designId)
-          if (!targetMainBranch) {
-            throw new ValidationError('Target design has no main branch')
-          }
-
-          // Create usage copies for each item in the chain
-          const usageCopyMap = new Map<string, string>() // originalItemId -> usageCopyId
-          const createdUsages: Array<{ id: string; masterId: string }> = []
-
-          for (const chainItem of chainItems) {
-            // Check if a usage already exists for this item in this design
-            const existingUsages = await UsageService.getUsagesOfDefinition(
-              chainItem.id,
-              {
-                designId: designId,
-              },
-            )
-
-            if (existingUsages.length > 0) {
-              // Safe: guarded by existingUsages.length > 0
-              usageCopyMap.set(chainItem.id, existingUsages[0]!.id)
-            } else {
-              const overrides: { itemNumber?: string } = {}
-              if (suffixItemNumber && design.code) {
-                overrides.itemNumber = `${chainItem.itemNumber}-${design.code}`
-              }
-
-              const usageResult = await UsageService.createUsage(
-                {
-                  definitionId: chainItem.id,
-                  targetDesignId: designId,
-                  // The topmost chain item replaces a cross-design root, so
-                  // it is a top-level part of this design — unless a native
-                  // parent's BOM line is being re-pointed at it, in which
-                  // case it arrives as that parent's child. The rest of the
-                  // chain hangs under it either way.
-                  inDesignStructure:
-                    chainItem.id === chainItemIds[0] &&
-                    !parentBomRelationshipId,
-                  ...(overrides.itemNumber ? { overrides } : {}),
-                },
-                user.id,
-                tx,
-              )
-
-              usageCopyMap.set(chainItem.id, usageResult.usage.id)
-              createdUsages.push(usageResult.usage)
-
-              await tx.insert(branchItems).values({
-                branchId: targetMainBranch.id,
-                itemMasterId: usageResult.usage.masterId,
-                currentItemId: usageResult.usage.id,
-                baseItemId: usageResult.usage.id,
-                changeType: null,
-              })
-            }
-          }
-
-          let relationshipsCreated = 0
-          const copiedEdges: Array<typeof itemRelationships.$inferSelect> = []
-          const chainItemIdSet = new Set(chainItemIds)
-
-          // Find all BOM relationships between chain items (handles any topology: linear, star, etc.)
-          const intraChainRels = await db
-            .select()
-            .from(itemRelationships)
-            .where(
-              and(
-                inArray(itemRelationships.sourceId, chainItemIds),
-                inArray(itemRelationships.targetId, chainItemIds),
-                eq(itemRelationships.relationshipType, 'BOM'),
-              ),
-            )
-
-          for (const rel of intraChainRels) {
-            const parentUsageId = usageCopyMap.get(rel.sourceId)
-            const childUsageId = usageCopyMap.get(rel.targetId)
-            if (parentUsageId && childUsageId) {
-              const copied = await tx
-                .insert(itemRelationships)
-                .values({
-                  sourceId: parentUsageId,
-                  targetId: childUsageId,
-                  relationshipType: rel.relationshipType,
-                  quantity: rel.quantity,
-                  findNumber: rel.findNumber,
-                  referenceDesignator: rel.referenceDesignator,
-                  metadata: rel.metadata,
-                  option: rel.option,
-                  targetMakeCode: rel.targetMakeCode,
-                  isComposite: rel.isComposite,
-                  isDirected: rel.isDirected,
-                  multiplicityLower: rel.multiplicityLower,
-                  multiplicityUpper: rel.multiplicityUpper,
-                  usageAttributes: rel.usageAttributes,
-                  createdBy: user.id,
-                  modifiedBy: user.id,
-                })
-                .returning()
-              copiedEdges.push(...copied)
-              relationshipsCreated++
-            }
-          }
-
-          // For each chain item, create BOM rels from its usage copy to non-chain children
-          // (these point to the original external items, not usage copies)
-          for (const chainItemId of chainItemIds) {
-            const usageId = usageCopyMap.get(chainItemId)!
-
-            const allChildRels = await db
-              .select()
-              .from(itemRelationships)
-              .where(
-                and(
-                  eq(itemRelationships.sourceId, chainItemId),
-                  eq(itemRelationships.relationshipType, 'BOM'),
-                ),
-              )
-
-            for (const rel of allChildRels) {
-              // Skip children that are part of the chain (already handled above)
-              if (chainItemIdSet.has(rel.targetId)) continue
-
-              const copied = await tx
-                .insert(itemRelationships)
-                .values({
-                  sourceId: usageId,
-                  targetId: rel.targetId,
-                  relationshipType: rel.relationshipType,
-                  quantity: rel.quantity,
-                  findNumber: rel.findNumber,
-                  referenceDesignator: rel.referenceDesignator,
-                  metadata: rel.metadata,
-                  option: rel.option,
-                  targetMakeCode: rel.targetMakeCode,
-                  isComposite: rel.isComposite,
-                  isDirected: rel.isDirected,
-                  multiplicityLower: rel.multiplicityLower,
-                  multiplicityUpper: rel.multiplicityUpper,
-                  usageAttributes: rel.usageAttributes,
-                  createdBy: user.id,
-                  modifiedBy: user.id,
-                })
-                .returning()
-              copiedEdges.push(...copied)
-              relationshipsCreated++
-            }
-          }
-
-          // If parentBomRelationshipId provided, update that BOM rel to point to
-          // the topmost chain item's usage copy
-          if (parentBomRelationshipId) {
-            // Safe: chainItemIds is non-empty (validated above)
-            const topmostUsageId = usageCopyMap.get(chainItemIds[0]!)
-            if (topmostUsageId) {
-              const [before] = await tx
-                .select()
-                .from(itemRelationships)
-                .where(eq(itemRelationships.id, parentBomRelationshipId))
-              const [repointed] = await tx
-                .update(itemRelationships)
-                .set({
-                  targetId: topmostUsageId,
-                  modifiedBy: user.id,
-                })
-                .where(eq(itemRelationships.id, parentBomRelationshipId))
-                .returning()
-              // The parent's line now points at a different master, which to
-              // a structure consumer is a line removed and a line added; its
-              // own properties did not change, so `relationship.updated`
-              // would say the wrong thing. Same relationship id on both.
-              if (before && repointed) {
-                await publishStructureEdges(tx, RELATIONSHIP_REMOVED, [
-                  { edge: before, actorId: user.id },
-                ])
-                copiedEdges.push(repointed)
-              }
-              relationshipsCreated++
-            }
-          }
-
-          // Every line this pull-in wrote, recorded as a person's structure
-          // edits: it brings structure into this design the way adding each
-          // line by hand would.
-          await publishStructureEdges(
-            tx,
-            RELATIONSHIP_ADDED,
-            copiedEdges.map((edge) => ({ edge, actorId: user.id })),
-          )
-
-          return { items: createdUsages, relationshipsCreated }
-        })
-
-        // Each usage begins a thread of its own, and its definition's gains
-        // a usage.
-        ThreadCacheService.invalidateForItemsSoon([
-          ...chainItemIds,
-          ...result.items.map((row) => row.id),
-        ])
 
         return {
           pulledIn: true,
@@ -1345,7 +1140,7 @@ app.put(
   '/:id/cross-references',
   adapt(
     apiHandler<{ id: string }, z.infer<typeof createCrossReferenceSchema>>(
-      { body: createCrossReferenceSchema },
+      { permission: ['parts', 'update'], body: createCrossReferenceSchema },
       async ({ body, params, user }) => {
         const { id: designId } = params
         const design = await DesignService.getById(designId)
@@ -1382,38 +1177,41 @@ app.put(
 app.delete(
   '/:id/cross-references',
   adapt(
-    apiHandler<{ id: string }>({}, async ({ request, params, user }) => {
-      const { id: designId } = params
-      const design = await DesignService.getById(designId)
-      if (!design) {
-        throw new NotFoundError('Design', designId)
-      }
+    apiHandler<{ id: string }>(
+      { permission: ['parts', 'update'] },
+      async ({ request, params, user }) => {
+        const { id: designId } = params
+        const design = await DesignService.getById(designId)
+        if (!design) {
+          throw new NotFoundError('Design', designId)
+        }
 
-      await requireDesignAccess(user.id, designId)
+        await requireDesignAccess(user.id, designId)
 
-      const url = new URL(request.url, 'http://localhost')
-      const refId = url.searchParams.get('refId')
-      const branchId = url.searchParams.get('branch')
+        const url = new URL(request.url, 'http://localhost')
+        const refId = url.searchParams.get('refId')
+        const branchId = url.searchParams.get('branch')
 
-      if (!refId) {
-        throw new ValidationError('refId query parameter is required')
-      }
+        if (!refId) {
+          throw new ValidationError('refId query parameter is required')
+        }
 
-      if (branchId) {
-        await requireBranchOfDesign(designId, branchId)
-      }
-      if (!(await findReferenceOfDesign(designId, refId))) {
-        throw new NotFoundError('CrossDesignReference', refId)
-      }
+        if (branchId) {
+          await requireBranchOfDesign(designId, branchId)
+        }
+        if (!(await findReferenceOfDesign(designId, refId))) {
+          throw new NotFoundError('CrossDesignReference', refId)
+        }
 
-      await CrossDesignReferenceService.removeReference(
-        refId,
-        branchId,
-        user.id,
-      )
+        await CrossDesignReferenceService.removeReference(
+          refId,
+          branchId,
+          user.id,
+        )
 
-      return { success: true }
-    }),
+        return { success: true }
+      },
+    ),
   ),
 )
 
@@ -1618,7 +1416,7 @@ app.get(
       // Parse version context params
       const tagId = url.searchParams.get('tag')
       const commitId = url.searchParams.get('commit')
-      // Note: branch param available via url.searchParams.get('branch') for future use
+      const branchId = url.searchParams.get('branch')
 
       // Resolved below without asking whose they are, as on GET /:id/structure.
       if (tagId) await requireTagOfDesign(designId, tagId)
@@ -1665,10 +1463,16 @@ app.get(
 
         total = historicalResult.total
       } else {
-        // Build query conditions for current/branch view
+        // Build query conditions for current/branch view: what main has, and
+        // on a branch the items created there. Another branch's are not in the
+        // design yet, and nothing here may be picked that cannot be used.
         const conditions = [
           eq(items.designId, designId),
-          eq(items.isCurrent, true),
+          offeredTo(
+            branchId
+              ? ownersOn(await requireBranchOfDesign(designId, branchId))
+              : new Set(),
+          ),
         ]
 
         if (hiddenTypes.length > 0) {
@@ -1740,6 +1544,8 @@ const designItemAddSchema = z.object({
   mode: z.enum(['usage_copy', 'cross_design_ref']).default('usage_copy'),
   suffixItemNumber: z.boolean().optional(),
   branchId: z.string().uuid().optional(),
+  /** Goes with each copy a change order lists, as its change description. */
+  changeDescription: z.string().max(10000).optional(),
 })
 
 // POST /api/designs/:id/items
@@ -1747,8 +1553,8 @@ app.post(
   '/:id/items',
   adapt(
     apiHandler<{ id: string }, z.infer<typeof designItemAddSchema>>(
-      { body: designItemAddSchema },
-      async ({ params, user, body }) => {
+      { permission: ['parts', 'update'], body: designItemAddSchema },
+      async ({ params, request, user, body }) => {
         const { id: designId } = params
         const design = await DesignService.getById(designId)
         if (!design) {
@@ -1757,7 +1563,8 @@ app.post(
 
         await requireDesignAccess(user.id, designId)
 
-        const { itemId, suffixItemNumber, mode, branchId } = body
+        const { itemId, suffixItemNumber, mode, branchId, changeDescription } =
+          body
 
         if (branchId) {
           await requireBranchOfDesign(designId, branchId)
@@ -1765,12 +1572,6 @@ app.post(
         // Ahead of the existence lookup, so an unknown id is answered as an
         // unreadable one is.
         await requireReadableItems(user.id, [itemId])
-
-        // Verify the root item exists
-        const rootItem = await ItemService.findById(itemId)
-        if (!rootItem) {
-          throw new NotFoundError('Item', itemId)
-        }
 
         // Cross-design reference mode: a lightweight link instead of a copy
         if (mode === 'cross_design_ref') {
@@ -1800,17 +1601,11 @@ app.post(
             targetDesignId: designId,
             suffixItemNumber,
             branchId,
+            changeDescription,
           },
           user.id,
-          {
-            // The body names the root; the copy takes its whole BOM subtree,
-            // and every item in it becomes a usage carrying its fields.
-            authorize: async (subtree) => {
-              for (const item of subtree) {
-                await requireItemAccess(user.id, item)
-              }
-            },
-          },
+          // The body names the root; the copy takes its whole BOM subtree.
+          { authorize: chargeCopies(request, user.id) },
         )
 
         return {
@@ -1822,59 +1617,57 @@ app.post(
   ),
 )
 
-// DELETE /api/designs/:id/items
+// DELETE /api/designs/:id/items — take a part off the top level of the
+// structure. It stays in the design, among the parts outside the structure.
 app.delete(
   '/:id/items',
   adapt(
-    apiHandler<{ id: string }>({}, async ({ request, params, user }) => {
-      const { id: designId } = params
-      const design = await DesignService.getById(designId)
-      if (!design) {
-        throw new NotFoundError('Design', designId)
-      }
+    apiHandler<{ id: string }>(
+      { permission: ['parts', 'update'] },
+      async ({ request, params, user }) => {
+        const { id: designId } = params
+        const design = await DesignService.getById(designId)
+        if (!design) {
+          throw new NotFoundError('Design', designId)
+        }
 
-      await requireDesignAccess(user.id, designId)
+        await requireDesignAccess(user.id, designId)
 
-      // Get item ID from query params
-      const url = new URL(request.url, 'http://localhost')
-      const itemId = url.searchParams.get('itemId')
+        const url = new URL(request.url, 'http://localhost')
+        const itemId = url.searchParams.get('itemId')
 
-      if (!itemId) {
-        throw new ValidationError('itemId query parameter is required')
-      }
+        if (!itemId) {
+          throw new ValidationError('itemId query parameter is required')
+        }
 
-      // Verify the item exists and belongs to this design
-      const item = await ItemService.findById(itemId)
-      if (!item) {
-        throw new NotFoundError('Item', itemId)
-      }
+        await setInDesignStructure(
+          {
+            designId,
+            itemId,
+            branchId: url.searchParams.get('branch'),
+            inDesignStructure: false,
+          },
+          user.id,
+        )
 
-      if (item.designId !== designId) {
-        throw new ValidationError('Item does not belong to this design')
-      }
-
-      // Remove from structure by setting inDesignStructure = false
-      // The item remains in the design but moves to the orphan list
-      await db
-        .update(items)
-        .set({
-          inDesignStructure: false,
-          modifiedBy: user.id,
-          modifiedAt: new Date(),
-        })
-        .where(eq(items.id, itemId))
-
-      return { success: true }
-    }),
+        return { success: true }
+      },
+    ),
   ),
 )
+
+/** Body of PATCH /designs/:id/items — put a part on the top level. */
+const designItemDesignateSchema = z.object({
+  itemId: z.string().uuid(),
+  branchId: z.string().uuid().nullish(),
+})
 
 // PATCH /api/designs/:id/items
 app.patch(
   '/:id/items',
   adapt(
-    apiHandler<{ id: string }, { itemId: string }>(
-      { body: z.object({ itemId: z.string().uuid() }) },
+    apiHandler<{ id: string }, z.infer<typeof designItemDesignateSchema>>(
+      { permission: ['parts', 'update'], body: designItemDesignateSchema },
       async ({ body, params, user }) => {
         const { id: designId } = params
         const design = await DesignService.getById(designId)
@@ -1884,27 +1677,15 @@ app.patch(
 
         await requireDesignAccess(user.id, designId)
 
-        const { itemId } = body
-
-        // Verify the item exists and belongs to this design
-        const item = await ItemService.findById(itemId)
-        if (!item) {
-          throw new NotFoundError('Item', itemId)
-        }
-
-        if (item.designId !== designId) {
-          throw new ValidationError('Item does not belong to this design')
-        }
-
-        // Add back to structure by setting inDesignStructure = true
-        await db
-          .update(items)
-          .set({
+        await setInDesignStructure(
+          {
+            designId,
+            itemId: body.itemId,
+            branchId: body.branchId,
             inDesignStructure: true,
-            modifiedBy: user.id,
-            modifiedAt: new Date(),
-          })
-          .where(eq(items.id, itemId))
+          },
+          user.id,
+        )
 
         return { success: true }
       },
@@ -1964,7 +1745,9 @@ app.post(
 
         const { designId } = body
 
-        // Verify the design to be added exists and is in the same program
+        // Ahead of the lookup, so an id that names nothing is answered as a
+        // design the caller cannot open is
+        await requireDesignAccess(user.id, designId)
         const designToAdd = await DesignService.getById(designId)
         if (!designToAdd) {
           throw new ValidationError('Design not found', undefined, {
@@ -1972,7 +1755,8 @@ app.post(
           })
         }
 
-        // Use setParent which handles validation
+        // setParent asks of both designs what the gate above asked of the
+        // family, and holds them to the same program
         const updated = await DesignService.setParent(
           designId,
           familyDesignId,
@@ -1996,18 +1780,12 @@ app.delete(
         throw new NotFoundError('Design', familyDesignId)
       }
 
-      // Check permission
-      if (familyDesign.programId) {
-        const member = await ProgramService.getMember(
-          familyDesign.programId,
-          user.id,
-        )
-        if (!member || !member.canManageDesigns) {
-          await requirePermission(request, 'designs', 'update')
-        }
-      } else {
-        await requirePermission(request, 'designs', 'update')
-      }
+      await requireDesignManageOrPermission(
+        familyDesignId,
+        request,
+        user.id,
+        'update',
+      )
 
       // Get designId from query params or body
       const url = new URL(request.url, 'http://localhost')
@@ -2021,7 +1799,8 @@ app.delete(
         )
       }
 
-      // Verify the design exists and is a child of this family
+      // Verify the caller can open the design and it is a child of this family
+      await requireDesignAccess(user.id, designId)
       const childDesign = await DesignService.getById(designId)
       if (!childDesign) {
         throw new ValidationError('Design not found', undefined, {
@@ -2039,7 +1818,7 @@ app.delete(
         )
       }
 
-      // Remove from family
+      // Remove from family — an edit of the member too, which it charges
       await DesignService.removeFromFamily(designId, user.id)
 
       return new Response(null, { status: 204 })
@@ -2979,11 +2758,16 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof tagCreateSchema>>(
       {
-        // Cross-program authority, or program admin/lead, can tag a design.
-        access: async ({ params, user }) => {
+        // Cross-program authority, or program admin/lead, can tag a design. In
+        // no program there is no such role to hold: `designs:update` decides.
+        access: async ({ params, request, user }) => {
           const design = await DesignService.getById(params.id)
           if (!design) throw new NotFoundError('Design', params.id)
-          if (!design.programId) return
+          if (!design.programId) {
+            await requirePermission(request, 'designs', 'update')
+            return
+          }
+          await requireKeyScope(request, 'designs', 'update')
           if (await AccessControlService.hasCrossProgramAccess(user.id)) return
 
           const role = await ProgramService.getUserRole(

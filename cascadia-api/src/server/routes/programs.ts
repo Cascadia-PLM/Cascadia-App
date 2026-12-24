@@ -11,6 +11,7 @@ import {
   moduleVisibleItemsCondition,
 } from '@/modules/visibility'
 import {
+  PROGRAM_HOLDS_DESIGNS,
   ProgramService,
   memberAddSchema,
   memberUpdateSchema,
@@ -49,8 +50,8 @@ const app = new Hono()
  * A program admin or a `programs:update` holder edits a program; neither may
  * decide how much of its released baseline a protected main guards. Passed to
  * the service as a callback so it runs only when the stored scope would
- * actually change, inside the write's transaction — an ordinary edit that
- * echoes the current scope back needs nothing extra.
+ * actually change — an ordinary edit that echoes the current scope back needs
+ * nothing extra.
  */
 function branchProtectionScopeAuthority(request: Request) {
   return {
@@ -337,7 +338,17 @@ app.delete(
         await requirePermission(request, 'programs', 'delete')
       }
 
-      await ProgramService.delete(params.id)
+      await ProgramService.delete(params.id, {
+        userId: user.id,
+        authorizeOpeningDesigns: async () => {
+          await requirePermission(
+            request,
+            'system',
+            'manage',
+            PROGRAM_HOLDS_DESIGNS,
+          )
+        },
+      })
       return { success: true }
     }),
   ),

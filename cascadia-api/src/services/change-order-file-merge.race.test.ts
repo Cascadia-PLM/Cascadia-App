@@ -33,6 +33,7 @@ import {
 import { and, eq } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { OptionApplicability } from '@cascadia/commons/types/variants'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { branchItems, changeOrderDesigns, vaultFiles } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
@@ -412,7 +413,7 @@ describe('files of a part that two change orders release in turn', () => {
       // The upload lands on the old revision's own row and stays on it, so the
       // version both started from has the file by now and B never did.
       await open(b, { description: 'described by B' })
-      await checkOut(a)
+      await checkOutShared(a.branchId, part, userId)
       await upload(part.id, 'a.pdf', 'from A', { order: a })
       await open(a, { name: 'Bracket by A' })
       await release(a)
@@ -607,8 +608,29 @@ describe('files of a part that two change orders release in turn', () => {
       expect(await historyOnMain()).toContain('bracket.step: by B')
     })
 
-    it('can be answered file by file', async () => {
-      await resolve(b, 'keep_ours', { 'File notes.txt': 'theirs' })
+    it('can be answered file by file, once every file has an answer', async () => {
+      const before = await on(b)
+      const [half] = await ChangeOrderService.resolveConflicts(
+        b.id,
+        [
+          {
+            itemId: part.masterId,
+            resolution: 'keep_ours',
+            fieldResolutions: { 'File notes.txt': 'theirs' },
+          },
+        ],
+        userId,
+      )
+      expect(half).toMatchObject({
+        success: false,
+        error: expect.stringContaining('File bracket.step') as string,
+      })
+      expect(await on(b)).toEqual(before)
+
+      await resolve(b, 'keep_ours', {
+        'File notes.txt': 'theirs',
+        'File bracket.step': 'ours',
+      })
       await release(b)
 
       expect(await onMain()).toEqual([
@@ -999,7 +1021,7 @@ describe('files of a part that two change orders release in turn', () => {
     await upload(part.id, 'drawing.pdf', 'drawing')
     await open(a, { name: 'Bracket by A' })
     // B has not saved, so it is still on the row the stamp goes on.
-    await checkOut(b)
+    await checkOutShared(b.branchId, part, userId)
     await release(a)
     await stamp('drawing.pdf')
 
@@ -1024,7 +1046,7 @@ describe('files of a part that two change orders release in turn', () => {
   it('does not release the stamp when the stamped row was copied', async () => {
     await upload(part.id, 'drawing.pdf', 'drawing')
     await open(a, { name: 'Bracket by A' })
-    await checkOut(b)
+    await checkOutShared(b.branchId, part, userId)
     await release(a)
     await stamp('drawing.pdf')
     await open(b, { description: 'described by B' })

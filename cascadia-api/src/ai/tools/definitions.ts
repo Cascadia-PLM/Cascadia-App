@@ -238,6 +238,10 @@ Each child includes quantity and find number from the BOM relationship.`,
 // get_where_used - Find parent assemblies that use an item
 // ============================================================================
 
+const WITHHELD_ASSEMBLIES =
+  'True when assemblies in programs the user cannot open also use the item. ' +
+  'They are not listed or counted here; say so when reporting the result.'
+
 export const getWhereUsedDef = toolDefinition({
   name: 'get_where_used',
   description: `Find all parent assemblies that use a specific item (reverse BOM query).
@@ -274,6 +278,7 @@ Includes cross-design references - shows if the item is used in other designs.`,
       }),
     ),
     totalUsages: z.number(),
+    hasRestricted: z.boolean().describe(WITHHELD_ASSEMBLIES),
     dialog: dialogOutputField,
   }),
 })
@@ -317,6 +322,7 @@ Provides risk assessment with severity levels (low, medium, high, critical).`,
         state: z.string(),
       }),
     ),
+    hasRestricted: z.boolean().describe(WITHHELD_ASSEMBLIES),
     relatedDocuments: z
       .array(
         z.object({

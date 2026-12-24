@@ -5,12 +5,12 @@ import { Hono } from 'hono'
 import { tagged } from '../adapter'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import { ItemService } from '@/items/services/ItemService'
-import { AccessControlService } from '@/auth/AccessControlService'
-import { NotFoundError, PermissionDeniedError } from '@/errors'
+import { NotFoundError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { issueUpdateSchema } from '@/api/schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -50,25 +50,15 @@ app.put(
       // Issue interface spells as an absent optional; both the service and the
       // type handler read null as "clear the column".
       async ({ params, body, user }) => {
-        const changes = body as Partial<Issue>
-
-        // Setting the program is a write *into* the destination program: the
-        // `access` gate above answered for the issue where it sits now, not
-        // for where it is being moved to. Clearing it needs no such check —
-        // that only narrows the row's reach, to cross-program authority.
-        if (
-          changes.programId &&
-          !(await AccessControlService.canAccessProgram(
-            user.id,
-            changes.programId,
-          ))
-        ) {
-          throw new PermissionDeniedError('program issues', 'update')
-        }
+        // The `access` gate above answered for the issue where it sits now,
+        // not for the program and the designs it is being filed under, nor
+        // for the items it names. Clearing one needs no such check: that only
+        // narrows the row's reach, to cross-program authority.
+        await requireNamedReachOnItem(user.id, params.id, body)
 
         const issue = await ItemService.update<Issue>(
           params.id,
-          changes,
+          body as Partial<Issue>,
           user.id,
         )
         return { issue }

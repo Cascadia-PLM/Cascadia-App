@@ -121,7 +121,7 @@ When a ChangeOrder is created and affected items are added:
 2. For each affected item with a design, `BranchService.getOrCreateChangeOrderBranch()`:
    - Creates an `eco/{ECO-number}` branch pointing to main's current HEAD
    - Records the association in `changeOrderDesigns` (which designs this change order affects)
-   - If the affected item is Released and the action is `revise`, creates a working copy on the change-order branch
+   - If the affected item is Released and the action is `revise`, creates a working copy on the change-order branch. An item listed for its first release gets one when it is checked out
 
 ```
 BEFORE:
@@ -132,7 +132,7 @@ AFTER:
   main:         ───C0───C1───C2───C3 (HEAD)
                                   /
   eco/ECO-001:                  C3 (base = C3, head = C3)
-                               branchItem: P-1001 (changeType: null)
+                               branchItem: P-1001 (changeType: modified)
 ```
 
 ### Phase 2: Checkout and Editing
@@ -147,15 +147,16 @@ When a user edits an item on the change-order branch:
 1. **Checkout**: `CheckoutService.checkout(itemMasterId, branchId, userId)`
    - Finds or creates a `branchItem` record
    - Sets `checkedOutBy` and `checkedOutAt` (prevents concurrent editing)
+   - Creates the branch's working copy when it has none: a **new `items` row**
+     (new `id`, same `masterId`, branch-scoped working revision) with main's
+     fields, lines and files, for a draft as for a released item. Nothing on a
+     branch is written to a row main also holds
+   - Answers with the record; its `currentItemId` is the row to edit
 
 2. **Save changes**: `CheckoutService.saveChanges()`
-   - On the first save, creates a **new `items` row** with the modified fields
-     (new `id`, same `masterId`, branch-scoped working revision). Later saves
-     edit that working copy in place -- inserting a row per save would collide
+   - Edits that working copy in place -- inserting a row per save would collide
      on the items unique constraint
    - Computes field-level diffs via `computeFieldChanges(oldItem, newItem)`
-   - Updates `branchItem.currentItemId` to point to the new version
-   - Sets `branchItem.changeType = 'modified'`
    - Creates a commit via `CommitService.create()`
    - Records changes in `itemFieldChanges` for audit trail
 
@@ -256,12 +257,12 @@ No data duplication for unmodified items. The branch stores only deltas.
 
 ### Version Resolution Methods
 
-| Method                                   | Context                          | Behavior                                                  |
-| ---------------------------------------- | -------------------------------- | --------------------------------------------------------- |
-| `getReleasedVersion(masterId, designId)` | Main branch                      | Walks commit history to find latest version at HEAD       |
-| `getWorkingVersion(masterId, branchId)`  | Change-order or workspace branch | Checks `branchItems` first, falls back to main            |
-| `getBranchItems(branchId, filters)`      | Full BOM for a branch            | Merges main + branch overrides transparently              |
-| `getItemAtCommit(masterId, commitId)`    | Time-travel                      | Walks ancestor commits to find version at a point in time |
+| Method                                   | Context                          | Behavior                                               |
+| ---------------------------------------- | -------------------------------- | ------------------------------------------------------ |
+| `getReleasedVersion(masterId, designId)` | Main branch                      | Walks commit history to find latest version at HEAD    |
+| `getWorkingVersion(masterId, branchId)`  | Change-order or workspace branch | Checks `branchItems` first, falls back to main         |
+| `getBranchItems(branchId, filters)`      | Full BOM for a branch            | Merges main + branch overrides transparently           |
+| `getItemAtCommit(masterId, commitId)`    | Time-travel                      | Walks back along the commit's own line (first parents) |
 
 ---
 
@@ -334,14 +335,17 @@ divergence and the user resolves it before releasing:
 
 - **Same field with the same value** -- no conflict
 - **Same field with different values** -- `field_conflict`, blocking
-- **Main diverged at all (fields, extension data, BOM structure or files)** --
+- **Main diverged at all (fields, extension data, relationship lines or files)** --
   `concurrent_modification`, also blocking: releasing would replace main's
   content with this branch's and revert whatever released in between
 
 Resolution is explicit and user-driven, via `rebaseItem()` (start from main's
 current version and re-apply our non-conflicting changes) or
-`pullChangesFromMain()` (main's values win). Both merge main's files into the
-working copy as well. Both run under `REPEATABLE READ`.
+`pullChangesFromMain()` (main's values win). Both merge main's files and
+relationship lines into the working copy as well, line by line: what only main
+changed is taken, what only the branch changed stays, and a line both changed is
+a question the user answers. Both run under `REPEATABLE READ`. See
+[Conflict Detection](../features/change-management.md#conflict-detection).
 
 ---
 

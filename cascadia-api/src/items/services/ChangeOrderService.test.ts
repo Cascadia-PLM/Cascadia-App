@@ -59,7 +59,6 @@ import { LifecycleService } from '@/services/LifecycleService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { ItemTypeRegistry } from '@/items/registry'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -259,7 +258,6 @@ const flexibleChangeOrderWorkflowDefinition = {
 
 describe('ChangeOrderService', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let user: TestUser
   let designId: string
 
@@ -313,28 +311,9 @@ describe('ChangeOrderService', () => {
           lifecycleType: 'Driving',
         },
       })
-
-    // Link ChangeOrder item type to the ECO workflow
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: TEST_WORKFLOW_ID,
-        lifecyclesByChangeType: {
-          ECO: TEST_WORKFLOW_ID,
-          ECN: TEST_WORKFLOW_ID,
-          Deviation: TEST_WORKFLOW_ID,
-          MCO: TEST_WORKFLOW_ID,
-          XCO: FLEXIBLE_WORKFLOW_ID,
-        },
-      },
-      SYSTEM_USER_ID,
-    )
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
@@ -360,6 +339,18 @@ describe('ChangeOrderService', () => {
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's workflow
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: TEST_WORKFLOW_ID,
+      lifecyclesByChangeType: {
+        ECO: TEST_WORKFLOW_ID,
+        ECN: TEST_WORKFLOW_ID,
+        Deviation: TEST_WORKFLOW_ID,
+        MCO: TEST_WORKFLOW_ID,
+        XCO: FLEXIBLE_WORKFLOW_ID,
+      },
+    })
 
     // Generate unique prefix for this test run
     uniquePrefix = `T${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
@@ -879,7 +870,11 @@ describe('ChangeOrderService', () => {
         user.id,
       )
 
-      await ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!)
+      await ChangeOrderService.removeAffectedItem(
+        changeOrder.id,
+        affected.id!,
+        user.id,
+      )
 
       const items = await ChangeOrderService.getAffectedItems(changeOrder.id)
       expect(items).toHaveLength(0)
@@ -892,6 +887,7 @@ describe('ChangeOrderService', () => {
         ChangeOrderService.removeAffectedItem(
           changeOrder.id,
           '00000000-0000-0000-0000-000000000000',
+          user.id,
         ),
       ).rejects.toThrow(NotFoundError)
     })
@@ -913,6 +909,7 @@ describe('ChangeOrderService', () => {
         ChangeOrderService.removeAffectedItem(
           otherChangeOrder.id,
           affected.id!,
+          user.id,
         ),
       ).rejects.toThrow(NotFoundError)
 
@@ -937,7 +934,11 @@ describe('ChangeOrderService', () => {
       // Removing only the paperwork would leave the branch change to release
       // anyway - the reviewed scope and the released result must not diverge.
       await expect(
-        ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!),
+        ChangeOrderService.removeAffectedItem(
+          changeOrder.id,
+          affected.id!,
+          user.id,
+        ),
       ).rejects.toThrow(ValidationError)
 
       expect(
@@ -968,9 +969,8 @@ describe('ChangeOrderService', () => {
       await ChangeOrderService.removeAffectedItemByMasterId(
         changeOrder.id,
         part.masterId,
-        {
-          discardBranchChanges: true,
-        },
+        user.id,
+        { discardBranchChanges: true },
       )
 
       // The lock went with the change, and the log says so: a projection of
@@ -1038,7 +1038,11 @@ describe('ChangeOrderService', () => {
         .where(eq(lifecycleInstances.itemId, changeOrder.id))
 
       await expect(
-        ChangeOrderService.removeAffectedItem(changeOrder.id, affected.id!),
+        ChangeOrderService.removeAffectedItem(
+          changeOrder.id,
+          affected.id!,
+          user.id,
+        ),
       ).rejects.toThrow(ValidationError)
     })
   })
@@ -1614,6 +1618,66 @@ describe('ChangeOrderService', () => {
       expect(results).toHaveLength(1) // Returns the existing one
       const items = await ChangeOrderService.getAffectedItems(changeOrder.id)
       expect(items).toHaveLength(1) // Still only one
+    })
+
+    describe('an item a checkout has listed', () => {
+      let changeOrder: Awaited<ReturnType<typeof createChangeOrder>>
+      let part: Awaited<ReturnType<typeof createPart>>
+
+      const describeAs = (changeDescription?: string) =>
+        ChangeOrderService.addAffectedItemsBatch(
+          changeOrder.id,
+          [
+            {
+              affectedItemId: part.id,
+              changeAction: 'release',
+              changeDescription,
+            },
+          ],
+          user.id,
+        )
+      const stored = async () => {
+        const listed = await ChangeOrderService.getAffectedItems(changeOrder.id)
+        return listed.map((row) => row.changeDescription)
+      }
+
+      beforeEach(async () => {
+        changeOrder = await createChangeOrder()
+        part = await createPart()
+        await ChangeOrderService.addAffectedItemsBatch(
+          changeOrder.id,
+          [{ affectedItemId: part.id, changeAction: 'release' }],
+          user.id,
+        )
+        expect(await stored()).toEqual([null])
+      })
+
+      it('takes the description a later request brings, and keeps it', async () => {
+        await describeAs('  ')
+        const [answer] = await describeAs('Imported from the library')
+        expect(answer?.changeDescription).toBe('Imported from the library')
+        expect(await stored()).toEqual(['Imported from the library'])
+
+        // One that says nothing, or something else, takes nothing away
+        await describeAs()
+        await describeAs('Another reason')
+        expect(await stored()).toEqual(['Imported from the library'])
+      })
+
+      it.each([
+        ['locked', { scopeLocked: true }],
+        ['completed', { completedAt: new Date() }],
+      ])('is not described once the scope is %s', async (_scope, instance) => {
+        await testDb.db
+          .update(lifecycleInstances)
+          .set(instance)
+          .where(eq(lifecycleInstances.itemId, changeOrder.id))
+        await expect(describeAs('Too late')).rejects.toThrow(ValidationError)
+        expect(await stored()).toEqual([null])
+
+        // Asking for an item that is listed changes nothing, and stays allowed
+        await expect(describeAs()).resolves.toHaveLength(1)
+      })
     })
 
     // Invariant: the batch is all-or-nothing. A failure part-way must not
@@ -2326,6 +2390,8 @@ describe('ChangeOrderService', () => {
         user.id,
       )
       expect(outcome?.success).toBe(false)
+      // Says what to do about it, and that does help
+      expect(outcome?.error).toMatch(/back to/i)
 
       const scope = await ChangeOrderService.getAffectedItems(changeOrder.id)
       expect(scope.map((a) => a.affectedItemMasterId)).toEqual([part.masterId])
@@ -2336,6 +2402,15 @@ describe('ChangeOrderService', () => {
           .where(eq(branchItemsTable.id, branchItem.id)),
       )
       expect(branchRow.changeType).toBe('modified')
+
+      await transitionTo(changeOrder.id, 'Draft')
+      expect(
+        await ChangeOrderService.resolveConflicts(
+          changeOrder.id,
+          [{ itemId: part.masterId, resolution: 'skip' }],
+          user.id,
+        ),
+      ).toMatchObject([{ success: true }])
     })
 
     it('reports an item the change order does not change as a failed resolution', async () => {

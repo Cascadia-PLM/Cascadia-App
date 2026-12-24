@@ -2,14 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * The ancestry walk enumerates commits, not paths.
+ * The ancestry walks enumerate commits, not paths, and the ranked one keeps to
+ * the line of the commit it starts from.
  *
- * Complex-algorithm gate. This is the one property the rest of the versioning
+ * Complex-algorithm gate. These are the properties the rest of the versioning
  * suite structurally cannot see: `VersionResolver.test.ts` holds a 200-master
  * SQL-vs-in-memory equivalence oracle, and both of its arms share this walk, so
- * agreeing with each other says nothing about how many rows either produced.
- * Its fixture is also purely linear — no merge commits — which is exactly the
- * topology that hides the defect.
+ * agreeing with each other says nothing about which rows either produced. Its
+ * fixture is also purely linear — no merge commits — which is exactly the
+ * topology that hides both defects. What the walk means for real releases is in
+ * `main-history.release.test.ts`.
  *
  * ECO-as-Branch builds diamonds. A branch is cut at main's head, its commits
  * parent onto that chain, and `createMergeCommit` writes `parent_id` = main's
@@ -84,7 +86,7 @@ describe('commit ancestry', () => {
 
   /**
    * Stack `count` diamonds onto a design's initial commit and return the final
-   * head plus every commit id in the graph.
+   * head, every commit id in the graph, and main's own line from the head back.
    *
    * One diamond is the shape a release leaves behind: two children of the
    * current head — main carrying on, and the ECO branch — rejoined by a merge
@@ -104,6 +106,7 @@ describe('commit ancestry', () => {
     const root = design.initialCommit!.id
     const branchId = design.mainBranch!.id
     const all = [root]
+    const line = [root]
     let head = root
 
     const insert = async (
@@ -132,9 +135,10 @@ describe('commit ancestry', () => {
       const onMain = await insert(`main ${i}`, head)
       const onChangeOrder = await insert(`eco ${i}`, head)
       head = await insert(`merge ${i}`, onMain, onChangeOrder)
+      line.push(onMain, head)
     }
 
-    return { head, all }
+    return { head, all, line: line.reverse() }
   }
 
   it('returns one row per commit, not one per path', async () => {
@@ -143,14 +147,13 @@ describe('commit ancestry', () => {
     expect(all).toHaveLength(1 + 3 * DIAMONDS)
 
     const rows = (await testDb.db.execute(sql`
-      WITH RECURSIVE ${commitAncestorDepthCte(head)}
-      SELECT id, depth FROM commit_ancestors
-    `)) as unknown as Array<{ id: string; depth: number }>
+      WITH RECURSIVE ${commitAncestorSetCte(head)}
+      SELECT id FROM commit_ancestors
+    `)) as unknown as Array<{ id: string }>
 
     // 2^20 paths reach the root. Anything near that many rows means the walk
     // went back to enumerating them.
     expect(rows).toHaveLength(all.length)
-    expect(new Set(rows.map((r) => r.id)).size).toBe(all.length)
   }, 30_000)
 
   it('reaches every commit in the graph, so the bound is not hiding a short walk', async () => {
@@ -166,8 +169,8 @@ describe('commit ancestry', () => {
     expect(new Set(rows.map((r) => r.id))).toEqual(new Set(all))
   }, 30_000)
 
-  it('ranks each commit by its shortest distance from the head', async () => {
-    const { head } = await stackDiamonds(3)
+  it('ranks the commits of one line, each at its distance along it', async () => {
+    const { head, line } = await stackDiamonds(DIAMONDS)
 
     const rows = (await testDb.db.execute(sql`
       WITH RECURSIVE ${commitAncestorDepthCte(head)}
@@ -175,15 +178,11 @@ describe('commit ancestry', () => {
     `)) as unknown as Array<{ id: string; depth: number }>
 
     // Position 0 is always the target commit itself, which is what every
-    // consumer building a position map from this order depends on.
-    expect(rows[0]!.id).toBe(head)
-    expect(Number(rows[0]!.depth)).toBe(0)
-
-    // Both arms of a diamond sit at the same depth, and the commit they
-    // rejoin sits one deeper — reached twice, counted once.
-    const byDepth = new Map<number, number>()
-    for (const row of rows)
-      byDepth.set(Number(row.depth), (byDepth.get(Number(row.depth)) ?? 0) + 1)
-    expect(byDepth.get(1)).toBe(2)
+    // consumer building a position map from this order depends on. What a merge
+    // brought in is not on the line, so no change order's commit is here, and
+    // none can bring an older commit nearer than a newer one.
+    expect(rows.map((row) => [row.id, Number(row.depth)])).toEqual(
+      line.map((id, distance) => [id, distance]),
+    )
   }, 30_000)
 })

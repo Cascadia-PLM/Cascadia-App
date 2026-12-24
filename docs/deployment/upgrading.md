@@ -207,6 +207,64 @@ after the upgrade**, or pin `WORKER_QUEUE_NAME`. The same holds for any later
 change of `CAD_CONVERTER`, since the mode decides whether the worker handles
 conversions.
 
+## Upgrading to v0.7.0 — programs, change orders and connections
+
+v0.7.0 also closes the ways in which work could cross from one program into
+another, or reach released content without a change order. This part changes no
+table and brings no migration.
+
+**Replace the app and the jobs worker together, and restart both.** Imports,
+batch creates and design clones are written by the worker, by the same rules as
+the app's own requests. An app or a worker of the older version that is left
+running, as in a rolling upgrade, goes on accepting what the new one refuses.
+
+**Some requests that used to succeed are now refused**, most of them with `403`.
+Look through this list if you have scripts, CAD tools, narrow API keys or roles
+of your own. For most rows the way out is the missing permission on the role or
+the key, or the membership in the program. The first three are about the item
+and not about rights: no permission helps there.
+
+| What                                                                                       | Needs now                                                                                                                    |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Saving or uploading to a draft after checking it out on a change order                     | The id the checkout answered with (`currentItemId`), not the one it was asked with                                           |
+| Changing an item on main that an open change order has a version of                        | The change is made on that change order                                                                                      |
+| Writing CAD properties back (`sync-properties`)                                            | On a protected main or a change order, a checkout by the caller (`403`, `409`; `423` if a colleague holds it)                |
+| Naming an item, a design or a change order in a request, wherever it is named              | Access to its program                                                                                                        |
+| Every write under `/api/v1/designs` with an API key                                        | The matching scope on the key: `designs:create`, `designs:update` or `designs:delete`, and `parts:update` for the structure  |
+| Moving a design to another program                                                         | Managing designs (`canManageDesigns`) in both programs, or cross-program authority                                           |
+| Putting a design that is in no program into one                                            | Being the person who made it and managing designs in that program, or an administrator; for a library, an administrator      |
+| Taking a design out of its program, or deleting a program that still holds designs         | `system:manage`                                                                                                              |
+| Submitting, approving, releasing, cancelling or deleting a change order                    | Access to every design it changes, not only to one                                                                           |
+| Checking an item out or in, a rebase, a pull from main                                     | The role permission to update that type of item                                                                              |
+| Starting a workspace or a branch, tagging a design that is in no program                   | The right to change that design; for a change order's branch also `change_orders:update`                                     |
+| Copying parts into a design, cross-design references, the design's list of top-level parts | `parts:update`, `parts:create` where a part is copied and, once the design has released items, a change order or a workspace |
+| Importing lines under a released assembly without a change order                           | An Administrator who sends `bypassBranchProtection`                                                                          |
+| Materializing a design-engine session; generating or converting CAD for a part             | The permissions and program rights that creating or updating the same items by hand needs                                    |
+
+A change order begun before the upgrade may hold an item of another design. Its
+release preview names the item, and nothing of the change order is released
+until the item is taken off.
+
+It may also hold a file that was uploaded to a draft before the change order had
+a version of its own. If another change order has released the draft since, the
+release is refused, and the preview names the item and the file. Check the item
+out on the change order again: its new version takes the file along, and the file
+can be deleted there if nobody needs it. Taking the item off the change order
+removes the file as well.
+
+**`?max=` in `DATABASE_URL` takes effect.** The size of the connection pool that
+it names used to be ignored: every such process opened one connection. Now it
+opens that many, so compare it with the server's `max_connections` before you
+start. A deployment without it opens up to 10 per process, as before.
+
+**A transaction that is left idle for a minute is ended by the database.** Its
+request fails, and the connection and its locks are free again.
+
+Two settings control this, `DATABASE_POOL_MAX` and
+`DATABASE_IDLE_TRANSACTION_TIMEOUT_MS`. Both have defaults, are listed in
+`.env.docker.example`, and are read when a process starts — see
+[Database Connections](../orchestration/configuration.md#database-connections).
+
 ## Upgrading an install created before v0.5.0
 
 Pre-0.5 databases were created by `db:push`, which writes no migration

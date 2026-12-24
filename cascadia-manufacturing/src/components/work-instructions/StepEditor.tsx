@@ -292,6 +292,7 @@ function StepBlockEditor({
       <ParametricBlockEditor
         block={block}
         workInstructionId={workInstructionId}
+        branchId={uploadBranchId}
         onUpdate={onUpdate}
         onDelete={onDelete}
         onError={onError}

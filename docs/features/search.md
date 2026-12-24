@@ -346,6 +346,7 @@ Type-specific search with full filtering, sorting, and pagination.
 | `designScope`     | no       | `current`, `all`, or `library`   |
 | `contextDesignId` | no       | Design UUID for scope/enrichment |
 | `designIds`       | no       | Comma-separated design UUIDs     |
+| `branchId`        | no       | List this branch's drafts too    |
 
 **Full search mode** (when `q` is absent):
 
@@ -358,3 +359,4 @@ Type-specific search with full filtering, sorting, and pagination.
 | `designScope`     | no       | `current`, `all`, or `library`   |
 | `contextDesignId` | no       | Design UUID for scope/enrichment |
 | `designIds`       | no       | Comma-separated design UUIDs     |
+| `branchId`        | no       | List this branch's drafts too    |

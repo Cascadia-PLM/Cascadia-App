@@ -129,10 +129,15 @@ Manages item checkout (lock for editing) and save operations on branches.
 
 Key methods:
 
-- `checkout(itemMasterId, branchId, userId)` -- lock an item for editing
+- `checkout(itemMasterId, branchId, userId)` -- lock an item for editing and, on a branch that is not main, give the branch its own row of it; answers with the row to edit
 - `saveChanges(branchId, itemMasterId, newData, userId)` -- save edits, compute diffs, commit
 - `createOnBranch(branchId, type, data, userId)` -- create a new item on a branch
 - `checkin(branchId, itemMasterId)` -- release the checkout lock
+- `cancelCheckout(itemMasterId, branchId, userId)` -- release it, and take a draft's copy nobody changed away again
+
+What the ways of making, reusing and withdrawing a branch's copy share is in
+`cascadia-api/src/services/working-copy.ts`: `freeWorkingRevision()` runs before
+every place that writes a row under a branch's working revision.
 
 ### VersionResolver
 
@@ -217,9 +222,13 @@ Reads and writes items at a point in version history: `getAtContext`, `listAtCon
 
 Whether a caller may mutate an item's content right now — branch protection, branch
 lock state, and the checkout in `branch_items.checkedOutBy`. `requireContentEditable`
-is the server-side counterpart of the UI's Edit button. Split out of
-`ItemVersioningFacade`, which had grown to hold two unrelated concerns; also private
-to `ItemService`.
+is the server-side counterpart of the UI's Edit button. On a branch it refuses a row
+main holds too, and one the branch deletes. Its answer is made to last until
+the write by `holdContent` (`cascadia-api/src/items/hold-content.ts`), the first step of
+every transaction that writes an item's content; see
+[Editing an Item While It Is Released](../development/database-patterns.md#editing-an-item-while-it-is-released).
+Split out of `ItemVersioningFacade`, which had grown to hold two unrelated concerns; also
+private to `ItemService`.
 
 **Dependencies**: BranchService
 

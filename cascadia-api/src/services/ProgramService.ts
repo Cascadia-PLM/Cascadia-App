@@ -10,13 +10,15 @@ import {
 } from '@cascadia/commons/types/program'
 import { db } from '../db'
 import {
+  DESIGN_PROGRAM_CHANGED,
   PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED,
   PROGRAM_CREATED,
   publishDomainEvent,
 } from '../events'
 import { likeContains } from '../db/like-pattern'
-import { programMembers, programs, users } from '../db/schema'
+import { designs, programMembers, programs, users } from '../db/schema'
 import {
+  ConflictError,
   NotFoundError,
   PermissionDeniedError,
   ValidationError,
@@ -51,6 +53,10 @@ export const programCreateSchema = z.object({
 
 export const programUpdateSchema = programCreateSchema.partial()
 
+/** The refusal of a delete that would leave a program's designs in none. */
+export const PROGRAM_HOLDS_DESIGNS =
+  'This program still has designs in it, archived ones included. Move them to another program first, or ask an administrator to delete it.'
+
 export type CreateProgramInput = z.infer<typeof programCreateSchema>
 export type UpdateProgramInput = z.infer<typeof programUpdateSchema>
 
@@ -61,9 +67,11 @@ export type UpdateProgramInput = z.infer<typeof programUpdateSchema>
  * program, so changing it is not the ordinary program edit that
  * `programs:update` (or being the program's admin) admits. The route supplies
  * the check it can make — the caller's own grant, API-key scope included —
- * and the service runs it only when the stored value would actually change,
- * inside the transaction that writes it, after locking the row: a check
- * against a value read earlier could be raced by a concurrent edit.
+ * and the service runs it only when the stored value would actually change.
+ * It runs before the write's transaction opens, because it asks the database
+ * itself. A concurrent edit can still turn a write that would have changed
+ * nothing into one that does; the write finds that out under the row lock and
+ * is refused as a conflict, so no scope changes without the check having run.
  *
  * With no authorizer a scope change is refused (`PermissionDeniedError` on
  * `system:manage`), so a new caller cannot loosen change control by omission.
@@ -159,6 +167,13 @@ export class ProgramService {
       })
     }
 
+    // Born with a non-default scope: as much a change of change control as
+    // switching it later, so it takes the same authority and leaves the same
+    // record.
+    const scope = branchProtectionScopeOf(validated.settings)
+    const setsScope = scope !== DEFAULT_BRANCH_PROTECTION_SCOPE
+    if (setsScope) await this.authorizeBranchProtectionScopeChange(options)
+
     // The program row, the creator's administrator membership and the fact,
     // in one transaction.
     //
@@ -213,18 +228,13 @@ export class ProgramService {
         },
       })
 
-      // Born with a non-default scope: as much a change of change control as
-      // switching it later, so it takes the same authority and leaves the same
-      // record.
-      const scope = branchProtectionScopeOf(program.settings)
-      if (scope !== DEFAULT_BRANCH_PROTECTION_SCOPE) {
+      if (setsScope) {
         await this.recordBranchProtectionScopeChange(
           tx,
           program.id,
           null,
           scope,
           userId,
-          options,
         )
       }
 
@@ -247,15 +257,8 @@ export class ProgramService {
     return branchProtectionScopeOf(row?.settings)
   }
 
-  /**
-   * Authorize and record a scope change, inside the transaction that writes it.
-   */
-  private static async recordBranchProtectionScopeChange(
-    tx: TransactionClient,
-    programId: string,
-    previousScope: BranchProtectionScope | null,
-    scope: BranchProtectionScope,
-    userId: string,
+  /** Refuse a scope change the caller cannot vouch for. */
+  private static async authorizeBranchProtectionScopeChange(
     options: ProgramWriteOptions | undefined,
   ): Promise<void> {
     if (!options?.authorizeBranchProtectionScopeChange) {
@@ -264,7 +267,18 @@ export class ProgramService {
       })
     }
     await options.authorizeBranchProtectionScopeChange()
+  }
 
+  /**
+   * Record an authorized scope change, inside the transaction that writes it.
+   */
+  private static async recordBranchProtectionScopeChange(
+    tx: TransactionClient,
+    programId: string,
+    previousScope: BranchProtectionScope | null,
+    scope: BranchProtectionScope,
+    userId: string,
+  ): Promise<void> {
     await publishDomainEvent(tx, PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED, {
       actorId: userId,
       subject: { id: programId },
@@ -333,6 +347,17 @@ export class ProgramService {
     }
 
     const { settings: settingsUpdate, ...fields } = validated
+    const mergeSettings = (stored: typeof existing.settings) => ({
+      ...(stored ?? {}),
+      ...settingsUpdate,
+    })
+
+    // No event, and no extra authority, for a write that leaves the scope
+    // where it was — including a form that echoes the current value back.
+    const changesScope =
+      branchProtectionScopeOf(mergeSettings(existing.settings)) !==
+      branchProtectionScopeOf(existing.settings)
+    if (changesScope) await this.authorizeBranchProtectionScopeChange(options)
 
     return db.transaction(async (tx) => {
       // Settings merge key by key into what is stored, so they are read under
@@ -355,7 +380,7 @@ export class ProgramService {
           .set({
             ...fields,
             ...(settingsUpdate !== undefined
-              ? { settings: { ...(current.settings ?? {}), ...settingsUpdate } }
+              ? { settings: mergeSettings(current.settings) }
               : {}),
             updatedBy: userId,
             updatedAt: new Date(),
@@ -364,18 +389,23 @@ export class ProgramService {
           .returning(),
       )
 
-      // No event, and no extra authority, for a write that leaves the scope
-      // where it was — including a form that echoes the current value back.
       const previousScope = branchProtectionScopeOf(current.settings)
       const scope = branchProtectionScopeOf(updated.settings)
       if (scope !== previousScope) {
+        // The stored scope moved since it was read above, and nobody has
+        // vouched for changing the one that is there now.
+        if (!changesScope) {
+          throw new ConflictError(
+            'The branch-protection scope of this program has just been changed. Reload it and try again.',
+            { operation: 'changeBranchProtectionScope' },
+          )
+        }
         await this.recordBranchProtectionScopeChange(
           tx,
           id,
           previousScope,
           scope,
           userId,
-          options,
         )
       }
 
@@ -385,14 +415,66 @@ export class ProgramService {
 
   /**
    * Delete a program
+   *
+   * A design outlives its program: the foreign key leaves it in none, and a
+   * design in no program is open to every user. So deleting a program that
+   * still holds designs is moving each of them out of it — the caller vouches
+   * for `system:manage` as that move does (see `requireDesignMoveAuthority`),
+   * and each is recorded as moved. With no authorizer it is refused.
    */
-  static async delete(id: string) {
+  static async delete(
+    id: string,
+    options?: { userId: string; authorizeOpeningDesigns: () => Promise<void> },
+  ) {
     const existing = await this.getById(id)
     if (!existing) {
       throw new NotFoundError('Program', id, { operation: 'delete' })
     }
 
-    await db.delete(programs).where(eq(programs.id, id))
+    const [held] = await db
+      .select({ id: designs.id })
+      .from(designs)
+      .where(eq(designs.programId, id))
+      .limit(1)
+    if (held) await options?.authorizeOpeningDesigns()
+    const mayOpenDesigns = Boolean(held && options)
+
+    await db.transaction(async (tx) => {
+      // Held, so that no design joins the program between this and the delete
+      await tx
+        .select({ id: programs.id })
+        .from(programs)
+        .where(eq(programs.id, id))
+        .for('update')
+      const opened = await tx
+        .select({ id: designs.id, code: designs.code })
+        .from(designs)
+        .where(eq(designs.programId, id))
+      if (opened.length > 0 && !mayOpenDesigns) {
+        throw new PermissionDeniedError(
+          'system',
+          'manage',
+          undefined,
+          PROGRAM_HOLDS_DESIGNS,
+        )
+      }
+
+      for (const design of opened) {
+        await publishDomainEvent(tx, DESIGN_PROGRAM_CHANGED, {
+          actorId: options?.userId,
+          subject: { id: design.id },
+          context: { designId: design.id },
+          payload: {
+            designId: design.id,
+            code: design.code,
+            previousProgramId: id,
+            programId: null,
+          },
+        })
+      }
+
+      await tx.delete(programs).where(eq(programs.id, id))
+    })
   }
 
   /**

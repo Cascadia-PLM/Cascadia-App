@@ -35,6 +35,7 @@ import {
 } from '@/components/vault'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
+import { useMainRowOfItem } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -177,8 +178,10 @@ export function DocumentDetail({
   })
 
   // The document as it stood at the selected version context. Viewing `main`
-  // addresses nothing, so the query stays disabled and the caller's copy is
-  // shown — the rule every detail page follows.
+  // asks nothing here: the page is on main's own row, which the hook sees to.
+  const isLeavingCopy = useMainRowOfItem(document, context, {
+    stay: isEditing || isSubmitting,
+  })
   const { data: versionAtContext, isFetching: isLoadingVersion } = useQuery(
     itemAtContextQuery<Document>(
       document.id ?? '',
@@ -290,9 +293,15 @@ export function DocumentDetail({
     }
     // Acquire the edit lock (checkout) before entering edit mode — the
     // server rejects saves without it, and other users see the lock.
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialDocument.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -305,20 +314,25 @@ export function DocumentDetail({
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page: the route-level save PUTs the id in the URL,
   // and from the released row's page it would target the released version and
-  // be refused (BRANCH_PROTECTED). Navigate there in edit mode — the route
-  // component survives the param change, so `isEditing` carries over and the
-  // working copy drops into the form via the initialDocument effect above.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setDocument(currentDocument)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentDocument.id) {
-      navigate({
+  // be refused (BRANCH_PROTECTED). Navigate there first — the route
+  // component survives the param change, and the working copy drops
+  // into the form via the initialDocument effect above — then edit: what is typed
+  // before the row has arrived would be lost with the form it was typed into.
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialDocument?.id) {
+      await navigate({
         to: '/documents/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       } as any)
+      setIsEditing(true)
       return
     }
+    setDocument(currentDocument)
+    setIsEditing(true)
     // The branch still tracks the row this page is showing — edit in place.
     setContext({ type: 'branch', branchId })
   }
@@ -343,16 +357,24 @@ export function DocumentDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        // Discard the checkout (removes the untouched branch row entirely)
-        void editLock.cancel().catch(() => {})
-      }
-      setDocument(currentDocument)
-      setIsEditing(false)
+      return
+    }
+    setDocument(currentDocument)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialDocument.id) {
+      void navigate({
+        to: '/documents/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      } as any)
     }
   }
 
@@ -424,7 +446,11 @@ export function DocumentDetail({
   const editButton = (
     <Button
       onClick={handleEdit}
-      disabled={(!isEditable && !needsCheckout) || editLock.lockedByOther}
+      disabled={
+        isLeavingCopy ||
+        (!isEditable && !needsCheckout) ||
+        editLock.lockedByOther
+      }
     >
       {needsCheckout ? (
         <GitBranch className="h-4 w-4 mr-2" />

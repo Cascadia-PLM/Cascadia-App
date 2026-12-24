@@ -17,6 +17,7 @@ import {
 } from '@/server/routes/import-helpers'
 import { apiHandler } from '@/api/handler'
 import { jobAccepted, submitForRequest } from '@/jobs/accepted'
+import { requireNamedReachOfRows } from '@/auth/item-body-gates'
 import { IMPORT_REQUIREMENTS_JOB_TYPE } from '@/jobs/definitions/import-requirements'
 
 const adapt = tagged('Import')
@@ -37,6 +38,7 @@ app.post(
       },
       async ({ body, request, user }) => {
         await authorizeDesignImport(request, user.id, body)
+        await requireNamedReachOfRows(user.id, 'Requirement', body.rows)
         const job = await submitForRequest(
           IMPORT_REQUIREMENTS_JOB_TYPE,
           { userId: user.id, request: body },

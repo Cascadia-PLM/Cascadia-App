@@ -375,7 +375,8 @@ export function PartRelationshipsPanel({
 
           <TabsContent value="where-used" className="mt-4">
             <WhereUsedView
-              nodes={whereUsedQuery.data ?? []}
+              nodes={whereUsedQuery.data?.whereUsed ?? []}
+              hasRestricted={whereUsedQuery.data?.hasRestricted ?? false}
               loading={whereUsedQuery.isPending || whereUsedQuery.isFetching}
             />
           </TabsContent>
@@ -389,6 +390,7 @@ export function PartRelationshipsPanel({
           onOpenChange={setAddDialogOpen}
           itemId={itemId}
           relationshipType={selectedType}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}
@@ -398,6 +400,7 @@ export function PartRelationshipsPanel({
           open={newTypeDialogOpen}
           onOpenChange={setNewTypeDialogOpen}
           itemId={itemId}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}

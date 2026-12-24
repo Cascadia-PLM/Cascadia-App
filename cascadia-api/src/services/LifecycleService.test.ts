@@ -24,7 +24,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { ItemService } from '../items/services/ItemService'
 import { LifecycleDefinitionService } from '../lifecycles/LifecycleDefinitionService'
-import { LifecycleService } from './LifecycleService'
+import { LifecycleService, isOutOfService } from './LifecycleService'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { lifecycleDefinitions } from '@/db/schema/lifecycles'
@@ -224,7 +224,6 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 // used to forbid — its replacement is mappings-must-reference-IDs.
 describe('LifecycleService state identity is IDs (WI-5.1)', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
   // This file claims the 'Task' item type for its id!==name fixture
   const REQ_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000316'
@@ -294,25 +293,19 @@ describe('LifecycleService state identity is IDs (WI-5.1)', () => {
           isActive: true,
         },
       })
-
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'Task',
-      { lifecycleDefinitionId: REQ_LIFECYCLE_ID },
-      SYSTEM_USER_ID,
-    )
-
-    await ItemTypeRegistry.reload()
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's lifecycle
+    await overrideItemTypeConfig(testDb.db, 'Task', {
+      lifecycleDefinitionId: REQ_LIFECYCLE_ID,
+    })
   })
 
   afterEach(async () => {
@@ -564,6 +557,107 @@ describe('LifecycleService.resolveActionTarget', () => {
     expect(
       await LifecycleService.resolveActionTarget('Nonexistent', 'release', 'A'),
     ).toBeNull()
+  })
+})
+
+describe('isOutOfService', () => {
+  const testDb = new TestDatabase()
+  const LIFECYCLE_ID = '00000000-0000-4000-8000-000000000318'
+  let restoreItemTypeConfig: (() => Promise<void>) | undefined
+
+  // A review before the release, with a way back and a way out of it, and one
+  // state each side of the line that only its transitions tell apart
+  const definition = {
+    states: [
+      { id: 'os-draft', name: 'Draft', isInitial: true },
+      { id: 'os-review', name: 'In Review' },
+      { id: 'os-returned', name: 'Returned' },
+      { id: 'os-cleared', name: 'Cleared' },
+      { id: 'os-abandoned', name: 'Abandoned', isFinal: true },
+      { id: 'os-released', name: 'Released' },
+      { id: 'os-field-trial', name: 'Field Trial' },
+      { id: 'os-superseded', name: 'Superseded', isFinal: true },
+      { id: 'os-obsolete', name: 'Obsolete', isFinal: true },
+    ],
+    transitions: [
+      ['os-draft', 'os-review'],
+      ['os-review', 'os-returned'],
+      ['os-returned', 'os-draft'],
+      ['os-review', 'os-cleared'],
+      ['os-draft', 'os-abandoned'],
+      ['os-released', 'os-obsolete'],
+    ].map(([fromStateId, toStateId]) => ({
+      id: `${fromStateId}-${toStateId}`,
+      name: 'Move',
+      fromStateId,
+      toStateId,
+    })),
+    changeActionMappings: {
+      release: {
+        fromState: 'os-cleared',
+        toState: 'os-released',
+        assignsRevision: true,
+      },
+      revise: {
+        fromState: 'os-released',
+        newVersionState: 'os-released',
+        oldVersionState: 'os-superseded',
+        assignsRevision: true,
+      },
+      promote: {
+        fromState: 'os-field-trial',
+        toState: 'os-released',
+        assignsRevision: true,
+      },
+    },
+    lifecycleType: 'Driven',
+    applicableItemTypes: ['LifecycleFixture'],
+  }
+
+  beforeAll(async () => {
+    await testDb.setup()
+    await testDb.db
+      .insert(lifecycleDefinitions)
+      .values({
+        id: LIFECYCLE_ID,
+        name: 'Review Before Release - Test Lifecycle',
+        version: 1,
+        workflowType: 'strict',
+        definition,
+        isActive: true,
+        lifecycleType: 'Driven',
+      })
+      .onConflictDoUpdate({
+        target: lifecycleDefinitions.id,
+        set: { definition, lifecycleType: 'Driven', isActive: true },
+      })
+    restoreItemTypeConfig = await overrideItemTypeConfig(
+      testDb.db,
+      'LifecycleFixture',
+      { lifecycleDefinitionId: LIFECYCLE_ID },
+      SYSTEM_USER_ID,
+    )
+    await ItemTypeRegistry.reload()
+  })
+
+  afterAll(async () => {
+    // Shared row: put back what this suite found before it wrote.
+    await restoreItemTypeConfig?.()
+    await testDb.teardown()
+  })
+
+  it('is a state nothing leads on from to a release or a revision', async () => {
+    const states =
+      await LifecycleService.resolveActionStates('LifecycleFixture')
+    const outOfService = definition.states
+      .map((state) => state.id)
+      .filter((id) => isOutOfService(id, states))
+
+    expect(outOfService).toEqual([
+      'os-abandoned',
+      'os-superseded',
+      'os-obsolete',
+    ])
   })
 })
 

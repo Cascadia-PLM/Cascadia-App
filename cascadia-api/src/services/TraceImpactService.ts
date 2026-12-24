@@ -9,10 +9,13 @@ import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import {
   SUSPECTABLE_RELATIONSHIP_TYPES,
+  affirmationOf,
   carryAffirmation,
   suspectStateOf,
+  withAffirmation,
 } from '../items/trace-affirmation'
 import { followSupersededRows } from '../items/version-lineage'
+import { untouchedCopies } from './working-copy'
 import type { SuspectReason } from '../items/trace-affirmation'
 
 /**
@@ -67,7 +70,9 @@ const SUSPECTABLE_TYPES = [...SUSPECTABLE_RELATIONSHIP_TYPES]
  *   re-points an affirmation that names the working copy (step 5b of
  *   `ChangeOrderMergeService`). One affirmed on the branch is released
  *   affirmed; one copied at checkout and never looked at is released
- *   suspect, `source_revised`.
+ *   suspect, `source_revised`. An item it revises without branch content has
+ *   main's own edges copied at the release itself, which leaves them as an
+ *   untouched checkout would.
  * - **The incoming claims of what it supersedes.** Every claim affirmed
  *   against the row the release replaces — a test case verifying the
  *   requirement, a part satisfying it — reads `target_revised` the moment
@@ -89,7 +94,7 @@ export class TraceImpactService {
         ? [design.branchId]
         : [],
     )
-    const changed =
+    const rowsChanged =
       branchIds.length > 0
         ? await db
             .select()
@@ -101,6 +106,8 @@ export class TraceImpactService {
               ),
             )
         : []
+    const unneeded = await untouchedCopies(rowsChanged, { unneeded: true })
+    const changed = rowsChanged.filter((bi) => !unneeded.has(bi.id))
 
     // The masters whose current main row the release supersedes: every
     // master the branches release, and every affected item whose change
@@ -120,32 +127,6 @@ export class TraceImpactService {
       if (masterId) supersededMasters.add(masterId)
     }
 
-    // Outgoing: the working copies' own trace edges, which the merge re-homes.
-    const workingCopies = changed.filter(
-      (bi): bi is typeof bi & { currentItemId: string } =>
-        bi.changeType !== 'deleted' && bi.currentItemId !== null,
-    )
-    const outgoing =
-      workingCopies.length > 0
-        ? await db
-            .select()
-            .from(itemRelationships)
-            .where(
-              and(
-                inArray(
-                  itemRelationships.sourceId,
-                  workingCopies.map((bi) => bi.currentItemId),
-                ),
-                inArray(itemRelationships.relationshipType, SUSPECTABLE_TYPES),
-              ),
-            )
-        : []
-
-    // Incoming: the claims pointing at the rows the release supersedes, read
-    // the way every trace listing reads them (inherited rows walked, left-
-    // behind and foreign working-copy sources dropped). A source whose own
-    // master is being released answers through its working copy above, and
-    // its main row's edge is left behind by the release.
     const mainRows =
       supersededMasters.size > 0
         ? await db
@@ -159,6 +140,39 @@ export class TraceImpactService {
               ),
             )
         : []
+
+    // Outgoing: the working copies' own trace edges, which the merge re-homes,
+    // and those of main's rows it revises as they are, which it copies.
+    const workingCopies = changed.filter(
+      (bi): bi is typeof bi & { currentItemId: string } =>
+        bi.changeType !== 'deleted' && bi.currentItemId !== null,
+    )
+    const onBranch = new Set(changed.map((bi) => bi.itemMasterId))
+    const revisedAsIs = new Set(
+      mainRows.filter((row) => !onBranch.has(row.masterId)).map((r) => r.id),
+    )
+    const outgoingSources = [
+      ...workingCopies.map((bi) => bi.currentItemId),
+      ...revisedAsIs,
+    ]
+    const outgoing =
+      outgoingSources.length > 0
+        ? await db
+            .select()
+            .from(itemRelationships)
+            .where(
+              and(
+                inArray(itemRelationships.sourceId, outgoingSources),
+                inArray(itemRelationships.relationshipType, SUSPECTABLE_TYPES),
+              ),
+            )
+        : []
+
+    // Incoming: the claims pointing at the rows the release supersedes, read
+    // the way every trace listing reads them (inherited rows walked, left-
+    // behind and foreign working-copy sources dropped). A source whose own
+    // master is being released answers through its working copy above, and
+    // its main row's edge is left behind by the release.
     const incoming: Array<typeof itemRelationships.$inferSelect> = []
     if (mainRows.length > 0) {
       const outgoingIds = new Set(outgoing.map((rel) => rel.id))
@@ -258,6 +272,9 @@ export class TraceImpactService {
     const liveStates = await ItemRelationshipService.suspectStatesFor([
       ...incoming.map((rel) => rel.id),
       ...baseEdges.map((rel) => rel.id),
+      ...outgoing
+        .filter((rel) => revisedAsIs.has(rel.sourceId))
+        .map((rel) => rel.id),
     ])
     const baseEdgeKey = (
       sourceId: string,
@@ -291,6 +308,34 @@ export class TraceImpactService {
     const links: Array<TraceImpactLink> = []
 
     for (const rel of outgoing) {
+      if (revisedAsIs.has(rel.sourceId)) {
+        // As `copyRelationshipsToItem` will write it off a released row
+        const state = suspectStateOf(
+          {
+            ...rel,
+            sourceId: afterRelease(rel.sourceId),
+            metadata: affirmationOf(rel.metadata)
+              ? rel.metadata
+              : withAffirmation(rel.metadata, {
+                  sourceId: rel.sourceId,
+                  targetId: rel.targetId,
+                  affirmedBy: rel.createdBy,
+                  affirmedAt: rel.createdAt.toISOString(),
+                }),
+          },
+          currentAfterRelease(rel.targetId),
+        )
+        links.push({
+          relationshipId: rel.id,
+          relationshipType: rel.relationshipType,
+          source: end(rel.sourceId),
+          target: end(rel.targetId),
+          reasons: state.reasons,
+          alreadySuspect: liveStates.get(rel.id)?.suspect ?? false,
+        })
+        continue
+      }
+
       // The edge as step 5b will write it. The released row's identity is
       // not known yet, but the rule only asks whether the affirmation names
       // the row the edge hangs off — and after the carry that is true

@@ -3,6 +3,7 @@
 
 import { Loader2 } from 'lucide-react'
 import type { WhereUsedNode } from './types'
+import { RestrictedStructureNotice } from '@/components/bom/RestrictedStructureNotice'
 import { Badge, Card, CardContent } from '@/components/ui'
 import { ItemLink } from '@/components/items/ItemLink'
 import { StateBadge } from '@/components/items/StateBadge'
@@ -23,9 +24,12 @@ import {
  */
 export function WhereUsedView({
   nodes,
+  hasRestricted,
   loading: whereUsedLoading,
 }: {
   nodes: Array<WhereUsedNode>
+  /** Whether assemblies in programs the viewer cannot open were withheld. */
+  hasRestricted: boolean
   loading: boolean
 }) {
   // The endpoint answers one row per BOM line, and a parent may use this item
@@ -41,6 +45,13 @@ export function WhereUsedView({
   return (
     <Card>
       <CardContent className="pt-6">
+        {hasRestricted && (
+          <RestrictedStructureNotice className="mb-4">
+            Some of the assemblies this item is used in are in programs you do
+            not have access to. Those assemblies are not shown here. Ask your
+            administrator for access to the other programs this item is used in.
+          </RestrictedStructureNotice>
+        )}
         {whereUsedLoading ? (
           <div className="flex items-center justify-center py-12">
             <Loader2 className="h-6 w-6 animate-spin text-fg-muted" />
@@ -50,7 +61,9 @@ export function WhereUsedView({
           </div>
         ) : whereUsedData.length === 0 ? (
           <div className="text-center py-12 text-fg-muted">
-            This item is not used in any assemblies.
+            {hasRestricted
+              ? 'This item is not used in any assembly you have access to.'
+              : 'This item is not used in any assemblies.'}
           </div>
         ) : (
           <div className="space-y-2">

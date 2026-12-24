@@ -69,6 +69,11 @@ export interface WorkspaceItem {
   changeType: 'added' | 'modified' | 'deleted' | null
   checkedOutBy: string | null
   checkedOutAt: string | Date | null
+  /**
+   * It belongs to another design. The workspace can only let go of it, and its
+   * item fields are null for a reader who may not open that design.
+   */
+  otherDesign: boolean
 }
 
 /** Everything checked out onto one workspace. */

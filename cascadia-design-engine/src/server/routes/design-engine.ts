@@ -18,7 +18,11 @@ import { DesignSessionFileService } from '@/design-engine/session-files'
 import { StorageFactory } from '@/vault/storage'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
-import { requireSessionAccess } from '@/auth/session-access'
+import { requireAuth } from '@/auth/server'
+import {
+  requireSessionAccess,
+  requireSessionDesign,
+} from '@/auth/session-access'
 import { acquireStreamSlot, releaseStreamSlot } from '@/ai/stream-limits'
 import { applyArtifactsPatch } from '@/design-engine/artifacts-patch'
 import {
@@ -734,6 +738,8 @@ app.get(
         throw new ValidationError('No BOM to materialize')
       }
 
+      // The preview names the target design
+      await requireSessionDesign(user.id, session)
       const preview = await MaterializationService.preview(session)
       return { preview }
     }),
@@ -744,7 +750,7 @@ app.get(
 app.post(
   '/sessions/:id/materialize',
   adapt(
-    apiHandler({}, async ({ params, user }) => {
+    apiHandler({}, async ({ params, request, user }) => {
       if (!params.id) throw new ValidationError('Session id is required')
       const session = await DesignSessionService.getById(params.id)
 
@@ -775,7 +781,11 @@ app.post(
         )
       }
 
-      const result = await MaterializationService.execute(session, user.id)
+      const { scope } = await requireAuth(request)
+      const result = await MaterializationService.execute(session, {
+        userId: user.id,
+        keyScope: scope,
+      })
       return { result }
     }),
   ),
@@ -796,6 +806,11 @@ app.post(
         }
 
         await requireSessionAccess(user.id, session, 'write')
+        // Once materialized, what a session generates goes onto its items.
+        await requireSessionDesign(user.id, {
+          programId: session.programId,
+          designId: session.materializedDesignId,
+        })
 
         const parsed = { data: body }
         const { action } = body

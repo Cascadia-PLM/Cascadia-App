@@ -316,6 +316,7 @@ export function StructureTab({
           <ItemLink
             itemType={row.original.itemType}
             itemId={row.original.id}
+            search={{ branch: versionContext.branchId }}
             className="font-medium text-accent-fg hover:text-accent-fg"
           >
             {row.original.itemNumber}
@@ -368,7 +369,11 @@ export function StructureTab({
         },
       },
     ],
-    [nonStructureTypeOptions, nonStructureStateOptions],
+    [
+      nonStructureTypeOptions,
+      nonStructureStateOptions,
+      versionContext.branchId,
+    ],
   )
 
   // Build a parent map from the tree: node -> parent
@@ -571,86 +576,53 @@ export function StructureTab({
     setBatchPullInDialogOpen(true)
   }
 
-  // Execute batch pull-in — merge chains sharing the same refId into a single API call
+  // Execute batch pull-in — chains that share their topmost part go in one API call
   const executeBatchPullIn = async () => {
     setBatchPullInLoading(true)
     setBatchProgress(0)
     setBatchErrors([])
     const errors: Array<{ itemNumber: string; error: string }> = []
 
-    // Group chains by refId — shared-ancestor chains become a single API call
-    const refIdGroups = new Map<string, Array<PullInChainInfo>>()
-    const standaloneChains: Array<PullInChainInfo> = []
-
+    // Chains that replace the same reference, or hang under the same line,
+    // share their topmost part — one request brings them in together. Apart,
+    // the second would find its ancestor already copied by the first.
+    const groups = new Map<string, Array<PullInChainInfo>>()
     for (const chain of batchChains) {
-      if (chain.refId) {
-        const group = refIdGroups.get(chain.refId) ?? []
-        group.push(chain)
-        refIdGroups.set(chain.refId, group)
-      } else {
-        standaloneChains.push(chain)
-      }
+      const key =
+        chain.refId ??
+        chain.parentBomRelationshipId ??
+        chain.chainItemIds.join()
+      groups.set(key, [...(groups.get(key) ?? []), chain])
     }
 
     let progress = 0
 
-    // Process merged refId groups (one API call per group)
-    for (const [refId, chains] of refIdGroups) {
-      const seen = new Set<string>()
-      const mergedItemIds: Array<string> = []
-      for (const chain of chains) {
-        for (const id of chain.chainItemIds) {
-          if (!seen.has(id)) {
-            seen.add(id)
-            mergedItemIds.push(id)
-          }
-        }
-      }
-
+    for (const chains of groups.values()) {
+      const [first] = chains
       try {
         await apiFetch(`/api/v1/designs/${designId}/cross-references`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            refId,
-            itemIds: mergedItemIds,
+            refId: first?.refId || undefined,
+            itemIds: [
+              ...new Set(chains.flatMap((chain) => chain.chainItemIds)),
+            ],
+            parentBomRelationshipId:
+              first?.parentBomRelationshipId || undefined,
             branchId: versionContext.branchId || null,
             suffixItemNumber: batchPullInSuffix || undefined,
           }),
         })
-      } catch {
+      } catch (error) {
         for (const chain of chains) {
           errors.push({
             itemNumber: chain.targetNode.itemNumber,
-            error: 'Failed to pull in',
+            error: error instanceof Error ? error.message : 'Failed to pull in',
           })
         }
       }
       progress += chains.length
-      setBatchProgress(progress)
-    }
-
-    // Process standalone chains individually (no refId, use parentBomRelationshipId)
-    for (const chain of standaloneChains) {
-      try {
-        await apiFetch(`/api/v1/designs/${designId}/cross-references`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            refId: chain.refId || undefined,
-            itemIds: chain.chainItemIds,
-            parentBomRelationshipId: chain.parentBomRelationshipId || undefined,
-            branchId: versionContext.branchId || null,
-            suffixItemNumber: batchPullInSuffix || undefined,
-          }),
-        })
-      } catch {
-        errors.push({
-          itemNumber: chain.targetNode.itemNumber,
-          error: 'Failed to pull in',
-        })
-      }
-      progress++
       setBatchProgress(progress)
     }
 
@@ -832,9 +804,13 @@ export function StructureTab({
                   enableGlobalFilter={nonStructureItems.length > 5}
                   defaultSorting={[{ id: 'itemNumber', desc: false }]}
                   enableContextMenu
-                  getRowUrl={(row) =>
-                    getItemDetailPath(row.itemType, row.id) ?? undefined
-                  }
+                  getRowUrl={(row) => {
+                    const path = getItemDetailPath(row.itemType, row.id)
+                    if (!path) return undefined
+                    return versionContext.branchId
+                      ? `${path}?branch=${versionContext.branchId}`
+                      : path
+                  }}
                   renderContextMenuItems={
                     rowActions.renderNonStructureContextMenu
                   }

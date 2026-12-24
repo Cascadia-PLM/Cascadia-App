@@ -33,6 +33,9 @@ import { ItemService } from '@/items/services/ItemService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { VALIDATES_RELATIONSHIP } from '@/requirements/relationships'
 import { takeFirst } from '@/db/take-first'
+import { BranchService } from '@/services/BranchService'
+import { offeredTo, ownersOn } from '@/services/foreign-drafts'
+import { currentOnMain } from '@/services/main-version'
 
 /**
  * Relationship type constant for test-to-part validation. Declared in
@@ -276,9 +279,14 @@ export class VerificationService {
    * another design is that design's business, not this listing's. Deleted
    * rows are excluded; the caller renders the pass/fail rollup from
    * `executionStatus`.
+   *
+   * These are main's test cases, and with them the ones created on the branch
+   * the plan is read at: the one named, or the one a plan that is itself not
+   * on main yet belongs to.
    */
   static async getTestCasesForPlan(
     testPlanId: string,
+    branchId?: string,
   ): Promise<Array<TestPlanTestCase>> {
     const plan = await ItemService.findById(testPlanId)
     if (!plan || plan.itemType !== 'TestPlan') {
@@ -286,6 +294,9 @@ export class VerificationService {
         operation: 'getTestCasesForPlan',
       })
     }
+
+    const readAt = branchId ?? (await this.branchOwning(testPlanId))
+    const branch = readAt ? await BranchService.getById(readAt) : null
 
     return db
       .select({
@@ -304,10 +315,20 @@ export class VerificationService {
           eq(testCases.testPlanMasterId, plan.masterId),
           plan.designId ? eq(items.designId, plan.designId) : undefined,
           notDeleted(),
-          eq(items.isCurrent, true),
+          offeredTo(branch ? ownersOn(branch) : new Set()),
         ),
       )
       .orderBy(items.itemNumber)
+  }
+
+  /** The open branch a row is an unreleased version on, if it is not main's. */
+  private static async branchOwning(
+    itemId: string,
+  ): Promise<string | undefined> {
+    const info = await ItemService.getItemBranchInfo(itemId)
+    return info?.changeType === 'added' || info?.changeType === 'modified'
+      ? info.branchId
+      : undefined
   }
 
   /**
@@ -371,7 +392,7 @@ export class VerificationService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
         ),
       )
 
@@ -425,7 +446,7 @@ export class VerificationService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'TestCase'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
         ),
       )
 
@@ -501,7 +522,7 @@ export class VerificationService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
         ),
       )
 

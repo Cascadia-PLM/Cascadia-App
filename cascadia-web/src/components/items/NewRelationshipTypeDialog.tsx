@@ -53,6 +53,8 @@ interface NewRelationshipTypeDialogProps {
   itemId: string
   /** The source item's type: decides which cataloged edges are offered. */
   itemType?: string
+  /** The branch the item is on; undefined is main. */
+  branchId?: string
   onSuccess: () => void
 }
 
@@ -80,6 +82,7 @@ export function NewRelationshipTypeDialog({
   onOpenChange,
   itemId,
   itemType: sourceItemType,
+  branchId,
   onSuccess,
 }: NewRelationshipTypeDialogProps) {
   const { handleError, showError } = useErrorHandler()
@@ -118,6 +121,7 @@ export function NewRelationshipTypeDialog({
     relationshipType: finalType,
     itemType,
     search: searchQuery,
+    branchId,
   })
 
   // The type decides what may be picked, so crossing into or out of BOM drops

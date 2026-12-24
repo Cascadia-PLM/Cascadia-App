@@ -24,6 +24,12 @@ data:
   # docs/orchestration/configuration.md.
   CASCADIA_DISABLED_MODULES: ''
 
+  # The database connections each pod may open, and how long a transaction may
+  # sit idle. Every pod together must stay under the database's
+  # max_connections. See docs/orchestration/configuration.md.
+  # DATABASE_POOL_MAX: '10'
+  # DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: '60000'
+
   # Sites whose apps may ask people to sign in to Cascadia over MCP. claude.ai
   # is Claude and Claude Code; "off" means none.
   CONNECTED_APP_HOSTS: 'claude.ai'

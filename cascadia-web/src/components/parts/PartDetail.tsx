@@ -60,6 +60,7 @@ import {
   fillEmptyFields,
   mergeEnrichmentAttributes,
 } from '@/components/items/apply-enrichment'
+import { useRowAtContext } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -96,7 +97,6 @@ import {
   designStatusQuery,
   useInvalidateResources,
 } from '@/query'
-import { itemResolvedAtContextQuery } from '@/query/options/items'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
 
@@ -268,14 +268,19 @@ export function PartDetail({
   // The part as it stood at the selected version context. Unlike the other
   // detail pages, `main` is a real request here (released=true): the route
   // may have loaded a branch working copy whose main counterpart is a
-  // different row. `resolvedItemId` drives the navigation effect below.
-  const versionAtContext = useQuery(
-    itemResolvedAtContextQuery<Part>(
-      part.id ?? '',
-      context,
-      !isCreateMode && Boolean(part.designId),
-    ),
-  )
+  // different row. The hook then takes the page to the row the context has.
+  // What is typed stays: with the form open the page waits until it is closed.
+  const versionAtContext = useRowAtContext<Part>({
+    itemId: initialPart?.id,
+    context,
+    enabled: !isCreateMode && Boolean(part.designId),
+    stay: isEditing || isSubmitting,
+  })
+  // Until the answer is in, the row may be another branch's: no edit of it
+  const rowAtContext = versionAtContext.data?.resolvedItemId
+  const isLeavingRow =
+    versionAtContext.isLoading ||
+    Boolean(rowAtContext && rowAtContext !== initialPart?.id)
   const displayedPart = isCreateMode
     ? part
     : (versionAtContext.data?.item ?? part)
@@ -310,35 +315,6 @@ export function PartDetail({
   useEffect(() => {
     setSelectedBranchId(undefined)
   }, [part.designId])
-
-  // For branch/main contexts a different resolved id means the route is
-  // showing the wrong row — navigate so the route loader fetches the correct
-  // version directly (BOM, relationships load against the right item). Tag
-  // and commit contexts are read-only snapshots, displayed in place.
-  useEffect(() => {
-    const resolvedItemId = versionAtContext.data?.resolvedItemId
-    if (
-      (context.type === 'branch' || context.type === 'main') &&
-      resolvedItemId &&
-      resolvedItemId !== part.id
-    ) {
-      const search: Record<string, string | undefined> = { tab: activeTab }
-      if (context.type === 'branch' && context.branchId) {
-        search.branch = context.branchId
-      }
-      // `replace`, because this is a correction of the id the user arrived
-      // with, not a place they chose to be. Pushing it left Back pointing at
-      // the URL that redirects here, so Back could not escape the page — and
-      // made each correction a new history entry while the breadcrumb's own
-      // auto-select was still settling the branch half of the same URL.
-      navigate({
-        to: '/parts/$id',
-        params: { id: resolvedItemId },
-        search,
-        replace: true,
-      } as any)
-    }
-  }, [versionAtContext.data, context, part.id, activeTab, navigate])
 
   // Check if current context is a workspace branch
   // Whether the viewing context is a workspace branch, read through the
@@ -457,9 +433,15 @@ export function PartDetail({
     }
     // Acquire the edit lock (checkout) before entering edit mode — the
     // server rejects saves without it, and other users see the lock.
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialPart.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -472,20 +454,25 @@ export function PartDetail({
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page: the route-level save PUTs the id in the URL,
   // and from the released row's page it would target the released version and
-  // be refused (BRANCH_PROTECTED). Navigate there in edit mode — the route
-  // component survives the param change, so `isEditing` carries over and the
-  // working copy drops into the form via the initialPart effect above.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setPart(currentPart)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentPart.id) {
-      navigate({
+  // be refused (BRANCH_PROTECTED). Navigate there first — the route
+  // component survives the param change, and the working copy drops
+  // into the form via the initialPart effect above — then edit: what is typed
+  // before the row has arrived would be lost with the form it was typed into.
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialPart?.id) {
+      await navigate({
         to: '/parts/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       } as any)
+      setIsEditing(true)
       return
     }
+    setPart(currentPart)
+    setIsEditing(true)
     // The branch still tracks the row this page is showing — edit in place.
     setContext({ type: 'branch', branchId })
   }
@@ -517,16 +504,24 @@ export function PartDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        // Discard the checkout (removes the untouched branch row entirely)
-        void editLock.cancel().catch(() => {})
-      }
-      setPart(currentPart)
-      setIsEditing(false)
+      return
+    }
+    setPart(currentPart)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialPart.id) {
+      void navigate({
+        to: '/parts/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      } as any)
     }
   }
 
@@ -715,6 +710,7 @@ export function PartDetail({
                         <Button
                           onClick={handleEdit}
                           disabled={
+                            isLeavingRow ||
                             (!isEditable && !needsCheckout) ||
                             editLock.lockedByOther
                           }
@@ -737,7 +733,9 @@ export function PartDetail({
                 <Button
                   onClick={handleEdit}
                   disabled={
-                    (!isEditable && !needsCheckout) || editLock.lockedByOther
+                    isLeavingRow ||
+                    (!isEditable && !needsCheckout) ||
+                    editLock.lockedByOther
                   }
                 >
                   {needsCheckout ? (

@@ -3,6 +3,7 @@
 
 import { Hono } from 'hono'
 import { tagged } from '../../adapter'
+import { batchItemError } from './batch-refusal'
 import type { ResourceType } from '@cascadia/commons/auth/permissions'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import { requirePermission } from '@/auth/server'
@@ -10,7 +11,15 @@ import { ValidationError } from '@/errors'
 import { getResourceType } from '@/items/item-type-resources'
 import { ItemService } from '@/items/services/ItemService'
 import { apiHandler, jsonResponse } from '@/api/handler'
-import { requireBranchAccess, requireDesignAccess } from '@/auth/access'
+import {
+  requireBranchAccess,
+  requireDesignAccess,
+  requireItemAccess,
+} from '@/auth/access'
+import {
+  requireNamedReach,
+  requireNamedReachOfRows,
+} from '@/auth/item-body-gates'
 import { batchCreateRequestSchema } from '@/api'
 import {
   batchDeleteRequestSchema,
@@ -151,6 +160,17 @@ app.post(
           await requireDesignAccess(userId, designId)
         }
 
+        // The same for what else a row names: a definition, a parent, a part
+        for (const itemType of new Set(requestItems.map((i) => i.itemType))) {
+          await requireNamedReachOfRows(
+            userId,
+            itemType,
+            requestItems
+              .filter((i) => i.itemType === itemType)
+              .map((i) => i.data),
+          )
+        }
+
         // Admitted whole: every row of the batch is one this caller may
         // write. The rows are written on the jobs worker
         // (`BatchCreateService`), which re-checks none of the above.
@@ -225,6 +245,8 @@ app.post(
               continue
             }
 
+            await requireItemAccess(userId, itemId)
+
             // Delete the item on the branch
             await ItemService.deleteOnBranch(
               item.masterId,
@@ -240,8 +262,7 @@ app.post(
           } catch (error) {
             errors.push({
               id: itemId,
-              error: 'Failed to delete item',
-              details: (error as Error).message,
+              ...batchItemError(error, 'Failed to delete item'),
             })
           }
         }
@@ -282,14 +303,17 @@ app.post(
         }
 
         // Resolve item types first so permissions are checked before any
-        // update — a mixed batch must not half-apply and then 403. The types
-        // are kept because the update schema depends on them (below).
+        // update — a mixed batch must not half-apply and then 403. The items
+        // are kept because the update schema depends on their type (below).
         const requiredResources = new Set<ResourceType>()
-        const itemTypesById = new Map<string, string>()
+        const storedById = new Map<
+          string,
+          NonNullable<Awaited<ReturnType<typeof ItemService.findById>>>
+        >()
         for (const itemRequest of requestItems) {
           const item = await ItemService.findById(itemRequest.id)
           if (item) {
-            itemTypesById.set(itemRequest.id, item.itemType)
+            storedById.set(itemRequest.id, item)
             requiredResources.add(getResourceType(item.itemType))
           }
         }
@@ -305,6 +329,9 @@ app.post(
           try {
             const { id, data } = itemRequest
 
+            // The type verb above never says "this one"
+            await requireItemAccess(userId, id)
+
             // Validate against the stored item's own update schema, the same
             // way `PUT /api/v1/items/:id` does. `ItemService.update` does not
             // validate — the merge and conflict paths feed it stored rows,
@@ -316,14 +343,22 @@ app.post(
             // An id that resolved to nothing above is left alone, so
             // `ItemService.update` raises the NotFoundError and the catch
             // below records it against that row like any other failure.
-            const itemType = itemTypesById.get(id)
+            const stored = storedById.get(id)
             let validatedData: Record<string, unknown> = data
-            if (itemType) {
-              const parsed = itemUpdateSchemaFor(itemType).safeParse(data)
+            if (stored) {
+              const parsed = itemUpdateSchemaFor(stored.itemType).safeParse(
+                data,
+              )
               if (!parsed.success) {
                 throw ValidationError.fromZodError(parsed.error)
               }
               validatedData = parsed.data
+              await requireNamedReach(
+                userId,
+                stored.itemType,
+                validatedData,
+                stored,
+              )
             }
 
             // Build update data - spread item data and add commit message if provided
@@ -338,8 +373,7 @@ app.post(
           } catch (error) {
             errors.push({
               id: itemRequest.id,
-              error: 'Failed to update item',
-              details: (error as Error).message,
+              ...batchItemError(error, 'Failed to update item'),
             })
           }
         }

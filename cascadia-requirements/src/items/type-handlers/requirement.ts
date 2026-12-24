@@ -49,6 +49,7 @@ registerTypeHandler('Requirement', {
     { fieldName: 'verificationWaiver', mode: 'usage-only' },
     { fieldName: 'parentRequirementId', mode: 'usage-only' },
   ],
+  derivedFields: ['verificationStatus', 'verificationWaiver'],
 
   // `parentRequirementId` names the parent's row: in a clone it follows the
   // parent that was cloned, or is cleared when the parent was not.

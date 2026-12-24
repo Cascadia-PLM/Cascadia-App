@@ -66,13 +66,11 @@ export const jobs = pgTable(
      * submit the same work twice and must not produce two — above all a
      * `consumed` extension, because event delivery is at-least-once.
      *
-     * **This is why it lives here rather than on the caller.** A handler runs
-     * in a savepoint while `JobService.submit` writes through the module-level
-     * connection, so every way a duplicate arises — the handler throwing after
-     * the submit, or the run transaction failing at COMMIT — rolls back the
-     * handler's own bookkeeping and leaves the job behind. A dedupe row inside
-     * the handler therefore cannot see the job it is trying to deduplicate.
-     * This column can, because it is on the row that survived.
+     * **This is why it lives here rather than on the caller.** The key and the
+     * job are one row, so they are written or rolled back together, whoever
+     * submits it: a handler whose run is delivered again, another process, or
+     * the same request sent twice. Bookkeeping of the caller's own only says
+     * what the caller did.
      *
      * Uniqueness is enforced by a **partial** index over non-null values, so
      * the null majority costs nothing and cannot collide with itself.

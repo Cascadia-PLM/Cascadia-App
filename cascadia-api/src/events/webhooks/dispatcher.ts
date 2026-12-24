@@ -95,12 +95,9 @@ function buildDeliveryBody(event: DomainEvent, sentAt: Date): string {
  * other subscription", which is the failure mode the delivery table exists to
  * prevent.
  *
- * **No job submission either.** `JobService.submit` writes through the
- * module-level connection and takes no transaction, so the job row and its
- * broker message would commit independently of the cursor: if a later handler in
- * the batch throws, or the worker dies before the cursor commits, the job is
- * already live and the event is redelivered. That is the dual write the log
- * exists to remove.
+ * **No job submission either.** The delivery row is the queue: it carries its
+ * own attempts and when to make the next one. A job beside it would keep the
+ * same state twice.
  *
  * What the fan-out insert being *inside* the consumer transaction buys is
  * ordering and at-least-once for free — rows land in seq order and cannot exist

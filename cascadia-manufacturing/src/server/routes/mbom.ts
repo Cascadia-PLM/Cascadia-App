@@ -12,6 +12,8 @@ import {
 import { DesignService } from '@/services/DesignService'
 import { NotFoundError, ValidationError } from '@/errors'
 import { requireDesignAccess } from '@/auth/access'
+import { requireDesignUpdateAuthority } from '@/auth/design-authority'
+import { requireKeyScope } from '@/auth/server'
 import { apiHandler, created } from '@/api/handler'
 
 const adapt = tagged('MBOM')
@@ -70,7 +72,8 @@ app.post(
     apiHandler<
       { designId: string; id: string },
       z.infer<typeof reviewUpstreamChangeSchema>
-    >({ body: reviewUpstreamChangeSchema }, async ({ body, params, user }) => {
+    >({ body: reviewUpstreamChangeSchema }, async (context) => {
+      const { body, params, request, user } = context
       const { designId, id } = params
 
       // Verify design exists and is a Manufacturing design
@@ -83,10 +86,17 @@ app.post(
         throw new ValidationError('Design is not a Manufacturing design')
       }
 
-      // Verify user has access to the design
-      await requireDesignAccess(user.id, designId)
+      // The answer is the MBOM's record of what its owners decided, so giving
+      // it is changing the MBOM
+      await requireDesignUpdateAuthority(user.id, designId)
+      await requireKeyScope(request, 'designs', 'update')
 
-      const result = await MbomService.reviewUpstreamChange(id, body, user.id)
+      const result = await MbomService.reviewUpstreamChange(
+        designId,
+        id,
+        body,
+        user.id,
+      )
 
       return result
     }),

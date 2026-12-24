@@ -10,6 +10,7 @@ import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { taskUpdateSchema } from '@/api/schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -49,6 +50,7 @@ app.put(
       // Task interface spells as an absent optional; both the service and the
       // type handler read null as "clear the column".
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         const task = await ItemService.update<Task>(
           params.id,
           body as Partial<Task>,

@@ -18,10 +18,13 @@ master to the row that answers for it in the current context: main's
 released row, the branch's working copy, or the row a tag or commit holds.
 
 Derived requirements hang off their parent through
-`requirements.parent_requirement_id`, written at derive time and never
-re-pointed; the parent is read through the version lineage, so a child still
-finds its parent after the parent revises, and the design clone re-points the
-hierarchy inside the clone.
+`requirements.parent_requirement_id`, written at derive time. The parent's first
+release takes it along to revision A; after that it is never re-pointed. The
+parent is read through the version lineage, so a child still finds its parent
+after the parent revises, and the design clone re-points the hierarchy inside
+the clone. Naming a parent takes access to it, and a parent or
+child in a design the reader cannot open is left out of the requirement's page
+and of the exported sheet.
 
 ## Trace links
 
@@ -105,6 +108,11 @@ waiver (`verification_waiver`: `{ note, waivedBy, waivedAt }`) and sets
 `DELETE /api/v1/requirements/:id/waive` clears it and recomputes. Every
 change of the status publishes `requirement.verification_changed`, with its
 cause.
+
+Neither the status nor a waiver is content of the requirement, so a waiver
+recorded on main is no conflict with a change order that has its own version.
+That version does not take it over either: a waiver recorded on main in the
+meantime has to be recorded again on the revision the change order releases.
 
 ### The one rule for "verified"
 

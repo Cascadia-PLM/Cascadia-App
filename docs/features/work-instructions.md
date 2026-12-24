@@ -42,6 +42,8 @@ This is what puts a work instruction in a design at all, and it matters for more
 The output part is stored as the attachment row flagged `isOutput`, not as a column -- one fact in one place. A partial unique index (`wi_output_part_unique ... WHERE is_output`) enforces at most one per work instruction. Consequently:
 
 - `designId` and the output attachment always move together. Re-pointing the output part (`PATCH .../parts` with `isOutput: true`) moves the work instruction into the new part's design in the same transaction.
+- Attaching a part, as output or not, takes access to that part.
+- The move into another design is refused while a branch other than main tracks the work instruction (a validation error), and while somebody else has it checked out (`423`). A branch holds items of [its own design](./versioning.md#a-branch-holds-items-of-its-own-design) only, and that covers the change orders it has been released through as well: a work instruction that has one in its history stays in its design.
 - The output attachment cannot be detached; detaching it would strand the work instruction in a design nothing justifies. Point the output at another attached part instead.
 - Revision copies carry `isOutput` across (`copyChildren`), so a revised work instruction still has the attachment its design came from.
 - Attachments created by MBOM inheritance are never `isOutput` -- the MBOM twin is another part the procedure applies to, not the one it was authored against.
@@ -176,9 +178,9 @@ The signature integration feature. Parametric blocks link to a specific attribut
 | Part typed columns | `material`, `weight`, `weightUnit`, `cost`, `partType`, `leadTimeDays` | `weight`                     |
 | JSONB attributes   | Custom fields stored in `items.attributes`                             | `attributes.tensileStrength` |
 
-The `ParametricResolutionService` handles resolution. For single blocks, it queries one part. For full work instruction rendering, `resolveAllSteps()` batch-queries all referenced parts in a single database call for efficiency.
+The `ParametricResolutionService` handles resolution. For full work instruction rendering, `resolveAllSteps()` batch-queries all referenced parts in a single database call for efficiency.
 
-When a part cannot be found, the resolution returns `{ value: null, available: false }` and the UI falls back to the `fallbackValue` string.
+When a part cannot be found, or the person reading cannot open it, the resolution returns `{ value: null, available: false }` and the UI falls back to the `fallbackValue` string.
 
 ### Data Field Blocks
 
@@ -357,6 +359,7 @@ Adding a template to a traveler (by hand, or via **populate**, which walks the o
 
 - Editing the template never changes travelers already on the floor.
 - Deleting the template nulls the provenance FK; the line keeps executing from its snapshot.
+- Whoever adds a line has to be able to open the template and the part the line is for, and whoever re-freezes one, the template. **Populate** leaves out what the person cannot open and says so.
 - A line can be explicitly **re-frozen** from its template (`refresh`) -- but only until its first execution. After that the line is a manufacturing record, not a plan.
 - Parametric blocks in the snapshot still resolve **live** against current part data -- the snapshot freezes the procedure, not the engineering values it points at.
 

@@ -121,6 +121,20 @@ harness rather than erroring:
 - **Anything asserting two callers race.** One connection cannot overlap with
   itself.
 
+A third, `SmallPoolDatabase` (`helpers/small-pool.ts`), is
+`ConcurrentTestDatabase` with fewer connections than callers. It asks one
+question: does the operation finish when every connection is taken?
+
+### A query that ignores its transaction
+
+Inside a transaction `db` throws instead of asking the pool for a second
+connection (`docs/development/database-patterns.md`, "One Connection at a
+Time"). That covers every transaction the **application** opens, through
+`db.transaction` or `withTx`. The gate transaction of `TestDatabase` is not one
+of them, nor is a `testDb.db.transaction` in a test body. To prove that a
+service keeps to the transaction it is handed, open that one with `db` from
+`@/db`.
+
 ### Four disciplines, because it really commits
 
 `ConcurrentTestDatabase` writes rows that other files in the parallel pool can
@@ -159,6 +173,12 @@ and went flaky on its second full run.
 **Measure a serial baseline in the same test and compare the two**, rather than
 picking a number. `helpers/concurrent-db.race.test.ts` is the worked example —
 copy its shape for any later test that wants to assert overlap.
+
+For a check that is followed by a write, overlap by chance is not enough. Use
+`overtakenBy(write, caller)`: it keeps the transaction of `write` open until
+`caller` waits on a lock that it holds, commits it then, and answers how
+`caller` ended. No timing is involved, so the interleaving is the same on every
+run.
 
 ## Seeding shared tables
 
@@ -217,35 +237,40 @@ lifecycle `Task` pointed at depended on which suite had last touched the
 database — and a test reading it was asserting on file order.
 
 Never write those tables with a bare `.onConflictDoUpdate(...)`. Use the helper,
-which captures the row first and hands back the undo:
+in the test's own transaction, where the rollback is the undo:
 
 ```typescript
 import { overrideItemTypeConfig } from '@/__tests__/fixtures/lifecycles'
 
-let restoreItemTypeConfig: (() => Promise<void>) | undefined
-
-beforeAll(async () => {
-  await testDb.setup()
-  restoreItemTypeConfig = await overrideItemTypeConfig(testDb.db, 'Issue', {
+beforeEach(async () => {
+  await testDb.beginTransaction()
+  await overrideItemTypeConfig(testDb.db, 'Issue', {
     lifecycleDefinitionId: FREE_LIFECYCLE_ID,
   })
-})
-
-afterAll(async () => {
-  await restoreItemTypeConfig?.()
-  await testDb.teardown()
+  // ...
 })
 ```
 
-`npm run test:hygiene:check` enforces this, and CI runs it in the Lint job. A
-file whose override genuinely lives inside the gate transaction and is undone
-before the rollback declares that in a `// test-config-hygiene: <why>` comment;
-`CheckoutService.test.ts` is the one such file.
+Make it the first statement of the transaction. The row is locked until the
+rollback, so two suites that override the same type take turns; a suite that
+came to that lock holding another one could deadlock. The rollback undoes the
+row, not what `ItemTypeRegistry` loaded from it: a later block of the same file
+that wants the default back calls `ItemTypeRegistry.reload()`.
 
-**This fixes pollution across runs. It does not fix contention within one.**
-Forks share the database, so two suites overriding the same item type at the
-same time still race — which is why a suite that needs a link must seed it
-itself in `beforeAll` rather than trusting whatever another suite left behind.
+Do not commit the override in `beforeAll` and undo it in `afterAll`. A run that
+is interrupted never gets to its `afterAll`, and two suites doing it side by
+side each put back what the other one wrote. The helper does return the undo,
+for an item type that is the file's own (`LifecycleFixture` in
+`LifecycleService.test.ts`).
+
+`npm run test:hygiene:check` sees to it that the helper is used, not where, and
+CI runs it in the Lint job. A file whose override genuinely lives inside the
+gate transaction and is undone before the rollback declares that in a
+`// test-config-hygiene: <why>` comment; `CheckoutService.test.ts` is the one
+such file.
+
+A suite that needs a link still says so itself, rather than trusting whatever
+the database holds.
 
 ### Roles are seeded for you
 
@@ -265,7 +290,7 @@ each time. A role that is genuinely test-specific gets a unique name
 | `insertTestUserWithRole(db, roleName, ...)` | User + role + userRole join row.                                            |
 | `insertTestPart(db, designId, userId, ...)` | Item row + parts extension row.                                             |
 | `seedStandardPartLifecycle(db)`             | System user + Part lifecycle + Part item-type config.                       |
-| `overrideItemTypeConfig(db, type, patch)`   | Shared-config override that hands back its undo (see above).                |
+| `overrideItemTypeConfig(db, type, patch)`   | Shared-config override, in the test's own transaction (see above).          |
 | `SYSTEM_USER_ID`                            | Fixed UUID for the seeding-only system user.                                |
 | `PART_LIFECYCLE_DEFINITION`                 | The canonical lifecycle object (states, transitions, changeActionMappings). |
 

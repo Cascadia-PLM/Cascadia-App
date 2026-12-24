@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { leftOutDesignsNote } from './added-items-answer'
+import type { AddedItemsAnswer } from './added-items-answer'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import { changeActionOptionsQuery } from '@/query'
@@ -66,19 +68,22 @@ export function AddToChangeOrderDialog({
     if (!changeAction) return
     setLoading(true)
     try {
-      await apiFetch(`/api/v1/change-orders/${changeOrderId}/affected-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          affectedItemId: item.itemId,
-          changeAction,
-          changeDescription: description || null,
-        }),
-      })
+      const answer = await apiFetch<AddedItemsAnswer>(
+        `/api/v1/change-orders/${changeOrderId}/affected-items`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            affectedItemId: item.itemId,
+            changeAction,
+            changeDescription: description || null,
+          }),
+        },
+      )
 
       alert({
         title: 'Item Added',
-        description: `${item.itemNumber} has been added to the change order.`,
+        description: `${item.itemNumber} has been added to the change order.${leftOutDesignsNote(answer)}`,
       })
 
       onSuccess()

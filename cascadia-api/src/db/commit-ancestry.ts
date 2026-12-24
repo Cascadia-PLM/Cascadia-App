@@ -5,13 +5,39 @@ import { sql } from 'drizzle-orm'
 import type { SQL } from 'drizzle-orm'
 
 /**
- * The recursive walk from a commit to every ancestor, in the two shapes this
- * codebase needs.
+ * The recursive walk from a commit to its ancestors, in the two shapes this
+ * codebase needs. They answer different questions, so they walk differently:
+ *
+ * - {@link commitAncestorSetCte} — which commits went into this one? Every
+ *   commit reachable, through both parents. History is asked this way.
+ * - {@link commitAncestorDepthCte} — what did this commit hold? The commit's
+ *   own line, through `parent_id` alone. Version resolution is asked this way.
+ *
+ * ## Why resolution leaves the merge parent out
+ *
+ * Resolution takes, per item, the version recorded nearest the commit. A
+ * second parent makes "nearest" mean something else than "latest on this
+ * line", and `createMergeCommit` — the only writer of `merge_parent_id` —
+ * names a change order's branch there. That parent did two kinds of harm:
+ *
+ * - It is a shortcut past main's own line. A branch cut early and released
+ *   late parents on an old main, so everything main held then is suddenly a
+ *   few steps from its head, nearer than the releases made in between. An item
+ *   released meanwhile read as its superseded revision again.
+ * - It reaches commits main never took. A branch records an edit when it is
+ *   saved, and keeps that record when the change is discarded from the change
+ *   order before its release. Main then read the discarded copy as its own.
+ *
+ * Nothing is lost by leaving it out: the merge commit itself records every
+ * item the release published, deletions included, so main's line holds every
+ * version main ever held.
+ *
+ * ## One statement of each
  *
  * Both were hand-written at six call sites and had drifted into disagreeing
- * about the one decision that matters: `CommitService` walked with `UNION`
- * three times, `VersionResolver` with `UNION ALL` three times. They are said
- * once here so the question stops being askable at a call site.
+ * about how to deduplicate: `CommitService` walked with `UNION` three times,
+ * `VersionResolver` with `UNION ALL` three times. They are said once here so
+ * the question stops being askable at a call site.
  *
  * ## Why `UNION ALL` was wrong
  *
@@ -30,28 +56,15 @@ import type { SQL } from 'drizzle-orm'
  * because the number of paths is the thing that grows, and the collapse happens
  * after the walk has already produced its rows.
  *
- * ## Why swapping the keyword is safe, and why it is not the whole fix
- *
- * `UNION` dedupes on the whole row. In {@link commitAncestorDepthCte} that row
- * is `(id, parent_id, merge_parent_id, created_at, depth)`, and `id` functionally
- * determines the middle three — so two rows are equal exactly when the same
- * commit was reached at the same depth. Every consumer wraps this in
- * `SELECT DISTINCT ON (id) … ORDER BY id, depth`, which keeps the minimum-depth
- * row per commit; discarding exact duplicates beforehand cannot change which row
- * that is. The output is identical and the work is strictly less.
- *
- * It bounds the walk to one row per commit *per distinct depth* rather than one
- * per path — polynomial rather than exponential — which is the difference
- * between a page that slows down and a page that stops answering. Collapsing
- * fully to one row per commit means dropping `depth` from the recursive term and
- * deriving it outside, which changes the resolution ordering the versioning core
- * depends on. That is a larger change and wants the merge-heavy fixture first:
- * the existing equivalence oracle is structurally blind here, because both its
- * arms share this walk and its fixture is purely linear.
+ * `UNION` dedupes on the whole row. The set walk carries no depth, so that is
+ * one row per commit. The depth walk follows a single parent, so each commit is
+ * reached once, at one depth, and there is nothing to dedupe; it keeps `UNION`
+ * so that no topology can make it enumerate paths again.
  */
 
 /**
- * Ancestors as a **set** — one row per reachable commit, no ordering.
+ * Ancestors as a **set** — one row per reachable commit, through both parents,
+ * no ordering.
  *
  * For membership questions: is this commit an ancestor of that one, what is the
  * common ancestry of two heads. Carries no `depth`, so `UNION` collapses it to
@@ -74,8 +87,9 @@ export function commitAncestorSetCte(commitId: string): SQL {
 }
 
 /**
- * Ancestors **ranked by distance** — `(id, depth, created_at)`, for consumers
- * that resolve "the most recent version at or before this commit".
+ * The commit's own line **ranked by distance** — `(id, depth, created_at)`,
+ * for consumers that resolve "the most recent version at or before this
+ * commit". Through `parent_id` only; the file comment says why.
  *
  * Pair with {@link ancestorsDedupedCte}, which is the `DISTINCT ON` collapse
  * every consumer applies to it.
@@ -83,13 +97,13 @@ export function commitAncestorSetCte(commitId: string): SQL {
 export function commitAncestorDepthCte(commitId: string): SQL {
   return sql`
     commit_ancestors AS (
-      SELECT c.id, c.parent_id, c.merge_parent_id, c.created_at, 0 AS depth
+      SELECT c.id, c.parent_id, c.created_at, 0 AS depth
       FROM commits c WHERE c.id = ${commitId}
       UNION
-      SELECT c.id, c.parent_id, c.merge_parent_id, c.created_at, ca.depth + 1
+      SELECT c.id, c.parent_id, c.created_at, ca.depth + 1
       FROM commits c
       INNER JOIN commit_ancestors ca
-        ON c.id = ca.parent_id OR c.id = ca.merge_parent_id
+        ON c.id = ca.parent_id
     )`
 }
 

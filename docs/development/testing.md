@@ -181,7 +181,7 @@ describe('MyService', () => {
 
 - **Never set `maxConnections > 1`**: postgres.js throws `UNSAFE_TRANSACTION` when raw `BEGIN` is used with max > 1
 - **Services that call `db.transaction()`** (ItemService, etc.) can deadlock with TestDatabase's `BEGIN` because postgres.js tries to reserve a new connection
-- **Shared table seeding** (`workflow_definitions`, `item_type_configs`) must go in `beforeAll`, not `beforeEach` to prevent deadlocks
+- **Shared table seeding** (`workflow_definitions`, `item_type_configs`) must go in `beforeAll`, not `beforeEach` to prevent deadlocks. Pointing an item type at another lifecycle is not seeding: `overrideItemTypeConfig` goes right after `beginTransaction()`, so that the rollback undoes it (see `cascadia-api/src/__tests__/README.md`)
 - **Per-test data** (users, items, designs) stays in `beforeEach` for rollback isolation
 
 ## Test Fixtures

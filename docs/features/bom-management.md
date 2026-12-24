@@ -281,7 +281,7 @@ Key characteristics:
 
 1. **Graph navigator** on the Part Relationships Panel -- set direction to "incoming" to see where-used as a visual graph
 2. **Impact Assessment** -- when running impact analysis on an ECO, where-used traversal identifies all assemblies that could be affected by a part change
-3. **API**: `GET /api/v1/items/:id/graph?direction=incoming` returns the where-used graph data
+3. **API**: `GET /api/v1/items/:id/graph?direction=incoming` returns the where-used graph data, and `GET /api/v1/items/:id/where-used` the parents as a list. The list holds the assemblies in designs the caller can open; `hasRestricted` says that others exist, never how many. The Where Used tab shows a notice then
 
 ### WhereUsedNode Type
 
@@ -589,7 +589,7 @@ The EBOM-to-MBOM relationship provides a digital thread for traceability:
 The `upstreamChanges` table tracks when the source EBOM changes, allowing the MBOM to detect and review engineering changes:
 
 - When an ECO releases changes in the source Engineering design, upstream change records are created
-- The MBOM owner can review changes with actions: `accept`, `reject`, or `defer`
+- Those who may change the MBOM (its program's design managers, or `designs:update`) review changes with actions: `accept`, `reject`, or `defer`. A deferred change stays open to an answer
 - Accepted changes can optionally trigger creation of a Manufacturing Change Order (MCO)
 
 ---

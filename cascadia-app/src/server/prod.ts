@@ -6,10 +6,13 @@ import '../modules.definitions'
 import { serve } from '@hono/node-server'
 import { ItemTypeRegistry } from '@cascadia/api/items/registry'
 import { assertModuleConfiguration } from '@cascadia/api/modules/enablement'
+import { surviveLostConnections } from '@cascadia/api/server/lost-connection'
 import { registerModules } from '../modules.server'
 
 // Set production mode before importing app (affects static file serving)
 process.env.NODE_ENV = 'production'
+
+surviveLostConnections()
 
 // Before the app import — see the note in `dev.ts`.
 registerModules()

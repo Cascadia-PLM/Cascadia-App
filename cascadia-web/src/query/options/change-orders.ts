@@ -15,6 +15,10 @@ import type {
   CanApproveResult,
   EffectiveLifecycleStructure,
 } from '@cascadia/commons/lifecycles/types'
+import type {
+  ReleaseFieldChange,
+  ReleaseLineChange,
+} from '@cascadia/commons/services/types/conflicts'
 import { apiFetch } from '@/api/client'
 
 /**
@@ -291,6 +295,10 @@ export interface ReleasePreviewItem {
   itemNumber: string
   currentRevision: string
   newRevision: string
+  /** Lines of the item on main that the release removes or changes. */
+  lineChanges?: Array<ReleaseLineChange>
+  /** Fields of the item on main that the release changes. */
+  fieldChanges?: Array<ReleaseFieldChange>
 }
 
 /** One end of a trace claim the release preview names. */
@@ -334,6 +342,11 @@ export interface ReleasePreview {
   /** The change order already released; this preview describes nothing to come. */
   alreadyReleased?: boolean
   traceImpact?: ReleaseTraceImpact
+  /**
+   * Something it touches lies in designs the reader may not open and is left
+   * out. `canRelease` is the answer for the whole of it all the same.
+   */
+  hasRestricted?: boolean
 }
 
 /**

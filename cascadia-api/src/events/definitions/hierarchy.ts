@@ -136,3 +136,37 @@ export const PROGRAM_BRANCH_PROTECTION_SCOPE_CHANGED = defineDomainEvent({
   subjectType: 'program',
   payloadSchema: programBranchProtectionScopeChangedPayloadSchema,
 })
+
+export const designProgramChangedPayloadSchema = z
+  .object({
+    designId: z.string().uuid(),
+    code: z.string(),
+    /** Null when the design was in no program. */
+    previousProgramId: z.string().uuid().nullable(),
+    /** Null when the design is in no program now, open to every user. */
+    programId: z.string().uuid().nullable(),
+  })
+  .strict()
+
+export type DesignProgramChangedPayload = z.infer<
+  typeof designProgramChangedPayloadSchema
+>
+
+/**
+ * A design moved to another program, into one, or out of all of them.
+ *
+ * The program is what decides who may open a design, so this is the record of
+ * who opened it to whom, and when: the row keeps only where it is now. Emitted
+ * in the transaction that writes the move, and only when the program actually
+ * changes — an edit form re-sends the current one with every save.
+ *
+ * The context names the program the design is in now, as every fact about a
+ * design does; the one it left is in the payload alone.
+ */
+export const DESIGN_PROGRAM_CHANGED = defineDomainEvent({
+  type: 'design.program_changed',
+  schemaVersion: 1,
+  description: 'A design moved to another program',
+  subjectType: 'design',
+  payloadSchema: designProgramChangedPayloadSchema,
+})

@@ -1,10 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { db } from '../db'
-import { itemRelationships, items } from '../db/schema'
+import {
+  branchItems,
+  branches,
+  itemRelationships,
+  items,
+  lifecycleInstances,
+} from '../db/schema'
+import type { TransactionClient } from '../db'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 
 /**
@@ -65,10 +72,11 @@ export interface MainProtectionSummary {
 
 export async function getMainProtectionSummary(
   designId: string,
+  tx?: TransactionClient,
 ): Promise<MainProtectionSummary> {
   const { BranchService } = await import('../services/BranchService')
-  const isProtected = await BranchService.isMainBranchProtected(designId)
-  const scope = await BranchService.getBranchProtectionScope(designId)
+  const isProtected = await BranchService.isMainBranchProtected(designId, tx)
+  const scope = await BranchService.getBranchProtectionScope(designId, tx)
   return {
     isProtected,
     scope,
@@ -79,7 +87,7 @@ export async function getMainProtectionSummary(
   }
 }
 
-/** Why a protected main refuses a direct write. */
+/** Why main refuses a direct write. */
 export type MainEditRefusal =
   /** `design` scope: the design has released items, so all of main is frozen. */
   | 'design-protected'
@@ -91,6 +99,11 @@ export type MainEditRefusal =
    * that released assembly without a change order.
    */
   | 'beneath-released-item'
+  /**
+   * An open change order has its own version of the item, and its release puts
+   * that version on main: an edit made here meanwhile would be written over.
+   */
+  | 'held-by-change-order'
 
 export interface MainEditDecision {
   allowed: boolean
@@ -150,7 +163,8 @@ function refuse(
  *
  * 1. A type exempt from branch protection (a Free or Driving lifecycle) is
  *    always editable on main.
- * 2. Before anything in the design is released, main is unprotected.
+ * 2. Before anything in the design is released, main is unprotected, but for
+ *    rule 5.
  * 3. Under the `design` scope (the default), a protected main refuses every
  *    other direct write.
  * 4. Under `released-items`, it refuses an item that is released lineage —
@@ -160,13 +174,24 @@ function refuse(
  *    a released item. A released assembly does not require its children to be
  *    released, so without the second rule a Draft child — and any BOM line
  *    added under it — would change the released assembly with no change order.
- *    Everything else is editable on main.
+ *    Everything else is editable on main, but for rule 5.
+ * 5. An item that an open change order has changed is changed there and
+ *    nowhere else until the change order is released or lets go of it. Main
+ *    edits an unreleased item in the same row, so the release would have
+ *    nothing to notice the edit by. A workspace promises nothing to main and
+ *    holds no item back; what its version would undo is shown when it is
+ *    released.
  *
  * Released means the item's own lifecycle's released family
  * (`LifecycleService.isReleasedFamilyState`), never a state name.
+ *
+ * A writer may ask on its transaction about an item it is going to create.
+ * About an existing one it asks before that: what main holds of it is read on
+ * the pool.
  */
 export async function canEditOnMain(
   target: MainEditTarget,
+  tx?: TransactionClient,
 ): Promise<MainEditDecision> {
   if (
     target.itemType !== null &&
@@ -179,12 +204,15 @@ export async function canEditOnMain(
   // matters: this runs on every content edit, and most of them are on an
   // unreleased design.
   const { BranchService } = await import('../services/BranchService')
-  if (!(await BranchService.isMainBranchProtected(target.designId))) {
-    return ALLOWED
+  if (!(await BranchService.isMainBranchProtected(target.designId, tx))) {
+    return target.masterId
+      ? unlessHeld(target.masterId, target.designId, tx)
+      : ALLOWED
   }
 
   if (
-    (await BranchService.getBranchProtectionScope(target.designId)) === 'design'
+    (await BranchService.getBranchProtectionScope(target.designId, tx)) ===
+    'design'
   ) {
     return refuse(
       'design-protected',
@@ -244,7 +272,44 @@ export async function canEditOnMain(
     )
   }
 
-  return ALLOWED
+  return unlessHeld(target.masterId, target.designId, tx)
+}
+
+/**
+ * Allowed, unless an open change order has its own version of the item. One
+ * whose lifecycle has completed releases nothing any more, whatever branch it
+ * may have left behind.
+ */
+async function unlessHeld(
+  masterId: string,
+  designId: string,
+  tx?: TransactionClient,
+): Promise<MainEditDecision> {
+  const holder = (
+    await (tx ?? db)
+      .select({ itemNumber: items.itemNumber })
+      .from(branchItems)
+      .innerJoin(branches, eq(branches.id, branchItems.branchId))
+      .innerJoin(items, eq(items.id, branches.changeOrderItemId))
+      .leftJoin(lifecycleInstances, eq(lifecycleInstances.itemId, items.id))
+      .where(
+        and(
+          eq(branchItems.itemMasterId, masterId),
+          isNotNull(branchItems.changeType),
+          eq(branches.designId, designId),
+          eq(branches.isArchived, false),
+          isNull(lifecycleInstances.completedAt),
+        ),
+      )
+      .orderBy(items.itemNumber)
+      .limit(1)
+  ).at(0)
+  return holder
+    ? refuse(
+        'held-by-change-order',
+        `Change order ${holder.itemNumber} has its own version of this item. Make the change there, or take the item off that change order.`,
+      )
+    : ALLOWED
 }
 
 /**
@@ -255,9 +320,11 @@ export async function canEditOnMain(
  * *version*, and a merge re-points only the lines of the items it touched, so
  * a line is matched to its child by the child's master — the same rule as
  * `ImpactAssessmentService.findWhereUsed`. A parent counts only when its row
- * is the one main currently resolves for that parent's master
- * (`VersionResolver.getReleasedItems`): a superseded revision, or a branch's
- * working copy, still carries lines but is not main's structure.
+ * is the version main holds of that parent (`mainVersions`): a superseded
+ * revision, or a branch's working copy, still carries lines but is not main's
+ * structure. Asked of main itself and not of its history, which knows nothing
+ * of an item created or copied straight onto main until it is first released:
+ * the walk would end there and miss the released assembly above it.
  *
  * Within the design only, like the protection it refines; a released assembly
  * in another design that references this one is that design's baseline.
@@ -292,9 +359,6 @@ async function findReleasedAncestorOnMain(
       )
       .orderBy(parent.itemNumber, parent.id)
 
-  // Main's resolution of the whole design, read only once a parent line
-  // exists at all — most items being edited are in no assembly.
-  let mainItemIds: Set<string> | null = null
   const visited = new Set([masterId])
   let frontier = [masterId]
 
@@ -302,15 +366,15 @@ async function findReleasedAncestorOnMain(
     const parents = await parentsOf(frontier)
     if (parents.length === 0) return null
 
-    if (!mainItemIds) {
-      const { VersionResolver } = await import('../services/VersionResolver')
-      const onMain = await VersionResolver.getReleasedItems(designId)
-      mainItemIds = new Set(onMain.items.map((row) => row.id))
-    }
+    const { mainVersions } = await import('../services/main-version')
+    const onMain = await mainVersions(
+      designId,
+      parents.map((row) => row.masterId),
+    )
 
     const next: Array<string> = []
     for (const row of parents) {
-      if (!mainItemIds.has(row.id)) continue
+      if (onMain.get(row.masterId)?.id !== row.id) continue
       if (
         await LifecycleService.isReleasedFamilyState(row.itemType, row.state)
       ) {

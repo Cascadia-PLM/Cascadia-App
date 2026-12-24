@@ -22,6 +22,7 @@ import { db } from '@/db'
 import { designSessions } from '@/db/schema/design-engine'
 import { ConflictError, NotFoundError, ValidationError } from '@/errors'
 import { serviceLogger } from '@/logging/logger'
+import { requireSessionDesign } from '@/auth/session-access'
 
 export interface DesignSession {
   id: string
@@ -118,6 +119,8 @@ export class DesignSessionService {
     userId: string,
     input: CreateSessionInput,
   ): Promise<DesignSession> {
+    await requireSessionDesign(userId, input)
+
     const title =
       input.description.length > 80
         ? input.description.substring(0, 77) + '...'
@@ -520,6 +523,7 @@ export class DesignSessionService {
     if (!source) {
       throw new NotFoundError('DesignSession', sessionId)
     }
+    await requireSessionDesign(userId, source)
 
     const artifacts: DesignArtifacts = source.artifacts
       ? (JSON.parse(JSON.stringify(source.artifacts)) as DesignArtifacts)

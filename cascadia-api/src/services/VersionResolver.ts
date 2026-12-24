@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, or, sql } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
 import {
@@ -56,6 +56,22 @@ export interface PaginatedItemsResult {
   items: Array<typeof items.$inferSelect>
   total: number
 }
+
+/**
+ * The recorded versions that have a say in what a commit held.
+ *
+ * A row somebody deleted has none: a draft deleted on main and a working copy
+ * withdrawn from its branch leave their records behind, and are not to be
+ * found through them. The one record that has to stay is the deletion a
+ * release made. It names the very row it deleted, and it is the newest on the
+ * line: left out, it hands the item back to the revision before it.
+ *
+ * `decidingVersionSql` is the same condition for the two queries written in
+ * SQL, on their aliases `i` (the item) and `iv` (the record).
+ */
+const decidingVersion = () =>
+  or(notDeleted(), eq(itemVersions.changeType, 'deleted'))
+const decidingVersionSql = sql`(i.is_deleted IS NOT TRUE OR iv.change_type = 'deleted')`
 
 /**
  * Service for resolving item versions at different contexts
@@ -517,7 +533,7 @@ export class VersionResolver {
         INNER JOIN ancestors a ON a.id = iv.commit_id
         INNER JOIN commits target ON target.id = ${headCommitId}
         WHERE i.design_id = target.design_id
-          AND i.is_deleted IS NOT TRUE
+          AND ${decidingVersionSql}
         ORDER BY i.master_id,
                  a.depth ASC, a.created_at DESC, a.id ASC,
                  i.created_at DESC, i.id ASC
@@ -787,7 +803,8 @@ export class VersionResolver {
    *
    * A chain of CTEs:
    *
-   * - `commit_ancestors` walks parents and merge parents back from the target.
+   * - `commit_ancestors` walks back from the target along its own line, through
+   *   first parents only: `commit-ancestry.ts` says why.
    * - `ancestors` collapses that to one row per commit at its shallowest
    *   depth — the same de-duplication `getCommitAncestors` does.
    * - `resolved` takes, per master, the version whose commit sits earliest in
@@ -834,7 +851,7 @@ export class VersionResolver {
         INNER JOIN ancestors a ON a.id = iv.commit_id
         INNER JOIN commits target ON target.id = ${commitId}
         WHERE i.design_id = target.design_id
-          AND i.is_deleted IS NOT TRUE
+          AND ${decidingVersionSql}
         ORDER BY i.master_id,
                  a.depth ASC, a.created_at DESC, a.id ASC,
                  i.created_at DESC, i.id ASC
@@ -914,7 +931,7 @@ export class VersionResolver {
       })
       .from(itemVersions)
       .innerJoin(items, eq(itemVersions.itemId, items.id))
-      .where(and(eq(items.designId, designId), notDeleted()))
+      .where(and(eq(items.designId, designId), decidingVersion()))
 
     // Group items and versions by masterId
     const itemsByMaster = new Map<string, Array<typeof items.$inferSelect>>()
@@ -1040,7 +1057,7 @@ export class VersionResolver {
         and(
           eq(items.masterId, itemMasterId),
           eq(items.designId, designId),
-          notDeleted(),
+          decidingVersion(),
         ),
       )
 
@@ -1092,7 +1109,7 @@ export class VersionResolver {
   }
 
   /**
-   * Every ancestor commit of `commitId` (including itself), as
+   * Every commit on the line of `commitId` (itself included), as
    * `{ id, depth }` in deterministic order: depth ascending — position 0 is
    * always the target commit — then created_at descending, then id. Two
    * walks of the same graph enumerate identically, so every consumer that

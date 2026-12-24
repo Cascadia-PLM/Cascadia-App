@@ -1099,7 +1099,10 @@ export interface paths {
         };
         get: operations["getApiV1ChangeOrdersByIdAffectedItems"];
         put?: never;
-        /** Add one or more affected items to a change order */
+        /**
+         * Add one or more affected items to a change order
+         * @description Also links the designs that hold usage copies of an item that is not a first release, as far as the caller and the creator of the change order may open them. `hasRestricted` says that others were left out.
+         */
         post: operations["postApiV1ChangeOrdersByIdAffectedItems"];
         /**
          * Remove an affected item from a change order
@@ -5890,7 +5893,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Populate the traveler from templates attached to the order's part and its BOM tree */
+        /**
+         * Populate the traveler from templates attached to the order's part and its BOM tree
+         * @description Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.
+         */
         post: operations["postApiV1WorkOrdersByIdInstructionsPopulate"];
         delete?: never;
         options?: never;
@@ -9275,7 +9281,7 @@ export interface operations {
                         /** Format: uuid */
                         itemId: string;
                         /** @enum {string} */
-                        resolution: "keep_ours" | "keep_theirs" | "skip";
+                        resolution?: "keep_ours" | "keep_theirs" | "skip";
                     }[];
                 };
             };
@@ -11131,6 +11137,7 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     branchId?: string;
+                    changeDescription?: string;
                     /** Format: uuid */
                     itemId: string;
                     /**
@@ -11180,6 +11187,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    branchId?: string | null;
                     /** Format: uuid */
                     itemId: string;
                 };
@@ -13987,6 +13995,7 @@ export interface operations {
                 designScope?: "current" | "all" | "library";
                 contextDesignId?: string;
                 designIds?: string;
+                branchId?: string;
             };
             header?: never;
             path?: never;
@@ -19247,7 +19256,9 @@ export interface operations {
     };
     getApiV1TestPlansByIdTestCases: {
         parameters: {
-            query?: never;
+            query?: {
+                branch?: string;
+            };
             header?: never;
             path: {
                 id: string;

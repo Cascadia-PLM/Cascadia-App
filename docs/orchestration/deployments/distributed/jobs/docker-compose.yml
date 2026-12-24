@@ -19,6 +19,10 @@ services:
 
       # Database (on infrastructure server)
       DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
+      # Connections this process keeps, and how long a transaction may sit
+      # idle. Empty means the default; see docs/orchestration/configuration.md.
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
 
       # RabbitMQ (on infrastructure server)
       RABBITMQ_URL: ${RABBITMQ_URL:?RABBITMQ_URL is required}

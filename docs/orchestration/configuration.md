@@ -37,6 +37,39 @@ hashed in the database, so no signing key exists to configure or rotate.
 | `BASE_URL`  | `http://localhost:3000` | Public URL of the application. Read only to build the OAuth callback URL (GitHub); everything else is origin-relative |
 | `LOG_LEVEL` | `info`                  | Logging verbosity (`debug`, `info`, `warn`, `error`)                                                                  |
 
+### Database Connections
+
+Read by the app and by the Node.js jobs worker, each for its own connections.
+
+| Variable                               | Default | Description                                                                                                                                                        |
+| -------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_POOL_MAX`                    | `10`    | The most database connections one process opens. A whole number, at least `2`: a CAD conversion keeps one connection for as long as it runs                        |
+| `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` | `60000` | How long a transaction may wait on the process before PostgreSQL ends it and frees its connection and its locks. `0` sets no limit and leaves the server's own one |
+
+An empty value is the default. Anything that is not such a number stops the
+process at start and says which variable to correct.
+
+Size the pool so that every process together stays under the database's
+`max_connections`: replicas × `DATABASE_POOL_MAX`, for the app and for the jobs
+worker, plus the Python workers and your own tools. Requests that find every
+connection in use wait for one, so a larger pool helps only while the database
+has capacity to spare.
+
+`?max=` in `DATABASE_URL` still sets the pool size where `DATABASE_POOL_MAX` is
+empty. A value there that is not a whole number of at least `2` is reported in
+the log and replaced: `2` for `max=1`, the default for anything else.
+
+A transaction the limit ends fails its request with an ordinary error and
+changes nothing; the process carries on. The limit is set on each transaction
+(`SET LOCAL`), not as a connection parameter, so it works through a pooler such
+as PgBouncer.
+
+When the database restarts, requests that were using it fail with an ordinary
+error and the processes carry on; there is no need to restart them. Each opens
+its connections again as requests ask for them, and tries at least once a
+second, so requests are answered within a second or two of the database being
+back.
+
 ### Feature Modules
 
 Core PLM — programs, designs, parts, documents, files, software, change orders,

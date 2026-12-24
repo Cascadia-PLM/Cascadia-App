@@ -162,6 +162,7 @@ export function useRelationshipTargets({
   relationshipType,
   itemType,
   search = '',
+  branchId,
 }: {
   itemId: string
   relationshipType: string
@@ -169,6 +170,8 @@ export function useRelationshipTargets({
   itemType: string
   /** Raw search box text. Debounced here; callers pass it through unchanged. */
   search?: string
+  /** The branch the source item is on; undefined is main. */
+  branchId?: string
 }): { scope: BomTargetScope; candidates: Array<TargetItem>; loading: boolean } {
   const scope = useBomTargetScope(itemId, relationshipType)
 
@@ -185,6 +188,7 @@ export function useRelationshipTargets({
         limit: BOM_TARGET_FETCH_LIMIT,
         designScope: 'current',
         contextDesignId: scope.designId,
+        branchId,
       },
       scope.active && !searching,
     ),
@@ -199,6 +203,7 @@ export function useRelationshipTargets({
         // Sent so library hits come back flagged external to this design,
         // which is what earns them their badge in the list
         contextDesignId: scope.designId,
+        branchId,
       },
       scope.active && !searching,
     ),
@@ -206,7 +211,7 @@ export function useRelationshipTargets({
 
   const typeBrowse = useQuery(
     itemSearchQuery<TargetItem>(
-      { itemType, limit: BROWSE_FETCH_LIMIT },
+      { itemType, limit: BROWSE_FETCH_LIMIT, branchId },
       !scope.active && !searching,
     ),
   )
@@ -222,6 +227,7 @@ export function useRelationshipTargets({
         limit: SEARCH_FETCH_LIMIT,
         designScope: 'current',
         contextDesignId: scope.designId,
+        branchId,
       },
       scope.active && searching && Boolean(scope.designId),
     ),
@@ -235,6 +241,7 @@ export function useRelationshipTargets({
         limit: SEARCH_FETCH_LIMIT,
         designScope: 'library',
         contextDesignId: scope.designId,
+        branchId,
       },
       scope.active && searching,
     ),
@@ -242,7 +249,7 @@ export function useRelationshipTargets({
 
   const typeSearch = useQuery(
     itemTextSearchQuery<TargetItem>(
-      { q: debounced, types: [itemType], limit: SEARCH_FETCH_LIMIT },
+      { q: debounced, types: [itemType], limit: SEARCH_FETCH_LIMIT, branchId },
       !scope.active && searching,
     ),
   )

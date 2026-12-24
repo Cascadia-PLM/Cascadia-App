@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
+import { afterCommit, currentTransaction } from '../db'
 import { isItemTypeEnabled } from '../modules/enablement'
 import type { ItemTypeConfig } from '@cascadia/commons/items/types/base'
 import type { RuntimeItemTypeConfig } from './types/runtime-config'
 import type { LifecycleDefinition } from '@cascadia/commons/lifecycles/types'
 import type { ConfigService as ConfigServiceType } from '../config'
 import type { LifecycleDefinitionService as LifecycleDefinitionServiceType } from '../lifecycles/LifecycleDefinitionService'
+import type { TransactionClient } from '../db'
 
 // Re-export for convenience
 export type { RuntimeItemTypeConfig } from './types/runtime-config'
@@ -33,6 +35,17 @@ async function getLifecycleDefinitionService() {
     LifecycleDefinitionServiceCache = module.LifecycleDefinitionService
   }
   return LifecycleDefinitionServiceCache
+}
+
+/**
+ * What one transaction has read for itself. The lifecycles are those of the
+ * configuration beside them, and only good while nothing was invalidated.
+ */
+interface OwnReading {
+  generation: number
+  /** Only when the shared copy had aged past its interval. */
+  runtimeConfigs?: ReadonlyMap<string, RuntimeItemTypeConfig>
+  lifecycles: Map<string, LifecycleDefinition | undefined>
 }
 
 /**
@@ -184,29 +197,70 @@ class ItemTypeRegistry {
     this.loadedAt = Date.now()
   }
 
+  /** Whether the shared copy has to be read again before it may answer. */
+  private static isStale(): boolean {
+    return (
+      !this.isInitialized ||
+      Date.now() - this.loadedAt >= ItemTypeRegistry.REFRESH_INTERVAL_MS
+    )
+  }
+
   /**
    * Reload the runtime configuration if this process's copy has aged past
    * `REFRESH_INTERVAL_MS`; otherwise do nothing.
    *
-   * Call it before reading anything an administrator can change — which,
-   * since the runtime tier shrank to the lifecycle assignment, means the
-   * lifecycle lookups below and the change-type mapping. A process that has
-   * not initialized yet initializes here instead.
+   * The lifecycle lookups and `getFreshRuntimeConfig` below do this before
+   * they answer. A process that has not initialized yet initializes here
+   * instead.
+   *
+   * Never from inside a transaction: the load is shared, so a caller holding a
+   * connection would wait for one somebody else is still queueing for. Those
+   * read through their own; see `ownReading`.
    */
-  static async ensureFresh(): Promise<void> {
+  private static async ensureFresh(): Promise<void> {
     if (!this.isInitialized) {
       return this.initialize()
     }
 
-    if (Date.now() - this.loadedAt < ItemTypeRegistry.REFRESH_INTERVAL_MS) {
-      return
-    }
+    if (!this.isStale()) return
 
     this.refreshPromise ??= this.loadRuntimeConfigs().finally(() => {
       this.refreshPromise = null
     })
 
     return this.refreshPromise
+  }
+
+  /**
+   * What a transaction reads through its own connection, for the rest of that
+   * transaction: the runtime configuration if the shared copy is stale, and
+   * the lifecycles nobody has looked up yet.
+   *
+   * None of it goes into the shared caches. A transaction may see rows of its
+   * own that never get committed, or, under a snapshot, rows that have been
+   * replaced since. Refreshing the shared copy is left for after the commit.
+   */
+  private static async ownReading(transaction: {
+    tx: TransactionClient
+    memo: Map<unknown, unknown>
+  }): Promise<OwnReading> {
+    const known = transaction.memo.get(this) as OwnReading | undefined
+    const reading: OwnReading =
+      known?.generation === this.generation
+        ? known
+        : { generation: this.generation, lifecycles: new Map() }
+    transaction.memo.set(this, reading)
+
+    if (!reading.runtimeConfigs && this.isStale()) {
+      const configService = await getConfigService()
+      const configs = await configService.getAllConfigs(transaction.tx)
+      reading.runtimeConfigs = new Map(
+        configs.map((config) => [config.itemType, config.config]),
+      )
+      reading.lifecycles.clear()
+      await afterCommit(() => this.ensureFresh())
+    }
+    return reading
   }
 
   /**
@@ -317,6 +371,23 @@ class ItemTypeRegistry {
   }
 
   /**
+   * The runtime configuration for an item type (if any), as the database has
+   * it: read again first when this process's copy has aged.
+   */
+  static async getFreshRuntimeConfig(
+    name: string,
+  ): Promise<RuntimeItemTypeConfig | undefined> {
+    const transaction = currentTransaction()
+    if (transaction) {
+      const { runtimeConfigs } = await this.ownReading(transaction)
+      if (runtimeConfigs) return runtimeConfigs.get(name)
+    } else {
+      await this.ensureFresh()
+    }
+    return this.getRuntimeConfig(name)
+  }
+
+  /**
    * Get only the runtime configuration for an item type (if any)
    */
   static getRuntimeConfig(name: string): RuntimeItemTypeConfig | undefined {
@@ -385,6 +456,9 @@ class ItemTypeRegistry {
   static async getAssignedDefinitionForType(
     itemType: string,
   ): Promise<LifecycleDefinition | undefined> {
+    const transaction = currentTransaction()
+    if (transaction) return this.getAssignedInside(transaction, itemType)
+
     // Before the memo, not after it: a type already memoized would otherwise
     // never notice that the interval had passed, and nothing would ever
     // refresh.
@@ -408,6 +482,31 @@ class ItemTypeRegistry {
     if (generation === this.generation) {
       this.lifecycleCache.set(itemType, definition)
     }
+    return definition
+  }
+
+  /** `getAssignedDefinitionForType` for a caller inside a transaction. */
+  private static async getAssignedInside(
+    transaction: { tx: TransactionClient; memo: Map<unknown, unknown> },
+    itemType: string,
+  ): Promise<LifecycleDefinition | undefined> {
+    const own = await this.ownReading(transaction)
+    if (own.lifecycles.has(itemType)) return own.lifecycles.get(itemType)
+    if (!own.runtimeConfigs && this.lifecycleCache.has(itemType)) {
+      return this.lifecycleCache.get(itemType)
+    }
+
+    const codeConfig = this.codeDefinitions.get(itemType)
+    const lifecycleId = own.runtimeConfigs
+      ? codeConfig &&
+        this.mergeConfigs(codeConfig, own.runtimeConfigs.get(itemType))
+          .lifecycleDefinitionId
+      : this.getLifecycleDefinitionId(itemType)
+    const definitions = await getLifecycleDefinitionService()
+    const definition = lifecycleId
+      ? ((await definitions.getById(lifecycleId, transaction.tx)) ?? undefined)
+      : undefined
+    own.lifecycles.set(itemType, definition)
     return definition
   }
 

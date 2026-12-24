@@ -453,6 +453,7 @@ Search for items with autocomplete and type filtering.
 | `designScope`     | string  | `current`, `all`, or `library`          |
 | `contextDesignId` | UUID    | Current design (for `isExternal` flag)  |
 | `designIds`       | string  | Comma-separated design IDs              |
+| `branchId`        | UUID    | List the drafts of this branch as well  |
 
 ### Response
 
@@ -628,6 +629,9 @@ DELETE /api/v1/change-orders/:id # permission: change_orders.delete
 ```
 
 These follow the same patterns as the generic `/api/v1/items/:id` endpoints but enforce type-specific permissions.
+
+Deleting a change order, on either path, also takes access to every design it
+changes, as cancelling one does (`403` otherwise).
 
 ## Branch-Aware Operations
 

@@ -109,6 +109,18 @@ spec:
                 configMapKeyRef:
                   name: cascadia-config
                   key: CASCADIA_DISABLED_MODULES
+            - name: DATABASE_POOL_MAX
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: DATABASE_POOL_MAX
+                  optional: true
+            - name: DATABASE_IDLE_TRANSACTION_TIMEOUT_MS
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: DATABASE_IDLE_TRANSACTION_TIMEOUT_MS
+                  optional: true
 
             # From Secrets
             - name: DATABASE_URL

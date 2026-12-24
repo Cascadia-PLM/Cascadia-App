@@ -216,12 +216,15 @@ app.get(
         access: ({ params, user }) =>
           requireDesignAccess(user.id, params.designId),
       },
-      async ({ params, request }) => {
+      async ({ params, request, user }) => {
         const design = await DesignService.getById(params.designId)
         if (!design) throw new NotFoundError('Design', params.designId)
         const url = new URL(request.url, 'http://localhost')
         const format = parseSheetFormat(url.searchParams.get('format'))
-        const rows = await RequirementService.exportRows(params.designId)
+        const rows = await RequirementService.exportRows(
+          params.designId,
+          user.id,
+        )
         return sheetResponse({
           fields: REQUIREMENT_SHEET_FIELDS,
           rows: rows.map((row) => ({ ...row })),

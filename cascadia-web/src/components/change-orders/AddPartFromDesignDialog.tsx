@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Info, Loader2, Search } from 'lucide-react'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { leftOutDesignsNote } from './added-items-answer'
+import type { AddedItemsAnswer } from './added-items-answer'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type { Row } from '@tanstack/react-table'
@@ -156,7 +158,7 @@ export function AddPartFromDesignDialog({
     ...designItemsGridQuery(
       designId,
       { page, pageSize, globalSearch: debouncedSearch },
-      { itemType: 'Part' },
+      { itemType: 'Part', branch: branchId ?? undefined },
     ),
     enabled: open && !isImporting,
   })
@@ -186,6 +188,7 @@ export function AddPartFromDesignDialog({
         // 'all' means no scope restriction rather than a scope named 'all'
         designScope: importScope === 'library' ? 'library' : undefined,
         contextDesignId: designId,
+        branchId: branchId ?? undefined,
       },
       open && isImporting && debouncedSearch.length >= 2,
     ),
@@ -304,15 +307,18 @@ export function AddPartFromDesignDialog({
         return
       }
 
-      await apiFetch(`/api/v1/change-orders/${changeOrderId}/affected-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: itemsPayload }),
-      })
+      const answer = await apiFetch<AddedItemsAnswer>(
+        `/api/v1/change-orders/${changeOrderId}/affected-items`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: itemsPayload }),
+        },
+      )
 
       alert({
         title: 'Items Added',
-        description: `${selectedItems.length} item${selectedItems.length !== 1 ? 's' : ''} added to the change order.`,
+        description: `${selectedItems.length} item${selectedItems.length !== 1 ? 's' : ''} added to the change order.${leftOutDesignsNote(answer)}`,
       })
 
       onOpenChange(false)
@@ -328,7 +334,6 @@ export function AddPartFromDesignDialog({
   const handleImportSubmit = async () => {
     setSubmitting(true)
     try {
-      // Step 1: Create usages in the Library design for each selected item
       const createdUsageIds: Array<string> = []
 
       for (const item of selectedImportItems) {
@@ -343,6 +348,7 @@ export function AddPartFromDesignDialog({
             itemId: item.id,
             mode: 'usage_copy',
             branchId: branchId || undefined,
+            changeDescription: description || undefined,
           }),
         })
 
@@ -351,24 +357,24 @@ export function AddPartFromDesignDialog({
         }
       }
 
-      // Step 2: Register the created usages on the ECO. They are new items on
-      // its branch, so the action is a first release — the branch merge assigns
-      // the initial revision. (This used to send 'add', which did nothing at
-      // merge; the branch merge released them anyway and the row was only ever
-      // paperwork for the scope check.)
-      if (createdUsageIds.length > 0) {
-        const itemsPayload = createdUsageIds.map((id) => ({
-          affectedItemId: id,
-          changeAction: 'release' as const,
-          changeDescription: description || null,
-        }))
-
+      // On the change order's branch the server lists each usage as it creates
+      // it. Only a design that has no branch on this change order yet leaves
+      // that to be asked for, which is also what gives it one. They are new
+      // items, so the action is a first release — the merge assigns the
+      // initial revision.
+      if (!branchId && createdUsageIds.length > 0) {
         await apiFetch(
           `/api/v1/change-orders/${changeOrderId}/affected-items`,
           {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ items: itemsPayload }),
+            body: JSON.stringify({
+              items: createdUsageIds.map((id) => ({
+                affectedItemId: id,
+                changeAction: 'release' as const,
+                changeDescription: description || null,
+              })),
+            }),
           },
         )
       }

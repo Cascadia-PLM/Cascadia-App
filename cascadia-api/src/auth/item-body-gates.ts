@@ -35,10 +35,11 @@ import {
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
 import { ItemService } from '@/items/services/ItemService'
 
-/** Assert the person may open every one of these. */
+/** Assert the person may name every one of these in an item of this type. */
 export type NamedIdsGate = (
   userId: string,
   ids: Array<string>,
+  itemType: string,
 ) => Promise<unknown>
 
 /** A create or update body, and the row it would change (none on a create). */
@@ -112,15 +113,12 @@ async function requireFilesAccess(
  * A usage stands for a definition of its own type, and the definition is
  * itself no usage. Everything that follows `usageOf` relies on both.
  */
-async function requireDefinition({
-  userId,
-  itemType,
-  changes,
-  stored,
-}: ItemBody): Promise<void> {
-  const named = newlyNamed({ changes, stored }, 'usageOf')
-  const rows = await requireItemsAccess(userId, named)
-  for (const [id, row] of rows) {
+async function requireDefinitions(
+  userId: string,
+  ids: Array<string>,
+  itemType: string,
+): Promise<void> {
+  for (const [id, row] of await requireItemsAccess(userId, ids)) {
     if (row.isDeleted) throw new NotFoundError('Item', id)
     if (row.itemType !== itemType || row.usageOf !== null) {
       throw new ValidationError('An item can only be a usage of a definition', [
@@ -156,7 +154,7 @@ function refuseSourcePointersOnCreate({ changes, stored }: ItemBody): void {
 }
 
 const gates = new Map<string, Array<ItemBodyGate>>([
-  [EVERY_ITEM_TYPE, [{ check: requireDefinition }]],
+  [EVERY_ITEM_TYPE, [{ names: { usageOf: requireDefinitions } }]],
   ['Document', [{ names: { fileId: requireFilesAccess } }]],
   [
     'Issue',
@@ -200,8 +198,7 @@ export function registerItemBodyGate(
   itemType: string,
   gate: ItemBodyGate,
 ): void {
-  const registered = gates.get(itemType) ?? []
-  if (!registered.includes(gate)) gates.set(itemType, [...registered, gate])
+  gates.set(itemType, [...(gates.get(itemType) ?? []), gate])
 }
 
 /** The gates a body of this type goes through. */
@@ -220,19 +217,14 @@ export async function requireNamedReach(
   changes: object,
   stored?: object | null,
 ): Promise<void> {
-  const body: ItemBody = {
-    userId,
-    itemType,
-    changes: { ...changes },
-    stored: stored ? { ...stored } : undefined,
-  }
-  for (const { names = {}, check } of itemBodyGatesOf(itemType)) {
-    for (const [field, gate] of Object.entries(names)) {
-      const ids = newlyNamed(body, field)
-      if (ids.length > 0) await gate(userId, ids)
-    }
-    await check?.(body)
-  }
+  await requireReachOfBodies(userId, itemType, [
+    {
+      userId,
+      itemType,
+      changes: { ...changes },
+      stored: stored ? { ...stored } : undefined,
+    },
+  ])
 }
 
 /** The same for many new items at once, before any of them is queued. */
@@ -241,7 +233,26 @@ export async function requireNamedReachOfRows(
   itemType: string,
   rows: Array<object>,
 ): Promise<void> {
-  for (const row of rows) await requireNamedReach(userId, itemType, row)
+  await requireReachOfBodies(
+    userId,
+    itemType,
+    rows.map((row) => ({ userId, itemType, changes: { ...row } })),
+  )
+}
+
+/** Each field is asked about once, for everything the bodies name in it. */
+async function requireReachOfBodies(
+  userId: string,
+  itemType: string,
+  bodies: Array<ItemBody>,
+): Promise<void> {
+  for (const { names = {}, check } of itemBodyGatesOf(itemType)) {
+    for (const [field, gate] of Object.entries(names)) {
+      const ids = new Set(bodies.flatMap((body) => newlyNamed(body, field)))
+      if (ids.size > 0) await gate(userId, [...ids], itemType)
+    }
+    if (check) for (const body of bodies) await check(body)
+  }
 }
 
 /**

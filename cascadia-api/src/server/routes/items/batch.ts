@@ -16,7 +16,10 @@ import {
   requireDesignAccess,
   requireItemAccess,
 } from '@/auth/access'
-import { requireNamedReach } from '@/auth/item-body-gates'
+import {
+  requireNamedReach,
+  requireNamedReachOfRows,
+} from '@/auth/item-body-gates'
 import { batchCreateRequestSchema } from '@/api'
 import {
   batchDeleteRequestSchema,
@@ -158,8 +161,14 @@ app.post(
         }
 
         // The same for what else a row names: a definition, a parent, a part
-        for (const { itemType, data } of requestItems) {
-          await requireNamedReach(userId, itemType, data)
+        for (const itemType of new Set(requestItems.map((i) => i.itemType))) {
+          await requireNamedReachOfRows(
+            userId,
+            itemType,
+            requestItems
+              .filter((i) => i.itemType === itemType)
+              .map((i) => i.data),
+          )
         }
 
         // Admitted whole: every row of the batch is one this caller may

@@ -109,7 +109,6 @@ describe('the ids an item body can carry', () => {
       ...gatedFields(itemType),
       ...(REFUSED[itemType] ?? []),
       ...Object.keys(ASKED_ELSEWHERE),
-      'usageOf',
     ])
     const open = fields.map(({ name }) => name)
 
@@ -119,7 +118,7 @@ describe('the ids an item body can carry', () => {
   it.each(TYPES)(
     '$itemType: a gated one holds an id or nothing',
     ({ itemType, fields }) => {
-      const gated = new Set([...gatedFields(itemType), 'usageOf'])
+      const gated = new Set(gatedFields(itemType))
       const loose = fields.filter(
         ({ name, onlyIds }) => gated.has(name) && !onlyIds,
       )

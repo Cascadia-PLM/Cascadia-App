@@ -20,6 +20,7 @@ import {
 import { isDrivingDefinition } from '@cascadia/commons/lifecycles/normalize'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db, withTx } from '../../db'
+import { withSerializableRetry } from '../../db/retry'
 import { parseBaselineReleaseRevision } from '../../import/baseline-revision'
 import {
   CHANGE_ORDER_CANCELLED,
@@ -116,6 +117,20 @@ import type { ConflictDetectionService as ConflictDetectionServiceType } from '.
 import type { ItemTypeRegistry as ItemTypeRegistryType } from '../registry'
 import type { requireChangeOrderAccess as requireChangeOrderAccessType } from '../../auth/access'
 import { takeFirst } from '@/db/take-first'
+
+/**
+ * `withTx` for a scope change. Putting an item in scope and checking it out
+ * lock the same rows, and the database ends one of the two when they meet
+ * half way. That one starts over, unless the transaction is its caller's.
+ */
+function withScopeTx<T>(
+  outerTx: TransactionClient | undefined,
+  fn: (tx: TransactionClient) => Promise<T>,
+): Promise<T> {
+  return outerTx
+    ? fn(outerTx)
+    : withSerializableRetry(() => withTx(undefined, fn), 3, ['40001', '40P01'])
+}
 
 /** A BOM edit on the ECO's working copy of an affected item */
 export interface BomChangeInput {
@@ -483,7 +498,7 @@ export class ChangeOrderService {
     // Everything from here writes (design association, ECO branch, working
     // copy, the affected-item row itself) — one transaction, so a failure
     // part-way leaves nothing behind. Every read in it takes `tx` as well.
-    return withTx(outerTx, async (tx) => {
+    return withScopeTx(outerTx, async (tx) => {
       let workingCopyId: string | null = null
       let changeOrderDesign: typeof changeOrderDesigns.$inferSelect | null =
         null
@@ -694,7 +709,7 @@ export class ChangeOrderService {
     userId: string,
     outerTx?: TransactionClient,
   ): Promise<Array<AffectedItem>> {
-    return withTx(outerTx, async (tx) => {
+    return withScopeTx(outerTx, async (tx) => {
       const results: Array<AffectedItem> = []
 
       for (const item of itemsToAdd) {

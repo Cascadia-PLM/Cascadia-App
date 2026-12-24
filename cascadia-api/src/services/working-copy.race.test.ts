@@ -237,4 +237,53 @@ describe('the version a branch has of an item, while several people work', () =>
       expect(row?.changeType).toBe('modified')
     }
   })
+
+  it('is made once when one person checks an item out and another adds it', async () => {
+    await s.releaseAll()
+    order = await s.order('B')
+    const { id: other } = await colleague()
+
+    for (const name of NAMES) {
+      const affectedItemId = await s.onMain(name)
+      // The checkout as it stands once it has the item, before it makes the
+      // version: the other then has that and wants the item
+      const holding = concurrent.db.transaction(async (tx) => {
+        await tx.insert(branchItems).values({
+          branchId: order.branchId,
+          itemMasterId: s.item(name).masterId,
+          currentItemId: affectedItemId,
+          baseItemId: affectedItemId,
+          checkedOutBy: s.user.id,
+        })
+        await new Promise((resolve) => setTimeout(resolve, 150))
+        const [source] = await tx
+          .select()
+          .from(items)
+          .where(eq(items.id, affectedItemId))
+        await ChangeOrderService.createRevisionWorkingCopy(
+          source!,
+          order.branchId,
+          s.user.id,
+          tx,
+        )
+      })
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      const outcomes = await Promise.allSettled([
+        holding,
+        ChangeOrderService.addAffectedItem(
+          order.id,
+          { affectedItemId, changeAction: 'revise' },
+          other,
+        ),
+      ])
+
+      expect(outcomes.map((outcome) => outcome.status)).toContain('fulfilled')
+      const added = outcomes[1]
+      if (added.status === 'rejected') expectReadable(added.reason)
+      expect(await versionsOf(name)).toHaveLength(2)
+      expect((await trackedOn(order.branchId, name))?.changeType).toBe(
+        'modified',
+      )
+    }
+  })
 })

@@ -31,7 +31,7 @@ export type VersionContent = Record<string, unknown>
  * - revision: Managed by the merge process, not user-editable
  * - itemId: Foreign key from type-specific tables (parts, documents, etc.)
  */
-export const IGNORED_COMPARISON_FIELDS: ReadonlySet<string> = new Set([
+const IGNORED_COMPARISON_FIELDS: ReadonlySet<string> = new Set([
   'id',
   'masterId',
   'designId',
@@ -53,18 +53,35 @@ export const IGNORED_COMPARISON_FIELDS: ReadonlySet<string> = new Set([
 ])
 
 /**
+ * Whether versions of this item are compared in a column: not in the ones
+ * above, nor in what the item's type says is derived (`derivedFields`).
+ */
+export function comparedFieldsOf(
+  version: VersionContent,
+): (field: string) => boolean {
+  const derived = getTypeHandler(String(version.itemType))?.derivedFields
+  return (field) =>
+    !IGNORED_COMPARISON_FIELDS.has(field) && !derived?.includes(field)
+}
+
+/**
  * The compared columns two versions differ in. An absent extension row and
  * one whose columns are all null say the same thing.
+ *
+ * `withDerived` adds the derived ones, for whoever tells what main will say
+ * after a release: they are published with the version like the others.
  */
 export function fieldsThatDiffer(
   one: VersionContent | null,
   other: VersionContent,
+  { withDerived = false }: { withDerived?: boolean } = {},
 ): Array<string> {
+  const isCompared = comparedFieldsOf(withDerived ? {} : other)
   return [
     ...new Set([...Object.keys(one ?? {}), ...Object.keys(other)]),
   ].filter(
     (field) =>
-      !IGNORED_COMPARISON_FIELDS.has(field) &&
+      isCompared(field) &&
       JSON.stringify(one?.[field] ?? null) !==
         JSON.stringify(other[field] ?? null),
   )

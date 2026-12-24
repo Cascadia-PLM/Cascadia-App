@@ -20,7 +20,7 @@
 import { desc, eq, inArray } from 'drizzle-orm'
 import { db } from '../db'
 import { commits, itemFieldChanges, itemVersions, items } from '../db/schema'
-import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
+import { comparedFieldsOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
 import type { VersionContent } from './version-content'
@@ -160,6 +160,7 @@ export function contentAsTaken(
   const taken: VersionContent = { ...main }
   const attributes = { ...(main.attributes as VersionContent | null) }
   const copied = (copy.attributes ?? {}) as VersionContent
+  const isCompared = comparedFieldsOf(main)
 
   for (const change of recorded) {
     const { fieldName, fieldPath, oldValue, fieldCategory } = change
@@ -175,7 +176,7 @@ export function contentAsTaken(
       taken.manifestId = onCopy.some((one) => one.fieldCategory === 'source')
         ? null
         : copy.manifestId
-    } else if (!fieldPath && !IGNORED_COMPARISON_FIELDS.has(fieldName)) {
+    } else if (!fieldPath && isCompared(fieldName)) {
       // Anything else with a path is a line or a file, and no column
       taken[fieldName] = oldValue
     }

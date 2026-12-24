@@ -38,7 +38,7 @@ import {
   usesMains,
 } from './duplicate-usages'
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
-import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
+import { comparedFieldsOf, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
 import { changesInPlace, contentAsTaken } from './version-taken'
 import { freeWorkingRevision, untouchedCopies } from './working-copy'
@@ -797,8 +797,9 @@ export class ConflictDetectionService {
       ...Object.keys(theirItem),
     ])
 
+    const isCompared = comparedFieldsOf(ourItem)
     for (const field of allFields) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -850,8 +851,9 @@ export class ConflictDetectionService {
       ...Object.keys(theirItem),
     ])
 
+    const isCompared = comparedFieldsOf(ourItem)
     for (const field of allFields) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -1708,8 +1710,9 @@ export class ConflictDetectionService {
 
     const changes: Record<string, unknown> = {}
 
+    const isCompared = comparedFieldsOf(current)
     for (const [field, value] of Object.entries(current)) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
       if (JSON.stringify(base[field]) !== JSON.stringify(value)) {
         changes[field] = value
       }

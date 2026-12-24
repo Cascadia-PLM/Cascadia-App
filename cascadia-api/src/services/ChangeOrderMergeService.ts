@@ -3562,11 +3562,13 @@ export class ChangeOrderMergeService {
               ? linesLost(lines.get(main.id) ?? [], lines.get(item.id) ?? [])
               : [],
             fieldChanges: before
-              ? fieldsThatDiffer(before, after).map((field) => ({
-                  field,
-                  before: before[field] ?? null,
-                  after: after[field] ?? null,
-                }))
+              ? fieldsThatDiffer(before, after, { withDerived: true }).map(
+                  (field) => ({
+                    field,
+                    before: before[field] ?? null,
+                    after: after[field] ?? null,
+                  }),
+                )
               : [],
           },
         ]

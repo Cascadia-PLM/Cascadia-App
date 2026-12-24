@@ -6,7 +6,8 @@
  *
  * Data-integrity gate (branching, release). A requirement is released from
  * Approved, so a checkout does not list a draft of one. A look at it is no
- * change that somebody has to review, and nothing the release waits for.
+ * change that somebody has to review, and nothing the release waits for. The
+ * same goes for its verification, which is recorded and never edited.
  *
  * Run: npx vitest run cascadia-requirements/src/services/working-copy.requirements.test.ts
  */
@@ -26,7 +27,7 @@ import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { itemRelationships } from '@/db/schema'
+import { itemRelationships, items } from '@/db/schema'
 import { ValidationError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
@@ -36,6 +37,8 @@ import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 import { seedRequirementLifecycle } from '@/requirements/testing/lifecycles'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
+import { ConflictDetectionService } from '@/services/ConflictDetectionService'
+import { RequirementService } from '@/services/RequirementService'
 import '@/items/registerItemTypes.server'
 
 describe('a requirement that has not been released yet', () => {
@@ -150,7 +153,8 @@ describe('a requirement that has not been released yet', () => {
     },
   )
 
-  it('is released from the change order it was approved on', async () => {
+  /** Approve the order's version and list it, as somebody does who means it. */
+  async function approveOnOrder(): Promise<void> {
     for (const toState of ['Proposed', 'Approved']) {
       await LifecycleInstanceService.transitionFreeItem(
         await s.on(order, 'LOAD'),
@@ -163,6 +167,67 @@ describe('a requirement that has not been released yet', () => {
       { affectedItemId: await s.on(order, 'LOAD'), changeAction: 'release' },
       s.user.id,
     )
+  }
+
+  describe('and whose verification is waived on main meanwhile', () => {
+    /** The fields main and the order are said to have both changed. */
+    const contested = async () =>
+      (
+        await ConflictDetectionService.detectConflictsForBranch(order.branchId)
+      ).conflicts.flatMap((conflict) =>
+        conflict.fieldConflicts.map((field) => field.fieldName),
+      )
+
+    const waive = () =>
+      RequirementService.waiveVerification(
+        s.item('LOAD').id,
+        'Shown by similarity',
+        s.user.id,
+      )
+
+    it('is no conflict with what the order changed', async () => {
+      await s.edit(order, 'LOAD', { name: 'Load of the order' })
+      await approveOnOrder()
+      await waive()
+
+      expect(await contested()).toEqual([])
+      await ChangeOrderService.assertReleaseGates(order.id)
+      await s.release(order)
+
+      expect(await ItemService.findById(await s.onMain('LOAD'))).toMatchObject({
+        name: 'Load of the order',
+        revision: 'A',
+      })
+    })
+
+    it('is still an untouched copy, and keeps the waiver', async () => {
+      await waive()
+
+      expect(await contested()).toEqual([])
+      await ChangeOrderService.assertReleaseGates(order.id)
+      await s.release(order)
+
+      expect(await ItemService.findById(s.item('LOAD').id)).toMatchObject({
+        isCurrent: true,
+        verificationStatus: 'Waived',
+        verificationWaiver: { note: 'Shown by similarity' },
+      })
+    })
+
+    it('is asked about in what else was changed on both', async () => {
+      await s.edit(order, 'LOAD', { name: 'Load of the order' })
+      await waive()
+      await testDb.db
+        .update(items)
+        .set({ name: 'Load of main', modifiedAt: new Date() })
+        .where(eq(items.id, s.item('LOAD').id))
+
+      expect(await contested()).toEqual(['name'])
+    })
+  })
+
+  it('is released from the change order it was approved on', async () => {
+    await approveOnOrder()
     await ChangeOrderService.assertReleaseGates(order.id)
     await s.release(order)
     expect(await ItemService.findById(await s.onMain('LOAD'))).toMatchObject({

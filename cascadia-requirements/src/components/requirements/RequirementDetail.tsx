@@ -853,6 +853,7 @@ export function RequirementDetail({
               <RelationshipSection
                 itemId={currentRequirement.id}
                 itemType="Requirement"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

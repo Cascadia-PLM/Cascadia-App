@@ -1665,6 +1665,7 @@ export class ItemService {
       offset?: number
       itemTypes?: Array<string>
       currentOnly?: boolean
+      draftsOf?: ReadonlySet<string>
       designIds?: Array<string>
       accessScope?: AccessScope | null
     },

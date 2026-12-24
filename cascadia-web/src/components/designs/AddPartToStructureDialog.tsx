@@ -56,8 +56,8 @@ interface AddPartToStructureDialogProps {
   currentDesignId: string
   currentDesignCode: string
   /**
-   * The branch the design page is viewing, for the create path; undefined
-   * is main. The use-existing path is unchanged and does not read it.
+   * The branch the design page is viewing; undefined is main. A new part is
+   * created there, and an existing one is offered if it can be used there.
    */
   branchId?: string
   onSuccess?: () => void
@@ -118,6 +118,7 @@ export function AddPartToStructureDialog({
         designScope,
         contextDesignId: currentDesignId,
       })
+      if (branchId) params.set('branchId', branchId)
 
       const response = await fetch(`/api/v1/items/search?${params}`)
       if (response.ok) {

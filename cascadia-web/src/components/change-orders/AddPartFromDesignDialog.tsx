@@ -156,7 +156,7 @@ export function AddPartFromDesignDialog({
     ...designItemsGridQuery(
       designId,
       { page, pageSize, globalSearch: debouncedSearch },
-      { itemType: 'Part' },
+      { itemType: 'Part', branch: branchId ?? undefined },
     ),
     enabled: open && !isImporting,
   })
@@ -186,6 +186,7 @@ export function AddPartFromDesignDialog({
         // 'all' means no scope restriction rather than a scope named 'all'
         designScope: importScope === 'library' ? 'library' : undefined,
         contextDesignId: designId,
+        branchId: branchId ?? undefined,
       },
       open && isImporting && debouncedSearch.length >= 2,
     ),

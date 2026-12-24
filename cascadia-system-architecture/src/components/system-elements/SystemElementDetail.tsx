@@ -738,6 +738,7 @@ export function SystemElementDetail({
               <RelationshipSection
                 itemId={currentElement.id}
                 itemType="SystemElement"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

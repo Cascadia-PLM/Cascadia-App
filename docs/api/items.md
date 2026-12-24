@@ -453,6 +453,7 @@ Search for items with autocomplete and type filtering.
 | `designScope`     | string  | `current`, `all`, or `library`          |
 | `contextDesignId` | UUID    | Current design (for `isExternal` flag)  |
 | `designIds`       | string  | Comma-separated design IDs              |
+| `branchId`        | UUID    | List the drafts of this branch as well  |
 
 ### Response
 

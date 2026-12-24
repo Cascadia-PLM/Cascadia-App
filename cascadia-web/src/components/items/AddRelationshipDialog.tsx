@@ -52,6 +52,8 @@ interface AddRelationshipDialogProps {
   onOpenChange: (open: boolean) => void
   itemId: string
   relationshipType: string
+  /** The branch the item is on; undefined is main. */
+  branchId?: string
   onSuccess: () => void
 }
 
@@ -93,6 +95,7 @@ export function AddRelationshipDialog({
   onOpenChange,
   itemId,
   relationshipType,
+  branchId,
   onSuccess,
 }: AddRelationshipDialogProps) {
   const { alert } = useAlertDialog()
@@ -126,6 +129,7 @@ export function AddRelationshipDialog({
     relationshipType,
     itemType,
     search: searchQuery,
+    branchId,
   })
 
   const selection = useListSelection(candidates)

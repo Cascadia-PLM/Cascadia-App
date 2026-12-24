@@ -59,6 +59,8 @@ interface PartAttachment {
 
 interface PartAttachmentPanelProps {
   workInstructionId: string
+  /** The branch the instruction is edited on, whose own parts are on offer. */
+  branchId?: string | null
   /**
    * Hide attach/detach/toggle affordances. Attachments are content edits of
    * the work instruction, so they follow the click-Edit (checkout) policy —
@@ -72,6 +74,7 @@ interface PartAttachmentPanelProps {
 
 export function PartAttachmentPanel({
   workInstructionId,
+  branchId,
   readOnly = false,
   onError,
   onSuccess,
@@ -98,7 +101,12 @@ export function PartAttachmentPanel({
   const debouncedSearch = useDebouncedValue(searchQuery)
   const { data: searchHits = [], isFetching: searching } = useQuery(
     itemTextSearchQuery<PartSearchResult>(
-      { q: debouncedSearch, types: ['Part'], limit: 10 },
+      {
+        q: debouncedSearch,
+        types: ['Part'],
+        limit: 10,
+        branchId: branchId ?? undefined,
+      },
       debouncedSearch.length >= 2,
     ),
   )

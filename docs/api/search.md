@@ -109,6 +109,7 @@ For real-time search/autocomplete in the UI. Uses the `q` parameter.
 | `designScope`     | string  | No       | -         | `current`, `all`, or `library`                  |
 | `contextDesignId` | UUID    | No       | -         | Current design context (sets `isExternal` flag) |
 | `designIds`       | string  | No       | -         | Comma-separated design IDs to scope search      |
+| `branchId`        | UUID    | No       | -         | The branch the items are picked for (see below) |
 
 #### Response
 
@@ -135,6 +136,8 @@ For real-time search/autocomplete in the UI. Uses the `q` parameter.
 
 The `isExternal` flag is `true` when an item belongs to a different design than `contextDesignId`, useful for identifying cross-design references in the UI.
 
+An item that was created on a change order or in a workspace is listed only for that branch until it is released. Pass the branch as `branchId` to have its drafts listed beside what is on main. Without it, in both modes, the search lists what is on main.
+
 ### Structured Search Mode
 
 For filtered, paginated lists. Uses the `itemType` parameter.
@@ -150,6 +153,7 @@ For filtered, paginated lists. Uses the `itemType` parameter.
 | `designScope`     | string  | No       | -       | `current`, `all`, or `library`                 |
 | `contextDesignId` | UUID    | No       | -       | Current design context                         |
 | `designIds`       | string  | No       | -       | Comma-separated design IDs                     |
+| `branchId`        | UUID    | No       | -       | The branch the items are picked for            |
 
 #### Response
 

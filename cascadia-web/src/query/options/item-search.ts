@@ -34,6 +34,12 @@ export interface ItemSearchParams {
    * what the requirement and relationship pickers want.
    */
   designIds?: string
+  /**
+   * The branch the items are picked for. An item that exists only on a change
+   * order or in a workspace is offered there and nowhere else; without a
+   * branch, only what is on main is.
+   */
+  branchId?: string
 }
 
 /**
@@ -51,6 +57,7 @@ export function itemSearchQuery<T>(params: ItemSearchParams, enabled = true) {
     designScope,
     contextDesignId,
     designIds,
+    branchId,
   } = params
 
   return queryOptions({
@@ -61,6 +68,7 @@ export function itemSearchQuery<T>(params: ItemSearchParams, enabled = true) {
       designScope,
       contextDesignId,
       designIds,
+      branchId,
     }),
     queryFn: async (): Promise<Array<T>> => {
       const search = new URLSearchParams({ itemType, limit: String(limit) })
@@ -68,6 +76,7 @@ export function itemSearchQuery<T>(params: ItemSearchParams, enabled = true) {
       if (designScope) search.set('designScope', designScope)
       if (contextDesignId) search.set('contextDesignId', contextDesignId)
       if (designIds) search.set('designIds', designIds)
+      if (branchId) search.set('branchId', branchId)
       const result = await apiFetch<{ data: { items?: Array<T> } }>(
         `/api/v1/items/search?${search}`,
       )
@@ -94,6 +103,8 @@ export interface ItemTextSearchParams {
   contextDesignId?: string
   /** Comma-separated design ids to confine results to. */
   designIds?: string
+  /** The branch the items are picked for; see `ItemSearchParams`. */
+  branchId?: string
 }
 
 /**
@@ -116,6 +127,7 @@ export function itemTextSearchQuery<T>(
     designScope,
     contextDesignId,
     designIds,
+    branchId,
   } = params
 
   return queryOptions({
@@ -126,6 +138,7 @@ export function itemTextSearchQuery<T>(
       designScope,
       contextDesignId,
       designIds,
+      branchId,
     }),
     queryFn: async (): Promise<Array<T>> => {
       const search = new URLSearchParams({
@@ -136,6 +149,7 @@ export function itemTextSearchQuery<T>(
       if (designScope) search.set('designScope', designScope)
       if (contextDesignId) search.set('contextDesignId', contextDesignId)
       if (designIds) search.set('designIds', designIds)
+      if (branchId) search.set('branchId', branchId)
       const result = await apiFetch<{ data: { items?: Array<T> } }>(
         `/api/v1/items/search?${search}`,
       )

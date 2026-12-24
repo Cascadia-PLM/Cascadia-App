@@ -13722,6 +13722,7 @@ export interface operations {
                 designScope?: "current" | "all" | "library";
                 contextDesignId?: string;
                 designIds?: string;
+                branchId?: string;
             };
             header?: never;
             path?: never;

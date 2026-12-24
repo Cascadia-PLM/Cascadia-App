@@ -836,6 +836,7 @@ export function TestPlanDetail({
               <RelationshipSection
                 itemId={currentTestPlan.id}
                 itemType="TestPlan"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

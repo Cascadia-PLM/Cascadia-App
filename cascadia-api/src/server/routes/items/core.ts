@@ -44,13 +44,18 @@ import { ProgramService } from '@/services/ProgramService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignTransferService } from '@/services/DesignTransferService'
+import { ownersOn } from '@/services/foreign-drafts'
 import { apiHandler, created, parseQuery } from '@/api/handler'
 import { itemUpdateSchemaFor } from '@/api/schemas'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { assertNoUnknownKeys, rejectUnknownKeys } from '@/api/strict-body'
 import { prepareItemCreate } from '@/items/create-preparers'
 import { ItemTypeRegistry } from '@/items/registry'
-import { requireDesignAccess, requireItemAccess } from '@/auth/access'
+import {
+  requireBranchAccess,
+  requireDesignAccess,
+  requireItemAccess,
+} from '@/auth/access'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { db } from '@/db'
 import { accessScopeCondition, notDeleted } from '@/db/filters'
@@ -139,6 +144,13 @@ const itemSearchQuerySchema = z.object({
   designScope: z.enum(['current', 'all', 'library']).optional(),
   contextDesignId: z.string().min(1).optional(),
   designIds: z.string().min(1).optional(),
+  branchId: z
+    .string()
+    .uuid()
+    .optional()
+    .describe(
+      'The branch the items are picked for: the search then lists the unreleased items of its change order or workspace as well. Without it only items on main are listed.',
+    ),
 })
 
 /**
@@ -380,7 +392,13 @@ app.get(
           designScope,
           contextDesignId,
           designIds: designIdsParam,
+          branchId,
         } = parseQuery(request, itemSearchQuerySchema)
+
+        // An unreleased item is on offer only where its branch is
+        const draftsOf = branchId
+          ? ownersOn((await requireBranchAccess(user.id, branchId)).branch)
+          : new Set<string>()
 
         // If 'q' is provided, use searchByItemNumber for autocomplete
         if (q) {
@@ -411,6 +429,7 @@ app.get(
             offset,
             itemTypes,
             designIds,
+            draftsOf,
             accessScope: await AccessControlService.getAccessScope(user.id),
           })
 
@@ -442,6 +461,7 @@ app.get(
           limit,
           offset,
           designIds,
+          draftsOf,
           accessScope: await AccessControlService.getAccessScope(user.id),
         })
 

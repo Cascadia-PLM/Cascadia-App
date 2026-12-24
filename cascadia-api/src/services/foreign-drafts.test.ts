@@ -27,6 +27,7 @@ import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { SessionManager } from '@/auth/session'
 import { branches, changeOrderAffectedItems, items } from '@/db/schema'
 import { AlreadyExistsError, ValidationError } from '@/errors'
@@ -358,6 +359,81 @@ describe('what exists only on another branch', () => {
     expect(response.ok, `${url} answered ${response.status}`).toBe(true)
     return ((await response.json()) as { data: Record<string, unknown> }).data
   }
+
+  describe('is not on offer', () => {
+    const searches: Array<[string, (branchId?: string) => string]> = [
+      [
+        'the text search',
+        (branchId) =>
+          `/api/v1/items/search?q=DRAFT&types=Part&designIds=${s.designId}` +
+          (branchId ? `&branchId=${branchId}` : ''),
+      ],
+      [
+        'the search by type',
+        (branchId) =>
+          `/api/v1/items/search?itemType=Part&designIds=${s.designId}` +
+          (branchId ? `&branchId=${branchId}` : ''),
+      ],
+      [
+        "the design's items",
+        (branchId) =>
+          `/api/v1/designs/${s.designId}/items?type=Part` +
+          (branchId ? `&branch=${branchId}` : ''),
+      ],
+    ]
+
+    it.each(searches)(
+      'in %s, except on the branch that has it',
+      async (_which, url) => {
+        const mineDraft = await draftOn(mine.branchId, 'DRAFT')
+        const othersDraft = await draftOn(other.branchId, 'DRAFT')
+        const trial = await workspace()
+        const trialDraft = await draftOn(trial, 'DRAFT')
+        const drafts = [mineDraft, othersDraft, trialDraft].map((d) => d.id)
+        const offered = async (branchId?: string) => {
+          const { items: found } = await request(url(branchId))
+          return (found as Array<{ id: string }>)
+            .map(({ id }) => id)
+            .filter((id) => drafts.includes(id))
+        }
+
+        expect(await offered()).toEqual([])
+        expect(await offered(s.mainBranchId)).toEqual([])
+        expect(await offered(mine.branchId)).toEqual([mineDraft.id])
+        expect(await offered(other.branchId)).toEqual([othersDraft.id])
+        expect(await offered(trial)).toEqual([trialDraft.id])
+
+        await s.release(mine)
+        const { items: found } = await request(url())
+        expect(
+          (found as Array<{ itemNumber: string }>).map((i) => i.itemNumber),
+        ).toContain(mineDraft.itemNumber)
+      },
+    )
+
+    it('what main has stays on offer on every branch', async () => {
+      await s.open(other, 'BOLT')
+      const bolt = await s.onMain('BOLT')
+      for (const [, url] of searches.slice(1)) {
+        for (const branchId of [undefined, mine.branchId, other.branchId]) {
+          const { items: found } = await request(url(branchId))
+          expect(
+            (found as Array<{ id: string }>).map(({ id }) => id),
+          ).toContain(bolt)
+        }
+      }
+    })
+
+    it('to anybody who names a branch out of their reach', async () => {
+      await draftOn(other.branchId, 'DRAFT')
+      const outsider = (await insertTestUserWithRole(testDb.db, 'User')).user
+      const response = await app.request(
+        `/api/v1/items/search?q=DRAFT&branchId=${other.branchId}`,
+        { headers: { Cookie: await cookieOf(outsider.id) } },
+      )
+      expect(response.status).toBe(403)
+    })
+  })
 
   // --- the release ------------------------------------------------------------
 

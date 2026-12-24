@@ -44,6 +44,7 @@ import { workOrderInstructions, workOrders } from '@/db/schema/work-orders'
 import { ItemService } from '@/items/services/ItemService'
 import { seedWorkOrderLifecycle } from '@/manufacturing/testing/lifecycles'
 import { CheckoutService } from '@/services/CheckoutService'
+import { followDrafts } from '@/services/first-release'
 import '@/items/registerItemTypes.server'
 
 const testDb = new TestDatabase()
@@ -287,6 +288,30 @@ it('an instruction for both the draft and its successor is for the part once', a
     output: [s.item('SCREW').id],
     alsoFor: [released],
   })
+})
+
+it('a traveler names the released version of the instruction it was made from', async () => {
+  // Where the lifecycle of an instruction says that change orders release it
+  const [bracket, screw] = [s.item('BRACKET').id, s.item('SCREW').id]
+  const { workInstructionId: draft, workOrderId } = await prepared(
+    bracket,
+    screw,
+  )
+  const { workInstructionId: successor } = await prepared(bracket, screw)
+
+  await testDb.db.transaction((tx) =>
+    followDrafts(tx, {
+      successors: new Map([[draft, successor]]),
+      userId: s.user.id,
+    }),
+  )
+
+  expect(
+    await testDb.db
+      .selectDistinct({ madeFrom: workOrderInstructions.workInstructionId })
+      .from(workOrderInstructions)
+      .where(eq(workOrderInstructions.workOrderId, workOrderId)),
+  ).toEqual([{ madeFrom: successor }])
 })
 
 it('a manufacturing BOM is linked from the released versions, derived while they were open or before', async () => {

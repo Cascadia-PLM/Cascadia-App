@@ -487,7 +487,7 @@ describe('variant sessions', () => {
     )
     const artifacts = variant.artifacts!
     node(artifacts, 'seat').name = 'Racing Seat'
-    reconcileVariant(artifacts, { dropGeometry: true })
+    const shared = reconcileVariant(artifacts, { dropGeometry: true })
     await DesignSessionService.updateArtifacts(variant.id, artifacts)
     const changeOrder = await ChangeOrderService.create(
       { revision: '-', changeType: 'ECO', name: 'Release the frame' },
@@ -510,6 +510,8 @@ describe('variant sessions', () => {
       .innerJoin(items, eq(items.id, usage.usageOf))
       .where(eq(usage.id, frame.itemId))
     expect(definition).toEqual({ revision: 'A', isCurrent: true })
+    // And it is the source's part still, not one the variant brought in
+    expect(artifacts.variant!.summary).toEqual(shared)
   })
 
   it('brings a wholly untouched sub-assembly across with its own BOM lines', async () => {

@@ -887,46 +887,52 @@ describe('RequirementService — suspect links', () => {
     expect(await suspectClaimsTouching([part.masterId])).toEqual(tuples)
   })
 
-  it('the preview names no claim on an item its reader may not open', async () => {
-    const { part, requirement } = await releasedSatisfactionClaim('pv-hidden')
-    const { changeOrder } = await reviseInChangeOrder(part)
-    const { programId } = takeFirst(
+  it.each([
+    ['part', 'requirement'],
+    ['requirement', 'part'],
+  ] as const)(
+    'the preview of a %s names no claim whose %s its reader may not open',
+    async (revised, outOfReach) => {
+      const claim = await releasedSatisfactionClaim('pv-hidden')
+      const { changeOrder } = await reviseInChangeOrder(claim[revised])
+      const { programId } = takeFirst(
+        await testDb.db
+          .select({ programId: designs.programId })
+          .from(designs)
+          .where(eq(designs.id, designId)),
+      )
+      const elsewhere = await ProgramService.create(
+        { name: 'Elsewhere', code: `ELSE-${uniquePrefix}` },
+        user.id,
+      )
+      const hidden = await DesignService.create(
+        {
+          programId: elsewhere.id,
+          name: 'Elsewhere',
+          code: `ELSED-${uniquePrefix}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
       await testDb.db
-        .select({ programId: designs.programId })
-        .from(designs)
-        .where(eq(designs.id, designId)),
-    )
-    const elsewhere = await ProgramService.create(
-      { name: 'Elsewhere', code: `ELSE-${uniquePrefix}` },
-      user.id,
-    )
-    const hidden = await DesignService.create(
-      {
-        programId: elsewhere.id,
-        name: 'Elsewhere',
-        code: `ELSED-${uniquePrefix}`,
-        designType: 'Engineering',
-      },
-      user.id,
-    )
-    await testDb.db
-      .update(items)
-      .set({ designId: hidden.id })
-      .where(eq(items.masterId, requirement.masterId))
-    const { user: reader } = await insertTestUserWithRole(testDb.db, 'User')
-    await ProgramService.addMember(programId!, reader.id, 'viewer', user.id)
-    const { preview } = await previewTuples(changeOrder.id)
-    expect(preview.traceImpact.links).toHaveLength(1)
+        .update(items)
+        .set({ designId: hidden.id })
+        .where(eq(items.masterId, claim[outOfReach].masterId))
+      const { user: reader } = await insertTestUserWithRole(testDb.db, 'User')
+      await ProgramService.addMember(programId!, reader.id, 'viewer', user.id)
+      const { preview } = await previewTuples(changeOrder.id)
+      expect(preview.traceImpact.links).toHaveLength(1)
 
-    const seen = await releasePreviewForViewer(changeOrder.id, reader.id)
+      const seen = await releasePreviewForViewer(changeOrder.id, reader.id)
 
-    expect(seen.traceImpact).toMatchObject({
-      suspectAfterRelease: 0,
-      links: [],
-    })
-    expect(seen.hasRestricted).toBe(true)
-    expect(JSON.stringify(seen)).not.toContain(requirement.itemNumber)
-  })
+      expect(seen.traceImpact).toMatchObject({
+        suspectAfterRelease: 0,
+        links: [],
+      })
+      expect(seen.hasRestricted).toBe(true)
+      expect(JSON.stringify(seen)).not.toContain(claim[outOfReach].itemNumber)
+    },
+  )
 
   it('the preview counts the claims of a part the release revises untouched, and the merge agrees', async () => {
     const { part } = await releasedSatisfactionClaim('pv-asis')

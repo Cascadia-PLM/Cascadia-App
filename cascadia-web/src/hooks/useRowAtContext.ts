@@ -2,7 +2,12 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect } from 'react'
-import { useMatch, useNavigate } from '@tanstack/react-router'
+import {
+  trimPathRight,
+  useLocation,
+  useMatch,
+  useNavigate,
+} from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import type { VersionContext } from './useVersionContext'
 import { itemResolvedAtContextQuery } from '@/query/options/items'
@@ -36,11 +41,15 @@ export function useRowAtContext<T>({
   stay = false,
 }: RowAtContextOptions) {
   const navigate = useNavigate()
-  // The page's own route. Without it `.` is wherever the router is heading,
-  // which may be another page by the time the answer arrives.
   const from = useMatch({
     strict: false,
     select: (match): string => match.fullPath,
+  })
+  // A page stays up until the next one has loaded. A user who has chosen
+  // another page by then is not called back to this one.
+  const path = useMatch({ strict: false, select: (match) => match.pathname })
+  const isStaying = useLocation({
+    select: (location) => trimPathRight(location.pathname) === path,
   })
   const query = useQuery(
     itemResolvedAtContextQuery<T>(itemId ?? '', context, enabled),
@@ -50,7 +59,7 @@ export function useRowAtContext<T>({
   useEffect(() => {
     // An answer being asked again may name a row that is gone by now: the
     // branch's copy, after its checkout was cancelled.
-    if (!enabled || stay || query.isFetching) return
+    if (!enabled || stay || !isStaying || query.isFetching) return
     if (
       (context.type === 'branch' || context.type === 'main') &&
       rowId &&
@@ -69,7 +78,17 @@ export function useRowAtContext<T>({
         replace: true,
       })
     }
-  }, [enabled, stay, query.isFetching, context, rowId, itemId, from, navigate])
+  }, [
+    enabled,
+    stay,
+    isStaying,
+    query.isFetching,
+    context,
+    rowId,
+    itemId,
+    from,
+    navigate,
+  ])
 
   return query
 }

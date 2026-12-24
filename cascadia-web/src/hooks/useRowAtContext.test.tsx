@@ -29,7 +29,11 @@ const REVISION: Record<string, string> = {
   [NEW_ON_BRANCH]: '-0a1b2c3d',
 }
 
+/** What the list waits for before it is shown. */
+let listIsReady = Promise.resolve()
+
 beforeEach(() => {
+  listIsReady = Promise.resolve()
   apiFetch.mockReset()
   apiFetch.mockImplementation((url: string) =>
     Promise.resolve({
@@ -47,7 +51,11 @@ beforeEach(() => {
 /** A detail page like the real ones: the row its route names, and an editor. */
 function open(url: string) {
   const root = createRootRoute({ component: Outlet })
-  const list = createRoute({ getParentRoute: () => root, path: '/things' })
+  const list = createRoute({
+    getParentRoute: () => root,
+    path: '/things',
+    loader: () => listIsReady,
+  })
   const page = createRoute({
     getParentRoute: () => root,
     path: '/things/$id',
@@ -110,6 +118,25 @@ it('does so when the page is switched from the branch to main, and not before', 
   await waitFor(() =>
     expect(router.state.location.pathname).toBe(`/things/${MAIN_ROW}`),
   )
+})
+
+it('does not call back a user who is on the way to another page', async () => {
+  let showList = () => {}
+  listIsReady = new Promise((resolve) => (showList = resolve))
+  let answer = (_: unknown) => {}
+  apiFetch.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  const router = open(`/things/${COPY}`)
+  await screen.findByText('leaving')
+
+  act(() => void router.navigate({ to: '/things' }))
+  // The answer arrives, and reaches the page, before the list does.
+  await act(async () => {
+    answer({ data: { item: { id: MAIN_ROW }, resolvedItemId: MAIN_ROW } })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  })
+  showList()
+  await waitFor(() => expect(router.state.status).toBe('idle'))
+  expect(router.state.location.pathname).toBe('/things')
 })
 
 it('leaves a page alone while its form is open', async () => {

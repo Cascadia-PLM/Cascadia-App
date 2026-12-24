@@ -64,8 +64,10 @@ import {
   RELATIONSHIP_UPDATED,
   publishDomainEvent,
 } from '../../events'
+import { holdContent } from '../hold-content'
 import { publishStructureEdges, structurePayload } from '../structure-events'
 import { ThreadCacheService } from '../../services/ThreadCacheService'
+import type { JudgedContent } from '../hold-content'
 import type { SuspectState } from '../trace-affirmation'
 import type { TransactionClient } from '../../db'
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
@@ -110,6 +112,23 @@ export function carriedEdgeColumns(edge: {
     derivationMethod: edge.derivationMethod,
     derivationNotes: edge.derivationNotes,
   }
+}
+
+/**
+ * The targets a new line may take from the top of their design's structure
+ * (`clearDesignationOfNestedTargets`), for the write to hold with the rest.
+ */
+function nestedTargets(
+  ...lines: Array<[string, PersistedItem | null]>
+): Array<string> {
+  return lines.flatMap(([relationshipType, target]) =>
+    relationshipType === 'BOM' &&
+    target &&
+    'inDesignStructure' in target &&
+    target.inDesignStructure
+      ? target.id
+      : [],
+  )
 }
 
 /**
@@ -1024,6 +1043,8 @@ export class ItemRelationshipService {
    * traceability edge whose source is exempt sends the rule to its other end
    * as well; see `resolveEdgeGuardEnd` for why `VERIFIED_BY` needs it and
    * `Affects` must not have it.
+   *
+   * Returns what was judged, for the write to hold (`holdContent`).
    */
   private static async requireEdgeEditable(
     sourceItem: PersistedItem | null,
@@ -1031,23 +1052,39 @@ export class ItemRelationshipService {
     relationshipType: string,
     userId: string,
     options?: { bypassBranchProtection?: boolean },
-  ): Promise<void> {
+  ): Promise<Array<JudgedContent>> {
     const { ItemService } = await import('./ItemService')
+    const judged: Array<JudgedContent> = []
 
     if (sourceItem) {
-      await ItemService.requireContentEditable(sourceItem, userId, options)
+      judged.push({
+        item: sourceItem,
+        branch: await ItemService.requireContentEditable(
+          sourceItem,
+          userId,
+          options,
+        ),
+      })
     }
 
     const guardEnd = await resolveEdgeGuardEnd(
       sourceItem?.itemType ?? '',
       relationshipType,
     )
-    if (guardEnd === 'source') return
+    if (guardEnd === 'source') return judged
 
     const targetItem = await ItemService.findById(targetId)
     if (targetItem) {
-      await ItemService.requireContentEditable(targetItem, userId, options)
+      judged.push({
+        item: targetItem,
+        branch: await ItemService.requireContentEditable(
+          targetItem,
+          userId,
+          options,
+        ),
+      })
     }
+    return judged
   }
 
   /**
@@ -1383,15 +1420,15 @@ export class ItemRelationshipService {
       targetItemForEvent,
     )
     await this.assertBomTargetScope([{ sourceId, targetId, relationshipType }])
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
-        sourceItem,
-        targetId,
-        relationshipType,
-        userId,
-        { bypassBranchProtection: options?.bypassBranchProtection },
-      )
-    }
+    const judged = options?.bypassEditGuard
+      ? []
+      : await this.requireEdgeEditable(
+          sourceItem,
+          targetId,
+          relationshipType,
+          userId,
+          { bypassBranchProtection: options?.bypassBranchProtection },
+        )
 
     // Answer "this edge already exists" ourselves. Left to the database it
     // surfaces as a wrapped 23505 whose message is the whole INSERT statement.
@@ -1426,6 +1463,9 @@ export class ItemRelationshipService {
     let relationship: typeof itemRelationships.$inferSelect
     try {
       relationship = await db.transaction(async (tx) => {
+        await holdContent(tx, judged, {
+          items: nestedTargets([relationshipType, targetItemForEvent]),
+        })
         const inserted = takeFirst(
           await tx
             .insert(itemRelationships)
@@ -1650,6 +1690,7 @@ export class ItemRelationshipService {
     // Each end is checked once per user however many lines name it: a
     // 500-line BOM shares one parent, and re-checking it per line would put
     // back the round trips the batching removed.
+    const judged: Array<JudgedContent> = []
     if (!options?.bypassEditGuard) {
       const sourceItems = new Map<string, PersistedItem | null>()
       const guardedSources = new Set<string>()
@@ -1665,7 +1706,13 @@ export class ItemRelationshipService {
         const sourceKey = `${rel.sourceId}:${rel.userId}`
         if (sourceItem && !guardedSources.has(sourceKey)) {
           guardedSources.add(sourceKey)
-          await ItemService.requireContentEditable(sourceItem, rel.userId)
+          judged.push({
+            item: sourceItem,
+            branch: await ItemService.requireContentEditable(
+              sourceItem,
+              rel.userId,
+            ),
+          })
         }
 
         const guardEnd = await resolveEdgeGuardEnd(
@@ -1679,7 +1726,13 @@ export class ItemRelationshipService {
         guardedTargets.add(targetKey)
         const targetItem = await ItemService.findById(rel.targetId)
         if (targetItem) {
-          await ItemService.requireContentEditable(targetItem, rel.userId)
+          judged.push({
+            item: targetItem,
+            branch: await ItemService.requireContentEditable(
+              targetItem,
+              rel.userId,
+            ),
+          })
         }
       }
     }
@@ -1691,9 +1744,11 @@ export class ItemRelationshipService {
       if (!endTypes.has(id)) endTypes.set(id, await ItemService.findById(id))
       return endTypes.get(id) ?? null
     }
+    const ends: Array<[string, PersistedItem | null]> = []
     for (const rel of relationships) {
       const source = await endType(rel.sourceId)
       const target = await endType(rel.targetId)
+      ends.push([rel.relationshipType, target])
       this.assertCatalogEnds(rel.relationshipType, source, target)
       await this.assertNoDecompositionCycle(
         rel.relationshipType,
@@ -1707,6 +1762,7 @@ export class ItemRelationshipService {
     let inserted: Array<typeof itemRelationships.$inferSelect>
     try {
       inserted = await db.transaction(async (tx) => {
+        await holdContent(tx, judged, { items: nestedTargets(...ends) })
         const cleared: Array<typeof itemRelationships.$inferSelect> = []
         if (options?.replaceExisting) {
           const typesBySource = new Map<string, Set<string>>()
@@ -1981,14 +2037,14 @@ export class ItemRelationshipService {
     }
 
     const sourceItem = await ItemService.findById(relationship.sourceId)
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
-        sourceItem,
-        relationship.targetId,
-        relationship.relationshipType,
-        userId,
-      )
-    }
+    const judged = options?.bypassEditGuard
+      ? []
+      : await this.requireEdgeEditable(
+          sourceItem,
+          relationship.targetId,
+          relationship.relationshipType,
+          userId,
+        )
 
     // The delete and its fact commit together. The best-effort commit below
     // stays **outside** this transaction deliberately: the event's contract is
@@ -1998,6 +2054,7 @@ export class ItemRelationshipService {
     // as a fix.
     const targetItemForEvent = await ItemService.findById(relationship.targetId)
     await db.transaction(async (tx) => {
+      await holdContent(tx, judged)
       await tx
         .delete(itemRelationships)
         .where(eq(itemRelationships.id, relationshipId))
@@ -2217,14 +2274,14 @@ export class ItemRelationshipService {
     }
 
     // Edit-lock policy: relationship properties are source-item content
-    if (!options?.bypassEditGuard) {
-      await this.requireEdgeEditable(
-        await ItemService.findById(existing.sourceId),
-        existing.targetId,
-        existing.relationshipType,
-        userId,
-      )
-    }
+    const judged = options?.bypassEditGuard
+      ? []
+      : await this.requireEdgeEditable(
+          await ItemService.findById(existing.sourceId),
+          existing.targetId,
+          existing.relationshipType,
+          userId,
+        )
 
     // Build update object with only provided fields
     const updateData: Record<string, unknown> = {
@@ -2272,6 +2329,7 @@ export class ItemRelationshipService {
     const targetItem = await ItemService.findById(existing.targetId)
 
     const updated = await db.transaction(async (tx) => {
+      await holdContent(tx, judged)
       let row: typeof itemRelationships.$inferSelect | undefined
       try {
         ;[row] = await tx

@@ -22,6 +22,7 @@ import {
   orNull,
 } from '../../extensions'
 import { itemDeleteIntent, itemUpdateIntent } from '../guard-intents'
+import { holdContent, holdInOrder } from '../hold-content'
 import { NumberingService } from '../numbering'
 import { ItemTypeRegistry } from '../registry'
 import { assertItemTypeEnabled } from '../../modules/enablement'
@@ -773,12 +774,10 @@ export class ItemService {
       isLocked: boolean
       changeType: string | null
     } | null = null
+    const isJudged =
+      oldItem.designId && !options?.bypassBranchProtection && !isChangeOrder
 
-    if (
-      oldItem.designId &&
-      !options?.bypassBranchProtection &&
-      !isChangeOrder
-    ) {
+    if (isJudged) {
       branchInfo = await ItemEditPolicy.requireContentEditable(
         oldItem,
         userId,
@@ -849,6 +848,10 @@ export class ItemService {
     // Wrap all database operations in a transaction for atomicity — the
     // caller's, when it has one
     return withTx(options?.tx, async (tx) => {
+      if (isJudged) {
+        await holdContent(tx, [{ item: oldItem, branch: branchInfo }])
+      }
+
       // Update base item - only update fields that are provided
       const updateData: any = {
         modifiedBy: userId,
@@ -1170,6 +1173,21 @@ export class ItemService {
 
     const referencedMeanwhile = await db.transaction(
       async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+        await holdInOrder(tx, {
+          tracking: or(
+            eq(branchItems.currentItemId, id),
+            eq(branchItems.baseItemId, id),
+          ),
+          items: [id],
+        })
+        // Another delete of it came first: the same end, reported once
+        const left = await tx
+          .select({ id: items.id })
+          .from(items)
+          .where(eq(items.id, id))
+        if (left.length === 0) return []
+        await holdContent(tx, [{ item, branch: null }])
+
         // First, and before anything else writes: a refusal here returns and
         // the transaction commits, so nothing may have been written by then —
         // retiring the branches below included.

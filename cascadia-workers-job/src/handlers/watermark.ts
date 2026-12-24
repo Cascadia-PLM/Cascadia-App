@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import type { JudgedContent } from '@cascadia/api/items/hold-content'
 import type { JobContext, JobHandler } from '@cascadia/api/jobs/types'
 import type {
   WatermarkPdfPayload,
@@ -106,13 +107,20 @@ export const watermarkPdfHandler: JobHandler<
         // Rendering may be slow enough for an ECO to be submitted after the
         // first check. Close that queue/processing window immediately before
         // the write; automatic release stamps deliberately skip both checks.
+        let judged: JudgedContent | undefined
         if (payload.requireEditable) {
           const [{ requireItemAccess }, { ItemService }] = await Promise.all([
             import('@cascadia/api/auth/access'),
             import('@cascadia/api/items/services/ItemService'),
           ])
           const item = await requireItemAccess(payload.userId, file.itemId)
-          await ItemService.requireContentEditable(item, payload.userId)
+          judged = {
+            item,
+            branch: await ItemService.requireContentEditable(
+              item,
+              payload.userId,
+            ),
+          }
         }
 
         await FileService.replaceContent({
@@ -127,6 +135,7 @@ export const watermarkPdfHandler: JobHandler<
             reason: payload.reason ?? null,
             pagesStamped: pages,
           },
+          judged,
         })
 
         filesStamped += 1

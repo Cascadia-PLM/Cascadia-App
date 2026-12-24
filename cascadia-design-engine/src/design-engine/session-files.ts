@@ -15,9 +15,11 @@ import type { FileCategory } from '@cascadia/commons/vault/file-categories'
 import type { DesignSessionFile } from '@/db/schema/design-engine'
 import type { BomNodeDraft, DesignArtifacts } from './types'
 import type { TransactionClient } from '@/db'
+import type { JudgedContent } from '@/items/hold-content'
 import { db } from '@/db'
 import { designSessionFiles } from '@/db/schema/design-engine'
 import { vaultFiles } from '@/db/schema/vault'
+import { holdContent } from '@/items/hold-content'
 
 /** The kinds the CAD and assembly stages write. */
 export const PART_STEP_KIND = 'part_step'
@@ -187,6 +189,11 @@ export class DesignSessionFileService {
     artifacts: DesignArtifacts
     /** tempId → item id, for the items this materialization created. */
     tempIdToItemId: ReadonlyMap<string, string>
+    /**
+     * What the edit gate judged, by item id, of the items an earlier run
+     * created; each is held for its file (see `holdContent`).
+     */
+    judged?: ReadonlyMap<string, JudgedContent>
     branchId: string
     userId: string
     /** Told of each file this call attached (not ones attached before). */
@@ -221,6 +228,7 @@ export class DesignSessionFileService {
 
       const vaultFileId = crypto.randomUUID()
       const wrote = await db.transaction(async (tx) => {
+        await holdContent(tx, [args.judged?.get(itemId)])
         const [unattached] = await tx
           .select({ id: designSessionFiles.id })
           .from(designSessionFiles)

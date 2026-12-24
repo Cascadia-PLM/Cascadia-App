@@ -51,6 +51,7 @@ import { instructionContentWriter } from './work-instructions/content-writer'
 import { activeRequirements } from './types'
 import { reconcileVariant } from './variant'
 import type { BaseItem } from '@/items/types/base'
+import type { JudgedContent } from '@/items/hold-content'
 import type { EditContext, ItemRow } from '@/services/system-edit'
 import type { DesignSession } from './session-service'
 import type { MaterializationActor, TargetDesign } from './materialize-access'
@@ -1014,19 +1015,24 @@ export class MaterializationService {
       const itemIds = new Map(createdItems.map((i) => [i.tempId, i.itemId]))
       // An item an earlier run created is by now an item like any other, and
       // takes a file as it would take a line
+      const judged = new Map<string, JudgedContent>()
       const staged = await DesignSessionFileService.listForSession(session.id)
       for (const { nodeTempId, materializedVaultFileId } of staged) {
         const itemId = nodeTempId ? itemIds.get(nodeTempId) : undefined
         if (!nodeTempId || !itemId) continue
         if (materializedVaultFileId || createdNow.has(itemId)) continue
         const opened = await edits.open(await currentVersion(itemId))
-        await ItemService.requireContentEditable(opened, userId)
+        judged.set(opened.id, {
+          item: opened,
+          branch: await ItemService.requireContentEditable(opened, userId),
+        })
         itemIds.set(nodeTempId, opened.id)
       }
       return DesignSessionFileService.attachToItems({
         sessionId: session.id,
         artifacts,
         tempIdToItemId: itemIds,
+        judged,
         branchId: filesBranchId,
         userId,
         onAttached: (file) => newlyAttached.push(file),

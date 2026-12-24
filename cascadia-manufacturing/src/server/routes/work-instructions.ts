@@ -7,6 +7,7 @@ import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import type { TransactionClient } from '@/db'
+import type { JudgedContent } from '@/items/hold-content'
 import type { WorkInstruction } from '@/items/types/work-instruction'
 import type { StepContent } from '@/db/schema/manufacturing'
 import {
@@ -14,6 +15,7 @@ import {
   stepContentSchema,
 } from '@/items/types/work-instruction'
 import { tagged } from '@/server/adapter'
+import { holdContent } from '@/items/hold-content'
 import { ItemService } from '@/items/services/ItemService'
 import { WorkOrderInstructionService } from '@/services/WorkOrderInstructionService'
 import { WorkInstructionChangeAlertService } from '@/services/WorkInstructionChangeAlertService'
@@ -121,17 +123,32 @@ const app = new Hono()
  * by the item version id, so these raw writes would otherwise bypass the item
  * edit-lock policy entirely. Every content mutation below goes through this
  * guard: the caller must hold the checkout on branch working copies, and
- * protected main blocks direct edits (revise via an ECO instead).
+ * protected main blocks direct edits (revise via an ECO instead). What it
+ * judged goes to `writeHeld`, which writes.
  */
 async function requireEditableWorkInstruction(
   itemId: string,
   userId: string,
-): Promise<void> {
+): Promise<JudgedContent> {
   const item = await ItemService.findById(itemId)
   if (!item || item.itemType !== 'WorkInstruction') {
     throw new NotFoundError('Work Instruction', itemId)
   }
-  await ItemService.requireContentEditable(item, userId)
+  return {
+    item,
+    branch: await ItemService.requireContentEditable(item, userId),
+  }
+}
+
+/** Write a work instruction's content while its item is as it was judged. */
+async function writeHeld<T>(
+  judged: JudgedContent,
+  write: (tx: TransactionClient) => Promise<T>,
+): Promise<T> {
+  return db.transaction(async (tx) => {
+    await holdContent(tx, [judged])
+    return write(tx)
+  })
 }
 
 /**
@@ -435,7 +452,7 @@ app.post(
         body: operationCreateSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         const [wi] = await db
           .select()
@@ -460,17 +477,19 @@ app.post(
             : -1
 
         const operation = takeFirst(
-          await db
-            .insert(workInstructionOperations)
-            .values({
-              id: randomUUID(),
-              workInstructionId: params.id,
-              orderIndex: maxIndex + 1,
-              title: data.title.trim(),
-              description: data.description || null,
-              estimatedTime: data.estimatedTime || null,
-            })
-            .returning(),
+          await writeHeld(judged, (tx) =>
+            tx
+              .insert(workInstructionOperations)
+              .values({
+                id: randomUUID(),
+                workInstructionId: params.id,
+                orderIndex: maxIndex + 1,
+                title: data.title.trim(),
+                description: data.description || null,
+                estimatedTime: data.estimatedTime || null,
+              })
+              .returning(),
+          ),
         )
 
         return new Response(JSON.stringify({ data: { operation } }), {
@@ -493,7 +512,7 @@ app.put(
         body: operationsReorderSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         const [wi] = await db
           .select()
@@ -519,21 +538,23 @@ app.put(
             sql` `,
           )
 
-          await db
-            .update(workInstructionOperations)
-            .set({
-              orderIndex: sql`case ${cases} else ${workInstructionOperations.orderIndex} end`,
-              updatedAt: new Date(),
-            })
-            .where(
-              and(
-                eq(workInstructionOperations.workInstructionId, params.id),
-                inArray(
-                  workInstructionOperations.id,
-                  data.operations.map((op) => op.id),
+          await writeHeld(judged, (tx) =>
+            tx
+              .update(workInstructionOperations)
+              .set({
+                orderIndex: sql`case ${cases} else ${workInstructionOperations.orderIndex} end`,
+                updatedAt: new Date(),
+              })
+              .where(
+                and(
+                  eq(workInstructionOperations.workInstructionId, params.id),
+                  inArray(
+                    workInstructionOperations.id,
+                    data.operations.map((op) => op.id),
+                  ),
                 ),
               ),
-            )
+          )
         }
 
         const operations = await db
@@ -562,7 +583,7 @@ app.put(
         body: operationUpdateSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         const [existing] = await db
           .select()
@@ -593,11 +614,13 @@ app.put(
           updateData.estimatedTime = data.estimatedTime || null
         }
 
-        const [updated] = await db
-          .update(workInstructionOperations)
-          .set(updateData)
-          .where(eq(workInstructionOperations.id, params.operationId))
-          .returning()
+        const [updated] = await writeHeld(judged, (tx) =>
+          tx
+            .update(workInstructionOperations)
+            .set(updateData)
+            .where(eq(workInstructionOperations.id, params.operationId))
+            .returning(),
+        )
 
         return { operation: updated }
       },
@@ -613,7 +636,7 @@ app.delete(
       { permission: ['work_instructions', 'update'] },
       async ({ params, user }) => {
         await requireItemAccess(user.id, params.id)
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         const [existing] = await db
           .select()
@@ -630,23 +653,25 @@ app.delete(
           throw new NotFoundError('Operation', params.operationId)
         }
 
-        // Steps with this operationId will have it set to null (ON DELETE SET NULL)
-        await db
-          .delete(workInstructionOperations)
-          .where(eq(workInstructionOperations.id, params.operationId))
+        await writeHeld(judged, async (tx) => {
+          // Steps with this operationId will have it set to null (ON DELETE SET NULL)
+          await tx
+            .delete(workInstructionOperations)
+            .where(eq(workInstructionOperations.id, params.operationId))
 
-        // Reorder remaining operations to fill gap
-        await db
-          .update(workInstructionOperations)
-          .set({
-            orderIndex: sql`${workInstructionOperations.orderIndex} - 1`,
-          })
-          .where(
-            and(
-              eq(workInstructionOperations.workInstructionId, params.id),
-              gt(workInstructionOperations.orderIndex, existing.orderIndex),
-            ),
-          )
+          // Reorder remaining operations to fill gap
+          await tx
+            .update(workInstructionOperations)
+            .set({
+              orderIndex: sql`${workInstructionOperations.orderIndex} - 1`,
+            })
+            .where(
+              and(
+                eq(workInstructionOperations.workInstructionId, params.id),
+                gt(workInstructionOperations.orderIndex, existing.orderIndex),
+              ),
+            )
+        })
 
         return { success: true }
       },
@@ -715,7 +740,7 @@ app.post(
       },
       async ({ params, body: data, user }) => {
         const part = await requireItemAccess(user.id, data.partId)
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify work instruction exists
         const [wi] = await db
@@ -749,16 +774,18 @@ app.post(
         }
 
         const attachment = takeFirst(
-          await db
-            .insert(workInstructionPartAttachments)
-            .values({
-              id: randomUUID(),
-              workInstructionId: params.id,
-              partId: data.partId,
-              inheritToMBOM: data.inheritToMBOM ?? false,
-              createdBy: user.id,
-            })
-            .returning(),
+          await writeHeld(judged, (tx) =>
+            tx
+              .insert(workInstructionPartAttachments)
+              .values({
+                id: randomUUID(),
+                workInstructionId: params.id,
+                partId: data.partId,
+                inheritToMBOM: data.inheritToMBOM ?? false,
+                createdBy: user.id,
+              })
+              .returning(),
+          ),
         )
 
         return new Response(JSON.stringify({ data: { attachment } }), {
@@ -786,7 +813,7 @@ app.patch(
         // Also the gate of the design the instruction moves into: it is this
         // part's
         const part = await requireItemAccess(user.id, data.partId)
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         const [existing] = await db
           .select()
@@ -824,11 +851,13 @@ app.patch(
           if (Object.keys(updateData).length === 0) {
             return { attachment: existing }
           }
-          const [updated] = await db
-            .update(workInstructionPartAttachments)
-            .set(updateData)
-            .where(eq(workInstructionPartAttachments.id, existing.id))
-            .returning()
+          const [updated] = await writeHeld(judged, (tx) =>
+            tx
+              .update(workInstructionPartAttachments)
+              .set(updateData)
+              .where(eq(workInstructionPartAttachments.id, existing.id))
+              .returning(),
+          )
           return { attachment: updated }
         }
 
@@ -840,7 +869,9 @@ app.patch(
         }
 
         const updated = await db.transaction(async (tx) => {
+          // Takes the instruction's branch rows, which come before its own
           await followOutputPart(tx, params.id, designId, user.id)
+          await holdContent(tx, [judged])
 
           // Clear the incumbent first — the partial unique index allows only
           // one output attachment per work instruction at a time.
@@ -889,23 +920,25 @@ app.delete(
           throw new ValidationError('partId is required')
         }
 
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Delete the attachment. The output part is exempt: it is what the
         // work instruction's designId was derived from, so detaching it would
         // strand the WI in a design it no longer has any claim to. Point the
         // output at a different part instead (PATCH isOutput), which moves the
         // design with it.
-        const result = await db
-          .delete(workInstructionPartAttachments)
-          .where(
-            and(
-              eq(workInstructionPartAttachments.workInstructionId, params.id),
-              eq(workInstructionPartAttachments.partId, partId),
-              eq(workInstructionPartAttachments.isOutput, false),
-            ),
-          )
-          .returning()
+        const result = await writeHeld(judged, (tx) =>
+          tx
+            .delete(workInstructionPartAttachments)
+            .where(
+              and(
+                eq(workInstructionPartAttachments.workInstructionId, params.id),
+                eq(workInstructionPartAttachments.partId, partId),
+                eq(workInstructionPartAttachments.isOutput, false),
+              ),
+            )
+            .returning(),
+        )
 
         if (result.length === 0) {
           const [stillThere] = await db
@@ -1049,7 +1082,7 @@ app.post(
         body: stepCreateSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify work instruction exists
         const [wi] = await db
@@ -1077,21 +1110,6 @@ app.post(
         const newOrderIndex =
           data.orderIndex !== undefined ? data.orderIndex : maxIndex + 1
 
-        // If inserting at a specific position, shift other steps
-        if (data.orderIndex !== undefined && data.orderIndex <= maxIndex) {
-          await db
-            .update(workInstructionSteps)
-            .set({
-              orderIndex: sql`${workInstructionSteps.orderIndex} + 1`,
-            })
-            .where(
-              and(
-                eq(workInstructionSteps.workInstructionId, params.id),
-                gt(workInstructionSteps.orderIndex, data.orderIndex - 1),
-              ),
-            )
-        }
-
         if (data.operationId) {
           const [operation] = await db
             .select({ id: workInstructionOperations.id })
@@ -1111,19 +1129,36 @@ app.post(
         const stepId = randomUUID()
         const content: StepContent = data.content || { blocks: [] }
 
-        const newStep = takeFirst(
-          await db
-            .insert(workInstructionSteps)
-            .values({
-              id: stepId,
-              workInstructionId: params.id,
-              orderIndex: newOrderIndex,
-              title: data.title || null,
-              content,
-              operationId: data.operationId ?? null,
-            })
-            .returning(),
-        )
+        const newStep = await writeHeld(judged, async (tx) => {
+          // If inserting at a specific position, shift other steps
+          if (data.orderIndex !== undefined && data.orderIndex <= maxIndex) {
+            await tx
+              .update(workInstructionSteps)
+              .set({
+                orderIndex: sql`${workInstructionSteps.orderIndex} + 1`,
+              })
+              .where(
+                and(
+                  eq(workInstructionSteps.workInstructionId, params.id),
+                  gt(workInstructionSteps.orderIndex, data.orderIndex - 1),
+                ),
+              )
+          }
+
+          return takeFirst(
+            await tx
+              .insert(workInstructionSteps)
+              .values({
+                id: stepId,
+                workInstructionId: params.id,
+                orderIndex: newOrderIndex,
+                title: data.title || null,
+                content,
+                operationId: data.operationId ?? null,
+              })
+              .returning(),
+          )
+        })
 
         return new Response(JSON.stringify({ data: { step: newStep } }), {
           status: 201,
@@ -1147,7 +1182,7 @@ app.put(
         body: stepsReorderSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify work instruction exists
         const [wi] = await db
@@ -1161,7 +1196,7 @@ app.put(
         }
 
         // Update each step's orderIndex
-        await db.transaction(async (tx) => {
+        await writeHeld(judged, async (tx) => {
           for (const step of data.steps) {
             await tx
               .update(workInstructionSteps)
@@ -1234,7 +1269,7 @@ app.put(
         body: stepUpdateSchema,
       },
       async ({ params, body: data, user }) => {
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify step exists and belongs to this work instruction
         const [existing] = await db
@@ -1269,11 +1304,13 @@ app.put(
           updateData.operationId = data.operationId
         }
 
-        const [updatedStep] = await db
-          .update(workInstructionSteps)
-          .set(updateData)
-          .where(eq(workInstructionSteps.id, params.stepId))
-          .returning()
+        const [updatedStep] = await writeHeld(judged, (tx) =>
+          tx
+            .update(workInstructionSteps)
+            .set(updateData)
+            .where(eq(workInstructionSteps.id, params.stepId))
+            .returning(),
+        )
 
         return { step: updatedStep }
       },
@@ -1289,7 +1326,7 @@ app.delete(
       { permission: ['work_instructions', 'update'] },
       async ({ params, user }) => {
         await requireItemAccess(user.id, params.id)
-        await requireEditableWorkInstruction(params.id, user.id)
+        const judged = await requireEditableWorkInstruction(params.id, user.id)
 
         // Verify step exists
         const [existing] = await db
@@ -1307,23 +1344,25 @@ app.delete(
           throw new NotFoundError('Step', params.stepId)
         }
 
-        // Delete the step
-        await db
-          .delete(workInstructionSteps)
-          .where(eq(workInstructionSteps.id, params.stepId))
+        await writeHeld(judged, async (tx) => {
+          // Delete the step
+          await tx
+            .delete(workInstructionSteps)
+            .where(eq(workInstructionSteps.id, params.stepId))
 
-        // Reorder remaining steps to fill the gap
-        await db
-          .update(workInstructionSteps)
-          .set({
-            orderIndex: sql`${workInstructionSteps.orderIndex} - 1`,
-          })
-          .where(
-            and(
-              eq(workInstructionSteps.workInstructionId, params.id),
-              gt(workInstructionSteps.orderIndex, existing.orderIndex),
-            ),
-          )
+          // Reorder remaining steps to fill the gap
+          await tx
+            .update(workInstructionSteps)
+            .set({
+              orderIndex: sql`${workInstructionSteps.orderIndex} - 1`,
+            })
+            .where(
+              and(
+                eq(workInstructionSteps.workInstructionId, params.id),
+                gt(workInstructionSteps.orderIndex, existing.orderIndex),
+              ),
+            )
+        })
 
         return { success: true }
       },

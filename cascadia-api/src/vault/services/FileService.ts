@@ -62,6 +62,7 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { holdContent } from '../../items/hold-content'
 import { copyFileStructuresForRows } from './file-structure-copy'
 import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
 import type {
@@ -70,6 +71,7 @@ import type {
 } from '@cascadia/commons/vault/file-categories'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
+import type { JudgedContent } from '../../items/hold-content'
 import type { FileUploadMetadata, VaultStorage } from '../storage'
 import type { FileChange, FileMergeSide, VaultFileRow } from './file-merge'
 import type { AccessScope } from '@/db/filters'
@@ -132,6 +134,12 @@ export interface UploadFileOptions {
    * with it. See `resolveDerivativeSource` for which files it may name.
    */
   derivativeSourceFileId?: string
+  /**
+   * What the caller's edit gate judged, held until the file is recorded (see
+   * `holdContent`). Every write below takes it. Omitted only by a system
+   * writer, which no gate was asked for.
+   */
+  judged?: JudgedContent
 }
 
 export interface CheckoutInfo {
@@ -353,6 +361,7 @@ export class FileService {
       isItemThumbnail = false,
       applicability = null,
       derivativeSourceFileId,
+      judged,
     } = options
 
     // Validate file size
@@ -531,14 +540,16 @@ export class FileService {
         isPrimaryModel = existingCadFiles.length === 0
       }
 
-      // A newly designated thumbnail replaces any previous one for this item
-      if (isItemThumbnail) {
-        await this.clearItemThumbnailFlag(itemId)
-      }
-
       // Insert file record
-      fileRecord = await db.transaction(async (tx) =>
-        recordFileEvent(
+      fileRecord = await db.transaction(async (tx) => {
+        await holdContent(tx, [judged])
+
+        // A newly designated thumbnail replaces any previous one for this item
+        if (isItemThumbnail) {
+          await this.clearItemThumbnailFlag(itemId, tx)
+        }
+
+        return recordFileEvent(
           tx,
           FILE_UPLOADED,
           uploadedBy,
@@ -572,8 +583,8 @@ export class FileService {
               })
               .returning(),
           ),
-        ),
-      )
+        )
+      })
     } catch (error) {
       await this.discardOrphanedBlob(storagePath)
       throw error
@@ -839,6 +850,7 @@ export class FileService {
     fileId: string,
     applicability: OptionApplicability | null,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord> {
     const file = await this.getFileMetadata(fileId)
     if (!file) throw new NotFoundError('File', fileId)
@@ -867,6 +879,7 @@ export class FileService {
     }
 
     const updated = await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       // A Part may have one primary CAD model in each applicability scope.
       // Moving a primary file into a scope therefore replaces that scope's
       // existing primary without disturbing primaries for other executions.
@@ -1965,7 +1978,11 @@ export class FileService {
   /**
    * Delete a file (soft delete)
    */
-  static async deleteFile(fileId: string, userId: string): Promise<void> {
+  static async deleteFile(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -1991,6 +2008,7 @@ export class FileService {
 
     // Soft delete, with its fact in the same transaction.
     await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       const deleted = (
         await tx
           .update(vaultFiles)
@@ -2453,6 +2471,7 @@ export class FileService {
     newFileData?: Buffer,
     metadata?: FileUploadMetadata,
     derivativeSourceFileId?: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord | null> {
     const file = await this.getFileMetadata(fileId)
 
@@ -2548,7 +2567,8 @@ export class FileService {
       // chain is a state no reader models: `listItemFiles` shows the file
       // twice, `listFileVersions` reports a duplicated version number, and
       // which bytes an item's "current" drawing means depends on row order.
-      const newRecord = await db.transaction(async (tx) => {
+      const write = db.transaction(async (tx) => {
+        await holdContent(tx, [judged])
         // The ownership precondition read above rides into the WHERE with the
         // chain-head predicate: the lock must still be ours at write time, not
         // merely have been ours when we looked.
@@ -2613,6 +2633,10 @@ export class FileService {
               .returning(),
           ),
         )
+      })
+      const newRecord = await write.catch(async (error: unknown) => {
+        await FileService.discardOrphanedBlob(storagePath)
+        throw error
       })
 
       if (!newRecord) {
@@ -2695,6 +2719,8 @@ export class FileService {
     /** History action for the rewrite, e.g. 'watermark'. */
     action: string
     details?: Record<string, unknown>
+    /** As `UploadFileOptions.judged`: a rewrite somebody asked for has one. */
+    judged?: JudgedContent
   }): Promise<FileRecord> {
     const { fileId, data, userId, action } = args
 
@@ -2744,7 +2770,8 @@ export class FileService {
     const storage = await this.getStorage()
     await storage.store(storagePath, data)
 
-    const newRecord = await db.transaction(async (tx) => {
+    const write = db.transaction(async (tx) => {
+      await holdContent(tx, [args.judged])
       // Every precondition read above rides into the WHERE, because a machine
       // rewrite runs unattended and its read can be arbitrarily stale: the row
       // must still be the chain head, still undeleted, and still unlocked at
@@ -2807,6 +2834,10 @@ export class FileService {
             .returning(),
         ),
       )
+    })
+    const newRecord = await write.catch(async (error: unknown) => {
+      await FileService.discardOrphanedBlob(storagePath)
+      throw error
     })
 
     if (!newRecord) {
@@ -3026,7 +3057,11 @@ export class FileService {
    * the winner's flag and takes the designation, so the last caller in wins,
    * which is what a user pressing "use this image" means.
    */
-  static async setItemThumbnail(fileId: string, userId: string): Promise<void> {
+  static async setItemThumbnail(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -3054,6 +3089,7 @@ export class FileService {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await db.transaction(async (tx) => {
+          await holdContent(tx, [judged])
           await FileService.clearItemThumbnailFlag(file.itemId, tx)
 
           await tx
@@ -3096,10 +3132,14 @@ export class FileService {
   static async clearItemThumbnail(
     itemId: string,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<void> {
     const current = await this.getDesignatedThumbnail(itemId)
 
-    await this.clearItemThumbnailFlag(itemId)
+    await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
+      await this.clearItemThumbnailFlag(itemId, tx)
+    })
 
     if (current) {
       await this.logAction({
@@ -3131,6 +3171,7 @@ export class FileService {
     fileId: string,
     category: FileCategory | null,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord> {
     const file = await this.getFileMetadata(fileId)
 
@@ -3176,8 +3217,9 @@ export class FileService {
       isPrimaryModel = !sameScopePrimary
     }
 
-    const updated = (
-      await db
+    const [updated] = await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
+      return tx
         .update(vaultFiles)
         .set({
           fileCategory: nextCategory,
@@ -3186,7 +3228,7 @@ export class FileService {
         })
         .where(eq(vaultFiles.id, fileId))
         .returning()
-    ).at(0)
+    })
 
     if (!updated) {
       throw new NotFoundError('File', fileId)
@@ -3209,7 +3251,11 @@ export class FileService {
   }
 
   /** Set the primary CAD model within this file's applicability scope. */
-  static async setPrimaryModel(fileId: string, userId: string): Promise<void> {
+  static async setPrimaryModel(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -3225,6 +3271,7 @@ export class FileService {
     // model at all, and the CAD converter calls this from a background job
     // nobody is watching.
     await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       // A common primary remains the fallback for execution-specific scopes.
       await tx
         .update(vaultFiles)

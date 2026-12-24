@@ -34,7 +34,7 @@ import {
   it,
   vi,
 } from 'vitest'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { SessionManager } from '@/auth/session'
@@ -48,6 +48,7 @@ import {
 } from '@/db/schema'
 import { AppError, ConflictError } from '@/errors'
 import { ImportService } from '@/import/ImportService'
+import { holdInOrder } from '@/items/hold-content'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemEditPolicy } from '@/items/services/ItemEditPolicy'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -57,6 +58,7 @@ import itemRoutes from '@/server/routes/items'
 import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
+import { CommitService } from '@/services/CommitService'
 import { DesignService } from '@/services/DesignService'
 import { DesignTransferService } from '@/services/DesignTransferService'
 import { LifecycleService } from '@/services/LifecycleService'
@@ -804,6 +806,33 @@ describe('an edit and a release at the same moment', () => {
         revision: 'B',
       })
     })
+  })
+
+  it('records what became of an item without holding its branch first', async () => {
+    const { id: itemId } = await part('Edited')
+    let recording: Promise<unknown> = Promise.resolve()
+
+    await concurrent.db.transaction(async (tx) => {
+      await holdInOrder(tx, { revising: [itemId] })
+      recording = CommitService.create(
+        {
+          branchId: mainBranchId,
+          message: 'Edited',
+          itemChanges: [{ itemId, changeType: 'modified' }],
+        },
+        userId,
+      )
+      // Long enough for it to take what it can
+      await Promise.race([
+        recording,
+        new Promise((resolve) => setTimeout(resolve, 500)),
+      ])
+      // Free, or the two would wait for each other
+      await tx.execute(sql`set local lock_timeout = '1s'`)
+      await holdInOrder(tx, { branches: [mainBranchId] })
+    })
+
+    await expect(recording).resolves.toMatchObject({ branchId: mainBranchId })
   })
 
   // --------------------------------------------------------------------------

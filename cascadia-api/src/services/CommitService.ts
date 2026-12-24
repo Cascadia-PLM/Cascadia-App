@@ -17,6 +17,7 @@ import {
 } from '../db/schema'
 import { takeFirst } from '../db/take-first'
 import { NotFoundError, ValidationError } from '../errors'
+import { holdInOrder } from '../items/hold-content'
 import { BranchService } from './BranchService'
 import type { TransactionClient } from '../db'
 
@@ -191,6 +192,15 @@ export class CommitService {
     // Otherwise, create a new transaction.
     const run = outerTx ?? db
     return run.transaction(async (tx) => {
+      // The versions recorded below name their items, which locks them. A
+      // caller that writes the items holds them by now; a commit of its own
+      // takes them here, ahead of the branch (see `items/hold-content.ts`)
+      if (!outerTx) {
+        await holdInOrder(tx, {
+          named: validated.itemChanges.map((change) => change.itemId),
+        })
+      }
+
       // Get the branch inside the transaction, under a row lock. Two things
       // depend on this read seeing the transaction's own state: a branch
       // created by the caller's still-uncommitted transaction (a pool read

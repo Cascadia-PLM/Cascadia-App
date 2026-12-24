@@ -172,11 +172,11 @@ export interface ItemFileSummary {
 }
 
 /**
- * Item ids per summary query: well under Postgres's 65,535 bind parameters.
- * The item list's `limit` is uncapped, so a page is not bounded by anything
- * smaller.
+ * Item ids per query: well under Postgres's 65,535 bind parameters. The item
+ * list's `limit` is uncapped and so is what a release publishes, so neither is
+ * bounded by anything smaller.
  */
-const FILE_SUMMARY_CHUNK = 10_000
+const ITEM_ID_CHUNK = 10_000
 
 /**
  * The conditions, beside the item's own, that decide which of its files a
@@ -1045,7 +1045,7 @@ export class FileService {
    * An item with no design is read with no context, as its listing is.
    *
    * One query for the designs' main branches and one for the files, per
-   * `FILE_SUMMARY_CHUNK` items — never one per item. Every item given has an
+   * `ITEM_ID_CHUNK` items — never one per item. Every item given has an
    * entry in the result, zeroed when it has no files.
    */
   static async summarizeItemFiles(
@@ -1061,8 +1061,8 @@ export class FileService {
     }
 
     const itemIds = [...summaries.keys()]
-    for (let i = 0; i < itemIds.length; i += FILE_SUMMARY_CHUNK) {
-      const chunk = itemIds.slice(i, i + FILE_SUMMARY_CHUNK)
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const chunk = itemIds.slice(i, i + ITEM_ID_CHUNK)
 
       const designIds = [
         ...new Set(
@@ -1264,16 +1264,20 @@ export class FileService {
         .where(inArray(vaultFiles.id, replacedIds))
     }
 
-    const result = await client
-      .update(vaultFiles)
-      .set({ branchId: null })
-      .where(
-        and(
-          eq(vaultFiles.branchId, branchId),
-          inArray(vaultFiles.itemId, itemIds),
-        ),
-      )
-      .returning({ id: vaultFiles.id })
+    let published = 0
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const rows = await client
+        .update(vaultFiles)
+        .set({ branchId: null })
+        .where(
+          and(
+            eq(vaultFiles.branchId, branchId),
+            inArray(vaultFiles.itemId, itemIds.slice(i, i + ITEM_ID_CHUNK)),
+          ),
+        )
+        .returning({ id: vaultFiles.id })
+      published += rows.length
+    }
 
     // After the demote, never before: `uq_vault_files_item_thumbnail` allows an
     // item one designated thumbnail at a time.
@@ -1288,7 +1292,7 @@ export class FileService {
         .where(eq(vaultFiles.id, fileId))
     }
 
-    return result.length
+    return published
   }
 
   /**

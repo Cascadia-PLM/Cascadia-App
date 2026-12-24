@@ -257,4 +257,19 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
     expect(heads.at(0)?.isPrimaryModel).toBe(false)
     expect(heads.at(0)?.isItemThumbnail).toBe(false)
   })
+
+  it('publishes with any number of items released, more than one statement can name', async () => {
+    await testDb.db
+      .insert(vaultFiles)
+      .values(fileRow({ branchId, fileVersion: 1, isLatestVersion: true }))
+    const others = Array.from({ length: 70_000 }, () => randomUUID())
+
+    const published = await FileService.promoteFilesToMain(branchId, [
+      ...others,
+      itemId,
+    ])
+
+    expect(published).toBe(1)
+    expect(await latestMainHeads()).toHaveLength(1)
+  })
 })

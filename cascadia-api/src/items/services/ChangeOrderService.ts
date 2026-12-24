@@ -69,6 +69,11 @@ import {
   duplicateReason,
   settleWithMains,
 } from '../../services/duplicate-usages'
+import {
+  assertNoForeignDraft,
+  findForeignDrafts,
+  foreignDraftReason,
+} from '../../services/foreign-drafts'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -510,6 +515,13 @@ export class ChangeOrderService {
               `${affectedItem.itemNumber} is already an affected item of this change order. Remove it first to change its action.`,
             )
           }
+          // A change order releases what is on its list, so what another
+          // change order or a workspace has not finished cannot be on it
+          await assertNoForeignDraft(
+            [affectedItem],
+            new Set([changeOrderId]),
+            tx,
+          )
         }
 
         // Validate that the change action is valid for this item's current
@@ -1158,6 +1170,19 @@ export class ChangeOrderService {
           actions: [],
           defaultAction: null,
           blockedReason: 'Already an affected item of this change order',
+        })
+        continue
+      }
+
+      const foreign = (
+        await findForeignDrafts([item], new Set([changeOrderId]))
+      ).get(item.id)
+      if (foreign) {
+        results.push({
+          ...base,
+          actions: [],
+          defaultAction: null,
+          blockedReason: foreignDraftReason(foreign),
         })
         continue
       }
@@ -3029,16 +3054,24 @@ export class ChangeOrderService {
       return { message: 'BOM relationship added.' }
     }
 
-    const existing = await db
-      .select({ id: itemRelationships.id })
+    const ofChild = await db
+      .select({
+        id: itemRelationships.id,
+        targetId: itemRelationships.targetId,
+      })
       .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
       .where(
         and(
           eq(itemRelationships.sourceId, targetId),
-          eq(itemRelationships.targetId, input.childItemId),
+          eq(items.masterId, childItem.masterId),
           eq(itemRelationships.relationshipType, 'BOM'),
         ),
       )
+    // A line names the version its branch works with, which need not be the
+    // one the caller holds
+    const named = ofChild.filter((line) => line.targetId === input.childItemId)
+    const existing = named.length > 0 ? named : ofChild
 
     if (input.action === 'remove') {
       for (const relationship of existing) {

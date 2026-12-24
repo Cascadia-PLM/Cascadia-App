@@ -9,12 +9,13 @@ import { notDeleted } from '../db/filters'
 import { designCrossReferences } from '../db/schema/crossReferences'
 import { items } from '../db/schema/items'
 import { designs } from '../db/schema/designs'
-import { branchItems, branches } from '../db/schema/versioning'
+import { branches } from '../db/schema/versioning'
 import {
   BranchProtectionError,
   NotFoundError,
   ValidationError,
 } from '../errors'
+import { findForeignDrafts } from './foreign-drafts'
 import { takeFirst } from '@/db/take-first'
 
 /**
@@ -160,6 +161,8 @@ export class CrossDesignReferenceService {
         .select({
           id: items.id,
           masterId: items.masterId,
+          itemNumber: items.itemNumber,
+          revision: items.revision,
           designId: items.designId,
         })
         .from(items)
@@ -185,7 +188,8 @@ export class CrossDesignReferenceService {
         )
       }
 
-      if (await this.isBranchOnlyDraft(item.masterId, dbClient)) {
+      // Nobody's draft will do, the referencing branch's own included
+      if ((await findForeignDrafts([item], new Set(), dbClient)).size > 0) {
         throw new ValidationError(
           'Cannot reference an item that exists only as a draft on a workspace or change-order branch: no design structure can show a reference to it. Reference it once a change order has released it.',
         )
@@ -209,38 +213,6 @@ export class CrossDesignReferenceService {
 
       return ref
     })
-  }
-
-  /**
-   * Whether an item master exists only as a draft on a workspace or
-   * change-order branch: created there, which leaves an 'added' tracking row,
-   * and never on its design's main, where a release — or a creation on an
-   * unprotected main — leaves a main-branch tracking row. A working copy of an
-   * item already on main is not a draft, and neither is a master no branch
-   * tracks, such as an item created directly under a design.
-   */
-  private static async isBranchOnlyDraft(
-    masterId: string,
-    client: TransactionClient,
-  ): Promise<boolean> {
-    const tracking = await client
-      .select({
-        branchType: branches.branchType,
-        changeType: branchItems.changeType,
-      })
-      .from(branchItems)
-      .innerJoin(branches, eq(branchItems.branchId, branches.id))
-      .where(eq(branchItems.itemMasterId, masterId))
-
-    return (
-      !tracking.some((row) => row.branchType === BRANCH_TYPES.main) &&
-      tracking.some(
-        (row) =>
-          row.changeType === 'added' &&
-          (row.branchType === BRANCH_TYPES.changeOrder ||
-            row.branchType === BRANCH_TYPES.workspace),
-      )
-    )
   }
 
   /**

@@ -62,6 +62,10 @@ import {
   useMainsOnRelease,
   usesMains,
 } from './duplicate-usages'
+import {
+  findForeignDraftsListed,
+  listedForeignDraftReason,
+} from './foreign-drafts'
 import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
 import { mainVersions } from './main-version'
@@ -1906,6 +1910,7 @@ export class ChangeOrderMergeService {
         d.branchId && d.mergeStatus !== 'merged' ? [d.branchId] : [],
       ),
     )
+    await this.assertListsNothingForeign(changeOrderId)
 
     // Every row this release will move: the branches' working copies and
     // the affected items, read before the merge re-homes their edges and
@@ -1961,6 +1966,21 @@ export class ChangeOrderMergeService {
     await ThreadCacheService.invalidateForItemsQuietly(touchedItemIds)
 
     return results
+  }
+
+  /**
+   * Refuse to release what another change order or a workspace has not
+   * finished. Nothing lists such an item any more; a list written by an
+   * earlier version still can.
+   */
+  private static async assertListsNothingForeign(
+    changeOrderId: string,
+  ): Promise<void> {
+    const foreign = await findForeignDraftsListed(changeOrderId)
+    if (foreign.length === 0) return
+    throw new ValidationError(
+      `Cannot release: ${foreign.map(listedForeignDraftReason).join(' ')}`,
+    )
   }
 
   /**
@@ -3199,6 +3219,8 @@ export class ChangeOrderMergeService {
     const designs: ReleasePreview['designs'] = []
     let totalItems = 0
     const issues: Array<ReleaseIssue> = []
+    // Said only of a design whose items the list does not release either
+    const withoutChanges = new Map<string, ReleaseIssue>()
     const allConflicts: Array<MergeConflict> = []
     // Masters a branch will release. The affected-items pass below skips
     // them, exactly as `applyRemainingActions` does - the two enumerate the
@@ -3344,12 +3366,17 @@ export class ChangeOrderMergeService {
       }))
       allConflicts.push(...designConflicts)
 
-      issues.push(
-        ...validation.conflicts.map((c) => ({
+      for (const c of validation.conflicts) {
+        const blocks = c.conflictType !== 'no_changes'
+        const issue = {
           message: `${design?.name || 'Design'}: ${c.reason}`,
           designIds: [changeOrderDesign.designId],
-          blocks: c.conflictType !== 'no_changes',
-        })),
+          blocks,
+        }
+        if (blocks) issues.push(issue)
+        else withoutChanges.set(changeOrderDesign.designId, issue)
+      }
+      issues.push(
         ...validation.warnings.map((w) => ({
           message: `${design?.name || 'Design'}: ${w}`,
           designIds: [changeOrderDesign.designId],
@@ -3376,7 +3403,19 @@ export class ChangeOrderMergeService {
     // `applyChangeAction`, the implementation the release will use.
     const designEntryById = new Map(designs.map((d) => [d.designId, d]))
 
+    // The check `assertListsNothingForeign` makes, reported instead of thrown
+    const foreign = await findForeignDraftsListed(changeOrderId)
+    const foreignItemIds = new Set(foreign.map((draft) => draft.itemId))
+    for (const draft of foreign) {
+      issues.push({
+        message: listedForeignDraftReason(draft),
+        designIds: [draft.designId],
+        blocks: true,
+      })
+    }
+
     for (const affected of affectedItems) {
+      if (foreignItemIds.has(affected.affectedItemId ?? '')) continue
       const mains = replacedByMains.get(affected.affectedItemMasterId ?? '')
       const item = mains ?? affected.affectedItemDetails
       if (!affected.affectedItemId || !item) continue
@@ -3435,6 +3474,10 @@ export class ChangeOrderMergeService {
       totalItems++
     }
 
+    for (const [designId, issue] of withoutChanges) {
+      if (!designEntryById.get(designId)?.items.length) issues.push(issue)
+    }
+
     // The same check `merge()` makes, reported instead of thrown. It is the
     // one blocker a reviewer could otherwise not see until the release button
     // failed, after the ECO had been approved.
@@ -3467,7 +3510,8 @@ export class ChangeOrderMergeService {
     const canRelease =
       (await ChangeOrderService.canReachRelease(changeOrderId)) &&
       blockingConflicts.length === 0 &&
-      unlisted.length === 0
+      unlisted.length === 0 &&
+      foreign.length === 0
 
     // Reported, never blocking: a stale claim is something to affirm or fix
     // after the release, and refusing the release would not make it truer.

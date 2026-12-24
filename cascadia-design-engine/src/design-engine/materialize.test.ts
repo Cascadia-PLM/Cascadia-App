@@ -797,14 +797,15 @@ describe('MaterializationService', () => {
       const failed = (await DesignSessionService.getById(session.id))!
       const journal = failed.materializationJournal!
       const plate = journal.items['part-1']!
-      await ItemService.addRelationship(
-        assembly.id!,
-        plate.itemId,
-        'BOM',
-        user.id,
-        { quantity: '1' },
-        { bypassEditGuard: true },
-      )
+      // Written as that run left it: no service puts a line to an item of a
+      // change order on main's row any more.
+      await testDb.db.insert(itemRelationships).values({
+        sourceId: assembly.id!,
+        targetId: plate.itemId,
+        relationshipType: 'BOM',
+        quantity: '1',
+        createdBy: user.id,
+      })
       await DesignSessionService.saveMaterializationJournal(session.id, {
         ...journal,
         relationships: ['asm-1->part-1'],

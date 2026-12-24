@@ -25,6 +25,7 @@ import { permissionService } from '@/auth/permission-service'
 import { requireAuth, requirePermission } from '@/auth/server'
 import { ItemService } from '@/items/services/ItemService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import { resolveLineTargets } from '@/services/foreign-drafts'
 import { getResourceType } from '@/items/item-type-resources'
 import { apiHandler, jsonResponse } from '@/api/handler'
 import { rejectUnknownKeys } from '@/api/strict-body'
@@ -283,30 +284,16 @@ app.post(
           ]),
         )
 
-        // Edges already stored are skipped rather than replaced. One query for
-        // the whole batch — this was a SELECT per line, 500 round trips for a
-        // 500-line BOM.
-        let storedEdgeKeys = new Set<string>()
-        if (!body.replaceExisting && candidates.length > 0) {
-          const sourceIds = [
-            ...new Set(candidates.map((c) => c.relData.sourceId)),
-          ]
-          const stored = await db
-            .select({
-              sourceId: itemRelationships.sourceId,
-              targetId: itemRelationships.targetId,
-              relationshipType: itemRelationships.relationshipType,
-              option: itemRelationships.option,
-              targetMakeCode: itemRelationships.targetMakeCode,
-              referenceDesignator: itemRelationships.referenceDesignator,
-            })
-            .from(itemRelationships)
-            .where(inArray(itemRelationships.sourceId, sourceIds))
-
-          storedEdgeKeys = new Set(
-            stored.map((edge) => ItemRelationshipService.edgeKey(edge)),
-          )
-        }
+        // Edges already stored are skipped rather than replaced. Asked for the
+        // whole batch at once — this was a SELECT per line, 500 round trips for
+        // a 500-line BOM.
+        const lines = candidates.map((c) => c.relData)
+        const stored = body.replaceExisting
+          ? new Set<number>()
+          : await ItemRelationshipService.findStoredEdges(
+              lines,
+              await resolveLineTargets(lines),
+            )
 
         let skipped = 0
         const validRelationships: Array<{
@@ -324,7 +311,7 @@ app.post(
           }
         }> = []
 
-        for (const { relData } of candidates) {
+        for (const [index, { relData }] of candidates.entries()) {
           const {
             sourceId,
             targetId,
@@ -337,18 +324,7 @@ app.post(
             targetMakeCode,
           } = relData
 
-          if (
-            storedEdgeKeys.has(
-              ItemRelationshipService.edgeKey({
-                sourceId,
-                targetId,
-                relationshipType,
-                option,
-                targetMakeCode,
-                referenceDesignator,
-              }),
-            )
-          ) {
+          if (stored.has(index)) {
             skipped++
             continue
           }

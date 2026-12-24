@@ -96,8 +96,9 @@ async function besideMains(
     const known = new Set(others.map((line) => line.targetMasterId))
     return lines.filter((line) => !known.has(line.targetMasterId))
   }
-  const alone = [notIn(ours, theirs), notIn(theirs, ours)]
-  if (alone.some((lines) => lines.length === 0)) return ours
+  const oursAlone = notIn(ours, theirs)
+  const theirsAlone = notIn(theirs, ours)
+  if (oursAlone.length === 0 || theirsAlone.length === 0) return ours
 
   const definition = alias(items, 'definition')
   const usages = await (tx ?? db)
@@ -123,16 +124,19 @@ async function besideMains(
       and(
         inArray(
           items.id,
-          alone.flat().map((line) => line.row.targetId),
+          [...oursAlone, ...theirsAlone].map((line) => line.row.targetId),
         ),
         isNotNull(items.usageOf),
       ),
     )
   const nameOf = (usage: (typeof usages)[number]) =>
     [usage.definition, usage.itemType, usage.itemNumber].join('\u0000')
+  // Only what main's version has: the branch may keep a line to main's item
+  // that main has dropped, beside the one to its own copy
+  const onMain = new Set(theirsAlone.map((line) => line.targetMasterId))
   const mains = new Map(
     usages
-      .filter((usage) => usage.branchItemId === null)
+      .filter((usage) => onMain.has(usage.masterId))
       .map((usage) => [nameOf(usage), usage.masterId]),
   )
   const mainsOf = new Map(

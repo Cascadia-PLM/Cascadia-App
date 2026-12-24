@@ -48,6 +48,7 @@ import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
 import { DesignService } from '@/services/DesignService'
+import { planLinesFromMain } from '@/services/item-structure'
 import { ProgramService } from '@/services/ProgramService'
 import { takeFirst } from '@/db/take-first'
 import { UsageService } from '@/services/UsageService'
@@ -816,6 +817,52 @@ describe('two change orders that bring in the same part', () => {
         expect(await s.brokenLines()).toEqual([])
       },
     )
+
+    it('is two items again where main has dropped the line to its own', async () => {
+      await useScrew('4')
+      const rig = await s.onMain('RIG')
+      await resolve(b, rig.masterId, 'keep_ours')
+      const own = await s.copyOn(b, 'RIG')
+      await ItemRelationshipService.addRelationship(
+        own.id,
+        (await s.onMain('SCREW')).id,
+        'BOM',
+        user.id,
+        { quantity: '2' },
+      )
+
+      // Main gives RIG a nut in place of its screw
+      await s.define('NUT')
+      const c = await s.orderWith('C', 'NUT')
+      await ChangeOrderService.checkoutItem(c.id, rig.id, user.id)
+      const next = (await checkOut(c, 'RIG')).id
+      await testDb.db
+        .delete(itemRelationships)
+        .where(
+          and(
+            eq(itemRelationships.sourceId, next),
+            eq(itemRelationships.targetId, (await s.onMain('SCREW')).id),
+          ),
+        )
+      await ItemRelationshipService.addRelationship(
+        next,
+        (await s.copyOn(c, 'NUT')).id,
+        'BOM',
+        user.id,
+        { quantity: '1' },
+      )
+      await s.release(c)
+
+      // The branch has not changed the line main dropped, so nobody is asked
+      const changes = await planLinesFromMain({
+        baseItemId: rig.id,
+        ourItemId: own.id,
+        theirItemId: (await s.onMain('RIG')).id,
+        branchId: b.branchId,
+      })
+      expect(changes).toHaveLength(2)
+      expect(changes.filter((change) => change.conflict)).toEqual([])
+    })
   })
 
   it('leaves an item main tracks alone, whatever a branch says about it', async () => {

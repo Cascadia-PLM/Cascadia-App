@@ -107,6 +107,7 @@ import {
   untouchedCopies,
   workingStateOf,
 } from '../../services/working-copy'
+import { holdContent } from '../hold-content'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { ItemService } from './ItemService'
 import { ItemRelationshipService } from './ItemRelationshipService'
@@ -1073,10 +1074,11 @@ export class ChangeOrderService {
    * concurrent ECOs modifying the same item on different branches.
    *
    * @throws ValidationError when the branch belongs to another design
-   * @throws ConflictError when the branch has an item of this number already
+   * @throws ConflictError when the branch has an item of this number already,
+   * or the version to copy was released, replaced or moved meanwhile
    */
   static async createRevisionWorkingCopy(
-    sourceItem: typeof items.$inferSelect,
+    original: typeof items.$inferSelect,
     branchId: string,
     userId: string,
     outerTx?: TransactionClient,
@@ -1090,9 +1092,13 @@ export class ChangeOrderService {
         operation: 'createRevisionWorkingCopy',
       })
     }
-    assertItemOfBranchDesign(branch, sourceItem.designId)
+    assertItemOfBranchDesign(branch, original.designId)
 
-    const workingState = await workingStateOf(sourceItem)
+    const workingState = await workingStateOf(original)
+    const isReleased = await LifecycleService.isReleasedFamilyState(
+      original.itemType,
+      original.state,
+    )
 
     // Use branch-specific placeholder revision to allow multiple ECOs to have
     // working copies of the same item (unique constraint is on item_number + revision)
@@ -1106,6 +1112,18 @@ export class ChangeOrderService {
     // split into a transaction for item creation plus a free-standing commit
     // no longer holds.
     return withTx(outerTx, async (tx) => {
+      // Main edits a draft where it stands. An edit that is under way is part
+      // of the copy, and one that comes later finds the copy (`holdContent`).
+      // A released version is not held: nobody edits it, and a batch copies
+      // several, in the order they were asked for.
+      if (!isReleased) {
+        await holdContent(tx, [
+          { item: original, branch: null, isOnlyRead: true },
+        ])
+      }
+      const sourceItem = takeFirst(
+        await tx.select().from(items).where(eq(items.id, original.id)),
+      )
       await freeWorkingRevision(branchId, sourceItem, userId, tx)
 
       // 1. Create the working copy under the placeholder revision
@@ -1150,7 +1168,15 @@ export class ChangeOrderService {
       )
 
       // 2. Copy type-specific data (parts table, documents table, etc.)
-      await copyTypeSpecificData(sourceItem.itemType, sourceItem.id, wc.id, tx)
+      await copyTypeSpecificData(
+        sourceItem.itemType,
+        sourceItem.id,
+        wc.id,
+        tx,
+        {
+          isSameDraft: !isReleased,
+        },
+      )
 
       // 3. Copy the item's outgoing relationships (BOM lines, document links)
       //    onto the working copy. Without this the branch copy of an assembly

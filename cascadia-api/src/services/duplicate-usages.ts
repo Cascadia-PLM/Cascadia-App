@@ -20,17 +20,7 @@
  * its branch, whether a release, a resolution or a discard takes it off.
  */
 
-import {
-  and,
-  eq,
-  inArray,
-  isNotNull,
-  isNull,
-  like,
-  ne,
-  not,
-  sql,
-} from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
@@ -188,8 +178,6 @@ export async function findDuplicatesOnMain(
           ...new Set(added.map((item) => item.itemNumber)),
         ]),
         eq(items.designId, branch.designId),
-        // Another branch's copy is not on main
-        not(like(items.revision, '-_%')),
       ),
     )) {
     const sharing = numbered.get(itemNumber)

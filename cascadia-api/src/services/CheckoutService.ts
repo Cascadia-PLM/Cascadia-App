@@ -32,7 +32,7 @@ import {
 import { guardOrThrow, hasGuardExtensions } from '../extensions/dispatch'
 import { ITEM_UPDATE } from '../extensions/operations'
 import { itemUpdateIntent } from '../items/guard-intents'
-import { holdWorkflow } from '../items/hold-content'
+import { holdContent, holdWorkflow } from '../items/hold-content'
 import { BranchService } from './BranchService'
 import { CommitService } from './CommitService'
 import { LifecycleService } from './LifecycleService'
@@ -845,8 +845,10 @@ export class CheckoutService {
             await tx.delete(branchItems).where(eq(branchItems.id, row.id))
             tracked = false
           } else if (
-            // What is on an archived branch is history
+            // What is on an archived branch is history, and what is on main is
+            // the item itself and no copy
             !branch.isArchived &&
+            branch.branchType !== BRANCH_TYPES.main &&
             (await withdrawUntouchedCopy(row, branch.designId, userId, tx))
           ) {
             tracked = false
@@ -1162,7 +1164,17 @@ export class CheckoutService {
       )
     }
 
-    const ownContent = await this.hasOwnContent(bi)
+    // Main has one row of an item nobody has released, the one everybody reads.
+    // A save there edits it, by the rules and in the place of any other edit on
+    // main: the checkout may be older than a release that protects the item now.
+    const onMain = branch.branchType === BRANCH_TYPES.main
+    if (onMain) {
+      const { ItemEditPolicy } =
+        await import('../items/services/ItemEditPolicy')
+      await ItemEditPolicy.requireContentEditable(item, userId)
+    }
+
+    const ownContent = onMain || (await this.hasOwnContent(bi))
     const changeType =
       ownContent && bi.changeType === 'added' ? 'added' : 'modified'
 
@@ -1174,6 +1186,7 @@ export class CheckoutService {
       return db.transaction(
         async (tx) => {
           await this.holdOwnCheckout(bi, userId, tx)
+          if (onMain) await holdContent(tx, [{ item, branch: null }])
 
           // The baseline for the history diff, read inside the transaction:
           // `item`/`extData` above were read before it opened and can be
@@ -1307,6 +1320,10 @@ export class CheckoutService {
       validated.branchId,
     )
     const workingState = await workingStateOf(item)
+    const isReleased = await LifecycleService.isReleasedFamilyState(
+      item.itemType,
+      item.state,
+    )
 
     // Loaded dynamically, and before the transaction opens: ItemService imports
     // this module, so importing FileService statically here would close the
@@ -1354,7 +1371,9 @@ export class CheckoutService {
         // so a column the service layer owns - a requirement's derived
         // verification status and its waiver - would start the working copy
         // over, and the release would then copy the loss onto main.
-        await copyTypeSpecificData(item.itemType, item.id, newItem.id, tx)
+        await copyTypeSpecificData(item.itemType, item.id, newItem.id, tx, {
+          isSameDraft: !isReleased,
+        })
         if (typeHandler && Object.keys(sanitizedChanges).length > 0) {
           await typeHandler.update(newItem.id, sanitizedChanges, tx)
         }

@@ -394,6 +394,13 @@ release waits for the write and includes it. It writes the row without changing
 it, because a lock alone does not tell a serializable transaction that waited
 that something has happened.
 
+A change order that opens a draft holds main's version in the same way before it
+copies it (`ChangeOrderService.createRevisionWorkingCopy`). An edit on main that
+is under way is then in the copy. One that comes later is refused with a
+`BranchProtectionError` (403), because `holdContent` asks once more whether a
+change order has the item. An entry marked `isOnlyRead`, which the write names or
+copies and does not edit, is not asked about.
+
 A write that adds to a branch without making a commit there (a copy, a
 reference) uses `holdBranch` in the same way, after `holdWorkflow`, which makes
 a submit, a release or a delete of the change order wait for it.

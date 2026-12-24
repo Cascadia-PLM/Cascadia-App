@@ -203,10 +203,13 @@ export class ConcurrentTestDatabase {
    * looks before it locks sees nothing of the open transaction, and one that
    * locks first waits and then sees all of it. A caller that never waits runs
    * to its end before the commit.
+   *
+   * `meanwhile` is what others do, and commit, while the caller waits.
    */
   async overtakenBy<T>(
     write: (tx: TransactionClient) => Promise<unknown>,
     caller: () => Promise<T>,
+    meanwhile?: () => Promise<unknown>,
   ): Promise<PromiseSettledResult<T>> {
     let commit: () => void = () => {}
     const mayCommit = new Promise<void>((resolve) => {
@@ -236,6 +239,7 @@ export class ConcurrentTestDatabase {
       const caught = new AbortController()
       await Promise.race([outcome, this.somethingWaitsOn(pid, caught.signal)])
       caught.abort()
+      await meanwhile?.()
       commit()
       await writing
       return await outcome

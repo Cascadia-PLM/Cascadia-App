@@ -16,6 +16,10 @@
  * every way of writing. The second lets a release begin while a write is under
  * way. The rounds at the end leave the order to chance.
  *
+ * An item leaves main's hands the moment a change order opens it as well: what
+ * the order makes of it is released over what main has. So the same holds
+ * there, and an edit of main is in the order's version, or is refused.
+ *
  * Run: npx vitest run cascadia-api/src/items/hold-content.race.test.ts
  */
 
@@ -35,6 +39,7 @@ import {
   vi,
 } from 'vitest'
 import { and, eq, isNull, sql } from 'drizzle-orm'
+import type { Issue } from '@cascadia/commons/items/types/issue'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
@@ -471,41 +476,49 @@ describe('an edit and a release at the same moment', () => {
     ],
   ]
 
+  const ON_MAIN: typeof WAYS = [
+    ['its deletion', (at) => ItemService.delete(at.itemId, userId)],
+    [
+      'a save under a checkout on main',
+      async (at) => {
+        await CheckoutService.checkout(
+          { branchId: mainBranchId, itemMasterId: at.masterId },
+          userId,
+        )
+        await firstSave(mainBranchId, at.itemId, 'Late')
+      },
+    ],
+  ]
+
   describe.each(PLACES)(
     'judged before the release and written after: %s',
     (place) => {
-      it.each(
-        place === 'a draft on main'
-          ? [
-              ...WAYS,
-              [
-                'its deletion',
-                (at: Editable) => ItemService.delete(at.itemId, userId),
-              ] as (typeof WAYS)[number],
-            ]
-          : WAYS,
-      )('refuses %s', async (_what, write, asks = 1) => {
-        const changeOrder = await order('Release')
-        const at = await editable(place, changeOrder, 'Edited')
+      it.each(place === 'a draft on main' ? [...WAYS, ...ON_MAIN] : WAYS)(
+        'refuses %s',
+        async (_what, write, asks = 1) => {
+          const changeOrder = await order('Release')
+          const at = await editable(place, changeOrder, 'Edited')
 
-        const judge = ItemEditPolicy.requireContentEditable.bind(ItemEditPolicy)
-        let released: Awaited<ReturnType<typeof contentOf>> | undefined
-        let asked = 0
-        vi.spyOn(ItemEditPolicy, 'requireContentEditable').mockImplementation(
-          async (...args) => {
-            const answer = await judge(...args)
-            if (++asked === asks) {
-              await release(changeOrder.id)
-              released = await contentOf(await onMain(at.masterId))
-            }
-            return answer
-          },
-        )
+          const judge =
+            ItemEditPolicy.requireContentEditable.bind(ItemEditPolicy)
+          let released: Awaited<ReturnType<typeof contentOf>> | undefined
+          let asked = 0
+          vi.spyOn(ItemEditPolicy, 'requireContentEditable').mockImplementation(
+            async (...args) => {
+              const answer = await judge(...args)
+              if (++asked === asks) {
+                await release(changeOrder.id)
+                released = await contentOf(await onMain(at.masterId))
+              }
+              return answer
+            },
+          )
 
-        await expect(write(at)).rejects.toBeInstanceOf(ConflictError)
-        expect(released).toBeDefined()
-        expect(await contentOf(await onMain(at.masterId))).toEqual(released)
-      })
+          await expect(write(at)).rejects.toBeInstanceOf(ConflictError)
+          expect(released).toBeDefined()
+          expect(await contentOf(await onMain(at.masterId))).toEqual(released)
+        },
+      )
     },
   )
 
@@ -555,6 +568,39 @@ describe('an edit and a release at the same moment', () => {
         .from(items)
         .where(eq(items.id, at.itemId))
       expect(row!.designId).toBe(designId)
+    })
+
+    it('refuses an edit of an item that was moved to another design meanwhile', async () => {
+      const { id: elsewhere } = await DesignService.create(
+        {
+          programId,
+          name: 'Elsewhere',
+          code: `HC-${randomUUID().slice(0, 8).toUpperCase()}`,
+          designType: 'Library',
+        },
+        userId,
+      )
+      concurrent.trackDesign(elsewhere)
+      const judge = ItemEditPolicy.requireContentEditable.bind(ItemEditPolicy)
+      vi.spyOn(ItemEditPolicy, 'requireContentEditable').mockImplementationOnce(
+        async (...args) => {
+          const answer = await judge(...args)
+          await DesignTransferService.moveDesign(
+            component.id,
+            elsewhere,
+            'refuse',
+            userId,
+          )
+          return answer
+        },
+      )
+
+      // It would be recorded in the history of the design the item has left
+      await expect(
+        ItemService.update(component.id, { name: 'Late' }, userId),
+      ).rejects.toBeInstanceOf(ConflictError)
+
+      expect(await contentOf(component.id)).toMatchObject({ name: 'Component' })
     })
 
     /** Import an assembly and its part, with something in between. */
@@ -733,6 +779,152 @@ describe('an edit and a release at the same moment', () => {
 
       expect(released.files.map((file) => file.name)).toContain('late.png')
       expect(await contentOf(await onMain(at.masterId))).toEqual(released)
+    })
+  })
+
+  // --------------------------------------------------------------------------
+
+  describe('a change order that opens the item meanwhile', () => {
+    function signal(): [Promise<void>, () => void] {
+      let give: () => void = () => {}
+      const given = new Promise<void>((resolve) => (give = resolve))
+      return [given, () => give()]
+    }
+
+    async function openedOn(orderBranchId: string, masterId: string) {
+      const { currentItemId } = await CheckoutService.checkout(
+        { branchId: orderBranchId, itemMasterId: masterId },
+        userId,
+      )
+      return contentOf(currentItemId!)
+    }
+
+    it.each([...WAYS, ...ON_MAIN])(
+      'refuses %s, judged before and written after',
+      async (_what, write, asks = 1) => {
+        const changeOrder = await order('Revision')
+        const at = await editable('a draft on main', changeOrder, 'Edited')
+        const before = await contentOf(at.itemId)
+
+        const judge = ItemEditPolicy.requireContentEditable.bind(ItemEditPolicy)
+        let asked = 0
+        vi.spyOn(ItemEditPolicy, 'requireContentEditable').mockImplementation(
+          async (...args) => {
+            const answer = await judge(...args)
+            if (++asked === asks) {
+              await openedOn(changeOrder.branchId, at.masterId)
+            }
+            return answer
+          },
+        )
+
+        await expect(write(at)).rejects.toBeInstanceOf(AppError)
+        expect(await contentOf(at.itemId)).toEqual(before)
+      },
+    )
+
+    it.each([WAYS[0]!, WAYS[2]!, ON_MAIN[1]!])(
+      'takes %s along that was under way',
+      async (_what, write) => {
+        const changeOrder = await order('Revision')
+        const at = await editable('a draft on main', changeOrder, 'Edited')
+        const [underWay, stopped] = signal()
+        const [mayGoOn, goOn] = signal()
+        const commit = CommitService.create.bind(CommitService)
+        vi.spyOn(CommitService, 'create').mockImplementationOnce(
+          async (...args) => {
+            stopped()
+            await mayGoOn
+            return commit(...args)
+          },
+        )
+
+        const writing = write(at)
+        await underWay
+        const opening = openedOn(changeOrder.branchId, at.masterId)
+        // Long enough for a checkout that waits for nobody
+        await Promise.race([
+          opening,
+          new Promise((resolve) => setTimeout(resolve, 1000)),
+        ])
+        goOn()
+        await writing
+
+        const { name, lines } = await contentOf(at.itemId)
+        expect(name === 'Late' || lines.length === 2).toBe(true)
+        expect(await opening).toMatchObject({ name, lines })
+      },
+    )
+
+    /** Open an item while somebody else is in the middle of renaming it. */
+    async function openedWhileRenamed(item: { id: string; masterId: string }) {
+      const changeOrder = await order('Revision')
+      return concurrent.overtakenBy(
+        (tx) =>
+          tx.update(items).set({ name: 'Late' }).where(eq(items.id, item.id)),
+        () => openedOn(changeOrder.branchId, item.masterId),
+      )
+    }
+
+    // An item from another system keeps the revision it had there
+    it.each([undefined, 'A'])(
+      'waits for the edit of a draft at revision %s',
+      async (revision) => {
+        expect(
+          await openedWhileRenamed(await part('Edited', revision)),
+        ).toMatchObject({ status: 'fulfilled', value: { name: 'Late' } })
+      },
+    )
+
+    // Two orders that open the same released items, each in an order of its
+    // own, would wait for each other
+    it('does not wait for a released item, which nobody edits', async () => {
+      const released = await part('Edited', 'A')
+      const { releaseState } =
+        await LifecycleService.resolveActionStates('Part')
+      await concurrent.db
+        .update(items)
+        .set({ state: releaseState! })
+        .where(eq(items.id, released.id))
+
+      expect(await openedWhileRenamed(released)).toMatchObject({
+        status: 'fulfilled',
+        value: { name: 'Edited' },
+      })
+    })
+
+    it('leaves an item no change order controls to main', async () => {
+      const issue = await ItemService.create<Issue>(
+        'Issue',
+        { itemType: 'Issue', designId, name: 'Rattles' },
+        userId,
+      )
+      const changeOrder = await order('Revision')
+      const at = { branchId: changeOrder.branchId, itemId: issue.id! }
+      await CheckoutService.checkout(
+        { branchId: at.branchId, itemMasterId: issue.masterId! },
+        userId,
+      )
+      await firstSave(at.branchId, at.itemId, 'On the order')
+
+      await ItemService.update(at.itemId, { name: 'On main' }, userId)
+      expect(await contentOf(at.itemId)).toMatchObject({ name: 'On main' })
+    })
+
+    it('leaves a line that names the item alone', async () => {
+      const changeOrder = await order('Revision')
+      const at = await editable('a draft on main', changeOrder, 'Edited')
+      await openedOn(changeOrder.branchId, at.masterId)
+
+      await ItemService.addRelationship(
+        component.id,
+        at.itemId,
+        'BOM',
+        userId,
+        { quantity: '1' },
+      )
+
+      expect((await contentOf(component.id)).lines).toHaveLength(1)
     })
   })
 

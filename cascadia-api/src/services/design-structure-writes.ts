@@ -246,6 +246,7 @@ async function requireWritableRow(
       throw new ItemCheckoutRequiredError(item.itemNumber, {
         itemId: item.id,
         branchId: target.branch.id,
+        branchName: target.branch.name,
       })
     }
     if (tracked.changeType === null) {

@@ -23,6 +23,7 @@ import {
 } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { Hono } from 'hono'
+import type { Part } from '@cascadia/commons/items/types/part'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
@@ -41,6 +42,8 @@ import relationshipRoutes from '@/server/routes/relationships'
 import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
+import { DesignService } from '@/services/DesignService'
+import { DesignTransferService } from '@/services/DesignTransferService'
 import '@/items/registerItemTypes.server'
 
 const onAnotherBranch = expect.objectContaining({
@@ -499,6 +502,55 @@ describe('what exists only on another branch', () => {
         }
       }
     })
+
+    it.each(searches)(
+      'but a draft made on the branch main is, in %s',
+      async (_which, url) => {
+        const design = (designType: 'Engineering' | 'Library') =>
+          DesignService.create(
+            {
+              programId: s.programId,
+              name: designType,
+              code: `${designType}-${s.designId.slice(0, 8)}`.toUpperCase(),
+              designType,
+            },
+            s.user.id,
+          )
+        const offeredIn = async (designId: string, branchId?: string) => {
+          const at = url(branchId).replace(s.designId, designId)
+          const { items: found } = await request(at)
+          return (found as Array<{ id: string }>).map(({ id }) => id)
+        }
+        const { id: designId } = await design('Engineering')
+        const main = (await BranchService.getMainBranch(designId))!
+        const { item } = await ItemService.createOnBranch(
+          'Part',
+          {
+            itemType: 'Part',
+            designId,
+            itemNumber: 'DRAFT-1',
+            name: 'DRAFT',
+            partType: 'Manufacture',
+          } as Part,
+          main.id,
+          'Create DRAFT',
+          s.user.id,
+        )
+
+        expect(await offeredIn(designId)).toEqual([item.id])
+        expect(await offeredIn(designId, main.id)).toEqual([item.id])
+
+        // It keeps that main's revision until it is released
+        const { id: library } = await design('Library')
+        await DesignTransferService.moveDesign(
+          item.id!,
+          library,
+          'refuse',
+          s.user.id,
+        )
+        expect(await offeredIn(library)).toEqual([item.id])
+      },
+    )
 
     it('to anybody who names a branch out of their reach', async () => {
       await draftOn(other.branchId, 'DRAFT')

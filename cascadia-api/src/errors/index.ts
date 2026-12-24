@@ -299,12 +299,18 @@ export class RelationshipCycleError extends AppError {
  * Thrown when an item must be checked out before it can be modified.
  * The checkout (branch_items.checkedOutBy) is the server-side edit lock:
  * clients acquire it via POST /items/:id/checkout before mutating content.
+ *
+ * `branchName` is where. The caller may hold a checkout on another branch.
  */
 export class ItemCheckoutRequiredError extends AppError {
-  constructor(itemIdentifier: string, context?: ErrorContext) {
+  constructor(
+    itemIdentifier: string,
+    context?: ErrorContext & { branchName?: string },
+  ) {
+    const where = context?.branchName ? ` on "${context.branchName}"` : ''
     super(
       ErrorCode.ITEM_CHECKOUT_REQUIRED,
-      `Item '${itemIdentifier}' must be checked out before editing`,
+      `Item '${itemIdentifier}' must be checked out${where} before editing`,
       { context: { ...context, itemIdentifier } },
     )
   }

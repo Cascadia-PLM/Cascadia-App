@@ -163,13 +163,15 @@ async function writeHeld<T>(
  * checkout of a row that is there, and the one on the instruction a row that is
  * not yet: whoever puts it on a branch refers to it until they commit. The
  * branch rows come first, the order in which a save and a release take the two.
+ * The instruction is held as it was judged, in the design it is about to leave.
  */
 async function followOutputPart(
   tx: TransactionClient,
-  workInstructionId: string,
+  judged: JudgedContent,
   designId: string,
   userId: string,
 ): Promise<void> {
+  const workInstructionId = judged.item.id
   const trackingRows = () =>
     tx
       .select({
@@ -196,6 +198,7 @@ async function followOutputPart(
   if (!workInstruction) {
     throw new NotFoundError('Work Instruction', workInstructionId)
   }
+  await holdContent(tx, [judged])
   if (workInstruction.designId !== designId) {
     const tracked = await trackingRows()
     if (tracked.some((row) => row.branchType !== BRANCH_TYPES.main)) {
@@ -871,9 +874,7 @@ app.patch(
         }
 
         const updated = await db.transaction(async (tx) => {
-          // Takes the instruction's branch rows, which come before its own
-          await followOutputPart(tx, params.id, designId, user.id)
-          await holdContent(tx, [judged])
+          await followOutputPart(tx, judged, designId, user.id)
 
           // Clear the incumbent first — the partial unique index allows only
           // one output attachment per work instruction at a time.

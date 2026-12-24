@@ -12,6 +12,10 @@
  * sure the judgement still stands and keeps it standing until the end. The
  * write is then part of what is released, or it is refused.
  *
+ * A change order that opens a draft does the same with main's version before it
+ * copies it. From then on its own is the one that will be released, so an edit
+ * of main's is either in that copy or refused.
+ *
  * **The order rows are taken in.** Two transactions that take the same rows in
  * a different order wait for each other, and one of them fails. Everybody
  * takes them in this one, and may leave out what it does not need:
@@ -31,17 +35,19 @@
  * write needs the stronger lock whatever was asked for first, and has to wait
  * for it before it holds a branch (`revising` below).
  *
- * A first save (`CheckoutService.saveChanges`) needs none of this: it takes
- * the item's tracking row itself, and its commit, which it does not do
- * without, refuses a branch that is archived or locked.
+ * A first save on a branch (`CheckoutService.saveChanges`) needs none of this:
+ * it takes the item's tracking row itself, and its commit, which it does not do
+ * without, refuses a branch that is archived or locked. A save on main holds
+ * the item as any other edit there does.
  */
 
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { notDeleted } from '../db/filters'
 import { branchItems, branches, items, lifecycleInstances } from '../db/schema'
-import { ConflictError } from '../errors'
+import { BranchProtectionError, ConflictError } from '../errors'
 import { RevisionService } from '../services/RevisionService'
+import { isBranchProtectionExempt, unlessHeld } from './branch-protection'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../db'
 
@@ -52,6 +58,7 @@ const IDS_PER_STATEMENT = 10_000
 export interface JudgedContent {
   item: {
     id: string
+    masterId: string
     itemType: string
     itemNumber: string
     designId?: string | null
@@ -61,17 +68,23 @@ export interface JudgedContent {
   }
   /** What the gate returned: null when the item is main's. */
   branch: { branchId: string } | null
+  /**
+   * The write names or copies the item and changes nothing about it, so it may
+   * do so while a change order has a version of its own.
+   */
+  isOnlyRead?: boolean
 }
 
 /**
  * The first step of a transaction that writes the content of these items.
  *
- * Refuses (`ConflictError`) when one of them has been released, replaced or
- * deleted since it was judged, or its branch closed. From here on a release
- * waits for this transaction. It is also told of it: each row is written, not
- * only locked, because a release that finds a row merely unlocked again goes
- * on with what it read before it waited, and would miss a line or a file added
- * here. Nothing a reader sees changes by that.
+ * Refuses (`ConflictError`) when one of them has been released, replaced, moved
+ * to another design or deleted since it was judged, or its branch closed, and
+ * (`BranchProtectionError`) when a change order has opened main's since. From
+ * here on a release waits for this transaction. It is also told of it: each row
+ * is written, not only locked, because a release that finds a row merely
+ * unlocked again goes on with what it read before it waited, and would miss a
+ * line or a file added here. Nothing a reader sees changes by that.
  *
  * Items no release touches — change orders, and types outside every design —
  * are not held, as they are not judged. Nor is there anything to hold for a
@@ -109,6 +122,7 @@ export async function holdContent(
           eq(items.id, id),
           eq(items.revision, item.revision),
           eq(items.state, item.state),
+          eq(items.designId, item.designId!),
           item.isCurrent == null
             ? undefined
             : eq(items.isCurrent, item.isCurrent),
@@ -121,8 +135,18 @@ export async function holdContent(
 
   // After the rows are held, not with them: a statement that had to wait sees
   // the row it waited for as it is now, and every other table as it was
-  for (const [id, { item, branch }] of byId) {
-    if (!branch) continue
+  for (const [id, { item, branch, isOnlyRead }] of byId) {
+    if (!branch) {
+      if (isOnlyRead) continue
+      const { reason } = await unlessHeld(item.masterId, item.designId!, tx)
+      if (reason && !(await isBranchProtectionExempt(item.itemType))) {
+        throw new BranchProtectionError(
+          `Cannot modify item directly: ${reason}`,
+          { operation: 'holdContent', itemId: id },
+        )
+      }
+      continue
+    }
     const [onBranch] = await tx
       .select({ isArchived: branches.isArchived, isLocked: branches.isLocked })
       .from(branchItems)
@@ -154,14 +178,14 @@ export function draftsNamed(
 ): Array<JudgedContent> {
   return named.flatMap((item) =>
     item && RevisionService.isWorkingRevision(item.revision)
-      ? [{ item, branch: null }]
+      ? [{ item, branch: null, isOnlyRead: true }]
       : [],
   )
 }
 
 function overtaken(item: JudgedContent['item']): ConflictError {
   return new ConflictError(
-    `${item.itemNumber} was released or replaced while it was being changed. Reload it and try again.`,
+    `${item.itemNumber} was released, replaced or moved while it was being changed. Reload it and try again.`,
     { itemId: item.id },
   )
 }

@@ -421,8 +421,9 @@ async function saysTheSame(
     )
   )
     return false
-  // Editor state that no comparison of released content looks at
-  if ((ours.draftManifestId ?? null) !== (mains.draftManifestId ?? null))
+  // Nor at source somebody saved and did not commit. Main's own is still there
+  // when the copy goes.
+  if (ours.draftManifestId && ours.draftManifestId !== mains.draftManifestId)
     return false
 
   const lines = await linesOf([copyId, baseId], tx)

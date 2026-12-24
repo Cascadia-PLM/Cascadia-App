@@ -32,6 +32,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { Hono } from 'hono'
 import { and, eq } from 'drizzle-orm'
@@ -257,6 +258,38 @@ describe('work instruction output part', () => {
 
     const after = await ItemService.findById(wi.id)
     expect(after?.designId).toBe(otherDesignId)
+  })
+
+  it('is moved by one of two people who re-point it, and not by both', async () => {
+    const wi = await createdWorkInstruction((await createPart('First')).id)
+    const [theirs, mine] = [
+      await createPart('Theirs', otherDesignId),
+      await createPart('Mine'),
+    ]
+    const path = `/api/v1/work-instructions/${wi.id}/parts`
+    for (const { id } of [theirs, mine]) {
+      expect((await request(path, 'POST', { partId: id })).status).toBe(201)
+    }
+    const promote = ({ id }: { id: string }) =>
+      request(path, 'PATCH', { partId: id, isOutput: true })
+
+    // Theirs goes through after mine was judged and before it is written
+    const judge = ItemService.requireContentEditable.bind(ItemService)
+    const judged = vi
+      .spyOn(ItemService, 'requireContentEditable')
+      .mockImplementationOnce(async (...args) => {
+        const answer = await judge(...args)
+        expect((await promote(theirs)).status).toBe(200)
+        return answer
+      })
+    const { status } = await promote(mine)
+    judged.mockRestore()
+
+    expect(status).toBe(409)
+    expect((await outputAttachments(wi.id)).map((row) => row.partId)).toEqual([
+      theirs.id,
+    ])
+    expect((await ItemService.findById(wi.id))?.designId).toBe(otherDesignId)
   })
 
   it('refuses to detach the output part', async () => {

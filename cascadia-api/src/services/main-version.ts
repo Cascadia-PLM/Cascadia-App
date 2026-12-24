@@ -16,12 +16,13 @@ import {
   not,
   notExists,
   or,
+  sql,
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
-import { branchItems, branches, items } from '../db/schema'
+import { branchItems, branches, commits, items } from '../db/schema'
 import { ConflictError, ResourceLockedError, ValidationError } from '../errors'
 import { RevisionService } from './RevisionService'
 import type { SQL } from 'drizzle-orm'
@@ -34,6 +35,7 @@ type ItemRow = typeof items.$inferSelect
 const LOOKUP_CHUNK = 10_000
 
 const addedElsewhere = alias(branchItems, 'added_elsewhere')
+const released = alias(items, 'released')
 
 /**
  * Rows of `items` that are main's current versions.
@@ -41,11 +43,24 @@ const addedElsewhere = alias(branchItems, 'added_elsewhere')
  * `isCurrent` alone does not say so: an item created on a branch is current
  * from the start. Until its branch merges, it is told from main's by the
  * branch's working revision, or by the branch that still tracks it as added.
+ * One created on the branch `main` itself carries that branch's working
+ * revision, also in a design it was moved to, and is main's.
  */
 export function currentOnMain(client: Client = db): SQL {
   return and(
     eq(items.isCurrent, true),
-    not(like(items.revision, '-_%')),
+    or(
+      not(like(items.revision, '-_%')),
+      inArray(
+        items.revision,
+        client
+          .select({
+            revision: sql<string>`'-' || left(${branches.id}::text, 8)`,
+          })
+          .from(branches)
+          .where(eq(branches.branchType, BRANCH_TYPES.main)),
+      ),
+    ),
     or(
       ne(items.revision, RevisionService.getUnreleasedRevision()),
       notExists(
@@ -72,7 +87,11 @@ export function currentOnMain(client: Client = db): SQL {
  *
  * Main tracks what a release or a copy put there. An item created straight
  * under the design it may never have tracked, and then the item's own current
- * version is main's.
+ * version is main's. Nor does it track an item that was moved here, and one
+ * that an earlier version saved on main has a second draft, which is not the
+ * current version and is the one worked on. That one is told by the commit that
+ * moved it. Once the item has been released, in whichever design, such a draft
+ * is only what the release left behind.
  */
 export async function mainVersions(
   designId: string,
@@ -125,6 +144,34 @@ export async function mainVersions(
         ),
       )
     for (const item of current) found.set(item.masterId, item)
+
+    const movedHere = untracked.filter((masterId) => !found.has(masterId))
+    if (movedHere.length === 0) continue
+    const moved = await client
+      .select(getTableColumns(items))
+      .from(items)
+      .innerJoin(commits, eq(commits.id, items.commitId))
+      .innerJoin(branches, eq(branches.id, commits.branchId))
+      .where(
+        and(
+          inArray(items.masterId, movedHere),
+          eq(items.designId, designId),
+          notDeleted(),
+          eq(branches.branchType, BRANCH_TYPES.main),
+          notExists(
+            client
+              .select({ id: released.id })
+              .from(released)
+              .where(
+                and(
+                  eq(released.masterId, items.masterId),
+                  not(like(released.revision, '-%')),
+                ),
+              ),
+          ),
+        ),
+      )
+    for (const item of moved) found.set(item.masterId, item)
   }
   return found
 }

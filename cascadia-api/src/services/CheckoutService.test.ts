@@ -30,10 +30,13 @@ import {
   computeInitialFieldValues,
 } from './CheckoutService'
 import { BranchService } from './BranchService'
+import { ChangeOrderMergeService } from './ChangeOrderMergeService'
 import { DesignService } from './DesignService'
 import { RevisionService } from './RevisionService'
+import { mainVersions } from './main-version'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { saveBesideDraft } from '@/__tests__/fixtures/second-draft'
 import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import {
@@ -807,6 +810,96 @@ describe('CheckoutService', () => {
       )
 
       expect(second.item.name).toBe('Second edit')
+    })
+
+    describe('on main', () => {
+      async function draftOpenOnMain() {
+        const draft = await ItemService.create(
+          'Part',
+          {
+            itemNumber: `PN-${uniquePrefix}-ON-MAIN`,
+            revision: '-',
+            name: 'Draft Part',
+            designId,
+          } as any,
+          user.id,
+        )
+        const { id, masterId } = draft as { id: string; masterId: string }
+        const save = (name: string) =>
+          CheckoutService.saveChanges(
+            {
+              branchId: mainBranchId,
+              itemId: id,
+              changes: { name },
+              commitMessage: name,
+            },
+            user.id,
+          )
+        const open = () =>
+          CheckoutService.checkout(
+            { itemMasterId: masterId, branchId: mainBranchId },
+            user.id,
+          )
+        await open()
+        return { id, masterId, save, open }
+      }
+      const versionsOf = (masterId: string) =>
+        testDb.db
+          .select({
+            id: items.id,
+            name: items.name,
+            revision: items.revision,
+            isDeleted: items.isDeleted,
+          })
+          .from(items)
+          .where(eq(items.masterId, masterId))
+
+      it('changes the draft itself, as often as it is saved', async () => {
+        const { id, masterId, save, open } = await draftOpenOnMain()
+
+        const { commit } = await save('First edit')
+        await save('Second edit')
+        // ... and under a new checkout, as somebody coming back to it does
+        await CheckoutService.checkin(masterId, mainBranchId, user.id)
+        await open()
+        await save('Third edit')
+
+        expect(commit.branchId).toBe(mainBranchId)
+        expect(await versionsOf(masterId)).toEqual([
+          { id, name: 'Third edit', revision: '-', isDeleted: false },
+        ])
+      })
+
+      it('is refused once a release protects the item, whenever it was checked out', async () => {
+        const { id, masterId, save } = await draftOpenOnMain()
+        await save('Edited on main')
+        await ChangeOrderService.addAffectedItem(
+          changeOrderId,
+          { affectedItemId: id, changeAction: 'release' },
+          user.id,
+        )
+        await ChangeOrderMergeService.merge(changeOrderId, user.id)
+        const released = await versionsOf(masterId)
+        expect(released.map(({ revision }) => revision)).toContain('A')
+
+        await expect(save('Past the approval')).rejects.toThrow(
+          BranchProtectionError,
+        )
+
+        expect(await versionsOf(masterId)).toEqual(released)
+      })
+
+      it('of an earlier version stays when a later checkout is cancelled', async () => {
+        const { id, masterId, open } = await draftOpenOnMain()
+        await CheckoutService.cancelCheckout(masterId, mainBranchId, user.id)
+        const saved = await saveBesideDraft(id, undefined, user.id)
+
+        await open()
+        await CheckoutService.cancelCheckout(masterId, mainBranchId, user.id)
+
+        const held = await mainVersions(designId, [masterId])
+        expect(held.get(masterId)?.id).toBe(saved)
+      })
     })
 
     it('keeps working copies of the same item on separate branches apart', async () => {

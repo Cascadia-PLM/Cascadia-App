@@ -294,6 +294,7 @@ export class ItemEditPolicy {
         operation: 'requireContentEditable',
         itemId: item.id,
         branchId: branchInfo.branchId,
+        branchName: branchInfo.branchName,
       })
     }
 

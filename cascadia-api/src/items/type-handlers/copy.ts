@@ -8,28 +8,36 @@ import type { TransactionClient } from '@/db'
 import { db } from '@/db'
 
 /**
- * Columns never carried from one item version to the next.
+ * Columns that hold what somebody is still editing, and no content yet.
  *
  * `draftManifestId` is the uncommitted editor state of a software item's source
- * tree. A new version — whether a working copy opened for revision or a released
- * version written at merge — starts from the committed manifest, never from
- * someone's in-progress edits.
+ * tree. A new version, such as the next revision of a released one or a usage
+ * in another design, starts from the committed manifest, never from someone's
+ * in-progress edits. A change order's own row of a draft is no new version: it
+ * goes on where main's row stands, and main's cannot be edited any more.
  */
-const NEVER_COPIED = new Set(['draftManifestId'])
+const EDITOR_STATE = new Set(['draftManifestId'])
+
+interface CopyOptions {
+  /** The copy is another row of the same draft, so editor state goes along. */
+  isSameDraft?: boolean
+}
 
 /**
  * The values that make `targetItemId`'s extension row a copy of `source`:
- * every column but the key and the never-copied set. Shared with
- * `UsageService`, whose usage creation starts from this same copy and then
+ * every column but the key and, for a new version, the editor state. Shared
+ * with `UsageService`, whose usage creation starts from this same copy and then
  * applies its per-field inheritance policy on top of it.
  */
 export function extensionRowCopy(
   source: Record<string, unknown>,
   targetItemId: string,
+  { isSameDraft }: CopyOptions = {},
 ): Record<string, unknown> {
   const values: Record<string, unknown> = { itemId: targetItemId }
   for (const [column, value] of Object.entries(source)) {
-    if (column === 'itemId' || NEVER_COPIED.has(column)) continue
+    if (column === 'itemId') continue
+    if (EDITOR_STATE.has(column) && !isSameDraft) continue
     values[column] = value
   }
   return values
@@ -55,6 +63,7 @@ export async function copyTypeSpecificData(
   sourceItemId: string,
   targetItemId: string,
   tx?: TransactionClient,
+  options?: CopyOptions,
 ): Promise<void> {
   const handler = getTypeHandler(itemType)
   if (!handler) return
@@ -72,7 +81,7 @@ export async function copyTypeSpecificData(
   if (source) {
     await run
       .insert(table)
-      .values(extensionRowCopy(source, targetItemId))
+      .values(extensionRowCopy(source, targetItemId, options))
       .onConflictDoNothing()
   }
 

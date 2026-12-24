@@ -706,6 +706,23 @@ describe('two change orders that bring in the same part', () => {
         user.id,
       )
 
+    it('is found where main has only a draft made there', async () => {
+      const order = await s.order('A')
+      await create(order, 'Short')
+      const main = (await BranchService.getMainBranch(designId))!
+      await ItemService.createOnBranch(
+        'Part',
+        { itemType: 'Part', designId, itemNumber: 'BRACKET', name: 'Long' },
+        main.id,
+        'Create Long',
+        user.id,
+      )
+
+      expect((await conflictsOf(order)).map((c) => c.itemNumber)).toEqual([
+        'BRACKET',
+      ])
+    })
+
     it('is settled by taking the item out and creating it under another number', async () => {
       const a = await s.order('A')
       const b = await s.order('B')

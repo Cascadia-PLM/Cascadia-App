@@ -279,8 +279,11 @@ export async function canEditOnMain(
  * Allowed, unless an open change order has its own version of the item. One
  * whose lifecycle has completed releases nothing any more, whatever branch it
  * may have left behind.
+ *
+ * Asked again by `holdContent` once a write holds the item, as a change order
+ * may have opened it since the rest of the policy was asked.
  */
-async function unlessHeld(
+export async function unlessHeld(
   masterId: string,
   designId: string,
   tx?: TransactionClient,

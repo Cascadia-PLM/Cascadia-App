@@ -48,11 +48,11 @@ import {
   designs,
   itemRelationships,
   items,
+  lifecycleInstances,
 } from '@/db/schema'
 import { AlreadyExistsError, AppError, ConflictError } from '@/errors'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
-import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -266,28 +266,42 @@ describe('UsageService — copies that meet another request', () => {
       .where(eq(branches.id, branchId))
       .for('update')
 
+  const lockWorkflowRow = (tx: TransactionClient) =>
+    tx
+      .select({ id: lifecycleInstances.id })
+      .from(lifecycleInstances)
+      .where(eq(lifecycleInstances.itemId, changeOrder.id))
+      .for('update')
+
   // --------------------------------------------------------------------------
 
   describe('between the plan and the write', () => {
     it.each<
-      [string, 'branch' | 'main', (tx: TransactionClient) => Promise<unknown>]
+      [
+        string,
+        'workflow' | 'branch' | 'main',
+        (tx: TransactionClient) => Promise<unknown>,
+      ]
     >([
-      ['the change order is submitted', 'branch', () => submit()],
+      [
+        'the change order is submitted',
+        'workflow',
+        (tx) =>
+          tx
+            .update(lifecycleInstances)
+            .set({ currentState: 'InReview', scopeLocked: true })
+            .where(eq(lifecycleInstances.itemId, changeOrder.id)),
+      ],
       [
         // A lifecycle may end straight from its initial state, where nothing
         // ever closed the scope
         'the change order’s release begins',
-        'branch',
-        async () => {
-          const instance = (await LifecycleInstanceService.getInstanceByItemId(
-            changeOrder.id,
-          ))!
-          const { claimed } = await LifecycleInstanceService.claimRelease(
-            instance.id,
-            instance.currentState,
-          )
-          expect(claimed).toBe(true)
-        },
+        'workflow',
+        (tx) =>
+          tx
+            .update(lifecycleInstances)
+            .set({ releasingAt: new Date() })
+            .where(eq(lifecycleInstances.itemId, changeOrder.id)),
       ],
       [
         'the branch is archived',
@@ -324,7 +338,10 @@ describe('UsageService — copies that meet another request', () => {
 
         let copying: Promise<unknown> = Promise.resolve()
         await concurrent.db.transaction(async (tx) => {
-          await lockBranchRow(branchId ?? mainBranchId)(tx)
+          // The row the write stands at is the one that is about to change
+          await (where === 'workflow'
+            ? lockWorkflowRow(tx)
+            : lockBranchRow(branchId ?? mainBranchId)(tx))
           copying = copy(branchId).then(
             () => null,
             (error: unknown) => error,

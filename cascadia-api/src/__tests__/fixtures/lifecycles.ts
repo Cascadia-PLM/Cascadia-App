@@ -7,9 +7,10 @@
  * Shared seeding helpers for tests that need the Part lifecycle definition
  * and the Part -> lifecycle link in `item_type_configs`.
  *
- * All helpers are **beforeAll-safe** (idempotent, first-writer-wins on conflict)
- * and MUST NOT be called from `beforeEach` — see the TestDatabase memory note
- * on lock contention inside gate transactions.
+ * The seeding helpers are **beforeAll-safe** (idempotent, first-writer-wins on
+ * conflict) and MUST NOT be called from `beforeEach` — see the TestDatabase
+ * memory note on lock contention inside gate transactions.
+ * `overrideItemTypeConfig` is the opposite case, and says why.
  *
  * For ECO / ChangeOrder workflow definitions, keep those inline in the test
  * file — they intentionally vary in state/transition shape per test.
@@ -126,13 +127,14 @@ export async function seedPartItemTypeConfig(
  *
  * Call it in `beforeEach`, right after `beginTransaction()`. The rollback is
  * the undo then, for an interrupted run too, and two suites overriding the same
- * type take turns on the row.
+ * type take turns on the row. Only the row: `ItemTypeRegistry` keeps what this
+ * loaded, so a later block of the same file that wants the default back reloads
+ * it.
  *
  * The returned `restore()` puts the original row back, or deletes the row if
- * there was none, and reloads the registry either way. It is for an item type
- * no other suite has, in a suite that opens no transaction: call it in
- * `afterAll` *before* `testDb.teardown()`. On a shared row that is not enough,
- * because a run that is stopped never gets there.
+ * there was none, and reloads the registry either way. Committing the override
+ * and calling that in `afterAll`, *before* `testDb.teardown()`, is for an item
+ * type no other suite has: a run that is stopped never gets there.
  */
 export async function overrideItemTypeConfig(
   db: TestDbInstance,

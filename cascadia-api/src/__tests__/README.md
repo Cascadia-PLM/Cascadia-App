@@ -253,18 +253,21 @@ beforeEach(async () => {
 
 Make it the first statement of the transaction. The row is locked until the
 rollback, so two suites that override the same type take turns; a suite that
-came to that lock holding another one could deadlock.
+came to that lock holding another one could deadlock. The rollback undoes the
+row, not what `ItemTypeRegistry` loaded from it: a later block of the same file
+that wants the default back calls `ItemTypeRegistry.reload()`.
 
 Do not commit the override in `beforeAll` and undo it in `afterAll`. A run that
 is interrupted never gets to its `afterAll`, and two suites doing it side by
 side each put back what the other one wrote. The helper does return the undo,
 for an item type that is the file's own (`LifecycleFixture` in
-`LifecycleService.test.ts`) and a suite that opens no transaction.
+`LifecycleService.test.ts`).
 
-`npm run test:hygiene:check` enforces this, and CI runs it in the Lint job. A
-file whose override genuinely lives inside the gate transaction and is undone
-before the rollback declares that in a `// test-config-hygiene: <why>` comment;
-`CheckoutService.test.ts` is the one such file.
+`npm run test:hygiene:check` sees to it that the helper is used, not where, and
+CI runs it in the Lint job. A file whose override genuinely lives inside the
+gate transaction and is undone before the rollback declares that in a
+`// test-config-hygiene: <why>` comment; `CheckoutService.test.ts` is the one
+such file.
 
 A suite that needs a link still says so itself, rather than trusting whatever
 the database holds.

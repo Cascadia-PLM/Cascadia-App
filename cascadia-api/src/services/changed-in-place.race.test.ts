@@ -39,7 +39,7 @@ import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
-import { itemRelationships, items, vaultFiles } from '@/db/schema'
+import { itemRelationships, items, parts, vaultFiles } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { MergeConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
@@ -318,6 +318,22 @@ describe('an item main changed in the very row a branch started from', () => {
       { files: ['first', 'notes'] },
     ],
     ['a file taken out', () => detach('drawing.txt'), { files: [] }],
+    [
+      'a field no commit records, after one that is recorded',
+      async () => {
+        await edit({ leadTimeDays: 5 })
+        // As a sync of CAD properties writes it
+        await concurrent.db
+          .update(parts)
+          .set({ description: 'by main' })
+          .where(eq(parts.itemId, main()))
+        await concurrent.db
+          .update(items)
+          .set({ modifiedAt: new Date() })
+          .where(eq(items.id, main()))
+      },
+      { description: 'by main' },
+    ],
   ]
 
   it.each(onlyMain)(

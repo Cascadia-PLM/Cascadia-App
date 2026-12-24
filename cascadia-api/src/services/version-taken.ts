@@ -29,8 +29,8 @@ import type { VersionContent } from './version-content'
 export interface ChangesInPlace {
   /** What the history records, the latest first. */
   recorded: Array<FieldChange>
-  /** The row was written to since, and nothing recorded says what for. */
-  unrecorded: boolean
+  /** The row was written to since, which not every writer records. */
+  writtenTo: boolean
   /** What the history records about the copy. */
   onCopy: Array<FieldChange>
 }
@@ -88,11 +88,9 @@ export async function changesInPlace(
   const released = ofMain.find((version) => version.mergedFrom !== null)?.at
   const from = Math.max(taken?.getTime() ?? 0, released?.getTime() ?? 0)
   const since = ofMain.filter((version) => version.at.getTime() > from)
-  const unrecorded =
-    since.length === 0 &&
-    !released &&
-    (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
-  if (since.length === 0 && !unrecorded) return null
+  const writtenTo =
+    !released && (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
+  if (since.length === 0 && !writtenTo) return null
 
   const changes = await client
     .select()
@@ -118,7 +116,7 @@ export async function changesInPlace(
     )
   return {
     recorded: recordedIn(since),
-    unrecorded,
+    writtenTo,
     onCopy: recordedIn(ofCopy),
   }
 }
@@ -154,7 +152,7 @@ export function contentAsTaken(
   since: ChangesInPlace | null,
 ): VersionContent {
   if (!since) return main
-  const { recorded, unrecorded, onCopy } = since
+  const { recorded, writtenTo, onCopy } = since
   const taken: VersionContent = { ...main }
   const attributes = { ...(main.attributes as VersionContent | null) }
   const copied = (copy.attributes ?? {}) as VersionContent
@@ -183,20 +181,27 @@ export function contentAsTaken(
       sameDocument(document, attributes),
     ) ?? attributes
 
-  if (unrecorded) {
-    for (const field of fieldsThatDiffer(copy, main)) {
+  if (writtenTo) {
+    for (const field of fieldsThatDiffer(copy, taken)) {
       // Follows from where a line nests the part, and nobody writes it down
       if (field === 'inDesignStructure') continue
-      // The copy's own doing, if it had main's value and changed that
-      const changedOnCopy = onCopy.some((change) =>
+      const isAbout = (change: FieldChange) =>
         field === 'attributes'
           ? attributeOf(change) !== null
           : field === 'manifestId'
             ? change.fieldCategory === 'source'
-            : change.fieldName === field &&
-              sameDocument(change.oldValue, main[field]),
-      )
-      if (!changedOnCopy) taken[field] = copy[field]
+            : change.fieldName === field
+      // Undone above, or the copy's own doing, if it had this value and
+      // changed it
+      const isExplained =
+        recorded.some(isAbout) ||
+        onCopy.some(
+          (change) =>
+            isAbout(change) &&
+            (change.fieldName !== field ||
+              sameDocument(change.oldValue, taken[field])),
+        )
+      if (!isExplained) taken[field] = copy[field]
     }
   }
   return taken

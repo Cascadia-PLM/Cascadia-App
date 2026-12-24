@@ -38,6 +38,7 @@ import type {
 } from '@cascadia/commons/items/types/change-order'
 import type { PartType } from '@cascadia/commons/items/types/part'
 import type { TaskPriority } from '@cascadia/commons/items/types/task'
+import type { MainEditDecision } from '@/items/branch-protection'
 import type {
   PermissionSpec,
   ToolContext,
@@ -210,22 +211,23 @@ async function resolveDesignId(
 }
 
 /**
- * Whether a write on main needs a change order — `canEditOnMain`, the policy
- * the write itself enforces, so the tool suggests a change order exactly when
- * going ahead would be refused and never otherwise.
+ * Why main refuses a write, or null when it takes it — `canEditOnMain`, the
+ * policy the write itself enforces, so the tool never goes ahead with what
+ * would be refused, and passes on the reason that would be given.
  *
  * For a new item pass no `masterId`: it is asked about in its lifecycle's
  * initial state, which is what `ItemService.create` will write. For an
  * existing item pass its master and the row's state; a working copy on a live
  * branch is not on main, so the caller does not ask about it at all.
  */
-async function mainRequiresChangeOrder(target: {
+async function mainRefuses(target: {
   designId: string
   itemType: string
   masterId?: string
   state?: string | null
-}): Promise<boolean> {
-  return !(await canEditOnMain(target)).allowed
+}): Promise<MainEditDecision | null> {
+  const decision = await canEditOnMain(target)
+  return decision.allowed ? null : decision
 }
 
 /**
@@ -257,12 +259,12 @@ function confirmationRequired(
  */
 function suggestChangeOrder(
   itemNumber: string,
-  designName: string,
+  reason: string | null,
 ): WriteToolResponse {
   return {
     requiresConfirmation: false,
     suggestCreateChangeOrder: true,
-    suggestChangeOrderMessage: `Item ${itemNumber} is in a released design "${designName}". Would you like me to create a change order to make these changes?`,
+    suggestChangeOrderMessage: `Item ${itemNumber} cannot be changed directly: ${reason} Would you like me to create a change order to make these changes?`,
   }
 }
 
@@ -492,11 +494,7 @@ async function createItemHandlerImpl(
 
     // Step 2: Check whether main takes the new item directly
     if (designId && !input.changeOrderId) {
-      const requiresChangeOrder = await mainRequiresChangeOrder({
-        designId,
-        itemType: input.itemType,
-      })
-      if (requiresChangeOrder) {
+      if (await mainRefuses({ designId, itemType: input.itemType })) {
         const designName = await getDesignName(designId)
         return {
           requiresConfirmation: false,
@@ -662,19 +660,25 @@ async function updateItemHandlerImpl(
     const onBranch = hasDesign
       ? await ItemService.getItemBranchInfo(item.id, { userId: context.userId })
       : null
-    const requiresChangeOrder =
+    const refused =
       hasDesign && !onBranch
-        ? await mainRequiresChangeOrder({
+        ? await mainRefuses({
             designId: item.designId!,
             itemType: item.itemType,
             masterId: item.masterId,
             state: item.state,
           })
-        : false
+        : null
 
-    if (requiresChangeOrder && !input.changeOrderId) {
-      const designName = await getDesignName(item.designId!)
-      return suggestChangeOrder(item.itemNumber || 'item', designName)
+    if (refused && !input.changeOrderId) {
+      // The change order it needs is there already, and a second one would
+      // only have to be merged with it
+      if (refused.refusal === 'held-by-change-order') {
+        return errorResponse(
+          `Item ${item.itemNumber} cannot be changed directly: ${refused.reason}`,
+        )
+      }
+      return suggestChangeOrder(item.itemNumber, refused.reason)
     }
 
     // Step 3: Without a redeemed confirmation token, return the preview
@@ -740,7 +744,7 @@ async function updateItemHandlerImpl(
     // rightly rejects).
     let targetItemId = input.itemId
     let leftOut = false
-    if (input.changeOrderId && requiresChangeOrder) {
+    if (input.changeOrderId && refused) {
       // Routing an edit through an ECO mutates that ECO's scope (design
       // association, branch, working copy, affected item). The tool's own
       // parts:update grant does not cover that.

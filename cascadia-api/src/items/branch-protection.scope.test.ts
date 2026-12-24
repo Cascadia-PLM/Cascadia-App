@@ -107,6 +107,7 @@ interface BranchStatusResponse {
 interface ToolEnvelope {
   requiresConfirmation: boolean
   suggestCreateChangeOrder?: boolean
+  error?: string
 }
 
 const SCOPES: Array<BranchProtectionScope> = ['design', 'released-items']
@@ -257,12 +258,18 @@ describe('branch protection scope', () => {
     }
   }
 
-  async function aiSuggestsChangeOrder(itemId: string): Promise<boolean> {
+  /** What the assistant answers to an edit on main, and why it refuses. */
+  async function askAssistant(
+    itemId: string,
+  ): Promise<{ answer: 'goes ahead' | 'suggests' | 'refuses'; why?: string }> {
     const response = (await updateItemHandler(
       { itemId, name: 'Edited by the assistant' },
       { userId: user.id },
     )) as ToolEnvelope
-    return response.suggestCreateChangeOrder === true
+    if (response.suggestCreateChangeOrder) return { answer: 'suggests' }
+    return response.requiresConfirmation
+      ? { answer: 'goes ahead' }
+      : { answer: 'refuses', why: response.error }
   }
 
   describe.each(SCOPES)('under the %s scope', (scope) => {
@@ -311,9 +318,9 @@ describe('branch protection scope', () => {
       ] as const) {
         const protectedOnMain = expected[label]
         // Read-only answers first; the writes below change nothing they read.
-        expect(await aiSuggestsChangeOrder(part.id!), `${label}: AI`).toBe(
-          protectedOnMain,
-        )
+        expect(await askAssistant(part.id!), `${label}: AI`).toEqual({
+          answer: protectedOnMain ? 'suggests' : 'goes ahead',
+        })
         expect(
           await editContextSaysProtected(part.id!),
           `${label}: edit-context`,
@@ -590,13 +597,18 @@ describe('branch protection scope', () => {
 
     /** Every surface's answer, which has to be one and the same. */
     async function editableOnMain(part: Part): Promise<boolean> {
-      const { allowed } = await canEditOnMain({
+      const { allowed, refusal, reason } = await canEditOnMain({
         designId,
         itemType: 'Part',
         masterId: part.masterId,
         state: part.state,
       })
-      expect(await aiSuggestsChangeOrder(part.id!)).toBe(!allowed)
+      // Another change order is no way out where one holds the item already
+      expect(await askAssistant(part.id!)).toEqual(
+        refusal === 'held-by-change-order'
+          ? { answer: 'refuses', why: expect.stringContaining(reason!) }
+          : { answer: allowed ? 'goes ahead' : 'suggests' },
+      )
       expect(await editContextSaysProtected(part.id!)).toBe(!allowed)
       expect(await checkoutOnMainRefused(part.masterId!)).toBe(!allowed)
       expect(await updateRefused(part.id!)).toBe(!allowed)

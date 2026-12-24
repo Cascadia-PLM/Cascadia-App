@@ -318,8 +318,8 @@ of the two switched an extension off.
    `items` outside `ItemService`, three of them HTTP route handlers, so "every
    update fires `item.updated`" is not true of this tree today; each writer has a
    verdict in `item.updated`'s definition. The worst is the item detail route's
-   `sync-properties` handler: mounted, gated by the item type's update
-   permission, and writing `name`, `state` and part fields with no event at all,
+   `sync-properties` handler: mounted, held to the rules of any other edit of
+   the item, and writing `name`, `state` and part fields with no event at all,
    because its direct `state` write is a lifecycle-rule question to settle
    before an emit is added.
 3. **A lifecycle transition fires no `item.updated`**, as above. A rule written

@@ -387,6 +387,15 @@ describe('an edit and a release at the same moment', () => {
       (at) => ItemService.update(at.itemId, { name: 'Late' }, userId),
     ],
     [
+      'properties from a CAD file',
+      async (at) =>
+        answered(
+          await send('POST', `/items/${at.itemId}/sync-properties`, {
+            properties: { name: 'Late', material: 'Late' },
+          }),
+        ),
+    ],
+    [
       'a new line',
       (at) =>
         ItemService.addRelationship(at.itemId, component.id, 'BOM', userId, {

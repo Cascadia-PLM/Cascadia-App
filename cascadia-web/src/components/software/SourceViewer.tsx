@@ -74,6 +74,8 @@ interface SourceViewerProps {
   readOnlyReason?: string
   /** Called after a successful import/commit so the parent can refresh */
   onImported?: () => void
+  /** Called with whether there is typed text that has not been saved yet */
+  onUnsavedChange?: (hasUnsaved: boolean) => void
 }
 
 // ============================================================================
@@ -336,6 +338,7 @@ export function SourceViewer({
   canEdit = false,
   readOnlyReason,
   onImported,
+  onUnsavedChange,
 }: SourceViewerProps) {
   const { handleError, showSuccess } = useErrorHandler()
   const { confirm } = useAlertDialog()
@@ -391,6 +394,11 @@ export function SourceViewer({
 
   const hasDraft = !!tree?.draftManifestId
   const dirtyCount = dirtyFiles.size
+  const hasUnsaved = dirtyCount > 0
+  useEffect(() => {
+    onUnsavedChange?.(hasUnsaved)
+    return () => onUnsavedChange?.(false)
+  }, [hasUnsaved, onUnsavedChange])
 
   const rootNode = useMemo(
     () => (tree ? buildTree(tree.entries) : null),

@@ -338,42 +338,6 @@ describe('a branch holds the items of its own design', () => {
   // Working copies
   // --------------------------------------------------------------------------
 
-  describe('ensureRevisionWorkingCopy', () => {
-    it('refuses an item of another design', async () => {
-      await expectRefused(() =>
-        CheckoutService.ensureRevisionWorkingCopy(
-          foreignPart,
-          branchId,
-          userId,
-        ),
-      )
-    })
-
-    it('refuses it on a workspace too', async () => {
-      const workspace = await BranchService.createWorkspaceBranch(
-        designId,
-        userId,
-        `ws-${unique()}`,
-      )
-      await expectRefused(() =>
-        CheckoutService.ensureRevisionWorkingCopy(
-          foreignPart,
-          workspace.id,
-          userId,
-        ),
-      )
-    })
-
-    it('keeps minting the copy of an item of the branch’s design', async () => {
-      await CheckoutService.ensureRevisionWorkingCopy(ownPart, branchId, userId)
-
-      const entry = await tracked(ownPart.masterId)
-      expect(entry?.changeType).toBe('modified')
-      expect(entry?.baseItemId).toBe(ownPart.id)
-      expect((await row(entry!.currentItemId!)).designId).toBe(designId)
-    })
-  })
-
   describe('createRevisionWorkingCopy', () => {
     it('refuses an item of another design', async () => {
       await expectRefused(() =>
@@ -449,8 +413,24 @@ describe('a branch holds the items of its own design', () => {
           userId,
         )
         expect(entry.checkedOutBy).toBe(userId)
-        expect(entry.currentItemId).toBe(id)
+        expect(entry.changeType).toBe('modified')
+        expect(entry.baseItemId).toBe(id)
+        expect((await row(entry.currentItemId!)).designId).toBe(designId)
       }
+    })
+
+    it('refuses an item of another design on a workspace too', async () => {
+      const workspace = await BranchService.createWorkspaceBranch(
+        designId,
+        userId,
+        `ws-${unique()}`,
+      )
+      await expectRefused(() =>
+        CheckoutService.checkout(
+          { itemMasterId: foreignPart.masterId, branchId: workspace.id },
+          userId,
+        ),
+      )
     })
   })
 
@@ -481,7 +461,6 @@ describe('a branch holds the items of its own design', () => {
     })
 
     it('keeps saving an item of the branch’s design', async () => {
-      await CheckoutService.ensureRevisionWorkingCopy(ownPart, branchId, userId)
       const entry = await CheckoutService.checkout(
         { itemMasterId: ownPart.masterId, branchId },
         userId,
@@ -718,9 +697,8 @@ describe('a branch holds the items of its own design', () => {
     '%s',
     (method) => {
       it('takes nothing from an item of another design', async () => {
-        await CheckoutService.ensureRevisionWorkingCopy(
-          ownPart,
-          branchId,
+        await CheckoutService.checkout(
+          { itemMasterId: ownPart.masterId, branchId },
           userId,
         )
         const entry = (await tracked(ownPart.masterId))!

@@ -18,6 +18,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
 import { userMetadataOf } from '@cascadia/commons/items/relationships/metadata'
 import { formatOptionText } from '@cascadia/commons/types/variants'
+import { checkOutShared } from './shared-checkout'
 import { insertTestUserWithRole } from './users'
 import type { TestDatabase } from '../helpers/db'
 import type { TestUser } from './users'
@@ -186,12 +187,17 @@ export class StructureScenario {
     }
   }
 
-  /** Take the edit lock on an order's branch, and nothing else. */
+  /** Take the edit lock on an order's branch, which gives it its own row. */
   async lock(order: Order, name: string): Promise<void> {
     await CheckoutService.checkout(
       { branchId: order.branchId, itemMasterId: this.item(name).masterId },
       this.user.id,
     )
+  }
+
+  /** Take it as it was taken when a checkout left the branch on main's row. */
+  async lockShared(order: Order, name: string): Promise<void> {
+    await checkOutShared(order.branchId, this.item(name), this.user.id)
   }
 
   async edit(

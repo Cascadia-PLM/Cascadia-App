@@ -383,9 +383,10 @@ describe('the lines of an assembly that two change orders release in turn', () =
       a = await s.order('A')
       b = await s.order('B')
       await s.open(a, 'ASM')
-      // The branch's row names main's version, and goes on naming it when main
-      // moves past it: the copy is minted by whichever way takes main's in.
-      await s.lock(b, 'ASM')
+      // As a branch from before a checkout made the copy: its row names main's
+      // version, and goes on naming it when main moves past it. The copy is
+      // minted by whichever way takes main's in.
+      await s.lockShared(b, 'ASM')
       expect(await s.on(b, 'ASM')).toBe(old)
 
       await s.change(a, 'ASM', { to: 'BOLT' }, { quantity: '22' })
@@ -449,17 +450,22 @@ describe('the lines of an assembly that two change orders release in turn', () =
     })
   })
 
-  // A lock mints nothing by itself, so the order holds main's own row. Nobody
-  // touches a line on it, so nobody chose to remove one.
-  it.each(['before its first release', 'after it was released'])(
-    'an assembly an order locked %s, and never edited, keeps its lines',
-    async (when) => {
+  // Whether the order holds a copy or, from before a lock made one, main's own
+  // row: nobody touches a line on it, so nobody chose to remove one.
+  it.each([
+    ['before its first release', 'lock'],
+    ['after it was released', 'lock'],
+    ['before its first release', 'lockShared'],
+    ['after it was released', 'lockShared'],
+  ] as const)(
+    'an assembly an order locked %s (%s), and never edited, keeps its lines',
+    async (when, lock) => {
       await s.addOnMain('ASM', { to: 'BOLT', quantity: '11' })
       await s.addOnMain('ASM', { to: 'SPEC', type: 'Reference' })
       b = await s.order('B')
-      if (when === 'before its first release') await s.lock(b, 'ASM')
+      if (when === 'before its first release') await s[lock](b, 'ASM')
       await s.releaseAll()
-      if (when === 'after it was released') await s.lock(b, 'ASM')
+      if (when === 'after it was released') await s[lock](b, 'ASM')
       const released = await s.linesOnMain('ASM')
       expect(released).toEqual(
         reads(

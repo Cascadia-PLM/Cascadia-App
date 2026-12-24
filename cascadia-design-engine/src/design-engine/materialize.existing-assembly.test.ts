@@ -265,17 +265,11 @@ describe('materialization — assemblies that already exist', () => {
     await transition(changeOrderId, 'Approved')
   }
 
-  /** The checkout route's two steps. */
   async function checkOut(
     part: PersistedItem,
     branchId: string,
     user: TestUser,
   ) {
-    const [row] = await testDb.db
-      .select()
-      .from(items)
-      .where(eq(items.id, part.id))
-    await CheckoutService.ensureRevisionWorkingCopy(row!, branchId, user.id)
     await CheckoutService.checkout(
       { itemMasterId: part.masterId, branchId },
       user.id,

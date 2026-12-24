@@ -291,35 +291,16 @@ describe('SystemElementService', () => {
   }
 
   /**
-   * Check `item` out to the branch the way the checkout routes do: mint the
-   * revision working copy, then take the lock. The working copy the branch
-   * now holds is returned.
+   * Check `item` out to the branch. The working copy the branch now holds is
+   * returned.
    */
   async function checkout(
     item: PersistedItem,
     branchId: string,
   ): Promise<string> {
-    const source = takeFirst(
-      await testDb.db.select().from(items).where(eq(items.id, item.id)),
-      'item row',
-    )
-    await CheckoutService.ensureRevisionWorkingCopy(source, branchId, user.id)
-    await CheckoutService.checkout(
+    const row = await CheckoutService.checkout(
       { itemMasterId: item.masterId, branchId },
       user.id,
-    )
-    const row = takeFirst(
-      await testDb.db
-        .select({ currentItemId: branchItems.currentItemId })
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, branchId),
-            eq(branchItems.itemMasterId, item.masterId),
-          ),
-        )
-        .limit(1),
-      'branch row',
     )
     return row.currentItemId!
   }

@@ -30,6 +30,7 @@ import { ConflictDetectionService } from './ConflictDetectionService'
 import { RevisionService } from './RevisionService'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { takeFirst } from '@/db/take-first'
 import {
@@ -516,10 +517,7 @@ describe('ConflictDetectionService', () => {
           changeOrder.id,
           user.id,
         )
-      await CheckoutService.checkout(
-        { itemMasterId: parent.masterId, branchId: changeOrderBranch.id },
-        user.id,
-      )
+      await checkOutShared(changeOrderBranch.id, parent, user.id)
       await CheckoutService.checkin(
         parent.masterId,
         changeOrderBranch.id,
@@ -2241,10 +2239,7 @@ describe('ConflictDetectionService', () => {
         changeOrder.id,
         user.id,
       )
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      await checkOutShared(branch.id, part, user.id)
       await CheckoutService.checkin(part.masterId, branch.id, user.id)
 
       // Get branch item before rebase
@@ -2535,7 +2530,7 @@ describe('ConflictDetectionService', () => {
       )
     })
 
-    it('still mints a working copy for the plain-checkout shape', async () => {
+    it('still mints a working copy where the branch shares main’s row', async () => {
       // The other shape: currentItemId is the shared released row, which
       // belongs to main and must not be written in place.
       const part = await createPartOnMain('Checkout Shape Part')
@@ -2545,10 +2540,7 @@ describe('ConflictDetectionService', () => {
         changeOrder.id,
         user.id,
       )
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      await checkOutShared(branch.id, part, user.id)
       await CheckoutService.checkin(part.masterId, branch.id, user.id)
 
       const branchItem = takeFirst(

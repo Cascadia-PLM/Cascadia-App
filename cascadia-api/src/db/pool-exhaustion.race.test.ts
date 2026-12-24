@@ -220,14 +220,9 @@ describePoolScenarios(pool, [
       series(callers, async () => {
         const part = await createReleasedPart(scope)
         const branchId = await openBranch(pool, scope)
-        const [row] = await pool.db
-          .select()
-          .from(items)
-          .where(eq(items.id, part.id))
         return () =>
-          CheckoutService.ensureRevisionWorkingCopy(
-            row!,
-            branchId,
+          CheckoutService.checkout(
+            { itemMasterId: part.masterId, branchId },
             scope.user.id,
           )
       }),

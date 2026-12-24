@@ -624,13 +624,6 @@ describe('part import — lines under existing parts', () => {
         const design = await releasedDesign()
         const parent = name === 'ASM' ? design.asm : design.sub
         const co = await raiseChangeOrder()
-        // The checkout route's two steps: a copy for a released item, then
-        // the lock. A draft gets the lock on main's shared row.
-        await CheckoutService.ensureRevisionWorkingCopy(
-          await rowOf(parent.id),
-          co.branchId,
-          author.id,
-        )
         await CheckoutService.checkout(
           { itemMasterId: parent.masterId, branchId: co.branchId },
           author.id,
@@ -715,11 +708,6 @@ describe('part import — lines under existing parts', () => {
           name === 'ASM' ? [design.asm, design.sub] : [design.sub, design.asm]
         const other = name === 'ASM' ? 'SUB' : 'ASM'
         const co = await raiseChangeOrder()
-        await CheckoutService.ensureRevisionWorkingCopy(
-          await rowOf(held.id),
-          co.branchId,
-          colleague.id,
-        )
         await CheckoutService.checkout(
           { itemMasterId: held.masterId, branchId: co.branchId },
           colleague.id,

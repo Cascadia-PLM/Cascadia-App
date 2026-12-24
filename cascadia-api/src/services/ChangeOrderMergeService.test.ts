@@ -1636,7 +1636,6 @@ describe('ChangeOrderMergeService', () => {
         changeType: null,
       })
 
-      await CheckoutService.ensureRevisionWorkingCopy(part, branch.id, user.id)
       await CheckoutService.checkout(
         { itemMasterId: part.masterId!, branchId: branch.id },
         user.id,

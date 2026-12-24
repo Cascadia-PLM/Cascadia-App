@@ -343,9 +343,13 @@ describe('system edits', () => {
   it('leaves an item it could not open as it was', async () => {
     const part = await releasedPart('ASM')
     const { id: changeOrderId, branchId } = await raiseChangeOrder()
-    // Already taken: the number and revision the branch's own version needs.
+    // Already taken: the number and revision the branch's own version needs,
+    // by a part of the branch's.
+    const masterId = crypto.randomUUID()
+    const inTheWay = crypto.randomUUID()
     await testDb.db.insert(items).values({
-      masterId: crypto.randomUUID(),
+      id: inTheWay,
+      masterId,
       itemNumber: part.itemNumber,
       revision: RevisionService.getWorkingRevision(branchId),
       itemType: 'Part',
@@ -356,14 +360,19 @@ describe('system edits', () => {
       createdBy: author.id,
       modifiedBy: author.id,
     })
+    await testDb.db.insert(branchItems).values({
+      branchId,
+      itemMasterId: masterId,
+      currentItemId: inTheWay,
+      changeType: 'added',
+    })
 
     const edits = new SystemEdits({ designId, branchId }, author.id)
     const [row] = await testDb.db
       .select()
       .from(items)
       .where(eq(items.id, part.id))
-    // A constraint of the database, so any error will do; what counts is
-    // what it leaves.
+    // What counts is what it leaves.
     await expect(edits.open(row!)).rejects.toThrow()
     await edits.close()
 

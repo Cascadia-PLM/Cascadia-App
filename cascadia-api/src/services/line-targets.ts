@@ -27,10 +27,10 @@ import {
   items,
 } from '../db/schema'
 import { ValidationError } from '../errors'
-import { RELATIONSHIP_REMOVED } from '../events'
-import { publishStructureEdges } from '../items/structure-events'
+import { carryAffirmation } from '../items/trace-affirmation'
 import { RevisionService } from './RevisionService'
 import { ThreadCacheService } from './ThreadCacheService'
+import { removeLines, rewriteLines } from './first-release'
 import { linesOf } from './item-structure'
 import { mainVersions } from './main-version'
 import type { TransactionClient } from '../db'
@@ -68,6 +68,8 @@ export async function pointLinesAtMain(args: {
     typeof branchItems.$inferSelect,
     'itemMasterId' | 'currentItemId' | 'baseItemId'
   >
+  /** The copy says what main's version says: what was checked against it holds */
+  sameContent?: boolean
   userId: string
   tx: TransactionClient
 }): Promise<void> {
@@ -103,7 +105,7 @@ export async function pointLinesAtMain(args: {
     ).map((parent) => [parent.id, parent.itemNumber]),
   )
 
-  const moved: Array<string> = []
+  const moved: Array<ItemLine['row']> = []
   const superfluous: Array<ItemLine> = []
   for (const parentId of sourceIds) {
     const lines = linesByParent.get(parentId) ?? []
@@ -112,7 +114,20 @@ export async function pointLinesAtMain(args: {
         (other) => other !== line && other.key === line.key,
       )
       if (!twin) {
-        moved.push(line.row.id)
+        const { metadata, sourceId } = line.row
+        moved.push({
+          ...line.row,
+          targetId,
+          metadata: args.sameContent
+            ? carryAffirmation(metadata, {
+                fromSourceId: sourceId,
+                toSourceId: sourceId,
+                resolveTarget: (id) => (id === copyId ? targetId : id),
+              })
+            : metadata,
+          modifiedAt: new Date(),
+          modifiedBy: userId,
+        })
         continue
       }
       // What another branch says is not decided here
@@ -126,25 +141,12 @@ export async function pointLinesAtMain(args: {
     }
   }
 
-  if (moved.length > 0) {
-    await tx
-      .update(itemRelationships)
-      .set({ targetId, modifiedAt: new Date(), modifiedBy: userId })
-      .where(inArray(itemRelationships.id, moved))
-  }
-  if (superfluous.length > 0) {
-    await tx.delete(itemRelationships).where(
-      inArray(
-        itemRelationships.id,
-        superfluous.map(({ row }) => row.id),
-      ),
-    )
-    await publishStructureEdges(
-      tx,
-      RELATIONSHIP_REMOVED,
-      superfluous.map(({ row }) => ({ edge: row, actorId: userId })),
-    )
-  }
+  await rewriteLines(tx, moved)
+  await removeLines(
+    tx,
+    superfluous.map(({ row }) => row),
+    userId,
+  )
   ThreadCacheService.invalidateForItemsSoon([...sourceIds, copyId, targetId])
 }
 

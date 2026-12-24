@@ -43,9 +43,11 @@ import { isBranchProtectionExempt } from '../items/branch-protection'
 import { LifecycleService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
 import { releaseBranchLocks } from './checkout-locks'
+import { followDrafts } from './first-release'
 import { linesOf } from './item-structure'
 import { planLineMerge } from './line-merge'
 import { pointLinesAtMain } from './line-targets'
+import { mainVersions } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 
@@ -445,7 +447,18 @@ export async function withdrawUntouchedCopy(
   if (!(await untouchedCopies([row], { tx })).has(row.id)) return false
 
   const branch = { id: row.branchId, designId }
-  await pointLinesAtMain({ branch, copy: row, userId, tx })
+  await pointLinesAtMain({ branch, copy: row, sameContent: true, userId, tx })
+  // Whatever else came to name the copy while it stood, a work order for one,
+  // names main's version with the lines
+  const { itemMasterId, currentItemId, baseItemId } = row
+  const onMain = await mainVersions(designId, [itemMasterId], tx)
+  const successor = onMain.get(itemMasterId)?.id ?? baseItemId
+  if (successor) {
+    await followDrafts(tx, {
+      successors: new Map([[currentItemId, successor]]),
+      userId,
+    })
+  }
   await removeFilesOnSharedRows(row.branchId, userId, tx, row.itemMasterId)
   await tx.delete(branchItems).where(eq(branchItems.id, row.id))
   await retireRow(row.currentItemId, userId, tx)

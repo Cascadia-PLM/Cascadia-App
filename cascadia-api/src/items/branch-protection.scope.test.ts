@@ -611,6 +611,29 @@ describe('branch protection scope', () => {
       ).toMatchObject({ allowed: true })
     })
 
+    it('is edited on main while a change order has it checked out with no copy of its own', async () => {
+      const part = await draftPart('SHARED')
+      const order = await changeOrder()
+      // As a checkout of a draft in an earlier version left it: the row the
+      // branch holds is main's own, so its release has nothing to undo
+      await testDb.db.insert(branchItems).values({
+        branchId: order.branchId,
+        itemMasterId: part.masterId!,
+        currentItemId: part.id!,
+        baseItemId: part.id!,
+        changeType: null,
+        checkedOutBy: user.id,
+        checkedOutAt: new Date(),
+      })
+      expect(
+        await canEditOnMain({
+          designId,
+          itemType: 'Part',
+          masterId: part.masterId,
+        }),
+      ).toMatchObject({ allowed: true })
+    })
+
     it.each(['tracks', 'does not track'])(
       'shows what the release would undo, once such a workspace is a change order and main %s the item',
       async (tracking) => {

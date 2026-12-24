@@ -750,7 +750,7 @@ export class BranchService {
       (discarding === 'workspace'
         ? `This workspace cannot be deleted: a draft in it is used by ${usedBy}`
         : `This draft cannot be removed from the workspace: it is used by ${usedBy}`) +
-        '. Take it out there first, or keep it by converting the workspace to a change order.',
+        '. Take it out there first, or keep it by merging the workspace into a change order.',
     )
   }
 

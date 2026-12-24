@@ -349,7 +349,7 @@ branch counts like an open one. The Add Parts and Add Child dialogs do not offer
 either. `cascadia-api/src/services/foreign-drafts.ts` is the one answer to whose a row is; see also
 [Branch Isolation](./versioning.md#how-isolation-works).
 
-To carry a workspace's drafts into a change order, convert the workspace to one.
+To carry a workspace's drafts into a change order, merge the workspace into it.
 
 ### Imported Initial Revisions
 

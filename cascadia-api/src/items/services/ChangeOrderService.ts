@@ -63,7 +63,12 @@ import {
   findForeignBranchItems,
 } from '../../services/design-boundary'
 import { AccessControlService } from '../../auth/AccessControlService'
-import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
+import {
+  discardAdded,
+  duplicateOf,
+  duplicateReason,
+  settleWithMains,
+} from '../../services/duplicate-usages'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -1921,7 +1926,7 @@ export class ChangeOrderService {
       branchIds.length === 0
         ? []
         : await db
-            .select({ branchItem: branchItems, designId: branches.designId })
+            .select({ branchItem: branchItems, branch: branches })
             .from(branchItems)
             .innerJoin(branches, eq(branchItems.branchId, branches.id))
             .where(
@@ -1940,21 +1945,21 @@ export class ChangeOrderService {
     const itemSide =
       resolution && (resolution === 'keep_ours' ? 'ours' : 'theirs')
     const ConflictDetectionService = await getConflictDetectionService()
-    for (const { branchItem, designId } of branchRows) {
+    for (const { branchItem, branch } of branchRows) {
       if (branchItem.changeType === 'added') {
         if (
           resolution !== 'keep_theirs' ||
           Object.values(fieldResolutions).includes('ours')
         ) {
           throw new ValidationError(
-            "This change order added the item, and main has one of its own by now. Use main's, and edit that one on this change order; or renumber this one",
+            duplicateReason(await duplicateOf(branch, itemMasterId)),
           )
         }
         await settleWithMains(branchItem.branchId, itemMasterId, userId)
         continue
       }
 
-      const onMain = (await mainVersions(designId, [itemMasterId])).get(
+      const onMain = (await mainVersions(branch.designId, [itemMasterId])).get(
         itemMasterId,
       )
       const mainCurrentItemId = onMain?.id

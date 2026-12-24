@@ -50,6 +50,7 @@ import {
 } from './design-boundary'
 import { publishCheckoutEvent } from './checkout-locks'
 import { discardAdded } from './duplicate-usages'
+import { trackedByMain } from './main-version'
 import type { TransactionClient } from '../db'
 import type { commits } from '../db/schema'
 import type { FieldChange } from './CommitService'
@@ -703,7 +704,10 @@ export class CheckoutService {
     if (action !== 'revise') return
 
     const existingRow = await db
-      .select({ changeType: branchItems.changeType })
+      .select({
+        changeType: branchItems.changeType,
+        currentItemId: branchItems.currentItemId,
+      })
       .from(branchItems)
       .where(
         and(
@@ -715,7 +719,13 @@ export class CheckoutService {
       .then((rows) => rows.at(0))
 
     // Already tracking branch-local content: nothing to mint.
-    if (existingRow && existingRow.changeType !== null) return
+    if (
+      existingRow &&
+      (existingRow.changeType === 'deleted' ||
+        (await this.hasOwnContent(existingRow)))
+    ) {
+      return
+    }
 
     if (!existingRow) {
       await assertBranchAcceptsNewItems(branch)
@@ -739,6 +749,19 @@ export class CheckoutService {
         tx,
       )
     })
+  }
+
+  /**
+   * Whether a branch has content of its own for an item: it recorded a change,
+   * and the row it did so on is not the one main tracks. What main tracks is
+   * main's, and a branch that edits it takes a copy first.
+   */
+  private static async hasOwnContent(
+    row: Pick<typeof branchItems.$inferSelect, 'changeType' | 'currentItemId'>,
+  ): Promise<boolean> {
+    if (row.changeType === null) return false
+    if (!row.currentItemId) return true
+    return (await trackedByMain([row.currentItemId])).size === 0
   }
 
   /**
@@ -1081,13 +1104,15 @@ export class CheckoutService {
       )
     }
 
-    const changeType = bi.changeType === 'added' ? 'added' : 'modified'
+    const ownContent = await this.hasOwnContent(bi)
+    const changeType =
+      ownContent && bi.changeType === 'added' ? 'added' : 'modified'
 
     // A branch-local working copy already exists (first save happened, or the
     // item was added on this branch): update it in place. Inserting another
     // row per save would collide with the (itemNumber, revision, designId,
     // itemType) unique constraint.
-    if (bi.changeType !== null) {
+    if (ownContent) {
       return db.transaction(
         async (tx) => {
           // The baseline for the history diff, read inside the transaction:
@@ -1327,6 +1352,8 @@ export class CheckoutService {
           .set({
             currentItemId: newItem.id,
             changeType: changeType,
+            // A row that said 'added' has no base until now
+            ...(bi.changeType !== null && { baseItemId: item.id }),
             // Keep checkout - user may continue editing
           })
           .where(eq(branchItems.id, bi.id))

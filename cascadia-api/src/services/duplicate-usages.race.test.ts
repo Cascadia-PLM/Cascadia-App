@@ -21,12 +21,14 @@ import {
 } from 'vitest'
 import { SharedParts } from '@/__tests__/fixtures/shared-parts'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import '@/items/registerItemTypes.server'
 
 describe('change orders that share parts, released together', () => {
   const concurrent = new ConcurrentTestDatabase()
   let s: SharedParts
+  let scope: { userId: string; designId: string }
 
   beforeAll(() => {
     concurrent.setup()
@@ -50,6 +52,7 @@ describe('change orders that share parts, released together', () => {
       user.id,
     )
     concurrent.trackDesign(library.id)
+    scope = { userId: user.id, designId }
     s = new SharedParts(() => concurrent.db, {
       userId: user.id,
       libraryId: library.id,
@@ -61,6 +64,37 @@ describe('change orders that share parts, released together', () => {
     await s.define('PUMP-B', ['PLATE', 'SCREW'])
     await s.define('PUMP-C', ['SCREW'])
   })
+
+  it('releases one of two different parts with one number, and closes only that order', async () => {
+    const orders = []
+    for (const name of ['Short', 'Long']) {
+      const order = await s.order(name)
+      await CheckoutService.createOnBranch(
+        {
+          itemType: 'Part',
+          designId: scope.designId,
+          itemNumber: 'BRACKET',
+          name,
+        },
+        order.branchId,
+        'Create',
+        scope.userId,
+      )
+      orders.push(order)
+    }
+
+    const outcomes = await Promise.allSettled(
+      orders.map((order) => s.release(order)),
+    )
+    expect(outcomes.map(({ status }) => status).sort()).toEqual([
+      'fulfilled',
+      'rejected',
+    ])
+    expect(await s.finished(...orders)).toEqual(
+      outcomes.map(({ status }) => status === 'fulfilled'),
+    )
+    expect(await s.main()).toEqual(['BRACKET A Released'])
+  }, 60_000)
 
   it.each([2, 3])(
     'leaves one item for each part when %i are released at once',

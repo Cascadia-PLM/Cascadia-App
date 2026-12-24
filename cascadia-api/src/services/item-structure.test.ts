@@ -64,6 +64,8 @@ describe('planLinesFromMain', () => {
         baseItemId: oursId,
         ourItemId: oursId,
         theirItemId: theirsId,
+        // One that brought nothing in
+        branchId: crypto.randomUUID(),
       })
     ).length > 0
   const lineCount = async (itemId: string) =>

@@ -13,6 +13,7 @@ import {
 } from '../../errors'
 import { BranchService } from '../../services/BranchService'
 import { LifecycleService } from '../../services/LifecycleService'
+import { trackedByMain } from '../../services/main-version'
 import { RevisionService } from '../../services/RevisionService'
 import { canEditOnMain } from '../branch-protection'
 import type { MainEditRefusal } from '../branch-protection'
@@ -52,6 +53,10 @@ export class ItemEditPolicy {
   /**
    * Get branch information for an item if it's tracked on a non-main branch.
    * Returns null if the item is not on any ECO/workspace branch.
+   *
+   * `changeType` is null while the branch has nothing of its own: its row is
+   * main's. A row main tracks is main's whatever the branch recorded, so it
+   * reads as null as well.
    *
    * @param itemId - The item ID to check
    * @returns Branch info or null if not on a branch
@@ -98,6 +103,10 @@ export class ItemEditPolicy {
     if (!branchInfo) {
       return null
     }
+    const isMains =
+      (branchInfo.changeType === 'added' ||
+        branchInfo.changeType === 'modified') &&
+      (await trackedByMain([itemId])).size > 0
 
     return {
       branchId: branchInfo.branchId,
@@ -105,7 +114,7 @@ export class ItemEditPolicy {
       branchType: branchInfo.branchType,
       isLocked: branchInfo.isLocked ?? false,
       checkedOutBy: branchInfo.checkedOutBy,
-      changeType: branchInfo.changeType,
+      changeType: isMains ? null : branchInfo.changeType,
     }
   }
 

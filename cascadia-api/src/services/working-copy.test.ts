@@ -1,0 +1,919 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 Cascadia PLM LLC
+
+/**
+ * On a branch that is not main nobody writes to a row main also holds.
+ *
+ * Data-integrity gate (branching, checkout). A checkout of a released item
+ * gave the branch a copy; one of a draft left the branch pointing at main's
+ * row. Its fields went to a copy with the first save, but lines, files and
+ * sources went straight to main, and stayed there when the change order was
+ * cancelled. These cases hold every way a branch takes an item up to one
+ * rule, and then follow the copy: it leaves no trace when nothing was done
+ * with it, stays when something was, and an item given up can come back.
+ *
+ * Run: npx vitest run cascadia-api/src/services/working-copy.test.ts
+ */
+
+import { randomUUID } from 'node:crypto'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest'
+import { and, eq, isNull } from 'drizzle-orm'
+import { RevisionService } from './RevisionService'
+import type { Order } from '@/__tests__/fixtures/structure-scenario'
+import type { Part } from '@cascadia/commons/items/types/part'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
+import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
+import { TestDatabase } from '@/__tests__/helpers/db'
+import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
+import {
+  branchItems,
+  branches,
+  changeOrderAffectedItems,
+  changeOrderDesigns,
+  itemRelationships,
+  items,
+  programMembers,
+  vaultFiles,
+} from '@/db/schema'
+import { takeFirst } from '@/db/take-first'
+import { NotFoundError, ValidationError } from '@/errors'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import { ItemService } from '@/items/services/ItemService'
+import { BranchService } from '@/services/BranchService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
+import { CheckoutService } from '@/services/CheckoutService'
+import { DesignService } from '@/services/DesignService'
+import { UsageService } from '@/services/UsageService'
+import '@/items/registerItemTypes.server'
+
+const testDb = new TestDatabase()
+const s = new StructureScenario(testDb)
+
+beforeAll(async () => {
+  await testDb.setup()
+})
+afterAll(async () => {
+  await testDb.teardown()
+})
+beforeEach(async () => {
+  await testDb.beginTransaction()
+  await s.start()
+})
+afterEach(async () => {
+  await testDb.rollback()
+})
+
+/** A draft assembly on main with one line, and a part to swap in. */
+async function draftAssembly(): Promise<void> {
+  await s.part('ASM')
+  await s.part('BOLT')
+  await s.part('NUT')
+  await s.addOnMain('ASM', { to: 'BOLT', quantity: '4' })
+}
+
+/**
+ * The version main holds. A draft made on main has no branch row there until a
+ * release names one.
+ */
+async function onMain(name: string): Promise<string> {
+  const [row] = await testDb.db
+    .select({ currentItemId: branchItems.currentItemId })
+    .from(branchItems)
+    .where(
+      and(
+        eq(branchItems.branchId, s.mainBranchId),
+        eq(branchItems.itemMasterId, s.item(name).masterId),
+      ),
+    )
+  return row?.currentItemId ?? s.item(name).id
+}
+
+const linesOnMain = async (name: string) => s.lines(await onMain(name))
+
+/** Add a line to the order's version of an item, naming main's child. */
+const addLine = async (
+  order: Order,
+  parent: string,
+  child: string,
+  quantity: string,
+) =>
+  ItemRelationshipService.addRelationship(
+    await s.on(order, parent),
+    await onMain(child),
+    'BOM',
+    s.user.id,
+    { quantity },
+  )
+
+/** Check items out from the change order's page. */
+async function openOn(order: Order, ...names: Array<string>): Promise<void> {
+  for (const name of names) {
+    await ChangeOrderService.checkoutItem(
+      order.id,
+      await onMain(name),
+      s.user.id,
+    )
+  }
+}
+
+const nameOf = async (itemId: string) =>
+  takeFirst(
+    await testDb.db
+      .select({ name: items.name })
+      .from(items)
+      .where(eq(items.id, itemId)),
+  ).name
+
+async function branchRow(order: Order, name: string) {
+  const [row] = await testDb.db
+    .select()
+    .from(branchItems)
+    .where(
+      and(
+        eq(branchItems.branchId, order.branchId),
+        eq(branchItems.itemMasterId, s.item(name).masterId),
+      ),
+    )
+  return row
+}
+
+const cancelCheckout = (order: Order, name: string) =>
+  CheckoutService.cancelCheckout(
+    s.item(name).masterId,
+    order.branchId,
+    s.user.id,
+  )
+
+/** Files main shows for an item: no branch's, and not deleted. */
+async function filesOnMain(name: string): Promise<Array<string>> {
+  const rows = await testDb.db
+    .select({ name: vaultFiles.originalFileName })
+    .from(vaultFiles)
+    .where(
+      and(
+        eq(vaultFiles.itemId, await onMain(name)),
+        isNull(vaultFiles.branchId),
+        isNull(vaultFiles.deletedAt),
+      ),
+    )
+  return rows.map((row) => row.name).sort()
+}
+
+async function attach(
+  itemId: string,
+  fileName: string,
+  branchId: string | null,
+): Promise<string> {
+  const hash = randomUUID()
+  const { id } = takeFirst(
+    await testDb.db
+      .insert(vaultFiles)
+      .values({
+        itemId,
+        branchId,
+        fileName,
+        originalFileName: fileName,
+        fileSize: 10,
+        mimeType: 'application/octet-stream',
+        fileHash: hash,
+        storageType: 'local',
+        storagePath: `working-copy/${hash}`,
+        uploadedBy: s.user.id,
+      })
+      .returning({ id: vaultFiles.id }),
+  )
+  return id
+}
+
+/** A checkout as databases hold them from before a draft got a copy. */
+const sharedCheckout = (order: Order, name: string) =>
+  checkOutShared(order.branchId, s.item(name), s.user.id)
+
+describe('a branch works on a row of its own', () => {
+  const ways: Array<[string, (order: Order) => Promise<unknown>]> = [
+    ['a checkout', (order) => s.lock(order, 'ASM')],
+    ['a checkout on the change order', (order) => openOn(order, 'ASM')],
+    [
+      'a change to its structure',
+      async (order) => {
+        await ChangeOrderService.addAffectedItem(
+          order.id,
+          { affectedItemId: await onMain('ASM'), changeAction: 'release' },
+          s.user.id,
+        )
+        await ChangeOrderService.applyBomChange(
+          order.id,
+          {
+            action: 'add',
+            parentItemId: await onMain('ASM'),
+            childItemId: await onMain('NUT'),
+            quantity: 1,
+          },
+          s.user.id,
+        )
+      },
+    ],
+  ]
+
+  it.each(ways)('for a draft after %s', async (_way, take) => {
+    await draftAssembly()
+    const order = await s.order('First')
+
+    await take(order)
+
+    const row = await s.rowOn(order.branchId, 'ASM')
+    expect(row.currentItemId).not.toBe(await onMain('ASM'))
+    expect(row).toMatchObject({
+      changeType: 'modified',
+      baseItemId: await onMain('ASM'),
+    })
+    expect(await linesOnMain('ASM')).toEqual(['BOM BOLT, qty 4'])
+  })
+
+  it('and answers a checkout with it, the second time as the first', async () => {
+    await draftAssembly()
+    const order = await s.order('First')
+    const checkout = () =>
+      CheckoutService.checkout(
+        { branchId: order.branchId, itemMasterId: s.item('ASM').masterId },
+        s.user.id,
+      )
+
+    const first = await checkout()
+
+    expect(first.currentItemId).toBe(await s.on(order, 'ASM'))
+    expect((await checkout()).currentItemId).toBe(first.currentItemId)
+  })
+
+  it('so nothing done there is on main, during the work or after it ends', async () => {
+    await draftAssembly()
+    const order = await s.order('First')
+    await s.lock(order, 'ASM')
+
+    await s.edit(order, 'ASM', { name: 'Renamed on the order' })
+    await s.remove(order, 'ASM', { to: 'BOLT' })
+    await addLine(order, 'ASM', 'NUT', '7')
+
+    expect(await s.linesOn(order, 'ASM')).toEqual(['BOM NUT, qty 7'])
+    const main = async () => [
+      await nameOf(await onMain('ASM')),
+      await linesOnMain('ASM'),
+    ]
+    expect(await main()).toEqual(['ASM', ['BOM BOLT, qty 4']])
+
+    await ChangeOrderService.cancel(order.id, s.user.id)
+    expect(await main()).toEqual(['ASM', ['BOM BOLT, qty 4']])
+  })
+
+  it('takes main’s version, whether or not a commit records it', async () => {
+    await draftAssembly()
+    // What main holds is its branch rows: a part copied between designs is
+    // tracked there without a commit that names it.
+    const twin = takeFirst(
+      await testDb.db
+        .insert(items)
+        .values({
+          itemType: 'Part',
+          itemNumber: `TWIN-${randomUUID().slice(0, 8)}`,
+          revision: '-',
+          name: 'Twin',
+          state: 'Draft',
+          masterId: randomUUID(),
+          designId: s.designId,
+          createdBy: s.user.id,
+          modifiedBy: s.user.id,
+        })
+        .returning(),
+    )
+    await testDb.db.insert(branchItems).values({
+      branchId: s.mainBranchId,
+      itemMasterId: twin.masterId,
+      currentItemId: twin.id,
+    })
+    const order = await s.order('First')
+    const checkout = () =>
+      CheckoutService.checkout(
+        { branchId: order.branchId, itemMasterId: twin.masterId },
+        s.user.id,
+      )
+
+    expect((await checkout()).baseItemId).toBe(twin.id)
+
+    // And main's rows also say when it holds an item no more
+    await CheckoutService.cancelCheckout(
+      twin.masterId,
+      order.branchId,
+      s.user.id,
+    )
+    await testDb.db
+      .update(branchItems)
+      .set({ currentItemId: null, changeType: 'deleted' })
+      .where(
+        and(
+          eq(branchItems.branchId, s.mainBranchId),
+          eq(branchItems.itemMasterId, twin.masterId),
+        ),
+      )
+    await expect(checkout()).rejects.toBeInstanceOf(NotFoundError)
+  })
+})
+
+describe('a checkout from before the rule, on main’s own row', () => {
+  let order: Order
+
+  beforeEach(async () => {
+    await draftAssembly()
+    order = await s.order('Opened before')
+    await sharedCheckout(order, 'ASM')
+  })
+
+  it('refuses a line, and writes it once the item is checked out again', async () => {
+    const add = () => addLine(order, 'ASM', 'NUT', '1')
+    await expect(add()).rejects.toBeInstanceOf(ValidationError)
+    expect(await linesOnMain('ASM')).toEqual(['BOM BOLT, qty 4'])
+
+    await s.lock(order, 'ASM')
+    await add()
+
+    expect(await s.linesOn(order, 'ASM')).toEqual([
+      'BOM BOLT, qty 4',
+      'BOM NUT, qty 1',
+    ])
+    expect(await linesOnMain('ASM')).toEqual(['BOM BOLT, qty 4'])
+  })
+
+  it('gives a field its own row with the save', async () => {
+    await s.edit(order, 'ASM', { name: 'Renamed on the order' })
+
+    expect(await s.on(order, 'ASM')).not.toBe(await onMain('ASM'))
+    expect(await nameOf(await s.on(order, 'ASM'))).toBe('Renamed on the order')
+    expect(await nameOf(await onMain('ASM'))).toBe('ASM')
+  })
+})
+
+describe('a cancelled checkout', () => {
+  let order: Order
+
+  beforeEach(async () => {
+    await draftAssembly()
+    await attach(s.item('ASM').id, 'drawing.pdf', null)
+    order = await s.order('First')
+    await s.lock(order, 'ASM')
+  })
+
+  it('leaves no trace of a draft nobody changed', async () => {
+    const copy = await s.on(order, 'ASM')
+
+    const shown = await cancelCheckout(order, 'ASM')
+
+    expect(shown.currentItemId).toBe(await onMain('ASM'))
+    expect(await branchRow(order, 'ASM')).toBeUndefined()
+    expect(await ItemService.findById(copy)).toBeNull()
+    // Main is free again
+    await CheckoutService.checkout(
+      { branchId: s.mainBranchId, itemMasterId: s.item('ASM').masterId },
+      s.user.id,
+    )
+    await ItemService.update<Part>(
+      await onMain('ASM'),
+      { name: 'Renamed on main' },
+      s.user.id,
+    )
+    expect(await nameOf(await onMain('ASM'))).toBe('Renamed on main')
+  })
+
+  const changes: Array<[string, () => Promise<unknown>]> = [
+    ['a field', () => s.edit(order, 'ASM', { name: 'Renamed' })],
+    ['a new line', () => addLine(order, 'ASM', 'NUT', '1')],
+    [
+      'a changed line',
+      () => s.change(order, 'ASM', { to: 'BOLT' }, { quantity: '5' }),
+    ],
+    ['a removed line', () => s.remove(order, 'ASM', { to: 'BOLT' })],
+    [
+      'a file',
+      async () => attach(await s.on(order, 'ASM'), 'note.txt', order.branchId),
+    ],
+    [
+      'a file taken away',
+      async () =>
+        testDb.db
+          .update(vaultFiles)
+          .set({ deletedAt: new Date() })
+          .where(eq(vaultFiles.itemId, await s.on(order, 'ASM'))),
+    ],
+    [
+      'a line of another item that names it',
+      async () =>
+        testDb.db.insert(itemRelationships).values({
+          sourceId: s.item('NUT').id,
+          targetId: await s.on(order, 'ASM'),
+          relationshipType: 'Reference',
+          createdBy: s.user.id,
+        }),
+    ],
+  ]
+
+  it.each(changes)('keeps a draft’s copy with %s', async (_what, change) => {
+    await change()
+    const copy = await s.on(order, 'ASM')
+    const lines = await s.lines(copy)
+
+    const shown = await cancelCheckout(order, 'ASM')
+
+    expect(shown.currentItemId).toBe(copy)
+    expect(await branchRow(order, 'ASM')).toMatchObject({
+      currentItemId: copy,
+      checkedOutBy: null,
+    })
+    expect(await s.lines(copy)).toEqual(lines)
+  })
+
+  it('keeps the copy of a released item, which is to be its next revision', async () => {
+    await cancelCheckout(order, 'ASM')
+    await s.releaseAll()
+    const next = await s.order('Next')
+    await s.lock(next, 'ASM')
+    const copy = await s.on(next, 'ASM')
+
+    await cancelCheckout(next, 'ASM')
+
+    expect(await s.on(next, 'ASM')).toBe(copy)
+  })
+})
+
+describe('an item the branch deletes', () => {
+  it('is neither checked out nor saved there, until it is taken off', async () => {
+    await draftAssembly()
+    await s.releaseAll()
+    const order = await s.order('Deletes it')
+    await CheckoutService.deleteOnBranch(
+      s.item('ASM').masterId,
+      order.branchId,
+      'No longer needed',
+      s.user.id,
+    )
+    const released = await onMain('ASM')
+
+    await expect(s.lock(order, 'ASM')).rejects.toBeInstanceOf(ValidationError)
+    // As a database can hold it: a deletion somebody has checked out
+    await testDb.db
+      .update(branchItems)
+      .set({ checkedOutBy: s.user.id })
+      .where(
+        and(
+          eq(branchItems.branchId, order.branchId),
+          eq(branchItems.itemMasterId, s.item('ASM').masterId),
+        ),
+      )
+    await expect(
+      CheckoutService.saveChanges(
+        {
+          itemId: released,
+          branchId: order.branchId,
+          changes: { name: 'Overwritten' },
+          commitMessage: 'Save',
+        },
+        s.user.id,
+      ),
+    ).rejects.toBeInstanceOf(ValidationError)
+    expect(await nameOf(released)).toBe('ASM')
+
+    await testDb.db
+      .update(branchItems)
+      .set({ checkedOutBy: null })
+      .where(eq(branchItems.branchId, order.branchId))
+    await ChangeOrderService.removeAffectedItemByMasterId(
+      order.id,
+      s.item('ASM').masterId,
+      s.user.id,
+      { discardBranchChanges: true },
+    )
+    await s.lock(order, 'ASM')
+    expect(await branchRow(order, 'ASM')).toMatchObject({
+      changeType: 'modified',
+    })
+  })
+})
+
+describe('an item given up on a branch can come back', () => {
+  const takeOff = (order: Order, name: string) =>
+    ChangeOrderService.removeAffectedItemByMasterId(
+      order.id,
+      s.item(name).masterId,
+      s.user.id,
+      { discardBranchChanges: true },
+    )
+
+  describe.each(['never released', 'released'])('%s', (kind) => {
+    let order: Order
+
+    beforeEach(async () => {
+      await draftAssembly()
+      if (kind === 'released') await s.releaseAll()
+      order = await s.order('Changes its mind')
+      await s.lock(order, 'ASM')
+      await s.edit(order, 'ASM', { name: 'First try' })
+    })
+
+    const again: Array<[string, () => Promise<unknown>]> = [
+      ['by a checkout', () => s.lock(order, 'ASM')],
+      ['on the change order', () => openOn(order, 'ASM')],
+      [
+        'as an affected item',
+        async () => {
+          await ChangeOrderService.addAffectedItem(
+            order.id,
+            {
+              affectedItemId: await onMain('ASM'),
+              changeAction: kind === 'released' ? 'revise' : 'release',
+            },
+            s.user.id,
+          )
+          await s.lock(order, 'ASM')
+        },
+      ],
+    ]
+
+    it.each(again)('after it was taken off, %s', async (_how, putBack) => {
+      const main = await onMain('ASM')
+      await CheckoutService.checkin(
+        s.item('ASM').masterId,
+        order.branchId,
+        s.user.id,
+      )
+      await takeOff(order, 'ASM')
+
+      await putBack()
+
+      // From main's version, not from the one that was given up
+      expect(await nameOf(await s.on(order, 'ASM'))).toBe('ASM')
+      await s.edit(order, 'ASM', { name: 'Second try' })
+      expect(await nameOf(await s.on(order, 'ASM'))).toBe('Second try')
+      expect(await nameOf(main)).toBe('ASM')
+    })
+
+    it('when an earlier version of the application left it half registered', async () => {
+      // The row of the copy stayed, and the branch forgot it
+      await testDb.db
+        .delete(branchItems)
+        .where(eq(branchItems.branchId, order.branchId))
+
+      await s.lock(order, 'ASM')
+      await s.edit(order, 'ASM', { name: 'Second try' })
+
+      expect(await nameOf(await s.on(order, 'ASM'))).toBe('Second try')
+    })
+  })
+
+  it('on a workspace', async () => {
+    await draftAssembly()
+    const workspace = await BranchService.createWorkspaceBranch(
+      s.designId,
+      s.user.id,
+      'Try things',
+    )
+    const { masterId } = s.item('ASM')
+    const checkout = () =>
+      CheckoutService.checkout(
+        { branchId: workspace.id, itemMasterId: masterId },
+        s.user.id,
+      )
+    const first = await checkout()
+    await CheckoutService.saveChanges(
+      {
+        itemId: first.currentItemId!,
+        branchId: workspace.id,
+        changes: { name: 'First try' },
+        commitMessage: 'Save',
+      },
+      s.user.id,
+    )
+    await CheckoutService.checkin(masterId, workspace.id, s.user.id)
+    await BranchService.removeWorkspaceItem(workspace.id, masterId, s.user.id)
+
+    const second = await checkout()
+
+    expect(second.currentItemId).not.toBe(first.currentItemId)
+    expect(await nameOf(second.currentItemId!)).toBe('ASM')
+  })
+
+  it('and a new part under the number it had', async () => {
+    await draftAssembly()
+    const order = await s.order('Makes a new part')
+    const itemNumber = `NEW-${randomUUID().slice(0, 8)}`
+    const create = () =>
+      CheckoutService.createOnBranch(
+        {
+          designId: s.designId,
+          itemNumber,
+          itemType: 'Part',
+          name: 'New part',
+        },
+        order.branchId,
+        'Add a part',
+        s.user.id,
+      )
+    const first = await create()
+    await CheckoutService.checkin(
+      first.item.masterId,
+      order.branchId,
+      s.user.id,
+    ).catch(() => {})
+    await ChangeOrderService.removeAffectedItemByMasterId(
+      order.id,
+      first.item.masterId,
+      s.user.id,
+      { discardBranchChanges: true },
+    )
+
+    const second = await create()
+
+    expect(second.item).toMatchObject({
+      itemNumber,
+      revision: RevisionService.getWorkingRevision(order.branchId),
+    })
+    expect(second.item.masterId).not.toBe(first.item.masterId)
+  })
+
+  it('and a part pulled in from another design', async () => {
+    await draftAssembly()
+    const target = await DesignService.create(
+      {
+        programId: s.programId,
+        name: 'Takes parts over',
+        code: `STRT-${randomUUID().slice(0, 8).toUpperCase()}`,
+        designType: 'Engineering',
+      },
+      s.user.id,
+    )
+    const order = await ChangeOrderService.create(
+      { revision: '-', changeType: 'ECO', name: 'Pulls parts in' },
+      [target.id],
+      s.user.id,
+    )
+    const { branchId } = takeFirst(
+      await testDb.db
+        .select({ branchId: changeOrderDesigns.branchId })
+        .from(changeOrderDesigns)
+        .where(eq(changeOrderDesigns.changeOrderId, order.id!)),
+    )
+    const pullIn = () =>
+      UsageService.createUsageSubtree(
+        {
+          rootItemId: s.item('ASM').id,
+          targetDesignId: target.id,
+          branchId: branchId!,
+        },
+        s.user.id,
+      )
+    const first = await pullIn()
+    for (const { masterId } of first.items) {
+      await ChangeOrderService.removeAffectedItemByMasterId(
+        order.id!,
+        masterId,
+        s.user.id,
+        { discardBranchChanges: true },
+      )
+    }
+
+    const second = await pullIn()
+
+    const numbers = (result: typeof first) =>
+      result.items.map((item) => item.itemNumber).sort()
+    expect(numbers(second)).toEqual(numbers(first))
+  })
+})
+
+describe('files attached on a branch to a row main holds', () => {
+  /** As databases hold them: uploaded while the branch shared main's draft. */
+  async function legacyUpload(order: Order, fileName: string): Promise<void> {
+    await sharedCheckout(order, 'ASM')
+    await attach(s.item('ASM').id, fileName, order.branchId)
+  }
+
+  const filesOf = async (itemId: string) =>
+    (
+      await testDb.db
+        .select({
+          name: vaultFiles.originalFileName,
+          branchId: vaultFiles.branchId,
+        })
+        .from(vaultFiles)
+        .where(and(eq(vaultFiles.itemId, itemId), isNull(vaultFiles.deletedAt)))
+    ).map((file) => (file.branchId ? `${file.name} (branch)` : file.name))
+
+  it('never reach a revision somebody else releases, nor main’s draft', async () => {
+    await draftAssembly()
+    const other = await s.order('Attaches a file')
+    await legacyUpload(other, 'other.txt')
+    await s.part('SCREW')
+    await openOn(other, 'SCREW')
+    const mine = await s.order('Releases it')
+    await openOn(mine, 'ASM')
+    await s.release(mine)
+
+    // The other order gives ASM up, and releases what it has left
+    await CheckoutService.cancelCheckout(
+      s.item('ASM').masterId,
+      other.branchId,
+      s.user.id,
+    )
+    await s.release(other)
+
+    expect(await filesOnMain('ASM')).toEqual([])
+    expect(await filesOf(s.item('ASM').id)).toEqual([])
+  })
+
+  const ends: Array<[string, (order: Order) => Promise<unknown>]> = [
+    ['the checkout is cancelled', (order) => cancelCheckout(order, 'ASM')],
+    [
+      'the item is taken off',
+      async (order) => {
+        await testDb.db
+          .update(branchItems)
+          .set({ checkedOutBy: null })
+          .where(eq(branchItems.branchId, order.branchId))
+        await ChangeOrderService.removeAffectedItemByMasterId(
+          order.id,
+          s.item('ASM').masterId,
+          s.user.id,
+          { discardBranchChanges: true },
+        )
+      },
+    ],
+    [
+      'the change order is cancelled',
+      (order) => ChangeOrderService.cancel(order.id, s.user.id),
+    ],
+    [
+      'the branch is archived',
+      async (order) => {
+        await testDb.db
+          .update(branchItems)
+          .set({ checkedOutBy: null })
+          .where(eq(branchItems.branchId, order.branchId))
+        await BranchService.archiveBranch(order.branchId)
+      },
+    ],
+  ]
+
+  it.each(ends)('go when %s', async (_how, end) => {
+    await draftAssembly()
+    await attach(s.item('ASM').id, 'drawing.pdf', null)
+    const order = await s.order('Gives it up')
+    await legacyUpload(order, 'note.txt')
+
+    await end(order)
+
+    expect(await filesOf(s.item('ASM').id)).toEqual(['drawing.pdf'])
+  })
+
+  it('are published with the item when its change order releases it', async () => {
+    await draftAssembly()
+    const order = await s.order('Releases it')
+    await openOn(order, 'ASM')
+    await attach(await s.on(order, 'ASM'), 'note.txt', order.branchId)
+
+    await s.release(order)
+
+    expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+  })
+})
+
+describe('the first release', () => {
+  const revisionOnMain = async (name: string) =>
+    takeFirst(
+      await testDb.db
+        .select({ revision: items.revision })
+        .from(items)
+        .where(eq(items.id, await onMain(name))),
+    ).revision
+
+  const approve = (order: Order, name: string, approvedRevision: string) =>
+    testDb.db
+      .update(changeOrderAffectedItems)
+      .set({ initialRevisionOverride: approvedRevision })
+      .where(
+        and(
+          eq(changeOrderAffectedItems.changeOrderId, order.id),
+          eq(
+            changeOrderAffectedItems.affectedItemMasterId,
+            s.item(name).masterId,
+          ),
+        ),
+      )
+
+  const planned = async (order: Order, name: string) => {
+    const preview = await ChangeOrderMergeService.previewMerge(order.id)
+    const number = s.item(name).itemNumber
+    return preview.designs
+      .flatMap((design) => design.items)
+      .find((item) => item.itemNumber === number)?.newRevision
+  }
+
+  it('gives the initial revision, edited or not, as the preview says', async () => {
+    await draftAssembly()
+    const order = await s.order('First')
+    await openOn(order, 'ASM')
+    await s.edit(order, 'ASM', { name: 'Edited' })
+    await ChangeOrderService.addAffectedItem(
+      order.id,
+      { affectedItemId: await onMain('BOLT'), changeAction: 'release' },
+      s.user.id,
+    )
+    await openOn(order, 'NUT')
+    const first = RevisionService.getInitialRevision()
+    const plans = [
+      await planned(order, 'ASM'),
+      await planned(order, 'BOLT'),
+      await planned(order, 'NUT'),
+    ]
+
+    await s.release(order)
+
+    const given = [
+      await revisionOnMain('ASM'),
+      await revisionOnMain('BOLT'),
+      await revisionOnMain('NUT'),
+    ]
+    expect(given).toEqual([first, first, first])
+    expect(plans).toEqual(given)
+  })
+
+  it('gives the revision an administrator approved, edited or not', async () => {
+    await draftAssembly()
+    const order = await s.order('First')
+    await openOn(order, 'ASM', 'BOLT', 'NUT')
+    await s.edit(order, 'ASM', { name: 'Edited' })
+    await approve(order, 'ASM', 'F')
+    await approve(order, 'NUT', 'F')
+    const plans = [
+      await planned(order, 'ASM'),
+      await planned(order, 'BOLT'),
+      await planned(order, 'NUT'),
+    ]
+
+    await s.release(order)
+
+    const given = [
+      await revisionOnMain('ASM'),
+      await revisionOnMain('BOLT'),
+      await revisionOnMain('NUT'),
+    ]
+    expect(given).toEqual(['F', RevisionService.getInitialRevision(), 'F'])
+    expect(plans).toEqual(given)
+  })
+})
+
+describe('an item several branches track', () => {
+  it('answers for the branch that is named, then for the reader’s own', async () => {
+    await draftAssembly()
+    const colleague = (await insertTestUserWithRole(testDb.db, 'User')).user
+    await testDb.db.insert(programMembers).values({
+      programId: s.programId,
+      userId: colleague.id,
+      role: 'engineer',
+      invitedBy: s.user.id,
+    })
+    // Whichever order the rows are found in, so both ways round
+    for (const [mine, theirs] of [
+      [await s.order('One'), await s.order('Two')],
+      [await s.order('Three'), await s.order('Four')].reverse(),
+    ] as Array<[Order, Order]>) {
+      await sharedCheckout(mine, 'ASM')
+      await sharedCheckout(theirs, 'ASM')
+      await testDb.db
+        .update(branchItems)
+        .set({ checkedOutBy: colleague.id })
+        .where(eq(branchItems.branchId, theirs.branchId))
+      const { id } = s.item('ASM')
+      const branchFor = async (
+        reader: Parameters<typeof ItemService.getItemBranchInfo>[1],
+      ) => (await ItemService.getItemBranchInfo(id, reader))?.branchId
+
+      expect(await branchFor({ userId: s.user.id })).toBe(mine.branchId)
+      expect(await branchFor({ userId: colleague.id })).toBe(theirs.branchId)
+      expect(
+        await branchFor({ userId: s.user.id, branchId: theirs.branchId }),
+      ).toBe(theirs.branchId)
+
+      // Out of the way of the other two
+      for (const { branchId } of [mine, theirs]) {
+        await testDb.db
+          .update(branches)
+          .set({ isArchived: true })
+          .where(eq(branches.id, branchId))
+      }
+    }
+  })
+})

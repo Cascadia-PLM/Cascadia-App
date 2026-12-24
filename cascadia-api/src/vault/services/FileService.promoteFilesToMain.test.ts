@@ -187,7 +187,7 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
         .returning({ id: vaultFiles.id }),
     )
 
-    const promoted = await FileService.promoteFilesToMain(branchId)
+    const promoted = await FileService.promoteFilesToMain(branchId, [itemId])
     expect(promoted).toBe(2)
 
     const heads = await latestMainHeads()
@@ -249,7 +249,7 @@ describe('FileService.promoteFilesToMain — one head, flags follow the item', (
       }),
     )
 
-    await FileService.promoteFilesToMain(branchId)
+    await FileService.promoteFilesToMain(branchId, [itemId])
 
     const heads = await latestMainHeads()
     expect(heads).toHaveLength(1)

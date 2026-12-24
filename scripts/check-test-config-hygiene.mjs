@@ -15,9 +15,10 @@
  * which suite had last touched the database — and a test that read it was
  * asserting on file order.
  *
- * `overrideItemTypeConfig` (in `__tests__/fixtures/lifecycles.ts`) captures the
- * row first and returns the undo. This gate says: if a test file writes one of
- * those tables with `onConflictDoUpdate`, it must be going through that helper.
+ * `overrideItemTypeConfig` (in `__tests__/fixtures/lifecycles.ts`) says where
+ * an override belongs: in the test's own transaction. This gate says: if a test
+ * file writes one of those tables with `onConflictDoUpdate`, it must be going
+ * through that helper.
  *
  * A file that genuinely does not need the helper — because its override lives
  * inside the gate transaction and is undone before the rollback — declares
@@ -86,8 +87,8 @@ if (offenders.length > 0) {
   console.error(
     [
       '',
-      `Use ${HELPER}() from @/__tests__/fixtures/lifecycles and call the`,
-      'restore it returns in afterAll, before testDb.teardown().',
+      `Use ${HELPER}() from @/__tests__/fixtures/lifecycles in beforeEach,`,
+      'right after testDb.beginTransaction(): the rollback is the undo.',
       '',
       `If the override really is undone before the rollback, say so in a`,
       `\`// ${EXEMPTION} <why>\` comment and this gate will believe you.`,

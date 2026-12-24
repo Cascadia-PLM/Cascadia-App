@@ -115,8 +115,7 @@ export async function seedPartItemTypeConfig(
 }
 
 /**
- * Point an item type at a lifecycle for the duration of a suite, and give back
- * the undo.
+ * Point an item type at a lifecycle for the duration of a test.
  *
  * `item_type_configs` holds **one row per item type for the whole instance**,
  * so an override is not scoped to the suite that wrote it: written in
@@ -125,14 +124,15 @@ export async function seedPartItemTypeConfig(
  * database carried, say, Task-linked-to-Driven from whichever suite last
  * touched it — and the next run's expectations depended on file order.
  *
- * Capture-then-write, and call the returned `restore()` in `afterAll` *before*
- * `testDb.teardown()`. It puts the original row back, or deletes the row if
- * there was none, and reloads the registry either way.
+ * Call it in `beforeEach`, right after `beginTransaction()`. The rollback is
+ * the undo then, for an interrupted run too, and two suites overriding the same
+ * type take turns on the row.
  *
- * This fixes pollution **across runs**. It cannot fix contention *within* one:
- * forks share the database, so two suites overriding the same item type at the
- * same time still race, and a suite that needs a link must seed it itself
- * rather than trusting one another suite left behind.
+ * The returned `restore()` puts the original row back, or deletes the row if
+ * there was none, and reloads the registry either way. It is for an item type
+ * no other suite has, in a suite that opens no transaction: call it in
+ * `afterAll` *before* `testDb.teardown()`. On a shared row that is not enough,
+ * because a run that is stopped never gets there.
  */
 export async function overrideItemTypeConfig(
   db: TestDbInstance,

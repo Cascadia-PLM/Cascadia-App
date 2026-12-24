@@ -70,7 +70,6 @@ import { designSessionFiles } from '@/db/schema/design-engine'
 import { vaultFiles } from '@/db/schema/vault'
 import { BranchService } from '@/services/BranchService'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -197,7 +196,6 @@ function buildArtifacts(): DesignArtifacts {
 
 describe('MaterializationService', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let user: TestUser
   let actor: MaterializationActor
   let programId: string
@@ -208,8 +206,8 @@ describe('MaterializationService', () => {
     // System user + Part lifecycle (gives Parts a 'release' action from Draft).
     await seedStandardPartLifecycle(testDb.db)
 
-    // Seed a ChangeOrder workflow and point the ChangeOrder item type at it so
-    // autoStartWorkflow() resolves a workflow for the ECO change type.
+    // The ChangeOrder workflow each test points the item type at, so that
+    // autoStartWorkflow() resolves one for the ECO change type.
     await testDb.db
       .insert(lifecycleDefinitions)
       .values({
@@ -222,8 +220,17 @@ describe('MaterializationService', () => {
         lifecycleType: 'Driving',
       })
       .onConflictDoNothing()
+  })
 
-    const changeOrderConfig = {
+  afterAll(async () => {
+    await testDb.teardown()
+  })
+
+  beforeEach(async () => {
+    await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's workflow
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
       lifecycleDefinitionId: CHANGE_ORDER_WORKFLOW_ID,
       lifecyclesByChangeType: {
         ECO: CHANGE_ORDER_WORKFLOW_ID,
@@ -231,23 +238,7 @@ describe('MaterializationService', () => {
         Deviation: CHANGE_ORDER_WORKFLOW_ID,
         MCO: CHANGE_ORDER_WORKFLOW_ID,
       },
-    }
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      changeOrderConfig,
-      SYSTEM_USER_ID,
-    )
-  })
-
-  afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
-    await testDb.teardown()
-  })
-
-  beforeEach(async () => {
-    await testDb.beginTransaction()
+    })
 
     user = (await insertTestUserWithRole(testDb.db, 'Power User')).user
     actor = { userId: user.id, keyScope: null }

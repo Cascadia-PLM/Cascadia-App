@@ -224,7 +224,6 @@ describe('LifecycleService drivers allow-list (WI-4.4)', () => {
 // used to forbid — its replacement is mappings-must-reference-IDs.
 describe('LifecycleService state identity is IDs (WI-5.1)', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
 
   // This file claims the 'Task' item type for its id!==name fixture
   const REQ_LIFECYCLE_ID = '00000000-0000-4000-8000-000000000316'
@@ -294,25 +293,19 @@ describe('LifecycleService state identity is IDs (WI-5.1)', () => {
           isActive: true,
         },
       })
-
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'Task',
-      { lifecycleDefinitionId: REQ_LIFECYCLE_ID },
-      SYSTEM_USER_ID,
-    )
-
-    await ItemTypeRegistry.reload()
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's lifecycle
+    await overrideItemTypeConfig(testDb.db, 'Task', {
+      lifecycleDefinitionId: REQ_LIFECYCLE_ID,
+    })
   })
 
   afterEach(async () => {

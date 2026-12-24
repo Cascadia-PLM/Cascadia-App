@@ -39,6 +39,23 @@ async function requireItemUpdate(
   await requirePermission(request, getResourceType(item.itemType), 'update')
 }
 
+/**
+ * `requireItemUpdate` for a batch: asked once per item type, with the answer
+ * kept for every other item of it. A refusal is kept as well, so each item of
+ * a type the caller may not update is refused and none is let through.
+ */
+function itemUpdateOncePerType(
+  request: Request,
+): (item: { itemType: string }) => Promise<void> {
+  const answers = new Map<string, Promise<void>>()
+  return (item) => {
+    const answer =
+      answers.get(item.itemType) ?? requireItemUpdate(request, item)
+    answers.set(item.itemType, answer)
+    return answer
+  }
+}
+
 /** Body of the single-item checkout lifecycle routes. */
 const checkoutBranchBodySchema = z.object({
   branchId: z.string().uuid(),
@@ -92,6 +109,7 @@ app.post(
           error: string
           details?: string
         }> = []
+        const mayUpdate = itemUpdateOncePerType(request)
 
         // Process each item
         for (const itemId of itemIds) {
@@ -105,8 +123,11 @@ app.post(
               })
               continue
             }
-            await requireItemAccess(user.id, itemId)
-            await requireItemUpdate(request, item)
+            await requireItemAccess(
+              user.id,
+              item as unknown as typeof items.$inferSelect,
+            )
+            await mayUpdate(item)
 
             if (!item.masterId) {
               errors.push({
@@ -179,6 +200,7 @@ app.post(
           error: string
           details?: string
         }> = []
+        const mayUpdate = itemUpdateOncePerType(request)
 
         // Process each item
         for (const itemId of itemIds) {
@@ -192,8 +214,11 @@ app.post(
               })
               continue
             }
-            await requireItemAccess(user.id, itemId)
-            await requireItemUpdate(request, item)
+            await requireItemAccess(
+              user.id,
+              item as unknown as typeof items.$inferSelect,
+            )
+            await mayUpdate(item)
 
             if (!item.masterId) {
               errors.push({

@@ -69,6 +69,7 @@ import { permissionService } from '@/auth/permission-service'
 import { FOREIGN_BRANCH_ITEM } from '@/services/design-boundary'
 import { AppError } from '@/errors'
 import {
+  authEvents,
   branchItems,
   branches,
   changeOrderAffectedItems,
@@ -1325,19 +1326,32 @@ describe('items of another design', () => {
       'reports each item of a %s as denied, and writes nothing',
       async (route) => {
         const target = await eco(home, engineer)
-        const before = await footprint(homePart.masterId)
+        const second = await releasedPart(home, 'Home cover', engineer)
+        const draft = await draftPart(home, 'Home draft', engineer)
+        const denied = [homePart, second, draft]
+        const everything = () =>
+          Promise.all(denied.map((part) => footprint(part.masterId)))
+        const before = await everything()
 
         const response = await as(viewer).post(`/items/${route}`, {
-          itemIds: [homePart.id],
+          itemIds: denied.map((part) => part.id),
           branchId: target.branchId,
         })
 
         expect.soft(response.status).toBe(400)
         const body = await response.text()
-        expect(JSON.parse(body).data.errors).toEqual([
-          { itemId: homePart.id, error: 'Access denied' },
-        ])
-        expect(await footprint(homePart.masterId)).toEqual(before)
+        expect(JSON.parse(body).data.errors).toEqual(
+          denied.map((part) => ({ itemId: part.id, error: 'Access denied' })),
+        )
+        expect(await everything()).toEqual(before)
+        // The role is asked, and its refusal recorded, once for the type: what
+        // a batch costs must not grow with a question it has the answer to
+        expect(
+          await testDb.db
+            .select({ type: authEvents.eventType })
+            .from(authEvents)
+            .where(eq(authEvents.userId, viewer.id)),
+        ).toEqual([{ type: 'permission_denied' }])
       },
     )
 

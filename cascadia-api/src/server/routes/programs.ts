@@ -11,6 +11,7 @@ import {
   moduleVisibleItemsCondition,
 } from '@/modules/visibility'
 import {
+  PROGRAM_HOLDS_DESIGNS,
   ProgramService,
   memberAddSchema,
   memberUpdateSchema,
@@ -340,7 +341,12 @@ app.delete(
       await ProgramService.delete(params.id, {
         userId: user.id,
         authorizeOpeningDesigns: async () => {
-          await requirePermission(request, 'system', 'manage')
+          await requirePermission(
+            request,
+            'system',
+            'manage',
+            PROGRAM_HOLDS_DESIGNS,
+          )
         },
       })
       return { success: true }

@@ -163,10 +163,12 @@ export async function requirePermission(
   request: Request,
   resource: ResourceType,
   action: PermissionAction,
+  /** What to tell the person, where naming the permission explains nothing. */
+  message?: string,
 ): Promise<AuthValidationResult> {
   const auth = await requireAuth(request)
   if (!(await isAllowed(auth, resource, action))) {
-    await denyPermission(request, auth, resource, action)
+    await denyPermission(request, auth, resource, action, message)
   }
   return auth
 }
@@ -211,6 +213,7 @@ async function denyPermission(
   auth: AuthValidationResult,
   resource: ResourceType,
   action: PermissionAction,
+  message = `You do not have permission to ${action} ${resource}`,
 ): Promise<never> {
   // Log permission denial
   await db.insert(authEvents).values({
@@ -225,11 +228,7 @@ async function denyPermission(
     },
   })
 
-  throw createAuthErrorResponse(
-    ErrorCode.PERMISSION_DENIED,
-    `You do not have permission to ${action} ${resource}`,
-    403,
-  )
+  throw createAuthErrorResponse(ErrorCode.PERMISSION_DENIED, message, 403)
 }
 
 /**

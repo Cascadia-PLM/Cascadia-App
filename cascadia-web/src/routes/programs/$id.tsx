@@ -23,6 +23,7 @@ import { PageContainer } from '@/components/layout'
 import { ProgramHistoryGraphView } from '@/components/programs/ProgramHistoryGraphView'
 import { ProgramModelViewer } from '@/components/programs/ProgramModelViewer'
 import { ProgramTeamCard } from '@/components/programs/ProgramTeamCard'
+import { deleteProgramWarning } from '@/components/programs/delete-program-warning'
 import { Slot } from '@/ui/slot-registry'
 import { ScopeGraphView } from '@/components/graph/ScopeGraphView'
 import {
@@ -186,7 +187,7 @@ function ProgramDetail({
   const handleDelete = () => {
     confirm({
       title: 'Delete Program',
-      description: `Are you sure you want to delete ${program.code}? This will also delete all associated designs. This action cannot be undone.`,
+      description: deleteProgramWarning(program.code),
       actionLabel: 'Delete',
       cancelLabel: 'Cancel',
       variant: 'destructive',

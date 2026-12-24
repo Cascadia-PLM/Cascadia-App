@@ -9,6 +9,7 @@ import type { Program } from '@cascadia/commons/types/program'
 import type { GridParams } from '@/query'
 import { PageContainer } from '@/components/layout'
 import { ProgramTable } from '@/components/programs/ProgramTable'
+import { deleteProgramWarning } from '@/components/programs/delete-program-warning'
 import {
   Button,
   Card,
@@ -79,7 +80,7 @@ function ProgramsListPage() {
   const handleDeleteProgram = (program: Program) => {
     confirm({
       title: 'Delete Program',
-      description: `Are you sure you want to delete ${program.code}? This will also delete all associated products and data. This action cannot be undone.`,
+      description: deleteProgramWarning(program.code),
       actionLabel: 'Delete',
       cancelLabel: 'Cancel',
       variant: 'destructive',

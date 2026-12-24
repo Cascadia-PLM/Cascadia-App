@@ -84,7 +84,12 @@ export async function requireDesignMoveAuthority(
 ): Promise<void> {
   if (toProgramId === null) {
     if (await permissionService.canUser(userId, 'manage', 'system')) return
-    throw new PermissionDeniedError('system', 'manage')
+    throw new PermissionDeniedError(
+      'system',
+      'manage',
+      undefined,
+      'Only an administrator can take a design out of its program, because every user can open a design that is in none.',
+    )
   }
 
   if (await AccessControlService.hasCrossProgramAccess(userId)) return
@@ -94,5 +99,12 @@ export async function requireDesignMoveAuthority(
     : design.designType !== 'Library' && design.createdBy === userId
   if (mayTakeItAway && (await managesDesignsIn(userId, toProgramId))) return
 
-  throw new PermissionDeniedError('designs', 'move')
+  throw new PermissionDeniedError(
+    'designs',
+    'move',
+    undefined,
+    design.programId
+      ? 'To move a design to another program you have to manage designs in both programs.'
+      : 'Only the person who made this design can put it into a program, and only into one where they manage designs. An administrator can do it as well.',
+  )
 }

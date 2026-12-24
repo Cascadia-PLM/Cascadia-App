@@ -1248,6 +1248,25 @@ describe('changing a design, and moving it between programs', () => {
       })
     })
 
+    it('is refused in words about the designs, as a move out of a program is', async () => {
+      // "You do not have permission to manage system" tells the program's own
+      // admin neither what stands in the way nor what to do about it.
+      const refusals = [
+        await deleteProgram(homeManager),
+        await update(homeManager, home.designId, { programId: null }),
+        await update(homeManager, home.designId, { programId: target.id }),
+      ]
+      for (const res of refusals) {
+        expect(res.status).toBe(403)
+        const { error } = (await res.json()) as {
+          error: { code: string; message: string }
+        }
+        expect(error.code).toBe('PERMISSION_DENIED')
+        expect(error.message).not.toMatch(/permission to \w+ \w+$/)
+        expect(error.message).toMatch(/design/)
+      }
+    })
+
     it('records each of them as moved out of it', async () => {
       const held = [home.designId, familyId, familyMemberId]
       expect((await deleteProgram(sysAdmin)).status).toBe(200)

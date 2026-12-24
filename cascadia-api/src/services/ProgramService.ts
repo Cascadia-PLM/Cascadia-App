@@ -53,6 +53,10 @@ export const programCreateSchema = z.object({
 
 export const programUpdateSchema = programCreateSchema.partial()
 
+/** The refusal of a delete that would leave a program's designs in none. */
+export const PROGRAM_HOLDS_DESIGNS =
+  'This program still has designs in it, archived ones included. Move them to another program first, or ask an administrator to delete it.'
+
 export type CreateProgramInput = z.infer<typeof programCreateSchema>
 export type UpdateProgramInput = z.infer<typeof programUpdateSchema>
 
@@ -447,7 +451,12 @@ export class ProgramService {
         .from(designs)
         .where(eq(designs.programId, id))
       if (opened.length > 0 && !mayOpenDesigns) {
-        throw new PermissionDeniedError('system', 'manage')
+        throw new PermissionDeniedError(
+          'system',
+          'manage',
+          undefined,
+          PROGRAM_HOLDS_DESIGNS,
+        )
       }
 
       for (const design of opened) {

@@ -154,6 +154,14 @@ export function DesignForm({
   // offer the selectors to someone who could also edit the workflows themselves.
   const { allowed: canManageWorkflows } = usePermission('lifecycles', 'manage')
   const showWorkflowSelectors = designType !== 'Family' && canManageWorkflows
+  // Who may leave a design in no program: whoever may create designs at large,
+  // and, for one that is in a program, an administrator. The server decides;
+  // this keeps the form from offering what it would refuse.
+  const { allowed: canCreateDesigns } = usePermission('designs', 'create')
+  const { allowed: canManageSystem } = usePermission('system', 'manage')
+  const offersNoProgram = design?.id
+    ? canManageSystem || !design.programId
+    : canCreateDesigns
 
   return (
     <form
@@ -249,19 +257,25 @@ export function DesignForm({
             <FormField
               label="Program"
               error={field.state.meta.errors[0]}
-              helpText="Optional program association"
+              helpText={
+                offersNoProgram
+                  ? 'Optional program association'
+                  : 'A program in which you manage designs'
+              }
             >
               <Select
-                value={field.state.value || 'none'}
+                value={field.state.value || (offersNoProgram ? 'none' : '')}
                 onValueChange={(value) =>
                   field.handleChange(value === 'none' ? '' : value)
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select program (optional)" />
+                  <SelectValue placeholder="Select program" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">No Program</SelectItem>
+                  {offersNoProgram && (
+                    <SelectItem value="none">No Program</SelectItem>
+                  )}
                   {programs.map((program) => (
                     <SelectItem key={program.id} value={program.id}>
                       {program.code} - {program.name}

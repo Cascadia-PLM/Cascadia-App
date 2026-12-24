@@ -607,6 +607,43 @@ describe('an item given up on a branch can come back', () => {
     expect(await nameOf(second.currentItemId!)).toBe('ASM')
   })
 
+  it.each(['never released', 'released'])(
+    'on a workspace whose changes went to a change order, %s',
+    async (kind) => {
+      await draftAssembly()
+      if (kind === 'released') await s.releaseAll()
+      const workspace = await BranchService.createWorkspaceBranch(
+        s.designId,
+        s.user.id,
+        'Try things',
+      )
+      const { masterId } = s.item('ASM')
+      const edit = async (name: string) => {
+        const { currentItemId } = await CheckoutService.checkout(
+          { branchId: workspace.id, itemMasterId: masterId },
+          s.user.id,
+        )
+        await ItemService.update<Part>(currentItemId!, { name }, s.user.id)
+        return currentItemId!
+      }
+      const order = await s.order('Takes them')
+      const moved = await edit('First try')
+      await ChangeOrderService.adoptWorkspaceItems(
+        order.id,
+        workspace.id,
+        s.user.id,
+      )
+
+      const second = await edit('Second try')
+
+      expect(await s.on(order, 'ASM')).toBe(moved)
+      expect(await nameOf(moved)).toBe('First try')
+      expect(await nameOf(second)).toBe('Second try')
+      await s.release(order)
+      expect(await nameOf(await onMain('ASM'))).toBe('First try')
+    },
+  )
+
   it('and a new part under the number it had', async () => {
     await draftAssembly()
     const order = await s.order('Makes a new part')

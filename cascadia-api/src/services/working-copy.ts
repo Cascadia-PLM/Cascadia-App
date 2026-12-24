@@ -12,7 +12,16 @@
  * cut by `ChangeOrderService.createRevisionWorkingCopy`.
  */
 
-import { and, eq, inArray, isNull, ne, notExists, or } from 'drizzle-orm'
+import {
+  and,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  notExists,
+  or,
+} from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { notDeleted } from '../db/filters'
 import {
@@ -90,6 +99,9 @@ async function retireRow(
  * revision up. Whose item it was does not matter: the left-over may be another
  * item of the same number.
  *
+ * A row that went to another branch with its changes, a workspace's merged into
+ * a change order, is no left-over. It gives the revision up and stays.
+ *
  * Asked where the revision is needed rather than where an item is taken off,
  * which covers the rows databases already hold. A row the branch does track
  * keeps its revision, and the caller's insert is refused as a number given out.
@@ -103,33 +115,33 @@ export async function freeWorkingRevision(
   tx: TransactionClient,
 ): Promise<void> {
   if (!item.designId) return
-  const leftOver = await tx
-    .select({ id: items.id })
+  const found = await tx
+    .select({ id: items.id, trackedBy: branchItems.branchId })
     .from(items)
+    .leftJoin(
+      branchItems,
+      and(
+        eq(branchItems.currentItemId, items.id),
+        isNotNull(branchItems.changeType),
+      ),
+    )
     .where(
       and(
         eq(items.designId, item.designId),
         eq(items.itemNumber, item.itemNumber),
         eq(items.itemType, item.itemType),
         eq(items.revision, RevisionService.getWorkingRevision(branchId)),
-        notExists(
-          tx
-            .select({ id: branchItems.id })
-            .from(branchItems)
-            .where(
-              and(
-                eq(branchItems.currentItemId, items.id),
-                inArray(branchItems.changeType, [
-                  'added',
-                  'modified',
-                  'deleted',
-                ]),
-              ),
-            ),
-        ),
       ),
     )
-  for (const { id } of leftOver) await retireRow(id, userId, tx)
+  for (const { id, trackedBy } of found) {
+    if (trackedBy === null) await retireRow(id, userId, tx)
+    else if (trackedBy !== branchId) {
+      await tx
+        .update(items)
+        .set({ revision: RevisionService.getWorkingRevision(id) })
+        .where(eq(items.id, id))
+    }
+  }
 }
 
 /** What a file row says, whichever version of the item it hangs under. */

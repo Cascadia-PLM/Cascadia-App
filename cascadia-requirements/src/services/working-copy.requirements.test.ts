@@ -20,13 +20,17 @@ import {
   expect,
   it,
 } from 'vitest'
+import { eq } from 'drizzle-orm'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { itemRelationships } from '@/db/schema'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ItemService } from '@/items/services/ItemService'
+import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 import { seedRequirementLifecycle } from '@/requirements/testing/lifecycles'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
@@ -84,4 +88,56 @@ describe('a requirement that has not been released yet', () => {
       })
     },
   )
+
+  it.each(['a release', 'a cancelled checkout'])(
+    'and a claim on the order that names it goes on naming main after %s',
+    async (end) => {
+      const arm = await s.on(order, 'ARM')
+      await ItemRelationshipService.addRelationship(
+        arm,
+        await s.on(order, 'LOAD'),
+        'Satisfies',
+        s.user.id,
+      )
+      const { id, masterId } = s.item('LOAD')
+      if (end === 'a release') {
+        await ChangeOrderService.assertReleaseGates(order.id)
+        await s.release(order)
+      } else {
+        await CheckoutService.cancelCheckout(
+          masterId,
+          order.branchId,
+          s.user.id,
+        )
+      }
+      const parent =
+        end === 'a release' ? await s.onMain('ARM') : await s.on(order, 'ARM')
+      const claims = await testDb.db
+        .select({ targetId: itemRelationships.targetId })
+        .from(itemRelationships)
+        .where(eq(itemRelationships.sourceId, parent))
+      expect(claims).toEqual([{ targetId: id }])
+    },
+  )
+
+  it('is released from the change order it was approved on', async () => {
+    for (const toState of ['Proposed', 'Approved']) {
+      await LifecycleInstanceService.transitionFreeItem(
+        await s.on(order, 'LOAD'),
+        toState,
+        s.user.id,
+      )
+    }
+    await ChangeOrderService.addAffectedItem(
+      order.id,
+      { affectedItemId: await s.on(order, 'LOAD'), changeAction: 'release' },
+      s.user.id,
+    )
+    await ChangeOrderService.assertReleaseGates(order.id)
+    await s.release(order)
+    expect(await ItemService.findById(await s.onMain('LOAD'))).toMatchObject({
+      state: 'Released',
+      revision: 'A',
+    })
+  })
 })

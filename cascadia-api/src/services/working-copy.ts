@@ -45,6 +45,7 @@ import { RevisionService } from './RevisionService'
 import { releaseBranchLocks } from './checkout-locks'
 import { linesOf } from './item-structure'
 import { planLineMerge } from './line-merge'
+import { pointLinesAtMain } from './line-targets'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 
@@ -211,12 +212,14 @@ async function carriesSameFiles(
 }
 
 /**
- * Whether anything else names the copy: another item's line, a change order's
- * scope, an issue, another design, an item made from it, or a remark on one of
- * its files. It is not taken away from under them.
+ * Whether anything else names the copy: a change order's scope, an issue,
+ * another design, an item made from it, a remark on one of its files, or a line
+ * of an item that is not the branch's own. It is not taken away from under
+ * them. The branch's own lines name main's version instead (`pointLinesAtMain`).
  */
 async function isNamedElsewhere(
   itemId: string,
+  branchId: string,
   tx?: TransactionClient,
 ): Promise<boolean> {
   const client = tx ?? db
@@ -224,7 +227,16 @@ async function isNamedElsewhere(
     client
       .select({ id: itemRelationships.id })
       .from(itemRelationships)
-      .where(eq(itemRelationships.targetId, itemId))
+      .leftJoin(
+        branchItems,
+        and(
+          eq(branchItems.currentItemId, itemRelationships.sourceId),
+          eq(branchItems.branchId, branchId),
+        ),
+      )
+      .where(
+        and(eq(itemRelationships.targetId, itemId), isNull(branchItems.id)),
+      )
       .limit(1),
     client
       .select({ id: changeOrderAffectedItems.id })
@@ -345,13 +357,14 @@ export async function untouchedCopies(
 ): Promise<Set<string>> {
   const candidates = await copiesForFirstRelease(rows, tx)
   const untouched = new Set<string>()
-  for (const { id, currentItemId, baseItemId } of rows) {
+  for (const { id, branchId, currentItemId, baseItemId } of rows) {
     const candidate = candidates.get(id)
     if (!candidate || (unneeded && candidate.needed)) continue
     if (
       currentItemId &&
       baseItemId &&
-      (await saysTheSame(currentItemId, baseItemId, tx))
+      (await saysTheSame(currentItemId, baseItemId, tx)) &&
+      !(await isNamedElsewhere(currentItemId, branchId, tx))
     ) {
       untouched.add(id)
     }
@@ -390,10 +403,7 @@ async function saysTheSame(
   })
   if (differing.length > 0) return false
 
-  return (
-    (await carriesSameFiles(copyId, baseId, tx)) &&
-    !(await isNamedElsewhere(copyId, tx))
-  )
+  return carriesSameFiles(copyId, baseId, tx)
 }
 
 /**
@@ -406,6 +416,7 @@ async function saysTheSame(
  */
 export async function withdrawUntouchedCopy(
   row: BranchItemRow,
+  designId: string,
   userId: string,
   tx: TransactionClient,
 ): Promise<boolean> {
@@ -417,6 +428,8 @@ export async function withdrawUntouchedCopy(
     .for('update')
   if (!(await untouchedCopies([row], { tx })).has(row.id)) return false
 
+  const branch = { id: row.branchId, designId }
+  await pointLinesAtMain({ branch, copy: row, userId, tx })
   await removeFilesOnSharedRows(row.branchId, userId, tx, row.itemMasterId)
   await tx.delete(branchItems).where(eq(branchItems.id, row.id))
   await retireRow(row.currentItemId, userId, tx)
@@ -455,7 +468,7 @@ export async function withdrawUnneededCopies(
             { ...branch, itemMasterIds: [itemMasterId] },
             'checked_in',
           )
-          await withdrawUntouchedCopy(row, userId, tx)
+          await withdrawUntouchedCopy(row, branch.designId, userId, tx)
         }
       }),
     3,

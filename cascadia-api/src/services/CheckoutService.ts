@@ -840,7 +840,7 @@ export class CheckoutService {
           } else if (
             // What is on an archived branch is history
             !branch.isArchived &&
-            (await withdrawUntouchedCopy(row, userId, tx))
+            (await withdrawUntouchedCopy(row, branch.designId, userId, tx))
           ) {
             tracked = false
           } else {

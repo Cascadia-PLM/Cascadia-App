@@ -27,6 +27,7 @@ import {
   ValidationError,
 } from '../errors'
 import { canEditOnMain } from '../items/branch-protection'
+import { holdBranch, holdContent } from '../items/hold-content'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
 import { ItemService } from '../items/services/ItemService'
 import { BranchService } from './BranchService'
@@ -34,6 +35,7 @@ import { assertBranchAcceptsNewItems } from './CheckoutService'
 import { mainVersions } from './main-version'
 import type { TransactionClient } from '../db'
 import type { branches } from '../db/schema'
+import type { JudgedContent } from '../items/hold-content'
 
 type Client = TransactionClient | typeof db
 type ItemRow = typeof items.$inferSelect
@@ -103,23 +105,24 @@ function assertBranchOpen(branch: typeof branches.$inferSelect): void {
 }
 
 /**
- * The first step of a transaction that writes to the target's structure: ask
- * again whether the target may be written, and takes new items of these types
- * if there are any, and keep the answer true until the end.
+ * The first step of a transaction that writes to the target's structure, once
+ * it holds the items it is going to touch (`items/hold-content.ts` has the
+ * order): ask again whether the target may be written, and takes new items of
+ * these types if there are any, and keep the answer true until the end.
  *
  * The change order may have been submitted, released or cancelled since the
  * question was asked on the pool, the branch locked or archived, the first
  * item of the design released. The branch row is locked and, on a change
  * order, its workflow held, so that whatever would change the answer from here
- * on waits for the write and then sees all of it. The branch comes first, as
- * it does for a commit.
+ * on waits for the write and then sees all of it. The branch comes before the
+ * workflow, as it does for a commit.
  */
 export async function holdTarget(
   target: StructureTarget,
   itemTypes: ReadonlyArray<string>,
   tx: TransactionClient,
 ): Promise<void> {
-  const branch = await BranchService.getByIdForUpdate(target.branch.id, tx)
+  const branch = await holdBranch(tx, target.branch.id)
   if (!branch) throw new NotFoundError('Branch', target.branch.id)
   if (target.onMain) BranchService.assertNotArchived(branch, 'holdTarget')
   else assertBranchOpen(branch)
@@ -228,7 +231,7 @@ async function requireWritableRow(
   target: StructureTarget,
   item: ItemRow,
   userId: string,
-): Promise<ItemRow> {
+): Promise<JudgedRow> {
   const { row, mainRow, tracked } = (
     await readOnTarget(target, [item.masterId])
   ).get(item.masterId)!
@@ -254,8 +257,12 @@ async function requireWritableRow(
     }
   }
 
-  await requireRowEditable(target.designId, row, userId)
-  return row
+  return requireRowEditable(target.designId, row, userId)
+}
+
+/** A row that may be written, as judged: the write holds it (`holdContent`). */
+interface JudgedRow extends JudgedContent {
+  item: ItemRow
 }
 
 /**
@@ -267,11 +274,12 @@ async function requireRowEditable(
   designId: string,
   row: ItemRow,
   userId: string,
-): Promise<void> {
+): Promise<JudgedRow> {
   const branch = await ItemService.requireContentEditable(row, userId)
   if (branch && branch.changeType === null) {
     await requireEditableOnMain(designId, row)
   }
+  return { item: row, branch }
 }
 
 async function findItem(itemId: string): Promise<ItemRow | null> {
@@ -286,13 +294,14 @@ async function findItem(itemId: string): Promise<ItemRow | null> {
  * The BOM line of this design an edit on the target writes, once the caller
  * may make it. On a branch the caller may name main's line, which is the one a
  * structure shows until the parent is checked out: the working copy carries
- * its own, found by what a line is known by, its child's master included.
+ * its own, found by what a line is known by, its child's master included. Its
+ * parent comes with it, for the write to hold.
  */
 export async function requireWritableLine(
   target: StructureTarget,
   lineId: string,
   userId: string,
-): Promise<Line> {
+): Promise<{ line: Line; parent: JudgedContent }> {
   const [named] = await db
     .select({ line: itemRelationships, parent: items })
     .from(itemRelationships)
@@ -307,8 +316,9 @@ export async function requireWritableLine(
     )
   if (!named) throw new NotFoundError('ItemRelationship', lineId)
 
-  const parent = await requireWritableRow(target, named.parent, userId)
-  if (parent.id === named.parent.id) return named.line
+  const judged = await requireWritableRow(target, named.parent, userId)
+  const { item: parent } = judged
+  if (parent.id === named.parent.id) return { line: named.line, parent: judged }
 
   const lines = await db
     .select({ line: itemRelationships, childMasterId: items.masterId })
@@ -340,7 +350,7 @@ export async function requireWritableLine(
       { itemId: parent.id, branchId: target.branch.id },
     )
   }
-  return match.line
+  return { line: match.line, parent: judged }
 }
 
 /**
@@ -363,20 +373,23 @@ export async function setInDesignStructure(
     throw new ValidationError('Item does not belong to this design')
   }
 
-  let row = item
-  if (input.branchId) {
-    const target = await resolveStructureTarget(input.designId, input.branchId)
-    row = await requireWritableRow(target, item, userId)
-  } else {
-    await requireRowEditable(input.designId, item, userId)
-  }
+  const judged = input.branchId
+    ? await requireWritableRow(
+        await resolveStructureTarget(input.designId, input.branchId),
+        item,
+        userId,
+      )
+    : await requireRowEditable(input.designId, item, userId)
 
-  await db
-    .update(items)
-    .set({
-      inDesignStructure: input.inDesignStructure,
-      modifiedBy: userId,
-      modifiedAt: new Date(),
-    })
-    .where(eq(items.id, row.id))
+  await db.transaction(async (tx) => {
+    await holdContent(tx, [judged])
+    await tx
+      .update(items)
+      .set({
+        inDesignStructure: input.inDesignStructure,
+        modifiedBy: userId,
+        modifiedAt: new Date(),
+      })
+      .where(eq(items.id, judged.item.id))
+  })
 }

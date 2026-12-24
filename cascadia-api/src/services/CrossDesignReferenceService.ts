@@ -15,6 +15,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../errors'
+import { holdBranch } from '../items/hold-content'
 import { takeFirst } from '@/db/take-first'
 
 /**
@@ -75,10 +76,11 @@ export class CrossDesignReferenceService {
    * Answers the branch the reference is written on, `null` for main: main's
    * references carry no branch, whether the caller names main or nothing.
    *
-   * BranchService is reached lazily: its workspace discards import this
-   * service, and a static import back would close a cycle. Resolved at call
-   * time, as CheckoutService reaches ChangeOrderService. The same goes for
-   * branch protection below, which reads BranchService.
+   * Structure writes are reached lazily: they import BranchService, whose
+   * workspace discards import this service, and a static import back would
+   * close a cycle. Resolved at call time, as CheckoutService reaches
+   * ChangeOrderService. The same goes for branch protection below, which reads
+   * BranchService.
    */
   private static async requireOpenBranch(
     branchId: string | null | undefined,
@@ -86,8 +88,7 @@ export class CrossDesignReferenceService {
     tx: TransactionClient,
   ): Promise<string | null> {
     if (!branchId) return null
-    const { BranchService } = await import('./BranchService')
-    const branch = await BranchService.getByIdForUpdate(branchId, tx)
+    const branch = await holdBranch(tx, branchId)
     if (!branch) {
       throw new NotFoundError('Branch', branchId, { operation })
     }

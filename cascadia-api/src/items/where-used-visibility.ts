@@ -2,7 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ImpactAssessmentService } from './services/ImpactAssessmentService'
-import type { WhereUsedNode } from './services/ImpactAssessmentService'
+import type {
+  CrossDesignImpact,
+  WhereUsedNode,
+} from './services/ImpactAssessmentService'
 import { AccessControlService } from '@/auth/AccessControlService'
 
 /**
@@ -43,5 +46,30 @@ export async function findWhereUsedForViewer(
       path: node.path.filter((masterId) => !withheld.has(masterId)),
     })),
     hasRestricted: withheld.size > 0,
+  }
+}
+
+/**
+ * The other designs a change reaches, as one reader of its impact report may
+ * see them. The report is one per change order and judges the change against
+ * every design; a design holding a copy of the part need not be linked to the
+ * change order, so reaching all of that says nothing about this one.
+ */
+export async function crossDesignImpactsForViewer(
+  impacts: Array<CrossDesignImpact>,
+  userId: string,
+): Promise<{
+  crossDesignImpacts: Array<CrossDesignImpact>
+  hasRestricted: boolean
+}> {
+  const readableIds = await AccessControlService.getAccessibleDesignIds(userId)
+  if (readableIds === null) {
+    return { crossDesignImpacts: impacts, hasRestricted: false }
+  }
+  const readable = new Set(readableIds)
+  const shown = impacts.filter((impact) => readable.has(impact.designId))
+  return {
+    crossDesignImpacts: shown,
+    hasRestricted: shown.length < impacts.length,
   }
 }

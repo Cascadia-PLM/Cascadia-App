@@ -9,6 +9,7 @@ import { markConflictReviewedRequestSchema } from '@cascadia/commons/services/ty
 import { tagged } from '../adapter'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
 import type { SessionUser } from '@/auth/session'
+import type { CrossDesignImpact } from '@/items/services/ImpactAssessmentService'
 import { db } from '@/db'
 import { items } from '@/db/schema'
 import { assertItemsModuleVisible } from '@/modules/visibility'
@@ -23,6 +24,7 @@ import {
   findConflictForViewer,
   releasePreviewForViewer,
 } from '@/items/change-order-visibility'
+import { crossDesignImpactsForViewer } from '@/items/where-used-visibility'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
@@ -498,6 +500,8 @@ app.post(
         permission: ['change_orders', 'update'],
         openapi: {
           summary: 'Add one or more affected items to a change order',
+          description:
+            'Also links the designs that hold usage copies of an item that is not a first release, as far as the caller and the creator of the change order may open them. `hasRestricted` says that others were left out.',
         },
         access: ({ params, user }) =>
           requireChangeOrderAccess(user.id, params.id),
@@ -531,6 +535,12 @@ app.post(
           ),
         )
 
+        const usagesLeftOut = () =>
+          ChangeOrderService.leavesOutUsages(
+            id,
+            entries.flatMap((entry) => entry.affectedItemId ?? []),
+          )
+
         if ('items' in data) {
           const affectedItems = await ChangeOrderService.addAffectedItemsBatch(
             id,
@@ -538,7 +548,10 @@ app.post(
             user.id,
           )
 
-          return created({ affectedItems })
+          return created({
+            affectedItems,
+            hasRestricted: await usagesLeftOut(),
+          })
         }
 
         const affectedItem = await ChangeOrderService.addAffectedItem(
@@ -547,7 +560,7 @@ app.post(
           user.id,
         )
 
-        return created({ affectedItem })
+        return created({ affectedItem, hasRestricted: await usagesLeftOut() })
       },
     ),
   ),
@@ -1088,7 +1101,12 @@ app.post(
           user.id,
         )
 
-        return created(result)
+        return created({
+          ...result,
+          hasRestricted: await ChangeOrderService.leavesOutUsages(params.id, [
+            itemId,
+          ]),
+        })
       },
     ),
   ),
@@ -1328,6 +1346,7 @@ app.get(
         // Flatten reportData so it matches the ImpactAnalysis shape
         const reportData = impactReport.reportData as {
           summary?: { totalImpactedItems?: number; maxDepth?: number }
+          crossDesignImpacts?: Array<CrossDesignImpact>
           [key: string]: unknown
         }
         return {
@@ -1335,6 +1354,10 @@ app.get(
             ...impactReport,
             reportData: {
               ...reportData,
+              ...(await crossDesignImpactsForViewer(
+                reportData.crossDesignImpacts ?? [],
+                user.id,
+              )),
               totalImpactedItems:
                 reportData.summary?.totalImpactedItems ??
                 impactReport.totalImpactedItems,
@@ -1373,13 +1396,21 @@ app.post(
         access: ({ params, user }) =>
           requireWholeChangeOrder(user.id, params.id),
       },
-      async ({ params, body: options }) => {
+      async ({ params, body: options, user }) => {
         const impactAnalysis = await ImpactAssessmentService.analyzeImpact(
           params.id,
           options,
         )
 
-        return { impactAnalysis }
+        return {
+          impactAnalysis: {
+            ...impactAnalysis,
+            ...(await crossDesignImpactsForViewer(
+              impactAnalysis.crossDesignImpacts,
+              user.id,
+            )),
+          },
+        }
       },
     ),
   ),

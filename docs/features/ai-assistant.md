@@ -332,6 +332,8 @@ Create a new Engineering Change Order. Change types come from
 3. Adds specified designs (creating ECO branches)
 4. Adds specified affected items with appropriate change actions (`revise` for Released items, `release` for Draft items)
 
+`hasRestricted` in the answer says that some designs holding usage copies of an affected item were not linked, because the user or the creator of the change order cannot open them.
+
 ### affirm_link
 
 Record that a trace link's claim still holds for the versions its two ends currently name, which clears its suspect flag. Affirming is a review record, not an edit of the link: it changes nothing the link says and needs no change order, even on released items. Charges `update` on the source item's own type, like `POST /api/v1/relationships/{id}/affirm`. The preview names the claim and why it is suspect; the assistant is told to affirm only once the user has judged the claim still true, never to silence a flag.

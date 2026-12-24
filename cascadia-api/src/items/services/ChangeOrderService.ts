@@ -10,6 +10,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  ne,
   or,
   sql,
 } from 'drizzle-orm'
@@ -466,12 +467,17 @@ export class ChangeOrderService {
     item: AffectedItemInput,
     userId: string,
     outerTx?: TransactionClient,
+    unnamedReach?: (designId: string) => boolean,
   ): Promise<AffectedItem> {
     const workflowInstance = await this.assertScopeOpen(
       changeOrderId,
       'add affected items',
       outerTx,
     )
+    // Resolved before the transaction, which must not wait for a second
+    // connection
+    const mayLink =
+      unnamedReach ?? (await this.unnamedDesignReach(changeOrderId, userId))
 
     // Everything from here writes (design association, ECO branch, working
     // copy, the affected-item row itself) — one transaction, so a failure
@@ -554,6 +560,7 @@ export class ChangeOrderService {
                 designId: affectedItem.designId ?? null,
                 usageOf: affectedItem.usageOf ?? null,
               },
+              mayLink,
               userId,
               tx,
             )
@@ -687,6 +694,7 @@ export class ChangeOrderService {
     userId: string,
     outerTx?: TransactionClient,
   ): Promise<Array<AffectedItem>> {
+    const mayLink = await this.unnamedDesignReach(changeOrderId, userId)
     return withTx(outerTx, async (tx) => {
       const results: Array<AffectedItem> = []
 
@@ -713,7 +721,7 @@ export class ChangeOrderService {
         }
 
         results.push(
-          await this.addAffectedItem(changeOrderId, item, userId, tx),
+          await this.addAffectedItem(changeOrderId, item, userId, tx, mayLink),
         )
       }
 
@@ -852,19 +860,16 @@ export class ChangeOrderService {
   }
 
   /**
-   * Auto-associate all designs containing usage copies of the given item.
-   * This ensures cross-design references are visible in the ECO's Affected Items tab.
+   * The other designs holding this item's definition or a usage copy of it.
    */
-  private static async associateRelatedDesigns(
-    changeOrderId: string,
+  private static async designsSharingDefinition(
     affectedItem: {
       id: string
       designId: string | null
       usageOf: string | null
     },
-    userId: string,
     tx?: TransactionClient,
-  ): Promise<void> {
+  ): Promise<Array<string>> {
     // Determine the definition item ID:
     // Usage copy (has usageOf) → definition is usageOf
     // Definition (no usageOf) → definition is its own id
@@ -885,17 +890,92 @@ export class ChangeOrderService {
           notDeleted(),
         ),
       )
+    return relatedDesigns.flatMap((row) => row.designId ?? [])
+  }
 
-    for (const row of relatedDesigns) {
-      if (row.designId) {
-        await this.ensureDesignAssociation(
-          changeOrderId,
-          row.designId,
-          userId,
-          tx,
-        )
+  /**
+   * Which designs may be linked to a change order that nobody named for it.
+   *
+   * Submitting, releasing or cancelling takes access to every linked design.
+   * So one that came along by itself is linked only when the person adding the
+   * item and the creator of the change order can both open it: it must not put
+   * the change order out of their hands.
+   */
+  private static async unnamedDesignReach(
+    changeOrderId: string,
+    userId: string,
+  ): Promise<(designId: string) => boolean> {
+    const changeOrder = await ItemService.findById(changeOrderId)
+    const people = new Set([userId, changeOrder?.createdBy ?? userId])
+    const reaches = await Promise.all(
+      [...people].map((person) => this.designReach(person)),
+    )
+    return (designId) => reaches.every((mayOpen) => mayOpen(designId))
+  }
+
+  /**
+   * Auto-associate the designs containing usage copies of the given item, so
+   * the ECO shows in them and its Affected Items tab shows the reach. Those
+   * that `mayLink` refuses are left out, and `leavesOutUsages` says so.
+   *
+   * The release loses nothing by it. It changes no usage copy: a copy goes on
+   * naming the version of the definition it was made from, in a linked design
+   * as in any other.
+   */
+  private static async associateRelatedDesigns(
+    changeOrderId: string,
+    affectedItem: {
+      id: string
+      designId: string | null
+      usageOf: string | null
+    },
+    mayLink: (designId: string) => boolean,
+    userId: string,
+    tx?: TransactionClient,
+  ): Promise<void> {
+    const relatedDesigns = await this.designsSharingDefinition(affectedItem, tx)
+    for (const designId of relatedDesigns) {
+      if (mayLink(designId)) {
+        await this.ensureDesignAssociation(changeOrderId, designId, userId, tx)
       }
     }
+  }
+
+  /**
+   * Whether putting these items on the change order left out a design that
+   * holds usage copies of one. A yes or no and never which design: the reader
+   * may have no access to it. A `release` links none of them by design, and
+   * says nothing.
+   */
+  static async leavesOutUsages(
+    changeOrderId: string,
+    itemIds: Array<string>,
+  ): Promise<boolean> {
+    if (itemIds.length === 0) return false
+    const [added, linked] = await Promise.all([
+      db
+        .select({
+          id: items.id,
+          designId: items.designId,
+          usageOf: items.usageOf,
+        })
+        .from(changeOrderAffectedItems)
+        .innerJoin(items, eq(items.id, changeOrderAffectedItems.affectedItemId))
+        .where(
+          and(
+            eq(changeOrderAffectedItems.changeOrderId, changeOrderId),
+            ne(changeOrderAffectedItems.changeAction, 'release'),
+            inArray(items.id, itemIds),
+          ),
+        ),
+      this.getChangeOrderDesigns(changeOrderId),
+    ])
+    const included = new Set(linked.map((design) => design.designId))
+    for (const item of added) {
+      const related = await this.designsSharingDefinition(item)
+      if (related.some((designId) => !included.has(designId))) return true
+    }
+    return false
   }
 
   /**

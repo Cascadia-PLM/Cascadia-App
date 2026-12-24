@@ -180,7 +180,7 @@ The signature integration feature. Parametric blocks link to a specific attribut
 
 The `ParametricResolutionService` handles resolution. For single blocks, it queries one part. For full work instruction rendering, `resolveAllSteps()` batch-queries all referenced parts in a single database call for efficiency.
 
-When a part cannot be found, the resolution returns `{ value: null, available: false }` and the UI falls back to the `fallbackValue` string.
+When a part cannot be found, or the person reading cannot open it, the resolution returns `{ value: null, available: false }` and the UI falls back to the `fallbackValue` string.
 
 ### Data Field Blocks
 
@@ -359,6 +359,7 @@ Adding a template to a traveler (by hand, or via **populate**, which walks the o
 
 - Editing the template never changes travelers already on the floor.
 - Deleting the template nulls the provenance FK; the line keeps executing from its snapshot.
+- Whoever adds or re-freezes a line has to be able to open the template and the line's part. **Populate** leaves the others out and says that it did.
 - A line can be explicitly **re-frozen** from its template (`refresh`) -- but only until its first execution. After that the line is a manufacturing record, not a plan.
 - Parametric blocks in the snapshot still resolve **live** against current part data -- the snapshot freezes the procedure, not the engineering values it points at.
 

@@ -9,6 +9,7 @@ import type {
 } from '@/items/types/work-order'
 import type { InstructionSnapshot } from '@/db/schema/work-orders'
 import type { TransactionClient } from '@/db'
+import { openableItems } from '@/auth/access'
 import { LifecycleService } from '@/services/LifecycleService'
 import { db } from '@/db'
 import { itemRelationships, items } from '@/db/schema'
@@ -210,6 +211,11 @@ export class WorkOrderInstructionService {
    * and instantiate every template attached to any part in the tree,
    * deepest parts first (children are built before their assembly).
    * Idempotent per (template, part) — lines added by hand are respected.
+   *
+   * A line is a full copy of its template that everyone who opens the order
+   * reads, so only templates and parts this user can open are taken. That
+   * others were left out is said (`hasRestricted`), or the traveler would
+   * look complete.
    */
   static async populate(workOrderId: string, userId: string) {
     const wo = await getWorkOrder(workOrderId)
@@ -243,7 +249,7 @@ export class WorkOrderInstructionService {
     }
 
     const partIds = Array.from(depthByPart.keys())
-    const attachments = await db
+    const attached = await db
       .select({
         workInstructionId: workInstructionPartAttachments.workInstructionId,
         partId: workInstructionPartAttachments.partId,
@@ -251,6 +257,19 @@ export class WorkOrderInstructionService {
       })
       .from(workInstructionPartAttachments)
       .where(inArray(workInstructionPartAttachments.partId, partIds))
+    const named = new Set(
+      attached.flatMap((att) => [att.workInstructionId, att.partId]),
+    )
+    const openable = await openableItems(
+      userId,
+      await db
+        .select()
+        .from(items)
+        .where(inArray(items.id, [...named])),
+    )
+    const attachments = attached.filter(
+      (att) => openable.has(att.workInstructionId) && openable.has(att.partId),
+    )
 
     const existing = await db
       .select({
@@ -282,7 +301,11 @@ export class WorkOrderInstructionService {
         ),
       )
     }
-    return { created, skipped: attachments.length - toCreate.length }
+    return {
+      created,
+      skipped: attachments.length - toCreate.length,
+      hasRestricted: attachments.length < attached.length,
+    }
   }
 
   /** Per-line execution tallies for a set of lines. */

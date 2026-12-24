@@ -3,6 +3,7 @@
 
 import { eq, inArray } from 'drizzle-orm'
 import type { StepContentBlock } from '@/db/schema/manufacturing'
+import { openableItems } from '@/auth/access'
 import { db } from '@/db'
 import { items, parts } from '@/db/schema'
 import { workInstructionSteps } from '@/db/schema/manufacturing'
@@ -53,11 +54,18 @@ function renderAttributeValue(
   return { resolvable: false }
 }
 
+/**
+ * A block names a part by its id, and whoever wrote the step is not whoever
+ * reads it. A part the reader cannot open is therefore `available: false`,
+ * the answer for a part that is not there, wherever the step is stored: a
+ * template, a traveler line's snapshot, a copy inherited into an MBOM.
+ */
 export class ParametricResolutionService {
   /**
    * Resolve a single parametric block value
    */
   static async resolveParametricBlock(
+    userId: string,
     partId: string,
     attributePath: string,
   ): Promise<ResolvedValue> {
@@ -76,6 +84,9 @@ export class ParametricResolutionService {
     }
 
     const { item, part } = result[0]
+    if (!(await openableItems(userId, [item])).has(item.id)) {
+      return { value: null, available: false }
+    }
 
     return this.extractValue(item, part, attributePath)
   }
@@ -85,6 +96,7 @@ export class ParametricResolutionService {
    * Batches part queries for efficiency.
    */
   static async resolveAllSteps(
+    userId: string,
     wiId: string,
   ): Promise<Record<string, ResolvedValue>> {
     const steps = await db
@@ -92,7 +104,7 @@ export class ParametricResolutionService {
       .from(workInstructionSteps)
       .where(eq(workInstructionSteps.workInstructionId, wiId))
 
-    return this.resolveSteps(steps)
+    return this.resolveSteps(userId, steps)
   }
 
   /**
@@ -102,6 +114,7 @@ export class ParametricResolutionService {
    * freezes the procedure, not the engineering data it points at.
    */
   static async resolveSteps(
+    userId: string,
     steps: Array<{ content: unknown }>,
   ): Promise<Record<string, ResolvedValue>> {
     // Collect all unique partId + attributePath pairs
@@ -151,8 +164,12 @@ export class ParametricResolutionService {
         part: (typeof partResults)[0]['part']
       }
     >()
+    const openable = await openableItems(
+      userId,
+      partResults.map((row) => row.item),
+    )
     for (const row of partResults) {
-      partMap.set(row.item.id, row)
+      if (openable.has(row.item.id)) partMap.set(row.item.id, row)
     }
 
     // Resolve each key

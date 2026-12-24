@@ -84,6 +84,8 @@ export function createPhysicalPartEvidenceRoutes(
         },
         async ({ body: { requirementId, note }, params, user }) => {
           await requirePhysicalPartAccess(user.id, params.id)
+          // Evidence is written onto the requirement, and read back from it
+          await requireItemAccess(user.id, requirementId)
           const link = await EvidenceService.addEvidence(
             params.id,
             requirementId,

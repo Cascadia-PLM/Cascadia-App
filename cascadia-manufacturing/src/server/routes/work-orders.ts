@@ -25,11 +25,15 @@ import {
   produceUnitsSchema,
 } from '@/services/WorkOrderMaterialService'
 import { QualificationService } from '@/services/QualificationService'
-import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
-import { requireItemAccess } from '@/auth/access'
+import { requireItemsAccess, requirePartMasterAccess } from '@/auth/access'
+import {
+  requireNamedReach,
+  requireNamedReachOnItem,
+} from '@/auth/item-body-gates'
 import { requireWorkOrderAccess } from '@/auth/manufacturing-access'
 
 /** Step data or progress for a run in flight; either half may be sent alone. */
@@ -66,48 +70,6 @@ const signOffSchema = z
   })
 
 const adapt = tagged('Work Orders')
-
-/**
- * Refuse a work order whose part and whose program name different programs.
- *
- * The two instance gates below pass independently, and a caller who
- * legitimately reaches both programs satisfies both at once — the row that
- * results is a standing bridge between them. Every member of the program named
- * then reads the other program's part number, name and revision back through
- * `GET /work-orders/:id`, and `POST /:id/instructions/populate` walks that
- * part's BOM and copies its work-instruction snapshots into a traveler they
- * read through `GET /:id/instructions`. Creation already establishes this
- * agreement whenever the body omits the program, by deriving it from the part
- * (`WorkOrderService.deriveProgramId`); this is the same invariant on the path
- * that supplies one.
- *
- * A part whose design has no program — Standard Library, unassigned — derives
- * `null` and is deliberately exempt. Building a library part from any program
- * is the one legitimate mixed case, and it is the asymmetry the derivation
- * already encodes.
- *
- * The derived program is not named in the error. It is the one value here the
- * caller did not supply, and on an update it can come from a part they cannot
- * reach; the field names are enough to act on.
- */
-async function requirePartAndProgramAgree(
-  partId: string,
-  programId: string,
-): Promise<void> {
-  const derived = await WorkOrderService.deriveProgramId(partId)
-  if (derived !== null && derived !== programId) {
-    throw new ValidationError(
-      'The part belongs to a different program than the one given',
-      [
-        {
-          field: 'programId',
-          message:
-            'A work order must be filed in the program that owns the part it builds',
-        },
-      ],
-    )
-  }
-}
 
 const app = new Hono()
 
@@ -170,27 +132,10 @@ app.post(
         // holding `work_orders:create` turns a part id into readable part
         // identity in another program. It is also what stops the derivation
         // below from parking the order in a program the caller cannot open —
-        // the `programId` gate only inspects a program the body names, and
-        // creation derives one from the part when the body names none.
-        if (body.partId) await requireItemAccess(user.id, body.partId)
-
-        // Filing into a program is a program-scoped write — the same check the
-        // list makes for a `?programId=` filter. Without it a caller could
-        // park an order in a program they cannot open, and would then not be
-        // able to read back what they had just created.
-        if (
-          body.programId &&
-          !(await AccessControlService.canAccessProgram(
-            user.id,
-            body.programId,
-          ))
-        ) {
-          throw new PermissionDeniedError('program work orders', 'create')
-        }
-
-        if (body.partId && body.programId) {
-          await requirePartAndProgramAgree(body.partId, body.programId)
-        }
+        // the gate on `programId` only inspects a program the body names, and
+        // creation derives one from the part when the body names none. See
+        // `manufacturing-body-gates` for what is asked of each field.
+        await requireNamedReach(user.id, 'WorkOrder', body)
 
         const workOrder = await WorkOrderService.create(body, user.id)
 
@@ -236,42 +181,9 @@ app.put(
         ignoreKeys: () => itemReadEchoFields('WorkOrder'),
       },
       async ({ params, body, user }) => {
-        // Repointing the order at another part is a read of that part, exactly
-        // as it is on create — and the sharper case, because the `access` gate
-        // above already answered "yes" for the row itself, so nothing else
-        // here looks at what the new `partId` names.
-        if (body.partId) await requireItemAccess(user.id, body.partId)
-
-        // Reassignment is a write into the destination program too: the
-        // `access` gate above answered for the program the order is in now,
-        // not the one it is being moved to.
-        if (
-          body.programId &&
-          !(await AccessControlService.canAccessProgram(
-            user.id,
-            body.programId,
-          ))
-        ) {
-          throw new PermissionDeniedError('program work orders', 'update')
-        }
-
-        // Either half of the pair can be moved on its own, so the agreement is
-        // checked against the row as it will be, not as it was sent. Only an
-        // edit that touches one of them is measured: a row that already
-        // disagrees predates this rule, and making its quantity uneditable
-        // would take the repair away from the administrator who has to do it.
-        if (body.partId !== undefined || body.programId !== undefined) {
-          // `access:` above discards its return value; this is the same query
-          // it just ran, which handler.ts blesses re-running for the row.
-          const current = await requireWorkOrderAccess(user.id, params.id)
-          const partId =
-            body.partId === undefined ? current.partId : body.partId
-          const programId =
-            body.programId === undefined ? current.programId : body.programId
-          if (partId && programId) {
-            await requirePartAndProgramAgree(partId, programId)
-          }
-        }
+        // The `access` gate above answered for the order as it is now, not for
+        // the part it is being pointed at or the program it is being moved to.
+        await requireNamedReachOnItem(user.id, params.id, body)
 
         const workOrder = await WorkOrderService.update(
           params.id,
@@ -342,6 +254,12 @@ app.post(
       },
       async ({ body: input, params, user }) => {
         await requireWorkOrderAccess(user.id, params.id)
+        // The line is a full copy of the instruction and shows the part, for
+        // everyone who can open the order
+        await requireItemsAccess(user.id, [
+          input.workInstructionId,
+          ...(input.partId ? [input.partId] : []),
+        ])
         const instruction = await WorkOrderInstructionService.instantiate(
           params.id,
           input,
@@ -367,6 +285,8 @@ app.post(
         openapi: {
           summary:
             "Populate the traveler from templates attached to the order's part and its BOM tree",
+          description:
+            'Instructions the caller cannot open are left out. `hasRestricted` says that there were some, never how many or which.',
         },
       },
       async ({ params, user }) => {
@@ -378,6 +298,7 @@ app.post(
         return {
           created: result.created,
           skipped: result.skipped,
+          hasRestricted: result.hasRestricted,
         }
       },
     ),
@@ -516,6 +437,14 @@ app.post(
       },
       async ({ params, user }) => {
         await requireWorkOrderAccess(user.id, params.id)
+        // Reading the template again is opening it again
+        const line = await WorkOrderInstructionService.getLineRow(
+          params.id,
+          params.instructionId,
+        )
+        if (line.workInstructionId) {
+          await requireItemsAccess(user.id, [line.workInstructionId])
+        }
         const instruction = await WorkOrderInstructionService.refreshSnapshot(
           params.id,
           params.instructionId,
@@ -563,6 +492,7 @@ app.get(
           params.instructionId,
         )
         const resolved = await ParametricResolutionService.resolveSteps(
+          user.id,
           line.snapshot.steps,
         )
         return { resolved }
@@ -957,6 +887,7 @@ app.post(
       },
       async ({ body: input, params, user }) => {
         await requireWorkOrderAccess(user.id, params.id)
+        await requirePartMasterAccess(user.id, input.partMasterId)
         const materials = await WorkOrderMaterialService.consume(
           params.id,
           input,

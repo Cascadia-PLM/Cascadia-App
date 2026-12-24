@@ -24,6 +24,7 @@ import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { workInstructionUpdateSchema } from '@/manufacturing/api-schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import { db } from '@/db'
 import { takeFirst } from '@/db/take-first'
 import { branchItems, branches, items } from '@/db/schema'
@@ -244,6 +245,7 @@ app.put(
         ignoreKeys: () => itemReadEchoFields('WorkInstruction'),
       },
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         // The schema permits `null` where the column is nullable, which the
         // WorkInstruction interface spells as an absent optional; both the
         // service and the type handler read null as "clear the column".
@@ -952,6 +954,7 @@ app.get(
         }
 
         const resolved = await ParametricResolutionService.resolveAllSteps(
+          user.id,
           params.id,
         )
 

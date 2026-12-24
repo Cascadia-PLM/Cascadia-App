@@ -576,6 +576,20 @@ describe('an item main changed in the very row a branch started from', () => {
       },
     )
 
+    it('asks about what is written to the released revision as well', async () => {
+      await releaseElsewhere({ name: 'PLATE, released' })
+      const revision = await s.onMain('PLATE')
+      const of = await s.order('The next revision')
+      await ChangeOrderService.addAffectedItem(
+        of.id,
+        { affectedItemId: revision, changeAction: 'revise' },
+        s.user.id,
+      )
+      expect(await questions(of)).toEqual([])
+      await unrecorded(revision, 'by main')
+      expect(await questions(of)).toEqual(['field_conflict', 'description'])
+    })
+
     it('is no question where main only released it', async () => {
       await save({ description: 'by the branch', weight: '8.5' })
       await save({ description: 'by the branch, again' })

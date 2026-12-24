@@ -88,8 +88,10 @@ export async function changesInPlace(
   const released = ofMain.find((version) => version.mergedFrom !== null)?.at
   const from = Math.max(taken?.getTime() ?? 0, released?.getTime() ?? 0)
   const since = ofMain.filter((version) => version.at.getTime() > from)
+  // A release dates the row as well, a moment after its own commit
   const writtenTo =
-    !released && (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
+    from > (released?.getTime() ?? 0) &&
+    (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
   if (since.length === 0 && !writtenTo) return null
 
   const changes = await client

@@ -15,8 +15,10 @@ import {
   ValidationError,
 } from '../../errors'
 import { requireItemAccess } from '../../auth/access'
+import { holdContent } from '../../items/hold-content'
 import { VersionResolver } from '../../services/VersionResolver'
 import type { TransactionClient } from '../../db'
+import type { JudgedContent } from '../../items/hold-content'
 import type {
   CadFileStructure,
   CadFileStructureIssue,
@@ -191,6 +193,8 @@ export class FileStructureService {
     fileId: string
     snapshot: CadFileStructure
     userId: string
+    /** What the caller's edit gate judged; see `holdContent`. */
+    judged?: JudgedContent
   }): Promise<CadFileStructure> {
     const { fileId, snapshot, userId } = args
 
@@ -205,6 +209,7 @@ export class FileStructureService {
     const readable = await this.readableReferenceItemIds(snapshot, userId)
 
     return db.transaction(async (tx) => {
+      await holdContent(tx, [args.judged])
       // Lock the file row: a concurrent check-in updates this same row when it
       // demotes the old version, so the latest/native checks and the upsert
       // are serialised against it. If this transaction wins, the snapshot

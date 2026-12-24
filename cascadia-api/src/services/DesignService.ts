@@ -697,7 +697,9 @@ export class DesignService {
       })
       .from(designs)
       .where(eq(designs.id, judged.id))
-      .for('update')
+      // Not the stronger `update`: that waits for everyone creating an item in
+      // the design, and is not granted while colleagues go on doing so
+      .for('no key update')
     if (
       current?.programId !== judged.programId ||
       current.parentDesignId !== judged.parentDesignId

@@ -25,10 +25,14 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import { BranchService } from './BranchService'
+import { CheckoutService } from './CheckoutService'
+import { CommitService } from './CommitService'
+import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { UsageService } from './UsageService'
 import type { Part } from '@cascadia/commons/items/types/part'
@@ -44,7 +48,7 @@ import {
   itemRelationships,
   items,
 } from '@/db/schema'
-import { AlreadyExistsError, AppError } from '@/errors'
+import { AlreadyExistsError, AppError, ConflictError } from '@/errors'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
@@ -60,7 +64,9 @@ describe('UsageService — copies that meet another request', () => {
   let userId: string
   let targetId: string
   let mainBranchId: string
+  let familyId: string // … of the same program
   let source: { id: string; itemNumber: string }
+  let childId: string // … under it
   let ownPart: { id: string; itemNumber: string } // a draft of the target's own
   let changeOrder: { id: string; branchId: string }
 
@@ -73,6 +79,7 @@ describe('UsageService — copies that meet another request', () => {
   })
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     for (const letGo of held.splice(0)) await letGo()
     await concurrent.cleanup()
   })
@@ -97,6 +104,18 @@ describe('UsageService — copies that meet another request', () => {
     ownPart = await part(targetId, 'Own part')
     source = await part(scope.designId, 'Assembly')
     const child = await part(scope.designId, 'Child')
+    childId = child.id
+    const family = await DesignService.create(
+      {
+        programId: scope.programId,
+        name: 'Family',
+        code: `${target.code}-F`,
+        designType: 'Family',
+      },
+      userId,
+    )
+    concurrent.trackDesign(family.id)
+    familyId = family.id
     await concurrent.db.insert(itemRelationships).values({
       sourceId: source.id,
       targetId: child.id,
@@ -320,6 +339,158 @@ describe('UsageService — copies that meet another request', () => {
           listed: found.listed.map((row) => row.id).sort(),
         })
         expect(ids(await traces())).toEqual(ids(before))
+      },
+    )
+
+    it('refuses, and leaves the line as it is, when somebody points it elsewhere', async () => {
+      const [line] = await concurrent.db
+        .insert(itemRelationships)
+        .values({
+          sourceId: ownPart.id,
+          targetId: source.id,
+          relationshipType: 'BOM',
+          quantity: '1',
+          createdBy: userId,
+          modifiedBy: userId,
+        })
+        .returning()
+      const elsewhere = await part(targetId, 'Put in its place')
+
+      let pulling: Promise<unknown> = Promise.resolve()
+      await concurrent.db.transaction(async (tx) => {
+        await lockBranchRow(mainBranchId)(tx)
+        pulling = UsageService.pullInChain(
+          {
+            designId: targetId,
+            itemIds: [source.id],
+            parentLineId: line!.id,
+          },
+          userId,
+        ).then(
+          () => null,
+          (error: unknown) => error,
+        )
+        await standingAt(await backendOf(tx), 1)
+        await tx
+          .update(itemRelationships)
+          .set({ targetId: elsewhere.id })
+          .where(eq(itemRelationships.id, line!.id))
+      })
+
+      expect(await pulling).toBeInstanceOf(ConflictError)
+      const [after] = await concurrent.db
+        .select({ targetId: itemRelationships.targetId })
+        .from(itemRelationships)
+        .where(eq(itemRelationships.id, line!.id))
+      expect(after!.targetId).toBe(elsewhere.id)
+      expect((await traces()).copies).toHaveLength(0)
+    })
+  })
+
+  // --------------------------------------------------------------------------
+
+  describe('beside colleagues who work in the same design', () => {
+    /** What everyone holds who is adding an item to the design. */
+    const addAnItem = (tx: TransactionClient) =>
+      Promise.all([
+        tx
+          .select({ id: designs.id })
+          .from(designs)
+          .where(eq(designs.id, targetId))
+          .for('key share'),
+        tx
+          .select({ id: branches.id })
+          .from(branches)
+          .where(eq(branches.designId, targetId))
+          .for('key share'),
+      ])
+
+    it.each<[string, () => Promise<unknown>]>([
+      ['a copy into main', () => copy()],
+      ['a copy into a change order', () => copy(changeOrder.branchId)],
+      [
+        'a reference',
+        () =>
+          CrossDesignReferenceService.createReference(
+            { referencingDesignId: targetId, referencedItemId: source.id },
+            userId,
+          ),
+      ],
+      [
+        'a reference on a change order',
+        () =>
+          CrossDesignReferenceService.createReference(
+            {
+              referencingDesignId: targetId,
+              referencedItemId: source.id,
+              branchId: changeOrder.branchId,
+            },
+            userId,
+          ),
+      ],
+      [
+        'a move into a family',
+        () =>
+          DesignService.update(targetId, { parentDesignId: familyId }, userId),
+      ],
+    ])('%s does not wait until nobody adds an item', async (_what, write) => {
+      const holder = await hold(addAnItem)
+
+      const outcome = await Promise.race([
+        write().then(() => 'written'),
+        standingAt(holder.pid, 1).then(
+          () => 'waits',
+          () => 'never waited',
+        ),
+      ])
+
+      expect(outcome).toBe('written')
+    })
+
+    it.each(['main', 'branch'] as const)(
+      'lets a save of a part it nests through: %s',
+      async (where) => {
+        // The design has the child already, at the top; the copy nests it
+        const branchId = where === 'main' ? undefined : changeOrder.branchId
+        const { items: copies } = await UsageService.createUsageSubtree(
+          { rootItemId: childId, targetDesignId: targetId, branchId },
+          userId,
+        )
+        const there = copies[0]!
+        if (branchId) {
+          await CheckoutService.checkout(
+            { branchId, itemMasterId: there.masterId },
+            userId,
+          )
+        }
+
+        // The save has the part and stands before its commit, which takes the
+        // branch, when the copy comes
+        const commit = CommitService.create.bind(CommitService)
+        let goOn: () => void = () => {}
+        const mayGoOn = new Promise<void>((resolve) => (goOn = resolve))
+        held.push(() => Promise.resolve(goOn()))
+        let stopped: (pid: number) => void = () => {}
+        const standing = new Promise<number>((resolve) => (stopped = resolve))
+        vi.spyOn(CommitService, 'create').mockImplementationOnce(
+          async (...args) => {
+            stopped(await backendOf(args[2]!))
+            await mayGoOn
+            return commit(...args)
+          },
+        )
+        const saving = ItemService.update(there.id, { name: 'Saved' }, userId)
+        const pid = await standing
+        const copying = copy(branchId)
+        await Promise.race([copying, standingAt(pid, 1)])
+        goOn()
+        await Promise.all([saving, copying])
+
+        const [row] = await concurrent.db
+          .select({ name: items.name, atTheTop: items.inDesignStructure })
+          .from(items)
+          .where(eq(items.id, there.id))
+        expect(row).toEqual({ name: 'Saved', atTheTop: false })
       },
     )
   })

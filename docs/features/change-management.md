@@ -694,7 +694,9 @@ For each `change_order_designs` record with a branch:
 
 3. **Merge branch to main** via `mergeBranchToMain()`, running in a serializable transaction:
 
-   First, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). Then, for each remaining changed `branch_items` record:
+   It begins by holding every item it is going to release, and reads what the branch changed only then. A save, a line or a file that was accepted before that is part of the release. One that comes later waits, and is refused with `409`, because its item has been released. Several change orders of one design that are released at the same moment go one after the other.
+
+   Then, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). After that, for each remaining changed `branch_items` record:
    - **`added` items**: Creates a new released item version with the initial revision letter (e.g., `A`). Updates or creates the main branch's `branch_items` record. Marks the draft item as `isCurrent = false`.
 
    - **`modified` items** (with working copy): If the working copy has a placeholder revision (starts with `-`), calculates the next revision from main's current version (not the base, since another change order may have released a newer revision between branch creation and now). Updates the working copy to `Released` state with the final revision. Marks the old version on main as `Superseded`.
@@ -754,13 +756,19 @@ per-attempt accumulator. The set of masters the branch merge already handled is 
 before the transaction and deliberately stays there: it records what has already committed,
 which no retry of this pass can change.
 
+Both passes begin like the branch merge, by holding the items they act on. If somebody makes
+the first change on one of the change order's branches after the release found that branch
+empty, the pass stops with `409`: it would release main's version and leave the change behind.
+Releasing again merges it.
+
 #### Scope reconciliation
 
 Before any branch merges, the release checks that every item changed on the change order's branches
 appears in its affected items list, and refuses otherwise. The merge releases branch content
 while reviewers approve the affected items list, so without this the two could describe
 different changes. It is one-directional — affected items with no branch content are normal,
-since `obsolete`, `promote` and `release` change state without touching a branch.
+since `obsolete`, `promote` and `release` change state without touching a branch. Each merge
+checks again in its own transaction, for an item changed on the branch in the meantime.
 
 #### Baseline Tags
 

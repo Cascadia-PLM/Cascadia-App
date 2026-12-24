@@ -394,8 +394,8 @@ app.delete(
     apiHandler<{ fileId: string }>({}, async ({ params, request, user }) => {
       const { fileId } = params
 
-      await requireFileMutation(request, fileId, user.id)
-      await FileService.deleteFile(fileId, user.id)
+      const judged = await requireFileMutation(request, fileId, user.id)
+      await FileService.deleteFile(fileId, user.id, judged)
 
       return {
         success: true,
@@ -438,13 +438,14 @@ app.patch(
           },
         },
       },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
         const { fileId } = params
 
         const file = await FileService.setFileCategory(
           fileId,
           body.category,
           user.id,
+          await requireFileMutation(request, fileId, user.id),
         )
 
         return { file }
@@ -473,11 +474,12 @@ app.patch(
           },
         },
       },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
         const file = await FileService.setFileApplicability(
           params.fileId,
           body.applicability,
           user.id,
+          await requireFileMutation(request, params.fileId, user.id),
         )
         return { file }
       },
@@ -536,7 +538,7 @@ app.post(
         // refusal, not an upload the caller has already spent bandwidth on.
         // A plain check-in only releases the caller's lock, so it remains
         // possible if the item became protected after checkout.
-        await requireFileMutation(request, fileId, user.id, {
+        const judged = await requireFileMutation(request, fileId, user.id, {
           requireEditable: replacesContent,
         })
 
@@ -569,6 +571,7 @@ app.post(
               buffer,
               metadata,
               derivativeSourceFileId,
+              judged,
             )
 
             return {
@@ -1197,11 +1200,12 @@ app.put(
           responses: { 200: { schema: fileStructurePutResponseSchema } },
         },
       },
-      async ({ body, params, user }) => {
+      async ({ body, params, request, user }) => {
         const snapshot = await FileStructureService.putStructure({
           fileId: params.fileId,
           snapshot: body,
           userId: user.id,
+          judged: await requireFileMutation(request, params.fileId, user.id),
         })
         return { fileId: params.fileId, snapshot }
       },

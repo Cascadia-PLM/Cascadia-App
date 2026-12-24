@@ -51,7 +51,8 @@ import { instructionContentWriter } from './work-instructions/content-writer'
 import { activeRequirements } from './types'
 import { reconcileVariant } from './variant'
 import type { ItemBody } from '@/auth/item-body-gates'
-import type { BaseItem } from '@/items/types/base'
+import type { JudgedContent } from '@/items/hold-content'
+import type { BaseItem, PersistedItem } from '@/items/types/base'
 import type { EditContext, ItemRow } from '@/services/system-edit'
 import type { DesignSession } from './session-service'
 import type { MaterializationActor, TargetDesign } from './materialize-access'
@@ -628,7 +629,7 @@ export class MaterializationService {
     const edits = new SystemEdits(context, userId)
     // What this run created. Everything else was there before it, including
     // what a failed run of the same session created.
-    const createdNow = new Set<string>()
+    const createdNow = new Map<string, JudgedContent>()
 
     // Create a requirement or part, either directly on main (create/add modes)
     // or on the ECO branch (eco_required). On the ECO branch the item is an
@@ -673,7 +674,12 @@ export class MaterializationService {
         const item = await createItemUnjournaled(type, data)
         itemId = item.id ?? ''
         itemNumber = item.itemNumber ?? ''
-        createdNow.add(itemId)
+        createdNow.set(itemId, {
+          item: item as PersistedItem,
+          branch: changeOrderBranchId
+            ? { branchId: changeOrderBranchId }
+            : null,
+        })
       }
 
       journal.items[tempId] = {
@@ -1003,7 +1009,8 @@ export class MaterializationService {
             quantity: String(child.quantity),
             findNumber: child.findNumber,
           }
-          if (createdNow.has(itemId)) {
+          const created = createdNow.get(itemId)
+          if (created) {
             try {
               await ItemService.addRelationship(
                 itemId,
@@ -1011,7 +1018,7 @@ export class MaterializationService {
                 'BOM',
                 userId,
                 line,
-                { bypassEditGuard: true },
+                { created },
               )
             } catch (error) {
               if (!(error instanceof AlreadyExistsError)) throw error
@@ -1052,20 +1059,30 @@ export class MaterializationService {
     const attachFiles = async (): Promise<number> => {
       const itemIds = new Map(createdItems.map((i) => [i.tempId, i.itemId]))
       // An item an earlier run created is by now an item like any other, and
-      // takes a file as it would take a line
+      // takes a file as it would take a line. This run's own is not asked
+      // about, and has to be still as it was created
+      const judged = new Map<string, JudgedContent>()
       const staged = await DesignSessionFileService.listForSession(session.id)
       for (const { nodeTempId, materializedVaultFileId } of staged) {
         const itemId = nodeTempId ? itemIds.get(nodeTempId) : undefined
-        if (!nodeTempId || !itemId) continue
-        if (materializedVaultFileId || createdNow.has(itemId)) continue
+        if (!nodeTempId || !itemId || materializedVaultFileId) continue
+        const created = createdNow.get(itemId)
+        if (created) {
+          judged.set(itemId, created)
+          continue
+        }
         const opened = await edits.open(await currentVersion(itemId))
-        await ItemService.requireContentEditable(opened, userId)
+        judged.set(opened.id, {
+          item: opened,
+          branch: await ItemService.requireContentEditable(opened, userId),
+        })
         itemIds.set(nodeTempId, opened.id)
       }
       return DesignSessionFileService.attachToItems({
         sessionId: session.id,
         artifacts,
         tempIdToItemId: itemIds,
+        judged,
         branchId: filesBranchId,
         userId,
         onAttached: (file) => newlyAttached.push(file),

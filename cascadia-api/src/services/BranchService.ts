@@ -28,6 +28,7 @@ import {
   ValidationError,
 } from '../errors'
 import { getMainProtectionSummary } from '../items/branch-protection'
+import { holdInOrder } from '../items/hold-content'
 import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { releaseBranchLocks } from './checkout-locks'
@@ -104,14 +105,16 @@ export class BranchService {
    * make this an ordinary read wearing lock syntax.
    *
    * `'no key update'` lets others go on adding rows that point at the branch;
-   * `'update'` waits for those too. A commit needs the weaker one: most of its
-   * callers have added such a row themselves, and two of them would otherwise
-   * each wait for the other's.
+   * `'update'` waits for those too, for as long as colleagues go on doing so.
+   * A commit needs the weaker one as well: most of its callers have added such
+   * a row themselves, and two of them would otherwise each wait for the
+   * other's. Which rows a transaction holds before the branch's is said in
+   * `items/hold-content.ts`.
    */
   static async getByIdForUpdate(
     id: string,
     tx: TransactionClient,
-    strength: 'update' | 'no key update' = 'update',
+    strength: 'update' | 'no key update' = 'no key update',
   ) {
     const result = await tx
       .select()
@@ -928,6 +931,7 @@ export class BranchService {
     await db.transaction(async (tx) => {
       // Held to the end, so a second retire racing this one waits and then
       // finds the branch archived rather than archiving it again
+      await holdInOrder(tx, { tracking: eq(branchItems.branchId, branchId) })
       const current = await this.getByIdForUpdate(branchId, tx)
       if (!current) {
         throw new NotFoundError('Branch', branchId, {

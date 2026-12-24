@@ -537,6 +537,8 @@ The structure rule exists because releasing an assembly does not require its chi
 
 **One policy.** `canEditOnMain` in `cascadia-api/src/items/branch-protection.ts` is the only place this is decided. `ItemService.create`, the content-edit gate every field edit, delete and structure edit passes (`ItemEditPolicy.requireContentEditable`), `CheckoutService.checkout` and `.createOnBranch` on main, a part copied or pulled into a design or put on its top level (`design-structure-writes.ts`), `GET /items/:id/edit-context` (which drives the Edit button), and the AI write tools' change-order suggestion all ask it, so none of them can disagree.
 
+**The answer holds until the write.** It is given before the edit is written, and a release can come in between. Every edit therefore begins by holding its item (`holdContent` in `cascadia-api/src/items/hold-content.ts`): it is part of the release, or it is refused with `409`. See [Editing an Item While It Is Released](../development/database-patterns.md#editing-an-item-while-it-is-released).
+
 **Status surfaces.** The design-wide fields keep their v1 meaning under either scope: `isMainBranchProtected`, `phase: 'post-release'`, `canEditMainDirectly: false` and the main branch's `isEditable: false` all say main is under change control — not every item on it is editable. What that means is carried by fields added beside them: `branchProtectionScope` on `GET /designs/:id/status` (both halves) and `GET /branches/:id/status`, and `branchOptions.canCreateOnMain` for whether a new item may go straight onto main. The per-item answer is the edit-context's `isMainProtected`. Sheet imports still require a branch for any post-release design, under either scope: their BOM wiring links to existing parents without the per-item edit gate.
 
 **Who may change it.** Changing the scope, or creating a program with a non-default one, requires `system:manage` (Administrator) in addition to whatever admits the program edit — a program admin or `programs:update` holder cannot loosen or tighten change control. Every change is recorded as a `program.branch_protection_scope_changed` domain event carrying the previous and new scope, a `loosensProtection` flag, the actor and the program.
@@ -563,7 +565,7 @@ The second parent says where the change came from: the history graph draws it, a
 
 ### What Happens During Merge
 
-The `ChangeOrderMergeService.mergeBranchToMain()` method orchestrates the following within a serializable transaction:
+The `ChangeOrderMergeService.mergeBranchToMain()` method orchestrates the following within a serializable transaction. It first holds every item it moves and only then reads what the branch changed:
 
 1. **For each modified item on the ECO branch:**
    - Resolve the placeholder revision (`-`) against main's current revision.

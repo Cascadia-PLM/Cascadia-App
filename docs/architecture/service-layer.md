@@ -223,9 +223,12 @@ Reads and writes items at a point in version history: `getAtContext`, `listAtCon
 Whether a caller may mutate an item's content right now — branch protection, branch
 lock state, and the checkout in `branch_items.checkedOutBy`. `requireContentEditable`
 is the server-side counterpart of the UI's Edit button. On a branch it refuses a row
-main holds too, and one the branch deletes. Split out of
-`ItemVersioningFacade`, which had grown to hold two unrelated concerns; also private
-to `ItemService`.
+main holds too, and one the branch deletes. Its answer is made to last until
+the write by `holdContent` (`cascadia-api/src/items/hold-content.ts`), the first step of
+every transaction that writes an item's content; see
+[Editing an Item While It Is Released](../development/database-patterns.md#editing-an-item-while-it-is-released).
+Split out of `ItemVersioningFacade`, which had grown to hold two unrelated concerns; also
+private to `ItemService`.
 
 **Dependencies**: BranchService
 

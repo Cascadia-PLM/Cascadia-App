@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, desc, eq, inArray, isNotNull, isNull, ne } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, ne, or } from 'drizzle-orm'
 import { changeActionSchema } from '@cascadia/commons/items/types/change-order'
 import {
   BRANCH_TYPES,
@@ -23,6 +23,7 @@ import {
   vaultFiles,
 } from '../db/schema'
 import {
+  ConflictError,
   InternalError,
   MergeConflictError,
   NotFoundError,
@@ -35,6 +36,7 @@ import {
   publishDomainEvent,
 } from '../events'
 import { isBranchProtectionExempt } from '../items/branch-protection'
+import { holdInOrder } from '../items/hold-content'
 import { affirmationOf, carryAffirmation } from '../items/trace-affirmation'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
 import '../items/type-handlers/init'
@@ -100,6 +102,14 @@ import type {
 import { serviceLogger } from '@/logging/logger'
 import { takeFirst } from '@/db/take-first'
 import { parseBaselineReleaseRevision } from '@/import/baseline-revision'
+
+/**
+ * How often a release starts again when something else moved what it holds.
+ * Every release of a design and every commit on the branches it merges does
+ * that once, so this is how many of them one release can have ahead of it.
+ */
+const RELEASE_RETRIES = 10
+const RELEASE_PAUSE_MS = 400
 
 // ============================================
 // Types
@@ -445,11 +455,15 @@ export class ChangeOrderMergeService {
    * deliberately one-directional: affected items with no branch content are
    * normal (obsolete, promote and release change state without branch
    * content), but branch content with no affected item is not.
+   *
+   * Asked before the first branch merges, and again by each merge in its own
+   * transaction, about what it is going to release.
    */
   private static async assertScopeMatchesBranchContent(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<void> {
-    const unlisted = await this.findUnlistedBranchContent(changeOrderId)
+    const unlisted = await this.findUnlistedBranchContent(changeOrderId, tx)
     if (unlisted.length === 0) return
 
     throw new ValidationError(
@@ -471,6 +485,7 @@ export class ChangeOrderMergeService {
    */
   private static async findUnlistedBranchContent(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<
     Array<{
       itemMasterId: string
@@ -479,8 +494,11 @@ export class ChangeOrderMergeService {
       designIds: Array<string | null>
     }>
   > {
-    const ecoDesigns =
-      await ChangeOrderService.getChangeOrderDesigns(changeOrderId)
+    const client = tx ?? db
+    const ecoDesigns = await ChangeOrderService.getChangeOrderDesigns(
+      changeOrderId,
+      tx,
+    )
     const designIdByBranch = new Map(
       ecoDesigns.flatMap((d) =>
         d.branchId ? [[d.branchId, d.designId] as const] : [],
@@ -489,7 +507,7 @@ export class ChangeOrderMergeService {
     const branchIds = [...designIdByBranch.keys()]
     if (branchIds.length === 0) return []
 
-    const changedOnBranches = await db
+    const changedOnBranches = await client
       .select()
       .from(branchItems)
       .where(
@@ -500,8 +518,10 @@ export class ChangeOrderMergeService {
       )
     if (changedOnBranches.length === 0) return []
 
-    const affectedItems =
-      await ChangeOrderService.getAffectedItems(changeOrderId)
+    const affectedItems = await ChangeOrderService.getAffectedItems(
+      changeOrderId,
+      tx,
+    )
     const listedMasterIds = new Set(
       affectedItems
         .map((a) => a.affectedItemMasterId)
@@ -511,7 +531,12 @@ export class ChangeOrderMergeService {
     const notListed = changedOnBranches.filter(
       (c) => !listedMasterIds.has(c.itemMasterId),
     )
-    const unneeded = await untouchedCopies(notListed, { unneeded: true })
+    // Copies of items that were only opened are left out: `merge` takes them
+    // off before it begins. Not inside the merge's own transaction, where one
+    // still there was opened since, and would be released with the rest.
+    const unneeded = tx
+      ? new Set<string>()
+      : await untouchedCopies(notListed, { unneeded: true })
     const unlisted = notListed.filter((c) => !unneeded.has(c.id))
     if (unlisted.length === 0) return []
 
@@ -522,7 +547,7 @@ export class ChangeOrderMergeService {
     const itemsById = new Map(
       itemIds.length > 0
         ? (
-            await db
+            await client
               .select({
                 id: items.id,
                 itemNumber: items.itemNumber,
@@ -1359,7 +1384,14 @@ export class ChangeOrderMergeService {
         // is over. Its locks are checked in with the status that says so, as
         // a merge would check them in.
         const skippedBranchId = changeOrderDesign.branchId
-        await db.transaction(async (tx) => {
+        const skipped = await db.transaction(async (tx) => {
+          await holdInOrder(tx, {
+            tracking: eq(branchItems.branchId, skippedBranchId),
+            branches: [skippedBranchId],
+          })
+          // A first save since the check above: there is something to merge
+          if (await this.changesOn([skippedBranchId], tx)) return false
+
           await releaseBranchLocks(
             tx,
             { branchId: skippedBranchId, designId: changeOrderDesign.designId },
@@ -1372,8 +1404,9 @@ export class ChangeOrderMergeService {
               updatedAt: new Date(),
             })
             .where(eq(changeOrderDesigns.id, changeOrderDesign.id))
+          return true
         })
-        continue
+        if (skipped) continue
       }
 
       // Get design details
@@ -1459,6 +1492,158 @@ export class ChangeOrderMergeService {
     return branchesMerged
   }
 
+  /** Whether any of these branches changes an item. */
+  private static async changesOn(
+    branchIds: Array<string>,
+    tx: TransactionClient,
+  ): Promise<boolean> {
+    const changed = await tx
+      .select({ id: branchItems.id })
+      .from(branchItems)
+      .where(
+        and(
+          inArray(branchItems.branchId, branchIds),
+          isNotNull(branchItems.changeType),
+        ),
+      )
+      .limit(1)
+    return changed.length > 0
+  }
+
+  /**
+   * The first step of a branch's release: hold every row it moves, in the
+   * order `items/hold-content.ts` gives, and answer what the branch changed.
+   *
+   * Answered here and not before the transaction. A save, a line or a file
+   * that came first makes this fail with a serialization error, and the next
+   * attempt reads it; one that comes later waits and then finds its item
+   * released. All of it at the start, because a release that meets a
+   * colleague's row half way has everything until then to do again.
+   */
+  private static async holdBranchRelease(
+    branch: { id: string; designId: string },
+    mainBranchId: string,
+    tx: TransactionClient,
+  ): Promise<Array<typeof branchItems.$inferSelect>> {
+    const tracked = await tx
+      .select()
+      .from(branchItems)
+      .where(eq(branchItems.branchId, branch.id))
+    const changed = tracked.filter((row) => row.changeType !== null)
+    const itsRows = eq(branchItems.branchId, branch.id)
+    const itsMasters = tx
+      .select({ masterId: branchItems.itemMasterId })
+      .from(branchItems)
+      .where(itsRows)
+    const itsItems = tx
+      .select({ id: branchItems.currentItemId })
+      .from(branchItems)
+      .where(itsRows)
+
+    // What the release retires, and the parts it nests (step 5b')
+    const onMain = await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(
+        and(inArray(items.masterId, itsMasters), eq(items.isCurrent, true)),
+      )
+    const nested = await tx
+      .selectDistinct({ id: items.id })
+      .from(itemRelationships)
+      .innerJoin(items, eq(itemRelationships.targetId, items.id))
+      .where(
+        and(
+          inArray(itemRelationships.sourceId, itsItems),
+          eq(itemRelationships.relationshipType, 'BOM'),
+          eq(items.designId, branch.designId),
+          eq(items.inDesignStructure, true),
+        ),
+      )
+
+    await holdInOrder(tx, {
+      tracking: and(
+        inArray(branchItems.branchId, [branch.id, mainBranchId]),
+        inArray(branchItems.itemMasterId, itsMasters),
+      ),
+      items: [
+        ...tracked.flatMap((row) => row.currentItemId ?? []),
+        ...changed.flatMap((row) => row.baseItemId ?? []),
+        ...[...onMain, ...nested].map((row) => row.id),
+      ],
+      revising: changed.flatMap((row) =>
+        row.changeType === 'modified' ? (row.currentItemId ?? []) : [],
+      ),
+      branches: [branch.id, mainBranchId],
+    })
+    return changed
+  }
+
+  /**
+   * The same first step for a pass over the affected items, which it writes on
+   * main one after the other. Refuses when a branch the pass takes for
+   * unchanged has got a change since: the pass would release main's row and
+   * leave the change behind. Releasing once more merges it.
+   */
+  private static async holdAffectedItems(
+    changeOrderId: string,
+    affectedItems: ReadonlyArray<{ affectedItemId?: string | null }>,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const pinnedIds = affectedItems.flatMap((row) => row.affectedItemId ?? [])
+    const pinned = await tx
+      .select({ masterId: items.masterId, designId: items.designId })
+      .from(items)
+      .where(inArray(items.id, pinnedIds))
+    const masterIds = pinned.map((row) => row.masterId)
+    const current = await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(and(inArray(items.masterId, masterIds), eq(items.isCurrent, true)))
+    const mains = await tx
+      .select({ id: branches.id })
+      .from(branches)
+      .where(
+        and(
+          eq(branches.branchType, BRANCH_TYPES.main),
+          inArray(
+            branches.designId,
+            pinned.flatMap((row) => row.designId ?? []),
+          ),
+        ),
+      )
+    const unmerged = await tx
+      .select({ id: changeOrderDesigns.branchId })
+      .from(changeOrderDesigns)
+      .where(
+        and(
+          eq(changeOrderDesigns.changeOrderId, changeOrderId),
+          or(
+            isNull(changeOrderDesigns.mergeStatus),
+            ne(changeOrderDesigns.mergeStatus, 'merged'),
+          ),
+        ),
+      )
+    const unmergedIds = unmerged.flatMap((row) => row.id ?? [])
+    const branchIds = [...mains.map((row) => row.id), ...unmergedIds]
+    const itemIds = [...pinnedIds, ...current.map((row) => row.id)]
+
+    await holdInOrder(tx, {
+      tracking: and(
+        inArray(branchItems.branchId, branchIds),
+        inArray(branchItems.itemMasterId, masterIds),
+      ),
+      items: itemIds,
+      revising: itemIds,
+      branches: branchIds,
+    })
+    if (await this.changesOn(unmergedIds, tx)) {
+      throw new ConflictError(
+        'An item was changed on this change order while it was being released. Release it again.',
+        { changeOrderId },
+      )
+    }
+  }
+
   /**
    * Phase 2 — release the affected items directly, with no branch involved.
    *
@@ -1518,6 +1703,8 @@ export class ChangeOrderMergeService {
 
         return db.transaction(
           async (tx) => {
+            await this.holdAffectedItems(changeOrderId, affectedItems, tx)
+
             for (const affected of affectedItems) {
               if (!affected.affectedItemId) continue
 
@@ -1594,7 +1781,7 @@ export class ChangeOrderMergeService {
           { isolationLevel: 'serializable' },
         )
       },
-      3,
+      RELEASE_RETRIES,
       // The three signals the branch merge retries on, for the same reasons.
       // 40001 (serialization_failure) is SSI reporting that two releases read
       // and wrote overlapping rows; 40P01 (deadlock) is the same contention
@@ -1611,6 +1798,7 @@ export class ChangeOrderMergeService {
       // `canApplyAction`, a NotFoundError — is rethrown untouched on the
       // first attempt.
       ['40001', '40P01', '23505'],
+      RELEASE_PAUSE_MS,
     )
 
     results.totalRevisionsAssigned += assignedRevisions
@@ -1776,6 +1964,16 @@ export class ChangeOrderMergeService {
 
         return db.transaction(
           async (tx) => {
+            await this.holdAffectedItems(
+              changeOrderId,
+              affectedItems.filter(
+                (row) =>
+                  !row.affectedItemMasterId ||
+                  !handledMasterIds.has(row.affectedItemMasterId),
+              ),
+              tx,
+            )
+
             for (const affected of affectedItems) {
               if (!affected.affectedItemId) continue
 
@@ -1850,13 +2048,14 @@ export class ChangeOrderMergeService {
           { isolationLevel: 'serializable' },
         )
       },
-      3,
+      RELEASE_RETRIES,
       // The same three codes as applyAffectedItems, retried for the same
       // reasons: 40001 and 40P01 are two faces of the same contention, and
       // 23505 is a concurrent release committing between our snapshot and
       // our write. A fresh attempt re-reads each item's state, so an action
       // the other release already applied is skipped rather than repeated.
       ['40001', '40P01', '23505'],
+      RELEASE_PAUSE_MS,
     )
 
     results.totalRevisionsAssigned += assignedRevisions
@@ -2124,6 +2323,27 @@ export class ChangeOrderMergeService {
   }
 
   /**
+   * Add to `states` those of every item type the branch tracks that is not in
+   * it yet. Asked again inside the release's transaction, for the type of an
+   * item somebody added since.
+   */
+  private static async resolveStatesOn(
+    branchId: string,
+    states: Map<string, ResolvedActionStates>,
+    client: TransactionClient | typeof db,
+  ): Promise<void> {
+    const onBranch = await client
+      .selectDistinct({ itemType: items.itemType })
+      .from(branchItems)
+      .innerJoin(items, eq(items.id, branchItems.currentItemId))
+      .where(eq(branchItems.branchId, branchId))
+    for (const { itemType } of onBranch) {
+      if (states.has(itemType)) continue
+      states.set(itemType, await LifecycleService.resolveActionStates(itemType))
+    }
+  }
+
+  /**
    * Merge a single ECO branch to main branch
    * Handles revision letter assignment
    */
@@ -2152,21 +2372,6 @@ export class ChangeOrderMergeService {
       throw new NotFoundError('Main branch', branch.designId)
     }
 
-    // 3. Get all changed items on ECO branch
-    const changedItems = await db
-      .select()
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, branchId),
-          isNotNull(branchItems.changeType),
-        ),
-      )
-
-    if (changedItems.length === 0) {
-      throw new ValidationError('No changes to merge')
-    }
-
     // The affected-items row is the approved source of an imported initial
     // revision. Resolve it by master because the branch carries a different
     // item-version id from the row originally added to the ECO.
@@ -2193,28 +2398,8 @@ export class ChangeOrderMergeService {
     // opening the transaction. `resolveActionStates` is the one place those
     // five values and their fallbacks are worked out; the registry memoizes the
     // underlying definition, so asking per type costs one read each.
-    const itemTypesOnBranch = new Set(
-      (
-        await db
-          .select({ itemType: items.itemType })
-          .from(items)
-          .where(
-            inArray(
-              items.id,
-              changedItems
-                .map((bi) => bi.currentItemId)
-                .filter((id): id is string => id !== null),
-            ),
-          )
-      ).map((r) => r.itemType),
-    )
     const lifecycleStateCache = new Map<string, ResolvedActionStates>()
-    for (const itemType of itemTypesOnBranch) {
-      lifecycleStateCache.set(
-        itemType,
-        await LifecycleService.resolveActionStates(itemType),
-      )
-    }
+    await this.resolveStatesOn(branchId, lifecycleStateCache, db)
 
     // 5. The whole release of this design, as one serializable transaction:
     // item versions, BOM structure, cross-design references, the merge commit,
@@ -2253,6 +2438,17 @@ export class ChangeOrderMergeService {
 
         return db.transaction(
           async (tx) => {
+            const changedItems = await this.holdBranchRelease(
+              branch,
+              mainBranch.id,
+              tx,
+            )
+            if (changedItems.length === 0) {
+              throw new ValidationError('No changes to merge')
+            }
+            await this.assertScopeMatchesBranchContent(changeOrderId, tx)
+            await this.resolveStatesOn(branchId, lifecycleStateCache, tx)
+
             // A release moves the rows of one design onto that design's main,
             // so a row of any other design stops it
             await assertBranchHoldsOwnItems([branchId], {}, tx)
@@ -2770,6 +2966,7 @@ export class ChangeOrderMergeService {
                     inArray(items.id, [...nestedOnRelease]),
                     eq(items.itemType, 'Part'),
                     eq(items.designId, branch.designId),
+                    eq(items.inDesignStructure, true),
                   ),
                 )
             }
@@ -2978,7 +3175,7 @@ export class ChangeOrderMergeService {
           { isolationLevel: 'serializable' },
         )
       },
-      3,
+      RELEASE_RETRIES,
       // Retryable signals beyond the classic serialization failure:
       // 40P01 (deadlock) is SERIALIZABLE contention wearing different
       // clothes, and 23505 (unique violation) is what a concurrent release
@@ -2991,6 +3188,7 @@ export class ChangeOrderMergeService {
       // is a genuine data defect recurs identically and still surfaces once
       // retries exhaust.
       ['40001', '40P01', '23505'],
+      RELEASE_PAUSE_MS,
     )
 
     // The work-instruction change alert and the superseded-revision watermark

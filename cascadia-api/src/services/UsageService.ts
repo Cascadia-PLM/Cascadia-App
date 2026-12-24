@@ -24,6 +24,7 @@ import {
 import { UNIQUE_VIOLATION, asPostgresError, constraintOf } from '../errors/pg'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
+import { holdContent } from '../items/hold-content'
 import { getTypeHandler } from '../items/type-handlers'
 import { extensionRowCopy } from '../items/type-handlers/copy'
 import { publishStructureEdges } from '../items/structure-events'
@@ -41,6 +42,7 @@ import {
 import { assertNoForeignDraft, ownersOn } from './foreign-drafts'
 import { freeWorkingRevision } from './working-copy'
 import type { StructureTarget } from './design-structure-writes'
+import type { JudgedContent } from '../items/hold-content'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import '../items/type-handlers/init'
 import { takeFirst } from '@/db/take-first'
@@ -186,7 +188,7 @@ interface CopyPlan {
   /** The original whose usage is a top-level part, if one is. */
   topLevelId: string | null
   reference?: { id: string; branchId: string | null } | null
-  repoint?: { line: Line; toItemId: string } | null
+  repoint?: { line: Line; parent: JudgedContent; toItemId: string } | null
 }
 
 /** An item number is given out once per revision, design and type. */
@@ -860,7 +862,7 @@ export class UsageService {
         reference: referenceId
           ? { id: referenceId, branchId: target.onMain ? null : branchId! }
           : null,
-        repoint: parentLine ? { line: parentLine, toItemId: topmostId } : null,
+        repoint: parentLine ? { ...parentLine, toItemId: topmostId } : null,
       },
       userId,
     )
@@ -1104,6 +1106,16 @@ export class UsageService {
     )
 
     const result = await db.transaction(async (tx) => {
+      // The rows of this design the copy nests, and those its lines name,
+      // before its branch
+      await holdContent(tx, [repoint?.parent], {
+        items: [...plan.existing.values(), ...plan.named]
+          .filter((item) => item.designId === target.designId)
+          .map((item) => item.id),
+        named: plan.lines
+          .map((line) => line.targetId)
+          .filter((itemId) => !usageIds.has(itemId)),
+      })
       await holdTarget(
         target,
         originals.map((item) => item.itemType),

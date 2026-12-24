@@ -14,6 +14,7 @@ import { requirePermission } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { moduleHiddenItemIds } from '@/modules/visibility'
 import { ItemService } from '@/items/services/ItemService'
+import { holdContent } from '@/items/hold-content'
 import { getResourceType } from '@/items/item-type-resources'
 import { getTypeHandler } from '@/items/type-handlers'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -779,6 +780,7 @@ app.post(
         )
         const { id } = params
         const userId = user.id
+        const branch = await ItemService.requireContentEditable(item, userId)
 
         const { properties } = body
 
@@ -801,9 +803,8 @@ app.post(
         }
 
         // Update type-specific properties based on item type
+        const partUpdates: any = {}
         if (item.itemType === 'Part') {
-          const partUpdates: any = {}
-
           if (properties.material !== undefined) {
             partUpdates.material = properties.material
             updatedFields.push('material')
@@ -843,12 +844,20 @@ app.post(
             partUpdates.leadTimeDays = properties.leadTimeDays
             updatedFields.push('leadTimeDays')
           }
+        }
 
+        await db.transaction(async (tx) => {
+          await holdContent(tx, [{ item, branch }])
+          // Update base item if there are changes
+          if (Object.keys(baseUpdates).length > 2) {
+            // More than just modifiedBy/modifiedAt
+            await tx.update(items).set(baseUpdates).where(eq(items.id, id))
+          }
           // Update parts table if there are changes
           if (Object.keys(partUpdates).length > 0) {
-            await db.update(parts).set(partUpdates).where(eq(parts.itemId, id))
+            await tx.update(parts).set(partUpdates).where(eq(parts.itemId, id))
           }
-        }
+        })
 
         // TODO: Handle other item types (Documents, etc.)
 

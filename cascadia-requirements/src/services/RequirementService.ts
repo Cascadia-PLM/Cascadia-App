@@ -687,10 +687,10 @@ export class RequirementService {
    * `parentRequirementId` is what the hierarchy readers follow; the
    * `DERIVES_FROM` edge is what the relationship graph, the catalog's pickers
    * and the demo dataset agree on, and until 2026-10-09 only the dataset had
-   * it. Written with the edit guard bypassed, in the same breath as the
-   * child's creation: it is the child's own initial structure, the way a
-   * materialization writes a new part's BOM lines, and on a branch the child
-   * is not yet checked out to anyone.
+   * it. Written in the same breath as the child's creation, and without asking
+   * whether the child may be edited: it is the child's own initial structure,
+   * the way a materialization writes a new part's BOM lines, and on a branch
+   * the child is not yet checked out to anyone.
    */
   private static async recordDerivation(
     child: Requirement,
@@ -700,18 +700,15 @@ export class RequirementService {
   ): Promise<void> {
     // A created requirement carries the base columns at runtime; `Requirement`
     // types them as optional because the same shape is used for input.
-    const ends = await resolveLinkEnds(
-      child as unknown as PersistedItem,
-      parent,
-      branchId,
-    )
+    const created = child as unknown as PersistedItem
+    const ends = await resolveLinkEnds(created, parent, branchId)
     await ItemService.addRelationship(
       ends.source.id,
       ends.target.id,
       DERIVES_FROM_RELATIONSHIP,
       userId,
       undefined,
-      { bypassEditGuard: true },
+      { created: { item: created, branch: branchId ? { branchId } : null } },
     )
   }
 

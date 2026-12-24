@@ -605,6 +605,32 @@ describe('a change order the caller reaches in part', () => {
       expectNothingHidden(part)
     })
 
+    it('says that a line is withheld where every design of it is the reader’s', async () => {
+      await line(openPart.id, hiddenPart, '2')
+      const target = await ChangeOrderService.create(
+        { revision: 'A', changeType: 'ECO', name: `ECO ${unique()}` },
+        [open.designId],
+        whole.id,
+      )
+      const { workingCopyId } = await ChangeOrderService.addAffectedItem(
+        target.id!,
+        { affectedItemId: openPart.id, changeAction: 'revise' },
+        whole.id,
+      )
+      expect(await preview(partial, target.id!)).toMatchObject({
+        hasRestricted: false,
+      })
+      await testDb.db
+        .delete(itemRelationships)
+        .where(eq(itemRelationships.sourceId, workingCopyId!))
+
+      const part = await preview(partial, target.id!)
+
+      expect((await preview(whole, target.id!)).hasRestricted).toBe(false)
+      expect(part.hasRestricted).toBe(true)
+      expectNothingHidden(part)
+    })
+
     it('lists the conflicts the reader may open, and counts them all', async () => {
       const target = await changeOrder()
       await mainMovesOn(hidden, hiddenPart, rename('Hidden, revised'))
@@ -633,6 +659,54 @@ describe('a change order the caller reaches in part', () => {
       ])
       expectNothingHidden(both)
     })
+
+    it.each([
+      [
+        'a version',
+        // The version both sides started from, as an item of the other design
+        async () => {
+          await mainMovesOn(open, openPart, rename('Open, revised'))
+          await testDb.db
+            .update(items)
+            .set({ designId: hidden.designId })
+            .where(eq(items.id, openPart.id))
+          return openPart.id
+        },
+      ],
+      [
+        'a branch',
+        // Still checked out on the branch of the other design
+        async (target: { hiddenBranchId: string }) => {
+          await testDb.db.insert(branchItems).values({
+            branchId: target.hiddenBranchId,
+            itemMasterId: openPart.masterId,
+            currentItemId: openPart.id,
+            baseItemId: openPart.id,
+            changeType: 'modified',
+            checkedOutBy: whole.id,
+            checkedOutAt: new Date(),
+          })
+          return target.hiddenBranchId
+        },
+      ],
+    ] as const)(
+      'withholds a conflict that names %s the reader may not open',
+      async (_label, plant) => {
+        const target = await changeOrder()
+        const withheld = await plant(target)
+
+        const all = await conflicts(whole, target.id)
+        const part = await conflicts(partial, target.id)
+
+        expect(JSON.stringify(all.conflicts)).toContain(withheld)
+        expect(JSON.stringify(part)).not.toContain(withheld)
+        expect(part).toMatchObject({
+          hasConflicts: true,
+          summary: all.summary,
+          hasRestricted: true,
+        })
+      },
+    )
 
     it('leaves a line out of a conflict when it names an item the reader may not open', async () => {
       await line(openPart.id, hiddenPart, '2')

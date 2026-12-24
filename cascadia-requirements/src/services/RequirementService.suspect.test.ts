@@ -38,6 +38,7 @@ import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import { releasePreviewForViewer } from '@/items/change-order-visibility'
 import { affirmationOf } from '@/items/trace-affirmation'
 import { followSupersededRows } from '@/items/version-lineage'
 import { ValidationError } from '@/errors'
@@ -46,14 +47,19 @@ import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
 import { DesignService } from '@/services/DesignService'
+import { ProgramService } from '@/services/ProgramService'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import {
+  insertTestUser,
+  insertTestUserWithRole,
+} from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { seedRequirementLifecycle } from '@/requirements/testing/lifecycles'
 import {
   branchItems,
   changeOrderAffectedItems,
   changeOrderDesigns,
+  designs,
   itemRelationships,
   items,
   lifecycleDefinitions,
@@ -879,6 +885,47 @@ describe('RequirementService — suspect links', () => {
 
     await release(changeOrder)
     expect(await suspectClaimsTouching([part.masterId])).toEqual(tuples)
+  })
+
+  it('the preview names no claim on an item its reader may not open', async () => {
+    const { part, requirement } = await releasedSatisfactionClaim('pv-hidden')
+    const { changeOrder } = await reviseInChangeOrder(part)
+    const { programId } = takeFirst(
+      await testDb.db
+        .select({ programId: designs.programId })
+        .from(designs)
+        .where(eq(designs.id, designId)),
+    )
+    const elsewhere = await ProgramService.create(
+      { name: 'Elsewhere', code: `ELSE-${uniquePrefix}` },
+      user.id,
+    )
+    const hidden = await DesignService.create(
+      {
+        programId: elsewhere.id,
+        name: 'Elsewhere',
+        code: `ELSED-${uniquePrefix}`,
+        designType: 'Engineering',
+      },
+      user.id,
+    )
+    await testDb.db
+      .update(items)
+      .set({ designId: hidden.id })
+      .where(eq(items.masterId, requirement.masterId))
+    const { user: reader } = await insertTestUserWithRole(testDb.db, 'User')
+    await ProgramService.addMember(programId!, reader.id, 'viewer', user.id)
+    const { preview } = await previewTuples(changeOrder.id)
+    expect(preview.traceImpact.links).toHaveLength(1)
+
+    const seen = await releasePreviewForViewer(changeOrder.id, reader.id)
+
+    expect(seen.traceImpact).toMatchObject({
+      suspectAfterRelease: 0,
+      links: [],
+    })
+    expect(seen.hasRestricted).toBe(true)
+    expect(JSON.stringify(seen)).not.toContain(requirement.itemNumber)
   })
 
   it('the preview counts the claims of a part the release revises untouched, and the merge agrees', async () => {

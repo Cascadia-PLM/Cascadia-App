@@ -5,13 +5,13 @@
  * Reading a design at a version context — security-gate tests
  *
  * Three reads show a design's contents at a version context the query string
- * names: the design's structure (`branch`, `tag` or `commit`), its item list
- * (`tag` or `commit`), and the item list filtered to it (`GET /items` with
- * `designId` and `tag` or `commit`). Each charged the caller against the
- * design and then resolved the context without asking whose it was. A
- * branch's rows, a commit's ancestry and a tag's commit each belong to one
- * design, so another design's context resolved to that design's contents, and
- * the read served them as this design's. A member of one program could name a
+ * names: the design's structure and its item list (`branch`, `tag` or
+ * `commit`), and the item list filtered to it (`GET /items` with `designId`
+ * and `tag` or `commit`). Each charged the caller against the design and then
+ * resolved the context without asking whose it was. A branch's rows, a
+ * commit's ancestry and a tag's commit each belong to one design, so another
+ * design's context resolved to that design's contents, and the read served
+ * them as this design's. A member of one program could name a
  * workspace branch in another and read its drafts back — item numbers, names,
  * revisions, states — through a design they were allowed to open.
  *
@@ -227,9 +227,8 @@ describe('reading a design at a version context', () => {
         `/api/v1/designs/${designId}/structure?${kind}=${id}`,
     },
     {
-      // Its `branch` parameter is accepted and never read.
       label: 'GET /designs/:id/items',
-      kinds: ['tag', 'commit'],
+      kinds: ['branch', 'tag', 'commit'],
       path: (designId, kind, id) =>
         `/api/v1/designs/${designId}/items?${kind}=${id}`,
     },
@@ -293,6 +292,25 @@ describe('reading a design at a version context', () => {
       }
     })
   }
+
+  it('answers a name where an id belongs as an id that does not exist', async () => {
+    const ofDesign = reads.filter(({ label }) => label.includes('/designs/'))
+    for (const route of ofDesign) {
+      for (const kind of route.kinds) {
+        const label = `${route.label}?${kind}`
+        const missing = await read(
+          engineer,
+          route.path(homeDesignId, kind, randomUUID()),
+        )
+        const named = await read(
+          engineer,
+          route.path(homeDesignId, kind, 'main'),
+        )
+        expect(named.status, label).toBe(404)
+        expect(named.code, label).toBe(missing.code)
+      }
+    }
+  })
 
   // Guards the fixture rather than the routes. The refusals prove nothing
   // unless the foreign design is out of the engineer's reach and each of its

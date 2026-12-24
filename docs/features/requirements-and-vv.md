@@ -21,7 +21,9 @@ Derived requirements hang off their parent through
 `requirements.parent_requirement_id`, written at derive time and never
 re-pointed; the parent is read through the version lineage, so a child still
 finds its parent after the parent revises, and the design clone re-points the
-hierarchy inside the clone.
+hierarchy inside the clone. Naming a parent takes access to it, and a parent or
+child in a design the reader cannot open is left out of the requirement's page
+and of the exported sheet.
 
 ## Trace links
 

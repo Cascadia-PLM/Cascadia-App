@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { inArray } from 'drizzle-orm'
 import { Hono } from 'hono'
 import { z } from 'zod'
 import type { Requirement } from '@/items/types/requirement'
@@ -9,11 +10,15 @@ import { ItemService } from '@/items/services/ItemService'
 import { RequirementService } from '@/services/RequirementService'
 import { NotFoundError, ValidationError } from '@/errors'
 import {
+  openableItems,
   requireBranchAccess,
   requireDesignAccess,
   requireItemAccess,
   requireItemsAccess,
 } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
+import { db } from '@/db'
+import { items as itemsTable } from '@/db/schema/items'
 import { apiHandler, created } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { requirementUpdateSchema } from '@/requirements/api-schemas'
@@ -96,6 +101,26 @@ const allocatedItemSchema = z.object({
   relationshipId: z.string().uuid(),
 })
 
+/**
+ * Those of these requirements the reader may open. A parent and its children
+ * are linked by id, and either end may lie in a design the reader of the
+ * other has no access to.
+ */
+async function openableOnly<T extends { id: string }>(
+  userId: string,
+  requirements: Array<T>,
+): Promise<Array<T>> {
+  if (requirements.length === 0) return []
+  const rows = await db.query.items.findMany({
+    where: inArray(
+      itemsTable.id,
+      requirements.map((requirement) => requirement.id),
+    ),
+  })
+  const openable = await openableItems(userId, rows)
+  return requirements.filter((requirement) => openable.has(requirement.id))
+}
+
 const app = new Hono()
 
 // GET /api/requirements/:id
@@ -127,6 +152,7 @@ app.put(
         ignoreKeys: () => itemReadEchoFields('Requirement'),
       },
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         // The schema permits `null` where the column is nullable, which the
         // Requirement interface spells as an absent optional; the service and
         // the type handler both read null as "clear the column".
@@ -169,7 +195,9 @@ app.get(
         const childRequirements =
           await RequirementService.getChildRequirements(id)
 
-        return { requirements: childRequirements }
+        return {
+          requirements: await openableOnly(user.id, childRequirements),
+        }
       },
     ),
   ),
@@ -243,8 +271,12 @@ app.get(
         const { id } = params
         const parentRequirement =
           await RequirementService.getParentRequirement(id)
+        const [parent = null] = await openableOnly(
+          user.id,
+          parentRequirement ? [parentRequirement] : [],
+        )
 
-        return { parent: parentRequirement }
+        return { parent }
       },
     ),
   ),

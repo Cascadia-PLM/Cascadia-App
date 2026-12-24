@@ -322,6 +322,27 @@ describe('deleting an item that something else uses', () => {
       },
     )
 
+    it('deleting it on its branch leaves what an earlier revision says of it', async () => {
+      await draftOn((await s.order('Own')).branchId)
+      await writeLine(asm, draftId)
+      const order = await s.order('Drop the line')
+      await s.open(order, 'ASM')
+      await testDb.db
+        .delete(itemRelationships)
+        .where(eq(itemRelationships.sourceId, await s.on(order, 'ASM')))
+      await s.release(order)
+      expect(await s.onMain('ASM')).not.toBe(asm)
+
+      await CheckoutService.deleteOnBranch(
+        draftMasterId,
+        branchId,
+        'Delete',
+        s.user.id,
+      )
+      expect(await exists(draftId)).toBe(false)
+      expect(await s.rows(asm)).toHaveLength(1)
+    })
+
     it.each(ways)(
       '%s takes along what only a closed branch and the branch itself name it by',
       async (_way, open, discard) => {

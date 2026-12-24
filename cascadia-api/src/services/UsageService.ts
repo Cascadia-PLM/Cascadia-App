@@ -1035,7 +1035,7 @@ export class UsageService {
     throw new ConflictError(
       `The number ${taken.itemNumber} was given out before in this design, and a release gives a number out only once. ` +
         (deletedHere
-          ? `Take the deletion of ${taken.itemNumber} off this change order to keep that item, or ${instead}.`
+          ? `Take the deletion of ${taken.itemNumber} off this ${target.branch.changeOrderItemId ? 'change order' : 'workspace'} to keep that item, or ${instead}.`
           : `${instead.charAt(0).toUpperCase()}${instead.slice(1)}.`),
     )
   }

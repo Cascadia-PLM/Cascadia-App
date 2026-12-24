@@ -161,10 +161,12 @@ export async function usersOutside(
 /**
  * The users of an item as a refusal names them. One the reader may not open is
  * counted and not named, so a refusal tells nothing across that boundary.
+ * `unnamed` says which those are.
  */
 export function describeUsers(
   users: Array<ItemRow>,
   mayOpen: (user: ItemRow) => boolean,
+  unnamed = 'you cannot open',
 ): string {
   const open = users.filter(mayOpen)
   const names = open
@@ -180,7 +182,7 @@ export function describeUsers(
   if (more > 0) names.push(`${more} more`)
   const hidden = users.length - open.length
   if (hidden > 0) {
-    names.push(`${hidden} ${hidden === 1 ? 'item' : 'items'} you cannot open`)
+    names.push(`${hidden} ${hidden === 1 ? 'item' : 'items'} ${unnamed}`)
   }
   return new Intl.ListFormat('en', { type: 'conjunction' }).format(names)
 }

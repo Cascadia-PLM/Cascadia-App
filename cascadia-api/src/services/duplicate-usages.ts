@@ -1116,20 +1116,27 @@ export async function settleWithMains(
 
 /**
  * Refuse to discard an item that something outside the branch has a line to:
- * the line would be left naming an item that is gone. Users in the branch's
- * own design are named, the rest are counted, since a caller's access cannot
- * be asked for inside their transaction.
+ * the line would be left naming an item that is gone. An earlier revision is
+ * no obstacle: nobody could take its line out, and the row it names is kept.
+ * Users in the branch's own design are named, the rest are counted, since a
+ * caller's access cannot be asked for inside their transaction.
  */
 async function assertUnusedOutside(
   item: ItemRow,
   branch: Pick<Branch, 'id' | 'designId'>,
   tx: TransactionClient,
 ): Promise<void> {
-  const users = await usersOutside(branch.id, [item.id], tx)
+  const users = (await usersOutside(branch.id, [item.id], tx)).filter(
+    (user) => user.isCurrent || RevisionService.isBranchRevision(user.revision),
+  )
   if (users.length === 0) return
-  const used = describeUsers(users, (user) => user.designId === branch.designId)
+  const used = describeUsers(
+    users,
+    (user) => user.designId === branch.designId,
+    'outside its design',
+  )
   throw new ValidationError(
-    `${item.itemNumber} cannot be discarded: it is used by ${used}, outside this branch. Take it out there first`,
+    `${item.itemNumber} cannot be discarded: outside this branch it is used by ${used}. Take it out there first.`,
   )
 }
 

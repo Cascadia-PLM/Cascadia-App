@@ -38,6 +38,7 @@ import {
   parts,
   vaultFiles,
 } from '@/db/schema'
+import { ConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -630,6 +631,95 @@ describe('two change orders that bring in the same part', () => {
         'BRACKET',
       ])
       await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+    })
+  })
+
+  describe('under a number a release has given out before', () => {
+    const bringInWithSuffix = (order: Order) =>
+      UsageService.createUsageSubtree(
+        {
+          rootItemId: s.definition('SCREW').id,
+          targetDesignId: designId,
+          branchId: order.branchId,
+          suffixItemNumber: true,
+        },
+        user.id,
+      )
+    const rowsOf = async (order: Order) =>
+      testDb.db
+        .select()
+        .from(branchItems)
+        .where(eq(branchItems.branchId, order.branchId))
+
+    /** An order that deletes the screw main has. */
+    async function deletion(): Promise<Order> {
+      const order = await s.order('Removal')
+      const { id, masterId } = await s.onMain('SCREW')
+      await ChangeOrderService.addAffectedItem(
+        order.id,
+        { affectedItemId: id, changeAction: 'revise' },
+        user.id,
+      )
+      await CheckoutService.deleteOnBranch(
+        masterId,
+        order.branchId,
+        'No longer needed',
+        user.id,
+      )
+      return order
+    }
+
+    /** Refused with nothing written, and the way out leads to a release. */
+    async function isRefusedOn(order: Order): Promise<void> {
+      const [rows, listed] = [await rowsOf(order), await s.listed(order)]
+      await expect(s.bringIn(order, 'SCREW')).rejects.toBeInstanceOf(
+        ConflictError,
+      )
+      // Beneath an assembly as well, which then does not come in either
+      await expect(s.bringIn(order, 'PUMP-C')).rejects.toBeInstanceOf(
+        ConflictError,
+      )
+      expect(await rowsOf(order)).toEqual(rows)
+      expect(await s.listed(order)).toEqual(listed)
+
+      await bringInWithSuffix(order)
+      expect(await conflictsOf(order)).toEqual([])
+      await s.release(order)
+      expect(
+        (await s.main()).filter((entry) => entry.startsWith('SCREW-')),
+      ).toHaveLength(1)
+    }
+
+    it('is refused where the item that had it is deleted', async () => {
+      await s.release(await s.orderWith('A', 'SCREW'))
+      await s.release(await deletion())
+      expect(await s.main()).toEqual([])
+      await isRefusedOn(await s.order('B'))
+    })
+
+    it('is refused on the change order that deletes it', async () => {
+      await s.release(await s.orderWith('A', 'SCREW'))
+      await isRefusedOn(await deletion())
+    })
+
+    it("is refused where it is the number of an item of the design's own", async () => {
+      const a = await s.order('A')
+      await CheckoutService.createOnBranch(
+        { itemType: 'Part', designId, itemNumber: 'SCREW', name: 'Our own' },
+        a.branchId,
+        'Create',
+        user.id,
+      )
+      await s.release(a)
+      await isRefusedOn(await s.order('B'))
+    })
+
+    it('brings the item in while no release has given the number out', async () => {
+      const a = await s.order('A')
+      await s.bringIn(a, 'SCREW')
+      await s.bringIn(await s.order('B'), 'SCREW')
+      await s.release(a)
+      expect(await s.main()).toEqual(['SCREW A Released'])
     })
   })
 

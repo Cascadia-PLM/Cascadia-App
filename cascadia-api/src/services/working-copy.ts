@@ -427,15 +427,35 @@ async function saysTheSame(
 /**
  * Take a copy nobody changed off its branch again: the branch answers with
  * main's row from then on, and nothing holds main any more. Answers whether it
- * did; a copy somebody changed stays.
- *
- * The caller holds the branch row's lock. The copy's own row is locked before
- * it is compared, which waits for whoever is adding a line to it.
+ * did; a copy somebody changed stays. The caller holds the branch row's lock.
  */
 export async function withdrawUntouchedCopy(
   row: BranchItemRow,
   designId: string,
   userId: string,
+  tx: TransactionClient,
+): Promise<boolean> {
+  const successors = new Map<string, string>()
+  if (!(await takeOffBranch(row, designId, userId, successors, tx)))
+    return false
+  await followDrafts(tx, { successors, userId })
+  return true
+}
+
+/**
+ * The part of a withdrawal that is done copy by copy. Whatever else came to
+ * name the copy while it stood, a work order for one, names main's version
+ * with the lines: `successors` collects which that is, for the caller to have
+ * them all followed at once.
+ *
+ * The copy's own row is locked before it is compared, which waits for whoever
+ * is adding a line to it.
+ */
+async function takeOffBranch(
+  row: BranchItemRow,
+  designId: string,
+  userId: string,
+  successors: Map<string, string>,
   tx: TransactionClient,
 ): Promise<boolean> {
   if (!row.currentItemId) return false
@@ -448,17 +468,10 @@ export async function withdrawUntouchedCopy(
 
   const branch = { id: row.branchId, designId }
   await pointLinesAtMain({ branch, copy: row, sameContent: true, userId, tx })
-  // Whatever else came to name the copy while it stood, a work order for one,
-  // names main's version with the lines
   const { itemMasterId, currentItemId, baseItemId } = row
   const onMain = await mainVersions(designId, [itemMasterId], tx)
   const successor = onMain.get(itemMasterId)?.id ?? baseItemId
-  if (successor) {
-    await followDrafts(tx, {
-      successors: new Map([[currentItemId, successor]]),
-      userId,
-    })
-  }
+  if (successor) successors.set(currentItemId, successor)
   await removeFilesOnSharedRows(row.branchId, userId, tx, row.itemMasterId)
   await tx.delete(branchItems).where(eq(branchItems.id, row.id))
   await retireRow(row.currentItemId, userId, tx)
@@ -489,6 +502,7 @@ export async function withdrawUnneededCopies(
           .orderBy(asc(branchItems.id))
           .for('update')
         const unneeded = await untouchedCopies(rows, { tx, unneeded: true })
+        const successors = new Map<string, string>()
         for (const row of rows) {
           if (!unneeded.has(row.id)) continue
           const { itemMasterId } = row
@@ -497,8 +511,9 @@ export async function withdrawUnneededCopies(
             { ...branch, itemMasterIds: [itemMasterId] },
             'checked_in',
           )
-          await withdrawUntouchedCopy(row, branch.designId, userId, tx)
+          await takeOffBranch(row, branch.designId, userId, successors, tx)
         }
+        await followDrafts(tx, { successors, userId })
       }),
     3,
     ['40001', '40P01'],

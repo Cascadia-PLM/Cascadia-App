@@ -28,6 +28,7 @@ import {
 import { and, asc, eq, isNull } from 'drizzle-orm'
 import { RevisionService } from './RevisionService'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
+import type { FirstRelease } from '@/services/first-release'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
@@ -53,6 +54,10 @@ import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
+import {
+  clearDraftFollowers,
+  registerDraftFollower,
+} from '@/services/first-release'
 import { UsageService } from '@/services/UsageService'
 import { untouchedCopies } from '@/services/working-copy'
 import '@/items/registerItemTypes.server'
@@ -1121,6 +1126,32 @@ describe('opening a draft changes nothing, so a release', () => {
       expect((await branchRow(second, 'ASM'))?.checkedOutBy).toBeFalsy()
     },
   )
+
+  it('has what names the copies it takes away followed once, however many', async () => {
+    await s.lock(second, 'BOLT')
+    await s.lock(first, 'ASM')
+    await s.lock(first, 'BOLT')
+    await s.release(first)
+    const copies = [await s.on(second, 'ASM'), await s.on(second, 'BOLT')]
+    const asked: Array<FirstRelease['successors']> = []
+    registerDraftFollower((_tx, { successors }) => {
+      asked.push(successors)
+      return Promise.resolve()
+    })
+
+    try {
+      await s.release(second)
+    } finally {
+      clearDraftFollowers()
+    }
+
+    expect(asked).toEqual([
+      new Map([
+        [copies[0], await onMain('ASM')],
+        [copies[1], await onMain('BOLT')],
+      ]),
+    ])
+  })
 
   it('shows main’s version once its checkout is cancelled', async () => {
     await s.lock(first, 'ASM')

@@ -9008,7 +9008,7 @@ export interface operations {
                         /** Format: uuid */
                         itemId: string;
                         /** @enum {string} */
-                        resolution: "keep_ours" | "keep_theirs" | "skip";
+                        resolution?: "keep_ours" | "keep_theirs" | "skip";
                     }[];
                 };
             };
@@ -10864,6 +10864,7 @@ export interface operations {
                 "application/json": {
                     /** Format: uuid */
                     branchId?: string;
+                    changeDescription?: string;
                     /** Format: uuid */
                     itemId: string;
                     /**
@@ -10913,6 +10914,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    branchId?: string | null;
                     /** Format: uuid */
                     itemId: string;
                 };

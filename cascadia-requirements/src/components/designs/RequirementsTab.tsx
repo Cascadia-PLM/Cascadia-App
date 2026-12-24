@@ -348,6 +348,7 @@ export function RequirementsTab({
           <ItemLink
             itemType="Requirement"
             itemId={row.original.requirement.id}
+            search={{ branch: versionContext.branchId }}
             className="font-mono text-sm font-medium text-accent-fg hover:underline"
           >
             {row.original.requirement.itemNumber}
@@ -536,7 +537,7 @@ export function RequirementsTab({
       suspect,
       gaps,
     ]
-  }, [view])
+  }, [view, versionContext.branchId])
 
   if (isError) {
     return (

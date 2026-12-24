@@ -297,7 +297,11 @@ export function useStructureRowActions({
           {
             label: foreign ? 'View in Home Design' : 'View',
             icon: ExternalLink,
-            onSelect: () => void navigate({ to: route }),
+            onSelect: () =>
+              void navigate({
+                to: route,
+                search: foreign ? {} : { branch: versionContext.branchId },
+              }),
           },
         ]
       : []

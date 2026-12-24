@@ -284,6 +284,7 @@ export function ArchitectureBlockDiagram({
         ...(block.parentItemId && { parentId: block.parentItemId }),
         data: {
           element: block.element,
+          branchId,
           isContainer: block.isContainer,
           ports: placedPorts.get(block.element.itemId) ?? [],
           editable: !readOnly,
@@ -301,7 +302,7 @@ export function ArchitectureBlockDiagram({
         data: { item, editable: !readOnly },
       })),
     ],
-    [blocks, hubs, placedPorts, readOnly, openPort],
+    [blocks, hubs, placedPorts, branchId, readOnly, openPort],
   )
   const [nodes, setNodes, onNodesChange] = useNodesState<DiagramNode>([])
   useEffect(() => {

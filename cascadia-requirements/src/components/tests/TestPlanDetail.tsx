@@ -821,6 +821,7 @@ export function TestPlanDetail({
                         key={tc.id}
                         to="/test-cases/$id"
                         params={{ id: tc.id }}
+                        search={{ branch: context.branchId }}
                         className="block"
                       >
                         <div className="flex items-center justify-between p-3 rounded-lg border hover:bg-surface-muted transition-colors">

@@ -172,6 +172,11 @@ export function WorkspaceItemsPanel({
                         <ItemLink
                           itemType={item.itemType}
                           itemId={item.itemId}
+                          search={
+                            item.otherDesign
+                              ? undefined
+                              : { branch: workspaceId }
+                          }
                           className="text-accent-fg hover:underline"
                         >
                           {item.itemNumber}

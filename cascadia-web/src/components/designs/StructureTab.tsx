@@ -316,6 +316,7 @@ export function StructureTab({
           <ItemLink
             itemType={row.original.itemType}
             itemId={row.original.id}
+            search={{ branch: versionContext.branchId }}
             className="font-medium text-accent-fg hover:text-accent-fg"
           >
             {row.original.itemNumber}
@@ -368,7 +369,11 @@ export function StructureTab({
         },
       },
     ],
-    [nonStructureTypeOptions, nonStructureStateOptions],
+    [
+      nonStructureTypeOptions,
+      nonStructureStateOptions,
+      versionContext.branchId,
+    ],
   )
 
   // Build a parent map from the tree: node -> parent
@@ -799,9 +804,13 @@ export function StructureTab({
                   enableGlobalFilter={nonStructureItems.length > 5}
                   defaultSorting={[{ id: 'itemNumber', desc: false }]}
                   enableContextMenu
-                  getRowUrl={(row) =>
-                    getItemDetailPath(row.itemType, row.id) ?? undefined
-                  }
+                  getRowUrl={(row) => {
+                    const path = getItemDetailPath(row.itemType, row.id)
+                    if (!path) return undefined
+                    return versionContext.branchId
+                      ? `${path}?branch=${versionContext.branchId}`
+                      : path
+                  }}
                   renderContextMenuItems={
                     rowActions.renderNonStructureContextMenu
                   }

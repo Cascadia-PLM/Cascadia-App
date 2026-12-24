@@ -11,7 +11,7 @@ const messages = {
   },
   'zh-CN': {
     group: '系统架构',
-    systemElements: '系统元素',
+    systemElements: '产品需求',
     interfaces: '接口',
   },
 } as const

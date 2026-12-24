@@ -43,7 +43,16 @@ import {
   StructureScenario,
   describeLine,
 } from '@/__tests__/fixtures/structure-scenario'
-import { branchItems, commits, domainEvents, items } from '@/db/schema'
+import {
+  branchItems,
+  commits,
+  domainEvents,
+  itemFieldChanges,
+  itemRelationships,
+  itemVersions,
+  items,
+} from '@/db/schema'
+import { takeFirst } from '@/db/take-first'
 import { AppError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
@@ -52,6 +61,7 @@ import { ItemService } from '@/items/services/ItemService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
 import { RevisionService } from '@/services/RevisionService'
+import { setInDesignStructure } from '@/services/design-structure-writes'
 import '@/items/registerItemTypes.server'
 
 /** The two ways to take in what main released. */
@@ -955,7 +965,71 @@ describe('the lines of an assembly that two change orders release in turn', () =
         expect(await copyOnB()).toEqual(before)
       },
     )
+
+    it('is told by the branch’s own version of an assembly, not by main’s', async () => {
+      await s.part('SUB')
+      await s.part('FRAME')
+      await s.addOnMain('FRAME', { to: 'ASM' })
+      await openBoth()
+      await s.open(b, 'SUB', 'FRAME')
+      // On the branch FRAME has let the assembly go, so SUB may hold FRAME
+      await s.remove(b, 'FRAME', { to: 'ASM' })
+      await s.addOwn(b, 'SUB', { to: 'FRAME' })
+      await s.add(a, 'ASM', { to: 'SUB' })
+      await s.release(a)
+
+      await takeIn(way)
+      expect(await s.linesOn(b, 'ASM')).toEqual(reads({ to: 'SUB' }, NUT))
+    })
+
+    it('does not stand in the way of a second line of a part it already held', async () => {
+      await openBoth({ to: 'BOLT', quantity: '11' })
+      await s.open(b, 'BOLT')
+      // Past the service, which refuses it: a loop that is there already
+      await testDb.db.insert(itemRelationships).values({
+        sourceId: await s.on(b, 'BOLT'),
+        targetId: await s.on(b, 'ASM'),
+        relationshipType: 'BOM',
+        quantity: '1',
+        createdBy: s.user.id,
+      })
+      const second = { to: 'BOLT', quantity: '3', referenceDesignator: 'R2' }
+      await s.add(a, 'ASM', second)
+      await s.release(a)
+
+      await takeIn(way)
+      expect(await s.linesOn(b, 'ASM')).toEqual(
+        reads({ to: 'BOLT', quantity: '11' }, second, NUT),
+      )
+    })
   })
+
+  it.each(WAYS)(
+    'a part main has nested is off the top level of the branch after a %s',
+    async (way) => {
+      await s.part('SUB')
+      await openBoth()
+      await s.open(b, 'SUB')
+      const sub = await s.on(b, 'SUB')
+      const isTopLevel = async () =>
+        takeFirst(
+          await testDb.db
+            .select({ is: items.inDesignStructure })
+            .from(items)
+            .where(eq(items.id, sub)),
+        ).is
+      await setInDesignStructure(
+        { designId: s.designId, itemId: sub, inDesignStructure: true },
+        s.user.id,
+      )
+      expect(await isTopLevel()).toBe(true)
+      await s.add(a, 'ASM', { to: 'SUB' })
+      await s.release(a)
+
+      await takeIn(way)
+      expect(await isTopLevel()).toBe(false)
+    },
+  )
 
   describe('a line under an option value the merged assembly lacks', () => {
     // A pull takes main's option model, so a value only the branch retired is
@@ -1062,6 +1136,42 @@ describe('the lines of an assembly that two change orders release in turn', () =
     },
   )
 
+  it.each(WAYS)(
+    'names the fields and the lines a %s brought in, in its commit',
+    async (way) => {
+      await openBoth({ to: 'BOLT', quantity: '11' })
+      await s.edit(b, 'ASM', { description: 'described by B' })
+      await s.edit(a, 'ASM', { material: 'Steel' })
+      await s.remove(a, 'ASM', { to: 'BOLT' })
+      await s.add(a, 'ASM', { to: 'SPEC', type: 'Reference' })
+      await s.release(a)
+      const recorded = async () =>
+        testDb.db
+          .select({
+            commitId: itemVersions.commitId,
+            field: itemFieldChanges.fieldName,
+          })
+          .from(itemFieldChanges)
+          .innerJoin(
+            itemVersions,
+            eq(itemVersions.id, itemFieldChanges.itemVersionId),
+          )
+          .innerJoin(commits, eq(commits.id, itemVersions.commitId))
+          .where(eq(commits.branchId, b.branchId))
+      const before = new Set((await recorded()).map((one) => one.commitId))
+
+      await takeIn(way)
+
+      const added = (await recorded()).filter(
+        ({ commitId }) => !before.has(commitId),
+      )
+      expect(new Set(added.map(({ commitId }) => commitId)).size).toBe(1)
+      expect(added.map(({ field }) => field)).toEqual(
+        expect.arrayContaining(['material', 'bom_removed', 'reference_added']),
+      )
+    },
+  )
+
   // --------------------------------------------------------------------------
   // What a release is about to remove
   // --------------------------------------------------------------------------
@@ -1124,16 +1234,24 @@ describe('the lines of an assembly that two change orders release in turn', () =
     })
   })
 
-  it('keeps the working revision of a copy whose lines were merged', async () => {
-    await openBoth({ to: 'BOLT', quantity: '11' })
-    await s.change(a, 'ASM', { to: 'BOLT' }, { quantity: '22' })
-    await s.release(a)
-    const copy = await s.on(b, 'ASM')
+  it.each(WAYS)(
+    'keeps the working revision and the state of a copy whose lines a %s merged',
+    async (way) => {
+      await openBoth({ to: 'BOLT', quantity: '11' })
+      await s.change(a, 'ASM', { to: 'BOLT' }, { quantity: '22' })
+      await s.release(a)
+      const copy = await s.on(b, 'ASM')
+      const { state } = (await ItemService.findById(copy))!
+      expect(state).not.toBe(
+        (await ItemService.findById(await s.onMain('ASM')))!.state,
+      )
 
-    await takeIn('rebase')
-    expect(await s.on(b, 'ASM')).toBe(copy)
-    expect(await ItemService.findById(copy)).toMatchObject({
-      revision: RevisionService.getWorkingRevision(b.branchId),
-    })
-  })
+      await takeIn(way)
+      expect(await s.on(b, 'ASM')).toBe(copy)
+      expect(await ItemService.findById(copy)).toMatchObject({
+        revision: RevisionService.getWorkingRevision(b.branchId),
+        state,
+      })
+    },
+  )
 })

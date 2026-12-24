@@ -139,6 +139,39 @@ describe('the trace links of a part two change orders release in turn', () => {
       }
     })
 
+    it('a review follows the requirement to the version the branch made of it', async () => {
+      await affirm(b)
+      await s.open(b, 'LOAD')
+      await s.release(a)
+
+      expect((await s[way](b, 'ARM')).success).toBe(true)
+
+      const [link] = await s.rows(await s.on(b, 'ARM'))
+      expect(link!.targetId).toBe(await s.on(b, 'LOAD'))
+      expect(await claims(await s.on(b, 'ARM'))).toMatchObject([
+        { suspect: false },
+      ])
+    })
+
+    it('a review does not reach a version of the requirement main has released since', async () => {
+      await affirm(b)
+      await s.open(a, 'LOAD')
+      await s.edit(a, 'LOAD', { name: 'Heavier load' })
+      await testDb.db
+        .update(items)
+        .set({ state: 'Approved' })
+        .where(eq(items.id, await s.on(a, 'LOAD')))
+      await s.release(a)
+
+      expect((await s[way](b, 'ARM')).success).toBe(true)
+
+      const [link] = await s.rows(await s.on(b, 'ARM'))
+      expect(link!.targetId).toBe(await s.onMain('LOAD'))
+      expect(await claims(await s.on(b, 'ARM'))).toMatchObject([
+        { suspect: true },
+      ])
+    })
+
     it('a link main added is on the branch, and in the release', async () => {
       await s.add(a, 'ARM', { to: 'MASS', type: 'SATISFIES' })
       await s.release(a)

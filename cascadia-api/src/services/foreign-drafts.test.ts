@@ -322,6 +322,34 @@ describe('what exists only on another branch', () => {
       expect(await targetsOf(sourceId)).toEqual([main])
     })
 
+    it('a line on main names main’s version after a change order that deleted its item was cancelled', async () => {
+      await s.start()
+      for (const name of ['ASM', 'BOLT']) await s.part(name)
+      const order = await s.order('First')
+      const sourceId = s.item('ASM').id
+      const main = s.item('BOLT').id
+      await CheckoutService.deleteOnBranch(
+        s.item('ASM').masterId,
+        order.branchId,
+        'Take it out',
+        s.user.id,
+      )
+      await s.lock(order, 'BOLT')
+      const copy = await s.on(order, 'BOLT')
+      expect(copy).not.toBe(main)
+      await ChangeOrderService.cancel(order.id, s.user.id)
+
+      for (const write of [add, addInBatch]) {
+        await write(sourceId, copy)
+        const lines = await s.rows(sourceId)
+        expect(lines.map((line) => line.targetId)).toEqual([main])
+        await ItemRelationshipService.removeRelationship(
+          lines[0]!.id,
+          s.user.id,
+        )
+      }
+    })
+
     it('a line on the branch that made the draft may name it', async () => {
       const draft = await draftOn(mine.branchId, 'DRAFT')
       await s.open(mine, 'ASM')

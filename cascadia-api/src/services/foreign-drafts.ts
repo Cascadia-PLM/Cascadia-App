@@ -268,9 +268,16 @@ export async function resolveLineTargets(
       (t) => t.currentItemId === row.id,
     )
     if (holding.some((t) => t.onMain)) return new Set()
-    // Without a change, the row a branch tracks is still main's
+    // Without a version of its own, the row a branch tracks is still main's:
+    // where it changed nothing, or only deletes the item, or has closed
     return new Set(
-      holding.filter((t) => t.changeType !== null).map((t) => t.owner),
+      holding
+        .filter(
+          (t) =>
+            t.isOpen &&
+            (t.changeType === 'added' || t.changeType === 'modified'),
+        )
+        .map((t) => t.owner),
     )
   }
 

@@ -25,14 +25,14 @@ export function LanguageSwitcher({ className }: { className?: string }) {
         <button
           type="button"
           className={cn(
-            'p-1.5 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors',
+            'p-1.5 hover:bg-surface-muted rounded-lg transition-colors',
             className,
           )}
           aria-label={t('language')}
           title={t('language')}
           data-testid="language-switcher"
         >
-          <Languages size={18} className="text-gray-600 dark:text-gray-300" />
+          <Languages size={18} className="text-fg-muted" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

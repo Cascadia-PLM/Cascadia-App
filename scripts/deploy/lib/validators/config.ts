@@ -66,12 +66,15 @@ export const cloudDatabaseConfigSchema = baseConfigSchema.extend({
   databaseUrl: z
     .string()
     .regex(/^postgresql:\/\//, 'Must be a PostgreSQL connection string'),
-  vaultType: z.enum(['local', 's3']).default('local'),
+  vaultType: z.enum(['local', 's3', 'azure']).default('local'),
   s3Bucket: z.string().optional(),
   s3Region: z.string().optional(),
   s3AccessKey: z.string().optional(),
   s3SecretKey: z.string().optional(),
   s3Endpoint: z.string().url().optional(),
+  azureContainer: z.string().optional(),
+  azureAccount: z.string().optional(),
+  azureConnectionString: z.string().optional(),
 })
 
 export const kubernetesConfigSchema = baseConfigSchema.extend({
@@ -91,12 +94,15 @@ export const kubernetesConfigSchema = baseConfigSchema.extend({
   databaseUrl: z
     .string()
     .regex(/^postgresql:\/\//, 'Must be a PostgreSQL connection string'),
-  vaultType: z.enum(['local', 's3']).default('local'),
+  vaultType: z.enum(['local', 's3', 'azure']).default('local'),
   s3Bucket: z.string().optional(),
   s3Region: z.string().optional(),
   s3AccessKey: z.string().optional(),
   s3SecretKey: z.string().optional(),
   s3Endpoint: z.string().url().optional(),
+  azureContainer: z.string().optional(),
+  azureAccount: z.string().optional(),
+  azureConnectionString: z.string().optional(),
 })
 
 export type SingleServerConfig = z.infer<typeof singleServerConfigSchema>

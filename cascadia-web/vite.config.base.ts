@@ -4,7 +4,7 @@
 import { fileURLToPath } from 'node:url'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { defineConfig, normalizePath } from 'vite'
 import { TanStackRouterVite } from '@tanstack/router-plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -90,6 +90,13 @@ const posixPath = (...segments: Array<string>) =>
  * `@cascadia/api/` is refused outright rather than left unresolved: an
  * unresolved bare specifier is a generic Vite error three screens long, and
  * the fix — move the type to commons — is not something it can suggest.
+ *
+ * The path it returns *is* the module's id, so it has to be spelled the way
+ * Vite spells the ids it resolves itself: forward slashes on every platform.
+ * `resolve()` gives backslashes on Windows, and a file imported both through an
+ * alias and relatively then has two ids. It is bundled twice, each copy with
+ * its own module state, and a React context provided by one is missing from the
+ * other: "useToast must be used within ToastProvider", on the login page.
  */
 function cascadiaAliases(roots: Array<string>): Plugin {
   const firstExisting = (root: string, rest: string) => {
@@ -137,7 +144,7 @@ function cascadiaAliases(roots: Array<string>): Plugin {
 
       for (const root of search) {
         const hit = firstExisting(root, rest)
-        if (hit) return hit
+        if (hit) return normalizePath(hit)
       }
       return null
     },

@@ -746,7 +746,7 @@ export class FileService {
     const stream = await storage.createReadStream(file.storagePath)
 
     // Log the access
-    await this.logAction({
+    await this.logStreamedAction(stream, {
       fileId,
       action: access,
       performedBy: userId,
@@ -2864,6 +2864,22 @@ export class FileService {
   }
 
   /**
+   * Log an access that hands an open stream to the caller. If the log fails
+   * the caller never receives the stream, so nobody else can close it.
+   */
+  private static async logStreamedAction(
+    stream: ReadableStream,
+    params: Parameters<typeof FileService.logAction>[0],
+  ): Promise<void> {
+    try {
+      await this.logAction(params)
+    } catch (error) {
+      await stream.cancel().catch(() => {})
+      throw error
+    }
+  }
+
+  /**
    * Get storage statistics
    */
   static async getStorageStats(): Promise<{
@@ -3511,7 +3527,7 @@ export class FileService {
     const stream = await storage.createReadStream(file.storagePath)
 
     // Log download action
-    await this.logAction({
+    await this.logStreamedAction(stream, {
       fileId: file.id,
       action: 'download',
       performedBy: userId,

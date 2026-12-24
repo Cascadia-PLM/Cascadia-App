@@ -104,7 +104,19 @@ function generateConfigMap(config: KubernetesConfig): GeneratedFile {
         ? {
             S3_BUCKET: config.s3Bucket,
             S3_REGION: config.s3Region || 'us-east-1',
-            ...(config.s3Endpoint ? { S3_ENDPOINT: config.s3Endpoint } : {}),
+            // Path-style addressing, as the compose installer sets it: a
+            // self-hosted store rarely resolves `<bucket>.<host>`.
+            ...(config.s3Endpoint
+              ? { S3_ENDPOINT: config.s3Endpoint, S3_FORCE_PATH_STYLE: 'true' }
+              : {}),
+          }
+        : {}),
+      ...(config.vaultType === 'azure' && config.azureContainer
+        ? {
+            AZURE_STORAGE_CONTAINER: config.azureContainer,
+            ...(config.azureAccount
+              ? { AZURE_STORAGE_ACCOUNT: config.azureAccount }
+              : {}),
           }
         : {}),
     },
@@ -124,6 +136,10 @@ function generateSecrets(config: KubernetesConfig): GeneratedFile {
   if (config.vaultType === 's3' && config.s3AccessKey && config.s3SecretKey) {
     secretData['s3-access-key'] = config.s3AccessKey
     secretData['s3-secret-key'] = config.s3SecretKey
+  }
+
+  if (config.vaultType === 'azure' && config.azureConnectionString) {
+    secretData['azure-storage-connection-string'] = config.azureConnectionString
   }
 
   const manifest = {
@@ -353,6 +369,49 @@ function generateDeployment(config: KubernetesConfig): GeneratedFile {
         name: 'S3_ENDPOINT',
         valueFrom: {
           configMapKeyRef: { name: 'cascadia-config', key: 'S3_ENDPOINT' },
+        },
+      })
+      envVars.push({
+        name: 'S3_FORCE_PATH_STYLE',
+        valueFrom: {
+          configMapKeyRef: {
+            name: 'cascadia-config',
+            key: 'S3_FORCE_PATH_STYLE',
+          },
+        },
+      })
+    }
+  }
+
+  if (config.vaultType === 'azure') {
+    envVars.push({
+      name: 'AZURE_STORAGE_CONTAINER',
+      valueFrom: {
+        configMapKeyRef: {
+          name: 'cascadia-config',
+          key: 'AZURE_STORAGE_CONTAINER',
+        },
+      },
+    })
+    if (config.azureAccount) {
+      envVars.push({
+        name: 'AZURE_STORAGE_ACCOUNT',
+        valueFrom: {
+          configMapKeyRef: {
+            name: 'cascadia-config',
+            key: 'AZURE_STORAGE_ACCOUNT',
+          },
+        },
+      })
+    }
+    if (config.azureConnectionString) {
+      envVars.push({
+        name: 'AZURE_STORAGE_CONNECTION_STRING',
+        valueFrom: {
+          secretKeyRef: {
+            name: 'cascadia-secrets',
+            key: 'azure-storage-connection-string',
+          },
         },
       })
     }
@@ -663,7 +722,20 @@ probes will not.
 | \`ingress.yaml\` | External ingress |
 | \`kustomization.yaml\` | Kustomize configuration |
 
-## Security Notes
+${
+  config.vaultType === 'azure' && config.azureAccount
+    ? `## Azure Sign-In
+
+The app signs in to the storage account with AKS workload identity. Before it
+can, three things have to exist: a service account annotated with
+\`azure.workload.identity/client-id\`, that account's name as
+\`serviceAccountName\` in \`app/deployment.yaml\` with the pod label
+\`azure.workload.identity/use: "true"\`, and the Storage Blob Data Contributor
+role on the container for the identity behind it.
+
+`
+    : ''
+}## Security Notes
 
 - \`secrets.yaml\` contains sensitive data - use sealed-secrets or external-secrets in production
 - Consider using a secrets management solution (Vault, AWS Secrets Manager, etc.)

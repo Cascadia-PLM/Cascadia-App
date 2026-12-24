@@ -14,15 +14,23 @@ import type { OptionApplicability } from '../types/variants'
  * Information about the effective vault configuration
  */
 export interface VaultConfigInfo {
-  type: 'local' | 's3'
+  type: 'local' | 's3' | 'azure'
   // Local storage fields
   rootPath?: string
   // S3 storage fields
   bucket?: string
   region?: string
+  forcePathStyle?: boolean
+  // Azure Blob storage fields
+  container?: string
+  account?: string
+  // Fields of either object store
   keyPrefix?: string
   endpoint?: string
-  forcePathStyle?: boolean
+  /**
+   * Whether explicit credentials are configured (S3 keys, an Azure connection
+   * string). False means the process's own cloud identity is used.
+   */
   hasCredentials: boolean
   // Source tracking for each field
   sources: {
@@ -30,6 +38,7 @@ export interface VaultConfigInfo {
     rootPath?: 'env' | 'db' | 'default'
     bucket?: 'env'
     region?: 'env' | 'default'
+    container?: 'env'
     keyPrefix?: 'env'
     endpoint?: 'env'
   }
@@ -44,6 +53,11 @@ export interface VaultConfigInfo {
     S3_ACCESS_KEY_ID: boolean
     S3_SECRET_ACCESS_KEY: boolean
     S3_FORCE_PATH_STYLE: boolean
+    AZURE_STORAGE_CONTAINER: boolean
+    AZURE_STORAGE_ACCOUNT: boolean
+    AZURE_STORAGE_ENDPOINT: boolean
+    AZURE_STORAGE_KEY_PREFIX: boolean
+    AZURE_STORAGE_CONNECTION_STRING: boolean
   }
   // Database overrides
   dbSettings: {

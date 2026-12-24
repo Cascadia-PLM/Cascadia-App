@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, useRouter } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { safeReturnPath } from '@cascadia/commons/auth/return-path'
 import { invalidateEverything } from '../query'
 import { authProvidersQuery } from '../query/options/auth'
 import { Button } from '../components/ui/Button'
@@ -33,13 +34,22 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginPage() {
-  const navigate = useNavigate()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [oauthLoading, setOauthLoading] = useState<string | null>(null)
+  // Where the person was going when they were asked to sign in. Read once,
+  // because the effect below clears the address.
+  const [returnPath] = useState(() =>
+    safeReturnPath(new URLSearchParams(window.location.search).get('redirect')),
+  )
+  const providerSignIn = (provider: 'google' | 'github') => {
+    setOauthLoading(provider)
+    window.location.href = `/api/v1/auth/${provider}?${new URLSearchParams({ redirect: returnPath }).toString()}`
+  }
 
   // Only offer the providers the server actually has credentials for; both
   // buttons stay hidden until the answer arrives.
@@ -96,7 +106,7 @@ function LoginPage() {
       invalidateEverything(queryClient)
 
       // The session token is stored in a cookie by the server.
-      navigate({ to: '/' })
+      router.history.push(returnPath)
     } catch (err) {
       setError(
         err instanceof Error
@@ -199,10 +209,7 @@ function LoginPage() {
             variant="outline"
             className="w-full flex items-center justify-center gap-2"
             disabled={!!oauthLoading || isLoading}
-            onClick={() => {
-              setOauthLoading('google')
-              window.location.href = '/api/v1/auth/google'
-            }}
+            onClick={() => providerSignIn('google')}
             data-testid="login-google"
           >
             {oauthLoading === 'google' ? (
@@ -238,10 +245,7 @@ function LoginPage() {
             variant="outline"
             className="w-full flex items-center justify-center gap-2 mt-3"
             disabled={!!oauthLoading || isLoading}
-            onClick={() => {
-              setOauthLoading('github')
-              window.location.href = '/api/v1/auth/github'
-            }}
+            onClick={() => providerSignIn('github')}
             data-testid="login-github"
           >
             {oauthLoading === 'github' ? (

@@ -128,7 +128,8 @@ function ProfilePage() {
             <p className="text-sm text-fg-secondary">
               Issue keys for CI jobs, CAD connectors, and MCP; scope each one to
               the permissions and roles its client actually needs, and review
-              where it has been used.
+              where it has been used. Apps you connected by signing in, such as
+              Claude, are listed there too.
             </p>
             <Link to="/profile/api-keys">
               <Button>

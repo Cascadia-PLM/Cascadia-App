@@ -1,0 +1,12 @@
+{
+  "name": "cascadia-plm",
+  "owner": { "name": "Cascadia PLM LLC" },
+  "description": "Claude Code plugins for Cascadia PLM.",
+  "plugins": [
+    {
+      "name": "cascadia",
+      "source": "./claude-plugin",
+      "description": "Find existing parts in Cascadia PLM and check CAD work into it as parts, BOM lines and STEP files."
+    }
+  ]
+}

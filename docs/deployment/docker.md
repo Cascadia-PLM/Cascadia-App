@@ -11,8 +11,8 @@ Cascadia PLM ships as a set of Docker images built from a single monorepo. Each 
 | `ghcr.io/cascadia-plm/cascadia-cad-converter` | `cascadia-workers-cad/Dockerfile` | `condaforge/miniforge3` + `debian:bookworm-slim` (digest-pinned) | STEP/IGES to STL/GLB conversion | 3003 |
 
 File storage (the vault) is part of the core app process — there is no
-standalone vault image. Point the app at local disk or S3 with
-`VAULT_TYPE`/`VAULT_ROOT` instead.
+standalone vault image. Point the app at local disk, S3 or Azure
+Blob Storage with `VAULT_TYPE` instead.
 
 ### Building Images
 

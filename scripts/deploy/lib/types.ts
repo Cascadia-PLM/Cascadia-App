@@ -12,7 +12,15 @@ export type DeploymentType =
 
 export type CloudProvider = 'aws-rds' | 'gcp-cloudsql' | 'azure' | 'other'
 
-export type VaultType = 'local' | 's3'
+export type VaultType = 'local' | 's3' | 'azure'
+
+/** Azure Blob Storage, for the deployments that choose it as their vault. */
+export interface AzureVaultConfig {
+  azureContainer?: string
+  /** Set to sign in with a managed identity; the string otherwise. */
+  azureAccount?: string
+  azureConnectionString?: string
+}
 
 export type DistributedComponent = 'all' | 'infrastructure' | 'app' | 'jobs'
 
@@ -61,7 +69,7 @@ export interface DistributedConfig extends BaseConfig {
   pgAdminPassword?: string
 }
 
-export interface CloudDatabaseConfig extends BaseConfig {
+export interface CloudDatabaseConfig extends BaseConfig, AzureVaultConfig {
   deploymentType: 'cloud-database'
   cloudProvider: CloudProvider
   databaseUrl: string
@@ -73,7 +81,7 @@ export interface CloudDatabaseConfig extends BaseConfig {
   s3Endpoint?: string
 }
 
-export interface KubernetesConfig extends BaseConfig {
+export interface KubernetesConfig extends BaseConfig, AzureVaultConfig {
   deploymentType: 'kubernetes'
   namespace: string
   ingressHost: string

@@ -77,10 +77,15 @@ export const Route = createRootRouteWithContext<RouterContext>()({
     // authenticated page is bounced to /setup until either the admin
     // finishes/skips the wizard or the SETUP_COMPLETED flag is otherwise
     // set. /setup itself, /login, and /api/* are exempt; E2E tests opt
-    // out via the same localStorage key the existing tour uses.
+    // out via the same localStorage key the existing tour uses. So is the page
+    // that approves an app: its request is only in the address, and the wizard
+    // would lose it.
     const path = location.pathname
     const isExempt =
-      path === '/login' || path === '/setup' || path.startsWith('/api/')
+      path === '/login' ||
+      path === '/setup' ||
+      path === '/oauth/authorize' ||
+      path.startsWith('/api/')
     const isE2E =
       typeof window !== 'undefined' &&
       window.localStorage.getItem('cascadia-e2e-test') === 'true'
@@ -145,7 +150,9 @@ function RootLayout() {
   // The setup wizard owns its viewport — no global header, sidebar
   // margin, or chat panel chrome — same treatment as /login.
   const isSetupPage = location.pathname === '/setup'
-  const isChromelessPage = isLoginPage || isSetupPage
+  // Somebody approving an app came from that app and is going back to it.
+  const isApprovalPage = location.pathname === '/oauth/authorize'
+  const isChromelessPage = isLoginPage || isSetupPage || isApprovalPage
 
   return (
     <QueryClientProvider client={queryClient}>

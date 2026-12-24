@@ -69,7 +69,6 @@ import { openableItems } from '../../auth/access'
 import { RevisionService } from '../../services/RevisionService'
 import { UsageService } from '../../services/UsageService'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
-import { isConcurrencyFailure } from '../../db/retry'
 import { ItemVersioningFacade } from './ItemVersioningFacade'
 import { ItemEditPolicy } from './ItemEditPolicy'
 import { ItemSearchService } from './ItemSearchService'
@@ -99,6 +98,7 @@ import type {
   SearchResult,
 } from './ItemSearchService'
 import { itemLogger } from '@/logging/logger'
+import { isTransactionConflict } from '@/db/retry'
 import { takeFirst } from '@/db/take-first'
 
 export type {
@@ -486,7 +486,7 @@ export class ItemService {
                 .where(eq(items.id, item.id))
             })
           } catch (error) {
-            if (isConcurrencyFailure(error)) throw error
+            if (isTransactionConflict(error)) throw error
             // Log but don't fail - commit tracking is optional during pre-release
             itemLogger.warn(
               { err: error, itemId: item.id },
@@ -960,7 +960,9 @@ export class ItemService {
             })
           }
         } catch (error) {
-          if (isConcurrencyFailure(error)) throw error
+          // Not a failure to record history: the transaction is lost, and
+          // whoever owns it has to see why in order to run it again.
+          if (isTransactionConflict(error)) throw error
           itemLogger.warn(
             { err: error, itemId: id },
             'Failed to create commit for item update',

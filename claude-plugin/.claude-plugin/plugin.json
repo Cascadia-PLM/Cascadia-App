@@ -1,0 +1,8 @@
+{
+  "name": "cascadia",
+  "description": "Find existing parts in Cascadia PLM and check CAD work into it as parts, BOM lines and STEP files.",
+  "author": { "name": "Cascadia PLM LLC" },
+  "homepage": "https://github.com/Cascadia-PLM/Cascadia-App",
+  "repository": "https://github.com/Cascadia-PLM/Cascadia-App",
+  "license": "AGPL-3.0-or-later"
+}

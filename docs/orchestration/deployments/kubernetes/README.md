@@ -183,6 +183,24 @@ stringData:
 Both deployments read these: the app stores uploads in the bucket, and the jobs
 worker converts CAD files out of it and writes the models back.
 
+### External Azure Blob Storage
+
+```yaml
+# configmap.yaml
+data:
+  VAULT_TYPE: 'azure'
+  AZURE_STORAGE_CONTAINER: 'cascadia-vault'
+  AZURE_STORAGE_ACCOUNT: 'mystorageaccount' # Workload identity; or instead:
+
+# secrets.yaml
+stringData:
+  azure-storage-connection-string: 'DefaultEndpointsProtocol=https;AccountName=...'
+```
+
+With workload identity, both deployments also need a `serviceAccountName` and
+the pod label `azure.workload.identity/use: "true"`. See
+[Kubernetes](../../../deployment/kubernetes.md#azure-blob-storage).
+
 ### CAD Conversion
 
 Uploaded STEP/IGES files are converted by the jobs worker
@@ -191,7 +209,7 @@ optional if you want 3D previews of uploads. Two things in `jobs/deployment.yaml
 exist for it:
 
 - **The vault.** The worker is given the same vault settings as the app. With
-  `VAULT_TYPE: 's3'` nothing more is needed. With `VAULT_TYPE: 'local'` the app
+  `VAULT_TYPE: 's3'` or `'azure'` nothing more is needed. With `VAULT_TYPE: 'local'` the app
   and the worker must mount one `ReadWriteMany` claim at `/app/vault`; the
   `emptyDir` in `app/deployment.yaml` is private to its pod.
 - **Memory.** The limit is `5Gi`, because one conversion takes between one and

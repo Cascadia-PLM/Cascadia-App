@@ -128,26 +128,9 @@ export class LocalFileStorage implements VaultStorage {
       })
     }
 
-    const nodeStream = fs.createReadStream(absolutePath)
-
-    // Convert Node.js Readable to Web ReadableStream
-    return new ReadableStream({
-      start(controller) {
-        nodeStream.on('data', (chunk: string | Buffer) => {
-          const buffer = typeof chunk === 'string' ? Buffer.from(chunk) : chunk
-          controller.enqueue(new Uint8Array(buffer))
-        })
-        nodeStream.on('end', () => {
-          controller.close()
-        })
-        nodeStream.on('error', (err) => {
-          controller.error(err)
-        })
-      },
-      cancel() {
-        nodeStream.destroy()
-      },
-    })
+    // `toWeb` pauses the file while the reader is behind. Listening for `data`
+    // and enqueueing would read the whole file into memory at disk speed.
+    return Readable.toWeb(fs.createReadStream(absolutePath)) as ReadableStream
   }
 
   async delete(relativePath: string): Promise<void> {

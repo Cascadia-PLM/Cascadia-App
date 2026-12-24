@@ -5,16 +5,18 @@
  * MCP (Model Context Protocol) endpoint — Streamable HTTP transport.
  *
  * External agents connect here to use the Cascadia PLM tools (see
- * `@/mcp/plm-server`). Authentication is API-key only:
+ * `@/mcp/plm-server`), with one of two bearer tokens:
  *
- *   Authorization: Bearer csc_...
+ *   csc_...   an API key, created under Settings → API Keys (or with
+ *             POST /api/v1/auth/api-keys) and pasted into the client
+ *   cat_...   an access token, which an app such as Claude gets by sending a
+ *             person here to sign in and approve it — see `./oauth`
  *
- * Keys are minted per user under Settings → API Keys (or
- * POST /api/v1/auth/api-keys) and may carry a narrowed permission scope;
- * tool execution intersects that scope with the user's role permissions,
- * exactly like REST routes do. Session cookies are deliberately rejected:
- * MCP clients are non-browser processes, and refusing ambient cookie
- * credentials removes the endpoint's CSRF surface entirely.
+ * Either acts as its owner and may be narrowed; tool execution intersects the
+ * scope with the user's role permissions, exactly like REST routes do.
+ * Session cookies are deliberately rejected: MCP clients are non-browser
+ * processes, and refusing ambient cookie credentials removes the endpoint's
+ * CSRF surface entirely.
  *
  * The transport is stateless: each request builds a fresh server bound to
  * the caller's identity, so the endpoint scales horizontally with no
@@ -24,12 +26,18 @@
 
 import { Hono } from 'hono'
 import { StreamableHTTPTransport } from '@hono/mcp'
+import { bearerChallenge } from './oauth'
+import type { ToolContext } from '@/ai/tools'
+import {
+  ACCESS_TOKEN_PREFIX,
+  ConnectedAppService,
+} from '@/auth/ConnectedAppService'
 import { resolveCredentials } from '@/auth/credentials'
 import { createPlmMcpServer } from '@/mcp/plm-server'
 
 const app = new Hono()
 
-function unauthorized(message: string): Response {
+function unauthorized(message: string, challenge: string): Response {
   return new Response(
     JSON.stringify({
       jsonrpc: '2.0',
@@ -40,32 +48,67 @@ function unauthorized(message: string): Response {
       status: 401,
       headers: {
         'Content-Type': 'application/json',
-        // Advertise the expected scheme per RFC 9110 / MCP authorization.
-        'WWW-Authenticate': 'Bearer realm="Cascadia MCP"',
+        // What sends an app without a token off to sign in.
+        'WWW-Authenticate': challenge,
       },
     },
   )
 }
 
-app.all('/', async (c) => {
-  const credentials = await resolveCredentials(c.req.raw)
+/** Who is calling and what they may do, or the 401 that says how to get in. */
+async function authenticate(
+  request: Request,
+): Promise<{ context: ToolContext; readOnly: boolean } | Response> {
+  const [scheme, token] = (request.headers.get('authorization') ?? '').split(
+    ' ',
+  )
+  if (scheme === 'Bearer' && token?.startsWith(ACCESS_TOKEN_PREFIX)) {
+    const connection = await ConnectedAppService.resolveAccessToken(token)
+    if (!connection) {
+      return unauthorized(
+        'This sign-in has expired or was disconnected. Refresh it, or connect to Cascadia again.',
+        bearerChallenge(request, { invalidToken: true }),
+      )
+    }
+    return {
+      context: {
+        userId: connection.userId,
+        keyScope: connection.scope,
+        surface: 'mcp',
+      },
+      readOnly: connection.access === 'read',
+    }
+  }
 
+  const credentials = await resolveCredentials(request)
   if (!credentials) {
     return unauthorized(
-      'Authentication required. Send an API key as "Authorization: Bearer csc_...". Create one under Settings → API Keys.',
+      'Authentication required. Sign in from the app, or send an API key as "Authorization: Bearer csc_..." (create one under Settings → API Keys).',
+      bearerChallenge(request),
     )
   }
-
   if (credentials.authMethod !== 'api_key') {
     return unauthorized(
-      'The MCP endpoint accepts API keys only, not browser sessions. Create a key under Settings → API Keys and send it as "Authorization: Bearer csc_...".',
+      'The MCP endpoint does not accept browser sessions. Sign in from the app, or send an API key as "Authorization: Bearer csc_..." (create one under Settings → API Keys).',
+      bearerChallenge(request),
     )
   }
+  return {
+    context: {
+      userId: credentials.user.id,
+      keyScope: credentials.scope,
+      surface: 'mcp',
+    },
+    readOnly: false,
+  }
+}
 
-  const server = createPlmMcpServer({
-    userId: credentials.user.id,
-    keyScope: credentials.scope,
-    surface: 'mcp',
+app.all('/', async (c) => {
+  const caller = await authenticate(c.req.raw)
+  if (caller instanceof Response) return caller
+
+  const server = createPlmMcpServer(caller.context, {
+    readOnly: caller.readOnly,
   })
 
   // Stateless mode: no session id, one transport per request.

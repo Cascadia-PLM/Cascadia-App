@@ -221,6 +221,7 @@ tests/
 │   └── fixtures/     # Test fixtures
 docs/                 # Architecture & feature documentation
 scripts/              # Database seeding, deployment scripts
+claude-plugin/        # Claude Code plugin for users: the `cad` skill and its script
 ```
 
 The app's _name_ and its directory differ: `cascadia` lives in `cascadia-app/`.
@@ -494,6 +495,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Webhooks, building a receiver         | `./docs/features/webhooks.md`                  |
 | Demo data and seeding                 | `./docs/development/demo-datasets.md`          |
 | MCP servers, AI tool registry         | `./docs/features/mcp.md`                       |
+| `claude-plugin/`, the CAD skill       | `./docs/features/claude-code-plugin.md`        |
 | `cascadia-design-engine/`, its stages | `./docs/features/design-engine.md`             |
 | Generative CAD, the FreeCAD agent     | `./docs/features/cad-services.md`              |
 | The Python workers' test suites       | `./docs/development/python-worker-tests.md`    |
@@ -531,6 +533,7 @@ Comprehensive documentation lives in-repo at [`./docs/`](./docs/README.md).
 | Parse & validate query params                             | `parseQuery(request, zodSchema)`                                  |
 | Check design access                                       | `requireDesignAccess()` from `@/auth/access`                      |
 | Check branch access                                       | `requireBranchAccess()` from `@/auth/access`                      |
+| Let an app sign in to `/api/mcp` (OAuth server)           | `ConnectedAppService` from `@/auth/ConnectedAppService`           |
 | Collaborative design sessions (design-engine module)      | `DesignSessionService` from `@/design-engine`                     |
 | Run design engine stages                                  | `CollaborativeDesignEngine` from `@/design-engine`                |
 | Materialize a design session into PLM items               | `MaterializationService` from `@/design-engine`                   |

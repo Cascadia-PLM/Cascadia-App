@@ -38,7 +38,7 @@ import type { TransactionClient } from '@/db'
 import { createDesign, createPart } from '@/__tests__/fixtures/pool-scenarios'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { db } from '@/db'
-import { isConcurrencyFailure } from '@/db/retry'
+import { isTransactionConflict } from '@/db/retry'
 import { items, threadPathCache } from '@/db/schema'
 import {
   enablementSource,
@@ -198,7 +198,7 @@ describe.each([
     const scope = await concurrent.seedScope('lost-race')
     loseWhileRecording()
 
-    await expect(createPart(scope)).rejects.toSatisfy(isConcurrencyFailure)
+    await expect(createPart(scope)).rejects.toSatisfy(isTransactionConflict)
 
     const stored = await concurrent.db
       .select({ id: items.id })
@@ -221,7 +221,7 @@ describe.each([
         { name: 'Bracket, left' },
         scope.user.id,
       ),
-    ).rejects.toSatisfy(isConcurrencyFailure)
+    ).rejects.toSatisfy(isTransactionConflict)
 
     expect(await wholeRow()).toEqual(before)
   })

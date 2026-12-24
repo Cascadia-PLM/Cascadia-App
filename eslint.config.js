@@ -122,7 +122,8 @@ export default [
       '@typescript-eslint/require-await': 'warn',
     },
   },
-  // The plain-ESM tooling: every script.
+  // The plain-ESM tooling: every script, and the one the Claude Code plugin
+  // ships.
   //
   // All of these were once matched by `'**/*.mjs'` in `ignores`. A duplicate
   // key in one of them silently discarded a rule and shipped a wrong build
@@ -136,7 +137,7 @@ export default [
   // them: duplicate keys, unused variables and undefined references are all
   // syntactic.
   {
-    files: ['scripts/**/*.mjs'],
+    files: ['scripts/**/*.mjs', 'claude-plugin/**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,
     rules: {
       ...tseslint.configs.disableTypeChecked.rules,

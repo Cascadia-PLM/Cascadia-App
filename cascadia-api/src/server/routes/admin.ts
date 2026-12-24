@@ -21,6 +21,7 @@ import { mountRoutes } from '@/api/route-registry'
 import { db } from '@/db'
 import { aiSettings } from '@/db/schema/ai'
 import { ApiKeyService } from '@/auth/ApiKeyService'
+import { ConnectedAppService } from '@/auth/ConnectedAppService'
 import { loadApiKeyPolicy, saveApiKeyPolicy } from '@/auth/api-key-policy'
 import {
   decryptSecret,
@@ -1279,6 +1280,31 @@ app.delete(
       async ({ params }) => {
         const key = await ApiKeyService.revoke(params.keyId, null)
         return { success: true, apiKey: key }
+      },
+    ),
+  ),
+)
+
+// GET /api/admin/connected-apps — every app anyone has connected by signing in
+app.get(
+  '/connected-apps',
+  adapt(
+    apiHandler(
+      { authMethod: 'session', permission: ['system', 'manage'] },
+      async () => ({ connectedApps: await ConnectedAppService.list(null) }),
+    ),
+  ),
+)
+
+// DELETE /api/admin/connected-apps/:appId — disconnect anyone's app
+app.delete(
+  '/connected-apps/:appId',
+  adapt(
+    apiHandler<{ appId: string }>(
+      { authMethod: 'session', permission: ['system', 'manage'] },
+      async ({ params, user }) => {
+        await ConnectedAppService.disconnect(params.appId, null, user.id)
+        return { success: true }
       },
     ),
   ),

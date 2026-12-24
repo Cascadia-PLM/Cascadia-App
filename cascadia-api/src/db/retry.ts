@@ -33,12 +33,16 @@ export function pgErrorCode(error: unknown): string | null {
 }
 
 /**
- * Whether the database refused `error`'s statement because of another
- * transaction running at the same moment, so that the same work done again is
- * expected to succeed. A caller that survives failures on a savepoint lets
- * this one through: it is the whole transaction that has to be repeated.
+ * Whether `error` means the whole transaction has to be run again: a
+ * serialization failure or a deadlock.
+ *
+ * For a best-effort step inside a transaction it does not own. Such a step may
+ * log its own failure and carry on, but never this one: Postgres has given up
+ * on the transaction, so the next statement fails with 25P02 ("current
+ * transaction is aborted"), and the caller's retry sees that code instead of
+ * the one it is waiting for.
  */
-export function isConcurrencyFailure(error: unknown): boolean {
+export function isTransactionConflict(error: unknown): boolean {
   const code = pgErrorCode(error)
   return code === '40001' || code === '40P01'
 }

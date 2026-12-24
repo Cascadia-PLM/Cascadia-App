@@ -18,7 +18,12 @@ import {
   Input,
 } from '@/components/ui'
 import { ApiKeyManager, ApiKeyPolicyCard } from '@/components/api-keys'
-import { adminApiKeysQuery, myApiKeysQuery } from '@/query'
+import { ConnectedAppsTable } from '@/components/connected-apps'
+import {
+  adminApiKeysQuery,
+  adminConnectedAppsQuery,
+  myApiKeysQuery,
+} from '@/query'
 
 export const Route = createFileRoute('/admin/api-keys')({
   component: AdminApiKeysPage,
@@ -28,6 +33,7 @@ export const Route = createFileRoute('/admin/api-keys')({
       // The create dialog offers the *signed-in admin's* roles, since keys are
       // always minted for whoever is creating them.
       queryClient.ensureQueryData(myApiKeysQuery()),
+      queryClient.ensureQueryData(adminConnectedAppsQuery()),
     ]),
 })
 
@@ -42,6 +48,7 @@ const STATUS_FILTERS: Array<{ value: ApiKeyStatus | 'all'; label: string }> = [
 function AdminApiKeysPage() {
   const { data: keys = [], isPending, error } = useQuery(adminApiKeysQuery())
   const { data: mine } = useQuery(myApiKeysQuery())
+  const { data: connectedApps = [] } = useQuery(adminConnectedAppsQuery())
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<ApiKeyStatus | 'all'>('all')
@@ -81,8 +88,8 @@ function AdminApiKeysPage() {
         <div>
           <h1 className="text-xl font-semibold text-fg">API Keys</h1>
           <p className="text-sm text-fg-muted mt-0.5">
-            Every key on this instance, and the policy applied when new ones are
-            issued
+            Every key and connected app on this instance, and the policy applied
+            when new ones are issued
           </p>
         </div>
       </div>
@@ -170,6 +177,25 @@ function AdminApiKeysPage() {
           )}
         </CardContent>
       </Card>
+
+      {connectedApps.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Connected apps</CardTitle>
+            <CardDescription>
+              Apps people signed in from, such as Claude. Each acts as the
+              person who connected it, through the MCP endpoint only.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ConnectedAppsTable
+              apps={connectedApps}
+              basePath="/api/v1/admin/connected-apps"
+              showOwner
+            />
+          </CardContent>
+        </Card>
+      )}
 
       <ApiKeyPolicyCard />
     </PageContainer>

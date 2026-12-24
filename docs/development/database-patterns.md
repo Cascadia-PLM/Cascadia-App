@@ -358,7 +358,7 @@ Work that may fail without failing the write (a best-effort `try`/`catch`) needs
 a savepoint of its own, `tx.transaction(async (savepoint) => …)`, with every
 query on `savepoint`. PostgreSQL refuses everything after a failed statement
 until the savepoint around it is rolled back. Rethrow a failure for which
-`isConcurrencyFailure` (`cascadia-api/src/db/retry.ts`) is true: a deadlock or a
+`isTransactionConflict` (`cascadia-api/src/db/retry.ts`) is true: a deadlock or a
 serialization failure undid the work for another transaction's sake, and the
 whole write has to be sent again.
 

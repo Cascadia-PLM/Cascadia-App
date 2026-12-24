@@ -2706,7 +2706,7 @@ describe('ChangeOrderMergeService', () => {
     })
   })
 
-  describe('items imported as released revisions', () => {
+  describe('items main does not track, or tracks from an import', () => {
     // A baseline import records a release that happened in the source system:
     // the item lands on main at its source revision (here C). The next ECO
     // continues that sequence — it must mint D, never restart at A or B.
@@ -2815,6 +2815,51 @@ describe('ChangeOrderMergeService', () => {
 
       await ChangeOrderMergeService.merge(changeOrder.id, user.id)
       expect(await currentRevisionOf(part.masterId)).toBe('D')
+    })
+
+    it('a draft first edited on a change order gets the initial revision', async () => {
+      // Main tracks an item once it is checked out there, which this one never
+      // was. Its first release skipped A and went out as B.
+      const part = await ItemService.create(
+        'Part',
+        {
+          itemNumber: `PN-${uniquePrefix}-first-release`,
+          name: 'Never released',
+          designId,
+        } as any,
+        user.id,
+      )
+
+      const { changeOrder, previewed } = await editOnChangeOrder(part)
+      expect(previewed).toBe('A')
+
+      await ChangeOrderMergeService.merge(changeOrder.id, user.id)
+      expect(await currentRevisionOf(part.masterId)).toBe('A')
+    })
+
+    it('an item with a released version, and none in service, goes on from that version', async () => {
+      // Neither a first release nor one main can tell the revision of
+      const part = await importAtRevision('imp-lapsed', 'C')
+      const { changeOrder } = await editOnChangeOrder(part)
+      const mainBranch = await BranchService.getMainBranch(designId)
+      await testDb.db
+        .update(branchItems)
+        .set({ currentItemId: null })
+        .where(
+          and(
+            eq(branchItems.branchId, mainBranch!.id),
+            eq(branchItems.itemMasterId, part.masterId),
+          ),
+        )
+      await testDb.db
+        .update(items)
+        .set({ isCurrent: false })
+        .where(eq(items.id, part.id))
+
+      const preview = await ChangeOrderMergeService.previewMerge(changeOrder.id)
+      expect(
+        preview.designs.flatMap((d) => d.items).map((i) => i.newRevision),
+      ).toEqual(['D'])
     })
 
     it('a revise affected-item action on an import mints the next revision', async () => {

@@ -308,7 +308,8 @@ Returns the effective vault configuration with source tracking (which values com
     "envVars": {
       "VAULT_TYPE": false,
       "VAULT_ROOT": false,
-      "S3_BUCKET": false
+      "S3_BUCKET": false,
+      "AZURE_STORAGE_CONTAINER": false
     }
   }
 }
@@ -320,6 +321,7 @@ Returns the effective vault configuration with source tracking (which values com
 | ------- | ---------------------------------- | ------------------------------ |
 | `local` | Local filesystem storage (default) | `VAULT_ROOT` env or DB setting |
 | `s3`    | Amazon S3 or S3-compatible storage | S3 environment variables       |
+| `azure` | Azure Blob Storage                 | Azure environment variables    |
 
 ### Local Storage Configuration
 
@@ -343,6 +345,21 @@ All S3 settings are configured via environment variables:
 | `S3_KEY_PREFIX`        | No       | Prefix for all object keys        |
 | `S3_ENDPOINT`          | No       | Custom endpoint (for MinIO, etc.) |
 | `S3_FORCE_PATH_STYLE`  | No       | Use path-style URLs (for MinIO)   |
+
+### Azure Blob Storage Configuration
+
+All Azure settings are configured via environment variables. The admin page shows the container, the account and which way of signing in is used; the connection string itself is never returned.
+
+| Variable                          | Required | Description                                            |
+| --------------------------------- | -------- | ------------------------------------------------------ |
+| `VAULT_TYPE`                      | Yes      | Set to `azure`                                         |
+| `AZURE_STORAGE_CONTAINER`         | Yes      | Container name                                         |
+| `AZURE_STORAGE_ACCOUNT`           | \*       | Account, reached with the server's own identity        |
+| `AZURE_STORAGE_ENDPOINT`          | \*       | Blob endpoint, for sovereign clouds and custom domains |
+| `AZURE_STORAGE_CONNECTION_STRING` | \*       | Account and key in one; wins over the two above        |
+| `AZURE_STORAGE_KEY_PREFIX`        | No       | Prefix for all blob names                              |
+
+\* One of the three is required. See [Azure Blob Storage](../features/file-vault.md#azure-blob-storage).
 
 ---
 

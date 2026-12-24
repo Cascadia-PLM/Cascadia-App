@@ -37,8 +37,10 @@ const external = [
   '@node-rs/argon2',
   'better-sqlite3',
   'sharp',
-  // AWS SDK — large, lazy-loaded by vault storage adapters
+  // Cloud SDKs of the vault's object-store adapters — large, and Azure's is
+  // loaded only when the vault is on Azure
   '@aws-sdk/*',
+  '@azure/*',
   // Dynamic require()s that break ESM bundling
   'dotenv',
   'dotenv/*',

@@ -187,8 +187,8 @@ Edit `.env`, pointing all URLs to the infrastructure server:
 DATABASE_URL=postgresql://postgres:<password>@<infra-host>:5432/cascadia
 RABBITMQ_URL=amqp://cascadia:<password>@<infra-host>:5672/cascadia
 S3_ENDPOINT=http://<infra-host>:9000
-S3_ACCESS_KEY=cascadia
-S3_SECRET_KEY=<minio-password>
+S3_ACCESS_KEY_ID=cascadia
+S3_SECRET_ACCESS_KEY=<minio-password>
 BASE_URL=https://plm.example.com
 TRUSTED_PROXY_COUNT=1
 ```
@@ -220,8 +220,8 @@ Edit `.env` with the same infrastructure URLs:
 DATABASE_URL=postgresql://postgres:<password>@<infra-host>:5432/cascadia
 RABBITMQ_URL=amqp://cascadia:<password>@<infra-host>:5672/cascadia
 S3_ENDPOINT=http://<infra-host>:9000
-S3_ACCESS_KEY=cascadia
-S3_SECRET_KEY=<minio-password>
+S3_ACCESS_KEY_ID=cascadia
+S3_SECRET_ACCESS_KEY=<minio-password>
 WORKER_CONCURRENCY=5
 JOB_TYPES=*
 WORKER_REPLICAS=2
@@ -402,4 +402,4 @@ docker compose exec app node -e "require('net').connect(5672, '<infra-host>').on
 
 ### S3/MinIO Access Denied
 
-Verify the bucket exists and credentials match between the infrastructure `.env` (`MINIO_USER`/`MINIO_PASSWORD`) and the app/jobs `.env` (`S3_ACCESS_KEY`/`S3_SECRET_KEY`).
+Verify the bucket exists and credentials match between the infrastructure `.env` (`MINIO_USER`/`MINIO_PASSWORD`) and the app/jobs `.env` (`S3_ACCESS_KEY_ID`/`S3_SECRET_ACCESS_KEY`).

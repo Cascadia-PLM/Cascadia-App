@@ -725,7 +725,8 @@ export class ChangeOrderMergeService {
           )
           .limit(1)
           .then((r) => r.at(0)?.revision)) ??
-        null
+        // Nothing in service, though something was once: it goes on from there
+        (await this.formalRevisionInLineage(item.masterId, tx))
     }
 
     const isFirstRelease =
@@ -795,7 +796,7 @@ export class ChangeOrderMergeService {
   }
 
   /**
-   * Find any formal revision in a master's lineage.
+   * Find the latest formal revision in a master's lineage.
    *
    * An imported initial revision is valid only when it really is the first
    * release. This is deliberately checked again inside the release
@@ -811,6 +812,7 @@ export class ChangeOrderMergeService {
         .select({ revision: items.revision })
         .from(items)
         .where(and(eq(items.masterId, masterId), notWorkingRevision()))
+        .orderBy(desc(items.createdAt))
         .limit(1)
         .then((rows) => rows.at(0)?.revision)) ?? null
     )

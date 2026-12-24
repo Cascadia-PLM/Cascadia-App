@@ -92,7 +92,7 @@ The demo's volumes are namespaced (`cascadia_demo_*`) and won't touch any local 
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Change management     | ECO, ECN, MCO and deviation change orders on their own branches, impact analysis, conflict detection, approval voting, configurable lifecycles             |
 | Parts and BOMs        | Multi-level BOMs, where-used, product variants, approved manufacturer lists, spreadsheet import with BOM auto-detection                                    |
-| Documents and CAD     | File vault with check-in/check-out and version history, local or S3-compatible storage, STEP/IGES conversion, in-browser 3D viewer                         |
+| Documents and CAD     | File vault with check-in/check-out and version history, local, S3-compatible or Azure Blob storage, STEP/IGES conversion, in-browser 3D viewer             |
 | Versioning            | Branches, commits, merges and baseline tags for engineering data; field-level change history; personal workspaces for exploratory work                     |
 | Requirements and V&V  | Requirement hierarchies, allocation, satisfaction and verification links, suspect-link tracking, test plans and cases, gap analysis, a traceability matrix |
 | Systems engineering   | Logical architecture (system elements) realized by parts and software, and a SysML v2 API                                                                  |
@@ -171,6 +171,7 @@ An npm workspace of four packages with a one-way dependency graph, a module that
 - **Item types** are defined in code, with a Zod schema, a table and a registered handler. See [adding item types](./docs/development/adding-item-types.md).
 - **Extensions** react to domain events in three phases: guard an operation, join its transaction, or consume it afterwards. See [writing extensions](./docs/development/writing-extensions.md).
 - **Integrations** use the [REST API](./docs/api/README.md), signed [webhooks](./docs/features/webhooks.md) or the [MCP server](./docs/features/mcp.md).
+- **Claude Code** can find existing parts and check CAD work in, with the [Cascadia plugin](./docs/features/claude-code-plugin.md): `/plugin install cascadia --marketplace Cascadia-PLM/Cascadia-App`.
 
 ## Documentation
 

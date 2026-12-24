@@ -394,6 +394,15 @@ async function saysTheSame(
   const ours = content.get(copyId)!
   const mains = content.get(baseId)!
   if (fieldsThatDiffer(mains, ours).length > 0) return false
+  // Nor does a comparison look at what was recorded about the version. Where
+  // only the copy holds such a record, it would go with the copy.
+  if (
+    fieldsThatDiffer(mains, ours, { withDerived: true }).some(
+      (field) =>
+        (ours[field] ?? null) !== null && (mains[field] ?? null) === null,
+    )
+  )
+    return false
   // Editor state that no comparison of released content looks at
   if ((ours.draftManifestId ?? null) !== (mains.draftManifestId ?? null))
     return false

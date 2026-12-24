@@ -228,6 +228,27 @@ describe('a requirement that has not been released yet', () => {
     })
   })
 
+  it('is no untouched copy once a waiver was recorded on it there', async () => {
+    const copyId = await s.on(order, 'LOAD')
+    await RequirementService.waiveVerification(
+      copyId,
+      'Shown by similarity',
+      s.user.id,
+    )
+
+    await CheckoutService.cancelCheckout(
+      s.item('LOAD').masterId,
+      order.branchId,
+      s.user.id,
+    )
+    await expect(s.release(order)).rejects.toBeInstanceOf(ValidationError)
+
+    expect(await s.on(order, 'LOAD')).toBe(copyId)
+    expect(await ItemService.findById(copyId)).toMatchObject({
+      verificationWaiver: { note: 'Shown by similarity' },
+    })
+  })
+
   describe('and is approved on the change order', () => {
     const NAMED = [
       ['the version of the order', () => s.on(order, 'LOAD')],

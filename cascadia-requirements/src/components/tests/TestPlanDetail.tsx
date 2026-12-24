@@ -174,7 +174,11 @@ export function TestPlanDetail({
   // The plan's test cases. Recording a run invalidates `test-cases`, which
   // fans out to `test-plans` so this rollup restages itself.
   const { data: testCases = [], isLoading: loadingTestCases } = useQuery(
-    testPlanTestCasesQuery(testPlan.id ?? '', !isCreateMode && !!testPlan.id),
+    testPlanTestCasesQuery(
+      testPlan.id ?? '',
+      context.branchId,
+      !isCreateMode && !!testPlan.id,
+    ),
   )
 
   useEffect(() => {

@@ -38,7 +38,7 @@
  * reports, because the tab filters by each.
  */
 
-import { and, eq, inArray, isNotNull, ne } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import { allocationHopFrom } from './allocation-hops'
 import { isVerifiedStatus } from './verification-rollup'
 import type { VersionContext } from '@/services/VersionResolver'
@@ -57,7 +57,7 @@ import type {
 } from '@/services/types/requirements-matrix'
 import { db } from '@/db'
 import { notDeleted } from '@/db/filters'
-import { branchItems, branches, itemRelationships, items } from '@/db/schema'
+import { itemRelationships, items } from '@/db/schema'
 import { requirements, testCases } from '@/db/schema/requirements'
 import { NotFoundError } from '@/errors'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -68,6 +68,7 @@ import {
   VERIFIED_BY_RELATIONSHIP,
 } from '@/requirements/relationships'
 import { DesignService } from '@/services/DesignService'
+import { currentOnMain } from '@/services/main-version'
 import { RevisionService } from '@/services/RevisionService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { isItemTypeEnabled } from '@/modules/enablement'
@@ -465,50 +466,25 @@ export class RequirementsMatrixService {
 
   /**
    * The design's items at `context`, keyed by master. Main as it stands is
-   * read the way every live coverage read does — the current rows, which a
-   * branch's working copy never is — so a requirement drafted on main before
-   * the first release counts here as it counts there; a branch, a tag or a
-   * commit resolves through `VersionResolver`.
+   * read the way every live coverage read does — main's current rows
+   * (`currentOnMain`) — so a requirement drafted on main before the first
+   * release counts here as it counts there; a branch, a tag or a commit
+   * resolves through `VersionResolver`.
    *
-   * A row *created* on a live branch is current too, and is nobody's until
-   * the merge: it is left out, by the branch rows that hold it as their own
-   * content. The merge archives the branch and releases a fresh row, so a
-   * merged item is never caught by this.
+   * A row *created* on a branch is current too, and is nobody's until the
+   * merge: main leaves it out while the branch is open, and for good when its
+   * change order is cancelled.
    */
   static async rowsAtContext(
     designId: string,
     context: VersionContext,
   ): Promise<Map<string, ItemRow>> {
     if (context.type === 'released') {
-      const branchOnly = await db
-        .select({ itemId: branchItems.currentItemId })
-        .from(branchItems)
-        .innerJoin(branches, eq(branches.id, branchItems.branchId))
-        .where(
-          and(
-            eq(branches.designId, designId),
-            ne(branches.branchType, 'main'),
-            eq(branches.isArchived, false),
-            isNotNull(branchItems.changeType),
-            isNotNull(branchItems.currentItemId),
-          ),
-        )
-      const hidden = new Set(branchOnly.map((row) => row.itemId))
       const rows = await db
         .select()
         .from(items)
-        .where(
-          and(
-            eq(items.designId, designId),
-            eq(items.isCurrent, true),
-            notDeleted(),
-          ),
-        )
-      return new Map(
-        rows
-          .filter((row) => !hidden.has(row.id))
-          .map((row) => [row.masterId, row]),
-      )
+        .where(and(eq(items.designId, designId), currentOnMain(), notDeleted()))
+      return new Map(rows.map((row) => [row.masterId, row]))
     }
     const { items: rows } = await VersionResolver.getItemsAtContext(
       designId,

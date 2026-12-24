@@ -34,6 +34,7 @@ import { publishDomainEvent } from '@/events'
 import { REQUIREMENT_VERIFICATION_CHANGED } from '@/events/definitions/verification'
 import { BranchService } from '@/services/BranchService'
 import { resolveLinkEndIds, resolveLinkEnds } from '@/services/link-ends'
+import { currentOnMain } from '@/services/main-version'
 import { VersionResolver } from '@/services/VersionResolver'
 import { suspectFields } from '@/items/trace-affirmation'
 import { assertItemTypeEnabled, isItemTypeEnabled } from '@/modules/enablement'
@@ -963,7 +964,7 @@ export class RequirementService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
           notDeleted(),
         ),
       )
@@ -1210,7 +1211,7 @@ export class RequirementService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
           notDeleted(),
         ),
       )

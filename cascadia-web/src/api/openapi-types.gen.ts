@@ -18989,7 +18989,9 @@ export interface operations {
     };
     getApiV1TestPlansByIdTestCases: {
         parameters: {
-            query?: never;
+            query?: {
+                branch?: string;
+            };
             header?: never;
             path: {
                 id: string;

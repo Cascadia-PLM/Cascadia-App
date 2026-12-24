@@ -710,6 +710,7 @@ export class ChangeOrderService {
             results.push(
               await this.describeListedItem(
                 existing,
+                itemMasterId,
                 item.changeDescription,
                 tx,
               ),
@@ -734,6 +735,7 @@ export class ChangeOrderService {
    */
   private static async describeListedItem(
     listed: AffectedItem,
+    itemMasterId: string,
     changeDescription: string | null | undefined,
     tx: TransactionClient,
   ): Promise<AffectedItem> {
@@ -748,7 +750,8 @@ export class ChangeOrderService {
       .set({ changeDescription })
       .where(
         and(
-          eq(changeOrderAffectedItems.id, listed.id),
+          eq(changeOrderAffectedItems.changeOrderId, listed.changeOrderId),
+          eq(changeOrderAffectedItems.affectedItemMasterId, itemMasterId),
           isNull(changeOrderAffectedItems.changeDescription),
         ),
       )

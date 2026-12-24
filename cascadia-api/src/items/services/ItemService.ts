@@ -1230,10 +1230,10 @@ export class ItemService {
    * Cancelling a change order ends its branches here as well, and so does
    * releasing one, for those the release had nothing to merge from. Each lock
    * is released as a cancellation, since the edits under it are discarded, and
-   * recorded; then the branch is archived. The working copies stay behind on the archived branch, inert, as
-   * a cancel leaves them. Keyed on the column the delete clears rather than on
-   * the item's type or its design links, so nothing that column links can be
-   * orphaned by it.
+   * recorded; then the branch is archived. The working copies stay behind on
+   * the archived branch, inert. Keyed on the column the delete clears rather
+   * than on the item's type or its design links, so nothing that column links
+   * can be orphaned by it.
    */
   static async retireOwnedBranches(
     id: string,

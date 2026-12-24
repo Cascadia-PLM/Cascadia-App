@@ -24,6 +24,8 @@ import {
   notExists,
   or,
 } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import { THUMBNAIL_FILE_CATEGORY } from '@cascadia/commons/vault/file-categories'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
 import { notDeleted, notWorkingRevision } from '../db/filters'
@@ -61,6 +63,8 @@ const LOOKUP_CHUNK = 10_000
 
 /** The change types under which a branch row names a row of the branch's own. */
 const OWN_ROW: Array<'added' | 'modified'> = ['added', 'modified']
+
+const ownRow = alias(branchItems, 'own_row')
 
 /**
  * The state a branch's copy of this version starts in. A version the lifecycle
@@ -408,6 +412,15 @@ async function saysTheSame(
   const ours = content.get(copyId)!
   const mains = content.get(baseId)!
   if (fieldsThatDiffer(mains, ours).length > 0) return false
+  // Nor does a comparison look at what was recorded about the version. Where
+  // only the copy holds such a record, it would go with the copy.
+  if (
+    fieldsThatDiffer(mains, ours, { withDerived: true }).some(
+      (field) =>
+        (ours[field] ?? null) !== null && (mains[field] ?? null) === null,
+    )
+  )
+    return false
   // Editor state that no comparison of released content looks at
   if ((ours.draftManifestId ?? null) !== (mains.draftManifestId ?? null))
     return false
@@ -520,29 +533,60 @@ export async function withdrawUnneededCopies(
   )
 }
 
+/** A file a branch attached to a row it does not own. */
+export interface FileOnSharedRow {
+  id: string
+  fileName: string
+  /** The row it is on. */
+  item: Pick<ItemRow, 'id' | 'masterId' | 'itemNumber' | 'designId'>
+  /** Neither an older version of a file nor a preview made from one. */
+  isShown: boolean
+  /** The branch has a version of the item as well, or deletes the item. */
+  isSuperseded: boolean
+}
+
 /**
- * Take away what a branch attached to rows it does not own.
+ * What a branch attached to rows it does not own.
  *
  * A file uploaded on a branch carries the branch's id, and belongs to the
  * branch's version of the item. Where an item had no version of its own, the
- * file sat on main's row, and stayed there when the item was given up or its
- * change order ended: listed on the item with nobody able to delete it.
+ * file sat on main's row. It is there until the same change order releases that
+ * row; a version cut for the branch later has a copy of it.
  *
- * Asked whenever a branch gives an item up or ends. Files on the branch's own
- * rows stay with them, and so do those of a type edited in place, whose other
- * edits stay on main as well.
+ * Files on the branch's own rows are not among them, and neither are those of a
+ * type edited in place, whose other edits are on main as well.
  */
-export async function removeFilesOnSharedRows(
+export async function filesOnSharedRows(
   branchId: string,
-  userId: string | null,
-  tx: TransactionClient,
+  tx?: TransactionClient,
   itemMasterId?: string,
-): Promise<void> {
-  const attached = await tx
-    .select({ id: vaultFiles.id, itemType: items.itemType })
+): Promise<Array<FileOnSharedRow>> {
+  const client = tx ?? db
+  const attached = await client
+    .select({
+      id: vaultFiles.id,
+      fileName: vaultFiles.originalFileName,
+      fileCategory: vaultFiles.fileCategory,
+      isLatestVersion: vaultFiles.isLatestVersion,
+      changeType: branchItems.changeType,
+      itemType: items.itemType,
+      item: {
+        id: items.id,
+        masterId: items.masterId,
+        itemNumber: items.itemNumber,
+        designId: items.designId,
+      },
+    })
     .from(vaultFiles)
     .innerJoin(items, eq(items.id, vaultFiles.itemId))
     .innerJoin(branches, eq(branches.id, vaultFiles.branchId))
+    .leftJoin(
+      branchItems,
+      and(
+        eq(branchItems.branchId, vaultFiles.branchId),
+        eq(branchItems.itemMasterId, items.masterId),
+      ),
+    )
     .where(
       and(
         eq(vaultFiles.branchId, branchId),
@@ -553,26 +597,108 @@ export async function removeFilesOnSharedRows(
         notDeleted(),
         ne(items.revision, RevisionService.getWorkingRevision(branchId)),
         notExists(
-          tx
-            .select({ id: branchItems.id })
-            .from(branchItems)
+          client
+            .select({ id: ownRow.id })
+            .from(ownRow)
             .where(
               and(
-                eq(branchItems.branchId, branchId),
-                eq(branchItems.currentItemId, items.id),
-                inArray(branchItems.changeType, OWN_ROW),
+                eq(ownRow.branchId, branchId),
+                eq(ownRow.currentItemId, items.id),
+                inArray(ownRow.changeType, OWN_ROW),
               ),
             ),
         ),
       ),
     )
-  const removed: Array<string> = []
-  for (const { id, itemType } of attached) {
-    if (!(await isBranchProtectionExempt(itemType))) removed.push(id)
+    .orderBy(asc(items.itemNumber), asc(vaultFiles.originalFileName))
+  const found: Array<FileOnSharedRow> = []
+  for (const { id, fileName, item, ...row } of attached) {
+    if (await isBranchProtectionExempt(row.itemType)) continue
+    found.push({
+      id,
+      fileName,
+      item,
+      isShown:
+        row.isLatestVersion && row.fileCategory !== THUMBNAIL_FILE_CATEGORY,
+      isSuperseded: row.changeType !== null,
+    })
   }
-  if (removed.length === 0) return
+  return found
+}
+
+/**
+ * What there is to say of files a release would neither publish nor find on a
+ * version of the branch's own, a sentence for each item. An older version or a
+ * preview goes where its file goes, and is not named.
+ */
+export function describeFilesLeftBehind(
+  files: Array<FileOnSharedRow>,
+): Array<{ message: string; designIds: Array<string | null> }> {
+  const byItem = new Map<string, Array<FileOnSharedRow>>()
+  for (const file of files) {
+    if (!file.isShown || file.isSuperseded) continue
+    byItem.set(file.item.id, [...(byItem.get(file.item.id) ?? []), file])
+  }
+  return [...byItem.values()].map((ofItem) => {
+    const { itemNumber, designId } = ofItem[0]!.item
+    const names = ofItem.map(({ fileName }) => `"${fileName}"`).join(', ')
+    const it = ofItem.length > 1 ? 'them' : 'it'
+    return {
+      message:
+        `${names} ${ofItem.length > 1 ? 'were' : 'was'} attached to ${itemNumber} on this change order, which does not release that version of the item. ` +
+        `Check the item out here again to keep ${it}, or take the item off the change order to drop ${it}`,
+      designIds: [designId],
+    }
+  })
+}
+
+/**
+ * Take away what a branch attached to rows it does not own.
+ *
+ * Asked whenever a branch gives an item up or ends. The files would stay listed
+ * on main's row, with nobody able to delete them.
+ */
+export async function removeFilesOnSharedRows(
+  branchId: string,
+  userId: string | null,
+  tx: TransactionClient,
+  itemMasterId?: string,
+): Promise<void> {
+  const attached = await filesOnSharedRows(branchId, tx, itemMasterId)
+  await removeFiles(attached, userId, tx)
+}
+
+/**
+ * The same at the end of a release, for the items the branch had a version of:
+ * that version took the files along, and what is still on main's row is left
+ * over from before. A release removes no other file (`assertNoFileLeftBehind`).
+ */
+export async function removeSupersededFiles(
+  branchId: string,
+  userId: string,
+  tx: TransactionClient,
+): Promise<void> {
+  const attached = await filesOnSharedRows(branchId, tx)
+  await removeFiles(
+    attached.filter((file) => file.isSuperseded),
+    userId,
+    tx,
+  )
+}
+
+async function removeFiles(
+  files: Array<FileOnSharedRow>,
+  userId: string | null,
+  tx: TransactionClient,
+): Promise<void> {
+  if (files.length === 0) return
   await tx
     .update(vaultFiles)
     .set({ deletedAt: new Date(), deletedBy: userId })
-    .where(inArray(vaultFiles.id, removed))
+    .where(
+      inArray(
+        vaultFiles.id,
+        files.map((file) => file.id),
+      ),
+    )
 }

@@ -82,12 +82,15 @@ import { mainVersions } from './main-version'
 import { withWhatIsReleased } from './released-already'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import {
-  removeFilesOnSharedRows,
+  describeFilesLeftBehind,
+  filesOnSharedRows,
+  removeSupersededFiles,
   untouchedCopies,
   withdrawUnneededCopies,
 } from './working-copy'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
+import type { FileOnSharedRow } from './working-copy'
 import type { DesignReleasedPayload } from '../events'
 import type { TransactionClient } from '../db'
 import type { ResolvedActionStates } from './LifecycleService'
@@ -1769,6 +1772,11 @@ export class ChangeOrderMergeService {
                   changeOrderDesign.branchId,
                   tx,
                 )
+                // Asked before the pass began, of what main held then: another
+                // release can have come in between. Archiving removes them.
+                this.assertNoFileLeftBehind(
+                  await filesOnSharedRows(changeOrderDesign.branchId, tx),
+                )
                 await BranchService.archiveBranch(
                   changeOrderDesign.branchId,
                   tx,
@@ -2041,7 +2049,7 @@ export class ChangeOrderMergeService {
             for (const { branchId } of designsWithBranches) {
               if (!branchId) continue
               await this.publishFilesOfItemsEditedInPlace(branchId, tx)
-              await removeFilesOnSharedRows(branchId, userId, tx)
+              await removeSupersededFiles(branchId, userId, tx)
             }
 
             // In the same transaction as the work it vouches for
@@ -2215,6 +2223,9 @@ export class ChangeOrderMergeService {
     )
     await assertLinesLeadToMain(changeOrderId)
     await this.assertListsNothingForeign(changeOrderId)
+    this.assertNoFileLeftBehind(
+      await this.filesLeftBehind(changeOrderId, designsWithBranches),
+    )
     // The last of the checks is made: from here on the branches are written
     for (const { branchId, designId, mergeStatus } of designsWithBranches) {
       if (branchId && mergeStatus !== 'merged') {
@@ -2292,6 +2303,64 @@ export class ChangeOrderMergeService {
     if (foreign.length === 0) return
     throw new ValidationError(
       `Cannot release: ${foreign.map(listedForeignDraftReason).join(' ')}`,
+    )
+  }
+
+  /**
+   * What this change order attached to rows of main that its release leaves as
+   * they are.
+   *
+   * A change order from before a branch edited a row of its own can hold a file
+   * on main's draft, and its release publishes that file with the draft. Where
+   * another change order has released the draft since, there is nothing left to
+   * publish it with, and it would be gone without a word.
+   */
+  private static async filesLeftBehind(
+    changeOrderId: string,
+    designsWithBranches: Array<ChangeOrderDesignRecord>,
+  ): Promise<Array<FileOnSharedRow>> {
+    const attached: Array<FileOnSharedRow> = []
+    for (const { branchId, mergeStatus } of designsWithBranches) {
+      if (!branchId || mergeStatus === 'merged') continue
+      attached.push(...(await filesOnSharedRows(branchId)))
+    }
+    if (attached.length === 0) return []
+
+    const listed = new Map(
+      (await ChangeOrderService.getAffectedItems(changeOrderId)).map((row) => [
+        row.affectedItemMasterId,
+        row,
+      ]),
+    )
+    const releasedInPlace = new Set<string>()
+    for (const masterId of new Set(attached.map(({ item }) => item.masterId))) {
+      const affected = listed.get(masterId)
+      if (!affected?.affectedItemDetails) continue
+      const { affectedItemDetails: item, changeAction: action } = affected
+      if (action !== 'release' && action !== 'promote') continue
+      const outcome = await this.applyChangeAction(
+        action,
+        item,
+        await LifecycleService.resolveActionStates(item.itemType),
+        {
+          dryRun: true,
+          initialRevisionOverride: affected.initialRevisionOverride,
+        },
+      )
+      if (outcome.kind === 'applied') releasedInPlace.add(outcome.itemId)
+    }
+    return attached.filter(({ item }) => !releasedInPlace.has(item.id))
+  }
+
+  /** Refuse a release that would lose such a file, before it writes anything. */
+  private static assertNoFileLeftBehind(files: Array<FileOnSharedRow>): void {
+    const left = describeFilesLeftBehind(files)
+    if (left.length === 0) return
+    const named = left.slice(0, 10).map(({ message }) => message)
+    throw new ValidationError(
+      `Cannot release: ${named.join('. ')}${left.length > named.length ? `. And ${left.length - named.length} more` : ''}`,
+      undefined,
+      { operation: 'merge', resource: 'ChangeOrder' },
     )
   }
 
@@ -3313,8 +3382,8 @@ export class ChangeOrderMergeService {
    * `mergeBranchToMain` re-runs it as the first statement inside its
    * serializable transaction — the only read whose answer cannot go stale
    * before the merge commits. The items main has left alone, which are most of
-   * them, cost one lookup between them, because the in-transaction call holds
-   * the release's locks while it runs.
+   * them, cost a few lookups between them, because the in-transaction call
+   * holds the release's locks while it runs.
    */
   private static async detectConcurrentModifications(
     changedBranchItems: Array<typeof branchItems.$inferSelect>,
@@ -3333,13 +3402,15 @@ export class ChangeOrderMergeService {
       release?.tx,
     )
 
+    const changedOnMain = await ConflictDetectionService.changesOnMain(
+      taken,
+      onMain,
+      release,
+    )
+
     const conflicts: Array<MergeConflict> = []
     for (const bi of taken) {
-      const changes = await ConflictDetectionService.changesOnMain(
-        bi,
-        onMain.get(bi.itemMasterId),
-        release,
-      )
+      const changes = changedOnMain.get(bi.id)
       if (!changes) continue
       const { base, ours, main, standing } = changes
       conflicts.push({
@@ -3546,11 +3617,13 @@ export class ChangeOrderMergeService {
               ? linesLost(lines.get(main.id) ?? [], lines.get(item.id) ?? [])
               : [],
             fieldChanges: before
-              ? fieldsThatDiffer(before, after).map((field) => ({
-                  field,
-                  before: before[field] ?? null,
-                  after: after[field] ?? null,
-                }))
+              ? fieldsThatDiffer(before, after, { withDerived: true }).map(
+                  (field) => ({
+                    field,
+                    before: before[field] ?? null,
+                    after: after[field] ?? null,
+                  }),
+                )
               : [],
           },
         ]
@@ -3889,6 +3962,10 @@ export class ChangeOrderMergeService {
     // Another refusal of the release, seen here first
     const nowhere = await linesToNowhere(changeOrderId)
     issues.push(...nowhere.map((line) => ({ ...line, blocks: true })))
+    const leftBehind = describeFilesLeftBehind(
+      await this.filesLeftBehind(changeOrderId, ecoDesigns),
+    )
+    issues.push(...leftBehind.map((file) => ({ ...file, blocks: true })))
 
     // Can release if a releasing transition is reachable AND there are no
     // blocking conflicts. Reachability comes from the workflow structure rather
@@ -3904,6 +3981,7 @@ export class ChangeOrderMergeService {
       blockingConflicts.length === 0 &&
       unlisted.length === 0 &&
       nowhere.length === 0 &&
+      leftBehind.length === 0 &&
       foreign.length === 0
 
     // Reported, never blocking: a stale claim is something to affirm or fix

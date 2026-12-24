@@ -24,7 +24,7 @@ import {
 import { UNIQUE_VIOLATION, asPostgresError, constraintOf } from '../errors/pg'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { ItemRelationshipService } from '../items/services/ItemRelationshipService'
-import { draftsNamed, holdContent } from '../items/hold-content'
+import { draftsNamed, holdContent, holdWorkflow } from '../items/hold-content'
 import { getTypeHandler } from '../items/type-handlers'
 import { extensionRowCopy } from '../items/type-handlers/copy'
 import { publishStructureEdges } from '../items/structure-events'
@@ -1106,6 +1106,7 @@ export class UsageService {
     )
 
     const result = await db.transaction(async (tx) => {
+      if (branchId) await holdWorkflow(tx, branchId)
       // The rows of this design the copy nests, and those its lines name,
       // before its branch. Those of them without a revision are held as well:
       // their first release has to find what is made of them here.

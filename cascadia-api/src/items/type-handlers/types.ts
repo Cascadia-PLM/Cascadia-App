@@ -54,6 +54,12 @@ export interface TypeHandler {
     fieldName: string
     mode: 'inherit' | 'copy' | 'usage-only'
   }>
+  /**
+   * The type's columns that are worked out from other records and that no edit
+   * of the item writes. Two versions are not compared in them: what is recorded
+   * on main meanwhile is nobody's change to the item, and no conflict.
+   */
+  derivedFields?: Array<string>
   insert: (
     itemId: string,
     data: any,

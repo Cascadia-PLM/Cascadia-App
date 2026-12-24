@@ -20,10 +20,13 @@
 import { desc, eq, inArray } from 'drizzle-orm'
 import { db } from '../db'
 import { commits, itemFieldChanges, itemVersions, items } from '../db/schema'
-import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
+import { comparedFieldsOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
 import type { VersionContent } from './version-content'
+
+/** Values per query, well under Postgres's 65,535 bind parameters. */
+const LOOKUP_CHUNK = 10_000
 
 /** What became of main's row after a branch took its copy. */
 export interface ChangesInPlace {
@@ -35,52 +38,76 @@ export interface ChangesInPlace {
   onCopy: Array<FieldChange>
 }
 
-/** Undone last to first, a line taken out goes back after its successor left. */
-const undoOrder = ({ fieldName }: FieldChange) =>
-  fieldName.endsWith('_added') ? 0 : fieldName.endsWith('_removed') ? 2 : 1
+/** What is on record about some item rows, by the row's id. */
+interface OnRecord {
+  versions: Map<
+    string,
+    Array<{
+      id: string
+      madeFrom: string | null
+      at: Date
+      mergedFrom: string | null
+    }>
+  >
+  rows: Map<string, { createdAt: Date; modifiedAt: Date }>
+}
+
+async function onRecord(
+  itemIds: Array<string>,
+  tx?: TransactionClient,
+): Promise<OnRecord> {
+  const client = tx ?? db
+  const wanted = [...new Set(itemIds)]
+  const found: OnRecord = { versions: new Map(), rows: new Map() }
+  for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
+    const chunk = wanted.slice(i, i + LOOKUP_CHUNK)
+    const history = await client
+      .select({
+        id: itemVersions.id,
+        itemId: itemVersions.itemId,
+        madeFrom: itemVersions.previousItemId,
+        at: commits.createdAt,
+        mergedFrom: commits.mergeParentId,
+      })
+      .from(itemVersions)
+      .innerJoin(commits, eq(itemVersions.commitId, commits.id))
+      .where(inArray(itemVersions.itemId, chunk))
+      .orderBy(desc(commits.createdAt))
+    for (const { itemId, ...version } of history) {
+      const ofItem = found.versions.get(itemId) ?? []
+      ofItem.push(version)
+      found.versions.set(itemId, ofItem)
+    }
+    const rows = await client
+      .select({
+        id: items.id,
+        createdAt: items.createdAt,
+        modifiedAt: items.modifiedAt,
+      })
+      .from(items)
+      .where(inArray(items.id, chunk))
+    for (const row of rows) found.rows.set(row.id, row)
+  }
+  return found
+}
 
 /**
- * What happened to `baseItemId`, the row `copyItemId` was copied from, since
- * then; null if nothing did.
+ * What was done to `baseItemId` since `copyItemId` was copied from it, as far
+ * as the dates tell; null if nothing was.
  *
  * The copy was taken with the latest commit that names the version it was made
  * from: the one that minted it, or a rebase or a pull after that. A row that a
  * release put on main was a copy itself before, and what was done to it as
  * such is no change on main.
  */
-export async function changesInPlace(
+function doneSince(
   baseItemId: string,
   copyItemId: string,
-  tx?: TransactionClient,
-): Promise<ChangesInPlace | null> {
+  { versions, rows }: OnRecord,
+) {
   if (baseItemId === copyItemId) return null
-  const client = tx ?? db
-  const history = await client
-    .select({
-      id: itemVersions.id,
-      itemId: itemVersions.itemId,
-      madeFrom: itemVersions.previousItemId,
-      at: commits.createdAt,
-      mergedFrom: commits.mergeParentId,
-    })
-    .from(itemVersions)
-    .innerJoin(commits, eq(itemVersions.commitId, commits.id))
-    .where(inArray(itemVersions.itemId, [baseItemId, copyItemId]))
-    .orderBy(desc(commits.createdAt))
-  const rows = new Map(
-    (
-      await client
-        .select({
-          id: items.id,
-          createdAt: items.createdAt,
-          modifiedAt: items.modifiedAt,
-        })
-        .from(items)
-        .where(inArray(items.id, [baseItemId, copyItemId]))
-    ).map((row) => [row.id, row]),
-  )
-  const ofMain = history.filter((version) => version.itemId === baseItemId)
-  const ofCopy = history.filter((version) => version.itemId === copyItemId)
+  const ofMain = versions.get(baseItemId) ?? []
+  const ofCopy = versions.get(copyItemId) ?? []
 
   const taken =
     (ofCopy.find((version) => version.madeFrom !== null) ?? ofCopy.at(-1))
@@ -92,9 +119,49 @@ export async function changesInPlace(
   const writtenTo =
     from > (released?.getTime() ?? 0) &&
     (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
-  if (since.length === 0 && !writtenTo) return null
+  return since.length === 0 && !writtenTo ? null : { since, writtenTo, ofCopy }
+}
 
-  const changes = await client
+/**
+ * Those of these copies whose base nobody changed since, any number of them
+ * with the same few queries. What `changesInPlace` answers null to.
+ */
+export async function leftInPlace<
+  T extends { baseItemId: string; ourItemId: string },
+>(copies: Array<T>, tx?: TransactionClient): Promise<Array<T>> {
+  const record = await onRecord(
+    copies.flatMap(({ baseItemId, ourItemId }) => [baseItemId, ourItemId]),
+    tx,
+  )
+  return copies.filter(
+    ({ baseItemId, ourItemId }) =>
+      doneSince(baseItemId, ourItemId, record) === null,
+  )
+}
+
+/** Undone last to first, a line taken out goes back after its successor left. */
+const undoOrder = ({ fieldName }: FieldChange) =>
+  fieldName.endsWith('_added') ? 0 : fieldName.endsWith('_removed') ? 2 : 1
+
+/**
+ * What happened to `baseItemId`, the row `copyItemId` was copied from, since
+ * then (`doneSince`); null if nothing did.
+ */
+export async function changesInPlace(
+  baseItemId: string,
+  copyItemId: string,
+  tx?: TransactionClient,
+): Promise<ChangesInPlace | null> {
+  if (baseItemId === copyItemId) return null
+  const done = doneSince(
+    baseItemId,
+    copyItemId,
+    await onRecord([baseItemId, copyItemId], tx),
+  )
+  if (!done) return null
+  const { since, writtenTo, ofCopy } = done
+
+  const changes = await (tx ?? db)
     .select()
     .from(itemFieldChanges)
     .where(
@@ -103,7 +170,7 @@ export async function changesInPlace(
         [...since, ...ofCopy].map((version) => version.id),
       ),
     )
-  const recordedIn = (versions: typeof history) =>
+  const recordedIn = (versions: typeof since) =>
     versions.flatMap((version) =>
       changes
         .filter((change) => change.itemVersionId === version.id)
@@ -160,6 +227,7 @@ export function contentAsTaken(
   const taken: VersionContent = { ...main }
   const attributes = { ...(main.attributes as VersionContent | null) }
   const copied = (copy.attributes ?? {}) as VersionContent
+  const isCompared = comparedFieldsOf(main)
 
   for (const change of recorded) {
     const { fieldName, fieldPath, oldValue, fieldCategory } = change
@@ -175,7 +243,7 @@ export function contentAsTaken(
       taken.manifestId = onCopy.some((one) => one.fieldCategory === 'source')
         ? null
         : copy.manifestId
-    } else if (!fieldPath && !IGNORED_COMPARISON_FIELDS.has(fieldName)) {
+    } else if (!fieldPath && isCompared(fieldName)) {
       // Anything else with a path is a line or a file, and no column
       taken[fieldName] = oldValue
     }

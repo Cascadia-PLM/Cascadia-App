@@ -79,6 +79,7 @@ import type {
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
 import type { JudgedContent } from '../../items/hold-content'
+import type { ChangesInPlace } from '../../services/version-taken'
 import type { FileUploadMetadata, VaultStorage } from '../storage'
 import type { FileChange, FileMergeSide, VaultFileRow } from './file-merge'
 import type { AccessScope } from '@/db/filters'
@@ -102,6 +103,15 @@ import {
   ResourceLockedError,
   ValidationError,
 } from '@/errors'
+
+/** Values per query, well under Postgres's 65,535 bind parameters. */
+const LOOKUP_CHUNK = 10_000
+
+/** The files of some items, dead ones included, and which branches are main's. */
+interface FilesOfItems {
+  byItem: ReadonlyMap<string, Array<VaultFileRow>>
+  mainBranchIds: ReadonlySet<string>
+}
 
 /**
  * How a file's bytes were read, as recorded in `vault_file_history`.
@@ -1681,28 +1691,35 @@ export class FileService {
     branchId: string | null,
     client: TransactionClient | typeof db,
   ): Promise<Array<typeof vaultFiles.$inferSelect>> {
-    const otherBranchIds = [
-      ...new Set(
-        files
-          .map((file) => file.branchId)
-          .filter((id): id is string => id !== null && id !== branchId),
-      ),
-    ]
-    if (otherBranchIds.length === 0) return files
-
-    const mainBranchIds = new Set(
-      (
-        await client
-          .select({ id: branches.id })
-          .from(branches)
-          .where(
-            and(
-              inArray(branches.id, otherBranchIds),
-              eq(branches.branchType, 'main'),
-            ),
-          )
-      ).map((row) => row.id),
+    const elsewhere = files.filter((file) => file.branchId !== branchId)
+    return this.visibleOf(
+      files,
+      branchId,
+      await this.mainBranchesOf(elsewhere, client),
     )
+  }
+
+  /** Those of the branches these files are on that are a design's main. */
+  private static async mainBranchesOf(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    client: TransactionClient | typeof db,
+  ): Promise<ReadonlySet<string>> {
+    const branchIds = [...new Set(files.flatMap((file) => file.branchId ?? []))]
+    if (branchIds.length === 0) return new Set()
+    const mains = await client
+      .select({ id: branches.id })
+      .from(branches)
+      .where(
+        and(inArray(branches.id, branchIds), eq(branches.branchType, 'main')),
+      )
+    return new Set(mains.map((row) => row.id))
+  }
+
+  private static visibleOf(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    branchId: string | null,
+    mainBranchIds: ReadonlySet<string>,
+  ): Array<typeof vaultFiles.$inferSelect> {
     const visible = files.filter(
       (file) =>
         file.branchId === null ||
@@ -1731,6 +1748,25 @@ export class FileService {
     tx?: TransactionClient
   }): Promise<Array<FileChange>> {
     return planFileMerge(await this.filesToMerge(args))
+  }
+
+  /**
+   * Those of these copies that `planMergeFromMain` has nothing for, any number
+   * of them with the same few queries. Main still holds the row each was taken
+   * from, and nobody is known to have changed it since (`leftInPlace`).
+   */
+  static async withoutFilesFromMain<
+    T extends { baseItemId: string; ourItemId: string; branchId: string },
+  >(copies: Array<T>, tx?: TransactionClient): Promise<Array<T>> {
+    const files = await this.filesOfItems(
+      copies.flatMap(({ baseItemId, ourItemId }) => [baseItemId, ourItemId]),
+      tx,
+    )
+    return copies.filter((copy) => {
+      const { baseItemId, ourItemId, branchId } = copy
+      const args = { baseItemId, ourItemId, theirItemId: baseItemId, branchId }
+      return planFileMerge(this.versionsToMerge(args, files, null)).length === 0
+    })
   }
 
   /**
@@ -1990,24 +2026,68 @@ export class FileService {
     theirs: Array<VaultFileRow>
     shared: boolean
   }> {
-    const { baseItemId, ourItemId, theirItemId, branchId, tx } = args
-    const shared = ourItemId === baseItemId
-    if (!baseItemId) return { base: [], ours: [], theirs: [], shared }
+    const { baseItemId, ourItemId, theirItemId, tx } = args
+    if (!baseItemId) {
+      return {
+        base: [],
+        ours: [],
+        theirs: [],
+        shared: ourItemId === baseItemId,
+      }
+    }
+    return this.versionsToMerge(
+      { ...args, baseItemId },
+      await this.filesOfItems([baseItemId, ourItemId, theirItemId], tx),
+      await changesInPlace(baseItemId, ourItemId, tx),
+    )
+  }
+
+  private static async filesOfItems(
+    itemIds: Array<string>,
+    tx?: TransactionClient,
+  ): Promise<FilesOfItems> {
     const client = tx ?? db
-    const rows = await client
-      .select()
-      .from(vaultFiles)
-      .where(inArray(vaultFiles.itemId, [baseItemId, ourItemId, theirItemId]))
-    const seenFrom = (itemId: string, reader: string | null) =>
-      this.filesVisibleOn(
-        rows.filter((file) => file.itemId === itemId),
-        reader,
+    const wanted = [...new Set(itemIds)]
+    const byItem = new Map(
+      wanted.map((itemId) => [itemId, [] as Array<VaultFileRow>]),
+    )
+    for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
+      const rows = await client
+        .select()
+        .from(vaultFiles)
+        .where(inArray(vaultFiles.itemId, wanted.slice(i, i + LOOKUP_CHUNK)))
+      for (const row of rows) byItem.get(row.itemId)?.push(row)
+    }
+    return {
+      byItem,
+      mainBranchIds: await this.mainBranchesOf(
+        [...byItem.values()].flat(),
         client,
-      )
-    const theirs = await seenFrom(theirItemId, null)
-    const ours = await seenFrom(ourItemId, branchId)
-    const base = await seenFrom(baseItemId, null)
-    const since = await changesInPlace(baseItemId, ourItemId, tx)
+      ),
+    }
+  }
+
+  private static versionsToMerge(
+    {
+      baseItemId,
+      ourItemId,
+      theirItemId,
+      branchId,
+    }: {
+      baseItemId: string
+      ourItemId: string
+      theirItemId: string
+      branchId: string
+    },
+    { byItem, mainBranchIds }: FilesOfItems,
+    since: ChangesInPlace | null,
+  ) {
+    const shared = ourItemId === baseItemId
+    const seenFrom = (itemId: string, reader: string | null) =>
+      this.visibleOf(byItem.get(itemId) ?? [], reader, mainBranchIds)
+    const theirs = seenFrom(theirItemId, null)
+    const ours = seenFrom(ourItemId, branchId)
+    const base = seenFrom(baseItemId, null)
     return {
       // A new version of a file is recorded by no commit, so the row main
       // still has is always worked out

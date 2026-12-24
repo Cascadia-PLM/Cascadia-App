@@ -16,12 +16,15 @@
  * a different order wait for each other, and one of them fails. Everybody
  * takes them in this one, and may leave out what it does not need:
  *
- *   1. `branch_items`, by id — what a branch tracks
- *   2. `items`, by id
- *   3. `branches`, by id — a commit takes its branch's row, so whatever a
+ *   1. `workflow_instances` — a change order's workflow. Whoever brings an
+ *      item onto its branch holds it shared; a submit, a release and a delete
+ *      of the change order wait for that
+ *   2. `branch_items`, by id — what a branch tracks
+ *   3. `items`, by id
+ *   4. `branches`, by id — a commit takes its branch's row, so whatever a
  *      write changes on items it changes before it commits
  *
- * All of them `for no key update`. The stronger `for update` also waits for
+ * All but the first `for no key update`. The stronger `for update` also waits for
  * everyone who is adding a row that points at the one held: on a branch or a
  * design, where colleagues never stop doing that, it may never be granted.
  * The one exception is an item that is about to get another revision. That
@@ -34,8 +37,9 @@
  */
 
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { notDeleted } from '../db/filters'
-import { branchItems, branches, items } from '../db/schema'
+import { branchItems, branches, items, lifecycleInstances } from '../db/schema'
 import { ConflictError } from '../errors'
 import { RevisionService } from '../services/RevisionService'
 import type { SQL } from 'drizzle-orm'
@@ -160,6 +164,32 @@ function overtaken(item: JudgedContent['item']): ConflictError {
     `${item.itemNumber} was released or replaced while it was being changed. Reload it and try again.`,
     { itemId: item.id },
   )
+}
+
+/**
+ * Hold the workflow of the change order a branch belongs to, for a write that
+ * puts something new on the branch: a submit, a release or a delete of the
+ * change order waits until it has ended. A main and a workspace have none.
+ *
+ * The first of the rows in the order above. A write that comes to the question
+ * with a branch or an item in its hands calls this before it takes them.
+ */
+export async function holdWorkflow(
+  tx: TransactionClient,
+  branchId: string,
+): Promise<void> {
+  await tx
+    .select({ id: lifecycleInstances.id })
+    .from(lifecycleInstances)
+    .innerJoin(
+      branches,
+      and(
+        eq(branches.changeOrderItemId, lifecycleInstances.itemId),
+        eq(branches.branchType, BRANCH_TYPES.changeOrder),
+      ),
+    )
+    .where(eq(branches.id, branchId))
+    .for('share', { of: lifecycleInstances })
 }
 
 /**

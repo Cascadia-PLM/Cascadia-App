@@ -38,9 +38,9 @@ import {
   usesMains,
 } from './duplicate-usages'
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
-import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
+import { comparedFieldsOf, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
-import { changesInPlace, contentAsTaken } from './version-taken'
+import { changesInPlace, contentAsTaken, leftInPlace } from './version-taken'
 import { freeWorkingRevision, untouchedCopies } from './working-copy'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
@@ -159,6 +159,33 @@ export interface MainChanges {
    */
   standing: FieldConflict | null
 }
+
+/** An item on a branch, and the version it was taken from. */
+type TakenFromMain = Pick<
+  typeof branchItems.$inferSelect,
+  | 'id'
+  | 'branchId'
+  | 'itemMasterId'
+  | 'baseItemId'
+  | 'currentItemId'
+  | 'changeType'
+>
+
+/** What main holds of it now (`mainVersions`). */
+type MainsRow = Pick<typeof items.$inferSelect, 'id' | 'itemType' | 'state'>
+
+/**
+ * For the release, which asks inside its own transaction and has resolved the
+ * lifecycles before it opened it.
+ */
+interface ReleaseContext {
+  tx: TransactionClient
+  states: ReadonlyMap<string, ResolvedActionStates>
+}
+
+const statesOf = async (itemType: string, release?: ReleaseContext) =>
+  release?.states.get(itemType) ??
+  (await LifecycleService.resolveActionStates(itemType))
 
 // ============================================
 // ConflictDetectionService
@@ -391,13 +418,14 @@ export class ConflictDetectionService {
     )
 
     // For each modified item, check if main has changed since branch was created
+    const changedOnMain = await this.changesOnMain(
+      comparable.map(({ branchItem }) => branchItem),
+      onMain,
+    )
     for (const { branchItem, currentItem } of comparable) {
       if (!currentItem || !branchItem.currentItemId) continue
 
-      const mainChanges = await this.changesOnMain(
-        branchItem,
-        onMain.get(branchItem.itemMasterId),
-      )
+      const mainChanges = changedOnMain.get(branchItem.id)
 
       if (mainChanges) {
         const {
@@ -520,6 +548,68 @@ export class ConflictDetectionService {
   }
 
   /**
+   * What main changed about each of these items (`compareWithMain`), by the
+   * branch row's id. Those that nothing was changed about are not in it.
+   *
+   * Most items main has left alone, and that is seen of all of them at once.
+   * Only what shows something is compared by itself.
+   */
+  static async changesOnMain(
+    taken: Array<TakenFromMain>,
+    onMain: ReadonlyMap<string, MainsRow>,
+    release?: ReleaseContext,
+  ): Promise<Map<string, MainChanges>> {
+    const leftAlone = await this.leftAloneOnMain(taken, onMain, release)
+    const changes = new Map<string, MainChanges>()
+    for (const row of taken) {
+      if (leftAlone.has(row.id)) continue
+      const found = await this.compareWithMain(
+        row,
+        onMain.get(row.itemMasterId),
+        release,
+      )
+      if (found) changes.set(row.id, found)
+    }
+    return changes
+  }
+
+  /**
+   * Those `compareWithMain` finds nothing about at its first look, asked of all
+   * of them together: main still holds the row the branch started from, in
+   * service, unchanged, and with the files it had.
+   */
+  private static async leftAloneOnMain(
+    taken: Array<TakenFromMain>,
+    onMain: ReadonlyMap<string, MainsRow>,
+    release?: ReleaseContext,
+  ): Promise<Set<string>> {
+    const inPlace: Array<{
+      id: string
+      branchId: string
+      baseItemId: string
+      ourItemId: string
+    }> = []
+    for (const row of taken) {
+      const { id, branchId, baseItemId, currentItemId, changeType } = row
+      const main = onMain.get(row.itemMasterId)
+      if (!baseItemId || !currentItemId || main?.id !== baseItemId) continue
+      if (
+        changeType !== 'deleted' &&
+        isOutOfService(main.state, await statesOf(main.itemType, release))
+      ) {
+        continue
+      }
+      inPlace.push({ id, branchId, baseItemId, ourItemId: currentItemId })
+    }
+    if (inPlace.length === 0) return new Set()
+    const unchanged = await FileService.withoutFilesFromMain(
+      await leftInPlace(inPlace, release?.tx),
+      release?.tx,
+    )
+    return new Set(unchanged.map(({ id }) => id))
+  }
+
+  /**
    * What main changed about an item since the version a branch's copy was taken
    * from, or null when nothing did that a release of the branch could undo.
    *
@@ -534,26 +624,13 @@ export class ConflictDetectionService {
    * that to the very version the branch started from, and then the state is
    * all there is to see: one from which nothing is released or revised.
    *
-   * `onMain` is the version main holds now (`mainVersions`), looked up by the
-   * caller for all of its items at once. `release` is for the release, which
-   * asks inside its own transaction and has resolved the lifecycles before it
-   * opened it.
+   * Asked only of what `leftAloneOnMain` does not settle. That is an earlier
+   * look at the same, and whatever it is changed to do has to agree with this.
    */
-  static async changesOnMain(
-    branchItem: Pick<
-      typeof branchItems.$inferSelect,
-      | 'branchId'
-      | 'itemMasterId'
-      | 'baseItemId'
-      | 'currentItemId'
-      | 'changeType'
-    >,
-    onMain:
-      Pick<typeof items.$inferSelect, 'id' | 'itemType' | 'state'> | undefined,
-    release?: {
-      tx: TransactionClient
-      states: ReadonlyMap<string, ResolvedActionStates>
-    },
+  private static async compareWithMain(
+    branchItem: TakenFromMain,
+    onMain: MainsRow | undefined,
+    release?: ReleaseContext,
   ): Promise<MainChanges | null> {
     const tx = release?.tx
     const { branchId, itemMasterId, baseItemId, currentItemId } = branchItem
@@ -561,14 +638,11 @@ export class ConflictDetectionService {
     if (!baseItemId || !currentItemId) return null
 
     const dbc = tx ?? db
-    const statesOf = async (itemType: string) =>
-      release?.states.get(itemType) ??
-      (await LifecycleService.resolveActionStates(itemType))
     const inPlace = onMain?.id === baseItemId
     if (
       inPlace &&
       branchItem.changeType !== 'deleted' &&
-      isOutOfService(onMain.state, await statesOf(onMain.itemType))
+      isOutOfService(onMain.state, await statesOf(onMain.itemType, release))
     ) {
       const [retired, ours] = await Promise.all([
         ItemService.findById(baseItemId, tx),
@@ -605,8 +679,8 @@ export class ConflictDetectionService {
           )
         : files
     }
-    // Most items main has left alone, and this is all it takes to see it. A
-    // new version of a file is the one change no commit records.
+    // Left alone after all, which is all it takes to see it. A new version of a
+    // file is the one change no commit records.
     if (
       inPlace &&
       !(await changesInPlace(baseItemId, currentItemId, tx)) &&
@@ -664,7 +738,7 @@ export class ConflictDetectionService {
         branchId,
         tx,
       }),
-      statesOf(main.itemType),
+      statesOf(main.itemType, release),
     ])
     const fields = fieldsThatDiffer(
       base as unknown as Record<string, unknown> | null,
@@ -797,8 +871,9 @@ export class ConflictDetectionService {
       ...Object.keys(theirItem),
     ])
 
+    const isCompared = comparedFieldsOf(ourItem)
     for (const field of allFields) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -850,8 +925,9 @@ export class ConflictDetectionService {
       ...Object.keys(theirItem),
     ])
 
+    const isCompared = comparedFieldsOf(ourItem)
     for (const field of allFields) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
 
       const baseVal = baseItem[field]
       const ourVal = ourItem[field]
@@ -1708,8 +1784,9 @@ export class ConflictDetectionService {
 
     const changes: Record<string, unknown> = {}
 
+    const isCompared = comparedFieldsOf(current)
     for (const [field, value] of Object.entries(current)) {
-      if (IGNORED_COMPARISON_FIELDS.has(field)) continue
+      if (!isCompared(field)) continue
       if (JSON.stringify(base[field]) !== JSON.stringify(value)) {
         changes[field] = value
       }

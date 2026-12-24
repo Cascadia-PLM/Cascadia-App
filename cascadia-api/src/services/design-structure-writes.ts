@@ -106,16 +106,15 @@ function assertBranchOpen(branch: typeof branches.$inferSelect): void {
 
 /**
  * The first step of a transaction that writes to the target's structure, once
- * it holds the items it is going to touch (`items/hold-content.ts` has the
- * order): ask again whether the target may be written, and takes new items of
+ * it holds the change order's workflow and the items it is going to touch
+ * (`items/hold-content.ts` has the order): ask again whether the target may be written, and takes new items of
  * these types if there are any, and keep the answer true until the end.
  *
  * The change order may have been submitted, released or cancelled since the
  * question was asked on the pool, the branch locked or archived, the first
  * item of the design released. The branch row is locked and, on a change
  * order, its workflow held, so that whatever would change the answer from here
- * on waits for the write and then sees all of it. The branch comes before the
- * workflow, as it does for a commit.
+ * on waits for the write and then sees all of it.
  */
 export async function holdTarget(
   target: StructureTarget,

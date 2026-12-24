@@ -937,6 +937,195 @@ describe('files attached on a branch to a row main holds', () => {
 
     expect(await filesOnMain('ASM')).toEqual(['note.txt'])
   })
+
+  it('are published with the draft the change order releases where it stands', async () => {
+    await draftAssembly()
+    const order = await s.order('Releases it')
+    await legacyUpload(order, 'note.txt')
+
+    const preview = await ChangeOrderMergeService.previewMerge(order.id)
+    expect(preview.issues.filter((issue) => issue.blocks)).toEqual([])
+    await s.release(order)
+
+    expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+  })
+
+  describe('are not lost to a release that has no use for them', () => {
+    let order: Order
+
+    beforeEach(async () => {
+      await draftAssembly()
+      order = await s.order('Attaches a file')
+      await legacyUpload(order, 'note.txt')
+    })
+
+    /** Another change order releases the item, as it stands or changed. */
+    async function releasedElsewhere(changes?: Partial<Part>): Promise<void> {
+      const other = await s.order('Releases it')
+      if (changes) {
+        await openOn(other, 'ASM')
+        await s.edit(other, 'ASM', changes)
+      } else {
+        await ChangeOrderService.addAffectedItem(
+          other.id,
+          { affectedItemId: await onMain('ASM'), changeAction: 'release' },
+          s.user.id,
+        )
+      }
+      await s.release(other)
+    }
+
+    async function refusesToRelease(): Promise<void> {
+      const preview = await ChangeOrderMergeService.previewMerge(order.id)
+      expect(preview.issues.filter((issue) => issue.blocks)).toHaveLength(1)
+      expect(preview.canRelease).toBe(false)
+      await expect(s.release(order)).rejects.toBeInstanceOf(ValidationError)
+      expect(await filesOf(s.item('ASM').id)).toEqual(['note.txt (branch)'])
+    }
+
+    it.each([
+      ['alone', []],
+      ['among other changes', ['SCREW']],
+    ])(
+      '%s, until the item is checked out again',
+      async (_how, others: Array<string>) => {
+        for (const name of others) {
+          await s.part(name)
+          await openOn(order, name)
+          await s.edit(order, name, { name: 'Changed' })
+        }
+        await releasedElsewhere()
+        await refusesToRelease()
+
+        await s.lock(order, 'ASM')
+        expect(await filesOf(await s.on(order, 'ASM'))).toEqual([
+          'note.txt (branch)',
+        ])
+        await s.release(order)
+
+        expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+        // What is left on the version before belongs to nobody
+        expect(await filesOf(s.item('ASM').id)).toEqual([])
+      },
+    )
+
+    it('until the item is taken off', async () => {
+      await s.part('SCREW')
+      await openOn(order, 'SCREW')
+      await releasedElsewhere()
+      await refusesToRelease()
+
+      await ChangeOrderService.removeAffectedItemByMasterId(
+        order.id,
+        s.item('ASM').masterId,
+        s.user.id,
+        { discardBranchChanges: true },
+      )
+      await s.release(order)
+
+      expect(await filesOf(s.item('ASM').id)).toEqual([])
+    })
+
+    it('also where main holds another row by then, and the branch none', async () => {
+      // A checkout cancelled before giving an item up took the files along
+      await testDb.db
+        .delete(branchItems)
+        .where(eq(branchItems.branchId, order.branchId))
+      await releasedElsewhere({ name: 'Changed' })
+      expect(await onMain('ASM')).not.toBe(s.item('ASM').id)
+      await refusesToRelease()
+
+      await s.lock(order, 'ASM')
+      await s.release(order)
+
+      expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+    })
+  })
+})
+
+describe('listed for its first release, which another change order makes', () => {
+  let order: Order
+
+  const listed = async () =>
+    takeFirst(
+      await testDb.db
+        .select({
+          action: changeOrderAffectedItems.changeAction,
+          itemId: changeOrderAffectedItems.affectedItemId,
+          from: changeOrderAffectedItems.currentRevision,
+          to: changeOrderAffectedItems.targetRevision,
+          approved: changeOrderAffectedItems.initialRevisionOverride,
+        })
+        .from(changeOrderAffectedItems)
+        .where(eq(changeOrderAffectedItems.changeOrderId, order.id)),
+    )
+
+  beforeEach(async () => {
+    await draftAssembly()
+    order = await s.order('Lists it')
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'only listed',
+      () =>
+        ChangeOrderService.addAffectedItem(
+          order.id,
+          { affectedItemId: s.item('ASM').id, changeAction: 'release' },
+          s.user.id,
+        ),
+    ],
+    [
+      'opened and given back',
+      async () => {
+        await s.lock(order, 'ASM')
+        await cancelCheckout(order, 'ASM')
+      },
+    ],
+  ])(
+    'an item %s becomes the next revision once it is opened',
+    async (_how, list) => {
+      await list()
+      await testDb.db
+        .update(changeOrderAffectedItems)
+        .set({ initialRevisionOverride: 'F' })
+        .where(eq(changeOrderAffectedItems.changeOrderId, order.id))
+      const other = await s.order('Releases it')
+      await s.lock(other, 'ASM')
+      await s.edit(other, 'ASM', { name: 'By the other' })
+      await s.release(other)
+      const released = await onMain('ASM')
+      expect((await listed()).action).toBe('release')
+
+      await s.lock(order, 'ASM')
+      expect(await listed()).toEqual({
+        action: 'revise',
+        itemId: released,
+        from: 'A',
+        to: 'B',
+        approved: null,
+      })
+      await s.release(order)
+
+      expect(await onMain('ASM')).not.toBe(released)
+      const [now] = await testDb.db
+        .select({ revision: items.revision, name: items.name })
+        .from(items)
+        .where(eq(items.id, await onMain('ASM')))
+      expect(now).toEqual({ revision: 'B', name: 'By the other' })
+    },
+  )
+
+  it('stays so when it is opened as the draft it is', async () => {
+    await s.lock(order, 'ASM')
+    await cancelCheckout(order, 'ASM')
+    const before = await listed()
+
+    await s.lock(order, 'ASM')
+
+    expect(before.action).toBe('release')
+    expect(await listed()).toEqual(before)
+  })
 })
 
 describe('the remarks on a draft’s files', () => {

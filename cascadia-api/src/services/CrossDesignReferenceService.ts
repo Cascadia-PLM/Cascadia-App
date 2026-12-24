@@ -15,7 +15,7 @@ import {
   NotFoundError,
   ValidationError,
 } from '../errors'
-import { holdBranch } from '../items/hold-content'
+import { holdBranch, holdWorkflow } from '../items/hold-content'
 import { findForeignDrafts } from './foreign-drafts'
 import { takeFirst } from '@/db/take-first'
 
@@ -89,6 +89,7 @@ export class CrossDesignReferenceService {
     tx: TransactionClient,
   ): Promise<string | null> {
     if (!branchId) return null
+    await holdWorkflow(tx, branchId)
     const branch = await holdBranch(tx, branchId)
     if (!branch) {
       throw new NotFoundError('Branch', branchId, { operation })

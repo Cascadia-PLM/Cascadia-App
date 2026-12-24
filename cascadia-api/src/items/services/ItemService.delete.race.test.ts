@@ -29,6 +29,11 @@
  * line along, out of a change order nobody asked. The key's own FOR KEY SHARE
  * on the item is the line's half of the same lock.
  *
+ * A change order takes its branch and its workflow along. Whoever brings
+ * something onto the branch holds the workflow before the branch, and so must
+ * the delete: the other way round the two wait for each other, and one of them
+ * fails.
+ *
  * Run: npx vitest run cascadia-api/src/items/services/ItemService.delete.race.test.ts
  */
 
@@ -37,16 +42,23 @@ import { eq, sql } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { TransactionClient } from '@/db'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
+import { holdInOrder } from '@/items/hold-content'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
-import { CheckoutService } from '@/services/CheckoutService'
+import { BranchService } from '@/services/BranchService'
+import {
+  CheckoutService,
+  assertBranchAcceptsNewItems,
+} from '@/services/CheckoutService'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
 import { DesignService } from '@/services/DesignService'
+import { UsageService } from '@/services/UsageService'
 import { ValidationError } from '@/errors'
 import {
   changeOrderDesigns,
   designCrossReferences,
   itemRelationships,
+  lifecycleInstances,
 } from '@/db/schema'
 
 // Import to register item types
@@ -92,6 +104,24 @@ describe('ItemService.delete — a reference or a line created while the delete 
       userId,
     )
     return part.id!
+  }
+
+  /** A change order over the design, and its branch there. */
+  async function draftOrder(
+    designId: string,
+    userId: string,
+    name: string,
+  ): Promise<{ id: string; branchId: string }> {
+    const order = await ChangeOrderService.create(
+      { revision: '-', changeType: 'ECO', name },
+      [designId],
+      userId,
+    )
+    const [link] = await concurrent.db
+      .select({ branchId: changeOrderDesigns.branchId })
+      .from(changeOrderDesigns)
+      .where(eq(changeOrderDesigns.changeOrderId, order.id!))
+    return { id: order.id!, branchId: link!.branchId! }
   }
 
   /**
@@ -191,15 +221,7 @@ describe('ItemService.delete — a reference or a line created while the delete 
   it('waits for a line on a change order to commit, then refuses and keeps both rows', async () => {
     const { user, designId } = await concurrent.seedScope('line-delete-race')
     const partId = await draftPart(designId, user.id)
-    const order = await ChangeOrderService.create(
-      { revision: '-', changeType: 'ECO', name: 'Uses the part' },
-      [designId],
-      user.id,
-    )
-    const [link] = await concurrent.db
-      .select({ branchId: changeOrderDesigns.branchId })
-      .from(changeOrderDesigns)
-      .where(eq(changeOrderDesigns.changeOrderId, order.id!))
+    const order = await draftOrder(designId, user.id, 'Uses the part')
     const { item: assembly } = await CheckoutService.createOnBranch(
       {
         itemType: 'Part',
@@ -207,7 +229,7 @@ describe('ItemService.delete — a reference or a line created while the delete 
         itemNumber: `ASM-${designId.slice(0, 8)}`,
         name: 'Assembly',
       },
-      link!.branchId!,
+      order.branchId,
       'Create',
       user.id,
     )
@@ -228,4 +250,86 @@ describe('ItemService.delete — a reference or a line created while the delete 
       .where(eq(itemRelationships.targetId, partId))
     expect(lines).toHaveLength(1)
   })
+
+  it('waits for whoever is bringing an item onto the change order it deletes, and both go through', async () => {
+    const { user, designId } = await concurrent.seedScope('order-delete-race')
+    const partId = await draftPart(designId, user.id)
+    const order = await draftOrder(designId, user.id, 'Deleted while used')
+    const branch = await BranchService.getById(order.branchId)
+
+    let deleting: Promise<void> = Promise.resolve()
+    // The two rows a checkout takes, with the delete coming in between
+    await concurrent.db.transaction(async (tx) => {
+      const [backend] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      )
+      await assertBranchAcceptsNewItems(branch!, tx)
+      deleting = ItemService.delete(order.id, user.id)
+      deleting.catch(() => {})
+      await somethingWaitsOn(backend!.pid)
+      await holdInOrder(tx, { branches: [order.branchId] })
+    })
+    await deleting
+
+    expect(await ItemService.findById(order.id)).toBeNull()
+    expect(await ItemService.findById(partId)).not.toBeNull()
+  })
+
+  it.each([
+    [
+      'a reference',
+      (designId: string, itemId: string, branchId: string, userId: string) =>
+        CrossDesignReferenceService.createReference(
+          { referencingDesignId: designId, referencedItemId: itemId, branchId },
+          userId,
+        ),
+    ],
+    [
+      'a copy',
+      (designId: string, itemId: string, branchId: string, userId: string) =>
+        UsageService.pullInChain(
+          { designId, itemIds: [itemId], branchId },
+          userId,
+        ),
+    ],
+  ])(
+    'lets the delete go first where %s comes to the change order after it',
+    async (_name, bring) => {
+      const { user, programId, designId } =
+        await concurrent.seedScope('order-delete-race')
+      const unique = `${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+      const library = await DesignService.create(
+        {
+          programId,
+          name: 'Concurrent source design',
+          code: `SRC-${unique}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+      concurrent.trackDesign(library.id)
+      const partId = await draftPart(library.id, user.id)
+      const order = await draftOrder(designId, user.id, 'Added to meanwhile')
+
+      let bringing: Promise<unknown> = Promise.resolve()
+      // The two rows a delete takes, with the other coming in between: it has
+      // to be waiting with nothing in its hands
+      await concurrent.db.transaction(async (tx) => {
+        const [backend] = await tx.execute<{ pid: number }>(
+          sql`select pg_backend_pid() as pid`,
+        )
+        await tx
+          .select({ id: lifecycleInstances.id })
+          .from(lifecycleInstances)
+          .where(eq(lifecycleInstances.itemId, order.id))
+          .for('update')
+        bringing = bring(designId, partId, order.branchId, user.id)
+        bringing.catch(() => {})
+        await somethingWaitsOn(backend!.pid)
+        await holdInOrder(tx, { branches: [order.branchId] })
+      })
+
+      await expect(bringing).resolves.toBeTruthy()
+    },
+  )
 })

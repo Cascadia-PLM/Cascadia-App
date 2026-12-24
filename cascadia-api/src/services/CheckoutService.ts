@@ -14,13 +14,7 @@ import {
   ITEM_UPDATED,
   publishDomainEvent,
 } from '../events'
-import {
-  branchItems,
-  branches,
-  items,
-  lifecycleInstances,
-  users,
-} from '../db/schema'
+import { branchItems, branches, items, users } from '../db/schema'
 import { takeFirst } from '../db/take-first'
 import { getTypeHandler } from '../items/type-handlers'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
@@ -38,6 +32,7 @@ import {
 import { guardOrThrow, hasGuardExtensions } from '../extensions/dispatch'
 import { ITEM_UPDATE } from '../extensions/operations'
 import { itemUpdateIntent } from '../items/guard-intents'
+import { holdWorkflow } from '../items/hold-content'
 import { BranchService } from './BranchService'
 import { CommitService } from './CommitService'
 import { LifecycleService } from './LifecycleService'
@@ -338,13 +333,7 @@ export async function assertBranchAcceptsNewItems(
   )
     return
 
-  if (tx) {
-    await tx
-      .select({ id: lifecycleInstances.id })
-      .from(lifecycleInstances)
-      .where(eq(lifecycleInstances.itemId, branch.changeOrderItemId))
-      .for('share')
-  }
+  if (tx) await holdWorkflow(tx, branch.id)
   const { LifecycleInstanceService } =
     await import('../lifecycles/LifecycleInstanceService')
   const instance = await LifecycleInstanceService.getInstanceByItemId(

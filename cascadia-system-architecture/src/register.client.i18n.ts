@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-const messages = {
+export const messages = {
   en: {
     group: 'System Architecture',
     systemElements: 'System Elements',
@@ -20,9 +20,3 @@ export const systemArchitectureNav_i18n_namespace = bundle(
   'modules.systemArchitecture.nav',
   messages,
 )
-
-declare global {
-  interface I18nResources {
-    'modules.systemArchitecture.nav': typeof messages.en
-  }
-}

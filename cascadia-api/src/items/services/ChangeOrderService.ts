@@ -739,7 +739,7 @@ export class ChangeOrderService {
     changeDescription: string | null | undefined,
     tx: TransactionClient,
   ): Promise<AffectedItem> {
-    if (!changeDescription || listed.changeDescription) return listed
+    if (!changeDescription?.trim() || listed.changeDescription) return listed
     await this.assertScopeOpen(
       listed.changeOrderId,
       'describe affected items',

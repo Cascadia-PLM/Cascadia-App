@@ -1662,6 +1662,7 @@ describe('ChangeOrderService', () => {
       })
 
       it('takes the description a later request brings, and keeps it', async () => {
+        await describeAs('  ')
         const [answer] = await describeAs('Imported from the library')
         expect(answer?.changeDescription).toBe('Imported from the library')
         expect(await stored()).toEqual(['Imported from the library'])

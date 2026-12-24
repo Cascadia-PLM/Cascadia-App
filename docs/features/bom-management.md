@@ -589,7 +589,7 @@ The EBOM-to-MBOM relationship provides a digital thread for traceability:
 The `upstreamChanges` table tracks when the source EBOM changes, allowing the MBOM to detect and review engineering changes:
 
 - When an ECO releases changes in the source Engineering design, upstream change records are created
-- The MBOM owner can review changes with actions: `accept`, `reject`, or `defer`
+- Those who may change the MBOM (its program's design managers, or `designs:update`) review changes with actions: `accept`, `reject`, or `defer`. A deferred change stays open to an answer
 - Accepted changes can optionally trigger creation of a Manufacturing Change Order (MCO)
 
 ---

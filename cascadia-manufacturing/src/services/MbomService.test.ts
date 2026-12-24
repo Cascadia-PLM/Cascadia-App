@@ -733,6 +733,7 @@ describe('MbomService', () => {
         const { change } = await insertUpstreamChange()
 
         const result = await MbomService.reviewUpstreamChange(
+          change.targetDesignId,
           change.id,
           { action, notes: 'looked at it' },
           user.id,
@@ -755,6 +756,7 @@ describe('MbomService', () => {
 
       await expect(
         MbomService.reviewUpstreamChange(
+          sourceDesignId,
           '00000000-0000-0000-0000-000000000000',
           { action: 'accept' },
           user.id,

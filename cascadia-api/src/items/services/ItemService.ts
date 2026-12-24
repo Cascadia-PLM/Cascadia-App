@@ -66,6 +66,7 @@ import type { OptionCondition } from '@cascadia/commons/types/variants'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { CrossDesignReferenceToItem } from '../../services/CrossDesignReferenceService'
 import type { AccessScope } from '../../db/filters'
+import type { JudgedContent } from '../hold-content'
 import type { TypeHandlerContext } from '../type-handlers'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
@@ -1742,7 +1743,11 @@ export class ItemService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean; bypassBranchProtection?: boolean },
+    options?: {
+      bypassEditGuard?: boolean
+      bypassBranchProtection?: boolean
+      created?: JudgedContent
+    },
   ): Promise<typeof itemRelationships.$inferSelect> {
     return ItemRelationshipService.addRelationship(
       sourceId,

@@ -1369,10 +1369,12 @@ export class ItemRelationshipService {
    * Relationship changes are content edits of the SOURCE item (its BOM /
    * reference structure), so they run through the same edit-lock policy as
    * field updates: requireContentEditable throws unless the caller may edit
-   * the source item right now. System flows (materialization, import) that
-   * manage their own consistency pass options.bypassEditGuard. An
-   * administrator writing on a protected main passes
-   * options.bypassBranchProtection: the guard runs, less that protection.
+   * the source item right now. What a system flow (materialization, import)
+   * has just created is its own to assemble: it passes the item as it created
+   * it in options.created, and nobody is asked; an item that has been released
+   * or closed off since is refused all the same. An administrator writing on a
+   * protected main passes options.bypassBranchProtection: the guard runs, less
+   * that protection.
    *
    * `data.metadata` is the caller's own keys; a reserved key in it is dropped
    * (see `items/relationships/metadata.ts` in commons).
@@ -1390,7 +1392,11 @@ export class ItemRelationshipService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean; bypassBranchProtection?: boolean },
+    options?: {
+      bypassEditGuard?: boolean
+      bypassBranchProtection?: boolean
+      created?: JudgedContent
+    },
   ): Promise<typeof itemRelationships.$inferSelect> {
     // Lazy import to avoid circular dependency
     const { ItemService } = await import('./ItemService')
@@ -1420,15 +1426,16 @@ export class ItemRelationshipService {
       targetItemForEvent,
     )
     await this.assertBomTargetScope([{ sourceId, targetId, relationshipType }])
-    const judged = options?.bypassEditGuard
-      ? []
-      : await this.requireEdgeEditable(
-          sourceItem,
-          targetId,
-          relationshipType,
-          userId,
-          { bypassBranchProtection: options?.bypassBranchProtection },
-        )
+    let judged = options?.created ? [options.created] : []
+    if (!options?.created && !options?.bypassEditGuard) {
+      judged = await this.requireEdgeEditable(
+        sourceItem,
+        targetId,
+        relationshipType,
+        userId,
+        { bypassBranchProtection: options?.bypassBranchProtection },
+      )
+    }
 
     // Answer "this edge already exists" ourselves. Left to the database it
     // surfaces as a wrapped 23505 whose message is the whole INSERT statement.

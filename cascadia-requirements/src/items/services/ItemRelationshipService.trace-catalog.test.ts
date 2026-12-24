@@ -22,12 +22,13 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import { DERIVES_FROM_RELATIONSHIP } from '@/requirements/relationships'
-import { BranchProtectionError, ValidationError } from '@/errors'
+import { BranchProtectionError, ConflictError, ValidationError } from '@/errors'
 import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
@@ -408,6 +409,40 @@ describe('ItemRelationshipService — the trace catalog', () => {
       await expect(
         ItemRelationshipService.suspectStatesFor([edges[0]!.id]),
       ).resolves.toBeInstanceOf(Map)
+    })
+
+    it('adds no edge once the branch it derived on is closed off', async () => {
+      const parent = await create('Requirement', 'parent')
+      const branch = await BranchService.createWorkspaceBranch(
+        designId,
+        user.id,
+        `ws-${uniquePrefix}`,
+      )
+      const createOnBranch = ItemService.createOnBranch.bind(ItemService)
+      let childId: string | undefined
+      const creating = vi
+        .spyOn(ItemService, 'createOnBranch')
+        .mockImplementation(async (...args) => {
+          const created = await createOnBranch(...args)
+          childId = created.item.id
+          await BranchService.lockBranch(branch.id)
+          return created
+        })
+
+      try {
+        await expect(
+          RequirementService.deriveRequirement(
+            parent.id,
+            { name: 'Branch child' },
+            user.id,
+            { branchId: branch.id },
+          ),
+        ).rejects.toBeInstanceOf(ConflictError)
+      } finally {
+        creating.mockRestore()
+      }
+
+      expect(await edgesOfType(DERIVES_FROM_RELATIONSHIP, childId!)).toEqual([])
     })
   })
 })

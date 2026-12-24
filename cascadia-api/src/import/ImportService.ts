@@ -8,7 +8,10 @@ import {
 } from '@cascadia/commons/types/variants'
 import { formatCount, throwIfStopped } from './bulk-run'
 import type { BulkRunOptions } from './bulk-run'
-import type { BaseItem } from '@cascadia/commons/items/types/base'
+import type {
+  BaseItem,
+  PersistedItem,
+} from '@cascadia/commons/items/types/base'
 import type {
   BomImportResult,
   ImportDocumentsRequest,
@@ -16,6 +19,7 @@ import type {
   ImportPartsWithBomRequest,
   ImportResult,
 } from '@cascadia/commons/import'
+import type { JudgedContent } from '@/items/hold-content'
 import type { EditContext, ItemRow } from '@/services/system-edit'
 import { permissionService } from '@/auth/permission-service'
 import { AlreadyExistsError, AppError } from '@/errors'
@@ -132,8 +136,8 @@ type BomLine = NonNullable<
 
 /** What the BOM lines of one parts import share. Parts by lowercased number. */
 interface BomRun {
-  /** Ids of the parts this import created. */
-  created: Map<string, string>
+  /** The parts this import created, as it created them. */
+  created: Map<string, JudgedContent>
   /** Parts that were there before it, as its branch or main shows them. */
   existing: Map<string, ItemRow>
   /** The lines each of those had, read once per assembly the sheet names. */
@@ -323,6 +327,7 @@ export class ImportService {
     }
     const context = await importContext(request)
     const createRow = await sheetRowWriter('Part', request, context, userId)
+    const created: BomRun['created'] = new Map()
 
     // Rows first, then the BOM lines between them: one progress bar over both.
     const total = rows.length + bomRelationships.length
@@ -354,6 +359,10 @@ export class ImportService {
           partData,
           `Imported part: ${row.name}`,
         )
+        created.set(numberKey(createdItem.itemNumber!), {
+          item: createdItem as PersistedItem,
+          branch: context.branchId ? { branchId: context.branchId } : null,
+        })
 
         result.successCount++
         result.createdItems.push({
@@ -379,13 +388,6 @@ export class ImportService {
     }
 
     if (bomRelationships.length > 0) {
-      const created = new Map(
-        result.createdItems.map((item) => [
-          numberKey(item.itemNumber),
-          item.itemId,
-        ]),
-      )
-
       // Resolve the parents/children this import references but did not
       // create, the rows it refused because they are there already among them:
       // after the rows, so that one somebody else added meanwhile is found
@@ -454,14 +456,15 @@ export class ImportService {
 
     const parentKey = numberKey(rel.parentItemNumber)
     const existingParent = existing.get(parentKey)
-    let parentId = created.get(parentKey) ?? existingParent?.id
+    const createdParent = created.get(parentKey)
+    let parentId = createdParent?.item.id ?? existingParent?.id
     if (!parentId) {
       fail(`Parent item not found: ${rel.parentItemNumber}`)
       return
     }
     const childKey = numberKey(rel.childItemNumber)
     const existingChild = existing.get(childKey)
-    const childId = created.get(childKey) ?? existingChild?.id
+    const childId = created.get(childKey)?.item.id ?? existingChild?.id
     if (!childId) {
       fail(`Child item not found: ${rel.childItemNumber}`)
       return
@@ -529,7 +532,7 @@ export class ImportService {
         // there before answers to the per-user edit gate like any other edit;
         // of that gate an administrator may waive main's protection, no more.
         {
-          bypassEditGuard: !existingParent,
+          created: createdParent,
           bypassBranchProtection: run.bypassBranchProtection,
         },
       )

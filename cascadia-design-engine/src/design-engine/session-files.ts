@@ -190,8 +190,9 @@ export class DesignSessionFileService {
     /** tempId → item id, for the items this materialization created. */
     tempIdToItemId: ReadonlyMap<string, string>
     /**
-     * What the edit gate judged, by item id, of the items an earlier run
-     * created; each is held for its file (see `holdContent`).
+     * The items as this run created them, or, of an earlier run's, as the
+     * edit gate judged them. By id; each is held for its file (see
+     * `holdContent`).
      */
     judged?: ReadonlyMap<string, JudgedContent>
     branchId: string

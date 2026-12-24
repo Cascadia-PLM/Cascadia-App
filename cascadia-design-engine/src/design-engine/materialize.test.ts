@@ -1410,6 +1410,61 @@ describe('MaterializationService', () => {
       )
     })
 
+    it.each(['line', 'file'] as const)(
+      'adds no %s to an item released since the run created it',
+      async (what) => {
+        const { session, part } = await createSessionWithGeometry()
+        const released = async (itemId: string) => {
+          await testDb.db
+            .update(items)
+            .set({ state: 'Released', revision: 'A' })
+            .where(eq(items.id, itemId))
+          return itemId
+        }
+        let itemId = ''
+        if (what === 'line') {
+          const add = ItemService.addRelationship.bind(ItemService)
+          vi.spyOn(ItemService, 'addRelationship').mockImplementation(
+            async (...args) => {
+              if (args[2] === 'BOM') itemId = await released(args[0])
+              return add(...args)
+            },
+          )
+        } else {
+          const attach = DesignSessionFileService.attachToItems.bind(
+            DesignSessionFileService,
+          )
+          vi.spyOn(
+            DesignSessionFileService,
+            'attachToItems',
+          ).mockImplementation(async (args) => {
+            itemId = await released(args.tempIdToItemId.get('part-1')!)
+            return attach(args)
+          })
+        }
+
+        try {
+          await expect(
+            MaterializationService.execute(session, actor),
+          ).rejects.toBeInstanceOf(ConflictError)
+        } finally {
+          vi.restoreAllMocks()
+        }
+
+        if (what === 'line') {
+          const lines = await testDb.db
+            .select()
+            .from(itemRelationships)
+            .where(eq(itemRelationships.sourceId, itemId))
+          expect(
+            lines.filter((line) => line.relationshipType === 'BOM'),
+          ).toEqual([])
+        } else {
+          expect(await vaultRowsAt(part.storagePath)).toEqual([])
+        }
+      },
+    )
+
     it('a resumed run attaches only what the failed run had not', async () => {
       const { session, part, assembly } = await createSessionWithGeometry()
 

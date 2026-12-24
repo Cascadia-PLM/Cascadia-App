@@ -24,6 +24,7 @@ import {
   ValidationError,
 } from '../errors'
 import { canEditOnMain } from '../items/branch-protection'
+import { holdContent } from '../items/hold-content'
 import { runRelationshipEffects } from '../items/relationship-effects'
 import { publishStructureEdges } from '../items/structure-events'
 import { ItemService } from '../items/services/ItemService'
@@ -108,8 +109,9 @@ export class DesignTransferService {
     partType?: PartType,
   ): Promise<DesignTransferResult> {
     // Reads and validations run against the pool; the write below is a single
-    // transaction. This matches ItemService.update's read-then-write shape —
-    // the validation set is read-only and re-checks nothing the write changes.
+    // transaction. This matches ItemService.update's read-then-write shape,
+    // and like it the write begins by making sure that the item is still the
+    // one that was validated (`holdContent`).
     const item = await ItemService.findById(itemId)
     if (!item) {
       throw new NotFoundError('Item', itemId, { operation: 'moveDesign' })
@@ -585,6 +587,8 @@ export class DesignTransferService {
 
     return db
       .transaction(async (tx) => {
+        await holdContent(tx, [{ item, branch: null }])
+
         // Detach outgoing BOM edges (childPolicy 'detach'). Delete, run the
         // relationship effects, and record the removals — all in this
         // transaction, so a rollback restores the edges with everything else.

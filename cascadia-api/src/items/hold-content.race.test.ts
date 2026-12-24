@@ -19,6 +19,7 @@
  * Run: npx vitest run cascadia-api/src/items/hold-content.race.test.ts
  */
 
+import { randomUUID } from 'node:crypto'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -46,6 +47,7 @@ import {
   vaultFiles,
 } from '@/db/schema'
 import { AppError, ConflictError } from '@/errors'
+import { ImportService } from '@/import/ImportService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemEditPolicy } from '@/items/services/ItemEditPolicy'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -56,6 +58,7 @@ import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
+import { DesignTransferService } from '@/services/DesignTransferService'
 import { LifecycleService } from '@/services/LifecycleService'
 import { setInDesignStructure } from '@/services/design-structure-writes'
 import { FileService } from '@/vault/services/FileService'
@@ -492,6 +495,147 @@ describe('an edit and a release at the same moment', () => {
       })
     },
   )
+
+  /**
+   * Two writes do not go through the edit gate: a move to another design has
+   * rules of its own, and what an import creates is the import's to assemble.
+   */
+  describe('released between a write’s own check and the write', () => {
+    it('refuses the move to another design', async () => {
+      const changeOrder = await order('Release')
+      const at = await editable('a draft on main', changeOrder, 'Moved')
+      const { id: elsewhere } = await DesignService.create(
+        {
+          programId,
+          name: 'Elsewhere',
+          code: `HC-${randomUUID().slice(0, 8).toUpperCase()}`,
+          designType: 'Library',
+        },
+        userId,
+      )
+      concurrent.trackDesign(elsewhere)
+      const mainOf = BranchService.getMainBranch.bind(BranchService)
+      let released: Awaited<ReturnType<typeof contentOf>> | undefined
+      vi.spyOn(BranchService, 'getMainBranch').mockImplementation(
+        async (...args) => {
+          if (args[0] === elsewhere && !released) {
+            await release(changeOrder.id)
+            released = await contentOf(await onMain(at.masterId))
+          }
+          return mainOf(...args)
+        },
+      )
+
+      await expect(
+        DesignTransferService.moveDesign(
+          at.itemId,
+          elsewhere,
+          'detach',
+          userId,
+        ),
+      ).rejects.toBeInstanceOf(ConflictError)
+
+      expect(released).toMatchObject({ revision: 'A' })
+      expect(await contentOf(await onMain(at.masterId))).toEqual(released)
+      const [row] = await concurrent.db
+        .select({ designId: items.designId })
+        .from(items)
+        .where(eq(items.id, at.itemId))
+      expect(row!.designId).toBe(designId)
+    })
+
+    /** Import an assembly and its part, with something in between. */
+    const importAssembly = (
+      branchId: string | undefined,
+      between: (assemblyId: string) => Promise<void>,
+    ) =>
+      ImportService.importParts(
+        {
+          designId,
+          branchId,
+          rows: [
+            {
+              itemNumber: 'HC-ASSY',
+              revision: '-',
+              name: 'Assembly',
+              partType: 'Manufacture',
+            },
+            {
+              itemNumber: 'HC-PART',
+              revision: '-',
+              name: 'Part',
+              partType: 'Manufacture',
+            },
+          ],
+          bomRelationships: [
+            {
+              parentItemNumber: 'HC-ASSY',
+              childItemNumber: 'HC-PART',
+              quantity: 2,
+            },
+          ],
+          bypassBranchProtection: false,
+          importAsReleased: false,
+        },
+        userId,
+        {
+          onProgress: async ({ done }) => {
+            if (done !== 2) return
+            const [assembly] = await concurrent.db
+              .select({ id: items.id })
+              .from(items)
+              .where(
+                and(
+                  eq(items.designId, designId),
+                  eq(items.itemNumber, 'HC-ASSY'),
+                ),
+              )
+            await between(assembly!.id)
+          },
+        },
+      )
+
+    it.each([
+      ['releases', 'on its branch'],
+      ['releases', 'on main'],
+      ['has under review', 'on its branch'],
+    ] as const)(
+      'adds no imported line to an assembly a change order %s %s',
+      async (what, where) => {
+        const changeOrder = await order('Release')
+        let assemblyId = ''
+        const result = await importAssembly(
+          where === 'on main' ? undefined : changeOrder.branchId,
+          async (id) => {
+            assemblyId = id
+            if (where === 'on main') await listForRelease(changeOrder.id, id)
+            if (what === 'releases') await release(changeOrder.id)
+            else await BranchService.lockBranch(changeOrder.branchId)
+          },
+        )
+
+        expect(result).toMatchObject({
+          successCount: 2,
+          relationshipsCreated: 0,
+          relationshipsFailed: 1,
+        })
+        expect((await contentOf(assemblyId)).lines).toEqual([])
+      },
+    )
+
+    it('assembles what it imported while nobody interferes', async () => {
+      for (const branch of ['main', 'its own']) {
+        await startAnew()
+        const branchId =
+          branch === 'main' ? undefined : (await order('Import')).branchId
+        const result = await importAssembly(branchId, async () => {})
+        expect(result).toMatchObject({
+          relationshipsCreated: 1,
+          relationshipsFailed: 0,
+        })
+      }
+    })
+  })
 
   describe.each(PLACES)('under way when the release begins: %s', (place) => {
     /** Start a write, stop it at `at`, and let a release begin meanwhile. */

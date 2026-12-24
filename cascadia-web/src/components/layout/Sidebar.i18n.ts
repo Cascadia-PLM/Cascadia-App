@@ -60,7 +60,7 @@ const messages = {
     webhooks: 'Webhooks',
     aiAssistant: 'AI 助手',
   },
-}
+} as const
 
 export const sidebar_i18n_namespace = bundle('layout.sidebar', messages)
 

@@ -24,7 +24,7 @@ const messages = {
     issues: '问题',
     tasks: '任务',
   },
-}
+} as const
 
 export const coreNav_i18n_namespace = bundle('layout.coreNav', messages)
 

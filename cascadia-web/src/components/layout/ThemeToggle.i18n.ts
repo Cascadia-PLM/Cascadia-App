@@ -14,7 +14,7 @@ const messages = {
     switchToDark: '切换到深色模式',
     switchToLight: '切换到浅色模式',
   },
-}
+} as const
 
 export const themeToggle_i18n_namespace = bundle('layout.themeToggle', messages)
 

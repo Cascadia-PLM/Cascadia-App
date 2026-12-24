@@ -6,7 +6,7 @@ import { bundle } from '@/i18n/bundle'
 const messages = {
   en: { designSessions: 'Design Sessions' },
   'zh-CN': { designSessions: '设计会话' },
-}
+} as const
 
 export const designSessionsNav_i18n_namespace = bundle(
   'designEngine.designSessions',

@@ -27,7 +27,7 @@ import {
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { signal } from '@/__tests__/helpers/small-pool'
-import { db } from '@/db'
+import { currentTransaction, db } from '@/db'
 import { users } from '@/db/schema'
 
 const concurrent = new ConcurrentTestDatabase()
@@ -67,6 +67,21 @@ describe('inside a transaction, the pool is refused', () => {
         return anyUser()
       }),
     ).rejects.toThrow()
+  })
+
+  it('and nobody is handed a savepoint that has ended', async () => {
+    const ended = signal()
+
+    await db.transaction(async (tx) => {
+      let outliving: Promise<unknown> = Promise.resolve()
+      await tx.transaction(() => {
+        outliving = ended.given.then(() => currentTransaction())
+        return Promise.resolve()
+      })
+      ended.give()
+
+      await expect(outliving).rejects.toThrow()
+    })
   })
 
   it('so what the transaction had written is undone', async () => {

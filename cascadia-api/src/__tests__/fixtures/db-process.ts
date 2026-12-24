@@ -104,6 +104,26 @@ async function idleTransactions() {
   }
 }
 
+/** What code that waits for a savepoint hears when the connection is lost. */
+async function lostInSavepoint() {
+  let hear: (what: string) => void = () => {}
+  const heard = new Promise<string>((resolve) => {
+    hear = resolve
+  })
+  const lose = (savepoint: TransactionClient) =>
+    savepoint.execute(sql`select pg_terminate_backend(pg_backend_pid())`)
+
+  await db
+    .transaction((tx) =>
+      tx.transaction(lose).then(
+        () => hear('done'),
+        () => hear('failed'),
+      ),
+    )
+    .catch(() => {})
+  return Promise.race([heard, sleep(PATIENCE_MS, 'nothing')])
+}
+
 /**
  * Queries sent again until all of them are answered, as an app server's users
  * would, while the first connections of the pool are cut (`cuttingProxy`): how
@@ -161,6 +181,7 @@ const QUESTIONS: Record<string, () => Promise<unknown>> = {
   connections,
   idleLimitSource,
   idleTransactions,
+  lostInSavepoint,
   lostWhileOpening,
   forgottenError,
   forgottenQuery,

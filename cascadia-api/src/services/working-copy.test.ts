@@ -968,6 +968,91 @@ describe('files attached on a branch to a row main holds', () => {
   })
 })
 
+describe('listed for its first release, which another change order makes', () => {
+  let order: Order
+
+  const listed = async () =>
+    takeFirst(
+      await testDb.db
+        .select({
+          action: changeOrderAffectedItems.changeAction,
+          itemId: changeOrderAffectedItems.affectedItemId,
+          from: changeOrderAffectedItems.currentRevision,
+          to: changeOrderAffectedItems.targetRevision,
+          approved: changeOrderAffectedItems.initialRevisionOverride,
+        })
+        .from(changeOrderAffectedItems)
+        .where(eq(changeOrderAffectedItems.changeOrderId, order.id)),
+    )
+
+  beforeEach(async () => {
+    await draftAssembly()
+    order = await s.order('Lists it')
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'only listed',
+      () =>
+        ChangeOrderService.addAffectedItem(
+          order.id,
+          { affectedItemId: s.item('ASM').id, changeAction: 'release' },
+          s.user.id,
+        ),
+    ],
+    [
+      'opened and given back',
+      async () => {
+        await s.lock(order, 'ASM')
+        await cancelCheckout(order, 'ASM')
+      },
+    ],
+  ])(
+    'an item %s becomes the next revision once it is opened',
+    async (_how, list) => {
+      await list()
+      await testDb.db
+        .update(changeOrderAffectedItems)
+        .set({ initialRevisionOverride: 'F' })
+        .where(eq(changeOrderAffectedItems.changeOrderId, order.id))
+      const other = await s.order('Releases it')
+      await s.lock(other, 'ASM')
+      await s.edit(other, 'ASM', { name: 'By the other' })
+      await s.release(other)
+      const released = await onMain('ASM')
+      expect((await listed()).action).toBe('release')
+
+      await s.lock(order, 'ASM')
+      expect(await listed()).toEqual({
+        action: 'revise',
+        itemId: released,
+        from: 'A',
+        to: 'B',
+        approved: null,
+      })
+      await s.release(order)
+
+      expect(await onMain('ASM')).not.toBe(released)
+      const [now] = await testDb.db
+        .select({ revision: items.revision, name: items.name })
+        .from(items)
+        .where(eq(items.id, await onMain('ASM')))
+      expect(now).toEqual({ revision: 'B', name: 'By the other' })
+    },
+  )
+
+  it('stays so when it is opened as the draft it is', async () => {
+    await s.lock(order, 'ASM')
+    await cancelCheckout(order, 'ASM')
+    const before = await listed()
+
+    await s.lock(order, 'ASM')
+
+    expect(before.action).toBe('release')
+    expect(await listed()).toEqual(before)
+  })
+})
+
 describe('the first release', () => {
   const revisionOnMain = async (name: string) =>
     takeFirst(

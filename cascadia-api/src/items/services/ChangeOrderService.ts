@@ -1417,7 +1417,9 @@ export class ChangeOrderService {
    * AI tools), so they register here rather than relying on callers to
    * remember.
    *
-   * Idempotent, and a no-op for branches that are not ECO branches.
+   * Idempotent, and a no-op for branches that are not ECO branches. An item
+   * already listed stays as it is, except that a first release becomes a
+   * revision once the branch opens a version that has one.
    */
   static async registerBranchChange(
     branchId: string,
@@ -1450,7 +1452,10 @@ export class ChangeOrderService {
     const changeOrderId = branch.changeOrderItemId
 
     const existing = await client
-      .select({ id: changeOrderAffectedItems.id })
+      .select({
+        id: changeOrderAffectedItems.id,
+        changeAction: changeOrderAffectedItems.changeAction,
+      })
       .from(changeOrderAffectedItems)
       .where(
         and(
@@ -1461,7 +1466,7 @@ export class ChangeOrderService {
       .limit(1)
       .then((r) => r.at(0))
 
-    if (existing) return
+    if (existing && existing.changeAction !== 'release') return
 
     const item = itemId ? await ItemService.findById(itemId, tx) : null
     if (!item) return
@@ -1515,6 +1520,38 @@ export class ChangeOrderService {
         ? 'obsolete'
         : await this.inferChangeAction(item.itemType, item.state)
     if (!changeAction) return
+
+    if (existing) {
+      // Listed for its first release, which another change order has made since:
+      // the copy just cut is of a version with a revision, and will be the next
+      // one. The list says so, as it would had the item not been on it, and the
+      // first revision that was asked for has no use any more.
+      if (
+        changeAction !== 'revise' ||
+        branchChangeType !== 'modified' ||
+        RevisionService.isWorkingRevision(item.revision)
+      ) {
+        return
+      }
+      const target = await LifecycleService.resolveActionTarget(
+        item.itemType,
+        changeAction,
+        item.revision,
+      )
+      await client
+        .update(changeOrderAffectedItems)
+        .set({
+          affectedItemId: item.id,
+          changeAction,
+          currentState: item.state,
+          currentRevision: item.revision,
+          targetState: target?.toState ?? null,
+          targetRevision: target?.assignsRevision ? target.revision : null,
+          initialRevisionOverride: null,
+        })
+        .where(eq(changeOrderAffectedItems.id, existing.id))
+      return
+    }
 
     // The revision the merge will assign, so the affected-items list predicts
     // what release does rather than leaving it blank.

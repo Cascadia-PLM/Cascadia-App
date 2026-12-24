@@ -86,8 +86,8 @@ import { linesOf } from '../../services/item-structure'
 import { mainVersions } from '../../services/main-version'
 import {
   freeWorkingRevision,
-  isUntouchedCopy,
   removeFilesOnSharedRows,
+  untouchedCopies,
   workingStateOf,
 } from '../../services/working-copy'
 import { copyTypeSpecificData } from '../type-handlers/copy'
@@ -1748,7 +1748,14 @@ export class ChangeOrderService {
         'checked out by another user. They have to check it in or cancel their checkout first; an administrator can release it for them',
       )
     }
-    if (keepChanges && (await this.holdsChanges(trackedRows, tx))) {
+    // The copy a checkout cut and nobody changed is no change to lose
+    const untouched = keepChanges
+      ? await untouchedCopies(trackedRows, { tx })
+      : null
+    if (
+      untouched &&
+      trackedRows.some((r) => r.changeType !== null && !untouched.has(r.id))
+    ) {
       throw new ValidationError(
         'This item has unreleased changes on the ECO branch. Removing it from the ' +
           'affected items list alone would leave those changes to release anyway. ' +
@@ -1811,22 +1818,6 @@ export class ChangeOrderService {
       await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
     }
     return trackedRows.length
-  }
-
-  /**
-   * Whether any of these branch rows says something main does not. The copy a
-   * checkout cut and nobody changed is no change to lose.
-   */
-  private static async holdsChanges(
-    rows: Array<typeof branchItems.$inferSelect>,
-    tx: TransactionClient,
-  ): Promise<boolean> {
-    for (const row of rows) {
-      if (row.changeType !== null && !(await isUntouchedCopy(row, tx))) {
-        return true
-      }
-    }
-    return false
   }
 
   /**

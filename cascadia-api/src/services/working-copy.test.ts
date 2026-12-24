@@ -25,7 +25,7 @@ import {
   expect,
   it,
 } from 'vitest'
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, asc, eq, isNull } from 'drizzle-orm'
 import { RevisionService } from './RevisionService'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import type { Part } from '@cascadia/commons/items/types/part'
@@ -44,7 +44,7 @@ import {
   vaultFiles,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
-import { NotFoundError, ValidationError } from '@/errors'
+import { MergeConflictError, NotFoundError, ValidationError } from '@/errors'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ItemService } from '@/items/services/ItemService'
@@ -53,6 +53,7 @@ import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { UsageService } from '@/services/UsageService'
+import { untouchedCopies } from '@/services/working-copy'
 import '@/items/registerItemTypes.server'
 
 const testDb = new TestDatabase()
@@ -909,6 +910,113 @@ describe('the first release', () => {
     ]
     expect(given).toEqual(['F', RevisionService.getInitialRevision(), 'F'])
     expect(plans).toEqual(given)
+  })
+})
+
+describe('opening a draft changes nothing, so a release', () => {
+  let first: Order
+  let second: Order
+
+  /** The released versions of an item, whatever became of them. */
+  const releasedAs = async (name: string) =>
+    (
+      await testDb.db
+        .select({ revision: items.revision })
+        .from(items)
+        .where(eq(items.masterId, s.item(name).masterId))
+        .orderBy(asc(items.revision))
+    )
+      .map(({ revision }) => revision)
+      .filter((revision) => !RevisionService.isWorkingRevision(revision))
+
+  const toBeReleased = async (order: Order) => {
+    const preview = await ChangeOrderMergeService.previewMerge(order.id)
+    return {
+      items: preview.designs.flatMap((design) =>
+        design.items.map((item) => `${item.itemNumber} ${item.newRevision}`),
+      ),
+      conflicts: preview.allConflicts
+        .filter((conflict) => conflict.conflictType !== 'no_changes')
+        .map((conflict) => conflict.itemNumber),
+    }
+  }
+
+  beforeEach(async () => {
+    await draftAssembly()
+    first = await s.order('First')
+    second = await s.order('Second')
+    await s.lock(second, 'ASM')
+  })
+
+  it.each<[string, () => Promise<void>]>([
+    [
+      'changed',
+      async () => {
+        await s.lock(first, 'ASM')
+        await s.edit(first, 'ASM', { name: 'By the first' })
+      },
+    ],
+    ['only opened', () => s.lock(first, 'ASM')],
+    [
+      'only listed',
+      async () => {
+        await ChangeOrderService.addAffectedItem(
+          first.id,
+          { affectedItemId: await onMain('ASM'), changeAction: 'release' },
+          s.user.id,
+        )
+      },
+    ],
+  ])(
+    'leaves alone what another change order %s and released before',
+    async (_what, take) => {
+      await take()
+      await s.release(first)
+      const released = await onMain('ASM')
+      expect(await releasedAs('ASM')).toEqual(['A'])
+
+      expect(await toBeReleased(second)).toEqual({ items: [], conflicts: [] })
+      await ChangeOrderService.assertReleaseGates(second.id)
+      await s.release(second)
+
+      expect(await onMain('ASM')).toBe(released)
+      expect(await releasedAs('ASM')).toEqual(['A'])
+      expect((await branchRow(second, 'ASM'))?.checkedOutBy).toBeFalsy()
+    },
+  )
+
+  it('shows main’s version once its checkout is cancelled', async () => {
+    await s.lock(first, 'ASM')
+    await s.edit(first, 'ASM', { name: 'By the first' })
+    await s.release(first)
+
+    const shown = await cancelCheckout(second, 'ASM')
+
+    expect(shown.currentItemId).toBe(await onMain('ASM'))
+    expect(await nameOf(shown.currentItemId!)).toBe('By the first')
+  })
+
+  it('still stops at a change made to it on both', async () => {
+    await s.lock(first, 'ASM')
+    await s.edit(first, 'ASM', { name: 'By the first' })
+    await s.edit(second, 'ASM', { description: 'By the second' })
+    await s.release(first)
+
+    expect((await toBeReleased(second)).conflicts).toEqual([
+      s.item('ASM').itemNumber,
+    ])
+    await expect(s.release(second)).rejects.toBeInstanceOf(MergeConflictError)
+  })
+
+  it('and that is asked of any number of rows, more than one statement can name', async () => {
+    await s.lock(first, 'ASM')
+    const row = await s.rowOn(first.branchId, 'ASM')
+    const others = Array.from({ length: 70_000 }, () => ({
+      ...row,
+      id: randomUUID(),
+    }))
+
+    expect(await untouchedCopies([...others, row])).toEqual(new Set([row.id]))
   })
 })
 

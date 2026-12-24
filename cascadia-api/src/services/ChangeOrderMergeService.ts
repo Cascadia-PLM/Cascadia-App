@@ -69,7 +69,11 @@ import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
 import { mainVersions } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
-import { removeFilesOnSharedRows } from './working-copy'
+import {
+  removeFilesOnSharedRows,
+  untouchedCopies,
+  withdrawUnneededCopies,
+} from './working-copy'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -480,11 +484,7 @@ export class ChangeOrderMergeService {
     if (branchIds.length === 0) return []
 
     const changedOnBranches = await db
-      .select({
-        branchId: branchItems.branchId,
-        itemMasterId: branchItems.itemMasterId,
-        currentItemId: branchItems.currentItemId,
-      })
+      .select()
       .from(branchItems)
       .where(
         and(
@@ -502,9 +502,11 @@ export class ChangeOrderMergeService {
         .filter((id): id is string => Boolean(id)),
     )
 
-    const unlisted = changedOnBranches.filter(
+    const notListed = changedOnBranches.filter(
       (c) => !listedMasterIds.has(c.itemMasterId),
     )
+    const unneeded = await untouchedCopies(notListed, { unneeded: true })
+    const unlisted = notListed.filter((c) => !unneeded.has(c.id))
     if (unlisted.length === 0) return []
 
     // One read for the lot rather than one each.
@@ -2002,6 +2004,12 @@ export class ChangeOrderMergeService {
         d.branchId && d.mergeStatus !== 'merged' ? [d.branchId] : [],
       ),
     )
+    // The last of the checks is made: from here on the branches are written
+    for (const { branchId, designId, mergeStatus } of designsWithBranches) {
+      if (branchId && mergeStatus !== 'merged') {
+        await withdrawUnneededCopies({ branchId, designId }, userId)
+      }
+    }
 
     // Every row this release will move: the branches' working copies and
     // the affected items, read before the merge re-homes their edges and
@@ -3058,6 +3066,33 @@ export class ChangeOrderMergeService {
   }
 
   /**
+   * The changes a release of this branch would merge, for telling of it
+   * beforehand: not the copies that `merge` takes off the branch first.
+   */
+  private static async changesToRelease(branchId: string): Promise<
+    Array<{
+      branchItem: typeof branchItems.$inferSelect
+      item: typeof items.$inferSelect | null
+    }>
+  > {
+    const changed = await db
+      .select({ branchItem: branchItems, item: items })
+      .from(branchItems)
+      .leftJoin(items, eq(branchItems.currentItemId, items.id))
+      .where(
+        and(
+          eq(branchItems.branchId, branchId),
+          isNotNull(branchItems.changeType),
+        ),
+      )
+    const unneeded = await untouchedCopies(
+      changed.map((c) => c.branchItem),
+      { unneeded: true },
+    )
+    return changed.filter((c) => !unneeded.has(c.branchItem.id))
+  }
+
+  /**
    * Validate merge is possible (no conflicts)
    */
   static async validateMerge(branchId: string): Promise<MergeValidation> {
@@ -3111,19 +3146,7 @@ export class ChangeOrderMergeService {
     }
 
     // Check for changes
-    const changedItems = await db
-      .select({
-        branchItem: branchItems,
-        item: items,
-      })
-      .from(branchItems)
-      .leftJoin(items, eq(branchItems.currentItemId, items.id))
-      .where(
-        and(
-          eq(branchItems.branchId, branchId),
-          isNotNull(branchItems.changeType),
-        ),
-      )
+    const changedItems = await this.changesToRelease(branchId)
 
     if (changedItems.length === 0) {
       conflicts.push({
@@ -3326,19 +3349,9 @@ export class ChangeOrderMergeService {
       const design = await DesignService.getById(changeOrderDesign.designId)
 
       // Get changed items on this branch
-      const changedItems = await db
-        .select({
-          branchItem: branchItems,
-          item: items,
-        })
-        .from(branchItems)
-        .leftJoin(items, eq(branchItems.currentItemId, items.id))
-        .where(
-          and(
-            eq(branchItems.branchId, changeOrderDesign.branchId),
-            isNotNull(branchItems.changeType),
-          ),
-        )
+      const changedItems = await this.changesToRelease(
+        changeOrderDesign.branchId,
+      )
 
       for (const { branchItem } of changedItems) {
         seenMasterIds.add(branchItem.itemMasterId)

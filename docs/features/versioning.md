@@ -461,7 +461,8 @@ On a branch that is not main, nothing is written to a row main also holds. The c
 
 - **The checkout answers with the row to edit** (`branchItem.currentItemId`), which is another one than the caller asked with when the copy was just made. The pages go there. Main refuses an edit to its own row for as long as the change order has a version of the item (see [Branch Protection](#branch-protection)).
 - **A cancelled checkout leaves no trace of a draft nobody changed.** The copy is taken away again, and main is free. A copy with a change in it stays on the branch, and so does the copy of a released item, which is to be its next revision. The answer to the cancel names the row the branch shows from then on.
-- **An item given up can come back.** Taken off a change order or a workspace, or skipped, it can be listed, checked out and edited there again, and a new part can be created there again under the same number.
+- **Opening a draft is no change to it.** When a change order is released with a copy of a draft that nobody changed, and the item is not listed on it, or another change order has released the item meanwhile, the copy is taken away first and main keeps its version. Neither the conflict list nor the release preview mentions it.
+- **An item given up can come back.** Taken off a change order or a workspace, skipped, or gone to a change order with the changes of its workspace, it can be listed, checked out and edited there again, and a new part can be created there again under the same number.
 - **An item the branch deletes is not edited there.** Taking it off the change order undoes the deletion.
 - **Exempt types are edited in place.** An item whose lifecycle is Free or Driving is outside branch protection, and its checkout is a lock and nothing else.
 

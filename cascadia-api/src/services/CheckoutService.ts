@@ -816,16 +816,17 @@ export class CheckoutService {
             throw new ValidationError('You do not have this item checked out')
           }
 
-          let currentItemId = row.currentItemId
+          let tracked = true
           if (!row.changeType) {
             await removeFilesOnSharedRows(branchId, userId, tx, itemMasterId)
             await tx.delete(branchItems).where(eq(branchItems.id, row.id))
+            tracked = false
           } else if (
             // What is on an archived branch is history
             !branch.isArchived &&
             (await withdrawUntouchedCopy(row, userId, tx))
           ) {
-            currentItemId = row.baseItemId
+            tracked = false
           } else {
             await tx
               .update(branchItems)
@@ -840,7 +841,10 @@ export class CheckoutService {
             branch.designId,
             row.checkedOutBy,
           )
-          return { currentItemId }
+          if (tracked) return { currentItemId: row.currentItemId }
+          // Another change order may have released the item since
+          const onMain = await mainVersions(branch.designId, [itemMasterId], tx)
+          return { currentItemId: onMain.get(itemMasterId)?.id ?? null }
         }),
       SAVE_RETRIES,
       ['40001', '40P01'],

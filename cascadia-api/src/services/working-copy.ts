@@ -14,19 +14,24 @@
 
 import {
   and,
+  asc,
   eq,
   inArray,
   isNotNull,
   isNull,
   ne,
+  not,
   notExists,
   or,
 } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
-import { notDeleted } from '../db/filters'
+import { db } from '../db'
+import { notDeleted, notWorkingRevision } from '../db/filters'
+import { withSerializableRetry } from '../db/retry'
 import {
   branchItems,
   branches,
+  changeOrderAffectedItems,
   designCrossReferences,
   issueAffectedItems,
   itemRelationships,
@@ -37,6 +42,7 @@ import {
 import { isBranchProtectionExempt } from '../items/branch-protection'
 import { LifecycleService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
+import { releaseBranchLocks } from './checkout-locks'
 import { linesOf } from './item-structure'
 import { planLineMerge } from './line-merge'
 import { contentOf, fieldsThatDiffer } from './version-content'
@@ -45,6 +51,9 @@ import type { TransactionClient } from '../db'
 type ItemRow = typeof items.$inferSelect
 type FileRow = typeof vaultFiles.$inferSelect
 type BranchItemRow = typeof branchItems.$inferSelect
+
+/** Values per query, well under Postgres's 65,535 bind parameters. */
+const LOOKUP_CHUNK = 10_000
 
 /** The change types under which a branch row names a row of the branch's own. */
 const OWN_ROW: Array<'added' | 'modified'> = ['added', 'modified']
@@ -166,9 +175,9 @@ const fileFacts = (file: FileRow): string =>
 async function carriesSameFiles(
   copyId: string,
   baseId: string,
-  tx: TransactionClient,
+  tx?: TransactionClient,
 ): Promise<boolean> {
-  const rows = await tx
+  const rows = await (tx ?? db)
     .select({ file: vaultFiles })
     .from(vaultFiles)
     .leftJoin(branches, eq(vaultFiles.branchId, branches.id))
@@ -202,36 +211,42 @@ async function carriesSameFiles(
 }
 
 /**
- * Whether anything else names the copy: another item's line, an issue, another
- * design, an item made from it, or a remark on one of its files. It is not
- * taken away from under them.
+ * Whether anything else names the copy: another item's line, a change order's
+ * scope, an issue, another design, an item made from it, or a remark on one of
+ * its files. It is not taken away from under them.
  */
 async function isNamedElsewhere(
   itemId: string,
-  tx: TransactionClient,
+  tx?: TransactionClient,
 ): Promise<boolean> {
+  const client = tx ?? db
   const named = await Promise.all([
-    tx
+    client
       .select({ id: itemRelationships.id })
       .from(itemRelationships)
       .where(eq(itemRelationships.targetId, itemId))
       .limit(1),
-    tx
+    client
+      .select({ id: changeOrderAffectedItems.id })
+      .from(changeOrderAffectedItems)
+      .where(eq(changeOrderAffectedItems.affectedItemId, itemId))
+      .limit(1),
+    client
       .select({ id: issueAffectedItems.id })
       .from(issueAffectedItems)
       .where(eq(issueAffectedItems.affectedItemId, itemId))
       .limit(1),
-    tx
+    client
       .select({ id: designCrossReferences.id })
       .from(designCrossReferences)
       .where(eq(designCrossReferences.referencedItemId, itemId))
       .limit(1),
-    tx
+    client
       .select({ id: items.id })
       .from(items)
       .where(and(eq(items.usageOf, itemId), ne(items.id, itemId)))
       .limit(1),
-    tx
+    client
       .select({ id: vaultFileAnnotations.id })
       .from(vaultFileAnnotations)
       .where(eq(vaultFileAnnotations.itemId, itemId))
@@ -241,33 +256,122 @@ async function isNamedElsewhere(
 }
 
 /**
- * Whether this is a branch's copy of an item nobody has ever released, and
- * says nothing the item on main does not say: fields, lines, links, files, and
- * a Software item's source, its uncommitted draft included.
+ * Which of these branch rows hold a copy cut for an item's first release: the
+ * version it was cut from has no revision. Another change order may have given
+ * it one since, on that very row, and then the scope of this one still says
+ * what was asked for.
+ *
+ * `needed` says whether a release has a use for the copy: the change order
+ * lists the item, and main still holds the draft it was cut from.
+ */
+async function copiesForFirstRelease(
+  rows: Array<BranchItemRow>,
+  tx?: TransactionClient,
+): Promise<Map<string, { needed: boolean }>> {
+  const found = new Map<string, { needed: boolean }>()
+  const copies = rows.filter(
+    ({ changeType, currentItemId, baseItemId }) =>
+      changeType === 'modified' && currentItemId !== baseItemId,
+  )
+  for (let i = 0; i < copies.length; i += LOOKUP_CHUNK) {
+    const chunk = copies.slice(i, i + LOOKUP_CHUNK)
+    const cut = await (tx ?? db)
+      .select({
+        id: branchItems.id,
+        scopeRow: changeOrderAffectedItems.id,
+        revision: items.revision,
+        isCurrent: items.isCurrent,
+      })
+      .from(branchItems)
+      .innerJoin(branches, eq(branches.id, branchItems.branchId))
+      .innerJoin(items, eq(items.id, branchItems.baseItemId))
+      .leftJoin(
+        changeOrderAffectedItems,
+        and(
+          eq(
+            changeOrderAffectedItems.changeOrderId,
+            branches.changeOrderItemId,
+          ),
+          eq(
+            changeOrderAffectedItems.affectedItemMasterId,
+            branchItems.itemMasterId,
+          ),
+        ),
+      )
+      .where(
+        and(
+          inArray(
+            branchItems.id,
+            chunk.map((row) => row.id),
+          ),
+          notDeleted(),
+          or(
+            not(notWorkingRevision()),
+            eq(changeOrderAffectedItems.changeAction, 'release'),
+          ),
+        ),
+      )
+    for (const { id, scopeRow, revision, isCurrent } of cut) {
+      found.set(id, {
+        needed:
+          scopeRow !== null &&
+          isCurrent === true &&
+          RevisionService.isWorkingRevision(revision),
+      })
+    }
+  }
+  return found
+}
+
+/**
+ * Which of these branch rows hold a copy cut for an item's first release that
+ * says nothing the version it was cut from does not say: fields, lines, links,
+ * files, and a Software item's source, its uncommitted draft included.
  *
  * Compared with the functions a release compares versions with, so what counts
  * as a change here is what would be released as one. A copy of a released
  * version is never reported: it was cut to become the next revision, which
  * somebody asked for by name.
+ *
+ * `unneeded` narrows it to those a release would only stumble over: nobody put
+ * the item in scope, or main has released it meanwhile. Opening an item is no
+ * change to it, so the release takes them off first
+ * (`withdrawUnneededCopies`), and what tells of a release beforehand leaves
+ * them out.
  */
-export async function isUntouchedCopy(
-  row: BranchItemRow,
-  tx: TransactionClient,
-): Promise<boolean> {
-  const { currentItemId: copyId, baseItemId: baseId } = row
-  if (row.changeType !== 'modified' || !copyId || !baseId || copyId === baseId)
-    return false
+export async function untouchedCopies(
+  rows: Array<BranchItemRow>,
+  { tx, unneeded }: { tx?: TransactionClient; unneeded?: boolean } = {},
+): Promise<Set<string>> {
+  const candidates = await copiesForFirstRelease(rows, tx)
+  const untouched = new Set<string>()
+  for (const { id, currentItemId, baseItemId } of rows) {
+    const candidate = candidates.get(id)
+    if (!candidate || (unneeded && candidate.needed)) continue
+    if (
+      currentItemId &&
+      baseItemId &&
+      (await saysTheSame(currentItemId, baseItemId, tx))
+    ) {
+      untouched.add(id)
+    }
+  }
+  return untouched
+}
 
-  const versions = await tx
+async function saysTheSame(
+  copyId: string,
+  baseId: string,
+  tx?: TransactionClient,
+): Promise<boolean> {
+  const versions = await (tx ?? db)
     .select()
     .from(items)
     .where(inArray(items.id, [copyId, baseId]))
   const copy = versions.find((version) => version.id === copyId)
   const base = versions.find((version) => version.id === baseId)
-  if (!copy || !base || base.isDeleted) return false
-  if (await LifecycleService.isReleasedFamilyState(base.itemType, base.state))
+  if (!copy || !base || copy.state !== (await workingStateOf(base)))
     return false
-  if (copy.state !== (await workingStateOf(base))) return false
 
   const content = await contentOf(versions, tx)
   const ours = content.get(copyId)!
@@ -311,12 +415,52 @@ export async function withdrawUntouchedCopy(
     .from(items)
     .where(eq(items.id, row.currentItemId))
     .for('update')
-  if (!(await isUntouchedCopy(row, tx))) return false
+  if (!(await untouchedCopies([row], { tx })).has(row.id)) return false
 
   await removeFilesOnSharedRows(row.branchId, userId, tx, row.itemMasterId)
   await tx.delete(branchItems).where(eq(branchItems.id, row.id))
   await retireRow(row.currentItemId, userId, tx)
   return true
+}
+
+/**
+ * Take the copies a release has no use for off a branch, before it begins
+ * (`untouchedCopies`). A checkout of one is checked in, as the release does
+ * with the others.
+ */
+export async function withdrawUnneededCopies(
+  branch: { branchId: string; designId: string },
+  userId: string,
+): Promise<void> {
+  await withSerializableRetry(
+    () =>
+      db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(branchItems)
+          .where(
+            and(
+              eq(branchItems.branchId, branch.branchId),
+              eq(branchItems.changeType, 'modified'),
+            ),
+          )
+          .orderBy(asc(branchItems.id))
+          .for('update')
+        const unneeded = await untouchedCopies(rows, { tx, unneeded: true })
+        for (const row of rows) {
+          if (!unneeded.has(row.id)) continue
+          const { itemMasterId } = row
+          await releaseBranchLocks(
+            tx,
+            { ...branch, itemMasterIds: [itemMasterId] },
+            'checked_in',
+          )
+          await withdrawUntouchedCopy(row, userId, tx)
+        }
+      }),
+    3,
+    ['40001', '40P01'],
+  )
 }
 
 /**

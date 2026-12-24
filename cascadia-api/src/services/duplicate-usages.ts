@@ -67,6 +67,7 @@ import { ThreadCacheService } from './ThreadCacheService'
 import { releaseBranchLocks } from './checkout-locks'
 import { assertItemOfBranchDesign } from './design-boundary'
 import { lineFieldChange, lineKey, linesOf } from './item-structure'
+import { describeUsers, usersOutside } from './item-users'
 import { planLineMerge, sayTheSame } from './line-merge'
 import { currentOnMain, mainVersions, trackedByMain } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
@@ -1114,9 +1115,28 @@ export async function settleWithMains(
 }
 
 /**
+ * Refuse to discard an item that something outside the branch has a line to:
+ * the line would be left naming an item that is gone. Users in the branch's
+ * own design are named, the rest are counted, since a caller's access cannot
+ * be asked for inside their transaction.
+ */
+async function assertUnusedOutside(
+  item: ItemRow,
+  branch: Pick<Branch, 'id' | 'designId'>,
+  tx: TransactionClient,
+): Promise<void> {
+  const users = await usersOutside(branch.id, [item.id], tx)
+  if (users.length === 0) return
+  const used = describeUsers(users, (user) => user.designId === branch.designId)
+  throw new ValidationError(
+    `${item.itemNumber} cannot be discarded: it is used by ${used}, outside this branch. Take it out there first`,
+  )
+}
+
+/**
  * Discard an item a branch added, in the caller's transaction. Lines that name
- * it name main's usage of the same definition from now on, and go with it when
- * main has none.
+ * it name main's usage of the same definition from now on. When main has none,
+ * the branch's own go with it, and it stays while anybody else has one.
  */
 export async function discardAdded(args: {
   branch: Pick<Branch, 'id' | 'designId'>
@@ -1130,6 +1150,9 @@ export async function discardAdded(args: {
   if (!copy) throw new NotFoundError('Item', itemId)
   assertItemOfBranchDesign(branch, copy.designId)
   const main = await mainsUsageOf(copy, branch, tx)
+  if (!main && (await trackedByMain([copy.id], tx)).size === 0) {
+    await assertUnusedOutside(copy, branch, tx)
+  }
   const changes = await retireCopies({
     branch,
     copies: [{ copy, main }],

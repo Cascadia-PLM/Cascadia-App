@@ -26,7 +26,10 @@ import { DesignService } from '@/services/DesignService'
 import { BranchService } from '@/services/BranchService'
 import { LifecycleService } from '@/services/LifecycleService'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import {
+  insertTestUser,
+  insertTestUserWithRole,
+} from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { takeFirst } from '@/db/take-first'
 import { NotFoundError, ValidationError } from '@/errors'
@@ -154,6 +157,40 @@ describe('MbomService', () => {
       user.id,
     )
   }
+
+  describe('an item of the manufacturing design', () => {
+    it('can be deleted when only the released part it was made from points at it', async () => {
+      await seedEngineeringDesign()
+      const source = await ItemService.create<Part>(
+        'Part',
+        {
+          itemNumber: `P-${sourceDesignCode}`,
+          revision: 'A',
+          name: 'Released part',
+          itemType: 'Part',
+          designId: sourceDesignId,
+        },
+        user.id,
+        { bypassBranchProtection: true, importAsReleased: true },
+      )
+      const { design } = await createMbom()
+      const usage = takeFirst(
+        await testDb.db
+          .select()
+          .from(items)
+          .where(eq(items.designId, design.id)),
+      )
+      expect(usage.usageOf).toBe(source.id)
+
+      const { user: planner } = await insertTestUserWithRole(
+        testDb.db,
+        'Administrator',
+      )
+      await ItemService.delete(usage.id, planner.id)
+      expect(await ItemService.findById(usage.id)).toBeNull()
+      expect((await ItemService.findById(source.id!))?.state).toBe('Released')
+    })
+  })
 
   describe('createFromEbom — copy fidelity', () => {
     it('announces the Manufacturing design it creates, and not the items it copies', async () => {

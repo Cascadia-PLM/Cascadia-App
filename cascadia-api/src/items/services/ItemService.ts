@@ -10,6 +10,7 @@ import {
   ITEM_CREATED,
   ITEM_DELETED,
   ITEM_UPDATED,
+  RELATIONSHIP_REMOVED,
   publishDomainEvent,
 } from '../../events'
 import {
@@ -23,6 +24,7 @@ import {
 } from '../../extensions'
 import { itemDeleteIntent, itemUpdateIntent } from '../guard-intents'
 import { NumberingService } from '../numbering'
+import { publishStructureEdges } from '../structure-events'
 import { ItemTypeRegistry } from '../registry'
 import { assertItemTypeEnabled } from '../../modules/enablement'
 import { getTypeHandler } from '../type-handlers'
@@ -49,10 +51,12 @@ import { BranchService } from '../../services/BranchService'
 import { parseBaselineReleaseRevision } from '../../import/baseline-revision'
 import { CrossDesignReferenceService } from '../../services/CrossDesignReferenceService'
 import { releaseBranchLocks } from '../../services/checkout-locks'
+import { describeUsers, usersOnDelete } from '../../services/item-users'
 // Imported directly rather than through auth/access.ts, whose static
 // FileService import would recreate the ItemService <-> FileService cycle that
 // the dynamic import further down this file exists to break.
 import { AccessControlService } from '../../auth/AccessControlService'
+import { openableItems } from '../../auth/access'
 import { RevisionService } from '../../services/RevisionService'
 import { UsageService } from '../../services/UsageService'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
@@ -1157,6 +1161,8 @@ export class ItemService {
 
     await this.requireNoRetainedEvidence(item, id)
     await this.requireNoCrossDesignReferences(item, id, userId)
+    const usedBy = (await usersOnDelete(id)).users
+    if (usedBy.length > 0) throw await this.usedRefusal(item, usedBy, userId)
 
     // The `item.delete` guard: after the evidence and reference checks, before
     // the transaction. A refusal here leaves no row of any kind — nothing has
@@ -1168,17 +1174,31 @@ export class ItemService {
       })
     }
 
-    const referencedMeanwhile = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const meanwhile = await db.transaction(
+      async (
+        tx,
+      ): Promise<{
+        references: Array<CrossDesignReferenceToItem>
+        users: Array<typeof items.$inferSelect>
+      }> => {
         // First, and before anything else writes: a refusal here returns and
         // the transaction commits, so nothing may have been written by then —
         // retiring the branches below included.
-        const referenced =
+        const references =
           await CrossDesignReferenceService.releaseReferencesToDeletedItems(
             [id],
             tx,
           )
-        if (referenced.length > 0) return referenced
+        const { users, lines } = await usersOnDelete(id, tx)
+        if (references.length > 0 || users.length > 0) {
+          return { references, users }
+        }
+        // The lines of unreleased items go with the row they name
+        await publishStructureEdges(
+          tx,
+          RELATIONSHIP_REMOVED,
+          lines.map((edge) => ({ edge, actorId: userId })),
+        )
 
         await this.retireOwnedBranches(id, userId, tx)
         await this.releaseBranchTracking(item, id, tx)
@@ -1198,22 +1218,40 @@ export class ItemService {
             state: item.state,
           },
         })
-        return []
+        return { references: [], users: [] }
       },
     )
 
-    // A reference committed after the check above, and the transaction wrote
-    // nothing. The refusal is raised out here because naming the designs reads
-    // the caller's access scope on the pool, which must not wait for a
-    // connection while the transaction still holds one.
-    if (referencedMeanwhile.length > 0) {
+    // A reference or a line committed after the checks above, and the
+    // transaction wrote nothing. The refusal is raised out here because naming
+    // the designs reads the caller's access scope on the pool, which must not
+    // wait for a connection while the transaction still holds one.
+    if (meanwhile.references.length > 0) {
       throw await this.crossDesignReferenceRefusal(
         item,
         id,
         userId,
-        referencedMeanwhile,
+        meanwhile.references,
       )
     }
+    if (meanwhile.users.length > 0) {
+      throw await this.usedRefusal(item, meanwhile.users, userId)
+    }
+  }
+
+  /**
+   * The refusal for an item that released items, or copies on an open change
+   * order or workspace, have a line or link to. See `item-users.ts`.
+   */
+  private static async usedRefusal(
+    item: BaseItem,
+    users: Array<typeof items.$inferSelect>,
+    userId: string,
+  ): Promise<ValidationError> {
+    const openable = await openableItems(userId, users)
+    return new ValidationError(
+      `'${item.itemNumber || item.id}' is used by ${describeUsers(users, (user) => openable.has(user.id))}, so it cannot be deleted. Take it out there first; on a released item that takes a change order. What only an earlier revision names can be deleted on a change order, which keeps its record.`,
+    )
   }
 
   /**

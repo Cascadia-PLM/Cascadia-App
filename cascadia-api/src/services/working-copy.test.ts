@@ -359,6 +359,42 @@ describe('a checkout from before the rule, on main’s own row', () => {
     expect(await nameOf(await s.on(order, 'ASM'))).toBe('Renamed on the order')
     expect(await nameOf(await onMain('ASM'))).toBe('ASM')
   })
+
+  it.each([
+    ['checked out again', () => s.lock(order, 'ASM')],
+    ['saved under the checkout it had', () => Promise.resolve()],
+  ])(
+    'goes on with a copy the rebase of that time made, and with the lines it left on main, %s',
+    async (_how, first) => {
+      await s.lock(order, 'ASM')
+      const copy = await s.on(order, 'ASM')
+      // It had main's fields and the branch's lines, and the item still counted
+      // as unchanged
+      await testDb.db
+        .delete(itemRelationships)
+        .where(eq(itemRelationships.sourceId, copy))
+      await addLine(order, 'ASM', 'NUT', '2')
+      await testDb.db
+        .update(branchItems)
+        .set({ changeType: null })
+        .where(eq(branchItems.branchId, order.branchId))
+
+      await first()
+      await s.edit(order, 'ASM', { name: 'Goes on' })
+
+      expect(await branchRow(order, 'ASM')).toMatchObject({
+        currentItemId: copy,
+        baseItemId: await onMain('ASM'),
+        changeType: 'modified',
+      })
+      expect(await s.linesOn(order, 'ASM')).toEqual(
+        expect.arrayContaining([
+          ...(await linesOnMain('ASM')),
+          expect.stringContaining('NUT'),
+        ]),
+      )
+    },
+  )
 })
 
 describe('a cancelled checkout', () => {

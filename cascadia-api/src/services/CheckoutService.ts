@@ -51,6 +51,7 @@ import {
 } from './design-boundary'
 import { publishCheckoutEvent } from './checkout-locks'
 import { discardAdded } from './duplicate-usages'
+import { mergeLinesFromMain } from './item-structure'
 import { mainVersions } from './main-version'
 import {
   freeWorkingRevision,
@@ -563,7 +564,7 @@ export class CheckoutService {
       const isCopy =
         source.revision === RevisionService.getWorkingRevision(branch.id)
       own = isCopy
-        ? await this.trackAsCopy(branch, row, tx)
+        ? await this.trackAsCopy(branch, row, source, userId, tx)
         : (
             await ChangeOrderService.createRevisionWorkingCopy(
               source,
@@ -584,19 +585,34 @@ export class CheckoutService {
   }
 
   /**
-   * An earlier version could give an item a row of its own on the branch and
-   * leave it tracked as unchanged. That row holds what was done on the branch
-   * since, so it is the branch's copy, and only has to be tracked as one.
+   * An earlier version's rebase could give an item a row of its own on the
+   * branch and leave it tracked as unchanged, so nobody could edit it. It is
+   * the branch's copy, and is tracked as one from here on.
+   *
+   * That rebase took main's fields and not main's lines. An unchanged item had
+   * none taken out, so the ones the copy lacks are brought over; what was put
+   * on it stays.
    */
   private static async trackAsCopy(
-    branch: { designId: string },
+    branch: { id: string; designId: string },
     row: typeof branchItems.$inferSelect,
+    copy: typeof items.$inferSelect,
+    userId: string,
     tx: TransactionClient,
   ): Promise<typeof branchItems.$inferSelect> {
     const baseItemId =
-      row.baseItemId && row.baseItemId !== row.currentItemId
+      row.baseItemId && row.baseItemId !== copy.id
         ? row.baseItemId
         : (await this.versionOnMain(branch, row.itemMasterId, tx)).id
+    await mergeLinesFromMain({
+      baseItemId: null,
+      workingCopy: copy,
+      theirItemId: baseItemId,
+      branchId: branch.id,
+      userId,
+      sideOf: () => 'theirs',
+      tx,
+    })
     const [tracked] = await tx
       .update(branchItems)
       .set({ changeType: 'modified', baseItemId })
@@ -1055,7 +1071,7 @@ export class CheckoutService {
       )
       .limit(1)
 
-    const bi = branchItem[0]
+    let bi = branchItem[0]
     if (!bi) {
       throw new ValidationError('Item is not checked out on this branch')
     }
@@ -1088,6 +1104,18 @@ export class CheckoutService {
         })
       }
       item = branchCurrent
+    }
+
+    // An earlier version's rebase left this copy tracked as unchanged. Asking
+    // for the checkout again is what puts that right (`trackAsCopy`).
+    if (
+      bi.changeType === null &&
+      item.revision === RevisionService.getWorkingRevision(branch.id)
+    ) {
+      bi = await this.checkout(
+        { branchId: branch.id, itemMasterId: item.masterId },
+        userId,
+      )
     }
     assertItemOfBranchDesign(branch, item.designId)
 

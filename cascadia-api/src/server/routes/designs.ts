@@ -809,7 +809,7 @@ app.get(
 
       await requireDesignAccess(user.id, designId)
 
-      const [branchList, tagList, programs] = await Promise.all([
+      const [branchList, tagList, programs, program] = await Promise.all([
         DesignService.getBranches(designId).catch((err) => {
           serviceLogger.error(
             { err, designId: designId },
@@ -824,11 +824,20 @@ app.get(
           )
           return []
         }),
-        ProgramService.listAll().catch((err) => {
+        AccessControlService.getAccessiblePrograms(user.id).catch((err) => {
           serviceLogger.error({ err }, 'Failed to fetch programs')
           return []
         }),
+        design.programId ? ProgramService.getById(design.programId) : null,
       ])
+
+      // What the page's program picker shows, of the programs the reader has.
+      // The rest of a program's row is `GET /programs`, for its own members.
+      const listed = ({ id, code, name }: (typeof programs)[number]) => ({
+        id,
+        code,
+        name,
+      })
 
       const defaultBranch = await DesignService.getDefaultBranch(
         designId,
@@ -839,10 +848,6 @@ app.get(
         )
         return null
       })
-
-      const program = design.programId
-        ? programs.find((p: { id: string }) => p.id === design.programId)
-        : null
 
       let parentDesign: { id: string; code: string; name: string } | null = null
       if (design.parentDesignId) {
@@ -858,12 +863,12 @@ app.get(
         design: {
           ...design,
           defaultBranch,
-          program,
+          program: program ? listed(program) : null,
           parentDesign,
         },
         branches: branchList,
         tags: tagList,
-        programs,
+        programs: programs.map(listed),
       }
     }),
   ),

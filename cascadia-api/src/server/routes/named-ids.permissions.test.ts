@@ -35,6 +35,7 @@ import {
 import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import changeOrdersRoutes from './change-orders'
+import designsRoutes from './designs'
 import filesRoutes from './files'
 import issuesRoutes from './issues'
 import itemsRoutes from './items'
@@ -47,10 +48,12 @@ import {
   requestsTo,
   seedTwoPrograms,
 } from '@/__tests__/fixtures/two-programs'
+import { searchDesignsHandler } from '@/ai/tools/handlers'
 import { createItemHandler, updateItemHandler } from '@/ai/tools/write-handlers'
 import { items, vaultFiles } from '@/db/schema'
 import { ItemService } from '@/items/services/ItemService'
 import { RabbitMQClient } from '@/jobs/rabbitmq/client'
+import { DesignService } from '@/services/DesignService'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -60,6 +63,7 @@ describe('ids named in an item body', () => {
   const as = requestsTo(
     new Hono()
       .route('/api/v1/change-orders', changeOrdersRoutes)
+      .route('/api/v1/designs', designsRoutes)
       .route('/api/v1/files', filesRoutes)
       .route('/api/v1/items', itemsRoutes)
       .route('/api/v1/issues', issuesRoutes),
@@ -356,7 +360,56 @@ describe('ids named in an item body', () => {
     expect(await link(both, named.partId)).toBe(200)
   })
 
+  it('the design page names the design’s program and the reader’s own', async () => {
+    const { home, away, outsider, both } = people
+    // In no program, so open to everyone; its page still lists programs
+    const shared = await DesignService.create(
+      {
+        name: 'Shared',
+        code: `SHARED-${randomUUID().slice(0, 8).toUpperCase()}`,
+      } as never,
+      both.id,
+    )
+    const programsFor = async (user: TestUser, designId: string) => {
+      const { data } = await as(user)<{
+        design: { program: { id: string } | null }
+        programs: Array<{ id: string }>
+      }>('GET', `/api/v1/designs/${designId}/details`)
+      return {
+        own: data.design.program,
+        listed: data.programs.map(({ id }) => id).sort(),
+        fields: [...new Set(data.programs.flatMap(Object.keys))].sort(),
+      }
+    }
+
+    const onShared = await programsFor(outsider, shared.id)
+    expect(onShared.listed).toEqual([away.programId])
+    expect(onShared.own).toBeNull()
+
+    const onAway = await programsFor(both, away.designId)
+    expect(onAway.own?.id).toBe(away.programId)
+    expect(onAway.listed).toEqual([home.programId, away.programId].sort())
+    expect(onAway.fields).toEqual(['code', 'id', 'name'])
+  })
+
   describe('through the assistant', () => {
+    it('search_designs answers for a program of the user’s only', async () => {
+      const { outsider, owner, home } = people
+      const found = async (user: TestUser, programId?: string) => {
+        const answer = (await searchDesignsHandler(
+          { programId },
+          {
+            userId: user.id,
+          },
+        )) as { designs: Array<{ id: string }>; total: number }
+        expect(answer.designs.length).toBeLessThanOrEqual(answer.total)
+        return answer.designs.map(({ id }) => id)
+      }
+      expect(await found(outsider, home.programId)).toEqual([])
+      expect(await found(outsider)).not.toContain(home.designId)
+      expect(await found(owner, home.programId)).toEqual([home.designId])
+    })
+
     it('create_item and update_item refuse before showing a preview', async () => {
       const { outsider, both } = people
       const input = {

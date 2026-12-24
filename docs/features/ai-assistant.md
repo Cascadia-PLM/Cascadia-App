@@ -264,7 +264,7 @@ Search programs by name, code, customer, or status. Results are scoped to progra
 
 ### search_designs
 
-Search designs by name, code, type, or program. Accepts program ID or code for filtering. Excludes archived designs by default.
+Search designs by name, code, type, or program. Accepts program ID or code for filtering; a program the user is not a member of has no results. Excludes archived designs by default.
 
 ### get_suspect_links
 

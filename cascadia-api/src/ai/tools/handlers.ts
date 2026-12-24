@@ -1037,8 +1037,17 @@ export const searchDesignsHandler = withPermissionAndAudit(
     // Resolve programId input (could be UUID or program code)
     const resolvedProgramId = await resolveProgramId(input.programId)
 
+    // A program the user is no member of has no designs to show them. One that
+    // does not exist answers the same.
+    if (
+      resolvedProgramId &&
+      programIds !== null &&
+      !programIds.includes(resolvedProgramId)
+    ) {
+      return { designs: [], total: 0 }
+    }
+
     // If a specific program was requested, scope to just that program
-    // (but still respect access control - if user can't access it, search returns empty)
     const scopedProgramIds = resolvedProgramId
       ? [resolvedProgramId]
       : programIds

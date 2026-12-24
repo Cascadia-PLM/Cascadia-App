@@ -597,9 +597,17 @@ describe('items of another design', () => {
       })
 
       expect(response.status).toBe(201)
+      const { data } = (await response.json()) as {
+        data: {
+          checkedOut: Array<{ itemId: string; currentItemId: string | null }>
+        }
+      }
       for (const part of [homePart, second, draft]) {
         const row = await branchRow(target.branchId, part.masterId)
         expect(row?.checkedOutBy).toBe(engineer.id)
+        // The answer names the row the next save has to go to
+        const named = data.checkedOut.find((entry) => entry.itemId === part.id)
+        expect(named?.currentItemId).toBe(row?.currentItemId)
       }
       // A released part is edited on a copy; main keeps its own row.
       const row = await branchRow(target.branchId, homePart.masterId)

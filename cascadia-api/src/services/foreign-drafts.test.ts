@@ -173,6 +173,38 @@ describe('what exists only on another branch', () => {
       },
     )
 
+    it('a copy its branch gave up is not either, where main never tracked the item', async () => {
+      await s.start()
+      await s.part('BOLT')
+      const order = await s.order('First')
+      const trials = await workspace()
+      const { id, masterId } = s.item('BOLT')
+      await CheckoutService.checkout(
+        { itemMasterId: masterId, branchId: trials },
+        s.user.id,
+      )
+      const { item: copy } = await CheckoutService.saveChanges(
+        {
+          itemId: id,
+          branchId: trials,
+          changes: { name: 'A trial' },
+          commitMessage: 'Rename',
+        },
+        s.user.id,
+      )
+      await BranchService.removeWorkspaceItem(trials, masterId, s.user.id)
+
+      const add = (affectedItemId: string) =>
+        ChangeOrderService.addAffectedItem(
+          order.id,
+          { affectedItemId, changeAction: 'release' },
+          s.user.id,
+        )
+      await expect(add(copy.id)).rejects.toBeInstanceOf(ValidationError)
+      await add(id)
+      expect(await listedOn(order)).toEqual([id])
+    })
+
     it("main's version is, whoever else has it open", async () => {
       await s.open(other, 'BOLT')
       const itemId = await s.onMain('BOLT')
@@ -300,6 +332,22 @@ describe('what exists only on another branch', () => {
       const released = await targetsOf(await s.onMain('ASM'))
       expect(released).toHaveLength(1)
       expect((await rowOf(released[0]!)).state).toBe('Released')
+    })
+
+    it("a change order's own lines may name its drafts, and nobody else's", async () => {
+      const affects = (targetId: string) =>
+        ItemRelationshipService.addRelationship(
+          mine.id,
+          targetId,
+          'Affects',
+          s.user.id,
+        )
+      const draft = await draftOn(mine.branchId, 'DRAFT')
+      await affects(draft.id)
+      expect(await targetsOf(mine.id)).toEqual([draft.id])
+      await expect(
+        affects((await draftOn(other.branchId, 'DRAFT')).id),
+      ).rejects.toEqual(onAnotherBranch)
     })
 
     it('the batch route skips a line that is there under the version the branch has', async () => {

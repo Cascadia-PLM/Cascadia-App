@@ -27,6 +27,7 @@ import { db } from '../db'
 import { notDeleted } from '../db/filters'
 import { branchItems, branches, itemRelationships, items } from '../db/schema'
 import { LifecycleService } from './LifecycleService'
+import { RevisionService } from './RevisionService'
 import type { TransactionClient } from '../db'
 
 type Client = TransactionClient | typeof db
@@ -104,8 +105,6 @@ async function usesOf(
   }))
 }
 
-const isBranchCopy = ({ source }: Use): boolean => /^-./.test(source.revision)
-
 const usersIn = (uses: Array<Use>): Array<ItemRow> => [
   ...new Map(uses.map(({ source }) => [source.id, source])).values(),
 ]
@@ -153,7 +152,8 @@ export async function usersOutside(
       (use) =>
         !use.isOrigin &&
         !use.heldBy.some((held) => held.branchId === branchId) &&
-        (!isBranchCopy(use) || use.heldBy.length > 0),
+        (!RevisionService.isBranchRevision(use.source.revision) ||
+          use.heldBy.length > 0),
     ),
   )
 }
@@ -172,7 +172,7 @@ export function describeUsers(
     .map(({ itemNumber, revision }) =>
       revision === '-' || revision === ''
         ? itemNumber
-        : revision.startsWith('-')
+        : RevisionService.isBranchRevision(revision)
           ? `${itemNumber} on an open change order or workspace`
           : `${itemNumber} revision ${revision}`,
     )

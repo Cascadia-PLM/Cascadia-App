@@ -1395,7 +1395,7 @@ export class ItemRelationshipService {
     const { ItemService } = await import('./ItemService')
 
     const [targetId = namedTargetId] = await resolveLineTargets([
-      { sourceId, targetId: namedTargetId },
+      { sourceId, targetId: namedTargetId, relationshipType },
     ])
     const option = await this.normalizeOption(
       sourceId,

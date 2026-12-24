@@ -163,6 +163,7 @@ export class CrossDesignReferenceService {
           masterId: items.masterId,
           itemNumber: items.itemNumber,
           revision: items.revision,
+          isCurrent: items.isCurrent,
           designId: items.designId,
         })
         .from(items)

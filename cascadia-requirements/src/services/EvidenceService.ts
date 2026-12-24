@@ -80,7 +80,11 @@ export class EvidenceService {
       .limit(1)
     if (!req) throw new NotFoundError('Requirement', requirementId)
     const [targetId = requirementId] = await resolveLineTargets([
-      { sourceId: physicalPartItemId, targetId: requirementId },
+      {
+        sourceId: physicalPartItemId,
+        targetId: requirementId,
+        relationshipType: EVIDENCES_RELATIONSHIP,
+      },
     ])
 
     const [existing] = await db

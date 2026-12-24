@@ -32,6 +32,7 @@ import {
   items,
 } from '../db/schema'
 import { ValidationError } from '../errors'
+import { resolveEdgeGuardEnd } from '../items/traceability-relationships'
 import { currentOnMain, mainVersions } from './main-version'
 import { RevisionService } from './RevisionService'
 import type { SQL } from 'drizzle-orm'
@@ -39,7 +40,8 @@ import type { TransactionClient } from '../db'
 
 type Client = TransactionClient | typeof db
 type ItemRow = typeof items.$inferSelect
-type NamedItem = Pick<ItemRow, 'id' | 'masterId' | 'itemNumber' | 'revision'>
+type NamedItem = Pick<ItemRow, 'id' | 'masterId' | 'itemNumber' | 'revision'> &
+  Partial<Pick<ItemRow, 'isCurrent'>>
 
 /** Values per query, well under Postgres's 65,535 bind parameters. */
 const LOOKUP_CHUNK = 10_000
@@ -124,9 +126,6 @@ async function everReleased(
   return new Set(rows.map((row) => row.masterId))
 }
 
-/** Whether a revision is the placeholder of one branch's own copy. */
-const isBranchRevision = (revision: string): boolean => /^-./.test(revision)
-
 // ----------------------------------------------------------------------------
 // The one answer
 // ----------------------------------------------------------------------------
@@ -186,9 +185,11 @@ export async function findForeignDrafts(
       })
       continue
     }
-    // An item no branch has is main's, whatever its revision looks like
-    const ofItem = tracking.get(row.masterId)
-    if (!ofItem || !isBranchRevision(row.revision)) continue
+    const ofItem = tracking.get(row.masterId) ?? []
+    // The current version of an item no branch has is main's, whatever its
+    // revision looks like
+    if (ofItem.length === 0 && row.isCurrent) continue
+    if (!RevisionService.isBranchRevision(row.revision)) continue
     const holding = ofItem.filter((t) => t.currentItemId === row.id)
     if (holding.some((t) => t.onMain || owners.has(t.owner))) continue
     foreign.set(row.id, {
@@ -220,6 +221,7 @@ export async function assertNoForeignDraft(
 interface NamedLine {
   sourceId: string
   targetId: string
+  relationshipType: string
 }
 
 /**
@@ -231,6 +233,11 @@ interface NamedLine {
  * so a line that names an old revision, or another branch's working copy, gets
  * the version that belongs there, and a target that only somebody else's
  * branch has is refused.
+ *
+ * A trace link of a test case, which main keeps while nobody protects it,
+ * belongs to its other end (`resolveEdgeGuardEnd`). A requirement or part
+ * checked out to a change order is linked there, so the branch that has the
+ * target is the one that counts; the edit guard asks who has it checked out.
  *
  * A source outside every design is on no branch and on no main either. It may
  * go on naming an old revision, and is held to main's rule for the rest.
@@ -255,9 +262,10 @@ export async function resolveLineTargets(
   )
 
   /** Whose drafts the lines of an item may name. */
-  const ownersOf = (source: ItemRow): ReadonlySet<Owner> => {
-    const holding = (tracking.get(source.masterId) ?? []).filter(
-      (t) => t.currentItemId === source.id,
+  const ownersOf = (row: ItemRow): ReadonlySet<Owner> => {
+    if (row.itemType === 'ChangeOrder') return new Set([row.id])
+    const holding = (tracking.get(row.masterId) ?? []).filter(
+      (t) => t.currentItemId === row.id,
     )
     if (holding.some((t) => t.onMain)) return new Set()
     // Without a change, the row a branch tracks is still main's
@@ -267,14 +275,25 @@ export async function resolveLineTargets(
   }
 
   const resolved = lines.map(({ targetId }) => targetId)
-  const open: Array<{ index: number; source: ItemRow; target: ItemRow }> = []
-  lines.forEach(({ sourceId, targetId }, index) => {
-    const source = rows.get(sourceId)
-    const target = rows.get(targetId)
+  const open: Array<{
+    index: number
+    target: ItemRow
+    owners: ReadonlySet<Owner>
+  }> = []
+  for (const [index, line] of lines.entries()) {
+    const source = rows.get(line.sourceId)
+    const target = rows.get(line.targetId)
     // A row that is missing, or a line to itself, is the caller's to refuse
-    if (!source || !target || source.masterId === target.masterId) return
+    if (!source || !target || source.masterId === target.masterId) continue
 
-    const owners = ownersOf(source)
+    let owners = ownersOf(source)
+    if (
+      owners.size === 0 &&
+      (await resolveEdgeGuardEnd(source.itemType, line.relationshipType)) ===
+        'target'
+    ) {
+      owners = ownersOf(target)
+    }
     const ofTarget = tracking.get(target.masterId) ?? []
     const own = ofTarget.find(
       (t) =>
@@ -283,13 +302,19 @@ export async function resolveLineTargets(
     )
     if (own?.currentItemId) {
       resolved[index] = own.currentItemId
-      return
+      continue
     }
-    if (ofTarget.some((t) => t.onMain && t.currentItemId === target.id)) return
-    if (!source.designId && !RevisionService.isWorkingRevision(target.revision))
-      return
-    open.push({ index, source, target })
-  })
+    if (ofTarget.some((t) => t.onMain && t.currentItemId === target.id)) {
+      continue
+    }
+    if (
+      !source.designId &&
+      !RevisionService.isWorkingRevision(target.revision)
+    ) {
+      continue
+    }
+    open.push({ index, target, owners })
+  }
   if (open.length === 0) return resolved
 
   const byDesign = new Map<string, Set<string>>()
@@ -304,7 +329,7 @@ export async function resolveLineTargets(
     for (const [masterId, { id }] of versions) onMain.set(masterId, id)
   }
 
-  for (const { index, source, target } of open) {
+  for (const { index, target, owners } of open) {
     const main = onMain.get(target.masterId)
     if (main) {
       resolved[index] = main
@@ -312,9 +337,9 @@ export async function resolveLineTargets(
     }
     // Neither here nor on main: somebody else's, or an item main has given up,
     // which is not this rule's to judge
-    const foreign = (
-      await findForeignDrafts([target], ownersOf(source), client)
-    ).get(target.id)
+    const foreign = (await findForeignDrafts([target], owners, client)).get(
+      target.id,
+    )
     if (!foreign) continue
     const message = foreignDraftReason(foreign)
     throw new ValidationError(message, [
@@ -390,6 +415,7 @@ export async function findForeignDraftsListed(
       masterId: items.masterId,
       itemNumber: items.itemNumber,
       revision: items.revision,
+      isCurrent: items.isCurrent,
       designId: items.designId,
     })
     .from(changeOrderAffectedItems)

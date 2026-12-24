@@ -125,6 +125,14 @@ export class RevisionService {
     return isWorkingRevisionValue(revision)
   }
 
+  /**
+   * Whether a revision is the placeholder of one branch's own copy, what
+   * `getWorkingRevision` gives.
+   */
+  static isBranchRevision(revision: string): boolean {
+    return /^-./.test(revision)
+  }
+
   // ============================================
   // Private Helpers
   // ============================================

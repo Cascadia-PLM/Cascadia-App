@@ -376,7 +376,9 @@ export function ImportDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="!max-w-3xl w-[700px] max-h-[85vh] flex flex-col">
+      {/* `!flex`: `cn` merges nothing, and DialogContent's own `grid` would win.
+          In a grid the step's content pushes the footer out of the window. */}
+      <DialogContent className="!max-w-3xl w-[700px] max-h-[85vh] !flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileSpreadsheet className="h-5 w-5" />

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check, Loader2 } from 'lucide-react'
 import { ReleaseFieldChanges } from './ReleaseFieldChanges'
 import { ReleaseLineChanges } from './ReleaseLineChanges'
+import { inReadingOrder } from './release-order'
 import { TraceImpactSummary } from './TraceImpactSummary'
 import type {
   AvailableTransition,
@@ -98,6 +99,15 @@ export function TransitionDialog({
     changeOrderReleasePreviewQuery(changeOrderId, isReleaseTransition),
   )
 
+  // What a release changes, or why it cannot happen, is what the reader is
+  // asked to confirm. On a laptop it starts below the edge of the part that
+  // scrolls, where nothing would say that it is there.
+  const previewRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!isReleaseTransition || loadingPreview) return
+    previewRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [isReleaseTransition, loadingPreview])
+
   // A release the preview says cannot happen must not be offered. It used to
   // render the reasons in red and leave Confirm enabled, so the user pressed it
   // and got the same refusal back as an error.
@@ -136,7 +146,12 @@ export function TransitionDialog({
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent
-        className={cn(isReleaseTransition ? 'max-w-lg' : 'max-w-md')}
+        className={cn(
+          // Only the middle scrolls: however much a release changes, the
+          // buttons stay in the window
+          'max-h-[85vh] grid-rows-[auto_1fr_auto] overflow-hidden',
+          isReleaseTransition ? 'max-w-lg' : 'max-w-md',
+        )}
       >
         <DialogHeader>
           <DialogTitle>Sign Off Workflow</DialogTitle>
@@ -145,7 +160,7 @@ export function TransitionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4 space-y-4">
+        <div className="min-h-0 overflow-y-auto py-4 space-y-4">
           {/* Current State */}
           <div>
             <label className="text-sm font-medium text-fg">Current State</label>
@@ -242,7 +257,10 @@ export function TransitionDialog({
 
           {/* Release Preview (shown when the transition releases) */}
           {isReleaseTransition && (
-            <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
+            <div
+              ref={previewRef}
+              className="rounded-lg border border-warning-border bg-warning-soft p-3"
+            >
               <div className="text-sm font-medium text-warning-fg mb-2">
                 Release Preview
               </div>
@@ -286,7 +304,7 @@ export function TransitionDialog({
                     {releasePreview.totalItems} item(s) will be merged to main
                   </div>
                   {(releasePreview.designs ?? []).map((design) => {
-                    const items = design.items ?? []
+                    const items = inReadingOrder(design.items ?? [])
                     return (
                       <div
                         key={design.designId}

@@ -124,6 +124,22 @@ describe('confirming a release', () => {
     expect(changed.textContent).not.toMatch(/removed/)
   })
 
+  it('lists the lines in the order of their numbers', async () => {
+    lineChanges = ['R10', 'R2', 'R1'].map((number) => ({
+      line: `BOM line ${number}`,
+      before: 'quantity 4',
+      after: 'quantity 6',
+    }))
+    open()
+
+    await screen.findByText(/BOM line R10/)
+    expect(
+      screen
+        .getAllByText(/BOM line/)
+        .map((line) => /R\d+/.exec(line.textContent)?.[0]),
+    ).toEqual(['R1', 'R2', 'R10'])
+  })
+
   it('names each field it changes on main', async () => {
     fieldChanges = [
       { field: 'material', before: 'Steel', after: null },

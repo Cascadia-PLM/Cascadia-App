@@ -13,6 +13,7 @@ import { registerComputedReadKeys } from '@/api/item-read-echo'
 import { mountRoutes, registerRoutes } from '@/api/route-registry'
 import { registerItemUpdateSchema } from '@/api/schemas'
 import { registerManufacturingAccess } from '@/auth/manufacturing-access'
+import { registerManufacturingBodyGates } from '@/auth/manufacturing-body-gates'
 import { NotFoundError, ValidationError } from '@/errors'
 import { registerWiChangeAlertExtension } from '@/extensions/wi-change-alerts'
 import { registerItemCreatePreparer } from '@/items/create-preparers'
@@ -86,6 +87,8 @@ export function registerManufacturingData(): void {
   // of its own, so each brings its rule to the by-id gate and the list
   // predicate alike.
   registerManufacturingAccess()
+  // ...and what its items may name: a part, a program, a lineage.
+  registerManufacturingBodyGates()
 
   // `GET /work-instructions/:id` inlines the steps, which have their own
   // endpoints; the edit form spreads the whole read into its values.

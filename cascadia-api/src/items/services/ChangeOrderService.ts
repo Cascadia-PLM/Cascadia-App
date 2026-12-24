@@ -2275,9 +2275,8 @@ export class ChangeOrderService {
         continue
       }
 
-      const onMain = (await mainVersions(branch.designId, [itemMasterId])).get(
-        itemMasterId,
-      )
+      const mains = await mainVersions(branch.designId, [itemMasterId])
+      const onMain = mains.get(itemMasterId)
       const mainCurrentItemId = onMain?.id
       // Deleted there meanwhile. Saying it was settled would leave the change
       // order just as blocked, with nothing to show why.
@@ -2290,10 +2289,9 @@ export class ChangeOrderService {
       // onto, unless it was changed where it stands. It can also have been
       // retired there, which no rebase changes.
       if (mainCurrentItemId === branchItem.baseItemId) {
-        const changes = await ConflictDetectionService.changesOnMain(
-          branchItem,
-          onMain,
-        )
+        const changes = (
+          await ConflictDetectionService.changesOnMain([branchItem], mains)
+        ).get(branchItem.id)
         if (!changes) continue
         if (changes.standing) {
           throw new ValidationError(

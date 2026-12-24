@@ -3329,8 +3329,8 @@ export class ChangeOrderMergeService {
    * `mergeBranchToMain` re-runs it as the first statement inside its
    * serializable transaction — the only read whose answer cannot go stale
    * before the merge commits. The items main has left alone, which are most of
-   * them, cost one lookup between them, because the in-transaction call holds
-   * the release's locks while it runs.
+   * them, cost a few lookups between them, because the in-transaction call
+   * holds the release's locks while it runs.
    */
   private static async detectConcurrentModifications(
     changedBranchItems: Array<typeof branchItems.$inferSelect>,
@@ -3349,13 +3349,15 @@ export class ChangeOrderMergeService {
       release?.tx,
     )
 
+    const changedOnMain = await ConflictDetectionService.changesOnMain(
+      taken,
+      onMain,
+      release,
+    )
+
     const conflicts: Array<MergeConflict> = []
     for (const bi of taken) {
-      const changes = await ConflictDetectionService.changesOnMain(
-        bi,
-        onMain.get(bi.itemMasterId),
-        release,
-      )
+      const changes = changedOnMain.get(bi.id)
       if (!changes) continue
       const { base, ours, main, standing } = changes
       conflicts.push({

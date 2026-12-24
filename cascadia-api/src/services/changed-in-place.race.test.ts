@@ -33,13 +33,19 @@ import {
   it,
   vi,
 } from 'vitest'
-import { eq } from 'drizzle-orm'
+import { and, eq, isNotNull } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
-import { itemRelationships, items, parts, vaultFiles } from '@/db/schema'
+import {
+  branchItems,
+  itemRelationships,
+  items,
+  parts,
+  vaultFiles,
+} from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { MergeConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
@@ -50,6 +56,7 @@ import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { ConflictDetectionService } from '@/services/ConflictDetectionService'
+import { mainVersions } from '@/services/main-version'
 import { FileService } from '@/vault/services/FileService'
 import { LocalFileStorage, StorageFactory } from '@/vault/storage'
 import '@/items/registerItemTypes.server'
@@ -109,10 +116,15 @@ describe('an item main changed in the very row a branch started from', () => {
   const edit = (changes: Partial<Part>) =>
     ItemService.update<Part>(main(), changes, s.user.id)
 
-  const attach = (name: string, body: string, itemId = main()) =>
+  const attach = (
+    name: string,
+    body: string,
+    itemId = main(),
+    branchId = itemId === main() ? undefined : workspace,
+  ) =>
     FileService.uploadFile({
       itemId,
-      branchId: itemId === main() ? undefined : workspace,
+      branchId,
       file: Buffer.from(body),
       metadata: {
         originalFileName: name,
@@ -133,8 +145,8 @@ describe('an item main changed in the very row a branch started from', () => {
     FileService.deleteFile(await fileOf(name, itemId), s.user.id)
 
   /** A new version of a file, which takes the place of the one before. */
-  const checkIn = async (name: string, body: string) => {
-    const id = await fileOf(name)
+  const checkIn = async (name: string, body: string, itemId?: string) => {
+    const id = await fileOf(name, itemId)
     await FileService.checkOutFile(id, s.user.id)
     await FileService.checkInFile(id, s.user.id, Buffer.from(body), {
       originalFileName: name,
@@ -195,8 +207,40 @@ describe('an item main changed in the very row a branch started from', () => {
 
   // --- what there is ---------------------------------------------------------
 
+  /**
+   * The items of a branch that main changed. What is settled for all of them at
+   * once is what comparing each by itself says of it, and so is the rest.
+   */
+  async function changedOnMain(branchId: string): Promise<Array<string>> {
+    const rows = await concurrent.db
+      .select()
+      .from(branchItems)
+      .where(
+        and(
+          eq(branchItems.branchId, branchId),
+          isNotNull(branchItems.changeType),
+        ),
+      )
+    const onMain = await mainVersions(
+      s.designId,
+      rows.map((row) => row.itemMasterId),
+    )
+    const together = await ConflictDetectionService.changesOnMain(rows, onMain)
+    for (const row of rows) {
+      const alone = await ConflictDetectionService['compareWithMain'](
+        row,
+        onMain.get(row.itemMasterId),
+      )
+      expect(together.get(row.id) ?? null).toEqual(alone)
+    }
+    return rows
+      .filter((row) => together.has(row.id))
+      .map((row) => row.itemMasterId)
+  }
+
   /** What stands in the way of the release: field, ours and theirs of each. */
   async function questions(of: Order) {
+    await changedOnMain(of.branchId)
     const found = await ConflictDetectionService.detectConflictsForChangeOrder(
       of.id,
     )
@@ -487,6 +531,89 @@ describe('an item main changed in the very row a branch started from', () => {
       })
       .where(eq(vaultFiles.id, model.id))
     expect(await questions(await order())).toEqual([])
+  })
+
+  it('is told of many items together as of each by itself', async () => {
+    const mainOf = (name: string) => s.item(name).id
+    const onWorkspace = async (name: string) =>
+      (await s.rowOn(workspace, name)).currentItemId
+    const setDirectly = (
+      name: string,
+      values: Partial<typeof items.$inferInsert>,
+    ) =>
+      concurrent.db
+        .update(items)
+        .set(values)
+        .where(eq(items.id, mainOf(name)))
+    const elsewhere = async (name: string, changes?: Partial<Part>) => {
+      const other = await s.order(`Releases ${name}`)
+      await ChangeOrderService.addAffectedItem(
+        other.id,
+        { affectedItemId: mainOf(name), changeAction: 'release' },
+        s.user.id,
+      )
+      if (changes) {
+        await s.lock(other, name)
+        await s.edit(other, name, changes)
+      }
+      await s.release(other)
+    }
+
+    const LEFT_ALONE: Record<string, () => Promise<unknown>> = {
+      UNTOUCHED: () => Promise.resolve(),
+      // What the branch does to its own copy is no change on main
+      'BRANCH-FILE': async () =>
+        attach('own.txt', 'own', await onWorkspace('BRANCH-FILE')),
+      'BRANCH-FILE-OUT': async () =>
+        detach('drawing.txt', await onWorkspace('BRANCH-FILE-OUT')),
+      'BRANCH-DROPS-IT': () =>
+        CheckoutService.deleteOnBranch(
+          s.item('BRANCH-DROPS-IT').masterId,
+          workspace,
+          'Not needed',
+          s.user.id,
+        ),
+      'RELEASED-IN-PLACE': () => elsewhere('RELEASED-IN-PLACE'),
+    }
+    const CHANGED: Record<string, () => Promise<unknown>> = {
+      FIELD: () =>
+        ItemService.update<Part>(
+          mainOf('FIELD'),
+          { description: 'by main' },
+          s.user.id,
+        ),
+      'UNRECORDED-FIELD': () =>
+        unrecorded(mainOf('UNRECORDED-FIELD'), 'by main'),
+      LINE: () => s.addOnMain('LINE', { to: 'NUT', quantity: '2' }),
+      'NEW-FILE': async () =>
+        attach('notes.txt', 'notes', mainOf('NEW-FILE'), s.mainBranchId),
+      'FILE-VERSION': () =>
+        checkIn('drawing.txt', 'second', mainOf('FILE-VERSION')),
+      'FILE-OUT': () => detach('drawing.txt', mainOf('FILE-OUT')),
+      RETIRED: () => setDirectly('RETIRED', { state: 'Obsolete' }),
+      DELETED: () => setDirectly('DELETED', { isDeleted: true }),
+      'RELEASED-ELSEWHERE': () =>
+        elsewhere('RELEASED-ELSEWHERE', { description: 'by a colleague' }),
+    }
+    const all = { ...LEFT_ALONE, ...CHANGED }
+    for (const name of Object.keys(all)) {
+      await s.part(name)
+      await attach('drawing.txt', name, mainOf(name), s.mainBranchId)
+      await s.lock({ id: '', branchId: workspace }, name)
+    }
+    // The releases last: main takes no direct edit after one
+    const inOrder = Object.keys(all).sort(
+      (one, other) =>
+        Number(one.startsWith('RELEASED')) -
+        Number(other.startsWith('RELEASED')),
+    )
+    for (const name of inOrder) await all[name]!()
+
+    expect((await changedOnMain(workspace)).sort()).toEqual(
+      Object.keys(CHANGED)
+        .map((name) => s.item(name).masterId)
+        .sort(),
+    )
   })
 
   it('counts a release of that row as no change', async () => {

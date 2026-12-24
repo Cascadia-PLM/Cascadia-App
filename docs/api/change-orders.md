@@ -230,6 +230,12 @@ Add one or more items to the change order's affected items list. Requires `chang
 }
 ```
 
+Each item may carry a `changeDescription`, the reason the reviewers read. In a
+batch, an item the change order lists already is returned as it is, with the
+action it was listed with: a checkout or a pull-in has usually listed it first.
+If it has no description yet, it takes the one the request brings, as long as
+the change-order scope is open (`400` once it is locked).
+
 **Status:** `201 Created`
 
 ### Set an Imported Initial Revision

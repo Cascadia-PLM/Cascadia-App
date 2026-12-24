@@ -1629,6 +1629,65 @@ describe('ChangeOrderService', () => {
       expect(items).toHaveLength(1) // Still only one
     })
 
+    describe('an item a checkout has listed', () => {
+      let changeOrder: Awaited<ReturnType<typeof createChangeOrder>>
+      let part: Awaited<ReturnType<typeof createPart>>
+
+      const describeAs = (changeDescription?: string) =>
+        ChangeOrderService.addAffectedItemsBatch(
+          changeOrder.id,
+          [
+            {
+              affectedItemId: part.id,
+              changeAction: 'release',
+              changeDescription,
+            },
+          ],
+          user.id,
+        )
+      const stored = async () => {
+        const listed = await ChangeOrderService.getAffectedItems(changeOrder.id)
+        return listed.map((row) => row.changeDescription)
+      }
+
+      beforeEach(async () => {
+        changeOrder = await createChangeOrder()
+        part = await createPart()
+        await ChangeOrderService.addAffectedItemsBatch(
+          changeOrder.id,
+          [{ affectedItemId: part.id, changeAction: 'release' }],
+          user.id,
+        )
+        expect(await stored()).toEqual([null])
+      })
+
+      it('takes the description a later request brings, and keeps it', async () => {
+        const [answer] = await describeAs('Imported from the library')
+        expect(answer?.changeDescription).toBe('Imported from the library')
+        expect(await stored()).toEqual(['Imported from the library'])
+
+        // One that says nothing, or something else, takes nothing away
+        await describeAs()
+        await describeAs('Another reason')
+        expect(await stored()).toEqual(['Imported from the library'])
+      })
+
+      it.each([
+        ['locked', { scopeLocked: true }],
+        ['completed', { completedAt: new Date() }],
+      ])('is not described once the scope is %s', async (_scope, instance) => {
+        await testDb.db
+          .update(lifecycleInstances)
+          .set(instance)
+          .where(eq(lifecycleInstances.itemId, changeOrder.id))
+        await expect(describeAs('Too late')).rejects.toThrow(ValidationError)
+        expect(await stored()).toEqual([null])
+
+        // Asking for an item that is listed changes nothing, and stays allowed
+        await expect(describeAs()).resolves.toHaveLength(1)
+      })
+    })
+
     // Invariant: the batch is all-or-nothing. A failure part-way must not
     // leave earlier items added, nor the design association and ECO branch
     // their processing created.

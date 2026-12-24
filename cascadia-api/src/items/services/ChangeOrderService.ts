@@ -707,7 +707,13 @@ export class ChangeOrderService {
             tx,
           )
           if (existing) {
-            results.push(existing)
+            results.push(
+              await this.describeListedItem(
+                existing,
+                item.changeDescription,
+                tx,
+              ),
+            )
             continue
           }
         }
@@ -719,6 +725,35 @@ export class ChangeOrderService {
 
       return results
     })
+  }
+
+  /**
+   * An item a checkout or a pull-in listed says nothing about why. A caller
+   * that adds it afterwards, and says so, is telling the reviewers the reason;
+   * one already given is not replaced.
+   */
+  private static async describeListedItem(
+    listed: AffectedItem,
+    changeDescription: string | null | undefined,
+    tx: TransactionClient,
+  ): Promise<AffectedItem> {
+    if (!changeDescription || listed.changeDescription) return listed
+    await this.assertScopeOpen(
+      listed.changeOrderId,
+      'describe affected items',
+      tx,
+    )
+    const described = await tx
+      .update(changeOrderAffectedItems)
+      .set({ changeDescription })
+      .where(
+        and(
+          eq(changeOrderAffectedItems.id, listed.id),
+          isNull(changeOrderAffectedItems.changeDescription),
+        ),
+      )
+      .returning()
+    return (described.at(0) as AffectedItem | undefined) ?? listed
   }
 
   /**

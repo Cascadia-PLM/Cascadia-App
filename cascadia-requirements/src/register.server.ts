@@ -30,6 +30,8 @@ import {
 import { REQUIREMENTS_LIFECYCLES } from '@/requirements/lifecycles'
 import { VERIFIED_BY_RELATIONSHIP } from '@/requirements/relationships'
 import { registerRelationshipEffect } from '@/items/relationship-effects'
+import { registerDraftFollower } from '@/services/first-release'
+import { followRequirementDrafts } from '@/services/requirements-first-release'
 import { registerRequirementsThread } from '@/services/thread-contributions'
 import { registerGraphPinnedSourceEdgeTypes } from '@/services/graph-contributions'
 import { rollupVerificationForMasters } from '@/services/verification-rollup'
@@ -82,6 +84,9 @@ export function registerRequirementsData(): void {
       ...(change.sourceId ? { testCaseId: change.sourceId } : {}),
     })
   })
+  // A parent and a test run name an item by its row, which the item's first
+  // release can replace.
+  registerDraftFollower(followRequirementDrafts)
   // The thread lanes and impact rules: reads over data that is still there
   // when the module is off, where core's own visibility filter hides them.
   registerRequirementsThread()

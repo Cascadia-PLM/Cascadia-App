@@ -191,6 +191,19 @@ describe('ids named in an item body', () => {
       expect(await create({})).toBe(201)
     })
 
+    it('an id in capitals names the same thing', async () => {
+      const create = async (user: TestUser) =>
+        (
+          await as(user)('POST', '/api/v1/items', {
+            itemType: 'Part',
+            ...ownItem('Part', { usageOf: named.partId.toUpperCase() }),
+          })
+        ).status
+
+      expect(await create(people.outsider)).toBe(403)
+      expect(await create(people.both)).toBe(201)
+    })
+
     it('refuses a usage of anything but a definition of the same type', async () => {
       const { both, home } = people
       const usage = await makeItem(
@@ -318,6 +331,8 @@ describe('ids named in an item body', () => {
         expect((await put({ name: 'Reworded' })).status).toBe(200)
         const saved = await ItemService.findById(issue.id)
         expect(saved).toMatchObject({ name: 'Reworded', ...shared })
+        const inCapitals = [named.partId.toUpperCase()]
+        expect((await put({ affectedItemIds: inCapitals })).status).toBe(200)
 
         // What it did not carry yet is a new claim, beside the ids it did
         const other = await makeItem(

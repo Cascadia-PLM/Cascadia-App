@@ -58,7 +58,7 @@ async function requirePartAndProgramAgree(body: ItemBody): Promise<void> {
   if (typeof partId !== 'string' || typeof programId !== 'string') return
 
   const derived = await WorkOrderService.deriveProgramId(partId)
-  if (derived !== null && derived !== programId) {
+  if (derived !== null && derived !== programId.toLowerCase()) {
     throw new ValidationError(
       'The part belongs to a different program than the one given',
       [

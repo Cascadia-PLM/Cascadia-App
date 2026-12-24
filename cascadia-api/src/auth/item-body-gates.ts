@@ -63,8 +63,9 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
- * The ids a field names that the row does not carry yet. A value that is no
- * id is left to the type's own schema, which refuses it.
+ * The ids a field names that the row does not carry yet, spelled as the row
+ * would hold them. A value that is no id is left to the type's own schema,
+ * which refuses it.
  */
 export function newlyNamed(
   { changes, stored }: Pick<ItemBody, 'changes' | 'stored'>,
@@ -76,7 +77,9 @@ export function newlyNamed(
     .filter(
       (id): id is string => typeof id === 'string' && UUID_PATTERN.test(id),
     )
-  return [...new Set(ids)].filter((id) => !known.has(id))
+  return [...new Set(ids.map((id) => id.toLowerCase()))].filter(
+    (id) => !known.has(id),
+  )
 }
 
 /** A program is a boundary: whoever files something into it is one of its own. */

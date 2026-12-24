@@ -324,7 +324,8 @@ export async function requireItemAccess(
  *
  * Ids are de-duplicated and read in one query; the checks then run on rows
  * already in hand. An unknown id is a `NotFoundError` naming it, matching
- * what the by-id routes answer for the same id.
+ * what the by-id routes answer for the same id. As there, an id in capitals is
+ * the same id; the answer is keyed by the ids as they were given.
  */
 export async function requireItemsAccess(
   userId: string,
@@ -336,15 +337,14 @@ export async function requireItemsAccess(
   const rows = await db.query.items.findMany({
     where: inArray(items.id, uniqueIds),
   })
-  const byId = new Map(rows.map((row) => [row.id, row]))
-
-  const missing = uniqueIds.find((id) => !byId.has(id))
-  if (missing) throw new NotFoundError('Item', missing)
-
-  await requireAccessToRows(
-    userId,
-    uniqueIds.map((id) => byId.get(id)!),
-  )
+  const stored = new Map(rows.map((row) => [row.id, row]))
+  const byId: typeof stored = new Map()
+  for (const id of uniqueIds) {
+    const row = stored.get(id.toLowerCase())
+    if (!row) throw new NotFoundError('Item', id)
+    byId.set(id, row)
+  }
+  await requireAccessToRows(userId, byId.values())
 
   return byId
 }

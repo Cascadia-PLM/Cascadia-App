@@ -176,9 +176,13 @@ describe('ids named in a shop-floor request', () => {
         expect(await put({ programId: home.programId })).toBe(400)
         // A library part belongs to nobody's program
         expect(await put({ partId: libraryPart.id })).toBe(200)
-        expect(
-          await put({ partId: awayPart.id, programId: away.programId }),
-        ).toBe(200)
+        for (const programId of [
+          away.programId,
+          away.programId.toUpperCase(),
+        ]) {
+          expect(await put({ partId: awayPart.id, programId })).toBe(200)
+          expect(await put({ partId: libraryPart.id })).toBe(200)
+        }
       },
     )
 

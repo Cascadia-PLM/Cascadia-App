@@ -312,7 +312,7 @@ If the target design has released items and no `changeOrderId` is provided, the 
 
 ### update_item
 
-Update an existing item's properties (name, description, material, cost, weight, etc.). Released items on main branch require an ECO checkout first.
+Update an existing item's properties (name, description, material, cost, weight, etc.). Released items on main branch require an ECO checkout first. An item that an open ECO has a version of is refused with an error that names that ECO, where the change belongs.
 
 ### create_relationship
 

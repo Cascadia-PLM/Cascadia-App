@@ -525,6 +525,11 @@ curl -X POST /api/v1/items/batch-checkout \
   -d '{ "itemIds": ["uuid1", "uuid2"], "branchId": "branch-uuid" }'
 ```
 
+On a change order or a workspace the checkout makes a version of the item for
+that branch, and that version is the one to edit. The answer names it:
+`branchItem.currentItemId` for one item, `currentItemId` in each entry of
+`checkedOut` for a batch.
+
 ### Lock Error Codes
 
 | Code                | Message                               | Cause                                 |
@@ -545,14 +550,18 @@ Recommended workflow for CAD tools integrating with Cascadia:
    POST /api/v1/items/batch-checkout
    ```
 
+   Keep `currentItemId` of each entry in `checkedOut`. It is the id for step 3.
+
 2. **Make changes locally in CAD tool**
 
 3. **Save changes to Cascadia** -- upload files and update metadata:
 
    ```
-   POST /api/v1/items/:itemId/files/upload
-   PUT /api/v1/items/:id
+   POST /api/v1/items/:currentItemId/files/upload   # form field branchId
+   PUT /api/v1/items/:currentItemId?branchId=...
    ```
+
+   `branchId` is the branch the items were checked out to. On main leave it out.
 
 4. **End editing session** -- batch checkin:
    ```

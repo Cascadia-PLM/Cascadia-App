@@ -66,7 +66,9 @@ requirement criteria) is explicitly out of scope.
    scoped by `sourceId` (the versioned item being released). Edges whose source is a
    non-versioned operational item are never touched by versioning machinery, and an edge
    _targeting_ a part version row stays pinned to that exact version forever — which is
-   precisely the as-built semantic. The convention "WO/PhysicalPart is the source;
+   precisely the as-built semantic. A part that was still a draft has no version to pin:
+   its first release takes what named the draft along to revision A, and nothing moves
+   after that. The convention "WO/PhysicalPart is the source;
    versioned items appear only as targets" makes consumption/production edges safe in
    `item_relationships` with no special cases.
 5. **No financials, ever.** Cost fields on parts remain engineering estimates. POs,

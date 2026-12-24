@@ -238,6 +238,15 @@ If the type keeps content in child tables (as WorkInstruction does with
 operations and steps), also declare `copyChildren` on the handler, so a new
 version carries them.
 
+If a column is worked out from other records and no edit writes it, as a
+requirement's verification status, name it in `derivedFields`: two versions are
+not compared in it, so it is never a conflict.
+
+If a table stores the row id of an item (`items.id`, not `masterId`), the first
+release of that item can put another row in its place. Core moves its own
+columns; a module registers a follower for its tables with
+`registerDraftFollower()` (`cascadia-api/src/services/first-release.ts`).
+
 Numbering is separate and required: add a scheme to
 `cascadia-commons/src/items/numbering/schemes.ts`, or `ItemService.create`
 throws for the new type.

@@ -245,6 +245,13 @@ A change order begun before the upgrade may hold an item of another design. Its
 release preview names the item, and nothing of the change order is released
 until the item is taken off.
 
+It may also hold a file that was uploaded to a draft before the change order had
+a version of its own. If another change order has released the draft since, the
+release is refused, and the preview names the item and the file. Check the item
+out on the change order again: its new version takes the file along, and the file
+can be deleted there if nobody needs it. Taking the item off the change order
+removes the file as well.
+
 **`?max=` in `DATABASE_URL` takes effect.** The size of the connection pool that
 it names used to be ignored: every such process opened one connection. Now it
 opens that many, so compare it with the server's `max_connections` before you

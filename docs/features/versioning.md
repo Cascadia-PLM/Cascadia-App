@@ -143,8 +143,14 @@ only the source's side of it:
 - The merge rebuilds those outgoing edges on the released row, re-pointing a
   target that was revised in the same change order.
 
-Everything else is left exactly where it was pointing, which breaks a naive
-read from either direction:
+An item's **first** release goes further. Whoever named the draft did not mean
+one of its versions, so everything that names it -- lines and links of other
+items with their affirmations, usages, issues, work orders, instructions -- is
+pointed at the revision the release makes of it, in the same transaction
+(`cascadia-api/src/services/first-release.ts`).
+
+From revision A on, everything else is left exactly where it was pointing, which
+breaks a naive read from either direction:
 
 | Read                                | What goes wrong after a revision                                                                                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -199,7 +205,8 @@ whole lineage.
 An edge is not the only way one item names another. A few type-specific
 columns are foreign keys doing the same job -- `requirements.parent_requirement_id`
 is the derive hierarchy -- and they are written once and copied forward by the
-type handler onto every later revision of the row that owns them. They need
+type handler onto every later revision of the row that owns them. Only the first
+release of what they name moves them, as it moves an edge. They need
 the same treatment, and got it late: until this change the reads matched
 the id they were handed.
 
@@ -235,6 +242,7 @@ The edge is **suspect** when either end has moved on:
 | The source was checked out              | The carried copy hangs off the working copy while its affirmation names the released row: `source_revised`, on the branch |
 | Affirmed on the branch, then released   | The merge re-homes the edge with its metadata and re-points the affirmation to the released row: released affirmed        |
 | Never looked at on the branch, released | The affirmation still names the superseded row: released suspect                                                          |
+| Either end released for the first time  | The affirmation goes to the released row with the edge: a draft has no earlier version to be suspect against              |
 
 Suspicion is judged against released rows -- a target pinned to a working copy
 is a branch's own edit and counts as current, as everywhere else here.
@@ -467,13 +475,13 @@ Branch items are created lazily -- only when an item is first checked out to a b
 On a branch that is not main, nothing is written to a row main also holds. The checkout gives the branch its own copy of the item -- fields, relationship lines, files and source, under the branch's working revision -- for a draft exactly as for a released item (`CheckoutService.checkout`). What is changed there reaches main with the release, and not before; when the change order is cancelled, main is as it was.
 
 - **The checkout answers with the row to edit** (`branchItem.currentItemId`), which is another one than the caller asked with when the copy was just made. The pages go there. Main refuses an edit to its own row for as long as the change order has a version of the item (see [Branch Protection](#branch-protection)).
-- **A cancelled checkout leaves no copy of a draft nobody changed.** The copy is taken away again, and main is free. The item stays on the change order's list, and is released with it, until it is taken off. A copy with a change in it stays on the branch, and so does the copy of a released item, which is to be its next revision. The answer to the cancel names the row the branch shows from then on.
+- **A cancelled checkout leaves no copy of a draft nobody changed.** The copy is taken away again, main is free, and what came to name the copy meanwhile names main's version. The item stays on the change order's list, and is released with it, until it is taken off. A copy with a change in it stays on the branch, and so does the copy of a released item, which is to be its next revision. The answer to the cancel names the row the branch shows from then on.
 - **Opening a draft is no change to it.** When a change order is released with a copy of a draft that nobody changed, and the item is not listed on it, or another change order has released the item meanwhile, the copy is taken away first and main keeps its version. Neither the conflict list nor the release preview mentions it.
 - **An item given up can come back.** Taken off a change order or a workspace, skipped, or gone to a change order with the changes of its workspace, it can be listed, checked out and edited there again, and a new part can be created there again under the same number.
 - **An item the branch deletes is not edited there.** Taking it off the change order undoes the deletion.
 - **Exempt types are edited in place.** An item whose lifecycle is Free or Driving is outside branch protection, and its checkout is a lock and nothing else.
 
-A change order that was open before this rule may hold a checkout of a draft that is still on main's row (`branchItems.changeType` is null). Saving a field there makes the copy. A relationship line or a file is refused with a message that says to check the item out again, and checking it out again, as the person who holds it, makes the copy. A file uploaded there before is carried onto it. Giving the item up removes what the branch attached to main's row.
+A change order that was open before this rule may hold a checkout of a draft that is still on main's row (`branchItems.changeType` is null). Saving a field there makes the copy. A relationship line or a file is refused with a message that says to check the item out again, and checking it out again, as the person who holds it, makes the copy. A file uploaded there before is carried onto it. Giving the item up removes what the branch attached to main's row. A release does not: where it would publish neither that row nor a copy of the branch's own, it is refused and names the file.
 
 ### Branch Types
 

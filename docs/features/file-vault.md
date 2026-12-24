@@ -301,7 +301,9 @@ markup that no longer applies.
 Markup hangs off a `vault_files` row — one version of one file — so branch
 visibility and file versioning come for free: redlines drawn on an ECO branch
 are visible exactly where that file version is, and are promoted with it on
-release.
+release. The copy a checkout makes of a draft that was never released carries
+the markup on its files, with authors and dates. A new revision of a released
+item starts without: that markup belongs to the revision it was drawn on.
 
 ```
 GET    /api/v1/files/{fileId}/annotations
@@ -961,7 +963,7 @@ const filesPromoted = await FileService.promoteFilesToMain(
 
 This sets `branchId = null` on every vault file of the ECO branch that belongs to one of the item rows this release puts on main. Once `branchId` is null, the files are visible regardless of branch context.
 
-A checkout gives the branch its own row of an item, so a file uploaded there belongs to that row. Older branches can still hold a file on a row main has too. Such a file is released only with the item it belongs to, by this ECO -- never on a revision another ECO released -- and it is removed when the branch gives the item up: when the item is taken off the ECO or skipped, its checkout is cancelled, or the ECO is cancelled.
+A checkout gives the branch its own row of an item, so a file uploaded there belongs to that row. Older branches can still hold a file on a row main has too. Such a file is released only with the item it belongs to, by this ECO -- never on a revision another ECO released -- and it is removed when the branch gives the item up: when the item is taken off the ECO or skipped, its checkout is cancelled, or the ECO is cancelled. A release never removes it: one that would leave such a file behind is refused, and names the item and the file.
 
 This is step 7 in the ECO merge sequence, ensuring that file visibility is always consistent with item visibility after release.
 

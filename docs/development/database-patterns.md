@@ -395,7 +395,12 @@ it, because a lock alone does not tell a serializable transaction that waited
 that something has happened.
 
 A write that adds to a branch without making a commit there (a copy, a
-reference) uses `holdBranch` in the same way.
+reference) uses `holdBranch` in the same way, after `holdWorkflow`, which makes
+a submit, a release or a delete of the change order wait for it.
+
+A write that **names** an item without a revision, a new line for instance,
+holds that item as well (`draftsNamed`). Its first release takes along what
+names it, and has to find the new line among that.
 
 ### Lock Order
 
@@ -403,11 +408,13 @@ Two transactions that lock the same rows in a different order wait for each
 other until PostgreSQL ends one of them. Everybody takes them in this order,
 each kind by id:
 
-1. `branch_items`
-2. `items`
-3. `branches` (a commit takes its branch's row, so commit last)
+1. `workflow_instances`: the change order's workflow, shared for whoever adds
+   to the change order
+2. `branch_items`
+3. `items`
+4. `branches` (a commit takes its branch's row, so commit last)
 
-Lock with `.for('no key update')`. `.for('update')` also waits for everyone who
+Lock all but the first with `.for('no key update')`. `.for('update')` also waits for everyone who
 is adding a row that points at the one you want. On a branch or a design,
 colleagues never stop doing that. `holdInOrder` takes several rows at once in
 this order. The exceptions, and the reasons for them, are in the comment at the

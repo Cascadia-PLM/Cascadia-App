@@ -54,6 +54,8 @@ ExecutionSignOff                          ← unchanged; per-execution superviso
   never mutate a traveler that is already on the floor; a template deletion leaves the
   traveler intact (provenance FK goes null, snapshot stays). An instance can be re-synced
   from its template **only until execution begins** — after that the record is history.
+  Its words never change. An id in it does, once: a part or an instruction that was
+  still a draft is named by its released version from its first release on.
 - **Execution = run of an instance.** Step data is captured against the snapshot's block
   ids. `requiredCount` on the instance says how many completed runs the line needs
   (1 for a batch step, order quantity for per-unit steps). `unitLabel` optionally tags a

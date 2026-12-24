@@ -685,8 +685,9 @@ export class ConflictDetectionService {
 
   /**
    * The version a branch started from, as it was when the branch took its copy.
-   * It is main's own row as long as main has released no other, and has to be
-   * worked out if main has changed that one since.
+   * Main may have changed that very row since, as long as it had released no
+   * other: it can still hold it, or have released it, changes and all, from
+   * another change order meanwhile.
    */
   private static async versionTaken(
     baseItemId: string | null,
@@ -695,13 +696,15 @@ export class ConflictDetectionService {
     tx?: TransactionClient,
   ): Promise<PersistedItem | null> {
     if (!baseItemId) return null
-    if (!ours || main?.id !== baseItemId) {
-      return ItemService.findById(baseItemId, tx)
-    }
+    const base =
+      main?.id === baseItemId
+        ? main
+        : await ItemService.findById(baseItemId, tx)
+    if (!base || !ours) return base
     return contentAsTaken(
-      main as unknown as Record<string, unknown>,
+      base as unknown as Record<string, unknown>,
       ours as unknown as Record<string, unknown>,
-      await changesInPlace(main.id, ours.id, tx),
+      await changesInPlace(base.id, ours.id, tx),
     ) as unknown as PersistedItem
   }
 

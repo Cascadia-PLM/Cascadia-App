@@ -470,4 +470,97 @@ describe('an item main changed in the very row a branch started from', () => {
     expect(await questions(of)).toEqual([])
     expect(await released(of)).toEqual(AS_MADE)
   })
+
+  describe('and that another change order has released since', () => {
+    /** Main then holds another row, and the one the copy was taken of is history. */
+    async function releaseElsewhere(changes: Partial<Part>): Promise<void> {
+      const elsewhere = await s.order('A colleague')
+      await ChangeOrderService.addAffectedItem(
+        elsewhere.id,
+        { affectedItemId: main(), changeAction: 'release' },
+        s.user.id,
+      )
+      await s.lock(elsewhere, 'PLATE')
+      await CheckoutService.saveChanges(
+        {
+          branchId: elsewhere.branchId,
+          itemId: main(),
+          changes,
+          commitMessage: 'A colleague',
+        },
+        s.user.id,
+      )
+      await s.release(elsewhere)
+      expect(await s.onMain('PLATE')).not.toBe(main())
+    }
+
+    /** Adopting does not list an item whose version main has replaced. */
+    async function orderWithPlate(): Promise<Order> {
+      const of = await order()
+      await ChangeOrderService.addAffectedItem(
+        of.id,
+        { affectedItemId: await copy(of.branchId), changeAction: 'release' },
+        s.user.id,
+      )
+      return of
+    }
+
+    it.each(onlyMain)(
+      'keeps what only main changed before that, %s',
+      async (_, change, left) => {
+        await change()
+        await save({ material: 'brass' })
+        await releaseElsewhere({ name: 'PLATE, released' })
+
+        const of = await orderWithPlate()
+        expect((await questions(of))[0]).toBe('concurrent_modification')
+
+        await settle(of, 'keep_ours')
+        const result = await released(of)
+        expect({ ...result, files: result.files.sort() }).toEqual({
+          ...AS_MADE,
+          name: 'PLATE, released',
+          material: 'brass',
+          ...left,
+        })
+      },
+    )
+
+    it.each(both)(
+      'asks about %s that the branch changed and main before that',
+      async (_, us, them, is) => {
+        await us()
+        await them()
+        await releaseElsewhere({ name: 'PLATE, released' })
+
+        const of = await orderWithPlate()
+        expect((await questions(of))[0]).toBe('field_conflict')
+
+        await settle(of, 'keep_ours')
+        expect(await released(of)).toEqual({
+          ...AS_MADE,
+          name: 'PLATE, released',
+          ...is.ours,
+        })
+      },
+    )
+
+    it('is no question where main only released it', async () => {
+      await save({ description: 'by the branch', weight: '8.5' })
+      await save({ description: 'by the branch, again' })
+      await requantify('BOLT', '5', await copy())
+      await detach('drawing.txt', await copy())
+      await releaseElsewhere({ name: 'PLATE' })
+
+      const of = await orderWithPlate()
+      expect(await questions(of)).toEqual([])
+      expect(await released(of)).toEqual({
+        ...AS_MADE,
+        description: 'by the branch, again',
+        weight: 8.5,
+        lines: ['BOM BOLT, qty 5, find 10', 'BOM PIN, qty 1'],
+        files: [],
+      })
+    })
+  })
 })

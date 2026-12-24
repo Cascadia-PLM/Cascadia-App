@@ -109,14 +109,13 @@ export async function planLinesFromMain(args: {
   const ours = lines.get(ourItemId) ?? []
   const theirs = lines.get(theirItemId) ?? []
   return planLineMerge({
-    base:
-      baseItemId === theirItemId
-        ? linesAsTaken(
-            theirs,
-            ours,
-            await changesInPlace(theirItemId, ourItemId, tx),
-          )
-        : (lines.get(baseItemId ?? '') ?? []),
+    base: baseItemId
+      ? linesAsTaken(
+          lines.get(baseItemId) ?? [],
+          ours,
+          await changesInPlace(baseItemId, ourItemId, tx),
+        )
+      : [],
     ours,
     theirs,
   })
@@ -155,11 +154,11 @@ function lineValue(attribute: string, value: unknown): string {
  * child's lines count as what the copy has, so that main's read as changed.
  */
 export function linesAsTaken(
-  theirs: Array<ItemLine>,
+  now: Array<ItemLine>,
   ours: Array<ItemLine>,
   since: ChangesInPlace | null,
 ): Array<ItemLine> {
-  let lines = [...theirs]
+  let lines = [...now]
   const unclear = new Set<string>()
   const withValues = (line: ItemLine, values: Partial<RelationshipRow>) => {
     const row = { ...line.row, ...values }
@@ -250,14 +249,13 @@ export async function mergeLinesFromMain(args: {
   const ours = before.get(workingCopy.id) ?? []
   const theirs = before.get(theirItemId) ?? []
   const changes = planLineMerge({
-    base:
-      baseItemId === theirItemId
-        ? linesAsTaken(
-            theirs,
-            ours,
-            await changesInPlace(theirItemId, workingCopy.id, tx),
-          )
-        : (before.get(baseItemId ?? '') ?? []),
+    base: baseItemId
+      ? linesAsTaken(
+          before.get(baseItemId) ?? [],
+          ours,
+          await changesInPlace(baseItemId, workingCopy.id, tx),
+        )
+      : [],
     ours,
     theirs,
   })

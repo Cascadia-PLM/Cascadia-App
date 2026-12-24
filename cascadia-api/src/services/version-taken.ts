@@ -4,11 +4,13 @@
 /**
  * What main's row of an item said when a branch took its copy of it.
  *
- * A branch remembers the row it started from, and as long as main holds
- * another one the two are compared as they are. Main can also change that very
- * row: an item that was never released is edited where it stands, and released
- * there. Base and main are then one row, and comparing it with itself says
- * that nothing happened, whatever somebody wrote into it since.
+ * A branch remembers the row it started from, and main can go on changing that
+ * very row: an item that was never released is edited where it stands, and
+ * released there. While main still holds it, base and main are one row, and
+ * comparing it with itself says that nothing happened, whatever somebody wrote
+ * into it since. Once another change order has released the item, main's new
+ * version has those changes from that row, and the branch reads as the one that
+ * undid them.
  *
  * So what was taken is worked out from the row as it is now, by undoing what
  * the history records about it after the copy was taken: its columns here, its
@@ -38,7 +40,7 @@ const undoOrder = ({ fieldName }: FieldChange) =>
   fieldName.endsWith('_added') ? 0 : fieldName.endsWith('_removed') ? 2 : 1
 
 /**
- * What happened to `mainItemId`, the row `copyItemId` was copied from, since
+ * What happened to `baseItemId`, the row `copyItemId` was copied from, since
  * then; null if nothing did.
  *
  * The copy was taken with the latest commit that names the version it was made
@@ -47,11 +49,11 @@ const undoOrder = ({ fieldName }: FieldChange) =>
  * such is no change on main.
  */
 export async function changesInPlace(
-  mainItemId: string,
+  baseItemId: string,
   copyItemId: string,
   tx?: TransactionClient,
 ): Promise<ChangesInPlace | null> {
-  if (mainItemId === copyItemId) return null
+  if (baseItemId === copyItemId) return null
   const client = tx ?? db
   const history = await client
     .select({
@@ -63,7 +65,7 @@ export async function changesInPlace(
     })
     .from(itemVersions)
     .innerJoin(commits, eq(itemVersions.commitId, commits.id))
-    .where(inArray(itemVersions.itemId, [mainItemId, copyItemId]))
+    .where(inArray(itemVersions.itemId, [baseItemId, copyItemId]))
     .orderBy(desc(commits.createdAt))
   const rows = new Map(
     (
@@ -74,10 +76,10 @@ export async function changesInPlace(
           modifiedAt: items.modifiedAt,
         })
         .from(items)
-        .where(inArray(items.id, [mainItemId, copyItemId]))
+        .where(inArray(items.id, [baseItemId, copyItemId]))
     ).map((row) => [row.id, row]),
   )
-  const ofMain = history.filter((version) => version.itemId === mainItemId)
+  const ofMain = history.filter((version) => version.itemId === baseItemId)
   const ofCopy = history.filter((version) => version.itemId === copyItemId)
 
   const taken =
@@ -89,7 +91,7 @@ export async function changesInPlace(
   const unrecorded =
     since.length === 0 &&
     !released &&
-    (rows.get(mainItemId)?.modifiedAt.getTime() ?? 0) > from
+    (rows.get(baseItemId)?.modifiedAt.getTime() ?? 0) > from
   if (since.length === 0 && !unrecorded) return null
 
   const changes = await client

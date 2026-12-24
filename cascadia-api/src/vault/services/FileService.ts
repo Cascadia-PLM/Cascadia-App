@@ -1934,9 +1934,8 @@ export class FileService {
    * as its own reader sees it. Nothing without a base: there is no telling who
    * changed what.
    *
-   * The base can be the row main has now, which main changes where it stands
-   * until the item is released. It then counts as it was when the branch took
-   * its copy.
+   * Main changes the base where it stands until it releases another version. It
+   * counts as it was when the branch took its copy.
    */
   private static async filesToMerge(args: {
     baseItemId: string | null
@@ -1966,17 +1965,15 @@ export class FileService {
       )
     const theirs = await seenFrom(theirItemId, null)
     const ours = await seenFrom(ourItemId, branchId)
+    const base = await seenFrom(baseItemId, null)
+    const since = await changesInPlace(baseItemId, ourItemId, tx)
     return {
+      // A new version of a file is recorded by no commit, so the row main
+      // still has is always worked out
       base:
-        baseItemId !== theirItemId
-          ? await seenFrom(baseItemId, null)
-          : shared
-            ? theirs
-            : filesAsTaken(
-                theirs,
-                ours,
-                await changesInPlace(theirItemId, ourItemId, tx),
-              ),
+        since || (baseItemId === theirItemId && !shared)
+          ? filesAsTaken(base, ours, since)
+          : base,
       ours,
       theirs,
       shared,

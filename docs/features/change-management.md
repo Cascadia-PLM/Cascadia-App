@@ -338,6 +338,19 @@ item's lifecycle. `GET`-equivalent preview of the same resolution is available a
      revision used only for an item's first formal `release`)
    - `workingCopyId` (if a working copy was created for revise)
 
+### Drafts of Another Branch
+
+An item that was created on a change order or in a workspace is that branch's until a change order
+has released it, and the working copy a branch has of an item on main stays that branch's. A change
+order lists neither from another branch: `addAffectedItem()` refuses it, one at a time, in a batch
+and from the assistant, and `getChangeActionOptions()` says the same beforehand as the item's
+`blockedReason`. The branches a change order has in several designs count as one, and an archived
+branch counts like an open one. The Add Parts and Add Child dialogs do not offer such a draft
+either. `cascadia-api/src/services/foreign-drafts.ts` is the one answer to whose a row is; see also
+[Branch Isolation](./versioning.md#how-isolation-works).
+
+To carry a workspace's drafts into a change order, convert the workspace to one.
+
 ### Imported Initial Revisions
 
 When existing products enter Cascadia after they have already reached revisions
@@ -580,6 +593,14 @@ change order does not list. `previewMerge()` reports the same finding as a `vali
 with `canRelease: false`, so `GET /api/v1/change-orders/:id/release` — and the release preview
 in the transition dialog — show it before anyone approves, rather than at the release itself.
 
+A change order from an earlier version may still list an item that exists only on another branch.
+Its release refuses that before it writes anything, and the preview names the item as a blocking
+`validationIssue`. Take the item out of the change order; the branch that has it keeps it.
+
+An item on main that is listed for release without a branch of its own is in the preview's items
+like any other, and "no changes to merge" is said only of a design in which the release finds
+nothing to do.
+
 For each revised item the preview lists `lineChanges`: every BOM line or link main's current
 version has that the release would remove or change, with what it says now and what it will say.
 The transition dialog shows them, so a revision that drops a part says so before it is approved.
@@ -793,7 +814,7 @@ BOM lines and links hang off an item _version_ as well, and are compared the sam
 - **Both changed it**, or one changed what the other removed: one `field_conflict` for the line, under a name such as `BOM line BOLT-10 at R1`, answered like any other field. Without an answer nothing is rebased.
 - **Both made the same change:** no conflict.
 
-Two lines are the same line when they have the same type, child, option condition, execution (`targetMakeCode`) and, on a BOM line, reference designators. The child counts by its master: a line that only names another version of its child was changed by nobody, and after a rebase it names the branch's own version of the child if there is one, else main's.
+Two lines are the same line when they have the same type, child, option condition, execution (`targetMakeCode`) and, on a BOM line, reference designators. The child counts by its master: a line that only names another version of its child was changed by nobody, and after a rebase it names the branch's own version of the child if there is one, else main's. A usage the branch added and main's usage of the same definition under the same number count as one child as well, so two change orders that put the same part into one assembly are asked about one line, `4` against `2`, and are asked nothing where both say the same.
 
 An assembly can hold the same line twice, under two versions of one child. Lines are counted, not only looked up: each line of one side stands for at most one of the other, the one that names the same version of the child first. A branch that left such lines alone ends with exactly main's, and both keep the version they name.
 
@@ -808,8 +829,10 @@ The merged structure answers to the rules a hand edit does. A rebase or a pull i
 A design has one usage of a definition. Two change orders that need the same part of another design each bring in a copy, because neither sees the other's until it is released. `cascadia-api/src/services/duplicate-usages.ts` settles that for whichever is released second. An item the branch **adds** whose number and type main's design has by then is one of three things:
 
 - **A usage of the same definition that says the same.** Fields, type-specific fields and lines are compared, and a file uploaded to the branch's copy counts as a difference. Lines are compared with such pairs taken as one item, so an assembly both change orders brought in pairs as a whole. The release uses main's item: the lines of the change order's items name it, the copy is not published, and the affected items list shows main's item in its place. Nobody is asked.
-- **A usage of the same definition that says something else.** A blocking `field_conflict` that names what differs. The definition's revision, a different approved initial revision, main's item being out of service, and an assembly that names both items are such differences as well. **Keep main** and **Skip item** both put main's item in the copy's place; the first keeps it on the change order's list and is allowed after submit, the second is a change of scope. **Keep ours** is refused: use main's item, and edit that one on the change order.
-- **Another item with that number**, or a number that was given out before in this design. A blocking conflict that only a new number or taking the item out settles.
+- **A usage of the same definition that says something else.** A blocking `field_conflict` that names what differs. The definition's revision, a different approved initial revision, main's item being out of service, and an assembly that names both items are such differences as well. **Keep main** and **Skip item** both put main's item in the copy's place; the first keeps it on the change order's list and is allowed after submit, the second is a change of scope. **Keep ours** is refused: use main's item, and edit that one on the change order. Where an assembly has a line to each of the two, the line to main's item is the one that stays.
+- **Another item with that number**, or a number that was given out before in this design. A blocking conflict that only taking the item out settles. An item keeps the number it was created with, so create it again under another number.
+
+Bringing a part in is refused with `409`, before anything is written, when a release has already given out the number the copy would get, to an item of that type that is not a usage of the same definition, that was deleted since, or that this change order deletes. The refusal names what does work: taking that deletion off the change order, or adding the copy with the design's suffix on its number.
 
 The release asks again inside its transaction, so two change orders released at the same moment also end with one item.
 

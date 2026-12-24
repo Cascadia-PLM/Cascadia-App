@@ -326,7 +326,7 @@ issue that two programs share stays editable for a member of either.
 `cascadia-api/src/auth/item-body-gates.ts` is the one place that decides it. A
 module package adds the fields of its own types with `registerItemBodyGate`
 ([Adding Item Types](../development/adding-item-types.md#step-6-add-api-schemas)).
-Two ids are refused outright, because only the server sets them: the source and
+Two things are refused outright, because only the server sets them: the source and
 build output of a new software item (`manifestId`, `draftManifestId`,
 `buildArtifactFileId`), and the marker the design engine leaves on what it made.
 
@@ -336,9 +336,9 @@ row for itself.
 
 An id that is stored already may name something its reader cannot open, when
 somebody with access to both sides wrote it. The reader is then shown nothing in
-its place: no parent on a requirement, no value in a parametric block. Where
-something was left out of a list or of what a request did, the answer says so
-with `hasRestricted`, and never what or how many.
+its place: no parent on a requirement, no value in a parametric block. Where a
+request did less than it was asked for that reason, the answer says so with
+`hasRestricted`, and never what or how many was left out.
 
 Checking an item out, checking it in and cancelling a checkout need the role
 permission to `update` that item's type, as saving it does. So do a rebase and a

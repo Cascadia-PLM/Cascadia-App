@@ -62,36 +62,6 @@ function renderAttributeValue(
  */
 export class ParametricResolutionService {
   /**
-   * Resolve a single parametric block value
-   */
-  static async resolveParametricBlock(
-    userId: string,
-    partId: string,
-    attributePath: string,
-  ): Promise<ResolvedValue> {
-    const result = await db
-      .select({
-        item: items,
-        part: parts,
-      })
-      .from(items)
-      .leftJoin(parts, eq(parts.itemId, items.id))
-      .where(eq(items.id, partId))
-      .limit(1)
-
-    if (result.length === 0 || !result[0]) {
-      return { value: null, available: false }
-    }
-
-    const { item, part } = result[0]
-    if (!(await openableItems(userId, [item])).has(item.id)) {
-      return { value: null, available: false }
-    }
-
-    return this.extractValue(item, part, attributePath)
-  }
-
-  /**
    * Resolve all parametric blocks in a work instruction's steps.
    * Batches part queries for efficiency.
    */

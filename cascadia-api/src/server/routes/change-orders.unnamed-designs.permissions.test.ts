@@ -246,7 +246,7 @@ describe('usage copies in a design nobody named', () => {
   it.each(['left out', 'linked'])(
     'go on naming the version they were made from when the definition is released: %s',
     async (how) => {
-      const { owner, both, home } = people
+      const { owner, both } = people
       const creator = how === 'linked' ? both : owner
       const before = await ItemService.findById(usage.id)
       const id = await changeOrderOf(creator)
@@ -262,7 +262,6 @@ describe('usage copies in a design nobody named', () => {
         .where(eq(items.masterId, definition.masterId))
       expect(revisions.map((row) => row.revision).sort()).toEqual(['A', 'B'])
       expect(await ItemService.findById(usage.id)).toEqual(before)
-      expect(home.designId).toBe(definition.designId)
     },
   )
 

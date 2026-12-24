@@ -2927,8 +2927,8 @@ export class ChangeOrderMergeService {
     designId: string,
     release?: Parameters<typeof ConflictDetectionService.changesOnMain>[2],
   ): Promise<Array<MergeConflict>> {
-    // Only an item taken from main can have been overtaken there. A usage
-    // brought in on the branch names itself as its base.
+    // Only an item taken from main can have been overtaken there. A usage an
+    // earlier version brought in on the branch names itself as its base.
     const taken = changedBranchItems.filter(
       (bi) => bi.baseItemId !== null && bi.changeType !== 'added',
     )

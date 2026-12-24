@@ -11,7 +11,7 @@
  * - Inheritance config retrieval (getInheritanceConfig)
  * - Usage creation (createUsage)
  * - Definition resolution (resolveDefinition)
- * - Usage queries (getUsagesOfDefinition, getUsageCount, getUsageWithInheritance)
+ * - Usage queries (getUsageCount, getUsageWithInheritance)
  *
  * Run: npm run test -- src/services/UsageService.test.ts
  */
@@ -56,6 +56,18 @@ describe('UsageService', () => {
   beforeAll(async () => {
     await testDb.setup()
   })
+
+  /** The usages of a definition, in every design or in one. */
+  const usagesOf = (definitionId: string, inDesign?: string) =>
+    testDb.db
+      .select()
+      .from(items)
+      .where(
+        and(
+          eq(items.usageOf, definitionId),
+          inDesign ? eq(items.designId, inDesign) : undefined,
+        ),
+      )
 
   afterAll(async () => {
     await testDb.teardown()
@@ -656,10 +668,10 @@ describe('UsageService', () => {
   })
 
   // ============================================================================
-  // getUsagesOfDefinition()
+  // Several usages of one definition
   // ============================================================================
-  describe('getUsagesOfDefinition', () => {
-    it('returns all usages of a definition', async () => {
+  describe('several usages of one definition', () => {
+    it('all name that definition', async () => {
       const definition = await insertDefinitionPart()
 
       // Create 3 usages
@@ -688,26 +700,12 @@ describe('UsageService', () => {
         user.id,
       )
 
-      const usages = await UsageService.getUsagesOfDefinition(definition.id)
+      const usages = await usagesOf(definition.id)
 
       expect(usages).toHaveLength(3)
       for (const usage of usages) {
         expect(usage.usageOf).toBe(definition.id)
       }
-    })
-
-    it('returns empty array when no usages exist', async () => {
-      const definition = await insertDefinitionPart()
-
-      const usages = await UsageService.getUsagesOfDefinition(definition.id)
-
-      expect(usages).toEqual([])
-    })
-
-    it('returns empty array for non-existent definition', async () => {
-      const usages = await UsageService.getUsagesOfDefinition(randomUUID())
-
-      expect(usages).toEqual([])
     })
   })
 
@@ -921,9 +919,7 @@ describe('UsageService', () => {
       expect(result.items).toHaveLength(3)
       // Every definition in the subtree has exactly one usage in the target.
       for (const definition of [assembly, child, grandchild]) {
-        const usages = await UsageService.getUsagesOfDefinition(definition.id, {
-          designId: targetDesignId,
-        })
+        const usages = await usagesOf(definition.id, targetDesignId)
         expect(usages).toHaveLength(1)
       }
 
@@ -1055,9 +1051,7 @@ describe('UsageService', () => {
       )
 
       // The child was not copied again...
-      const childUsages = await UsageService.getUsagesOfDefinition(child.id, {
-        designId: targetDesignId,
-      })
+      const childUsages = await usagesOf(child.id, targetDesignId)
       expect(childUsages).toHaveLength(1)
       expect(childUsages[0]!.id).toBe(preExisting.usage.id)
       // ...and the copied assembly's BOM edge points at the reused usage.
@@ -1103,9 +1097,7 @@ describe('UsageService', () => {
       ).rejects.toThrow()
 
       for (const definition of [assembly, child, grandchild]) {
-        const usages = await UsageService.getUsagesOfDefinition(definition.id, {
-          designId: targetDesignId,
-        })
+        const usages = await usagesOf(definition.id, targetDesignId)
         expect(usages).toHaveLength(0)
       }
     })

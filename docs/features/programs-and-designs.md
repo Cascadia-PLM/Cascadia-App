@@ -276,13 +276,13 @@ Designs are version containers that hold engineering items. Each design has its 
 
 ### Design CRUD
 
-| Operation      | Endpoint                     | Permission                                                             |
-| -------------- | ---------------------------- | ---------------------------------------------------------------------- |
-| List designs   | `GET /api/v1/designs`        | Authenticated (filtered by program access)                             |
-| Create design  | `POST /api/v1/designs`       | `canManageDesigns` in target program, or `designs:create` globally     |
-| Get design     | `GET /api/v1/designs/:id`    | Program member or cross-program authority                              |
-| Update design  | `PUT /api/v1/designs/:id`    | Access to it, and `canManageDesigns` or `designs:update`               |
-| Archive design | `DELETE /api/v1/designs/:id` | Access to it, and `canManageDesigns` or `designs:delete` (soft delete) |
+| Operation      | Endpoint                     | Permission                                                                                          |
+| -------------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| List designs   | `GET /api/v1/designs`        | Authenticated (filtered by program access)                                                          |
+| Create design  | `POST /api/v1/designs`       | In a program: `canManageDesigns` there, or cross-program authority. In no program: `designs:create` |
+| Get design     | `GET /api/v1/designs/:id`    | Program member or cross-program authority                                                           |
+| Update design  | `PUT /api/v1/designs/:id`    | Access to it, and `canManageDesigns` or `designs:update`                                            |
+| Archive design | `DELETE /api/v1/designs/:id` | Access to it, and `canManageDesigns` or `designs:delete` (soft delete)                              |
 
 A global `designs:update` or `designs:delete` says what kind of thing a role may change, not which programs it reaches: every write under `/api/v1/designs/:id` first needs access to that design. And every write under `/api/v1/designs` through an API key needs the matching scope on the key -- `designs:create`, `designs:update` or `designs:delete`, or for the structure routes `parts:update` -- including where the key's owner is allowed by program membership rather than by a role.
 
@@ -498,7 +498,7 @@ Returns `202 Accepted` with a job ID for tracking progress.
 
 - Only `Engineering` designs can be cloned (not Family or Library).
 - Read access to the source design is required.
-- Permission to create a design in the target program is required: `canManageDesigns` there, or `designs:create`. A clone that lands in no program, because the source is in none and no target is named, requires `designs:create`.
+- Permission to create a design in the target program is required: `canManageDesigns` there, or cross-program authority. A clone that lands in no program, because the source is in none and no target is named, requires `designs:create`.
 
 ---
 

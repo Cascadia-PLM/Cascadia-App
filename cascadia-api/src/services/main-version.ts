@@ -145,8 +145,7 @@ export async function mainVersions(
  *   as every other write to a working copy gives.
  *
  * Asked before either item is read, so a refusal repeats nothing of the
- * version named. On a transaction it also locks the branch row, which is what
- * keeps a checkout from landing between the answer and the write.
+ * version named.
  *
  * A branch item or a version that does not exist is left to the caller, which
  * has its own answer for a missing row.
@@ -158,18 +157,17 @@ export async function assertMainsCurrentVersion(
   tx?: TransactionClient,
 ): Promise<void> {
   const client = tx ?? db
-  const target = client
-    .select({
-      itemMasterId: branchItems.itemMasterId,
-      checkedOutBy: branchItems.checkedOutBy,
-      designId: branches.designId,
-      branchType: branches.branchType,
-    })
-    .from(branchItems)
-    .innerJoin(branches, eq(branchItems.branchId, branches.id))
-    .where(eq(branchItems.id, branchItemId))
   const branchItem = (
-    await (tx ? target.for('update', { of: branchItems }) : target)
+    await client
+      .select({
+        itemMasterId: branchItems.itemMasterId,
+        checkedOutBy: branchItems.checkedOutBy,
+        designId: branches.designId,
+        branchType: branches.branchType,
+      })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .where(eq(branchItems.id, branchItemId))
   ).at(0)
   if (!branchItem) return
 

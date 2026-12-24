@@ -632,42 +632,6 @@ export class UsageService {
   }
 
   /**
-   * Get all usages of a definition.
-   *
-   * @param definitionId - The definition item ID
-   * @param options - Optional filters
-   * @returns Array of usage items
-   */
-  static async getUsagesOfDefinition(
-    definitionId: string,
-    options?: { designId?: string },
-  ): Promise<Array<typeof items.$inferSelect>> {
-    // Resolve to the canonical definition first
-    const definition = await this.resolveDefinition(definitionId)
-    if (!definition) {
-      return []
-    }
-
-    // Build query conditions
-    const conditions = [eq(items.usageOf, definition.id)]
-
-    // Filter by design if specified
-    if (options?.designId) {
-      // Note: need to add designId condition
-      const usages = await db
-        .select()
-        .from(items)
-        .where(and(...conditions, notDeleted()))
-      return usages.filter((u) => u.designId === options.designId)
-    }
-
-    return db
-      .select()
-      .from(items)
-      .where(and(...conditions, notDeleted()))
-  }
-
-  /**
    * Get the count of usages for a definition.
    *
    * @param definitionId - The definition item ID

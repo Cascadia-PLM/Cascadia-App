@@ -37,8 +37,9 @@
  */
 
 import { and, asc, eq, inArray, sql } from 'drizzle-orm'
+import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { notDeleted } from '../db/filters'
-import { branchItems, branches, items } from '../db/schema'
+import { branchItems, branches, items, lifecycleInstances } from '../db/schema'
 import { ConflictError } from '../errors'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../db'
@@ -143,6 +144,32 @@ function overtaken(item: JudgedContent['item']): ConflictError {
     `${item.itemNumber} was released or replaced while it was being changed. Reload it and try again.`,
     { itemId: item.id },
   )
+}
+
+/**
+ * Hold the workflow of the change order a branch belongs to, for a write that
+ * puts something new on the branch: a submit, a release or a delete of the
+ * change order waits until it has ended. A main and a workspace have none.
+ *
+ * The first of the rows in the order above. A write that comes to the question
+ * with a branch or an item in its hands calls this before it takes them.
+ */
+export async function holdWorkflow(
+  tx: TransactionClient,
+  branchId: string,
+): Promise<void> {
+  await tx
+    .select({ id: lifecycleInstances.id })
+    .from(lifecycleInstances)
+    .innerJoin(
+      branches,
+      and(
+        eq(branches.changeOrderItemId, lifecycleInstances.itemId),
+        eq(branches.branchType, BRANCH_TYPES.changeOrder),
+      ),
+    )
+    .where(eq(branches.id, branchId))
+    .for('share', { of: lifecycleInstances })
 }
 
 /**

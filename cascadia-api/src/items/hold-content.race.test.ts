@@ -41,12 +41,13 @@ import { SessionManager } from '@/auth/session'
 import {
   branchItems,
   branches,
+  changeOrderAffectedItems,
   changeOrderDesigns,
   itemRelationships,
   items,
   vaultFiles,
 } from '@/db/schema'
-import { AppError, ConflictError } from '@/errors'
+import { AppError, ConflictError, ValidationError } from '@/errors'
 import { ImportService } from '@/import/ImportService'
 import { holdInOrder } from '@/items/hold-content'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
@@ -805,6 +806,37 @@ describe('an edit and a release at the same moment', () => {
         name: 'Other, new',
         revision: 'B',
       })
+    })
+
+    it('releases nothing when what it is given last is not on its list', async () => {
+      const { changeOrder, edited, other } = await begun()
+      await firstSave(changeOrder.branchId, edited.id, 'Edited, new')
+      await concurrent.db
+        .delete(changeOrderAffectedItems)
+        .where(
+          and(
+            eq(changeOrderAffectedItems.changeOrderId, changeOrder.id),
+            eq(changeOrderAffectedItems.affectedItemMasterId, other.masterId),
+          ),
+        )
+      const validate = ChangeOrderMergeService.validateMerge.bind(
+        ChangeOrderMergeService,
+      )
+      vi.spyOn(ChangeOrderMergeService, 'validateMerge').mockImplementation(
+        async (branchId) => {
+          const answer = await validate(branchId)
+          await firstSave(changeOrder.branchId, other.id, 'Other, new')
+          return answer
+        },
+      )
+
+      await expect(release(changeOrder.id)).rejects.toBeInstanceOf(
+        ValidationError,
+      )
+
+      for (const { id, masterId } of [edited, other]) {
+        expect(await onMain(masterId)).toBe(id)
+      }
     })
   })
 

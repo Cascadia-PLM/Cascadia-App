@@ -442,11 +442,15 @@ export class ChangeOrderMergeService {
    * deliberately one-directional: affected items with no branch content are
    * normal (obsolete, promote and release change state without branch
    * content), but branch content with no affected item is not.
+   *
+   * Asked before the first branch merges, and again by each merge in its own
+   * transaction, about what it is going to release.
    */
   private static async assertScopeMatchesBranchContent(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<void> {
-    const unlisted = await this.findUnlistedBranchContent(changeOrderId)
+    const unlisted = await this.findUnlistedBranchContent(changeOrderId, tx)
     if (unlisted.length === 0) return
 
     throw new ValidationError(
@@ -468,6 +472,7 @@ export class ChangeOrderMergeService {
    */
   private static async findUnlistedBranchContent(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<
     Array<{
       itemMasterId: string
@@ -476,8 +481,11 @@ export class ChangeOrderMergeService {
       designIds: Array<string | null>
     }>
   > {
-    const ecoDesigns =
-      await ChangeOrderService.getChangeOrderDesigns(changeOrderId)
+    const client = tx ?? db
+    const ecoDesigns = await ChangeOrderService.getChangeOrderDesigns(
+      changeOrderId,
+      tx,
+    )
     const designIdByBranch = new Map(
       ecoDesigns.flatMap((d) =>
         d.branchId ? [[d.branchId, d.designId] as const] : [],
@@ -486,7 +494,7 @@ export class ChangeOrderMergeService {
     const branchIds = [...designIdByBranch.keys()]
     if (branchIds.length === 0) return []
 
-    const changedOnBranches = await db
+    const changedOnBranches = await client
       .select({
         branchId: branchItems.branchId,
         itemMasterId: branchItems.itemMasterId,
@@ -501,8 +509,10 @@ export class ChangeOrderMergeService {
       )
     if (changedOnBranches.length === 0) return []
 
-    const affectedItems =
-      await ChangeOrderService.getAffectedItems(changeOrderId)
+    const affectedItems = await ChangeOrderService.getAffectedItems(
+      changeOrderId,
+      tx,
+    )
     const listedMasterIds = new Set(
       affectedItems
         .map((a) => a.affectedItemMasterId)
@@ -521,7 +531,7 @@ export class ChangeOrderMergeService {
     const itemsById = new Map(
       itemIds.length > 0
         ? (
-            await db
+            await client
               .select({
                 id: items.id,
                 itemNumber: items.itemNumber,
@@ -2303,6 +2313,7 @@ export class ChangeOrderMergeService {
             if (changedItems.length === 0) {
               throw new ValidationError('No changes to merge')
             }
+            await this.assertScopeMatchesBranchContent(changeOrderId, tx)
             await this.resolveStatesOn(branchId, lifecycleStateCache, tx)
 
             // A release moves the rows of one design onto that design's main,

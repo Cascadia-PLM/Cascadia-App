@@ -2024,10 +2024,11 @@ export class ChangeOrderService {
    */
   static async getAffectedItems(
     changeOrderId: string,
+    tx?: TransactionClient,
   ): Promise<
     Array<AffectedItem & { affectedItemDetails?: typeof items.$inferSelect }>
   > {
-    const results = await db
+    const results = await (tx ?? db)
       .select({
         affectedItem: changeOrderAffectedItems,
         itemDetails: items,

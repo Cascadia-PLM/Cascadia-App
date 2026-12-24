@@ -705,7 +705,8 @@ Before any branch merges, the release checks that every item changed on the chan
 appears in its affected items list, and refuses otherwise. The merge releases branch content
 while reviewers approve the affected items list, so without this the two could describe
 different changes. It is one-directional — affected items with no branch content are normal,
-since `obsolete`, `promote` and `release` change state without touching a branch.
+since `obsolete`, `promote` and `release` change state without touching a branch. Each merge
+checks again in its own transaction, for an item changed on the branch in the meantime.
 
 #### Baseline Tags
 

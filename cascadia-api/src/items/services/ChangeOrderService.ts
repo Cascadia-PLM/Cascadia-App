@@ -101,6 +101,7 @@ import {
 import { linesOf } from '../../services/item-structure'
 import { mainVersions } from '../../services/main-version'
 import {
+  filesOnSharedRows,
   freeWorkingRevision,
   removeFilesOnSharedRows,
   untouchedCopies,
@@ -1172,6 +1173,21 @@ export class ChangeOrderService {
         branchId,
         tx,
       })
+      // Earlier versions attached a branch's files to main's row, and main can
+      // hold another one by now. They belong to this copy all the same.
+      const elsewhere = (
+        await filesOnSharedRows(branchId, tx, sourceItem.masterId)
+      ).filter((file) => file.item.id !== sourceItem.id)
+      for (const rowId of new Set(elsewhere.map((file) => file.item.id))) {
+        await FileService.copyFilesToItem({
+          sourceItemId: rowId,
+          targetItemId: wc.id,
+          visibleOn: { branchId },
+          branchId,
+          only: new Set(elsewhere.map((file) => file.id)),
+          tx,
+        })
+      }
 
       // 4. Create (or repoint) the branchItem entry tracking this on the
       // branch. A plain checkout may have created the row already, pointing

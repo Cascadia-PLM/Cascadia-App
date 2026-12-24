@@ -862,6 +862,110 @@ describe('files attached on a branch to a row main holds', () => {
 
     expect(await filesOnMain('ASM')).toEqual(['note.txt'])
   })
+
+  it('are published with the draft the change order releases where it stands', async () => {
+    await draftAssembly()
+    const order = await s.order('Releases it')
+    await legacyUpload(order, 'note.txt')
+
+    const preview = await ChangeOrderMergeService.previewMerge(order.id)
+    expect(preview.issues.filter((issue) => issue.blocks)).toEqual([])
+    await s.release(order)
+
+    expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+  })
+
+  describe('are not lost to a release that has no use for them', () => {
+    let order: Order
+
+    beforeEach(async () => {
+      await draftAssembly()
+      order = await s.order('Attaches a file')
+      await legacyUpload(order, 'note.txt')
+    })
+
+    /** Another change order releases the item, as it stands or changed. */
+    async function releasedElsewhere(changes?: Partial<Part>): Promise<void> {
+      const other = await s.order('Releases it')
+      if (changes) {
+        await openOn(other, 'ASM')
+        await s.edit(other, 'ASM', changes)
+      } else {
+        await ChangeOrderService.addAffectedItem(
+          other.id,
+          { affectedItemId: await onMain('ASM'), changeAction: 'release' },
+          s.user.id,
+        )
+      }
+      await s.release(other)
+    }
+
+    async function refusesToRelease(): Promise<void> {
+      const preview = await ChangeOrderMergeService.previewMerge(order.id)
+      expect(preview.issues.filter((issue) => issue.blocks)).toHaveLength(1)
+      expect(preview.canRelease).toBe(false)
+      await expect(s.release(order)).rejects.toBeInstanceOf(ValidationError)
+      expect(await filesOf(s.item('ASM').id)).toEqual(['note.txt (branch)'])
+    }
+
+    it.each([
+      ['alone', []],
+      ['among other changes', ['SCREW']],
+    ])(
+      '%s, until the item is checked out again',
+      async (_how, others: Array<string>) => {
+        for (const name of others) {
+          await s.part(name)
+          await openOn(order, name)
+          await s.edit(order, name, { name: 'Changed' })
+        }
+        await releasedElsewhere()
+        await refusesToRelease()
+
+        await s.lock(order, 'ASM')
+        expect(await filesOf(await s.on(order, 'ASM'))).toEqual([
+          'note.txt (branch)',
+        ])
+        await s.release(order)
+
+        expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+        // What is left on the version before belongs to nobody
+        expect(await filesOf(s.item('ASM').id)).toEqual([])
+      },
+    )
+
+    it('until the item is taken off', async () => {
+      await s.part('SCREW')
+      await openOn(order, 'SCREW')
+      await releasedElsewhere()
+      await refusesToRelease()
+
+      await ChangeOrderService.removeAffectedItemByMasterId(
+        order.id,
+        s.item('ASM').masterId,
+        s.user.id,
+        { discardBranchChanges: true },
+      )
+      await s.release(order)
+
+      expect(await filesOf(s.item('ASM').id)).toEqual([])
+    })
+
+    it('also where main holds another row by then, and the branch none', async () => {
+      // A checkout cancelled before giving an item up took the files along
+      await testDb.db
+        .delete(branchItems)
+        .where(eq(branchItems.branchId, order.branchId))
+      await releasedElsewhere({ name: 'Changed' })
+      expect(await onMain('ASM')).not.toBe(s.item('ASM').id)
+      await refusesToRelease()
+
+      await s.lock(order, 'ASM')
+      await s.release(order)
+
+      expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+    })
+  })
 })
 
 describe('the first release', () => {

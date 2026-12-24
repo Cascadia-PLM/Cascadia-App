@@ -39,6 +39,7 @@ import { LifecycleService } from './LifecycleService'
 import { ProgramService } from './ProgramService'
 import { UsageService } from './UsageService'
 import type { Part } from '@cascadia/commons/items/types/part'
+import type { AppError } from '@/errors'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
@@ -52,6 +53,7 @@ import {
   changeOrderAffectedItems,
   changeOrderDesigns,
   commits,
+  itemRelationships,
   itemVersions,
   items,
   parts,
@@ -735,6 +737,38 @@ describe('a branch holds the items of its own design', () => {
 
         expect.soft(outcome.success).toBe(false)
         expect(await snapshot()).toEqual(before)
+      })
+
+      it('says the same of an item of another design whatever that lists', async () => {
+        await ChangeOrderService.addAffectedItem(
+          changeOrderId,
+          { affectedItemId: ownPart.id, changeAction: 'revise' },
+          userId,
+        )
+        const entry = (await tracked(ownPart.masterId))!
+        const child = await part(designId, 'Child')
+        const list = (sourceId: string, quantity: string) =>
+          testDb.db.insert(itemRelationships).values({
+            sourceId,
+            targetId: child.id,
+            relationshipType: 'BOM',
+            quantity,
+            createdBy: userId,
+          })
+        const answer = () =>
+          ConflictDetectionService[method](
+            entry.id,
+            foreignPart.id,
+            userId,
+          ).catch(({ code, message }: AppError) => ({ code, message }))
+        await list(entry.currentItemId!, '2')
+        const before = await answer()
+
+        // The same child in another number, which two versions of one item
+        // would be asked about
+        await list(foreignPart.id, '7')
+
+        expect(await answer()).toEqual(before)
       })
     },
   )

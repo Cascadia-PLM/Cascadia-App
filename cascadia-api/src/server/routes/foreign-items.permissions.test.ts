@@ -1105,6 +1105,52 @@ describe('items of another design', () => {
       },
     )
 
+    it.each<[string, (target: Eco) => Promise<string>]>([
+      [
+        'whose base alone is another design’s',
+        async (target) => {
+          await testDb.db.insert(branchItems).values({
+            branchId: target.branchId,
+            itemMasterId: homePart.masterId,
+            currentItemId: null,
+            baseItemId: homePart.id,
+            changeType: 'deleted',
+          })
+          await testDb.db.insert(changeOrderAffectedItems).values({
+            changeOrderId: target.id,
+            affectedItemId: homePart.id,
+            affectedItemMasterId: homePart.masterId,
+            changeAction: 'obsolete',
+            createdBy: outsider.id,
+          })
+          return homePart.masterId
+        },
+      ],
+      [
+        'about an item of no design',
+        async (target) => {
+          const { row, masterId } = await plantForeignRow(target, 'added')
+          await testDb.db
+            .update(items)
+            .set({ designId: null })
+            .where(eq(items.id, row.currentItemId!))
+          return masterId
+        },
+      ],
+    ])('nor a branch with a row %s', async (_what, plant) => {
+      const target = await ownWork()
+      expect((await transition(outsider, target.id, REVIEW)).status).toBe(200)
+      const masterId = await plant(target)
+      const before = await footprint(masterId)
+
+      const response = await transition(admin, target.id, APPROVED)
+
+      expectRefused(response)
+      expect.soft(await workflowState(target.id)).toBe(REVIEW)
+      expect.soft(await footprint(masterId)).toEqual(before)
+      expect((await mainRow(other, otherPart)).id).toBe(otherPart.id)
+    })
+
     it('the merge itself refuses such a branch, for a caller that skips the workflow', async () => {
       const target = await ownWork()
       await plantForeignRow(target, 'modified')
@@ -1378,6 +1424,31 @@ describe('items of another design', () => {
       expect(
         await branchRow(target.branchId, document.masterId!),
       ).toBeUndefined()
+    })
+
+    it('asks the same on the change order’s own checkout', async () => {
+      const target = await eco(home, engineer)
+      const checkoutWith = async (onParts: Array<string>) => {
+        const { rawKey } = await ApiKeyService.create(engineer.id, {
+          name: `change orders, parts ${onParts.join(' ')}`,
+          permissions: { change_orders: ['read', 'update'], parts: onParts },
+        })
+        return app.request(`/api/v1/change-orders/${target.id}/checkout`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${rawKey}`,
+          },
+          body: JSON.stringify({ itemId: homePart.id }),
+        })
+      }
+      const before = await footprint(homePart.masterId)
+
+      expect((await checkoutWith(['read'])).status).toBe(403)
+      expect(await footprint(homePart.masterId)).toEqual(before)
+
+      // The same key, once it may update parts
+      expect((await checkoutWith(['read', 'update'])).status).toBe(201)
     })
   })
 
@@ -1792,6 +1863,29 @@ describe('items of another design', () => {
         expect((await itself(draft.masterId)).versions).toEqual([])
       },
     )
+
+    it('leaves no change order behind when it cannot be turned into one', async () => {
+      await plant('modified')
+      const changeOrders = () =>
+        testDb.db
+          .select({ id: items.id })
+          .from(items)
+          .where(
+            and(
+              eq(items.itemType, 'ChangeOrder'),
+              eq(items.createdBy, outsider.id),
+            ),
+          )
+      const before = await changeOrders()
+
+      const response = await as(outsider).post(
+        `/workspaces/${workspaceId}/convert-to-change-order`,
+        { ecoTitle: 'Converted', changeType: 'ECO' },
+      )
+
+      expect(response.status).toBe(400)
+      expect(await changeOrders()).toEqual(before)
+    })
 
     it('is told apart from a change order, whose advice does not fit it', async () => {
       await plant('modified')

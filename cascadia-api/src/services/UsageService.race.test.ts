@@ -29,6 +29,7 @@ import {
 import { and, eq, inArray, isNotNull, sql } from 'drizzle-orm'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import { BranchService } from './BranchService'
+import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { UsageService } from './UsageService'
 import type { Part } from '@cascadia/commons/items/types/part'
@@ -40,6 +41,7 @@ import {
   branches,
   changeOrderAffectedItems,
   changeOrderDesigns,
+  designCrossReferences,
   designs,
   itemRelationships,
   items,
@@ -322,6 +324,36 @@ describe('UsageService — copies that meet another request', () => {
         expect(ids(await traces())).toEqual(ids(before))
       },
     )
+  })
+
+  it('refuses a reference, too, on a branch that is locked at that moment', async () => {
+    const adding = await concurrent.overtakenBy(
+      (tx) =>
+        tx
+          .update(branches)
+          .set({ isLocked: true })
+          .where(eq(branches.id, changeOrder.branchId)),
+      () =>
+        CrossDesignReferenceService.createReference(
+          {
+            referencingDesignId: targetId,
+            referencedItemId: source.id,
+            branchId: changeOrder.branchId,
+          },
+          userId,
+        ),
+    )
+
+    expect(adding).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(AppError),
+    })
+    expect(
+      await concurrent.db.$count(
+        designCrossReferences,
+        eq(designCrossReferences.referencingDesignId, targetId),
+      ),
+    ).toBe(0)
   })
 
   it('makes a submit wait for the copy that is being written, and covers it', async () => {

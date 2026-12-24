@@ -2,14 +2,17 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 /**
- * A program's branch-protection scope under two simultaneous edits
+ * A program that somebody else is changing at the same moment
  *
- * Security gate. Changing the scope takes an authority that an ordinary edit
- * of the program does not, and is checked before the write opens its
- * transaction. An edit that sent the scope it had read would, had somebody
- * changed it since, put the old one back with no check made.
+ * Security gate. Two writes of a program take more authority than editing it:
+ * changing its branch-protection scope, and deleting it while it holds
+ * designs, which leaves them open to everybody. Both are asked before the
+ * write opens its transaction. An edit that sent the scope it had read would,
+ * had somebody changed it since, put the old one back with no check made; a
+ * delete that had seen no design would take the one that has just joined out
+ * of every program.
  *
- * On `ConcurrentTestDatabase`, because the two edits have to overlap.
+ * On `ConcurrentTestDatabase`, because the two writes have to overlap.
  *
  * Run: npx vitest run cascadia-api/src/services/ProgramService.race.test.ts
  */
@@ -19,8 +22,8 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { ProgramService } from './ProgramService'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
-import { programs } from '@/db/schema'
-import { ConflictError } from '@/errors'
+import { designs, programs } from '@/db/schema'
+import { ConflictError, PermissionDeniedError } from '@/errors'
 
 const concurrent = new ConcurrentTestDatabase()
 
@@ -61,4 +64,36 @@ it('does not put back a scope somebody has just changed', async () => {
     .from(programs)
     .where(eq(programs.id, programId))
   expect(stored?.settings?.branchProtectionScope).toBe('released-items')
+})
+
+it('does not delete a program from under a design that is just joining it', async () => {
+  const { user, designId } = await concurrent.seedScope('joining')
+  const empty = await ProgramService.create(
+    { name: 'Still empty', code: `CRE-${Date.now()}` },
+    user.id,
+  )
+  concurrent.trackProgram(empty.id)
+
+  const deleting = await concurrent.overtakenBy(
+    (tx) =>
+      tx
+        .update(designs)
+        .set({ programId: empty.id })
+        .where(eq(designs.id, designId)),
+    () =>
+      ProgramService.delete(empty.id, {
+        userId: user.id,
+        authorizeOpeningDesigns: () => Promise.resolve(),
+      }),
+  )
+
+  expect(deleting).toMatchObject({
+    status: 'rejected',
+    reason: expect.any(PermissionDeniedError),
+  })
+  const [design] = await concurrent.db
+    .select({ programId: designs.programId })
+    .from(designs)
+    .where(eq(designs.id, designId))
+  expect(design?.programId).toBe(empty.id)
 })

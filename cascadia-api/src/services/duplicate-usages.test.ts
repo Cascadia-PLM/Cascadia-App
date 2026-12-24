@@ -21,9 +21,11 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
 } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
+import { AFFIRMATION_KEY } from '@cascadia/commons/items/relationships/metadata'
 import type { Order } from '@/__tests__/fixtures/shared-parts'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { SharedParts } from '@/__tests__/fixtures/shared-parts'
@@ -32,7 +34,10 @@ import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import {
   branchItems,
+  domainEvents,
+  itemFieldChanges,
   itemRelationships,
+  itemVersions,
   items,
   lifecycleInstances,
   parts,
@@ -40,6 +45,10 @@ import {
 } from '@/db/schema'
 import { ConflictError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
+import {
+  clearRelationshipEffects,
+  registerRelationshipEffect,
+} from '@/items/relationship-effects'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ItemSearchService } from '@/items/services/ItemSearchService'
@@ -134,6 +143,18 @@ describe('two change orders that bring in the same part', () => {
       user.id,
     )
     return s.copyOn(order, number)
+  }
+
+  /** Have an order delete what main holds under these numbers. */
+  async function takeOffMain(order: Order, ...numbers: Array<string>) {
+    for (const number of numbers) {
+      await CheckoutService.deleteOnBranch(
+        (await s.onMain(number)).masterId,
+        order.branchId,
+        `Take ${number} off main`,
+        user.id,
+      )
+    }
   }
 
   /** Put an order where its reviewers have it: its scope is closed. */
@@ -464,6 +485,123 @@ describe('two change orders that bring in the same part', () => {
       expect(taken).toMatchObject({ success: true })
       await s.release(b)
       expect(await s.brokenLines()).toEqual([])
+    })
+
+    describe("once main's item is taken for the order's own", () => {
+      let copy: Awaited<ReturnType<SharedParts['copyOn']>>
+
+      beforeEach(async () => {
+        copy = await s.copyOn(b, 'SCREW')
+        await testDb.db
+          .update(items)
+          .set({ name: 'Long' })
+          .where(eq(items.id, copy.id))
+        await s.release(a)
+      })
+
+      const takeMains = async () =>
+        expect(await resolve(b, copy.masterId, 'keep_theirs')).toMatchObject([
+          { success: true },
+        ])
+
+      it('what somebody affirmed of the copy is not said of it', async () => {
+        const pump = await s.copyOn(b, 'PUMP-B')
+        const line = and(
+          eq(itemRelationships.sourceId, pump.id),
+          eq(itemRelationships.targetId, copy.id),
+        )
+        const metadata = {
+          [AFFIRMATION_KEY]: {
+            sourceId: pump.id,
+            targetId: copy.id,
+            affirmedBy: user.id,
+            affirmedAt: new Date().toISOString(),
+          },
+        }
+        await testDb.db.update(itemRelationships).set({ metadata }).where(line)
+
+        await takeMains()
+
+        const main = await s.onMain('SCREW')
+        const [moved] = await testDb.db
+          .select()
+          .from(itemRelationships)
+          .where(
+            and(
+              eq(itemRelationships.sourceId, pump.id),
+              eq(itemRelationships.targetId, main.id),
+            ),
+          )
+        // Still about the copy, and so about nothing the line names now
+        expect(moved!.metadata).toEqual(metadata)
+      })
+
+      it('it is not listed when a release can do nothing with it', async () => {
+        await testDb.db
+          .update(items)
+          .set({ state: 'Obsolete' })
+          .where(eq(items.id, (await s.onMain('SCREW')).id))
+
+        await takeMains()
+
+        expect((await s.listed(b)).filter((n) => n.includes('SCREW'))).toEqual(
+          [],
+        )
+      })
+
+      it('it is listed once, where the order lists it already', async () => {
+        await ChangeOrderService.addAffectedItem(
+          b.id,
+          {
+            affectedItemId: (await s.onMain('SCREW')).id,
+            changeAction: 'obsolete',
+          },
+          user.id,
+        )
+
+        await takeMains()
+
+        expect(
+          (await s.listed(b)).filter((n) => n.includes('SCREW')),
+        ).toHaveLength(1)
+      })
+
+      it('each line that moved is told as one removed and one added', async () => {
+        const told = async (type: string) =>
+          (
+            await testDb.db
+              .select({ payload: domainEvents.payload })
+              .from(domainEvents)
+              .where(
+                and(
+                  eq(domainEvents.type, type),
+                  eq(domainEvents.actorId, user.id),
+                ),
+              )
+          ).map(
+            ({ payload }) =>
+              `${String(payload.sourceId)} -> ${String(payload.targetId)}`,
+          )
+        const parents = [
+          (await s.copyOn(b, 'PLATE')).id,
+          (await s.copyOn(b, 'PUMP-B')).id,
+        ].sort()
+        const main = await s.onMain('SCREW')
+        const linesTo = (id: string) => (said: string) => said.endsWith(id)
+        const before = await told('relationship.removed')
+        expect(before.filter(linesTo(copy.id))).toEqual([])
+
+        await takeMains()
+
+        const removed = await told('relationship.removed')
+        const added = await told('relationship.added')
+        expect(removed.filter(linesTo(copy.id)).sort()).toEqual(
+          parents.map((id) => `${id} -> ${copy.id}`),
+        )
+        expect(added.filter(linesTo(main.id)).sort()).toEqual(
+          parents.map((id) => `${id} -> ${main.id}`),
+        )
+      })
     })
 
     it("does not put the order's own item over main's", async () => {
@@ -961,6 +1099,83 @@ describe('two change orders that bring in the same part', () => {
         expect(await s.linesOnMain('PLATE')).toEqual([])
       },
     )
+
+    it('names no item in its lines that it takes off main itself', async () => {
+      const a = await s.orderWith('A', 'PUMP-C')
+      const b = await s.orderWith('B', 'PUMP-B')
+      const own = await s.copyOn(b, 'SCREW')
+      await s.release(a)
+      await takeOffMain(b, 'PUMP-C', 'SCREW')
+
+      await CheckoutService.deleteOnBranch(
+        own.masterId,
+        b.branchId,
+        'Delete SCREW',
+        user.id,
+      )
+
+      const pump = await s.copyOn(b, 'PUMP-B')
+      expect(await s.lines(pump.id)).toHaveLength(1)
+    })
+
+    it('says so to what a module derives from the lines that moved', async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      await s.release(a)
+      const own = await s.copyOn(b, 'SCREW')
+      const main = await s.onMain('SCREW')
+      const told: Array<string> = []
+      registerRelationshipEffect('BOM', (_tx, change) => {
+        told.push(
+          ...change.targetMasterIds.map((id) => `${change.cause} ${id}`),
+        )
+        return Promise.resolve()
+      })
+      onTestFinished(clearRelationshipEffects)
+
+      await remove(b, 'SCREW')
+
+      expect(new Set(told)).toEqual(
+        new Set([`unlink ${own.masterId}`, `link ${main.masterId}`]),
+      )
+    })
+
+    it('names the lines that went with it in its commit', async () => {
+      const b = await s.orderWith('B', 'PUMP-B')
+      const pump = await s.copyOn(b, 'PUMP-B')
+
+      const commit = await remove(b, 'SCREW')
+
+      const recorded = await testDb.db
+        .select({ field: itemFieldChanges.fieldName })
+        .from(itemFieldChanges)
+        .innerJoin(
+          itemVersions,
+          eq(itemVersions.id, itemFieldChanges.itemVersionId),
+        )
+        .where(
+          and(
+            eq(itemVersions.commitId, commit.id),
+            eq(itemVersions.itemId, pump.id),
+          ),
+        )
+      expect(recorded).toEqual([{ field: 'bom_removed' }])
+    })
+  })
+
+  it("does not stand in for a part with main's item it takes off main itself", async () => {
+    const a = await s.orderWith('A', 'PUMP-C')
+    const b = await s.orderWith('B', 'PUMP-C')
+    await s.release(a)
+    await takeOffMain(b, 'PUMP-C', 'SCREW')
+    const before = await s.main()
+
+    expect((await conflictsOf(b)).map((c) => c.itemNumber).sort()).toEqual([
+      'PUMP-C',
+      'SCREW',
+    ])
+    await expect(s.release(b)).rejects.toEqual(refusedAsConflict)
+    expect(await s.main()).toEqual(before)
   })
 
   it('leaves an item that a part of another type shares its number with alone', async () => {

@@ -21,6 +21,7 @@
  * Run: npx vitest run cascadia-api/src/db/transaction-side-effects.race.test.ts
  */
 
+import { randomUUID } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import {
   afterAll,
@@ -39,15 +40,23 @@ import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { db } from '@/db'
 import { isConcurrencyFailure } from '@/db/retry'
 import { items, threadPathCache } from '@/db/schema'
+import {
+  enablementSource,
+  isExtensionEnabled,
+  resetExtensionEnablementCache,
+} from '@/extensions/enablement'
 import { ItemService } from '@/items/services/ItemService'
+import { JobService } from '@/jobs/JobService'
+import { RabbitMQClient } from '@/jobs/rabbitmq/client'
 import { BranchService } from '@/services/BranchService'
 import { CommitService } from '@/services/CommitService'
 import { ThreadCacheService } from '@/services/ThreadCacheService'
 import { ThreadService } from '@/services/ThreadService'
 import { UsageService } from '@/services/UsageService'
 
-// Import to register item types
+// Import to register item types and job types
 import '@/items/registerItemTypes.server'
+import '@/jobs/definitions/register'
 
 const concurrent = new ConcurrentTestDatabase()
 
@@ -125,6 +134,40 @@ describe('a failure the write was written to survive', () => {
     )
 
     expect(await storedItem(usage.id)).toEqual({ name: 'Bracket' })
+  })
+
+  it.each<[string, () => Promise<unknown>]>([
+    [
+      'a job cannot be queued',
+      async () => {
+        vi.spyOn(RabbitMQClient, 'connect').mockResolvedValue(undefined)
+        await expect(
+          // By nobody the database knows
+          JobService.submit('maintenance.cache.cleanup', {}, randomUUID()),
+        ).rejects.toThrow()
+      },
+    ],
+    [
+      'the extension switch cannot be read',
+      async () => {
+        resetExtensionEnablementCache()
+        vi.spyOn(enablementSource, 'read').mockImplementation(refusedQuery)
+        expect(await isExtensionEnabled({ id: 'test.any' })).toBe(true)
+      },
+    ],
+  ])('does not cost the rest of a transaction, when %s', async (_, fail) => {
+    const scope = await concurrent.seedScope('best-effort')
+    const part = await createPart(scope, { name: 'Bracket' })
+
+    await db.transaction(async (tx) => {
+      await fail()
+      await tx
+        .update(items)
+        .set({ name: 'Bracket, left' })
+        .where(eq(items.id, part.id))
+    })
+
+    expect(await storedItem(part.id)).toEqual({ name: 'Bracket, left' })
   })
 })
 

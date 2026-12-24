@@ -48,7 +48,6 @@ import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -73,7 +72,6 @@ const WORKFLOW_ID = '00000000-0000-4000-8000-0000000007f3'
 
 describe('system edits', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let author: TestUser
   let programId: string
   let designId: string
@@ -115,25 +113,20 @@ describe('system edits', () => {
         lifecycleType: 'Driving',
       })
       .onConflictDoNothing()
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: WORKFLOW_ID,
-        lifecyclesByChangeType: { ECO: WORKFLOW_ID },
-      },
-      SYSTEM_USER_ID,
-    )
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's workflow
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: WORKFLOW_ID,
+      lifecyclesByChangeType: { ECO: WORKFLOW_ID },
+    })
     prefix = `SED${Date.now().toString(36)}${sequence++}`.toUpperCase()
     author = (await insertTestUserWithRole(testDb.db, 'Power User')).user
     programId = takeFirst(

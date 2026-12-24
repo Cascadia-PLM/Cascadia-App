@@ -83,6 +83,8 @@ import { ApiKeyService } from '@/auth/ApiKeyService'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { ItemService } from '@/items/services/ItemService'
+import { BranchService } from '@/services/BranchService'
+import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { RabbitMQClient } from '@/jobs/rabbitmq/client'
@@ -602,6 +604,20 @@ describe('design-engine routes — access', () => {
       )
     })
 
+    it('is checked again when what materializing would do is shown', async () => {
+      const engineer = await memberWith()
+      const designId = await createDesign(homeId)
+      const sessionId = await openSession(engineer, designId)
+      await write(engineer, sessionId, { root: newPart('asm') })
+      const preview = () =>
+        send(engineer, 'GET', `${SESSIONS}/${sessionId}/materialize`)
+      expect((await preview()).status).toBe(200)
+
+      await moveDesign(designId, elsewhereId)
+
+      expect([400, 403, 404]).toContain((await preview()).status)
+    })
+
     it('is out of reach once its user has left the program', async () => {
       const engineer = await memberWith()
       const designId = await createDesign(homeId)
@@ -913,6 +929,27 @@ describe('design-engine routes — access', () => {
       )
       await expectMaterialized(await materialize({ apiKey: wide }, sessionId))
     })
+
+    it('makes a design only for an API key that covers it', async () => {
+      const user = await memberWith()
+      const { rawKey } = await ApiKeyService.create(user.id, {
+        name: 'no new designs',
+        permissions: engineerWithout('designs:create'),
+      })
+      const sessionId = await openSession(user)
+      await write(user, sessionId, { root: newPart('asm') })
+
+      await expectRefusal([403], sessionId, () =>
+        materialize({ apiKey: rawKey }, sessionId),
+      )
+
+      // Into a design that already stands, the scope is not asked for.
+      const intoExisting = await openSession(user, await createDesign(homeId))
+      await write(user, intoExisting, { root: newPart('asm') })
+      await expectMaterialized(
+        await materialize({ apiKey: rawKey }, intoExisting),
+      )
+    })
   })
 
   // --- the other way in --------------------------------------------------------
@@ -1099,6 +1136,72 @@ describe('design-engine routes — access', () => {
         }),
       )
     })
+
+    it('gain no part while somebody else has them checked out', async () => {
+      const engineer = await memberWith()
+      const colleague = await memberWith()
+      const designId = await createDesign(homeId)
+      const assembly = await createPart(designId, 'Held assembly')
+      const { masterId } = (await ItemService.findById(assembly))!
+      await CheckoutService.checkout(
+        {
+          itemMasterId: masterId,
+          branchId: (await BranchService.getMainBranch(designId))!.id,
+        },
+        colleague.id,
+      )
+      const sessionId = await openSession(engineer, designId)
+
+      await expectRefusal([403, 409, 423], sessionId, () =>
+        writeAndMaterialize(engineer, sessionId, {
+          root: existingPart('named', assembly, [newPart('part')]),
+        }),
+      )
+    })
+
+    it('gain no part once they are retired', async () => {
+      const engineer = await memberWith()
+      const designId = await createDesign(homeId)
+      const assembly = await createPart(designId, 'Retired assembly')
+      await setReleased(await createPart(designId, 'Released'))
+      await testDb.db
+        .update(items)
+        .set({ state: 'Obsolete', revision: 'A' })
+        .where(eq(items.id, assembly))
+      const sessionId = await openSession(engineer, designId)
+
+      await expectRefusal([400, 403, 409], sessionId, () =>
+        writeAndMaterialize(engineer, sessionId, {
+          root: existingPart('named', assembly, [newPart('part')]),
+        }),
+      )
+    })
+
+    it.each([
+      ['another design', 'Engineering'],
+      ['a library', 'Library'],
+    ] as const)(
+      'gain no part where they belong to %s, and the drawn part is not left out unsaid',
+      async (_owner, designType) => {
+        const engineer = await memberWith()
+        const assembly = await createPart(
+          await createDesign(homeId, designType),
+          'Shared assembly',
+        )
+        const sessionId = await openSession(
+          engineer,
+          await createDesign(homeId),
+        )
+
+        await expectRefusal([400, 403, 409], sessionId, () =>
+          writeAndMaterialize(engineer, sessionId, {
+            root: newPart('asm', [
+              existingPart('named', assembly, [newPart('part')]),
+            ]),
+          }),
+        )
+      },
+    )
 
     it("may be parts of the program's other designs and of its libraries", async () => {
       const engineer = await memberWith()

@@ -1077,6 +1077,29 @@ describe('changing a design, and moving it between programs', () => {
         expect(res.status).toBe(200)
         expect(await programOf(home.designId)).toBeNull()
       })
+
+      it('takes system:manage of a key as well, whoever holds it', async () => {
+        const withScope = async (scope: Record<string, Array<string>>) => {
+          const { rawKey } = await ApiKeyService.create(sysAdmin.id, {
+            name: `designs ${randomUUID()}`,
+            permissions: { designs: ['read', 'update'], ...scope },
+          })
+          return app.request(`${MOUNT}/${home.designId}`, {
+            method: 'PUT',
+            headers: {
+              Authorization: `Bearer ${rawKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ programId: null }),
+          })
+        }
+        const before = await footprint()
+        expect((await withScope({})).status).toBe(403)
+        expect(await footprint()).toEqual(before)
+
+        expect((await withScope({ system: ['manage'] })).status).toBe(200)
+        expect(await programOf(home.designId)).toBeNull()
+      })
     })
 
     describe('from no program', () => {
@@ -1470,6 +1493,22 @@ describe('changing a design, and moving it between programs', () => {
       })
       expect(await familyOf(foreign.designId)).toBeNull()
     })
+
+    it.each(['POST', 'DELETE'])(
+      'answers %s of a member alike for a design out of reach and an id that names none',
+      async (method) => {
+        const statuses = []
+        for (const designId of [foreign.designId, randomUUID()]) {
+          const path = `${MOUNT}/${familyId}/members`
+          const res =
+            method === 'POST'
+              ? await send(owner, method, path, { designId })
+              : await send(owner, method, `${path}?designId=${designId}`)
+          statuses.push(res.status)
+        }
+        expect(statuses).toEqual([403, 403])
+      },
+    )
   })
 
   // ==========================================================================

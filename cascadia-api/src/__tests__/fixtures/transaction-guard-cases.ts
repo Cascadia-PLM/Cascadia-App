@@ -8,7 +8,7 @@
 
 import { randomUUID } from 'node:crypto'
 import { eq, sql } from 'drizzle-orm'
-import { autonomousDb, db, withTx } from '@/db'
+import { autonomousDb, db, reserveConnection, withTx } from '@/db'
 import { users } from '@/db/schema'
 
 /** What code that forgot its `tx` does. */
@@ -29,6 +29,14 @@ export const POOL_REQUESTS: Array<[name: string, ask: () => Promise<unknown>]> =
     ],
     ['raw SQL', async () => db.execute(sql`select 1`)],
     ['a second transaction', () => db.transaction(() => Promise.resolve())],
+    [
+      'withTx without the transaction',
+      () => withTx(undefined, () => Promise.resolve()),
+    ],
+    [
+      'a connection of its own',
+      async () => (await reserveConnection()).release(),
+    ],
     [
       'a query on the autonomous handle',
       async () => autonomousDb.select({ id: users.id }).from(users).limit(1),

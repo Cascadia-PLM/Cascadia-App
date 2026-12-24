@@ -44,6 +44,7 @@ import {
   branches,
   changeOrderAffectedItems,
   changeOrderDesigns,
+  designCrossReferences,
   designs,
   itemRelationships,
   items,
@@ -493,6 +494,36 @@ describe('UsageService — copies that meet another request', () => {
         expect(row).toEqual({ name: 'Saved', atTheTop: false })
       },
     )
+  })
+
+  it('refuses a reference, too, on a branch that is locked at that moment', async () => {
+    const adding = await concurrent.overtakenBy(
+      (tx) =>
+        tx
+          .update(branches)
+          .set({ isLocked: true })
+          .where(eq(branches.id, changeOrder.branchId)),
+      () =>
+        CrossDesignReferenceService.createReference(
+          {
+            referencingDesignId: targetId,
+            referencedItemId: source.id,
+            branchId: changeOrder.branchId,
+          },
+          userId,
+        ),
+    )
+
+    expect(adding).toMatchObject({
+      status: 'rejected',
+      reason: expect.any(AppError),
+    })
+    expect(
+      await concurrent.db.$count(
+        designCrossReferences,
+        eq(designCrossReferences.referencingDesignId, targetId),
+      ),
+    ).toBe(0)
   })
 
   it('makes a submit wait for the copy that is being written, and covers it', async () => {

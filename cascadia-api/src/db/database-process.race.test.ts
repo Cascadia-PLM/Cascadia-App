@@ -159,6 +159,15 @@ describe('a transaction the server ends for sitting idle', () => {
   })
 })
 
+describe('a connection the server closes inside a transaction', () => {
+  it('fails what the transaction’s own code is waiting for', async () => {
+    expect(await ask('lostInSavepoint')).toMatchObject({
+      exitCode: 0,
+      answer: 'failed',
+    })
+  })
+})
+
 describe('a connection the server closes while it is being opened', () => {
   let proxy: CuttingProxy | undefined
 

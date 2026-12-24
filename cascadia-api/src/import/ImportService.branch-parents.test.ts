@@ -1441,6 +1441,36 @@ describe('part import — lines under existing parts', () => {
       expect(await childrenOf(asm.id)).toEqual([num('NEW'), num('OLD')].sort())
     })
 
+    it("leaves a parent an open change order has changed alone in an administrator's import that bypasses protection", async () => {
+      const asm = await draftPart('ASM')
+      const co = await raiseChangeOrder()
+      await CheckoutService.checkout(
+        { itemMasterId: asm.masterId, branchId: co.branchId },
+        author.id,
+      )
+      const held = await trackingOf(co.branchId, asm.masterId)
+      await CheckoutService.saveChanges(
+        {
+          branchId: co.branchId,
+          itemId: held!.currentItemId!,
+          changes: { name: 'Changed there' },
+          commitMessage: 'Rename',
+        },
+        author.id,
+      )
+
+      const result = await importParts({
+        rows: ['NEW'],
+        lines: [['ASM', 'NEW']],
+        bypassBranchProtection: true,
+      })
+
+      expect(await linesOf(asm.id)).toEqual([])
+      expect(
+        result.failedRelationships.map((line) => line.parentItemNumber),
+      ).toEqual([num('ASM')])
+    })
+
     it.each([true, false])(
       "keeps a colleague's lock in an administrator's import that bypasses protection (main protected: %s)",
       async (mainProtected) => {
@@ -1508,6 +1538,37 @@ describe('part import — lines under existing parts', () => {
       expect((await rowOf(parent.itemId)).state).toBe('Released')
       expect(await childrenOf(parent.itemId)).toEqual([num('REL-PART')])
     })
+
+    it.each([
+      [
+        'a formal release',
+        { importAsReleased: true, revision: 'C' },
+        { state: 'Released', revision: 'C' },
+      ],
+      [
+        "an administrator's import that bypasses protection",
+        { bypassBranchProtection: true },
+        { state: 'Draft', revision: RevisionService.getUnreleasedRevision() },
+      ],
+    ])(
+      'puts %s on main, though a change order is named',
+      async (_what, how, asIt) => {
+        await releasedDesign()
+        const co = await raiseChangeOrder()
+
+        const result = await importParts({
+          rows: ['NEW'],
+          branchId: co.branchId,
+          ...how,
+        })
+
+        expect(result.failedRows).toEqual([])
+        const row = await rowOf(result.createdItems[0]!.itemId)
+        expect(row).toMatchObject(asIt)
+        expect(await onMain(row.masterId)).toEqual(row)
+        expect(await trackingOf(co.branchId, row.masterId)).toBeUndefined()
+      },
+    )
 
     it('does not treat a formal-release import as leave to edit a parent already released here', async () => {
       const { asm } = await releasedDesign()

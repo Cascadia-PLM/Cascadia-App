@@ -806,6 +806,7 @@ describe('writing a design’s structure', () => {
         await addCopy(engineer, sourceChild.id),
         [sourceChild.id],
       )
+      expect(await isTopLevel(existing!.id)).toBe(true)
 
       const [copy] = await expectCopies(
         await pullIn(engineer, { itemIds: sourceChain() }),
@@ -815,6 +816,8 @@ describe('writing a design’s structure', () => {
       expect(await linesFrom(copy!.id)).toMatchObject([
         { targetId: existing!.id },
       ])
+      // Under the new copy now, and so no top-level part any more
+      expect(await isTopLevel(existing!.id)).toBe(false)
     })
 
     it('is main, whether it is named or not', async () => {
@@ -1141,9 +1144,14 @@ describe('writing a design’s structure', () => {
       )
 
       for (const copy of copies) {
+        // Main has no version of it that it could be based on
         expect(
           await trackingOn(changeOrder.branchId, copy.masterId),
-        ).toMatchObject({ currentItemId: copy.id, changeType: 'added' })
+        ).toMatchObject({
+          currentItemId: copy.id,
+          baseItemId: null,
+          changeType: 'added',
+        })
       }
       expect(await mainContent()).toEqual(main)
     })
@@ -1522,6 +1530,29 @@ describe('writing a design’s structure', () => {
     expect(await mainContent()).toEqual(main)
   })
 
+  it('on a protected main, leaves a draft where it is that a change order has checked out without a copy of its own', async () => {
+    await markReleased(assembly, frame, bracket, source, sourceChild)
+    const changeOrder = await openChangeOrder()
+    // As a checkout of a draft in an earlier version left it: the row the
+    // branch holds is main's own
+    await testDb.db.insert(branchItems).values({
+      branchId: changeOrder.branchId,
+      itemMasterId: spare.masterId,
+      currentItemId: spare.id,
+      baseItemId: spare.id,
+      changeType: null,
+      checkedOutBy: engineer.id,
+      checkedOutAt: new Date(),
+    })
+    const main = await mainContent()
+
+    const res = await undesignate(engineer, spare.id)
+
+    expect(res.status).toBeLessThan(500)
+    expect(await isTopLevel(spare.id)).toBe(true)
+    expect(await mainContent()).toEqual(main)
+  })
+
   it('on a workspace, pulls a chain in without touching main', async () => {
     await releaseHome()
     const workspace = await BranchService.createWorkspaceBranch(
@@ -1658,6 +1689,38 @@ describe('writing a design’s structure', () => {
       expect(await linesFrom(copy!.id)).toMatchObject([
         { targetId: existing!.id },
       ])
+    })
+
+    it('that this branch deletes is not in the way of another', async () => {
+      const [deleted] = await expectCopies(
+        await addCopy(engineer, sourceChild.id),
+        [sourceChild.id],
+      )
+      await releaseHome()
+      await markReleased(deleted!)
+      const changeOrder = await openChangeOrder()
+      await testDb.db.insert(branchItems).values({
+        branchId: changeOrder.branchId,
+        itemMasterId: deleted!.masterId,
+        currentItemId: deleted!.id,
+        baseItemId: deleted!.id,
+        changeType: 'deleted',
+      })
+
+      const [copy] = await expectCopies(
+        await send(engineer, 'POST', '/items', {
+          itemId: sourceChild.id,
+          branchId: changeOrder.branchId,
+          // The number itself stays the deleted one's
+          suffixItemNumber: true,
+        }),
+        [sourceChild.id],
+      )
+
+      expect(copy!.id).not.toBe(deleted!.id)
+      expect(
+        await trackingOn(changeOrder.branchId, copy!.masterId),
+      ).toMatchObject({ currentItemId: copy!.id, changeType: 'added' })
     })
 
     it.each([

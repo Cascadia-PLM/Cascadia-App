@@ -28,10 +28,12 @@ import {
 import { eq } from 'drizzle-orm'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import type { TestUser } from '@/__tests__/fixtures/users'
+import type { TransactionClient } from '@/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { afterCommit, db, withTx } from '@/db'
 import { itemTypeConfigs, settings, users } from '@/db/schema'
+import { lifecycleDefinitions } from '@/db/schema/lifecycles'
 import {
   EXTENSIONS_DISABLED_SETTING_KEY,
   isExtensionEnabled,
@@ -166,6 +168,47 @@ describe('what a transaction reads for itself', () => {
     ).rejects.toBe(changedMyMind)
 
     expect(await assigned()).toBe(LIFECYCLE_IDS.document)
+  })
+
+  describe('is its own lifecycle, edited in place', () => {
+    const EDITED = 'Edited by the transaction'
+    const nameRead = async () =>
+      (await ItemTypeRegistry.getAssignedDefinitionForType('Document'))?.name
+    const edit = (tx: TransactionClient) =>
+      tx
+        .update(lifecycleDefinitions)
+        .set({ name: EDITED })
+        .where(eq(lifecycleDefinitions.id, LIFECYCLE_IDS.document))
+
+    it('and nobody else gets it', async () => {
+      const before = await nameRead()
+      expect(before).not.toBe(EDITED)
+      ItemTypeRegistry.invalidateLifecycleCache()
+
+      await expect(
+        db.transaction(async (tx) => {
+          await edit(tx)
+          expect(await nameRead()).toBe(EDITED)
+          throw changedMyMind
+        }),
+      ).rejects.toBe(changedMyMind)
+
+      expect(await nameRead()).toBe(before)
+    })
+
+    it('though it had read it before the edit', async () => {
+      ItemTypeRegistry.invalidateLifecycleCache()
+
+      await expect(
+        db.transaction(async (tx) => {
+          expect(await nameRead()).not.toBe(EDITED)
+          await edit(tx)
+          ItemTypeRegistry.invalidateLifecycleCache()
+          expect(await nameRead()).toBe(EDITED)
+          throw changedMyMind
+        }),
+      ).rejects.toBe(changedMyMind)
+    })
   })
 
   it('is its own extension switch, and nobody else gets it', async () => {

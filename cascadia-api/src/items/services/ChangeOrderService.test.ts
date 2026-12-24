@@ -59,7 +59,6 @@ import { LifecycleService } from '@/services/LifecycleService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { ItemTypeRegistry } from '@/items/registry'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -259,7 +258,6 @@ const flexibleChangeOrderWorkflowDefinition = {
 
 describe('ChangeOrderService', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let user: TestUser
   let designId: string
 
@@ -313,28 +311,9 @@ describe('ChangeOrderService', () => {
           lifecycleType: 'Driving',
         },
       })
-
-    // Link ChangeOrder item type to the ECO workflow
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'ChangeOrder',
-      {
-        lifecycleDefinitionId: TEST_WORKFLOW_ID,
-        lifecyclesByChangeType: {
-          ECO: TEST_WORKFLOW_ID,
-          ECN: TEST_WORKFLOW_ID,
-          Deviation: TEST_WORKFLOW_ID,
-          MCO: TEST_WORKFLOW_ID,
-          XCO: FLEXIBLE_WORKFLOW_ID,
-        },
-      },
-      SYSTEM_USER_ID,
-    )
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
@@ -360,6 +339,18 @@ describe('ChangeOrderService', () => {
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's workflow
+    await overrideItemTypeConfig(testDb.db, 'ChangeOrder', {
+      lifecycleDefinitionId: TEST_WORKFLOW_ID,
+      lifecyclesByChangeType: {
+        ECO: TEST_WORKFLOW_ID,
+        ECN: TEST_WORKFLOW_ID,
+        Deviation: TEST_WORKFLOW_ID,
+        MCO: TEST_WORKFLOW_ID,
+        XCO: FLEXIBLE_WORKFLOW_ID,
+      },
+    })
 
     // Generate unique prefix for this test run
     uniquePrefix = `T${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`

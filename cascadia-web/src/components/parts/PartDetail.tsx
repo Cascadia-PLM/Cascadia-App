@@ -269,11 +269,18 @@ export function PartDetail({
   // detail pages, `main` is a real request here (released=true): the route
   // may have loaded a branch working copy whose main counterpart is a
   // different row. The hook then takes the page to the row the context has.
+  // What is typed stays: with the form open the page waits until it is closed.
   const versionAtContext = useRowAtContext<Part>({
-    itemId: part.id,
+    itemId: initialPart?.id,
     context,
     enabled: !isCreateMode && Boolean(part.designId),
+    stay: isEditing || isSubmitting,
   })
+  // Until the answer is in, the row may be another branch's: no edit of it
+  const rowAtContext = versionAtContext.data?.resolvedItemId
+  const isLeavingRow =
+    versionAtContext.isLoading ||
+    Boolean(rowAtContext && rowAtContext !== initialPart?.id)
   const displayedPart = isCreateMode
     ? part
     : (versionAtContext.data?.item ?? part)
@@ -703,6 +710,7 @@ export function PartDetail({
                         <Button
                           onClick={handleEdit}
                           disabled={
+                            isLeavingRow ||
                             (!isEditable && !needsCheckout) ||
                             editLock.lockedByOther
                           }
@@ -725,7 +733,9 @@ export function PartDetail({
                 <Button
                   onClick={handleEdit}
                   disabled={
-                    (!isEditable && !needsCheckout) || editLock.lockedByOther
+                    isLeavingRow ||
+                    (!isEditable && !needsCheckout) ||
+                    editLock.lockedByOther
                   }
                 >
                   {needsCheckout ? (

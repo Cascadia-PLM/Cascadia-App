@@ -1227,14 +1227,15 @@ export class ItemService {
    * each item it touched, still holding its locks, with no change order left
    * to cancel.
    *
-   * They end the way `ChangeOrderService.cancel` ends them: each lock released
-   * as a cancellation, since the edits under it are discarded, then the branch
-   * archived. The working copies stay behind on the archived branch, inert, as
+   * Cancelling a change order ends its branches here as well, and so does
+   * releasing one, for those the release had nothing to merge from. Each lock
+   * is released as a cancellation, since the edits under it are discarded, and
+   * recorded; then the branch is archived. The working copies stay behind on the archived branch, inert, as
    * a cancel leaves them. Keyed on the column the delete clears rather than on
    * the item's type or its design links, so nothing that column links can be
    * orphaned by it.
    */
-  private static async retireOwnedBranches(
+  static async retireOwnedBranches(
     id: string,
     userId: string,
     tx: TransactionClient,

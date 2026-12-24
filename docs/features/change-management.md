@@ -706,7 +706,8 @@ If the change order has `isBaseline = true` and a `baselineName`, a design tag i
 
 #### Post-Merge
 
-- change-order branches are archived (`BranchService.archiveBranch()`). Archived branches are
+- change-order branches are archived (`BranchService.archiveBranch()`), one that held no
+  changes included. Archived branches are
   ignored by conflict detection: they are finished work, and walking one compared
   its base against the very row the merge promoted onto main.
 - `change_orders.implementedAt` is set inside the affected-item pass — the record
@@ -854,7 +855,7 @@ Change-order cancellation is a lifecycle transition like any other. When a chang
    `finalKind` is `'cancel'` (`Cancelled` in the shipped lifecycle). The
    semantics come from `finalKind`, never from the state's name.
 
-2. **Branch archival**: `BranchService.archiveBranch()` sets `isArchived = true` and `archivedAt` on each associated branch. Archived branches:
+2. **Branch archival**: `BranchService.archiveBranch()` sets `isArchived = true` and `archivedAt` on every branch the change order owns, in whatever design it lies and whether or not that design is linked to the change order. Archived branches:
    - Accept no further writes. A checkout, a save, creating or deleting an item, a revision working copy, a commit, a rebase or pull from main, and a usage or cross-design reference pulled in on the branch are all refused with a validation error (`BranchService.assertNotArchived`), and so is an edit, a relationship change or a hard delete addressed to a working copy the branch left behind. Releasing a lock still on the branch — check-in or cancel checkout — stays allowed: it writes no content, and a lock can outlive its branch (see [Archiving a Branch by Hand](#archiving-a-branch-by-hand)).
    - Do not appear in branch selectors
    - Remain in the database for audit trail

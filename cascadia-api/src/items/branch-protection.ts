@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
-import { branchItems, branches, itemRelationships, items } from '../db/schema'
+import {
+  branchItems,
+  branches,
+  itemRelationships,
+  items,
+  lifecycleInstances,
+} from '../db/schema'
 import type { TransactionClient } from '../db'
 import type { BranchProtectionScope } from '@cascadia/commons/types/program'
 
@@ -270,7 +275,11 @@ export async function canEditOnMain(
   return unlessHeld(target.masterId, target.designId, tx)
 }
 
-/** Allowed, unless an open change order has its own version of the item. */
+/**
+ * Allowed, unless an open change order has its own version of the item. One
+ * whose lifecycle has completed releases nothing any more, whatever branch it
+ * may have left behind.
+ */
 async function unlessHeld(
   masterId: string,
   designId: string,
@@ -282,13 +291,14 @@ async function unlessHeld(
       .from(branchItems)
       .innerJoin(branches, eq(branches.id, branchItems.branchId))
       .innerJoin(items, eq(items.id, branches.changeOrderItemId))
+      .leftJoin(lifecycleInstances, eq(lifecycleInstances.itemId, items.id))
       .where(
         and(
           eq(branchItems.itemMasterId, masterId),
           isNotNull(branchItems.changeType),
           eq(branches.designId, designId),
-          eq(branches.branchType, BRANCH_TYPES.changeOrder),
           eq(branches.isArchived, false),
+          isNull(lifecycleInstances.completedAt),
         ),
       )
       .orderBy(items.itemNumber)

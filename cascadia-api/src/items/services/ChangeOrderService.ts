@@ -1618,11 +1618,7 @@ export class ChangeOrderService {
     const mayOpen = await this.designReach(userId)
 
     // Branch content for this master, across every branch this ECO owns
-    const branchesOfChangeOrder = (
-      await this.getChangeOrderDesigns(changeOrderId)
-    ).flatMap(({ branchId, designId }) =>
-      branchId ? [{ id: branchId, designId }] : [],
-    )
+    const branchesOfChangeOrder = await this.branchesOf(changeOrderId)
 
     await db.transaction(async (tx) => {
       // The scope row and every tracking row for this master leave together.
@@ -1643,6 +1639,22 @@ export class ChangeOrderService {
         .delete(changeOrderAffectedItems)
         .where(eq(changeOrderAffectedItems.id, affectedItemId))
     })
+  }
+
+  /**
+   * Every branch a change order works on: those of the designs linked to it,
+   * and one that was made for a design it was never linked to.
+   */
+  private static async branchesOf(
+    changeOrderId: string,
+  ): Promise<Array<{ id: string; designId: string }>> {
+    const linked = (await this.getChangeOrderDesigns(changeOrderId)).flatMap(
+      ({ branchId, designId }) =>
+        branchId ? [{ id: branchId, designId }] : [],
+    )
+    const live = await BranchService.listByChangeOrder(changeOrderId)
+    const seen = new Set(linked.map((branch) => branch.id))
+    return [...linked, ...live.filter((branch) => !seen.has(branch.id))]
   }
 
   /** Whether a user may open a design, answered without another query. */
@@ -2305,16 +2317,23 @@ export class ChangeOrderService {
       userId,
     )
 
-    // The first completion wins; a retry keeps the original timestamp
-    await db
-      .update(changeOrders)
-      .set({ closedAt: new Date() })
-      .where(
-        and(
-          eq(changeOrders.itemId, changeOrderId),
-          isNull(changeOrders.closedAt),
-        ),
-      )
+    await db.transaction(async (tx) => {
+      // The merge archives what it merged. A branch it had nothing to take
+      // from, or one of a design the change order was never linked to, ends
+      // with the release all the same: nothing is released from it any more
+      await ItemService.retireOwnedBranches(changeOrderId, userId, tx)
+
+      // The first completion wins; a retry keeps the original timestamp
+      await tx
+        .update(changeOrders)
+        .set({ closedAt: new Date() })
+        .where(
+          and(
+            eq(changeOrders.itemId, changeOrderId),
+            isNull(changeOrders.closedAt),
+          ),
+        )
+    })
 
     return mergeResult
   }
@@ -2334,31 +2353,13 @@ export class ChangeOrderService {
       })
     }
 
-    const ecoDesigns = await this.getChangeOrderDesigns(changeOrderId)
-
     // One transaction: every branch's locks released and the branch archived,
     // and the change order closed — or none of it. The locks are released as
     // cancellations, since the edits under them are being discarded, and each
     // is recorded; they used to be cleared on the pool with nothing recorded,
     // and each branch archived in a transaction of its own.
     await db.transaction(async (tx) => {
-      for (const changeOrderDesign of ecoDesigns) {
-        if (!changeOrderDesign.branchId) continue
-
-        await releaseBranchLocks(
-          tx,
-          {
-            branchId: changeOrderDesign.branchId,
-            designId: changeOrderDesign.designId,
-          },
-          'checkout_cancelled',
-        )
-        await BranchService.archiveBranch(
-          changeOrderDesign.branchId,
-          tx,
-          userId,
-        )
-      }
+      await ItemService.retireOwnedBranches(changeOrderId, userId, tx)
 
       await tx
         .update(changeOrders)

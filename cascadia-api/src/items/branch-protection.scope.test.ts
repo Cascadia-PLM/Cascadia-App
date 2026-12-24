@@ -51,7 +51,14 @@ import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { SessionManager } from '@/auth/session'
 import { permissionService } from '@/auth/permission-service'
 import { createItemHandler, updateItemHandler } from '@/ai/tools/write-handlers'
-import { branchItems, items, programs } from '@/db/schema'
+import {
+  branchItems,
+  changeOrderAffectedItems,
+  changeOrderDesigns,
+  items,
+  lifecycleInstances,
+  programs,
+} from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { BranchProtectionError, ValidationError } from '@/errors'
 import { canEditOnMain } from '@/items/branch-protection'
@@ -582,6 +589,120 @@ describe('branch protection scope', () => {
       expect(await editableOnMain(held)).toBe(false)
       await ChangeOrderService.cancel(order.id, user.id)
       expect(await editableOnMain(held)).toBe(true)
+    })
+
+    it('is edited on main once the change order has completed, whatever branch it left behind', async () => {
+      const held = await draftPart('HELD')
+      const order = await changeOrder()
+      await changeOn(order.branchId, held)
+      expect(await editableOnMain(held)).toBe(false)
+
+      await testDb.db
+        .update(lifecycleInstances)
+        .set({ completedAt: new Date() })
+        .where(eq(lifecycleInstances.itemId, order.id))
+
+      expect(await BranchService.getById(order.branchId)).toMatchObject({
+        isArchived: false,
+      })
+      expect(await editableOnMain(held)).toBe(true)
+    })
+
+    describe('on a branch of a design the change order is not linked to', () => {
+      let order: { id: string; branchId: string }
+      let held: Part
+      let strayBranchId: string
+
+      const stray = () => BranchService.getById(strayBranchId)
+      const mayEditHeld = async () =>
+        (
+          await canEditOnMain({
+            designId: held.designId,
+            itemType: 'Part',
+            masterId: held.masterId,
+          })
+        ).allowed
+
+      beforeEach(async () => {
+        order = await changeOrder()
+        await changeOn(order.branchId, await draftPart('LISTED'))
+
+        const other = await DesignService.create(
+          {
+            programId,
+            name: 'Not linked',
+            code: `N-${prefix}`,
+            designType: 'Engineering',
+          },
+          user.id,
+        )
+        held = await ItemService.create<Part>(
+          'Part',
+          {
+            itemType: 'Part',
+            itemNumber: `PN-${prefix}-STRAY`,
+            name: 'Stray',
+            designId: other.id,
+            partType: 'Manufacture',
+          },
+          user.id,
+        )
+        const { branch } = await BranchService.getOrCreateChangeOrderBranch(
+          other.id,
+          order.id,
+          user.id,
+        )
+        strayBranchId = branch.id
+        await changeOn(strayBranchId, held)
+        // As versions that never linked it have left it
+        await testDb.db
+          .delete(changeOrderDesigns)
+          .where(eq(changeOrderDesigns.designId, other.id))
+        expect(await mayEditHeld()).toBe(false)
+      })
+
+      it('is let go when it is taken off the change order', async () => {
+        await ChangeOrderService.removeAffectedItemByMasterId(
+          order.id,
+          held.masterId!,
+          user.id,
+          { discardBranchChanges: true },
+        )
+        expect(await mayEditHeld()).toBe(true)
+      })
+
+      it('is not taken off without asking for its changes to be discarded', async () => {
+        await expect(
+          ChangeOrderService.removeAffectedItemByMasterId(
+            order.id,
+            held.masterId!,
+            user.id,
+          ),
+        ).rejects.toThrow(ValidationError)
+        expect(await mayEditHeld()).toBe(false)
+      })
+
+      it('is let go, and its branch ends, when the change order is cancelled', async () => {
+        await ChangeOrderService.cancel(order.id, user.id)
+        expect(await stray()).toMatchObject({ isArchived: true })
+        expect(await mayEditHeld()).toBe(true)
+      })
+
+      it('is let go, and its branch ends, when the change order is released', async () => {
+        await testDb.db
+          .delete(changeOrderAffectedItems)
+          .where(
+            eq(changeOrderAffectedItems.affectedItemMasterId, held.masterId!),
+          )
+        await ChangeOrderService.close(order.id, user.id)
+        expect(await stray()).toMatchObject({ isArchived: true })
+        expect(await mayEditHeld()).toBe(true)
+        // What was on that branch has not been released
+        expect(await ItemService.findById(held.id!)).toMatchObject({
+          name: 'Stray',
+          revision: '-',
+        })
+      })
     })
 
     it('is edited on main while only a workspace has it, or a change order has not changed it', async () => {

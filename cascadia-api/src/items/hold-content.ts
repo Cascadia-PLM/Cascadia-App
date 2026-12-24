@@ -37,6 +37,7 @@ import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { notDeleted } from '../db/filters'
 import { branchItems, branches, items } from '../db/schema'
 import { ConflictError } from '../errors'
+import { RevisionService } from '../services/RevisionService'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../db'
 
@@ -133,6 +134,25 @@ export async function holdContent(
       throw overtaken(item)
     }
   }
+}
+
+/**
+ * Of the items a write is going to name, those without a revision yet, for
+ * `holdContent` to hold with the ones it edits.
+ *
+ * The first release of such an item can put another row in its place, and takes
+ * along what names it (`services/first-release.ts`). It has to find the new
+ * line or usage among that, or the new one is refused: one accepted and left
+ * out would name a row nobody can work with.
+ */
+export function draftsNamed(
+  named: ReadonlyArray<JudgedContent['item'] | null>,
+): Array<JudgedContent> {
+  return named.flatMap((item) =>
+    item && RevisionService.isWorkingRevision(item.revision)
+      ? [{ item, branch: null }]
+      : [],
+  )
 }
 
 function overtaken(item: JudgedContent['item']): ConflictError {

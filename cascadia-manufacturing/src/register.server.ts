@@ -38,6 +38,8 @@ import { MANUFACTURING_LIFECYCLES } from '@/manufacturing/lifecycles'
 import { isModuleEnabled } from '@/modules/enablement'
 import { EBOM_SOURCE_RELATIONSHIP, MbomService } from '@/services/MbomService'
 import { WorkOrderInstructionService } from '@/services/WorkOrderInstructionService'
+import { registerDraftFollower } from '@/services/first-release'
+import { followManufacturedDrafts } from '@/services/manufacturing-first-release'
 import { registerManufacturingGraph } from '@/services/manufacturing-graph'
 import { registerManufacturingThread } from '@/services/manufacturing-thread'
 import { registerMergedDesignObserver } from '@/services/merge-observers'
@@ -155,6 +157,9 @@ export function registerManufacturingData(): void {
   })
   // ...and to every work instruction that references a part it touched.
   registerWiChangeAlertExtension()
+  // An order, an instruction or a unit that names a part before its first
+  // release is about the part, and names the released version from then on.
+  registerDraftFollower(followManufacturedDrafts)
 
   // The thread's manufacturing and physical lanes, the graph's derived
   // edges, and the edge impact analysis follows from an engineering item to

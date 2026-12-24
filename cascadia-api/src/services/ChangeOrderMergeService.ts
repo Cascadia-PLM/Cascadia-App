@@ -41,7 +41,10 @@ import { affirmationOf, carryAffirmation } from '../items/trace-affirmation'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
 import '../items/type-handlers/init'
 import { ItemService } from '../items/services/ItemService'
-import { carriedEdgeColumns } from '../items/services/ItemRelationshipService'
+import {
+  ItemRelationshipService,
+  carriedEdgeColumns,
+} from '../items/services/ItemRelationshipService'
 import { ChangeOrderService } from '../items/services/ChangeOrderService'
 import { FileService } from '../vault/services/FileService'
 import { ThreadCacheService } from './ThreadCacheService'
@@ -67,6 +70,7 @@ import {
   useMainsOnRelease,
   usesMains,
 } from './duplicate-usages'
+import { followDrafts, removeLines } from './first-release'
 import {
   findForeignDraftsListed,
   listedForeignDraftReason,
@@ -2901,8 +2905,35 @@ export class ChangeOrderMergeService {
                 )
               }
 
+              // An item can list one child twice in the same place, through two
+              // of its versions, and both become the same line here. The one
+              // that names the newer version is the one to keep: what is being
+              // released, else what that replaces, else one from before it.
+              const age = ({ targetId }: (typeof parentRelationships)[0]) => {
+                if (resolveTarget(targetId) === targetId) return 0
+                return itemIdMapping.has(targetId) ? 1 : 2
+              }
+              const inPlace = new Set<string>()
+              const lines: typeof parentRelationships = []
+              const superfluous: typeof parentRelationships = []
+              for (const rel of [...parentRelationships].sort(
+                (one, other) => age(one) - age(other),
+              )) {
+                const key = ItemRelationshipService.edgeKey({
+                  ...rel,
+                  targetId: resolveTarget(rel.targetId),
+                })
+                // Lines that stay as they are do not collide, whatever they say
+                if (age(rel) > 0 && inPlace.has(key)) superfluous.push(rel)
+                else lines.push(rel)
+                inPlace.add(key)
+              }
+              if (releasedItemId === sourceItemId) {
+                await removeLines(tx, superfluous, userId)
+              }
+
               // Copy each relationship, resolving child references to new revisions
-              for (const rel of parentRelationships) {
+              for (const rel of lines) {
                 const resolvedTargetId = resolveTarget(rel.targetId)
 
                 // The edge's metadata is the working copy's — a trace claim's
@@ -2951,6 +2982,28 @@ export class ChangeOrderMergeService {
                 }
               }
             }
+            // 5b*. What named an unreleased version of these, anywhere, names
+            // the one released in its place. That version is main's as this
+            // release found it, or the draft a new item was made in here. Where
+            // main has a revision there is nothing to follow: another change
+            // order's release has moved what named the draft before it.
+            const firstReleases = new Map<string, string>()
+            for (const bi of releasing) {
+              const releasedItemId = masterIdToNewItemId.get(bi.itemMasterId)
+              if (!releasedItemId) continue
+              if (bi.changeType === 'added' && bi.currentItemId) {
+                firstReleases.set(bi.currentItemId, releasedItemId)
+              }
+              const before = onMain.get(bi.itemMasterId)
+              if (
+                before &&
+                RevisionService.isWorkingRevision(before.revision)
+              ) {
+                firstReleases.set(before.id, releasedItemId)
+              }
+            }
+            await followDrafts(tx, { successors: firstReleases, userId })
+
             // 5b'. A part that a released line now nests is a child of main's
             // structure, not a top-level part of it. Nesting on the branch
             // left a main row's designation alone — main had not changed —

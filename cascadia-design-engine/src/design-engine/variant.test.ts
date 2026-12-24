@@ -31,6 +31,7 @@ import {
   it,
 } from 'vitest'
 import { and, eq, inArray } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { MaterializationService } from './materialize'
 import { DesignSessionService } from './session-service'
 import { beginVariant, reconcileVariant } from './variant'
@@ -44,6 +45,8 @@ import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { ValidationError } from '@/errors'
 import { itemRelationships, items, programMembers, programs } from '@/db/schema'
 import { designSessionFiles } from '@/db/schema/design-engine'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 
 import '@/items/registerItemTypes.server'
 
@@ -470,6 +473,45 @@ describe('variant sessions', () => {
     expect(sourceItemsAfter.map((i) => i.id).sort()).toEqual(
       sourceItemsBefore.map((i) => i.id).sort(),
     )
+  })
+
+  it('shares the version the source has released since, not the draft it replaced', async () => {
+    const { sessionId, result: sourceResult } = await materializedSource()
+    const draftId = sourceResult.createdItems.find(
+      (i) => i.tempId === 'frame',
+    )!.itemId
+    const variant = await DesignSessionService.deriveVariant(
+      sessionId,
+      user.id,
+      { changeBrief: 'a different seat' },
+    )
+    const artifacts = variant.artifacts!
+    node(artifacts, 'seat').name = 'Racing Seat'
+    const shared = reconcileVariant(artifacts, { dropGeometry: true })
+    await DesignSessionService.updateArtifacts(variant.id, artifacts)
+    const changeOrder = await ChangeOrderService.create(
+      { revision: '-', changeType: 'ECO', name: 'Release the frame' },
+      [sourceResult.designId],
+      user.id,
+    )
+    await ChangeOrderService.checkoutItem(changeOrder.id!, draftId, user.id)
+    await ChangeOrderMergeService.merge(changeOrder.id!, user.id)
+
+    const result = await MaterializationService.execute(
+      { ...variant, artifacts },
+      actor,
+    )
+
+    const frame = result.sharedItems!.find((i) => i.tempId === 'frame')!
+    const usage = alias(items, 'usage')
+    const [definition] = await testDb.db
+      .select({ revision: items.revision, isCurrent: items.isCurrent })
+      .from(usage)
+      .innerJoin(items, eq(items.id, usage.usageOf))
+      .where(eq(usage.id, frame.itemId))
+    expect(definition).toEqual({ revision: 'A', isCurrent: true })
+    // And it is the source's part still, not one the variant brought in
+    expect(artifacts.variant!.summary).toEqual(shared)
   })
 
   it('brings a wholly untouched sub-assembly across with its own BOM lines', async () => {

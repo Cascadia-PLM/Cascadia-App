@@ -15,7 +15,7 @@
  * claim on the session.
  */
 
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq, inArray, not } from 'drizzle-orm'
 import { hasPermission } from '@cascadia/commons/auth/permissions'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import { isSharedWithSource } from './variant'
@@ -33,13 +33,16 @@ import { mayCreateDesignIn } from '@/auth/design-authority'
 import { permissionService } from '@/auth/permission-service'
 import { requireSessionDesign } from '@/auth/session-access'
 import { db } from '@/db'
-import { itemRelationships } from '@/db/schema'
+import { notWorkingRevision } from '@/db/filters'
+import { itemRelationships, items } from '@/db/schema'
 import { AppError, PermissionDeniedError, ValidationError } from '@/errors'
 import { getResourceType } from '@/items/item-type-resources'
 import { ItemService } from '@/items/services/ItemService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
+import { RevisionService } from '@/services/RevisionService'
 import { UsageService } from '@/services/UsageService'
+import { mainVersions } from '@/services/main-version'
 import {
   assertReleasable,
   listsBomLine,
@@ -58,6 +61,71 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** The item a reused BOM node names. */
 export function reusedItemId(node: BomNodeDraft): string {
   return node.existingItemId ?? node.tempId
+}
+
+/**
+ * Name a reused part that was a draft when the session wrote it down by the
+ * version its first release made of it.
+ *
+ * That release can put another row in the draft's place. Whatever PLM keeps
+ * moves over with it (`services/first-release.ts` in the api), but a session's
+ * artifacts are the session's to write. So the run looks it up, in memory.
+ */
+export async function followFirstReleases(
+  artifacts: DesignArtifacts,
+): Promise<void> {
+  const root = artifacts.bom?.rootAssembly
+  if (!root) return
+  const nodes: Array<BomNodeDraft> = []
+  const collect = (node: BomNodeDraft) => {
+    nodes.push(node)
+    node.children.forEach(collect)
+  }
+  collect(root)
+  const sources = Object.values(artifacts.variant?.sourceItems ?? {})
+  const named = [
+    ...nodes.flatMap((node) => node.existingItemId ?? []),
+    ...sources.map((source) => source.itemId),
+  ].filter((id) => UUID.test(id))
+  if (named.length === 0) return
+
+  const replaced = await db
+    .select({
+      id: items.id,
+      masterId: items.masterId,
+      designId: items.designId,
+    })
+    .from(items)
+    .where(
+      and(
+        inArray(items.id, named),
+        eq(items.isCurrent, false),
+        not(notWorkingRevision()),
+      ),
+    )
+  const successors = new Map<string, string>()
+  for (const designId of new Set(replaced.map((row) => row.designId))) {
+    if (!designId) continue
+    const ofDesign = replaced.filter((row) => row.designId === designId)
+    const onMain = await mainVersions(
+      designId,
+      ofDesign.map((row) => row.masterId),
+    )
+    for (const { id, masterId } of ofDesign) {
+      const released = onMain.get(masterId)
+      if (released && !RevisionService.isWorkingRevision(released.revision)) {
+        successors.set(id, released.id)
+      }
+    }
+  }
+  for (const node of nodes) {
+    if (!node.existingItemId) continue
+    node.existingItemId =
+      successors.get(node.existingItemId) ?? node.existingItemId
+  }
+  for (const source of sources) {
+    source.itemId = successors.get(source.itemId) ?? source.itemId
+  }
 }
 
 /**

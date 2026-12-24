@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne, not, notInArray, sql } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import {
   catalogEndMismatch,
@@ -23,6 +23,7 @@ import {
   optionConditionSchema,
 } from '@cascadia/commons/types/variants'
 import { db } from '../../db'
+import { notWorkingRevision } from '../../db/filters'
 import {
   branchItems,
   branches,
@@ -64,8 +65,9 @@ import {
   RELATIONSHIP_UPDATED,
   publishDomainEvent,
 } from '../../events'
-import { holdContent } from '../hold-content'
+import { draftsNamed, holdContent } from '../hold-content'
 import { publishStructureEdges, structurePayload } from '../structure-events'
+import { RevisionService } from '../../services/RevisionService'
 import { resolveLineTargets } from '../../services/foreign-drafts'
 import { ThreadCacheService } from '../../services/ThreadCacheService'
 import type { JudgedContent } from '../hold-content'
@@ -129,6 +131,23 @@ function nestedTargets(
     target.inDesignStructure
       ? target.id
       : [],
+  )
+}
+
+/**
+ * The targets of new lines that are drafts, for the write to hold. Resolved to
+ * main's version, one is the current version there; read as anything else, it
+ * was released in between.
+ */
+function draftTargets(
+  targets: Array<PersistedItem | null>,
+): Array<JudgedContent> {
+  return draftsNamed(
+    targets.map((target) =>
+      target && !RevisionService.isBranchRevision(target.revision)
+        ? { ...target, isCurrent: true }
+        : target,
+    ),
   )
 }
 
@@ -1254,6 +1273,27 @@ export class ItemRelationshipService {
     const { sourceItemId, targetItemId, only, userId, tx } = options
     const executor = tx ?? db
 
+    // A line that names a draft moves when the draft is first released
+    // (`services/first-release.ts`). Written, and not only read, so that a
+    // release under way starts over and finds the copy made here, or this
+    // waits for it and copies the line as it left it.
+    const namingDrafts = executor
+      .select({ id: itemRelationships.id })
+      .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
+      .where(
+        and(
+          eq(itemRelationships.sourceId, sourceItemId),
+          not(notWorkingRevision()),
+        ),
+      )
+      .orderBy(itemRelationships.id)
+      .for('no key update', { of: itemRelationships })
+    await executor
+      .update(itemRelationships)
+      .set({ modifiedAt: sql`${itemRelationships.modifiedAt}` })
+      .where(inArray(itemRelationships.id, namingDrafts))
+
     const sourceRelationships = (
       await executor
         .select()
@@ -1539,9 +1579,12 @@ export class ItemRelationshipService {
     let relationship: typeof itemRelationships.$inferSelect
     try {
       relationship = await db.transaction(async (tx) => {
-        await holdContent(tx, judged, {
-          items: nestedTargets([relationshipType, targetItemForEvent]),
-        })
+        // What was judged comes last: a target can be among it, with its branch
+        await holdContent(
+          tx,
+          [...draftTargets([targetItemForEvent]), ...judged],
+          { items: nestedTargets([relationshipType, targetItemForEvent]) },
+        )
         const inserted = takeFirst(
           await tx
             .insert(itemRelationships)
@@ -1868,7 +1911,11 @@ export class ItemRelationshipService {
     let inserted: Array<typeof itemRelationships.$inferSelect>
     try {
       inserted = await db.transaction(async (tx) => {
-        await holdContent(tx, judged, { items: nestedTargets(...ends) })
+        await holdContent(
+          tx,
+          [...draftTargets(ends.map(([, target]) => target)), ...judged],
+          { items: nestedTargets(...ends) },
+        )
         const cleared: Array<typeof itemRelationships.$inferSelect> = []
         if (options?.replaceExisting) {
           const typesBySource = new Map<string, Set<string>>()

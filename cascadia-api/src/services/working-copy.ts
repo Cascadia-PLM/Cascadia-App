@@ -43,14 +43,17 @@ import { isBranchProtectionExempt } from '../items/branch-protection'
 import { LifecycleService } from './LifecycleService'
 import { RevisionService } from './RevisionService'
 import { releaseBranchLocks } from './checkout-locks'
+import { followDrafts } from './first-release'
 import { linesOf } from './item-structure'
 import { planLineMerge } from './line-merge'
 import { pointLinesAtMain } from './line-targets'
+import { mainVersions } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 
 type ItemRow = typeof items.$inferSelect
 type FileRow = typeof vaultFiles.$inferSelect
+type AnnotationRow = typeof vaultFileAnnotations.$inferSelect
 type BranchItemRow = typeof branchItems.$inferSelect
 
 /** Values per query, well under Postgres's 65,535 bind parameters. */
@@ -154,8 +157,11 @@ export async function freeWorkingRevision(
   }
 }
 
-/** What a file row says, whichever version of the item it hangs under. */
-const fileFacts = (file: FileRow): string =>
+/**
+ * What a file row says, the marks people put on it included, whichever version
+ * of the item it hangs under.
+ */
+const fileFacts = (file: FileRow, marks: Array<AnnotationRow>): string =>
   JSON.stringify([
     // A copy shares its original's path, and every write of bytes gets a new one
     file.storagePath,
@@ -166,6 +172,13 @@ const fileFacts = (file: FileRow): string =>
     file.categorySource,
     file.isPrimaryModel ?? false,
     file.isItemThumbnail,
+    marks
+      .filter((mark) => mark.fileId === file.id)
+      // A copy is cut with its original's dates, and an edit moves them
+      .map(({ id: _id, fileId: _fileId, itemId: _itemId, ...mark }) =>
+        JSON.stringify(mark),
+      )
+      .sort(),
   ])
 
 /**
@@ -199,10 +212,20 @@ async function carriesSameFiles(
       ),
     )
   const files = rows.map(({ file }) => file)
+  if (files.length === 0) return true
+  const marks = await (tx ?? db)
+    .select()
+    .from(vaultFileAnnotations)
+    .where(
+      inArray(
+        vaultFileAnnotations.fileId,
+        files.map((file) => file.id),
+      ),
+    )
   const factsOf = (itemId: string) =>
     files
       .filter((file) => file.itemId === itemId)
-      .map(fileFacts)
+      .map((file) => fileFacts(file, marks))
       .sort()
       .join('\n')
   return (
@@ -213,9 +236,9 @@ async function carriesSameFiles(
 
 /**
  * Whether anything else names the copy: a change order's scope, an issue,
- * another design, an item made from it, a remark on one of its files, or a line
- * of an item that is not the branch's own. It is not taken away from under
- * them. The branch's own lines name main's version instead (`pointLinesAtMain`).
+ * another design, an item made from it, or a line of an item that is not the
+ * branch's own. It is not taken away from under them. The branch's own lines
+ * name main's version instead (`pointLinesAtMain`).
  */
 async function isNamedElsewhere(
   itemId: string,
@@ -257,11 +280,6 @@ async function isNamedElsewhere(
       .select({ id: items.id })
       .from(items)
       .where(and(eq(items.usageOf, itemId), ne(items.id, itemId)))
-      .limit(1),
-    client
-      .select({ id: vaultFileAnnotations.id })
-      .from(vaultFileAnnotations)
-      .where(eq(vaultFileAnnotations.itemId, itemId))
       .limit(1),
   ])
   return named.some((rows) => rows.length > 0)
@@ -409,15 +427,35 @@ async function saysTheSame(
 /**
  * Take a copy nobody changed off its branch again: the branch answers with
  * main's row from then on, and nothing holds main any more. Answers whether it
- * did; a copy somebody changed stays.
- *
- * The caller holds the branch row's lock. The copy's own row is locked before
- * it is compared, which waits for whoever is adding a line to it.
+ * did; a copy somebody changed stays. The caller holds the branch row's lock.
  */
 export async function withdrawUntouchedCopy(
   row: BranchItemRow,
   designId: string,
   userId: string,
+  tx: TransactionClient,
+): Promise<boolean> {
+  const successors = new Map<string, string>()
+  if (!(await takeOffBranch(row, designId, userId, successors, tx)))
+    return false
+  await followDrafts(tx, { successors, userId })
+  return true
+}
+
+/**
+ * The part of a withdrawal that is done copy by copy. Whatever else came to
+ * name the copy while it stood, a work order for one, names main's version
+ * with the lines: `successors` collects which that is, for the caller to have
+ * them all followed at once.
+ *
+ * The copy's own row is locked before it is compared, which waits for whoever
+ * is adding a line to it.
+ */
+async function takeOffBranch(
+  row: BranchItemRow,
+  designId: string,
+  userId: string,
+  successors: Map<string, string>,
   tx: TransactionClient,
 ): Promise<boolean> {
   if (!row.currentItemId) return false
@@ -429,7 +467,11 @@ export async function withdrawUntouchedCopy(
   if (!(await untouchedCopies([row], { tx })).has(row.id)) return false
 
   const branch = { id: row.branchId, designId }
-  await pointLinesAtMain({ branch, copy: row, userId, tx })
+  await pointLinesAtMain({ branch, copy: row, sameContent: true, userId, tx })
+  const { itemMasterId, currentItemId, baseItemId } = row
+  const onMain = await mainVersions(designId, [itemMasterId], tx)
+  const successor = onMain.get(itemMasterId)?.id ?? baseItemId
+  if (successor) successors.set(currentItemId, successor)
   await removeFilesOnSharedRows(row.branchId, userId, tx, row.itemMasterId)
   await tx.delete(branchItems).where(eq(branchItems.id, row.id))
   await retireRow(row.currentItemId, userId, tx)
@@ -460,6 +502,7 @@ export async function withdrawUnneededCopies(
           .orderBy(asc(branchItems.id))
           .for('update')
         const unneeded = await untouchedCopies(rows, { tx, unneeded: true })
+        const successors = new Map<string, string>()
         for (const row of rows) {
           if (!unneeded.has(row.id)) continue
           const { itemMasterId } = row
@@ -468,8 +511,9 @@ export async function withdrawUnneededCopies(
             { ...branch, itemMasterIds: [itemMasterId] },
             'checked_in',
           )
-          await withdrawUntouchedCopy(row, branch.designId, userId, tx)
+          await takeOffBranch(row, branch.designId, userId, successors, tx)
         }
+        await followDrafts(tx, { successors, userId })
       }),
     3,
     ['40001', '40P01'],

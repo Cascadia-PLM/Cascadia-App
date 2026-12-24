@@ -41,6 +41,7 @@ import {
   itemRelationships,
   items,
   programMembers,
+  vaultFileAnnotations,
   vaultFiles,
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
@@ -193,6 +194,45 @@ async function attach(
       .returning({ id: vaultFiles.id }),
   )
   return id
+}
+
+/** A remark a colleague drew on a file some days ago. */
+async function remarkOn(fileId: string, contents: string): Promise<void> {
+  const { user } = await insertTestUserWithRole(testDb.db, 'User')
+  const { itemId } = takeFirst(
+    await testDb.db
+      .select({ itemId: vaultFiles.itemId })
+      .from(vaultFiles)
+      .where(eq(vaultFiles.id, fileId)),
+  )
+  const drawn = new Date('2026-03-02T08:30:00.000Z')
+  await testDb.db.insert(vaultFileAnnotations).values({
+    fileId,
+    itemId,
+    pageNumber: 1,
+    kind: 'note',
+    geometry: { x: 0.25, y: 0.5 },
+    color: '#f59e0b',
+    contents,
+    authorId: user.id,
+    createdAt: drawn,
+    updatedAt: drawn,
+  })
+}
+
+/** The remarks on the files of one version, by file, in every word of them. */
+async function remarksOf(itemId: string) {
+  const rows = await testDb.db
+    .select({ file: vaultFiles.originalFileName, remark: vaultFileAnnotations })
+    .from(vaultFileAnnotations)
+    .innerJoin(vaultFiles, eq(vaultFiles.id, vaultFileAnnotations.fileId))
+    .where(eq(vaultFiles.itemId, itemId))
+    .orderBy(asc(vaultFileAnnotations.contents))
+  return rows.map(({ file, remark }) => {
+    expect(remark.itemId).toBe(itemId)
+    const { id: _id, fileId: _fileId, itemId: _itemId, ...said } = remark
+    return { file, ...said }
+  })
 }
 
 /** A checkout as databases hold them from before a draft got a copy. */
@@ -402,7 +442,10 @@ describe('a cancelled checkout', () => {
 
   beforeEach(async () => {
     await draftAssembly()
-    await attach(s.item('ASM').id, 'drawing.pdf', null)
+    await remarkOn(
+      await attach(s.item('ASM').id, 'drawing.pdf', null),
+      'Too thin',
+    )
     order = await s.order('First')
     await s.lock(order, 'ASM')
   })
@@ -428,6 +471,14 @@ describe('a cancelled checkout', () => {
     expect(await nameOf(await onMain('ASM'))).toBe('Renamed on main')
   })
 
+  const drawingOnTheOrder = async () =>
+    takeFirst(
+      await testDb.db
+        .select({ id: vaultFiles.id })
+        .from(vaultFiles)
+        .where(eq(vaultFiles.itemId, await s.on(order, 'ASM'))),
+    ).id
+
   const changes: Array<[string, () => Promise<unknown>]> = [
     ['a field', () => s.edit(order, 'ASM', { name: 'Renamed' })],
     ['a new line', () => addLine(order, 'ASM', 'NUT', '1')],
@@ -447,6 +498,25 @@ describe('a cancelled checkout', () => {
           .update(vaultFiles)
           .set({ deletedAt: new Date() })
           .where(eq(vaultFiles.itemId, await s.on(order, 'ASM'))),
+    ],
+    [
+      'a remark on a file',
+      async () => remarkOn(await drawingOnTheOrder(), 'Round this corner'),
+    ],
+    [
+      'a remark put in other words',
+      async () =>
+        testDb.db
+          .update(vaultFileAnnotations)
+          .set({ contents: 'Thick enough', updatedAt: new Date() })
+          .where(eq(vaultFileAnnotations.fileId, await drawingOnTheOrder())),
+    ],
+    [
+      'a remark taken away',
+      async () =>
+        testDb.db
+          .delete(vaultFileAnnotations)
+          .where(eq(vaultFileAnnotations.fileId, await drawingOnTheOrder())),
     ],
     [
       'a line of another item that names it',
@@ -861,6 +931,37 @@ describe('files attached on a branch to a row main holds', () => {
     await s.release(order)
 
     expect(await filesOnMain('ASM')).toEqual(['note.txt'])
+  })
+})
+
+describe('the remarks on a draft’s files', () => {
+  it('go with it to its first release, and stay with that revision', async () => {
+    await draftAssembly()
+    await remarkOn(
+      await attach(s.item('ASM').id, 'drawing.pdf', null),
+      'Too thin',
+    )
+    const drawn = await remarksOf(s.item('ASM').id)
+    expect(drawn).toHaveLength(1)
+
+    const order = await s.order('First')
+    await s.lock(order, 'ASM')
+    const copy = await s.on(order, 'ASM')
+    expect(await remarksOf(copy)).toEqual(drawn)
+    // And main's draft, which others go on looking at, has them still
+    expect(await remarksOf(s.item('ASM').id)).toEqual(drawn)
+
+    await s.edit(order, 'ASM', { name: 'Edited' })
+    await s.release(order)
+    const released = await onMain('ASM')
+    expect(await remarksOf(released)).toEqual(drawn)
+
+    // The review of that revision is over: the next begins with clean files
+    const next = await s.order('Next')
+    await s.lock(next, 'ASM')
+    await s.edit(next, 'ASM', { name: 'Edited again' })
+    expect(await remarksOf(await s.on(next, 'ASM'))).toEqual([])
+    expect(await remarksOf(released)).toEqual(drawn)
   })
 })
 

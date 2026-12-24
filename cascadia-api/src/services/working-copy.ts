@@ -51,6 +51,7 @@ import type { TransactionClient } from '../db'
 
 type ItemRow = typeof items.$inferSelect
 type FileRow = typeof vaultFiles.$inferSelect
+type AnnotationRow = typeof vaultFileAnnotations.$inferSelect
 type BranchItemRow = typeof branchItems.$inferSelect
 
 /** Values per query, well under Postgres's 65,535 bind parameters. */
@@ -154,8 +155,11 @@ export async function freeWorkingRevision(
   }
 }
 
-/** What a file row says, whichever version of the item it hangs under. */
-const fileFacts = (file: FileRow): string =>
+/**
+ * What a file row says, the marks people put on it included, whichever version
+ * of the item it hangs under.
+ */
+const fileFacts = (file: FileRow, marks: Array<AnnotationRow>): string =>
   JSON.stringify([
     // A copy shares its original's path, and every write of bytes gets a new one
     file.storagePath,
@@ -166,6 +170,13 @@ const fileFacts = (file: FileRow): string =>
     file.categorySource,
     file.isPrimaryModel ?? false,
     file.isItemThumbnail,
+    marks
+      .filter((mark) => mark.fileId === file.id)
+      // A copy is cut with its original's dates, and an edit moves them
+      .map(({ id: _id, fileId: _fileId, itemId: _itemId, ...mark }) =>
+        JSON.stringify(mark),
+      )
+      .sort(),
   ])
 
 /**
@@ -199,10 +210,20 @@ async function carriesSameFiles(
       ),
     )
   const files = rows.map(({ file }) => file)
+  if (files.length === 0) return true
+  const marks = await (tx ?? db)
+    .select()
+    .from(vaultFileAnnotations)
+    .where(
+      inArray(
+        vaultFileAnnotations.fileId,
+        files.map((file) => file.id),
+      ),
+    )
   const factsOf = (itemId: string) =>
     files
       .filter((file) => file.itemId === itemId)
-      .map(fileFacts)
+      .map((file) => fileFacts(file, marks))
       .sort()
       .join('\n')
   return (
@@ -213,9 +234,9 @@ async function carriesSameFiles(
 
 /**
  * Whether anything else names the copy: a change order's scope, an issue,
- * another design, an item made from it, a remark on one of its files, or a line
- * of an item that is not the branch's own. It is not taken away from under
- * them. The branch's own lines name main's version instead (`pointLinesAtMain`).
+ * another design, an item made from it, or a line of an item that is not the
+ * branch's own. It is not taken away from under them. The branch's own lines
+ * name main's version instead (`pointLinesAtMain`).
  */
 async function isNamedElsewhere(
   itemId: string,
@@ -257,11 +278,6 @@ async function isNamedElsewhere(
       .select({ id: items.id })
       .from(items)
       .where(and(eq(items.usageOf, itemId), ne(items.id, itemId)))
-      .limit(1),
-    client
-      .select({ id: vaultFileAnnotations.id })
-      .from(vaultFileAnnotations)
-      .where(eq(vaultFileAnnotations.itemId, itemId))
       .limit(1),
   ])
   return named.some((rows) => rows.length > 0)

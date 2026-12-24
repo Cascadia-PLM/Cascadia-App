@@ -64,6 +64,7 @@ import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
 import { holdContent } from '../../items/hold-content'
 import { changesInPlace } from '../../services/version-taken'
+import { copyAnnotationsForRows } from './file-annotation-copy'
 import { copyFileStructuresForRows } from './file-structure-copy'
 import {
   fileKey,
@@ -1661,6 +1662,8 @@ export class FileService {
       oldToNew: copyOfSource,
       tx: client,
     })
+
+    await copyAnnotationsForRows({ copies: newIds, targetItemId, tx: client })
 
     return sourceFiles.length
   }

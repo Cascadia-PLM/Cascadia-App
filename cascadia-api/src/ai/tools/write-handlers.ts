@@ -66,6 +66,7 @@ import {
   requireItemAccess,
   requireItemsAccess,
 } from '@/auth/access'
+import { requireNamedReach } from '@/auth/item-body-gates'
 import { LifecycleInstanceService } from '@/lifecycles/LifecycleInstanceService'
 
 // ============================================================================
@@ -482,6 +483,8 @@ async function createItemHandlerImpl(
     if (input.changeOrderId) {
       await requireChangeOrderAccess(context.userId, input.changeOrderId)
     }
+    // And for what else the input names, a module's own fields included
+    await requireNamedReach(context.userId, input.itemType, input)
 
     // Step 2: Check whether main takes the new item directly
     if (designId && !input.changeOrderId) {
@@ -646,6 +649,7 @@ async function updateItemHandlerImpl(
     if (input.changeOrderId) {
       await requireChangeOrderAccess(context.userId, input.changeOrderId)
     }
+    await requireNamedReach(context.userId, item.itemType, input, item)
 
     // Step 2: Check if the item needs a change order to be edited — asked of
     // the same policy the update will run into, so the two cannot disagree. A

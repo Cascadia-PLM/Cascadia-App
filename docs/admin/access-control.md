@@ -313,6 +313,33 @@ In a batch each item is judged for itself: a refused item is one entry in
 `errors` that says access was denied and nothing else about it, and the rest of
 the batch goes on.
 
+### Ids an item carries
+
+Several items carry the id of something else: the part a work order builds, the
+program and the designs of an issue, a requirement's parent, a document's file,
+the definition a usage copy stands for. Whoever writes such an id has to be able
+to open what it names, whether the item is created or edited, one at a time, in
+a batch, from a sheet or by the assistant. Only a new id is asked about. One the
+item already carries, sent back with the rest of the form, is no new claim: an
+issue that two programs share stays editable for a member of either.
+
+`cascadia-api/src/auth/item-body-gates.ts` is the one place that decides it. A
+module package adds the fields of its own types with `registerItemBodyGate`
+([Adding Item Types](../development/adding-item-types.md#step-6-add-api-schemas)).
+Two ids are refused outright, because only the server sets them: the source and
+build output of a new software item (`manifestId`, `draftManifestId`,
+`buildArtifactFileId`), and the marker the design engine leaves on what it made.
+
+A batch create and a sheet import are checked whole when the request is made,
+and one id the caller cannot open refuses all of it. A batch update judges each
+row for itself.
+
+An id that is stored already may name something its reader cannot open, when
+somebody with access to both sides wrote it. The reader is then shown nothing in
+its place: no parent on a requirement, no value in a parametric block. Where
+something was left out of a list or of what a request did, the answer says so
+with `hasRestricted`, and never what or how many.
+
 Checking an item out, checking it in and cancelling a checkout need the role
 permission to `update` that item's type, as saving it does. So do a rebase and a
 pull from main.

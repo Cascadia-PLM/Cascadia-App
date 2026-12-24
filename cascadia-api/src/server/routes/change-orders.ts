@@ -55,6 +55,10 @@ import {
   resolveChangeOrderDesignScope,
 } from '@/auth/access'
 import {
+  requireNamedReach,
+  requireNamedReachOnItem,
+} from '@/auth/item-body-gates'
+import {
   changeOrderUpdateSchema,
   stateApproverInputSchema,
   workflowStateSchema,
@@ -369,6 +373,8 @@ app.post(
           })
         }
 
+        await requireNamedReach(user.id, 'ChangeOrder', data)
+
         // Designs, branches and the running workflow are all part of the
         // creation; a failure in any of them leaves no change order behind
         const changeOrder = await ChangeOrderService.create(
@@ -425,6 +431,7 @@ app.put(
           requireChangeOrderAccess(user.id, params.id),
       },
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         // The schema permits `null` where the column is nullable, which the
         // ChangeOrder interface spells as an absent optional. `ItemService`
         // and the type handler both read null as "clear the column".

@@ -35,6 +35,7 @@ import {
 } from '@/components/vault'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
+import { useMainRowOfItem } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -177,8 +178,10 @@ export function DocumentDetail({
   })
 
   // The document as it stood at the selected version context. Viewing `main`
-  // addresses nothing, so the query stays disabled and the caller's copy is
-  // shown — the rule every detail page follows.
+  // asks nothing here: the page is on main's own row, which the hook sees to.
+  const isLeavingCopy = useMainRowOfItem(document, context, {
+    stay: isEditing || isSubmitting,
+  })
   const { data: versionAtContext, isFetching: isLoadingVersion } = useQuery(
     itemAtContextQuery<Document>(
       document.id ?? '',
@@ -443,7 +446,11 @@ export function DocumentDetail({
   const editButton = (
     <Button
       onClick={handleEdit}
-      disabled={(!isEditable && !needsCheckout) || editLock.lockedByOther}
+      disabled={
+        isLeavingCopy ||
+        (!isEditable && !needsCheckout) ||
+        editLock.lockedByOther
+      }
     >
       {needsCheckout ? (
         <GitBranch className="h-4 w-4 mr-2" />

@@ -48,7 +48,8 @@ import type { BaseItem } from '@/items/types/base'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { DesignService } from '@/services/DesignService'
-import { ConflictError } from '@/errors'
+import { CheckoutService } from '@/services/CheckoutService'
+import { AppError, ConflictError } from '@/errors'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import {
@@ -1399,6 +1400,47 @@ describe('MaterializationService', () => {
         (await ChangeOrderService.getChangeOrderDesigns(result.ecoId!))[0]!
           .branchId,
       )
+    })
+
+    it('a resumed run puts no file on an item somebody else has checked out since', async () => {
+      const design = await DesignService.create(
+        {
+          programId,
+          name: 'Held Between Runs',
+          code: `HBR-${Date.now()}`,
+          designType: 'Engineering',
+        },
+        user.id,
+      )
+      const { session, part } = await createSessionWithGeometry(design.id)
+      const spy = vi
+        .spyOn(DesignSessionFileService, 'attachToItems')
+        .mockRejectedValueOnce(new Error('injected failure'))
+      await expect(
+        MaterializationService.execute(session, actor),
+      ).rejects.toThrow('injected failure')
+      spy.mockRestore()
+      const failed = (await DesignSessionService.getById(session.id))!
+      const created = await ItemService.findById(
+        failed.materializationJournal!.items['part-1']!.itemId,
+      )
+      const { user: other } = await insertTestUserWithRole(
+        testDb.db,
+        'Power User',
+      )
+      await CheckoutService.checkout(
+        {
+          itemMasterId: created!.masterId,
+          branchId: (await BranchService.getMainBranch(design.id))!.id,
+        },
+        other.id,
+      )
+
+      await expect(
+        MaterializationService.execute(failed, actor),
+      ).rejects.toThrow(AppError)
+
+      expect(await vaultRowsAt(part.storagePath)).toEqual([])
     })
 
     it('a resumed run attaches only what the failed run had not', async () => {

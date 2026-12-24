@@ -119,7 +119,10 @@ import type {
   ImpactReport,
   Risk,
 } from '@cascadia/commons/items/types/change-order'
-import type { BaseItem } from '@cascadia/commons/items/types/base'
+import type {
+  BaseItem,
+  PersistedItem,
+} from '@cascadia/commons/items/types/base'
 import type {
   FinalKind,
   LifecycleInstance,
@@ -524,7 +527,8 @@ export class ChangeOrderService {
       let workingCopyId: string | null = null
       let changeOrderDesign: typeof changeOrderDesigns.$inferSelect | null =
         null
-      let affectedItem: Awaited<ReturnType<typeof ItemService.findById>> = null
+      let named: PersistedItem | null = null
+      let affectedItem: PersistedItem | null = null
       // Target state and revision are resolved from the item's lifecycle below,
       // never taken from the caller. They used to be accepted from the request
       // body, which is how a browser-side revision guess ('[' for an item at
@@ -536,27 +540,25 @@ export class ChangeOrderService {
       // If we have an affectedItemId, check if the item belongs to a design
       // and auto-create the changeOrderDesigns record
       if (item.affectedItemId) {
-        affectedItem = await ItemService.findById(item.affectedItemId, tx)
+        named = await ItemService.findById(item.affectedItemId, tx)
 
-        if (affectedItem?.masterId) {
+        if (named?.masterId) {
           const duplicate = await this.findExistingAffectedItem(
             changeOrderId,
-            affectedItem.masterId,
+            named.masterId,
             tx,
           )
           if (duplicate) {
             throw new ValidationError(
-              `${affectedItem.itemNumber} is already an affected item of this change order. Remove it first to change its action.`,
+              `${named.itemNumber} is already an affected item of this change order. Remove it first to change its action.`,
             )
           }
           // A change order releases what is on its list, so what another
           // change order or a workspace has not finished cannot be on it
-          await assertNoForeignDraft(
-            [affectedItem],
-            new Set([changeOrderId]),
-            tx,
-          )
+          await assertNoForeignDraft([named], new Set([changeOrderId]), tx)
         }
+        affectedItem =
+          named && (await this.versionToList(changeOrderId, named, tx))
 
         // Validate that the change action is valid for this item's current
         // state, and that this ECO's Driving lifecycle is an authorized driver
@@ -597,13 +599,13 @@ export class ChangeOrderService {
           // they would be associated (an ECO branch created on each) and the
           // ECO's baseline stamped onto them, even though they have no affected
           // items in this ECO. Revise/obsolete/promote still propagate.
-          if (affectedItem.id && item.changeAction !== 'release') {
+          if (named?.id && item.changeAction !== 'release') {
             await this.associateRelatedDesigns(
               changeOrderId,
               {
-                id: affectedItem.id,
-                designId: affectedItem.designId ?? null,
-                usageOf: affectedItem.usageOf ?? null,
+                id: named.id,
+                designId: named.designId ?? null,
+                usageOf: named.usageOf ?? null,
               },
               mayLink,
               userId,
@@ -668,7 +670,7 @@ export class ChangeOrderService {
             .insert(changeOrderAffectedItems)
             .values({
               changeOrderId,
-              affectedItemId: item.affectedItemId || null,
+              affectedItemId: affectedItem?.id ?? (item.affectedItemId || null),
               affectedItemMasterId:
                 affectedItem?.masterId ?? item.affectedItemMasterId ?? null,
               changeAction: item.changeAction,
@@ -1270,6 +1272,42 @@ export class ChangeOrderService {
   }
 
   /**
+   * The version of an item that adding it to this change order is about.
+   *
+   * Of an item that has not been released before, that is the version the
+   * change order's own open branch holds, if it holds one: approved there, it
+   * can be released from there, while main's row is the draft it was. Whoever
+   * adds it may name either, and a search finds main's.
+   *
+   * An item with a revision is judged as it is on main, where a revise starts.
+   */
+  private static async versionToList(
+    changeOrderId: string,
+    named: PersistedItem,
+    tx?: TransactionClient,
+  ): Promise<PersistedItem> {
+    if (!RevisionService.isWorkingRevision(named.revision)) {
+      return named
+    }
+    const own = await (tx ?? db)
+      .select({ itemId: branchItems.currentItemId })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .where(
+        and(
+          eq(branches.changeOrderItemId, changeOrderId),
+          eq(branches.isArchived, false),
+          eq(branchItems.itemMasterId, named.masterId),
+          inArray(branchItems.changeType, ['added', 'modified']),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.at(0)?.itemId)
+    if (!own || own === named.id) return named
+    return (await ItemService.findById(own, tx)) ?? named
+  }
+
+  /**
    * Which change action an item's current state implies.
    *
    * A state already carrying a released version is a revision; anything the
@@ -1331,8 +1369,9 @@ export class ChangeOrderService {
     const results: Array<ChangeActionOptions> = []
 
     for (const itemId of itemIds) {
-      const item = await ItemService.findById(itemId)
-      if (!item) continue
+      const named = await ItemService.findById(itemId)
+      if (!named) continue
+      const item = await this.versionToList(changeOrderId, named)
 
       const base = {
         itemId,
@@ -1352,8 +1391,8 @@ export class ChangeOrderService {
       }
 
       const foreign = (
-        await findForeignDrafts([item], new Set([changeOrderId]))
-      ).get(item.id)
+        await findForeignDrafts([named], new Set([changeOrderId]))
+      ).get(named.id)
       if (foreign) {
         results.push({
           ...base,
@@ -4085,13 +4124,11 @@ export class ChangeOrderService {
     // and only failed much later, at merge, after the ECO had been through
     // review. Whether the lifecycle allows the action — and whether this
     // change order's workflow may drive it — is the intake's check, below.
-    const inferredAction = await this.inferChangeAction(
-      item.itemType,
-      item.state,
-    )
+    const { state } = await this.versionToList(changeOrderId, item)
+    const inferredAction = await this.inferChangeAction(item.itemType, state)
     if (!inferredAction) {
       throw new ValidationError(
-        `Cannot add ${item.itemNumber} to this change order: no release or revise action is configured for ${item.itemType} items in "${item.state}" state`,
+        `Cannot add ${item.itemNumber} to this change order: no release or revise action is configured for ${item.itemType} items in "${state}" state`,
       )
     }
 

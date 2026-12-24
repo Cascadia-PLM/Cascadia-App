@@ -153,8 +153,7 @@ describe('a requirement that has not been released yet', () => {
     },
   )
 
-  /** Approve the order's version and list it, as somebody does who means it. */
-  async function approveOnOrder(): Promise<void> {
+  async function approve(): Promise<void> {
     for (const toState of ['Proposed', 'Approved']) {
       await LifecycleInstanceService.transitionFreeItem(
         await s.on(order, 'LOAD'),
@@ -162,12 +161,14 @@ describe('a requirement that has not been released yet', () => {
         s.user.id,
       )
     }
-    await ChangeOrderService.addAffectedItem(
+  }
+
+  const list = (itemId: string) =>
+    ChangeOrderService.addAffectedItem(
       order.id,
-      { affectedItemId: await s.on(order, 'LOAD'), changeAction: 'release' },
+      { affectedItemId: itemId, changeAction: 'release' },
       s.user.id,
     )
-  }
 
   describe('and whose verification is waived on main meanwhile', () => {
     /** The fields main and the order are said to have both changed. */
@@ -187,7 +188,8 @@ describe('a requirement that has not been released yet', () => {
 
     it('is no conflict with what the order changed', async () => {
       await s.edit(order, 'LOAD', { name: 'Load of the order' })
-      await approveOnOrder()
+      await approve()
+      await list(await s.on(order, 'LOAD'))
       await waive()
 
       expect(await contested()).toEqual([])
@@ -226,13 +228,62 @@ describe('a requirement that has not been released yet', () => {
     })
   })
 
-  it('is released from the change order it was approved on', async () => {
-    await approveOnOrder()
-    await ChangeOrderService.assertReleaseGates(order.id)
-    await s.release(order)
-    expect(await ItemService.findById(await s.onMain('LOAD'))).toMatchObject({
-      state: 'Released',
-      revision: 'A',
+  describe('and is approved on the change order', () => {
+    const NAMED = [
+      ['the version of the order', () => s.on(order, 'LOAD')],
+      ['the draft on main', () => Promise.resolve(s.item('LOAD').id)],
+    ] as const
+
+    it.each(NAMED)(
+      'is listed and released as it is there, by naming %s',
+      async (_which, rowNamed) => {
+        await approve()
+        const named = await rowNamed()
+
+        const [offered] = await ChangeOrderService.getChangeActionOptions(
+          order.id,
+          [named],
+        )
+        expect(offered).toMatchObject({
+          itemId: named,
+          currentState: 'Approved',
+          defaultAction: 'release',
+        })
+        expect(await list(named)).toMatchObject({
+          affectedItemId: await s.on(order, 'LOAD'),
+          currentState: 'Approved',
+        })
+        await expect(list(named)).rejects.toBeInstanceOf(ValidationError)
+
+        await ChangeOrderService.assertReleaseGates(order.id)
+        await s.release(order)
+        expect(
+          await ItemService.findById(await s.onMain('LOAD')),
+        ).toMatchObject({ state: 'Released', revision: 'A' })
+      },
+    )
+
+    it.each(NAMED)(
+      'can be opened there again, by naming %s',
+      async (_which, rowNamed) => {
+        await approve()
+        const { branchItem } = await ChangeOrderService.checkoutItem(
+          order.id,
+          await rowNamed(),
+          s.user.id,
+        )
+        expect(branchItem.currentItemId).toBe(await s.on(order, 'LOAD'))
+      },
+    )
+
+    it('is not offered to a change order that does not hold it', async () => {
+      await approve()
+      const other = await s.order('Other')
+      const [offered] = await ChangeOrderService.getChangeActionOptions(
+        other.id,
+        [s.item('LOAD').id],
+      )
+      expect(offered).toMatchObject({ currentState: 'Draft', actions: [] })
     })
   })
 })

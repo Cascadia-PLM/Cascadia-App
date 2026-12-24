@@ -442,6 +442,7 @@ Requires user confirmation before creating.`,
     changeOrderId: z.string().optional(),
     branchIds: z.array(z.string()).optional(),
     affectedItemsAdded: z.number().optional(),
+    hasRestricted: z.boolean().optional(),
   }),
 })
 

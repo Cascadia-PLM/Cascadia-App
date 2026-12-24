@@ -314,7 +314,9 @@ item's lifecycle. `GET`-equivalent preview of the same resolution is available a
 
 3. **Design association**: If the item belongs to a design, `ensureDesignAssociation()` creates the change-order branch (or reuses an existing one).
 
-4. **Cross-design association**: `associateRelatedDesigns()` finds all other designs that contain usage copies of the same definition item and creates `change_order_designs` records for them. This ensures cross-design impact is visible.
+4. **Cross-design association**: `associateRelatedDesigns()` finds the other designs that contain usage copies of the same definition item and creates `change_order_designs` records for them, so the change order shows in those designs. Not for a `release`.
+   - Submitting, releasing or cancelling takes access to every linked design, and nobody named these. So one is linked only when the person adding the item and the creator of the change order can both open it. When some were left out, the answer carries `hasRestricted: true` and the dialog says so, without naming them.
+   - A design that was left out gets no change-order branch, no commit that registers the change order and no baseline at the release, and its members do not see the change order. The release itself is the same: it changes no usage copy. A copy goes on naming the version of the definition it was made from, in a linked design as in any other.
 
 5. **Working copy creation** (for `revise` action on Released items):
    - Creates a new `items` row with `state = 'Draft'`, `revision = -{branchId8}` (placeholder).
@@ -521,6 +523,8 @@ Key properties:
 1. If the affected item is a usage copy (`usageOf` is set), the definition is the `usageOf` target.
 2. If the affected item is a definition (no `usageOf`), look for all items with `usageOf = item.id`.
 3. Group impacted items by their design, excluding the change order's own designs.
+
+The report is one per change order and holds every design. Each reader is shown the ones they can open; `hasRestricted` says that there are others.
 
 The result includes relationship types: `bom_where_used`, `definition_instance`, `definition_source`, `usage_cousin`, `cross_design_ref`.
 

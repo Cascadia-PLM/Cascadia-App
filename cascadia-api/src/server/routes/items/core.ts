@@ -51,6 +51,7 @@ import { assertNoUnknownKeys, rejectUnknownKeys } from '@/api/strict-body'
 import { prepareItemCreate } from '@/items/create-preparers'
 import { ItemTypeRegistry } from '@/items/registry'
 import { requireDesignAccess, requireItemAccess } from '@/auth/access'
+import { requireNamedReach } from '@/auth/item-body-gates'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { db } from '@/db'
 import { accessScopeCondition, notDeleted } from '@/db/filters'
@@ -1005,6 +1006,10 @@ app.post(
         // land in, not one the caller supplied.
         await prepareItemCreate(itemType, itemData)
 
+        // Whatever the body names, the caller has to be able to open. The
+        // design is asked about below, on the path that decides which.
+        await requireNamedReach(user.id, itemType, itemData)
+
         // If branchId provided, create on that branch
         if (branchId) {
           // Get branch to check access
@@ -1293,24 +1298,12 @@ app.put(
           unknown
         > & { commitMessage?: string }
 
-        // A program is an authorization boundary, not an ordinary column:
-        // moving a row into a program publishes it to that program's members.
-        // The `requireItemAccess` above answered for where the row sits now,
-        // so the destination needs its own check — the rule
-        // `PUT /api/v1/work-orders/:id` already applies on its own route, and
-        // this is the generic route it never reached. Two types' update
-        // schemas carry the field (Issue and WorkOrder), and this covers both
-        // rather than either one twice. Clearing it is not gated: that only
-        // narrows the row's reach, to cross-program authority.
-        if (
-          typeof changes.programId === 'string' &&
-          !(await AccessControlService.canAccessProgram(
-            user.id,
-            changes.programId,
-          ))
-        ) {
-          throw new PermissionDeniedError('program items', 'update')
-        }
+        // The `requireItemAccess` above answered for where the row sits now.
+        // What the body newly names needs its own check: a program publishes
+        // the row to its members, and an item, a design or a file is read
+        // back from the id. Clearing one is not gated, nor is an id the row
+        // already carries.
+        await requireNamedReach(user.id, item.itemType, changes, item)
 
         // If no branchId, use legacy update
         if (!branchId) {

@@ -292,7 +292,7 @@ The materialization result is persisted in `artifacts.materializationResult`: th
 
 `POST /sessions/:id/materialize` is refused unless the session is at the `materialization` stage: run earlier it would commit whatever geometry happened to be finished and end the session there.
 
-A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file. The checks above are made again for the run that resumes.
+A run that fails part-way is resumable. Each completed step is journaled on the session, and the file attachment records itself on each staged row, so running it again creates no second item, edge or vault file. An item that the crash kept out of the journal is found by the marker it was created with (`materializationKey` in its attributes), and taken on only when it stands in the design the run fills; the ECO, only when it is linked to that design. No client can set the marker. The checks above are made again for the run that resumes.
 
 **When a session cannot be finished.** A session keeps the design it was started for; it cannot be pointed at another one. What helps depends on what stands in the way:
 

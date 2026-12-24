@@ -4683,6 +4683,7 @@
         ]
       },
       "post": {
+        "description": "Also links the designs that hold usage copies of an item that is not a first release, as far as the caller and the creator of the change order may open them. `hasRestricted` says that others were left out.",
         "operationId": "postApiV1ChangeOrdersByIdAffectedItems",
         "parameters": [
           {
@@ -39485,6 +39486,7 @@
     },
     "/api/v1/work-orders/{id}/instructions/populate": {
       "post": {
+        "description": "Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.",
         "operationId": "postApiV1WorkOrdersByIdInstructionsPopulate",
         "parameters": [
           {

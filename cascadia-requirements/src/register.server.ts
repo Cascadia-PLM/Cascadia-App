@@ -11,6 +11,8 @@ import testCases from '@/server/routes/test-cases'
 import testPlans from '@/server/routes/test-plans'
 import { registerRoutes } from '@/api/route-registry'
 import { registerItemUpdateSchema } from '@/api/schemas'
+import { requireItemsAccess } from '@/auth/access'
+import { registerItemBodyGate } from '@/auth/item-body-gates'
 import { registerDefaultLifecycle } from '@/items/default-lifecycles'
 import { JobTypeRegistry } from '@/jobs/registry'
 import { importRequirementsConfig } from '@/jobs/definitions/import-requirements'
@@ -54,6 +56,13 @@ export function registerRequirementsData(): void {
   registerItemUpdateSchema('Requirement', requirementUpdateSchema)
   registerItemUpdateSchema('TestPlan', testPlanUpdateSchema)
   registerItemUpdateSchema('TestCase', testCaseUpdateSchema)
+  // What these items name: a requirement its parent, a test case its plan.
+  registerItemBodyGate('Requirement', {
+    names: { parentRequirementId: requireItemsAccess },
+  })
+  registerItemBodyGate('TestCase', {
+    names: { testPlanId: requireItemsAccess },
+  })
   for (const { lifecycle, link } of REQUIREMENTS_LIFECYCLES) {
     registerDefaultLifecycle(lifecycle, link)
   }

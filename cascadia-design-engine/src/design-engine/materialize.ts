@@ -33,7 +33,7 @@
  * decided before the first write; see `materialize-access.ts`.
  */
 
-import { and, asc, eq, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import {
   authorizeMaterialization,
   resolveReusedPart,
@@ -50,6 +50,7 @@ import { buildOperations, involvedTempIds } from './work-instructions/blocks'
 import { instructionContentWriter } from './work-instructions/content-writer'
 import { activeRequirements } from './types'
 import { reconcileVariant } from './variant'
+import type { ItemBody } from '@/auth/item-body-gates'
 import type { BaseItem } from '@/items/types/base'
 import type { EditContext, ItemRow } from '@/services/system-edit'
 import type { DesignSession } from './session-service'
@@ -91,7 +92,7 @@ import { cadConverterModeFromEnv } from '@/jobs/definitions/conversion/mode'
 import { serviceLogger } from '@/logging/logger'
 import { db } from '@/db'
 // Aliased: `preview()` builds a local `items` array of its own.
-import { items as itemsTable } from '@/db/schema'
+import { changeOrderDesigns, items as itemsTable } from '@/db/schema'
 import { notDeleted } from '@/db/filters'
 
 /**
@@ -114,6 +115,26 @@ const CHANGE_ORDER_TEMP_ID = '__eco__'
  */
 const MATERIALIZATION_CHANGE_TYPE = 'ECO'
 
+/**
+ * The marker is this service's word that it made an item, so nobody else may
+ * give it: an item that would carry a new one is refused, whoever sends it.
+ * One that is there already comes back with every save of the form.
+ */
+export function refuseForeignMarker({ changes, stored }: ItemBody): void {
+  const sent = markerOf(changes)
+  if (sent !== undefined && sent !== markerOf(stored)) {
+    throw new ValidationError('This attribute is set by the design engine', [
+      { field: 'attributes', message: `"${MATERIALIZATION_KEY}" is reserved` },
+    ])
+  }
+}
+
+function markerOf(item: Record<string, unknown> | undefined): unknown {
+  return (item?.attributes as Record<string, unknown> | null | undefined)?.[
+    MATERIALIZATION_KEY
+  ]
+}
+
 /** The marker value: unique per (session, tempId) pair. */
 function materializationKey(sessionId: string, tempId: string): string {
   return `${sessionId}:${tempId}`
@@ -128,9 +149,14 @@ function materializationKey(sessionId: string, tempId: string): string {
  * instance. Ordered by creation so a marker that ever matches more than one
  * row — a later revision copies attributes forward — still resolves to the
  * row materialization itself created.
+ *
+ * Only what stands in the run's own design is its own work: an item by its
+ * design, the change order by its link to it, which its creation makes in the
+ * same step. A marker found anywhere else was not left by this run.
  */
 async function findByMaterializationKey(
   key: string,
+  designId: string,
 ): Promise<{ itemId: string; itemNumber: string } | null> {
   const rows = await db
     .select({ id: itemsTable.id, itemNumber: itemsTable.itemNumber })
@@ -138,6 +164,16 @@ async function findByMaterializationKey(
     .where(
       and(
         sql`${itemsTable.attributes} @> ${JSON.stringify({ [MATERIALIZATION_KEY]: key })}::jsonb`,
+        or(
+          eq(itemsTable.designId, designId),
+          inArray(
+            itemsTable.id,
+            db
+              .select({ id: changeOrderDesigns.changeOrderId })
+              .from(changeOrderDesigns)
+              .where(eq(changeOrderDesigns.designId, designId)),
+          ),
+        ),
         notDeleted(),
       ),
     )
@@ -533,7 +569,7 @@ export class MaterializationService {
           CHANGE_ORDER_TEMP_ID,
         )
         const orphan = resumed
-          ? await findByMaterializationKey(changeOrderKey)
+          ? await findByMaterializationKey(changeOrderKey, designId)
           : null
         if (orphan) {
           changeOrderId = orphan.itemId
@@ -622,7 +658,10 @@ export class MaterializationService {
       // the create that made it wrote that row in the same transaction (see
       // below), so an orphan that exists on the branch is already listed.
       const orphan = resumed
-        ? await findByMaterializationKey(materializationKey(session.id, tempId))
+        ? await findByMaterializationKey(
+            materializationKey(session.id, tempId),
+            designId,
+          )
         : null
 
       let itemId: string
@@ -1076,6 +1115,7 @@ export class MaterializationService {
           const orphan = resumed
             ? await findByMaterializationKey(
                 materializationKey(session.id, key),
+                designId,
               )
             : null
           const item =

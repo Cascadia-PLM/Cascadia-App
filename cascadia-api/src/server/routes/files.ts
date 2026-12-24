@@ -42,7 +42,7 @@ import {
   PermissionDeniedError,
   ValidationError,
 } from '@/errors'
-import { requireFileAccess } from '@/auth/access'
+import { requireFileAccess, requireItemAccess } from '@/auth/access'
 import { requirePermission } from '@/auth/server'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { mountRoutes } from '@/api/route-registry'
@@ -1035,6 +1035,9 @@ app.put(
       },
       async ({ body: input, params, user }) => {
         await requireFileAccess(params.fileId, user.id)
+        if (input.partItemId) {
+          await requireItemAccess(user.id, input.partItemId)
+        }
         return {
           node: await CadModelNodeService.setLink(
             params.fileId,

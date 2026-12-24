@@ -1099,6 +1099,90 @@ describe('MaterializationService', () => {
       }
     })
 
+    it('adopts nothing that stands outside the design it is filling', async () => {
+      const release = async (designId: string) => {
+        const part = await ItemService.create<BaseItem>(
+          'Part',
+          { name: 'Released', revision: 'A', itemType: 'Part', designId },
+          user.id,
+        )
+        await testDb.db
+          .update(items)
+          .set({ state: 'Released' })
+          .where(eq(items.id, part.id!))
+      }
+      const makeDesign = async (label: string) =>
+        (
+          await DesignService.create(
+            {
+              programId,
+              name: label,
+              code: `${label.toUpperCase()}-${Date.now()}`,
+              designType: 'Engineering',
+            },
+            user.id,
+          )
+        ).id
+      const target = await makeDesign('Target')
+      const elsewhere = await makeDesign('Elsewhere')
+      await release(target)
+
+      const session = await createSession(target)
+      const first = await MaterializationService.execute(session, actor)
+
+      // Older than anything the run made, and carrying its markers: a part of
+      // another design, and a change order for that design
+      const mark = async (itemId: string, tempId: string) => {
+        await testDb.db
+          .update(items)
+          .set({
+            createdAt: new Date(0),
+            attributes: { materializationKey: `${session.id}:${tempId}` },
+          })
+          .where(eq(items.id, itemId))
+        return itemId
+      }
+      const strangerPart = await mark(
+        (
+          await ItemService.create<BaseItem>(
+            'Part',
+            {
+              name: 'Not ours',
+              revision: '-',
+              itemType: 'Part',
+              designId: elsewhere,
+            },
+            user.id,
+          )
+        ).id!,
+        'part-2',
+      )
+      const strangerOrder = await mark(
+        (
+          await ChangeOrderService.create(
+            { revision: '-', changeType: 'ECO', name: 'Not ours' },
+            [elsewhere],
+            user.id,
+          )
+        ).id!,
+        '__eco__',
+      )
+      await rewindJournal(session.id, first, {
+        eco: true,
+        items: first.createdItems.map((i) => i.tempId),
+      })
+
+      const second = await MaterializationService.execute(session, actor)
+
+      expect(second.ecoId).toBe(first.ecoId)
+      expect(second.ecoId).not.toBe(strangerOrder)
+      const adopted = second.createdItems.map((i) => i.itemId)
+      expect(adopted).not.toContain(strangerPart)
+      expect(adopted.sort()).toEqual(
+        first.createdItems.map((i) => i.itemId).sort(),
+      )
+    })
+
     it('keeps a concurrent artifacts edit that lands while materialization runs', async () => {
       const session = await createSession()
 

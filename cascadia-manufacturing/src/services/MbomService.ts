@@ -1141,9 +1141,11 @@ export class MbomService {
   }
 
   /**
-   * Review an upstream change notification
+   * Review an upstream change notification of this MBOM. A change that was
+   * deferred is still open to an answer.
    */
   static async reviewUpstreamChange(
+    mbomDesignId: string,
     changeId: string,
     data: ReviewUpstreamChangeInput,
     userId: string,
@@ -1153,7 +1155,12 @@ export class MbomService {
     const [change] = await db
       .select()
       .from(upstreamChanges)
-      .where(eq(upstreamChanges.id, changeId))
+      .where(
+        and(
+          eq(upstreamChanges.id, changeId),
+          eq(upstreamChanges.targetDesignId, mbomDesignId),
+        ),
+      )
       .limit(1)
 
     if (!change) {

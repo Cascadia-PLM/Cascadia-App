@@ -14,6 +14,7 @@ import type {
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import type { RequirementSheetRow } from '@/import/types/requirement'
 import type { Requirement, VerificationWaiver } from '@/items/types/requirement'
+import { openableItems } from '@/auth/access'
 import { db } from '@/db'
 import { notDeleted } from '@/db/filters'
 import { designs } from '@/db/schema/designs'
@@ -1185,10 +1186,12 @@ export class RequirementService {
   /**
    * The design's current requirements as sheet rows, the way the requirements
    * export writes them: every import field but the revision, each a string,
-   * the parent by item number so the hierarchy survives a round trip.
+   * the parent by item number so the hierarchy survives a round trip — left
+   * blank when it lies in a design the reader cannot open.
    */
   static async exportRows(
     designId: string,
+    readerId: string,
   ): Promise<Array<RequirementSheetRow>> {
     const rows = await db
       .select({
@@ -1224,12 +1227,14 @@ export class RequirementService {
     ]
     const parents =
       parentIds.length > 0
-        ? await db
-            .select({ id: items.id, itemNumber: items.itemNumber })
-            .from(items)
-            .where(inArray(items.id, parentIds))
+        ? await db.select().from(items).where(inArray(items.id, parentIds))
         : []
-    const numberById = new Map(parents.map((p) => [p.id, p.itemNumber]))
+    const openable = await openableItems(readerId, parents)
+    const numberById = new Map(
+      parents
+        .filter((p) => openable.has(p.id))
+        .map((p) => [p.id, p.itemNumber]),
+    )
 
     return rows.map((row) => ({
       itemNumber: row.itemNumber,

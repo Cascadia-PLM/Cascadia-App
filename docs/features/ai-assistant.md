@@ -264,7 +264,7 @@ Search programs by name, code, customer, or status. Results are scoped to progra
 
 ### search_designs
 
-Search designs by name, code, type, or program. Accepts program ID or code for filtering. Excludes archived designs by default.
+Search designs by name, code, type, or program. Accepts program ID or code for filtering; a program the user is not a member of has no results. Excludes archived designs by default.
 
 ### get_suspect_links
 
@@ -331,6 +331,8 @@ Create a new Engineering Change Order. Change types come from
 2. Auto-starts the workflow
 3. Adds specified designs (creating ECO branches)
 4. Adds specified affected items with appropriate change actions (`revise` for Released items, `release` for Draft items)
+
+`hasRestricted` in the answer says that some designs holding usage copies of an affected item were not linked, because the user or the creator of the change order cannot open them.
 
 ### affirm_link
 

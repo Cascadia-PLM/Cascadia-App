@@ -1012,7 +1012,10 @@ export interface paths {
         };
         get: operations["getApiV1ChangeOrdersByIdAffectedItems"];
         put?: never;
-        /** Add one or more affected items to a change order */
+        /**
+         * Add one or more affected items to a change order
+         * @description Also links the designs that hold usage copies of an item that is not a first release, as far as the caller and the creator of the change order may open them. `hasRestricted` says that others were left out.
+         */
         post: operations["postApiV1ChangeOrdersByIdAffectedItems"];
         /**
          * Remove an affected item from a change order
@@ -5803,7 +5806,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Populate the traveler from templates attached to the order's part and its BOM tree */
+        /**
+         * Populate the traveler from templates attached to the order's part and its BOM tree
+         * @description Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.
+         */
         post: operations["postApiV1WorkOrdersByIdInstructionsPopulate"];
         delete?: never;
         options?: never;

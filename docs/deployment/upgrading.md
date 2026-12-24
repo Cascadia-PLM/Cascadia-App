@@ -218,23 +218,28 @@ batch creates and design clones are written by the worker, by the same rules as
 the app's own requests. An app or a worker of the older version that is left
 running, as in a rolling upgrade, goes on accepting what the new one refuses.
 
-**Some requests that used to succeed now answer `403`.** Look through this list
-if you have scripts, narrow API keys or roles of your own. The way out is always
-the same: the missing permission on the role or the key, or the membership in
-the program.
+**Some requests that used to succeed are now refused**, most of them with `403`.
+Look through this list if you have scripts, CAD tools, narrow API keys or roles
+of your own. For most rows the way out is the missing permission on the role or
+the key, or the membership in the program. The first three are about the item
+and not about rights: no permission helps there.
 
-| What                                                                                       | Needs now                                                                                                                   |
-| ------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| Naming an item, a design or a change order in a request, wherever it is named              | Access to its program                                                                                                       |
-| Every write under `/api/v1/designs` with an API key                                        | The matching scope on the key: `designs:create`, `designs:update` or `designs:delete`, and `parts:update` for the structure |
-| Moving a design to another program                                                         | Managing designs (`canManageDesigns`) in both programs, or cross-program authority                                          |
-| Taking a design out of its program, or deleting a program that still holds designs         | `system:manage`                                                                                                             |
-| Submitting, approving, releasing, cancelling or deleting a change order                    | Access to every design it changes, not only to one                                                                          |
-| Checking an item out or in, a rebase, a pull from main                                     | The role permission to update that type of item                                                                             |
-| Starting a workspace or a branch, tagging a design                                         | The right to change that design                                                                                             |
-| Copying parts into a design, cross-design references, the design's list of top-level parts | `parts:update` and, once the design has released items, a change order or a workspace (`BRANCH_PROTECTED`)                  |
-| Importing lines under a released assembly without a change order                           | An Administrator who sends `bypassBranchProtection`                                                                         |
-| Materializing a design-engine session; generating or converting CAD for a part             | The permissions and program rights that creating or updating the same items by hand needs                                   |
+| What                                                                                       | Needs now                                                                                                                    |
+| ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| Saving or uploading to a draft after checking it out on a change order                     | The id the checkout answered with (`currentItemId`), not the one it was asked with                                           |
+| Changing an item on main that an open change order has a version of                        | The change is made on that change order                                                                                      |
+| Writing CAD properties back (`sync-properties`)                                            | On a protected main or a change order, a checkout by the caller (`403`, `409`; `423` if a colleague holds it)                |
+| Naming an item, a design or a change order in a request, wherever it is named              | Access to its program                                                                                                        |
+| Every write under `/api/v1/designs` with an API key                                        | The matching scope on the key: `designs:create`, `designs:update` or `designs:delete`, and `parts:update` for the structure  |
+| Moving a design to another program                                                         | Managing designs (`canManageDesigns`) in both programs, or cross-program authority                                           |
+| Putting a design that is in no program into one                                            | Being the person who made it and managing designs in that program, or an administrator; for a library, an administrator      |
+| Taking a design out of its program, or deleting a program that still holds designs         | `system:manage`                                                                                                              |
+| Submitting, approving, releasing, cancelling or deleting a change order                    | Access to every design it changes, not only to one                                                                           |
+| Checking an item out or in, a rebase, a pull from main                                     | The role permission to update that type of item                                                                              |
+| Starting a workspace or a branch, tagging a design that is in no program                   | The right to change that design; for a change order's branch also `change_orders:update`                                     |
+| Copying parts into a design, cross-design references, the design's list of top-level parts | `parts:update`, `parts:create` where a part is copied and, once the design has released items, a change order or a workspace |
+| Importing lines under a released assembly without a change order                           | An Administrator who sends `bypassBranchProtection`                                                                          |
+| Materializing a design-engine session; generating or converting CAD for a part             | The permissions and program rights that creating or updating the same items by hand needs                                    |
 
 A change order begun before the upgrade may hold an item of another design. Its
 release preview names the item, and nothing of the change order is released

@@ -568,7 +568,7 @@ Cascadia has three complementary locking mechanisms that operate at different le
 
 ### 1. Item Checkout (PLM Workflow)
 
-The primary mechanism for editing items in Cascadia's branching workflow. When an item is checked out to an ECO branch, the branch gets its own version of it and a `branchItem` record that tracks it. This prevents other users from checking out the same item on the same branch, but does **not** prevent edits on other branches.
+The primary mechanism for editing items in Cascadia's branching workflow. When an item is checked out to an ECO branch, the branch gets its own version of it and a `branchItem` record that tracks it. This prevents other users from checking out the same item on the same branch, but does **not** prevent edits on other change orders and workspaces. Main is the exception: while an open change order has a version of an item, main accepts no edit of it (see [Branch Protection](./versioning.md#branch-protection)).
 
 - **Scope:** Item on a specific branch
 - **API:** `POST /api/v1/items/{id}/checkout`

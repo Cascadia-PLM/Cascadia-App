@@ -670,5 +670,5 @@ plus resolution fields):
 **Rules:**
 
 1. If an item has an **item lock**, no checkouts or edits are allowed on any branch.
-2. If an item is **checked out** on a branch, other users cannot checkout that item on the same branch. Edits on other branches are unaffected.
+2. If an item is **checked out** on a branch, other users cannot checkout that item on the same branch. Edits on other change orders and workspaces are unaffected; main accepts no edit of an item while an open change order has a version of it.
 3. If a file has a **file lock**, the file cannot be modified, but item metadata changes may still be allowed.

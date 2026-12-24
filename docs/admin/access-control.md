@@ -335,10 +335,17 @@ and one id the caller cannot open refuses all of it. A batch update judges each
 row for itself.
 
 An id that is stored already may name something its reader cannot open, when
-somebody with access to both sides wrote it. The reader is then shown nothing in
-its place: no parent on a requirement, no value in a parametric block. Where a
-request did less than it was asked for that reason, the answer says so with
-`hasRestricted`, and never what or how many was left out.
+somebody with access to both sides wrote it. In where-used, for a requirement's
+parent and children, and in parametric values the reader is shown nothing in its
+place. Where a request did less than it was asked for that reason, the answer
+says so with `hasRestricted`, and never what or how many was left out.
+
+Trace links are not filtered that way. A requirement's satisfying parts and
+verifying tests, the traceability matrix, an item's relationship list and its
+history show the number and the name of the item at the other end, whoever
+reads them; opening that item is refused. Somebody who links items of two
+programs, or an item of a library, shows its number and name to the readers of
+both sides.
 
 Checking an item out and checking it in need the role permission to `update`
 that item's type, as saving it does. So do a rebase and a pull from main.

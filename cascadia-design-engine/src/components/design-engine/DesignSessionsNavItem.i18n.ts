@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-export const messages = {
+const messages = {
   en: { designSessions: 'Design Sessions' },
   'zh-CN': { designSessions: '设计会话' },
 }
@@ -12,3 +12,9 @@ export const designSessionsNav_i18n_namespace = bundle(
   'designEngine.designSessions',
   messages,
 )
+
+declare global {
+  interface I18nResources {
+    'designEngine.designSessions': typeof messages.en
+  }
+}

@@ -4,7 +4,7 @@
 import { bundle } from './bundle'
 
 /** Words shared by two or more modules; anything used once stays next to its owner. */
-export const messages = {
+const messages = {
   en: {},
   'zh-CN': {},
 }

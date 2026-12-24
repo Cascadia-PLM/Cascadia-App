@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-export const messages = {
+const messages = {
   en: {
     group: 'Manufacturing',
     workOrders: 'Work Orders',
@@ -24,3 +24,9 @@ export const manufacturingNav_i18n_namespace = bundle(
   'modules.manufacturing.nav',
   messages,
 )
+
+declare global {
+  interface I18nResources {
+    'modules.manufacturing.nav': typeof messages.en
+  }
+}

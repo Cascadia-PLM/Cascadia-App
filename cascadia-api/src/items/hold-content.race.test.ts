@@ -36,6 +36,7 @@ import {
 } from 'vitest'
 import { and, eq, isNull, sql } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { SessionManager } from '@/auth/session'
 import {
@@ -743,11 +744,8 @@ describe('an edit and a release at the same moment', () => {
       const changeOrder = await order('Release')
       const edited = await part('Edited', 'A')
       const other = await part('Other', 'A')
-      for (const { masterId } of [edited, other]) {
-        await CheckoutService.checkout(
-          { branchId: changeOrder.branchId, itemMasterId: masterId },
-          userId,
-        )
+      for (const item of [edited, other]) {
+        await checkOutShared(changeOrder.branchId, item, userId)
       }
       return { changeOrder, edited, other }
     }
@@ -966,11 +964,8 @@ describe('an edit and a release at the same moment', () => {
         const others = await Promise.all(
           [0, 1, 2, 3].map((n) => part(`First save ${round}.${n}`, 'A')),
         )
-        for (const { masterId } of others) {
-          await CheckoutService.checkout(
-            { branchId: changeOrder.branchId, itemMasterId: masterId },
-            userId,
-          )
+        for (const item of others) {
+          await checkOutShared(changeOrder.branchId, item, userId)
         }
 
         const [, accepted] = await Promise.all([

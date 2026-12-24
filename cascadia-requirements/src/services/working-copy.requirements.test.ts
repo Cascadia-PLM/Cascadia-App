@@ -19,6 +19,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
@@ -26,6 +27,7 @@ import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { itemRelationships } from '@/db/schema'
+import { ValidationError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
@@ -88,6 +90,34 @@ describe('a requirement that has not been released yet', () => {
       })
     },
   )
+
+  it('is not released along with the rest when it is opened during the release', async () => {
+    await s.make('Requirement', 'LATE')
+    const validate = ChangeOrderMergeService.validateMerge.bind(
+      ChangeOrderMergeService,
+    )
+    const spy = vi
+      .spyOn(ChangeOrderMergeService, 'validateMerge')
+      .mockImplementationOnce(async (branchId) => {
+        const answer = await validate(branchId)
+        await s.lock(order, 'LATE')
+        return answer
+      })
+    await expect(s.release(order)).rejects.toBeInstanceOf(ValidationError)
+    expect(spy).toHaveBeenCalled()
+    spy.mockRestore()
+    expect(await ItemService.findById(s.item('ARM').id)).toMatchObject({
+      state: 'Draft',
+      isCurrent: true,
+    })
+
+    await s.release(order)
+    expect(await s.onMain('ARM')).not.toBe(s.item('ARM').id)
+    expect(await ItemService.findById(s.item('LATE').id)).toMatchObject({
+      state: 'Draft',
+      isCurrent: true,
+    })
+  })
 
   it.each(['a release', 'a cancelled checkout'])(
     'and a claim on the order that names it goes on naming main after %s',

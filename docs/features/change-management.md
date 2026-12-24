@@ -599,8 +599,10 @@ The transition dialog shows them, so a revision that drops a part says so before
 It reads main's version as it is at that moment, not the version the branch started from.
 `fieldChanges` says the same of the item's fields. Where such a difference is something main
 changed after the branch took its copy, it is a conflict as well, also for an unreleased item
-that main edits in the same row. For an item the change order deletes, the preview shows the
-revision main has now, which is the one the release retires.
+that main edits in the same row. The dialog names a field that holds the id of another record
+without its values, and calls a software item's `manifestId` "Source files". For an item the
+change order deletes, the preview shows the revision main has now, which is the one the release
+retires.
 
 An item the change order adds and main has already, saying the same, is not in the preview's
 items. A `validationIssue` that does not block says that the release uses main's.

@@ -29,7 +29,7 @@ const messages = {
     apiKeys: 'API Keys',
     jobs: 'Jobs',
     domainEvents: 'Domain Events',
-    webhooks: 'Webhooks',
+    webhooks: 'Webhook',
     aiAssistant: 'AI Assistant',
   },
   'zh-CN': {
@@ -55,7 +55,7 @@ const messages = {
     rolesPermissions: '角色与权限',
     itemTypes: '对象类型',
     apiKeys: 'API 密钥',
-    jobs: '作业',
+    jobs: '后台任务',
     domainEvents: '领域事件',
     webhooks: 'Webhooks',
     aiAssistant: 'AI 助手',

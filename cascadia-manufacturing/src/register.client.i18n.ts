@@ -16,7 +16,7 @@ const messages = {
     workOrders: '工单',
     workInstructions: '作业指导书',
     physicalParts: '实物零件',
-    tools: '工具',
+    tools: '工装工具',
   },
 } as const
 

@@ -475,6 +475,10 @@ no-row path carries `ON CONFLICT DO NOTHING` against `branch_items_unique`
 so a lost race resolves onto the winner's row rather than surfacing a
 constraint violation.
 
+### Taking an Item off a Change Order
+
+Removing an affected item with its changes, and skipping it as a conflict, take the branch's version of the item off the branch. An assembly that stays on the change order can name that version in a line. The line then names main's version of the item, with the same quantity, position and condition, as it did before the item was put on the change order. If the assembly lists main's version in the same place already, one line of the two is left; if the two differ, the item stays on the change order until one of them is removed. Removing an item from a workspace does the same. The lines to an item the branch itself added are settled as described under [Deleting Items on a Branch](#deleting-items-on-a-branch).
+
 ---
 
 ## Impact Analysis
@@ -579,6 +583,15 @@ Scope reconciliation (`assertScopeMatchesBranchContent`) refuses to release bran
 change order does not list. `previewMerge()` reports the same finding as a `validationIssue`
 with `canRelease: false`, so `GET /api/v1/change-orders/:id/release` — and the release preview
 in the transition dialog — show it before anyone approves, rather than at the release itself.
+
+The same goes for a line or link that would leave an item of main naming something main does not
+have (`cascadia-api/src/services/line-targets.ts`). Every line of a version the release puts on
+main has to name an item that is on main, in this revision or an earlier one, or one that the same
+change order releases. A version of another change order or of a workspace is neither, and an item
+main has deleted since is not either. The refusal names the assembly and the item, for as many
+lines as there are, and comes before the first design is merged. The way out is to remove the line
+from the assembly on the change order, and to add the item again if main has it. A line that the
+released revision on main has already does not hold up the next one.
 
 For each revised item the preview lists `lineChanges`: every BOM line or link main's current
 version has that the release would remove or change, with what it says now and what it will say.

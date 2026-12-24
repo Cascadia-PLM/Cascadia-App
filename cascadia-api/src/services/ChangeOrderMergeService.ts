@@ -64,6 +64,7 @@ import {
 } from './duplicate-usages'
 import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
+import { assertLinesLeadToMain, linesToNowhere } from './line-targets'
 import { mainVersions } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import { releaseBranchLocks } from './checkout-locks'
@@ -1906,6 +1907,7 @@ export class ChangeOrderMergeService {
         d.branchId && d.mergeStatus !== 'merged' ? [d.branchId] : [],
       ),
     )
+    await assertLinesLeadToMain(changeOrderId)
 
     // Every row this release will move: the branches' working copies and
     // the affected items, read before the merge re-homes their edges and
@@ -2135,6 +2137,8 @@ export class ChangeOrderMergeService {
             const releasing = changedItems.filter(
               (bi) => !replaced.has(bi.itemMasterId),
             )
+            // Another release can have deleted a child since it was asked first
+            await assertLinesLeadToMain(changeOrderId, tx)
 
             // Re-check for concurrent modifications inside the transaction,
             // against its own snapshot. validateMerge ran the same check
@@ -3478,6 +3482,10 @@ export class ChangeOrderMergeService {
       })
     }
 
+    // Another refusal of the release, seen here first
+    const nowhere = await linesToNowhere(changeOrderId)
+    issues.push(...nowhere.map((line) => ({ ...line, blocks: true })))
+
     // Can release if a releasing transition is reachable AND there are no
     // blocking conflicts. Reachability comes from the workflow structure rather
     // than from comparing the item's state to the literal 'Approved' — that is
@@ -3490,7 +3498,8 @@ export class ChangeOrderMergeService {
     const canRelease =
       (await ChangeOrderService.canReachRelease(changeOrderId)) &&
       blockingConflicts.length === 0 &&
-      unlisted.length === 0
+      unlisted.length === 0 &&
+      nowhere.length === 0
 
     // Reported, never blocking: a stale claim is something to affirm or fix
     // after the release, and refusing the release would not make it truer.

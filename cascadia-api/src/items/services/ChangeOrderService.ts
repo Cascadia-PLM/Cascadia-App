@@ -64,6 +64,7 @@ import {
 } from '../../services/design-boundary'
 import { AccessControlService } from '../../auth/AccessControlService'
 import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
+import { pointLinesAtMain } from '../../services/line-targets'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -1745,6 +1746,11 @@ export class ChangeOrderService {
         const itemId = trackedRow.currentItemId
         await discardAdded({ branch, itemId, userId, tx })
         continue
+      }
+
+      // Its assembly can stay on the change order, and names this version
+      if (!holdsForeign.has(branch.id)) {
+        await pointLinesAtMain({ branch, copy: trackedRow, userId, tx })
       }
 
       // A lock on the change goes with it, recorded as a cancellation: the

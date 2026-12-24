@@ -139,12 +139,14 @@ function sameDocument(one: unknown, other: unknown): boolean {
 const attributeOf = ({ fieldName, fieldPath }: FieldChange) =>
   fieldPath?.startsWith('attributes.') ? fieldName : null
 
+/** Stands for a value the history does not say; neither side has it. */
+const NOT_RECORDED = 'not recorded'
+
 /**
  * The columns of main's row as the branch took them.
  *
- * Where the history does not say what they were, they count as what the copy
- * says. Main's then reads as changed, and somebody is asked, instead of the
- * release putting the copy's in their place.
+ * Where the history does not say what they were, either side can have changed
+ * them. Both then read as changed, and somebody is asked which one to keep.
  */
 export function contentAsTaken(
   main: VersionContent,
@@ -201,7 +203,8 @@ export function contentAsTaken(
             (change.fieldName !== field ||
               sameDocument(change.oldValue, taken[field])),
         )
-      if (!isExplained) taken[field] = copy[field]
+      if (isExplained) continue
+      taken[field] = field === 'manifestId' ? null : NOT_RECORDED
     }
   }
   return taken

@@ -318,22 +318,6 @@ describe('an item main changed in the very row a branch started from', () => {
       { files: ['first', 'notes'] },
     ],
     ['a file taken out', () => detach('drawing.txt'), { files: [] }],
-    [
-      'a field no commit records, after one that is recorded',
-      async () => {
-        await edit({ leadTimeDays: 5 })
-        // As a sync of CAD properties writes it
-        await concurrent.db
-          .update(parts)
-          .set({ description: 'by main' })
-          .where(eq(parts.itemId, main()))
-        await concurrent.db
-          .update(items)
-          .set({ modifiedAt: new Date() })
-          .where(eq(items.id, main()))
-      },
-      { description: 'by main' },
-    ],
   ]
 
   it.each(onlyMain)(
@@ -354,6 +338,18 @@ describe('an item main changed in the very row a branch started from', () => {
       })
     },
   )
+
+  /** As a sync of CAD properties writes a description. */
+  async function unrecorded(id: string, description: string) {
+    await concurrent.db
+      .update(parts)
+      .set({ description })
+      .where(eq(parts.itemId, id))
+    await concurrent.db
+      .update(items)
+      .set({ modifiedAt: new Date() })
+      .where(eq(items.id, id))
+  }
 
   const both: Array<
     [
@@ -406,6 +402,25 @@ describe('an item main changed in the very row a branch started from', () => {
       () => detach('drawing.txt'),
       { ours: { files: ['by the branch'] }, theirs: { files: [] } },
     ],
+    // Which of them wrote it is what the history does not say
+    [
+      'a field, on main without a commit,',
+      () => save({ leadTimeDays: 5 }),
+      async () => {
+        await edit({ weightUnit: 'lb' })
+        await unrecorded(main(), 'by main')
+      },
+      { ours: {}, theirs: { description: 'by main' } },
+    ],
+    [
+      'a field, on the branch without a commit,',
+      async () => {
+        await save({ leadTimeDays: 5 })
+        await unrecorded(await copy(), 'by the branch')
+      },
+      () => edit({ weightUnit: 'lb' }),
+      { ours: { description: 'by the branch' }, theirs: {} },
+    ],
   ]
 
   describe.each(['ours', 'theirs'] as const)('answered with %s', (side) => {
@@ -449,8 +464,8 @@ describe('an item main changed in the very row a branch started from', () => {
       .where(eq(items.id, main()))
 
     const of = await order()
-    expect((await questions(of))[0]).toBe('concurrent_modification')
-    await settle(of, 'keep_ours')
+    expect((await questions(of))[0]).toBe('field_conflict')
+    await settle(of, 'keep_theirs')
     expect(await released(of)).toEqual({
       ...AS_MADE,
       material: 'brass',

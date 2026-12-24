@@ -114,15 +114,6 @@ const BRANCH_WRITES: Array<Write<BranchWriteContext>> = [
       ),
   ],
   [
-    'a revision working copy',
-    (c) =>
-      CheckoutService.ensureRevisionWorkingCopy(
-        c.untracked,
-        c.branchId,
-        c.userId,
-      ),
-  ],
-  [
     'a save by the holder of a checkout left on it',
     (c) =>
       CheckoutService.saveChanges(

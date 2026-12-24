@@ -29,7 +29,6 @@ import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import { DERIVES_FROM_RELATIONSHIP } from '@/requirements/relationships'
 import { BranchProtectionError, ValidationError } from '@/errors'
 import { BranchService } from '@/services/BranchService'
-import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { RequirementService } from '@/services/RequirementService'
 import { VerificationService } from '@/services/VerificationService'
@@ -37,6 +36,7 @@ import { ItemRelationshipService } from '@/items/services/ItemRelationshipServic
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import {
@@ -354,12 +354,10 @@ describe('ItemRelationshipService — the trace catalog', () => {
           branch.id,
           user.id,
         )
-      // Checked out but never saved: the branch tracks the part, and the row
-      // it shows for it is still the released one.
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      // Checked out before a checkout gave the branch a row of its own, and
+      // never saved: the branch tracks the part, and the row it shows for it
+      // is still the released one.
+      await checkOutShared(branch.id, part, user.id)
 
       expect(
         (await RequirementService.getSatisfyingItems(requirementCopy.id)).map(

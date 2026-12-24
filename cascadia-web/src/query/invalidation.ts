@@ -160,15 +160,22 @@ export function expandResources(
  * immediately; unmounted ones are marked stale and refetch when their
  * component or loader next runs — which is what makes a mutation on one page
  * show up on a page that is not currently rendered.
+ *
+ * `refetchType: 'none'` marks the mounted ones stale as well, without asking
+ * again: for a write after which the caller leaves the page.
  */
 export async function invalidateResources(
   queryClient: QueryClient,
   resources: ReadonlyArray<Resource>,
+  refetchType: 'active' | 'none' = 'active',
 ): Promise<void> {
   const targets = expandResources(resources)
   await Promise.all(
     targets.map((resource) =>
-      queryClient.invalidateQueries({ queryKey: qk.all(resource) }),
+      queryClient.invalidateQueries({
+        queryKey: qk.all(resource),
+        refetchType,
+      }),
     ),
   )
 }

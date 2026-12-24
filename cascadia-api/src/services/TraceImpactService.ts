@@ -15,6 +15,7 @@ import {
   withAffirmation,
 } from '../items/trace-affirmation'
 import { followSupersededRows } from '../items/version-lineage'
+import { untouchedCopies } from './working-copy'
 import type { SuspectReason } from '../items/trace-affirmation'
 
 /**
@@ -93,7 +94,7 @@ export class TraceImpactService {
         ? [design.branchId]
         : [],
     )
-    const changed =
+    const rowsChanged =
       branchIds.length > 0
         ? await db
             .select()
@@ -105,6 +106,8 @@ export class TraceImpactService {
               ),
             )
         : []
+    const unneeded = await untouchedCopies(rowsChanged, { unneeded: true })
+    const changed = rowsChanged.filter((bi) => !unneeded.has(bi.id))
 
     // The masters whose current main row the release supersedes: every
     // master the branches release, and every affected item whose change

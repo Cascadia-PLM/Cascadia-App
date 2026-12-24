@@ -562,7 +562,7 @@ app.post(
           .uuid()
           .optional()
           .parse(formData.get('branchId')?.toString() || undefined)
-        await requireUploadBranchContext(item, branch, branchId)
+        await requireUploadBranchContext(item, branch, branchId, userId)
 
         const uploadedFiles: Array<any> = []
 

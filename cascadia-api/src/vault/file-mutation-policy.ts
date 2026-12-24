@@ -29,6 +29,8 @@ export async function requireItemFileMutation(
   options: {
     action?: PermissionAction
     requireEditable?: boolean
+    /** The branch the files are on, where the caller knows it. */
+    branchId?: string | null
   } = {},
 ): Promise<{ item: EditableItem; branch: EditableBranch }> {
   const item = await requireItemAccess(userId, itemId)
@@ -41,7 +43,9 @@ export async function requireItemFileMutation(
   const branch =
     options.requireEditable === false
       ? null
-      : await ItemService.requireContentEditable(item, userId)
+      : await ItemService.requireContentEditable(item, userId, {
+          branchId: options.branchId,
+        })
 
   return { item, branch }
 }
@@ -61,7 +65,7 @@ export async function requireFileMutation(
     request,
     file.itemId,
     userId,
-    options,
+    { ...options, branchId: file.branchId },
   )
 
   if (options.requireEditable !== false) {
@@ -111,7 +115,8 @@ function branchValidationError(message: string, fieldMessage: string) {
 /**
  * Ensure an upload is attached to the same version context that was authorized.
  *
- * A working copy must name its ECO/workspace branch. A directly editable main
+ * A working copy must name its ECO/workspace branch, and one the user holds:
+ * an item edited in place can be checked out on several. A directly editable main
  * item may omit the branch (legacy/global attachment) or name that design's
  * main branch, as the current Part and Document clients do.
  */
@@ -119,9 +124,14 @@ export async function requireUploadBranchContext(
   item: EditableItem,
   editableBranch: EditableBranch,
   branchId: string | undefined,
+  userId: string,
 ): Promise<void> {
   if (editableBranch) {
-    if (branchId !== editableBranch.branchId) {
+    const named =
+      branchId && branchId !== editableBranch.branchId
+        ? await ItemService.requireContentEditable(item, userId, { branchId })
+        : editableBranch
+    if (branchId !== named?.branchId) {
       throw branchValidationError(
         'Upload branch does not match the item working copy',
         'Must identify the item working-copy branch',

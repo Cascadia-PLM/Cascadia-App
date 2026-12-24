@@ -5,7 +5,6 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import { tagged } from '../../adapter'
 import { batchItemError } from './batch-refusal'
-import type { items } from '@/db/schema'
 import { NotFoundError, ValidationError } from '@/errors'
 import { ItemService } from '@/items/services/ItemService'
 import { getResourceType } from '@/items/item-type-resources'
@@ -14,7 +13,8 @@ import { BranchService } from '@/services/BranchService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { apiHandler, created, jsonResponse } from '@/api/handler'
 import { requireBranchAccess, requireItemAccess } from '@/auth/access'
-import { requirePermission } from '@/auth/server'
+import { requestMay, requireKeyScope, requirePermission } from '@/auth/server'
+import { apiLogger } from '@/logging/logger'
 import {
   batchCheckinRequestSchema,
   batchCheckoutRequestSchema,
@@ -29,8 +29,9 @@ const app = new Hono()
  * item's own type, as saving it does.
  *
  * A checkout is the start of an edit. It takes a lock nobody else can then
- * have, and on a released item it writes a working copy, so a caller who may
- * not save the item may not take, return or cancel its checkout either.
+ * have, and on a branch it writes a working copy, so a caller who may not save
+ * the item may not take or return its checkout either. Giving one up is
+ * another matter: see `cancelItemCheckout`.
  */
 async function requireItemUpdate(
   request: Request,
@@ -54,6 +55,66 @@ function itemUpdateOncePerType(
     answers.set(item.itemType, answer)
     return answer
   }
+}
+
+/** Whether the user holds the checkout of this item on this branch. */
+async function holdsCheckout(
+  itemId: string,
+  branchId: string,
+  userId: string,
+): Promise<boolean> {
+  const ids = z.array(z.string().uuid()).safeParse([itemId, branchId])
+  if (!ids.success) return false
+  const item = await ItemService.findById(itemId)
+  if (!item) return false
+  const { checkedOutBy } = await CheckoutService.getCheckoutStatus(
+    item.masterId,
+    branchId,
+  )
+  return checkedOutBy?.id === userId
+}
+
+/**
+ * Cancel a checkout.
+ *
+ * Whoever holds one can always give it back, whatever their role allows by now
+ * and whether or not they can still open the item: it is their lock, and as
+ * long as it stands it keeps everybody else out. For anyone else the item and
+ * the branch must be theirs to open, and only an administrator can end a
+ * checkout they do not hold.
+ */
+async function cancelItemCheckout(
+  request: Request,
+  itemId: string,
+  branchId: string,
+  userId: string,
+): Promise<{ currentItemId: string | null }> {
+  const holds = await holdsCheckout(itemId, branchId, userId)
+  if (!holds) await requireItemAccess(userId, itemId)
+  const item = await ItemService.findById(itemId)
+  if (!item) throw new NotFoundError('Item', itemId)
+  if (holds) {
+    // A key drawn narrower than its owner still needs the action
+    await requireKeyScope(request, getResourceType(item.itemType), 'update')
+    return CheckoutService.cancelCheckout(item.masterId, branchId, userId)
+  }
+
+  const ofAnyHolder = await requestMay(request, 'system', 'manage')
+  if (!ofAnyHolder) await requireItemUpdate(request, item)
+  await requireBranchAccess(userId, branchId)
+  const shown = await CheckoutService.cancelCheckout(
+    item.masterId,
+    branchId,
+    userId,
+    { ofAnyHolder },
+  )
+  if (ofAnyHolder) {
+    apiLogger.info(
+      { itemId, branchId, userId },
+      'An administrator released the checkout of an item',
+    )
+  }
+  return shown
 }
 
 /** Body of the single-item checkout lifecycle routes. */
@@ -228,16 +289,6 @@ app.post(
               continue
             }
 
-            // Released items get a branch working copy up front, same as the
-            // single-item checkout route — edits must never target the shared
-            // released row, and the copy lands in the change order's reviewed
-            // scope (or is refused once that scope is locked).
-            await CheckoutService.ensureRevisionWorkingCopy(
-              item as unknown as typeof items.$inferSelect,
-              branchId,
-              user.id,
-            )
-
             // Checkout the item
             const branchItem = await CheckoutService.checkout(
               { itemMasterId: item.masterId, branchId },
@@ -287,26 +338,17 @@ app.post(
       async ({ request, params, user, body }) => {
         // The body schema rejects first, but that 400 is decided by the body
         // alone — identical for any caller and any item id, so it discloses
-        // nothing. With a valid body, whether the item in the path is
-        // reachable is still the first per-item answer: without that, these
-        // routes told an outsider what to send next.
-        await requireItemAccess(user.id, params.id)
+        // nothing.
+        const { currentItemId } = await cancelItemCheckout(
+          request,
+          params.id,
+          body.branchId,
+          user.id,
+        )
 
-        const { branchId } = body
-
-        // Get the item to get its masterId
-        const item = await ItemService.findById(params.id)
-        if (!item) {
-          throw new NotFoundError('Item', params.id)
-        }
-        await requireItemUpdate(request, item)
-
-        // Check access to branch/design
-        await requireBranchAccess(user.id, branchId)
-
-        await CheckoutService.cancelCheckout(item.masterId, branchId, user.id)
-
-        return { success: true }
+        // The row to go on with: the one asked about may have been the
+        // branch's copy, which a cancelled checkout can take away again
+        return { success: true, currentItemId }
       },
     ),
   ),
@@ -409,19 +451,8 @@ app.post(
         // Check access to branch/design
         await requireBranchAccess(user.id, branchId)
 
-        // Checking out a Released item to a branch creates the working copy
-        // up front, so every subsequent content edit (fields, relationships,
-        // work-instruction steps) targets the branch-local copy — never the
-        // shared released row. The service also registers the copy on the
-        // owning change order and refuses new scope once the change order
-        // leaves Draft: this call pre-empts the checkout path that would
-        // otherwise do both, so it must not do less.
-        await CheckoutService.ensureRevisionWorkingCopy(
-          item as unknown as typeof items.$inferSelect,
-          branchId,
-          user.id,
-        )
-
+        // `branchItem.currentItemId` is the row to edit from here on: checking
+        // an item out gives the branch a version of its own.
         const branchItem = await CheckoutService.checkout(
           { itemMasterId: item.masterId, branchId },
           user.id,
@@ -448,17 +479,19 @@ app.get(
         throw new NotFoundError('Item', params.id)
       }
 
-      const branchInfo = await ItemService.getItemBranchInfo(params.id)
+      const branchInfo = await ItemService.getItemBranchInfo(params.id, {
+        userId: user.id,
+      })
       let lockBranchId: string | null = branchInfo?.branchId ?? null
       let branchType: string | null = branchInfo?.branchType ?? null
       let isMainProtected = false
 
       if (item.designId) {
         // Protection describes main, independently of where this item's lock
-        // currently lives. A Draft checked out to an ECO can still point its
-        // branch row at the main item until the first save; treating the mere
+        // currently lives. A branch can track main's own row (a type edited in
+        // place, or a checkout taken before it made a copy); treating the mere
         // presence of that row as "main is unprotected" re-enabled the global
-        // Edit/Delete buttons when the Part was reopened without ?branch=.
+        // Edit/Delete buttons when the item was reopened without ?branch=.
         //
         // The answer is `canEditOnMain`'s — the policy the write and the
         // checkout on main both enforce — so the Edit button is offered on
@@ -519,28 +552,20 @@ app.delete(
       // caller names — so that answer comes first. Without it these four
       // routes refused an outsider with a 400 about a missing branchId, which
       // both leaks that the item exists and tells them what to send next.
-      await requireItemAccess(user.id, params.id)
-
-      const url = new URL(request.url)
-      const branchId = url.searchParams.get('branchId')
-
+      const branchId = new URL(request.url).searchParams.get('branchId')
       if (!branchId) {
+        await requireItemAccess(user.id, params.id)
         throw new ValidationError('branchId query parameter is required')
       }
 
-      // Get the item to get its masterId
-      const item = await ItemService.findById(params.id)
-      if (!item) {
-        throw new NotFoundError('Item', params.id)
-      }
-      await requireItemUpdate(request, item)
+      const { currentItemId } = await cancelItemCheckout(
+        request,
+        params.id,
+        branchId,
+        user.id,
+      )
 
-      // Check access to branch/design (parity with the other checkout routes)
-      await requireBranchAccess(user.id, branchId)
-
-      await CheckoutService.cancelCheckout(item.masterId, branchId, user.id)
-
-      return { success: true }
+      return { success: true, currentItemId }
     }),
   ),
 )

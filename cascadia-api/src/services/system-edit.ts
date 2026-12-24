@@ -259,49 +259,21 @@ export class SystemEdits {
     const target = { branchId, itemMasterId: item.masterId }
     const before = await this.trackedRow(target)
 
-    const claimed = await CheckoutService.checkout(target, this.userId)
+    const { currentItemId } = await CheckoutService.checkout(
+      target,
+      this.userId,
+    )
     if (before?.checkedOutBy !== this.userId) this.taken.add(item.masterId)
-    if (claimed.changeType) {
-      const current = claimed.currentItemId
-        ? await db
-            .select()
-            .from(items)
-            .where(eq(items.id, claimed.currentItemId))
-            .limit(1)
-        : []
-      const row = current.at(0)
-      if (!row) throw new NotFoundError('Item', item.masterId)
-      return row
-    }
-
-    // A checkout alone leaves the branch on main's own row, whatever its
-    // state. Saving nothing gives the branch its copy, lines and files
-    // included, exactly as a first save by hand does.
-    try {
-      const saved = await CheckoutService.saveChanges(
-        {
-          branchId,
-          itemId: item.id,
-          changes: {},
-          commitMessage: `Opened ${item.itemNumber} for editing`,
-        },
-        this.userId,
-        { dispatchGuards: false },
-      )
-      return saved.item
-    } catch (error) {
-      // Nothing changed, so nothing stays on the change order
-      if (!before) {
-        this.taken.delete(item.masterId)
-        await CheckoutService.cancelCheckout(
-          item.masterId,
-          branchId,
-          this.userId,
-        )
-        await ChangeOrderService.unregisterBranchChange(branchId, item.masterId)
-      }
-      throw error
-    }
+    const row = currentItemId
+      ? await db
+          .select()
+          .from(items)
+          .where(eq(items.id, currentItemId))
+          .limit(1)
+          .then((rows) => rows.at(0))
+      : undefined
+    if (!row) throw new NotFoundError('Item', item.masterId)
+    return row
   }
 
   private async trackedRow(target: {

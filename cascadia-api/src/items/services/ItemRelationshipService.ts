@@ -1529,7 +1529,9 @@ export class ItemRelationshipService {
     if (sourceItem?.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(sourceId)
+        const branchInfo = await ItemService.getItemBranchInfo(sourceId, {
+          userId,
+        })
         let branchId: string | null = null
 
         if (branchInfo) {
@@ -1883,7 +1885,9 @@ export class ItemRelationshipService {
           const sourceItem = await ItemService.findById(rel.sourceId)
           if (!sourceItem?.designId) continue
 
-          const branchInfo = await ItemService.getItemBranchInfo(rel.sourceId)
+          const branchInfo = await ItemService.getItemBranchInfo(rel.sourceId, {
+            userId: rel.userId,
+          })
           let branchId: string | null = null
 
           if (branchInfo) {
@@ -2071,6 +2075,7 @@ export class ItemRelationshipService {
           // Determine which branch to commit to
           const branchInfo = await ItemService.getItemBranchInfo(
             relationship.sourceId,
+            { userId },
           )
           let branchId: string | null = null
 
@@ -2347,6 +2352,7 @@ export class ItemRelationshipService {
       try {
         const branchInfo = await ItemService.getItemBranchInfo(
           existing.sourceId,
+          { userId },
         )
         let branchId: string | null = null
 

@@ -41,6 +41,7 @@ import { assertMainsCurrentVersion, mainVersions } from './main-version'
 import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
 import { changesInPlace, contentAsTaken } from './version-taken'
+import { freeWorkingRevision, untouchedCopies } from './working-copy'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
@@ -376,8 +377,13 @@ export class ConflictDetectionService {
       })
     }
 
+    const unneeded = await untouchedCopies(
+      branchModifications.map(({ branchItem }) => branchItem),
+      { unneeded: true },
+    )
     const comparable = branchModifications.filter(
-      ({ branchItem }) => branchItem.changeType !== 'added',
+      ({ branchItem }) =>
+        branchItem.changeType !== 'added' && !unneeded.has(branchItem.id),
     )
     const onMain = await mainVersions(
       branch.designId,
@@ -1546,6 +1552,7 @@ export class ConflictDetectionService {
     { userId }: { userId: string },
   ): Promise<string> {
     const { branchId } = branchItem
+    await freeWorkingRevision(branchId, ourItem, userId, tx)
     const newWorkingCopy = takeFirst(
       await tx
         .insert(items)

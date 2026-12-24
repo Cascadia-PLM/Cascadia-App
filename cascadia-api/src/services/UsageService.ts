@@ -38,6 +38,7 @@ import {
   requireWritableLine,
   resolveStructureTarget,
 } from './design-structure-writes'
+import { freeWorkingRevision } from './working-copy'
 import type { StructureTarget } from './design-structure-writes'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
 import '../items/type-handlers/init'
@@ -1046,6 +1047,20 @@ export class UsageService {
 
       const created: Array<ItemRow> = []
       for (const original of originals) {
+        const itemNumber = this.numberOfCopy(plan, original)
+        if (branchId) {
+          // The branch may have had this number before, and given it up
+          await freeWorkingRevision(
+            branchId,
+            {
+              designId: target.designId,
+              itemNumber,
+              itemType: original.itemType,
+            },
+            userId,
+            tx,
+          )
+        }
         const { usage } = await this.createUsage(
           {
             definitionId: original.id,
@@ -1056,7 +1071,7 @@ export class UsageService {
             branchId,
             state: plan.initialStates.get(original.itemType),
             source: plan.sources.get(original.id),
-            overrides: { itemNumber: this.numberOfCopy(plan, original) },
+            overrides: { itemNumber },
           },
           userId,
           tx,

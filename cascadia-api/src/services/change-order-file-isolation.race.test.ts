@@ -4,9 +4,10 @@
 /**
  * Whose files a new item version gets when several branches are open.
  *
- * Until an item is first saved on a branch, the branch points at main's own
- * item row. A file uploaded there is stored on main's row, and only its
- * `branchId` says who may see it. Everything that mints a version from that
+ * A checkout used to leave the branch on main's own item row until the item was
+ * first saved there, and open change orders in existing databases still hold
+ * such checkouts (`checkOutShared`). A file uploaded there is stored on main's
+ * row, and only its `branchId` says who may see it. Everything that mints a version from that
  * row has to read it: a file left out disappears from the item, and a file
  * wrongly taken is published by somebody else's release.
  *
@@ -39,6 +40,7 @@ import { and, eq, inArray } from 'drizzle-orm'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import type { Part } from '@cascadia/commons/items/types/part'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { SessionManager } from '@/auth/session'
 import { branchItems, changeOrderDesigns, items, vaultFiles } from '@/db/schema'
@@ -186,10 +188,7 @@ describe('files of an item that several branches have open', () => {
   }
 
   const checkOut = (eco: Eco, part: PartRef, userId: string) =>
-    CheckoutService.checkout(
-      { branchId: eco.branchId, itemMasterId: part.masterId },
-      userId,
-    )
+    checkOutShared(eco.branchId, part, userId)
 
   async function branchRow(eco: Eco, part: PartRef) {
     return takeFirst(
@@ -665,7 +664,12 @@ describe('files of an item that several branches have open', () => {
       const a = await changeOrder('A', alice)
       const part = await createOn(a)
       const b = await changeOrder('B', bob)
-      await expect(checkOut(b, part, bob)).rejects.toThrow()
+      await expect(
+        CheckoutService.checkout(
+          { branchId: b.branchId, itemMasterId: part.masterId },
+          bob,
+        ),
+      ).rejects.toThrow()
     })
   })
 
@@ -945,8 +949,16 @@ describe('files of an item that several branches have open', () => {
       return ecoBranch(eco.id)
     }
 
-    const httpCheckout = (user: string, eco: Eco, itemId: string) =>
-      ok(user, 'POST', `/items/${itemId}/checkout`, { branchId: eco.branchId })
+    /** Answers with the row to edit on the branch. */
+    async function httpCheckout(user: string, eco: Eco, itemId: string) {
+      const { branchItem } = await ok(
+        user,
+        'POST',
+        `/items/${itemId}/checkout`,
+        { branchId: eco.branchId },
+      )
+      return branchItem.currentItemId as string
+    }
 
     async function httpRelease(user: string, eco: Eco) {
       for (const toStateId of ['InReview', 'Approved']) {
@@ -968,32 +980,41 @@ describe('files of an item that several branches have open', () => {
     async function httpSecret() {
       const part = await httpDraft()
       const a = await httpEco(alice, 'A')
-      await httpCheckout(alice, a, part.id)
-      // Accepted on main's row: the file's `branchId` is all that marks it.
-      const { files } = await ok(
+      const copy = await httpCheckout(alice, a, part.id)
+      const secret = () => uploadForm('secret.pdf', SECRET, a.branchId)
+      // Not on main's row, which is where it once had to go
+      const refused = await call(
         alice,
         'POST',
         `/items/${part.id}/files/upload`,
-        uploadForm('secret.pdf', SECRET, a.branchId),
+        secret(),
       )
-      expect(files[0]).toMatchObject({ itemId: part.id, branchId: a.branchId })
-      return { part, a }
+      expect(refused.status).toBeGreaterThanOrEqual(400)
+      expect(refused.status).toBeLessThan(500)
+      const { files } = await ok(
+        alice,
+        'POST',
+        `/items/${copy}/files/upload`,
+        secret(),
+      )
+      expect(files[0]).toMatchObject({ itemId: copy, branchId: a.branchId })
+      return { part, a, copy }
     }
 
     it('A edits and uploads, B edits and releases', async () => {
-      const { part, a } = await httpSecret()
+      const { part, a, copy: copyOfA } = await httpSecret()
       // Different fields: the same one would be a conflict that blocks the
       // release until somebody resolves it.
-      await ok(alice, 'PUT', `/parts/${part.id}`, { description: 'A' })
-      await ok(alice, 'POST', `/items/${part.id}/checkin`, {
+      await ok(alice, 'PUT', `/parts/${copyOfA}`, { description: 'A' })
+      await ok(alice, 'POST', `/items/${copyOfA}/checkin`, {
         branchId: a.branchId,
       })
 
       const b = await httpEco(bob, 'B')
-      await httpCheckout(bob, b, part.id)
-      await ok(bob, 'PUT', `/parts/${part.id}`, { name: 'B' })
-      const copy = await rowOn(b, part)
+      const copy = await httpCheckout(bob, b, part.id)
       expect(copy).not.toBe(part.id)
+      await ok(bob, 'PUT', `/parts/${copy}`, { name: 'B' })
+      expect(await rowOn(b, part)).toBe(copy)
       expect(await httpFiles(copy, b.branchId)).toEqual(PUBLIC)
       await httpRelease(bob, b)
       expect(await httpFiles((await mainRow(part)).id)).toEqual(PUBLIC)
@@ -1026,8 +1047,11 @@ describe('files of an item that several branches have open', () => {
     })
 
     it("refuses to check out main's file from a change order", async () => {
-      // What keeps a version made on a branch off main's own file.
-      const { part, a } = await httpSecret()
+      // What keeps a version made on a branch off main's own file, where the
+      // branch is still on main's row.
+      const part = await httpDraft()
+      const a = await httpEco(alice, 'A')
+      await checkOut(a, part, alice)
       const drawing = (await FileService.listItemFiles(part.id)).find(
         (file) => file.originalFileName === 'drawing.pdf',
       )!
@@ -1041,6 +1065,21 @@ describe('files of an item that several branches have open', () => {
       expect(await httpFiles(part.id)).toEqual(PUBLIC)
     })
 
+    it("nor from one that has the item's own version", async () => {
+      const { part, a } = await httpSecret()
+      const drawing = (await FileService.listItemFiles(part.id)).find(
+        (file) => file.originalFileName === 'drawing.pdf',
+      )!
+      const res = await call(
+        alice,
+        'POST',
+        `/files/${drawing.id}/checkout?branchId=${a.branchId}`,
+        {},
+      )
+      expect(res.error).toMatchObject({ code: 'BRANCH_PROTECTED' })
+      expect(await httpFiles(part.id)).toEqual(PUBLIC)
+    })
+
     it.each(['convert-to-change-order', 'merge-to-change-order'])(
       'a workspace is handed over with %s and deleted',
       async (route) => {
@@ -1050,17 +1089,16 @@ describe('files of an item that several branches have open', () => {
           workspaceName: 'ws',
         })
         const at = { id: '', branchId: workspaceId as string }
-        await httpCheckout(alice, at, part.id)
+        const copy = await httpCheckout(alice, at, part.id)
         await ok(
           alice,
           'POST',
-          `/items/${part.id}/files/upload`,
+          `/items/${copy}/files/upload`,
           uploadForm('early.pdf', 'before the save', workspaceId),
         )
-        await ok(alice, 'PUT', `/items/${part.id}?branchId=${workspaceId}`, {
+        await ok(alice, 'PUT', `/items/${copy}?branchId=${workspaceId}`, {
           name: 'ws',
         })
-        const copy = await rowOn(at, part)
         await ok(
           alice,
           'POST',

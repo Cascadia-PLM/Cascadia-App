@@ -121,7 +121,7 @@ When a ChangeOrder is created and affected items are added:
 2. For each affected item with a design, `BranchService.getOrCreateChangeOrderBranch()`:
    - Creates an `eco/{ECO-number}` branch pointing to main's current HEAD
    - Records the association in `changeOrderDesigns` (which designs this change order affects)
-   - If the affected item is Released and the action is `revise`, creates a working copy on the change-order branch
+   - If the affected item is Released and the action is `revise`, creates a working copy on the change-order branch. An item listed for its first release gets one when it is checked out
 
 ```
 BEFORE:
@@ -132,7 +132,7 @@ AFTER:
   main:         ───C0───C1───C2───C3 (HEAD)
                                   /
   eco/ECO-001:                  C3 (base = C3, head = C3)
-                               branchItem: P-1001 (changeType: null)
+                               branchItem: P-1001 (changeType: modified)
 ```
 
 ### Phase 2: Checkout and Editing
@@ -147,15 +147,16 @@ When a user edits an item on the change-order branch:
 1. **Checkout**: `CheckoutService.checkout(itemMasterId, branchId, userId)`
    - Finds or creates a `branchItem` record
    - Sets `checkedOutBy` and `checkedOutAt` (prevents concurrent editing)
+   - Creates the branch's working copy when it has none: a **new `items` row**
+     (new `id`, same `masterId`, branch-scoped working revision) with main's
+     fields, lines and files, for a draft as for a released item. Nothing on a
+     branch is written to a row main also holds
+   - Answers with the record; its `currentItemId` is the row to edit
 
 2. **Save changes**: `CheckoutService.saveChanges()`
-   - On the first save, creates a **new `items` row** with the modified fields
-     (new `id`, same `masterId`, branch-scoped working revision). Later saves
-     edit that working copy in place -- inserting a row per save would collide
+   - Edits that working copy in place -- inserting a row per save would collide
      on the items unique constraint
    - Computes field-level diffs via `computeFieldChanges(oldItem, newItem)`
-   - Updates `branchItem.currentItemId` to point to the new version
-   - Sets `branchItem.changeType = 'modified'`
    - Creates a commit via `CommitService.create()`
    - Records changes in `itemFieldChanges` for audit trail
 

@@ -660,7 +660,7 @@ async function updateItemHandlerImpl(
     // working copy on a live branch is edited there, not on main.
     const hasDesign = !!item.designId
     const onBranch = hasDesign
-      ? await ItemService.getItemBranchInfo(item.id)
+      ? await ItemService.getItemBranchInfo(item.id, { userId: context.userId })
       : null
     const requiresChangeOrder =
       hasDesign && !onBranch

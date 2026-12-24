@@ -178,11 +178,11 @@ export interface ItemFileSummary {
 }
 
 /**
- * Item ids per summary query: well under Postgres's 65,535 bind parameters.
- * The item list's `limit` is uncapped, so a page is not bounded by anything
- * smaller.
+ * Item ids per query: well under Postgres's 65,535 bind parameters. The item
+ * list's `limit` is uncapped and so is what a release publishes, so neither is
+ * bounded by anything smaller.
  */
-const FILE_SUMMARY_CHUNK = 10_000
+const ITEM_ID_CHUNK = 10_000
 
 /**
  * The conditions, beside the item's own, that decide which of its files a
@@ -614,7 +614,9 @@ export class FileService {
     if (item.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(itemId, {
+          userId: uploadedBy,
+        })
         let targetBranchId: string | null = branchId ?? null
 
         if (!targetBranchId) {
@@ -933,7 +935,9 @@ export class FileService {
         .where(eq(items.id, file.itemId))
         .limit(1)
       if (item?.designId) {
-        const branchInfo = await ItemService.getItemBranchInfo(file.itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(file.itemId, {
+          userId,
+        })
         const targetBranchId = file.branchId ?? branchInfo?.branchId ?? null
         if (targetBranchId) {
           await CommitService.create(
@@ -1047,7 +1051,7 @@ export class FileService {
    * An item with no design is read with no context, as its listing is.
    *
    * One query for the designs' main branches and one for the files, per
-   * `FILE_SUMMARY_CHUNK` items — never one per item. Every item given has an
+   * `ITEM_ID_CHUNK` items — never one per item. Every item given has an
    * entry in the result, zeroed when it has no files.
    */
   static async summarizeItemFiles(
@@ -1063,8 +1067,8 @@ export class FileService {
     }
 
     const itemIds = [...summaries.keys()]
-    for (let i = 0; i < itemIds.length; i += FILE_SUMMARY_CHUNK) {
-      const chunk = itemIds.slice(i, i + FILE_SUMMARY_CHUNK)
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const chunk = itemIds.slice(i, i + ITEM_ID_CHUNK)
 
       const designIds = [
         ...new Set(
@@ -1226,8 +1230,12 @@ export class FileService {
   }
 
   /**
-   * Promote files from a branch to main (set branchId to null)
-   * Called when an ECO is released/merged to make branch files visible everywhere
+   * Publish a branch's files on the item rows its release puts on main, by
+   * setting their branchId to null.
+   *
+   * Only on those rows. A branch can have attached a file to a row it does not
+   * release: one main shares with it, one somebody else has released since.
+   * What it says there is not part of this release.
    *
    * A file uploaded on the branch under the name of one the item already had
    * replaces it: the older file becomes history and the new one takes over its
@@ -1236,10 +1244,16 @@ export class FileService {
    */
   static async promoteFilesToMain(
     branchId: string,
+    itemIds: Array<string>,
     tx?: TransactionClient,
   ): Promise<number> {
+    if (itemIds.length === 0) return 0
     const client = tx ?? db
-    const replacements = await this.findBranchReplacements(branchId, client)
+    const replacements = await this.findBranchReplacements(
+      branchId,
+      itemIds,
+      client,
+    )
 
     const replacedIds = replacements.flatMap((r) => r.replacedIds)
     if (replacedIds.length > 0) {
@@ -1256,11 +1270,20 @@ export class FileService {
         .where(inArray(vaultFiles.id, replacedIds))
     }
 
-    const result = await client
-      .update(vaultFiles)
-      .set({ branchId: null })
-      .where(eq(vaultFiles.branchId, branchId))
-      .returning({ id: vaultFiles.id })
+    let published = 0
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const rows = await client
+        .update(vaultFiles)
+        .set({ branchId: null })
+        .where(
+          and(
+            eq(vaultFiles.branchId, branchId),
+            inArray(vaultFiles.itemId, itemIds.slice(i, i + ITEM_ID_CHUNK)),
+          ),
+        )
+        .returning({ id: vaultFiles.id })
+      published += rows.length
+    }
 
     // After the demote, never before: `uq_vault_files_item_thumbnail` allows an
     // item one designated thumbnail at a time.
@@ -1275,7 +1298,7 @@ export class FileService {
         .where(eq(vaultFiles.id, fileId))
     }
 
-    return result.length
+    return published
   }
 
   /**
@@ -1295,15 +1318,16 @@ export class FileService {
    * name, so a second one is not its predecessor. Only a file that started as
    * an upload on the branch (its first version is there) takes a name over.
    *
-   * **Only the row the branch releases is considered.** A file uploaded before
-   * the item was first saved sits on main's own row. Once a save has minted a
-   * working copy, that row is the prior revision, and its files stay its own.
+   * **Only the rows the branch releases are considered** (`itemIds`). A file
+   * uploaded before the item had a working copy sits on main's own row, which
+   * is the prior revision from then on, and its files stay its own.
    *
    * Generated previews are left out: the converter names every one of them
    * `thumbnail.png`, so a shared name says nothing about what they show.
    */
   private static async findBranchReplacements(
     branchId: string,
+    itemIds: Array<string>,
     client: TransactionClient | typeof db,
   ): Promise<
     Array<{
@@ -1385,9 +1409,10 @@ export class FileService {
         .map((file) => `${file.masterId}\u0000${nameOf(file)}`),
     )
 
+    const released = new Set(itemIds)
     const newestUploads = new Map<string, (typeof uploads)[number]>()
     for (const file of uploads) {
-      if (!file.isLatestVersion) continue
+      if (!file.isLatestVersion || !released.has(file.itemId)) continue
       if (file.releasedItemId && file.releasedItemId !== file.itemId) continue
       if (!startedOnBranch.has(`${file.masterId}\u0000${nameOf(file)}`)) {
         continue
@@ -1400,8 +1425,8 @@ export class FileService {
     }
     if (newestUploads.size === 0) return []
 
-    // An item not yet saved on the branch is still main's row, so what an
-    // upload replaces there is main's own file: one on no branch, or one
+    // An item released where it stands is main's own row, so what an upload
+    // replaces there is main's own file: one on no branch, or one
     // uploaded in the main branch's context.
     const mainFiles = await client
       .select(columns)
@@ -2039,7 +2064,9 @@ export class FileService {
     if (item?.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(file.itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(file.itemId, {
+          userId,
+        })
         let targetBranchId: string | null = file.branchId
 
         if (!targetBranchId) {

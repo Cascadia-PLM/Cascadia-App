@@ -70,8 +70,8 @@ Cascadia supports multiple revision schemes, configured per lifecycle:
 ### How Revision Assignment Works
 
 1. An item exists on main as `PN-001 Rev A (Released)`.
-2. An engineer checks it out to an ECO branch. The working copy gets a placeholder revision of `-` (dash) and a state of `Draft` or `Editable`.
-3. The engineer makes changes and commits them. The revision remains `-` throughout.
+2. An engineer checks it out to an ECO branch. The working copy gets a placeholder revision (`-` and the first characters of the branch's id) and starts over at the lifecycle's initial state. An item that was never released gets a working copy in the same way, in the state it is in.
+3. The engineer makes changes and commits them. The placeholder revision stays throughout.
 4. When the ECO is approved and released, the system:
    - Looks up the **current** revision on main (which may have advanced if another ECO released first).
    - Calculates the next revision: `A -> B`, `Z -> AA`, `AZ -> BA`.
@@ -86,6 +86,8 @@ Items created for the first time have no previous revision. On their first relea
 On ECO branch:    PN-NEW Rev - (Draft)
 After release:    PN-NEW Rev A (Released)
 ```
+
+It does not matter where the item was made or what was done with it. A new item on the branch, a draft from main that was edited on the branch and one that was only listed all get the initial revision -- or the one an administrator approved for a product that comes with a history of its own (see [Imported Initial Revisions](./change-management.md#imported-initial-revisions)) -- and the release preview names the same one.
 
 This holds for an item created directly on main during the pre-release phase as well, and for the same reason: **a create never states a revision.** `revision` is optional on every create schema, and `ItemService.create` writes the value the item's lifecycle implies -- the placeholder `-` for an ECO-controlled (`Driven`) type, whose revision is the release's to assign, and the scheme's initial revision for anything else, which no release ever revises.
 
@@ -453,6 +455,19 @@ the row says was done to it.
 
 Branch items are created lazily -- only when an item is first checked out to a branch. This avoids copying the entire design's item set when a branch is created, which is critical for large designs with thousands of parts.
 
+### A Branch Edits a Row of Its Own
+
+On a branch that is not main, nothing is written to a row main also holds. The checkout gives the branch its own copy of the item -- fields, relationship lines, files and source, under the branch's working revision -- for a draft exactly as for a released item (`CheckoutService.checkout`). What is changed there reaches main with the release, and not before; when the change order is cancelled, main is as it was.
+
+- **The checkout answers with the row to edit** (`branchItem.currentItemId`), which is another one than the caller asked with when the copy was just made. The pages go there. Main refuses an edit to its own row for as long as the change order has a version of the item (see [Branch Protection](#branch-protection)).
+- **A cancelled checkout leaves no trace of a draft nobody changed.** The copy is taken away again, and main is free. A copy with a change in it stays on the branch, and so does the copy of a released item, which is to be its next revision. The answer to the cancel names the row the branch shows from then on.
+- **Opening a draft is no change to it.** When a change order is released with a copy of a draft that nobody changed, and the item is not listed on it, or another change order has released the item meanwhile, the copy is taken away first and main keeps its version. Neither the conflict list nor the release preview mentions it.
+- **An item given up can come back.** Taken off a change order or a workspace, skipped, or gone to a change order with the changes of its workspace, it can be listed, checked out and edited there again, and a new part can be created there again under the same number.
+- **An item the branch deletes is not edited there.** Taking it off the change order undoes the deletion.
+- **Exempt types are edited in place.** An item whose lifecycle is Free or Driving is outside branch protection, and its checkout is a lock and nothing else.
+
+A change order that was open before this rule may hold a checkout of a draft that is still on main's row (`branchItems.changeType` is null). Saving a field there makes the copy. A relationship line or a file is refused with a message that says to check the item out again, and checking it out again, as the person who holds it, makes the copy. A file uploaded there before is carried onto it. Giving the item up removes what the branch attached to main's row.
+
 ### Branch Types
 
 | Type        | Naming                       | Purpose                              | Who Creates                | Merges To                                  |
@@ -511,7 +526,7 @@ The structure rule exists because releasing an assembly does not require its chi
 
 "Released" is decided from the item as main currently resolves it (`VersionResolver.getReleasedVersion`) and from the row being written, by its own lifecycle's released family (`LifecycleService.isReleasedFamilyState`) — never a state name. The structure walk follows BOM lines on main within the design, matching each line to its child by master, the same rule where-used uses. It asks what main holds of each parent (`mainVersions`), so a parent created or copied straight onto main counts before it has any history. A new item may be created on main under `released-items` unless it asks to start in a released state.
 
-**An item an open change order has changed.** Protected or not, main leaves such an item alone until the change order is released, cancelled or lets go of it: the edit is made on that change order. Main edits an unreleased item in the same row, so an edit made there meanwhile would be written over by the release with nothing to notice it by. Having an item checked out without a saved change does not hold it, and neither does a workspace, or a change order whose lifecycle has completed; what a workspace's version would undo is shown in the release preview of the change order that adopts it. Exempt types stay exempt, and a release, a cancellation and the jobs that attach converted files are not edits in this sense.
+**An item an open change order has changed.** Protected or not, main leaves such an item alone until the change order is released, cancelled or lets go of it: the edit is made on that change order. Main edits an unreleased item in the same row, so an edit made there meanwhile would be written over by the release with nothing to notice it by. Checking an item out on a change order is enough, because the branch has its own version from then on; cancelling the checkout before anything was changed lets go of it again. A workspace does not hold an item, and neither does a change order whose lifecycle has completed; what a workspace's version would undo is shown in the release preview of the change order that adopts it. Exempt types stay exempt, and a release, a cancellation and the jobs that attach converted files are not edits in this sense.
 
 **One policy.** `canEditOnMain` in `cascadia-api/src/items/branch-protection.ts` is the only place this is decided. `ItemService.create`, the content-edit gate every field edit, delete and structure edit passes (`ItemEditPolicy.requireContentEditable`), `CheckoutService.checkout` and `.createOnBranch` on main, a part copied or pulled into a design or put on its top level (`design-structure-writes.ts`), `GET /items/:id/edit-context` (which drives the Edit button), and the AI write tools' change-order suggestion all ask it, so none of them can disagree.
 
@@ -815,11 +830,12 @@ A database view would need to be recomputed on every commit and would not handle
 2. ADD AFFECTED ITEMS           items table: existing Released items identified
    |
    v
-3. CHECKOUT ITEM TO ECO         branchItems: entry created with baseItemId = released version
-   |                            branches: eco branch created (if first checkout)
+3. CHECKOUT ITEM TO ECO         branches: eco branch created (if first checkout)
+   |                            items: working copy created for the branch
+   |                            branchItems: baseItemId = main's version, changeType 'modified'
    v
 4. EDIT ITEM                    items: working copy updated on branch
-   |                            branchItems: changeType set to 'modified'
+   |
    v
 5. COMMIT CHANGES               commits: new commit on ECO branch
    |                            itemVersions: links commit to changed items
@@ -885,20 +901,20 @@ User requests item at context
 
 ## Git Analogy Reference
 
-| Git Concept       | Cascadia Equivalent   | Notes                                               |
-| ----------------- | --------------------- | --------------------------------------------------- |
-| Repository        | Design                | Version container for a set of related items        |
-| Branch            | Branch                | `main`, `eco/ECO-001`, `workspace/kai`              |
-| Commit            | Commit                | Immutable snapshot with parent chain                |
-| HEAD              | `branch.headCommitId` | Latest commit on a branch                           |
-| Merge commit      | Merge commit          | Two parents: main HEAD + ECO branch HEAD            |
-| Tag               | Tag                   | Named pointer to a commit                           |
-| `git checkout`    | Checkout to branch    | Creates `branchItem` entry, copies released version |
-| `git diff`        | Field-level changes   | `itemFieldChanges` table records precise diffs      |
-| `git log`         | Commit history        | Walk parent chain from HEAD                         |
-| Working directory | Branch items view     | Composite of branch changes + main baseline         |
-| `.gitignore`      | N/A                   | All items are tracked                               |
-| `git stash`       | N/A                   | Use workspace branches for experimental work        |
+| Git Concept       | Cascadia Equivalent   | Notes                                             |
+| ----------------- | --------------------- | ------------------------------------------------- |
+| Repository        | Design                | Version container for a set of related items      |
+| Branch            | Branch                | `main`, `eco/ECO-001`, `workspace/kai`            |
+| Commit            | Commit                | Immutable snapshot with parent chain              |
+| HEAD              | `branch.headCommitId` | Latest commit on a branch                         |
+| Merge commit      | Merge commit          | Two parents: main HEAD + ECO branch HEAD          |
+| Tag               | Tag                   | Named pointer to a commit                         |
+| `git checkout`    | Checkout to branch    | Creates `branchItem` entry, copies main's version |
+| `git diff`        | Field-level changes   | `itemFieldChanges` table records precise diffs    |
+| `git log`         | Commit history        | Walk parent chain from HEAD                       |
+| Working directory | Branch items view     | Composite of branch changes + main baseline       |
+| `.gitignore`      | N/A                   | All items are tracked                             |
+| `git stash`       | N/A                   | Use workspace branches for experimental work      |
 
 ---
 

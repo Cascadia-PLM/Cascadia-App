@@ -340,9 +340,14 @@ its place: no parent on a requirement, no value in a parametric block. Where a
 request did less than it was asked for that reason, the answer says so with
 `hasRestricted`, and never what or how many was left out.
 
-Checking an item out, checking it in and cancelling a checkout need the role
-permission to `update` that item's type, as saving it does. So do a rebase and a
-pull from main.
+Checking an item out and checking it in need the role permission to `update`
+that item's type, as saving it does. So do a rebase and a pull from main.
+
+A checkout keeps everybody else out, so somebody can always end it. The person
+who holds it can cancel it with whatever role they have by then, and also when
+they have left the program; an API key still needs `update` in its scope. An
+administrator (`system:manage`) can cancel anybody's, on main and on a branch,
+with `POST /api/v1/items/:id/cancel-checkout`. What the holder saved stays.
 
 ## There is no per-item-type permission configuration
 

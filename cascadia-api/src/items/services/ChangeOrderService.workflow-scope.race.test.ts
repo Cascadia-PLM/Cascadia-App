@@ -284,9 +284,6 @@ describe('design workflow policies and the scope of a running change order', () 
         // A refusal that left the row behind would let the second try through
         await expectRefused(CheckoutService.checkout(target, userId))
         await expectRefused(
-          CheckoutService.ensureRevisionWorkingCopy(ownPart, branchId, userId),
-        )
-        await expectRefused(
           ItemService.createOnBranch(
             'Part',
             {

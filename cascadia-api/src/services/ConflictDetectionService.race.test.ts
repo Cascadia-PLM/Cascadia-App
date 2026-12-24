@@ -87,7 +87,7 @@ describe('a rebase or a pull while others work on the same change order', () => 
       await s.add(a, name, { to: 'BOLT', quantity: '4' })
       await s.edit(b, name, { description: `${name} described by B` })
     }
-    await s.lock(b, 'LID')
+    await s.lockShared(b, 'LID')
     await s.release(a)
   })
 
@@ -97,7 +97,7 @@ describe('a rebase or a pull while others work on the same change order', () => 
   })
 
   const bolts = [describeLine('BOLT', { quantity: '4' })]
-  /** The first save of an item somebody has only checked out. */
+  /** The first save of an item the branch still shares with main. */
   const saveLid = (name: string) =>
     CheckoutService.saveChanges(
       {
@@ -200,7 +200,7 @@ describe('a rebase or a pull while others work on the same change order', () => 
   })
 
   it('two first saves of different items at once both succeed', async () => {
-    await s.lock(b, 'BOLT')
+    await s.lockShared(b, 'BOLT')
     const saveBolt = CheckoutService.saveChanges(
       {
         branchId: b.branchId,

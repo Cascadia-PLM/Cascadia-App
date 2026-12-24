@@ -12,6 +12,7 @@ import { notWorkingRevision } from '../db/filters'
 import { withSerializableRetry } from '../db/retry'
 import {
   branchItems,
+  branches,
   changeOrderAffectedItems,
   changeOrderDesigns,
   changeOrders,
@@ -19,6 +20,7 @@ import {
   items,
   lifecycleInstances,
   software,
+  vaultFiles,
 } from '../db/schema'
 import {
   InternalError,
@@ -32,6 +34,7 @@ import {
   ITEM_RELEASED,
   publishDomainEvent,
 } from '../events'
+import { isBranchProtectionExempt } from '../items/branch-protection'
 import { affirmationOf, carryAffirmation } from '../items/trace-affirmation'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
 import '../items/type-handlers/init'
@@ -68,6 +71,11 @@ import { assertLinesLeadToMain, linesToNowhere } from './line-targets'
 import { mainVersions } from './main-version'
 import { withWhatIsReleased } from './released-already'
 import { contentOf, fieldsThatDiffer } from './version-content'
+import {
+  removeFilesOnSharedRows,
+  untouchedCopies,
+  withdrawUnneededCopies,
+} from './working-copy'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
 import type { DesignReleasedPayload } from '../events'
@@ -478,11 +486,7 @@ export class ChangeOrderMergeService {
     if (branchIds.length === 0) return []
 
     const changedOnBranches = await db
-      .select({
-        branchId: branchItems.branchId,
-        itemMasterId: branchItems.itemMasterId,
-        currentItemId: branchItems.currentItemId,
-      })
+      .select()
       .from(branchItems)
       .where(
         and(
@@ -500,9 +504,11 @@ export class ChangeOrderMergeService {
         .filter((id): id is string => Boolean(id)),
     )
 
-    const unlisted = changedOnBranches.filter(
+    const notListed = changedOnBranches.filter(
       (c) => !listedMasterIds.has(c.itemMasterId),
     )
+    const unneeded = await untouchedCopies(notListed, { unneeded: true })
+    const unlisted = notListed.filter((c) => !unneeded.has(c.id))
     if (unlisted.length === 0) return []
 
     // One read for the lot rather than one each.
@@ -586,6 +592,38 @@ export class ChangeOrderMergeService {
   }
 
   /**
+   * The revision an item's first release assigns, whether a branch added it,
+   * changed it or only lists it: the one approved on its affected-item row,
+   * else the first of its scheme.
+   *
+   * An approved revision is an item's first or it is a mistake: one that has
+   * been released before, or carries a formal revision, refuses it.
+   */
+  private static async firstRevision(
+    item: { masterId: string; itemNumber: string; revision: string },
+    scheme: RevisionScheme | undefined,
+    approved: string | undefined,
+    tx?: TransactionClient,
+  ): Promise<string> {
+    if (!approved) return RevisionService.getInitialRevision(scheme)
+    if (!RevisionService.isWorkingRevision(item.revision)) {
+      throw new ValidationError(
+        `Initial revision override ${approved} cannot be applied to ${item.itemNumber}, which already carries formal revision ${item.revision}`,
+      )
+    }
+    const priorRelease = await this.formalRevisionInLineage(item.masterId, tx)
+    if (priorRelease) {
+      throw new ValidationError(
+        `Initial revision override ${approved} cannot be applied to ${item.itemNumber}, which already has formal release ${priorRelease}`,
+      )
+    }
+    return parseBaselineReleaseRevision(approved, scheme, {
+      field: 'initialRevisionOverride',
+      operation: 'releaseInitialRevisionOverride',
+    })
+  }
+
+  /**
    * The released revision a `modified` branch item is based on, and the one
    * releasing it will assign.
    *
@@ -598,74 +636,73 @@ export class ChangeOrderMergeService {
    * another change order may have released a newer one since this branch was
    * cut.
    *
-   * `baseRevision` is null when the master has no released version at all —
-   * the caller decides what to show for "current"; `newRevision` still
-   * mirrors what the merge would mint.
+   * An item main holds only as a draft has no revision to go on from: this is
+   * its first release (`firstRevision`), edited on the branch or not.
    */
   private static async resolveModifiedRevision(
-    itemMasterId: string,
-    branchRevision: string,
+    item: { masterId: string; itemNumber: string; revision: string },
     mainBranchId: string,
     scheme: RevisionScheme | undefined,
+    approved: string | undefined,
     tx?: TransactionClient,
-  ): Promise<{ baseRevision: string | null; newRevision: string }> {
+  ): Promise<{
+    baseRevision: string | null
+    newRevision: string
+    isFirstRelease: boolean
+  }> {
     // Not a working copy: the legacy path releases the branch row itself, so
     // its own revision is what gets bumped.
-    if (!RevisionService.isWorkingRevision(branchRevision)) {
-      return {
-        baseRevision: branchRevision,
-        newRevision: RevisionService.getNextRevision(branchRevision, scheme),
-      }
-    }
-
-    const run = tx ?? db
-    const mainCurrentItem = await run
-      .select({ item: items })
-      .from(branchItems)
-      .innerJoin(items, eq(branchItems.currentItemId, items.id))
-      .where(
-        and(
-          eq(branchItems.branchId, mainBranchId),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
-      .limit(1)
-      .then((r) => r.at(0)?.item)
-
-    // Main may not track the master at all. Released rows that never passed
-    // through a merge — a baseline import, a seed — carry their revision on
-    // the row without a main `branch_items` entry. Falling straight through to
-    // the scheme's start then minted B for an item imported at C: a revision
-    // *behind* the one it superseded. The version in service is the base
-    // instead; working copies are never `isCurrent` and never carry a released
-    // revision, so neither can be mistaken for it.
-    const mainRevision =
-      mainCurrentItem?.revision ??
-      (await run
-        .select({ revision: items.revision })
-        .from(items)
+    let baseRevision: string | null = item.revision
+    if (RevisionService.isWorkingRevision(item.revision)) {
+      const run = tx ?? db
+      const mainCurrentItem = await run
+        .select({ item: items })
+        .from(branchItems)
+        .innerJoin(items, eq(branchItems.currentItemId, items.id))
         .where(
           and(
-            eq(items.masterId, itemMasterId),
-            eq(items.isCurrent, true),
-            notWorkingRevision(),
+            eq(branchItems.branchId, mainBranchId),
+            eq(branchItems.itemMasterId, item.masterId),
           ),
         )
         .limit(1)
-        .then((r) => r.at(0)?.revision))
-    if (!mainRevision) {
-      return {
-        baseRevision: null,
-        newRevision: RevisionService.getNextRevision(
-          RevisionService.getInitialRevision(scheme),
-          scheme,
-        ),
-      }
+        .then((r) => r.at(0)?.item)
+
+      // Main may not track the master at all. Released rows that never passed
+      // through a merge — a baseline import, a seed — carry their revision on
+      // the row without a main `branch_items` entry. Falling straight through
+      // to the scheme's start then minted B for an item imported at C: a
+      // revision *behind* the one it superseded. The version in service is the
+      // base instead; working copies are never `isCurrent` and never carry a
+      // released revision, so neither can be mistaken for it.
+      baseRevision =
+        mainCurrentItem?.revision ??
+        (await run
+          .select({ revision: items.revision })
+          .from(items)
+          .where(
+            and(
+              eq(items.masterId, item.masterId),
+              eq(items.isCurrent, true),
+              notWorkingRevision(),
+            ),
+          )
+          .limit(1)
+          .then((r) => r.at(0)?.revision)) ??
+        null
     }
 
+    const isFirstRelease =
+      !baseRevision || RevisionService.isWorkingRevision(baseRevision)
     return {
-      baseRevision: mainRevision,
-      newRevision: RevisionService.getNextRevision(mainRevision, scheme),
+      baseRevision,
+      isFirstRelease,
+      newRevision:
+        // An approved first revision is asked about either way, so that one
+        // the item can no longer take is refused rather than passed over
+        isFirstRelease || approved
+          ? await this.firstRevision(item, scheme, approved, tx)
+          : RevisionService.getNextRevision(baseRevision!, scheme),
     }
   }
 
@@ -1076,6 +1113,14 @@ export class ChangeOrderMergeService {
     // version now in service
     if (write && outcome.kind !== 'invalid') {
       await this.trackOnMain(item, write.tx)
+      // Released where it stands, with what this change order attached to it
+      if (action === 'release' || action === 'promote') {
+        await this.publishFilesAttachedBy(
+          write.changeOrderId,
+          item.id,
+          write.tx,
+        )
+      }
     }
 
     // The per-item release fact, from the single authority both release passes
@@ -1093,6 +1138,48 @@ export class ChangeOrderMergeService {
       )
     }
     return outcome
+  }
+
+  /** Publish what a change order's branches attached to one row of main. */
+  private static async publishFilesAttachedBy(
+    changeOrderId: string,
+    itemId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const attachedOn = await tx
+      .selectDistinct({ branchId: branches.id })
+      .from(vaultFiles)
+      .innerJoin(branches, eq(branches.id, vaultFiles.branchId))
+      .where(
+        and(
+          eq(vaultFiles.itemId, itemId),
+          eq(branches.changeOrderItemId, changeOrderId),
+        ),
+      )
+    for (const { branchId } of attachedOn) {
+      await FileService.promoteFilesToMain(branchId, [itemId], tx)
+    }
+  }
+
+  /**
+   * Publish the files a branch attached to items outside branch protection.
+   * Those are edited where they stand, on main's own row, so no released
+   * version carries them; the release of the change order is what shows them.
+   */
+  private static async publishFilesOfItemsEditedInPlace(
+    branchId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const attachedTo = await tx
+      .selectDistinct({ id: items.id, itemType: items.itemType })
+      .from(vaultFiles)
+      .innerJoin(items, eq(items.id, vaultFiles.itemId))
+      .where(eq(vaultFiles.branchId, branchId))
+    const inPlace: Array<string> = []
+    for (const { id, itemType } of attachedTo) {
+      if (await isBranchProtectionExempt(itemType)) inPlace.push(id)
+    }
+    await FileService.promoteFilesToMain(branchId, inPlace, tx)
   }
 
   /**
@@ -1483,6 +1570,10 @@ export class ChangeOrderMergeService {
             // Archive any ECO branches associated with this change order
             for (const changeOrderDesign of ecoDesigns) {
               if (changeOrderDesign.branchId) {
+                await this.publishFilesOfItemsEditedInPlace(
+                  changeOrderDesign.branchId,
+                  tx,
+                )
                 await BranchService.archiveBranch(
                   changeOrderDesign.branchId,
                   tx,
@@ -1740,6 +1831,13 @@ export class ChangeOrderMergeService {
               releasedItemsByDesign,
             )
 
+            // Every row this change order releases has its files by now
+            for (const { branchId } of designsWithBranches) {
+              if (!branchId) continue
+              await this.publishFilesOfItemsEditedInPlace(branchId, tx)
+              await removeFilesOnSharedRows(branchId, userId, tx)
+            }
+
             // In the same transaction as the work it vouches for
             await this.markImplemented(changeOrderId, tx)
 
@@ -1909,6 +2007,12 @@ export class ChangeOrderMergeService {
       ),
     )
     await assertLinesLeadToMain(changeOrderId)
+    // The last of the checks is made: from here on the branches are written
+    for (const { branchId, designId, mergeStatus } of designsWithBranches) {
+      if (branchId && mergeStatus !== 'merged') {
+        await withdrawUnneededCopies({ branchId, designId }, userId)
+      }
+    }
 
     // Every row this release will move: the branches' working copies and
     // the affected items, read before the merge re-homes their edges and
@@ -2210,38 +2314,13 @@ export class ChangeOrderMergeService {
               }
 
               if (bi.changeType === 'added') {
-                // New item - assign initial revision based on scheme
-                const revisionOverride = initialRevisionOverrides.get(
-                  bi.itemMasterId,
+                // New item - assign its first revision
+                const newRevision = await this.firstRevision(
+                  currentItem,
+                  lifecycleStates.revisionScheme,
+                  initialRevisionOverrides.get(bi.itemMasterId),
+                  tx,
                 )
-                if (
-                  revisionOverride &&
-                  !RevisionService.isWorkingRevision(currentItem.revision)
-                ) {
-                  throw new ValidationError(
-                    `Initial revision override ${revisionOverride} cannot be applied to ${currentItem.itemNumber}, which already carries formal revision ${currentItem.revision}`,
-                  )
-                }
-                const priorRelease = revisionOverride
-                  ? await this.formalRevisionInLineage(currentItem.masterId, tx)
-                  : null
-                if (priorRelease) {
-                  throw new ValidationError(
-                    `Initial revision override ${revisionOverride} cannot be applied to ${currentItem.itemNumber}, which already has formal release ${priorRelease}`,
-                  )
-                }
-                const newRevision = revisionOverride
-                  ? parseBaselineReleaseRevision(
-                      revisionOverride,
-                      lifecycleStates.revisionScheme,
-                      {
-                        field: 'initialRevisionOverride',
-                        operation: 'releaseInitialRevisionOverride',
-                      },
-                    )
-                  : RevisionService.getInitialRevision(
-                      lifecycleStates.revisionScheme,
-                    )
 
                 // Create new item version with assigned revision
                 const releasedItem = takeFirst(
@@ -2347,22 +2426,27 @@ export class ChangeOrderMergeService {
                   // item, since another ECO may have released a newer revision
                   // since this branch was cut. `previewMerge` calls the same
                   // helper, so what it predicts is what this assigns.
-                  finalRevision = (
-                    await this.resolveModifiedRevision(
-                      bi.itemMasterId,
-                      currentItem.revision,
-                      mainBranch.id,
-                      lifecycleStates.revisionScheme,
-                      tx,
-                    )
-                  ).newRevision
+                  const resolved = await this.resolveModifiedRevision(
+                    currentItem,
+                    mainBranch.id,
+                    lifecycleStates.revisionScheme,
+                    initialRevisionOverrides.get(bi.itemMasterId),
+                    tx,
+                  )
+                  finalRevision = resolved.newRevision
+                  // A first release goes where releasing the item goes, and a
+                  // later one where revising it does
+                  const releasedState = resolved.isFirstRelease
+                    ? (lifecycleStates.releaseState ??
+                      lifecycleStates.reviseState)
+                    : lifecycleStates.reviseState
 
-                  // Update working copy with final revision and revise state
+                  // Update working copy with final revision and released state
                   await tx
                     .update(items)
                     .set({
                       revision: finalRevision,
-                      state: lifecycleStates.reviseState ?? currentItem.state,
+                      state: releasedState ?? currentItem.state,
                       isCurrent: true,
                       modifiedAt: new Date(),
                       modifiedBy: userId,
@@ -2691,9 +2775,21 @@ export class ChangeOrderMergeService {
               tx,
             )
 
-            // 7. Promote files from ECO branch to main (visible everywhere)
+            // 7. Publish the files of the versions this merge released. A file
+            // the branch attached anywhere else is not on one of them.
             const filesPromoted = await FileService.promoteFilesToMain(
               branchId,
+              [
+                ...itemChanges
+                  .filter((change) => change.changeType !== 'deleted')
+                  .map((change) => change.itemId),
+                // The draft a new item's first version was made from
+                ...releasing.flatMap((bi) =>
+                  bi.changeType === 'added' && bi.currentItemId
+                    ? [bi.currentItemId]
+                    : [],
+                ),
+              ],
               tx,
             )
             if (filesPromoted > 0) {
@@ -2714,7 +2810,11 @@ export class ChangeOrderMergeService {
               { branchId, designId: branch.designId },
               'checked_in',
             )
-            await BranchService.archiveBranch(branchId, tx, userId)
+            // What it attached to rows of main is settled with the last action
+            // of the change order, which may release one of them yet.
+            await BranchService.archiveBranch(branchId, tx, userId, {
+              keepFilesOnSharedRows: true,
+            })
 
             // 9. Record the design's merge on the change order. This has to
             // commit with the release itself: the retry guard in merge() trusts
@@ -2991,6 +3091,33 @@ export class ChangeOrderMergeService {
   }
 
   /**
+   * The changes a release of this branch would merge, for telling of it
+   * beforehand: not the copies that `merge` takes off the branch first.
+   */
+  private static async changesToRelease(branchId: string): Promise<
+    Array<{
+      branchItem: typeof branchItems.$inferSelect
+      item: typeof items.$inferSelect | null
+    }>
+  > {
+    const changed = await db
+      .select({ branchItem: branchItems, item: items })
+      .from(branchItems)
+      .leftJoin(items, eq(branchItems.currentItemId, items.id))
+      .where(
+        and(
+          eq(branchItems.branchId, branchId),
+          isNotNull(branchItems.changeType),
+        ),
+      )
+    const unneeded = await untouchedCopies(
+      changed.map((c) => c.branchItem),
+      { unneeded: true },
+    )
+    return changed.filter((c) => !unneeded.has(c.branchItem.id))
+  }
+
+  /**
    * Validate merge is possible (no conflicts)
    */
   static async validateMerge(branchId: string): Promise<MergeValidation> {
@@ -3044,19 +3171,7 @@ export class ChangeOrderMergeService {
     }
 
     // Check for changes
-    const changedItems = await db
-      .select({
-        branchItem: branchItems,
-        item: items,
-      })
-      .from(branchItems)
-      .leftJoin(items, eq(branchItems.currentItemId, items.id))
-      .where(
-        and(
-          eq(branchItems.branchId, branchId),
-          isNotNull(branchItems.changeType),
-        ),
-      )
+    const changedItems = await this.changesToRelease(branchId)
 
     if (changedItems.length === 0) {
       conflicts.push({
@@ -3259,19 +3374,9 @@ export class ChangeOrderMergeService {
       const design = await DesignService.getById(changeOrderDesign.designId)
 
       // Get changed items on this branch
-      const changedItems = await db
-        .select({
-          branchItem: branchItems,
-          item: items,
-        })
-        .from(branchItems)
-        .leftJoin(items, eq(branchItems.currentItemId, items.id))
-        .where(
-          and(
-            eq(branchItems.branchId, changeOrderDesign.branchId),
-            isNotNull(branchItems.changeType),
-          ),
-        )
+      const changedItems = await this.changesToRelease(
+        changeOrderDesign.branchId,
+      )
 
       for (const { branchItem } of changedItems) {
         seenMasterIds.add(branchItem.itemMasterId)
@@ -3305,37 +3410,39 @@ export class ChangeOrderMergeService {
         const previewScheme = await LifecycleService.getRevisionScheme(
           item.itemType,
         )
+        // An approved first revision the item can no longer take is said here,
+        // and is what the release would be refused for
+        let approved = initialRevisionOverrides.get(branchItem.itemMasterId)
+        const notAsApproved = approved
+          ? await this.firstRevision(item, previewScheme, approved).then(
+              () => null,
+              (error: unknown) => {
+                if (error instanceof ValidationError) return error.message
+                throw error
+              },
+            )
+          : null
+        if (notAsApproved) {
+          approved = undefined
+          issues.push({
+            message: notAsApproved,
+            designIds: [changeOrderDesign.designId, item.designId],
+            blocks: false,
+          })
+        }
         let currentRevision = item.revision
         let newRevision: string
         if (branchItem.changeType === 'added') {
-          const revisionOverride = initialRevisionOverrides.get(
-            branchItem.itemMasterId,
-          )
-          const priorRelease = revisionOverride
-            ? await this.formalRevisionInLineage(item.masterId)
-            : null
-          if (priorRelease) {
-            issues.push({
-              message: `${item.itemNumber}: initial revision override ${revisionOverride} cannot be applied because this item already has formal release ${priorRelease}`,
-              designIds: [changeOrderDesign.designId, item.designId],
-              blocks: false,
-            })
-          }
-          newRevision = revisionOverride
-            ? parseBaselineReleaseRevision(revisionOverride, previewScheme, {
-                field: 'initialRevisionOverride',
-                operation: 'previewInitialRevisionOverride',
-              })
-            : RevisionService.getInitialRevision(previewScheme)
+          newRevision = await this.firstRevision(item, previewScheme, approved)
         } else if (branchItem.changeType === 'modified' && mainBranch) {
           // The helper the merge itself uses, so the letter shown here is the
           // letter assigned: a checked-out working copy carries a branch
           // placeholder revision, not the released one it is based on.
           const resolved = await this.resolveModifiedRevision(
-            branchItem.itemMasterId,
-            item.revision,
+            item,
             mainBranch.id,
             previewScheme,
+            approved,
           )
           currentRevision = resolved.baseRevision ?? item.revision
           newRevision = resolved.newRevision

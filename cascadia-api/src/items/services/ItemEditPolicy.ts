@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../../db'
 import { branchItems, branches, items, users } from '../../db/schema'
@@ -12,9 +12,8 @@ import {
   ValidationError,
 } from '../../errors'
 import { BranchService } from '../../services/BranchService'
-import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
-import { canEditOnMain } from '../branch-protection'
+import { canEditOnMain, isBranchProtectionExempt } from '../branch-protection'
 import type { MainEditRefusal } from '../branch-protection'
 
 /** The refusals that are main's protection, which an administrator may waive. */
@@ -53,10 +52,21 @@ export class ItemEditPolicy {
    * Get branch information for an item if it's tracked on a non-main branch.
    * Returns null if the item is not on any ECO/workspace branch.
    *
+   * Several branches can track one row: main's, for a type that is edited in
+   * place, or for an item checked out before a checkout made a copy. A caller
+   * that knows the branch it works on names it, and that branch's row answers.
+   * Otherwise the reader's own checkout comes first, then somebody else's: a
+   * colleague's checkout on another change order is no answer to whether the
+   * reader may go on with their own.
+   *
    * @param itemId - The item ID to check
+   * @param reader - Who asks, and on which branch, as far as it is known
    * @returns Branch info or null if not on a branch
    */
-  static async getItemBranchInfo(itemId: string): Promise<{
+  static async getItemBranchInfo(
+    itemId: string,
+    reader: { branchId?: string | null; userId?: string } = {},
+  ): Promise<{
     branchId: string
     branchName: string
     branchType: string
@@ -92,9 +102,15 @@ export class ItemEditPolicy {
           eq(branches.isArchived, false),
         ),
       )
-      .limit(1)
+      .orderBy(asc(branches.id))
 
-    const branchInfo = result.at(0)
+    const branchInfo =
+      result.find((row) => row.branchId === reader.branchId) ??
+      result.find(
+        (row) => reader.userId && row.checkedOutBy === reader.userId,
+      ) ??
+      result.find((row) => row.checkedOutBy) ??
+      result.at(0)
     if (!branchInfo) {
       return null
     }
@@ -168,6 +184,12 @@ export class ItemEditPolicy {
    *
    * - Working copy on an ECO/workspace branch: the branch must be unlocked and
    *   the caller must HOLD the checkout (exclusive lock, traditional PLM).
+   * - Main's row, tracked by such a branch as unchanged: never written there,
+   *   whatever its state, because what a branch changes is not on main until it
+   *   is released. A checkout gives the branch a row of its own, so only one
+   *   taken before it did so is refused, and checking the item out again makes
+   *   the row. Types outside branch protection are edited in place.
+   * - An item the branch deletes: not editable there.
    * - Main context: `canEditOnMain` must allow the item (the design is
    *   unreleased, the type is exempt, or — under the `released-items` scope —
    *   the item is neither released nor beneath a released item in main's
@@ -194,12 +216,15 @@ export class ItemEditPolicy {
     options?: {
       /**
        * Allow edits while the branch row still points at the shared base
-       * version (changeType null). Only ItemService.update sets this — it
-       * reroutes such edits through saveChanges, which creates the working
-       * copy. Structural edits (relationships, WI content) cannot reroute,
-       * so for them a shared released base is rejected outright.
+       * version (changeType null). Set by ItemService.update, which reroutes
+       * such edits through saveChanges, where the working copy is made, and
+       * by ItemService.delete, which refuses them for a reason of its own.
+       * Structural edits (relationships, files, WI content) cannot reroute,
+       * so for them a shared base is rejected outright.
        */
       allowSharedBase?: boolean
+      /** The branch the caller works on, where it knows. */
+      branchId?: string | null
       /**
        * An administrator said to write on a protected main. It waives that
        * protection and nothing else: a branch's own rules, and a checkout
@@ -220,7 +245,10 @@ export class ItemEditPolicy {
     }
 
     const identifier = item.itemNumber || item.id
-    const branchInfo = await this.getItemBranchInfo(item.id)
+    const branchInfo = await this.getItemBranchInfo(item.id, {
+      branchId: options?.branchId,
+      userId,
+    })
 
     if (branchInfo) {
       if (branchInfo.isLocked) {
@@ -229,17 +257,19 @@ export class ItemEditPolicy {
           { operation: 'requireContentEditable', itemId: item.id },
         )
       }
+      if (branchInfo.changeType === 'deleted') {
+        throw new ValidationError(
+          `Item '${identifier}' is marked for deletion on "${branchInfo.branchName}", and cannot be edited there. Take it off that branch to undo the deletion.`,
+        )
+      }
       if (branchInfo.checkedOutBy === userId) {
         if (
           !options?.allowSharedBase &&
           branchInfo.changeType === null &&
-          (await LifecycleService.isReleasedFamilyState(
-            item.itemType,
-            item.state,
-          ))
+          !(await isBranchProtectionExempt(item.itemType))
         ) {
           throw new ValidationError(
-            `Item '${identifier}' is checked out but its branch entry still points at the shared ${item.state} version. Create the revision working copy (re-run checkout) before editing its structure.`,
+            `Item '${identifier}' has no version of its own on "${branchInfo.branchName}" yet. Check it out there again, then make the change.`,
           )
         }
         return branchInfo

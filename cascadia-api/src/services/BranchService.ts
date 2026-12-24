@@ -33,6 +33,7 @@ import { DesignService } from './DesignService'
 import { releaseBranchLocks } from './checkout-locks'
 import { findForeignBranchItems } from './design-boundary'
 import { pointLinesAtMain } from './line-targets'
+import { removeFilesOnSharedRows } from './working-copy'
 import type { CrossDesignReferenceToItem } from './CrossDesignReferenceService'
 import type { TransactionClient } from '../db'
 import type { BranchType } from '@cascadia/commons/versioning/branch-types'
@@ -689,6 +690,7 @@ export class BranchService {
           },
           'checkout_cancelled',
         )
+        await removeFilesOnSharedRows(branchId, userId, tx, itemMasterId)
         if (!foreign) await pointLinesAtMain({ branch, copy: row, userId, tx })
         await tx.delete(branchItems).where(eq(branchItems.id, row.id))
 
@@ -913,6 +915,13 @@ export class BranchService {
      * after the fact.
      */
     actorId?: string,
+    options: {
+      /**
+       * The branch ends by being released, and the release still has rows to
+       * act on that the branch attached files to: it settles them itself.
+       */
+      keepFilesOnSharedRows?: boolean
+    } = {},
   ) {
     // The archive and its event commit together — in the caller's
     // transaction when there is one (the release), otherwise in their own.
@@ -939,6 +948,9 @@ export class BranchService {
           archivedAt: new Date(),
         })
         .where(eq(branches.id, branchId))
+      if (!options.keepFilesOnSharedRows) {
+        await removeFilesOnSharedRows(branchId, actorId ?? null, client)
+      }
 
       await publishDomainEvent(client, BRANCH_ARCHIVED, {
         actorId: actorId ?? null,

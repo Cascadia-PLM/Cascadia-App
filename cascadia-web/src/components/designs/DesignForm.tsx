@@ -252,10 +252,17 @@ export function DesignForm({
         </form.Field>
 
         {/* Program */}
-        <form.Field name="programId">
+        <form.Field
+          name="programId"
+          validators={{
+            onSubmit: ({ value }) =>
+              value || offersNoProgram ? undefined : 'Choose a program',
+          }}
+        >
           {(field) => (
             <FormField
               label="Program"
+              required={!offersNoProgram}
               error={field.state.meta.errors[0]}
               helpText={
                 offersNoProgram

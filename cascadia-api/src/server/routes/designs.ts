@@ -148,9 +148,15 @@ async function requireDesignCreate(
   programId: string | null | undefined,
 ) {
   await requireKeyScope(request, 'designs', 'create')
-  if (!(await mayCreateDesignIn(userId, programId))) {
-    throw new PermissionDeniedError('designs', 'create')
-  }
+  if (await mayCreateDesignIn(userId, programId)) return
+  throw new PermissionDeniedError(
+    'designs',
+    'create',
+    undefined,
+    programId
+      ? 'To create a design in this program you need the "Manage Designs" right there. Someone who manages its team can give it to you.'
+      : 'You cannot create a design outside every program. Choose a program in which you have the "Manage Designs" right.',
+  )
 }
 
 const DESIGN_WORKFLOW_CHANGE_TYPES = [

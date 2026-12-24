@@ -105,6 +105,8 @@ export async function requireDesignMoveAuthority(
     undefined,
     design.programId
       ? 'To move a design to another program you have to manage designs in both programs.'
-      : 'Only the person who made this design can put it into a program, and only into one where they manage designs. An administrator can do it as well.',
+      : design.designType === 'Library'
+        ? 'Only an administrator can put a library that is in no program into one, because everybody uses it.'
+        : 'Only the person who made this design can put it into a program, and only into one where they manage designs. An administrator can do it as well.',
   )
 }

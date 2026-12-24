@@ -13,7 +13,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DesignDetailsSection } from './DesignDetailsSection'
 import { DesignForm } from './DesignForm'
@@ -36,7 +36,11 @@ vi.mock('@/hooks/useErrorHandler', () => ({
 }))
 
 type Detail = ComponentProps<typeof DesignDetailsSection>['design']
-const PROGRAM = { id: 'program-1', code: 'PRG', name: 'Program' }
+const PROGRAM = {
+  id: 'a0000000-0000-4000-8000-000000000001',
+  code: 'PRG',
+  name: 'Program',
+}
 const programs = [PROGRAM] as ComponentProps<
   typeof DesignDetailsSection
 >['programs']
@@ -69,12 +73,14 @@ const panel = (programId: string | null) =>
   )
 
 /** The form of the edit page, or of a new design. */
-const form = (design?: Detail) =>
+const submitted = vi.fn()
+const form = (design?: Detail, defaultProgramId?: string) =>
   show(
     <DesignForm
       design={design}
       programs={programs}
-      onSubmit={vi.fn()}
+      defaultProgramId={defaultProgramId}
+      onSubmit={submitted}
       onCancel={vi.fn()}
     />,
   )
@@ -91,6 +97,7 @@ function offered(): Array<string | null> {
 
 beforeEach(() => {
   held.permissions = new Set(['designs:update'])
+  submitted.mockClear()
 })
 
 describe('taking a design out of its program', () => {
@@ -120,6 +127,17 @@ describe('taking a design out of its program', () => {
 })
 
 describe('a new design', () => {
+  /** Fill in what every design needs, and send it. */
+  const send = () => {
+    fireEvent.change(screen.getByLabelText(/Design Name/), {
+      target: { value: 'New' },
+    })
+    fireEvent.change(screen.getByLabelText(/Design Code/), {
+      target: { value: 'NEW-1' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Design' }))
+  }
+
   it('can be made in no program by someone who may create designs', () => {
     held.permissions.add('designs:create')
     form()
@@ -129,5 +147,29 @@ describe('a new design', () => {
   it('has to be put into a program by everybody else', () => {
     form()
     expect(offered()).toEqual(['PRG - Program'])
+  })
+
+  it('is not sent without the program it has to have', async () => {
+    form()
+    send()
+    expect(await screen.findByText('Choose a program')).toBeTruthy()
+    expect(submitted).not.toHaveBeenCalled()
+  })
+
+  it('is sent with the program that was chosen', async () => {
+    form(undefined, PROGRAM.id)
+    send()
+    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1))
+    expect(submitted.mock.calls[0]?.[0]).toMatchObject({
+      programId: PROGRAM.id,
+    })
+  })
+
+  it('is sent without one by someone who may leave it out', async () => {
+    held.permissions.add('designs:create')
+    form()
+    send()
+    await waitFor(() => expect(submitted).toHaveBeenCalledTimes(1))
+    expect(submitted.mock.calls[0]?.[0]).toMatchObject({ programId: null })
   })
 })

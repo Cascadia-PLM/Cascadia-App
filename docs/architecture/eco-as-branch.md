@@ -256,12 +256,12 @@ No data duplication for unmodified items. The branch stores only deltas.
 
 ### Version Resolution Methods
 
-| Method                                   | Context                          | Behavior                                                  |
-| ---------------------------------------- | -------------------------------- | --------------------------------------------------------- |
-| `getReleasedVersion(masterId, designId)` | Main branch                      | Walks commit history to find latest version at HEAD       |
-| `getWorkingVersion(masterId, branchId)`  | Change-order or workspace branch | Checks `branchItems` first, falls back to main            |
-| `getBranchItems(branchId, filters)`      | Full BOM for a branch            | Merges main + branch overrides transparently              |
-| `getItemAtCommit(masterId, commitId)`    | Time-travel                      | Walks ancestor commits to find version at a point in time |
+| Method                                   | Context                          | Behavior                                               |
+| ---------------------------------------- | -------------------------------- | ------------------------------------------------------ |
+| `getReleasedVersion(masterId, designId)` | Main branch                      | Walks commit history to find latest version at HEAD    |
+| `getWorkingVersion(masterId, branchId)`  | Change-order or workspace branch | Checks `branchItems` first, falls back to main         |
+| `getBranchItems(branchId, filters)`      | Full BOM for a branch            | Merges main + branch overrides transparently           |
+| `getItemAtCommit(masterId, commitId)`    | Time-travel                      | Walks back along the commit's own line (first parents) |
 
 ---
 

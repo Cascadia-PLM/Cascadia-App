@@ -32,6 +32,7 @@ import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { releaseBranchLocks } from './checkout-locks'
 import { findForeignBranchItems } from './design-boundary'
+import { pointLinesAtMain } from './line-targets'
 import type { CrossDesignReferenceToItem } from './CrossDesignReferenceService'
 import type { TransactionClient } from '../db'
 import type { BranchType } from '@cascadia/commons/versioning/branch-types'
@@ -688,6 +689,7 @@ export class BranchService {
           },
           'checkout_cancelled',
         )
+        if (!foreign) await pointLinesAtMain({ branch, copy: row, userId, tx })
         await tx.delete(branchItems).where(eq(branchItems.id, row.id))
 
         if (draftId) {

@@ -63,27 +63,47 @@ export interface ResolvedActionStates {
   /** The states a release and a revision start from, where configured */
   releasableFrom: string | null
   revisableFrom: string | null
+  /**
+   * The states a release and a revision start from or leave an item in, and
+   * every state the lifecycle leads on from to one of those. Empty for a
+   * lifecycle that neither releases nor revises.
+   */
+  inService: ReadonlySet<string>
   revisionScheme?: RevisionScheme
 }
 
 /**
  * Whether an item in this state is out of service as far as a change order
- * goes: its lifecycle releases or revises items, but none from here, and no
- * release leaves one here either. "Obsolete" in the shipped lifecycles.
+ * goes: its lifecycle releases or revises items, but nothing leads from here to
+ * either, and neither leaves one here. "Obsolete" in the shipped lifecycles.
+ *
+ * A step of a review on the way to the first release is not: a requirement
+ * that is still a draft on main, or was sent back, is work in progress there.
  */
 export function isOutOfService(
   state: string,
-  states: ResolvedActionStates,
+  { inService }: ResolvedActionStates,
 ): boolean {
-  return (
-    (states.releasableFrom !== null || states.revisableFrom !== null) &&
-    ![
-      states.releasableFrom,
-      states.revisableFrom,
-      states.releaseState,
-      states.reviseState,
-    ].includes(state)
-  )
+  return inService.size > 0 && !inService.has(state)
+}
+
+interface StateMove {
+  from: string
+  to: string
+}
+
+/** The states these moves lead from to one of `targets`, those included. */
+function statesLeadingTo(
+  targets: Array<string | null | undefined>,
+  moves: Array<StateMove>,
+): Set<string> {
+  const found = new Set(targets.filter((state) => state != null))
+  let before: number
+  do {
+    before = found.size
+    for (const { from, to } of moves) if (found.has(to)) found.add(from)
+  } while (found.size > before)
+  return found
 }
 
 /**
@@ -441,22 +461,43 @@ export class LifecycleService {
     const releaseState = await this.getTargetState(itemType, 'release')
     const release = await this.getActionMapping(itemType, 'release')
     const revise = await this.getActionMapping(itemType, 'revise')
+    // A branch merge of a modified item IS a revise, so it follows the revise
+    // mapping: the new version enters newVersionState and the version it
+    // replaces becomes oldVersionState. Stamping the release state here
+    // instead left every superseded row still reading 'Released',
+    // distinguishable only by isCurrent.
+    const reviseState =
+      (await this.getTargetState(itemType, 'revise')) ?? releaseState
 
     return {
       releaseState,
       releasableFrom: release?.fromState ?? null,
       revisableFrom: revise?.fromState ?? null,
+      inService: statesLeadingTo(
+        [release?.fromState, revise?.fromState, releaseState, reviseState],
+        await this.movesOf(itemType),
+      ),
       obsoleteState: await this.getTargetState(itemType, 'obsolete'),
-      // A branch merge of a modified item IS a revise, so it follows the revise
-      // mapping: the new version enters newVersionState and the version it
-      // replaces becomes oldVersionState. Stamping the release state here
-      // instead left every superseded row still reading 'Released',
-      // distinguishable only by isCurrent.
-      reviseState:
-        (await this.getTargetState(itemType, 'revise')) ?? releaseState,
+      reviseState,
       supersededState: await this.getOldVersionState(itemType),
       revisionScheme: await this.getRevisionScheme(itemType),
     }
+  }
+
+  /**
+   * The moves that carry an item on towards its release: the transitions people
+   * make themselves, and the promotion a change order makes between phases.
+   */
+  private static async movesOf(itemType: string): Promise<Array<StateMove>> {
+    const lifecycle = await this.getLifecycleForItemType(itemType)
+    const promote = lifecycle?.changeActionMappings.promote
+    return [
+      ...(lifecycle?.transitions ?? []).map((move) => ({
+        from: move.fromStateId,
+        to: move.toStateId,
+      })),
+      ...(promote ? [{ from: promote.fromState, to: promote.toState }] : []),
+    ]
   }
 
   /**

@@ -49,6 +49,7 @@ import { BranchService } from '../../services/BranchService'
 import { parseBaselineReleaseRevision } from '../../import/baseline-revision'
 import { CrossDesignReferenceService } from '../../services/CrossDesignReferenceService'
 import { releaseBranchLocks } from '../../services/checkout-locks'
+import { assertNothingReleased } from '../../services/released-already'
 // Imported directly rather than through auth/access.ts, whose static
 // FileService import would recreate the ItemService <-> FileService cycle that
 // the dynamic import further down this file exists to break.
@@ -998,6 +999,8 @@ export class ItemService {
    *   votes, a locked branch and its affected-item list. Bounding it here is
    *   what keeps ChangeOrderService.create's cleanup of a change order it just
    *   failed to link working, and nothing wider.
+   *   Nor once one of its designs has merged, whatever its state: a release
+   *   that stopped half way can be moved back to that initial state.
    *
    * A change order's state mirrors its workflow instance rather than an item
    * lifecycle, so the flags are read from the *governing* definition:
@@ -1010,6 +1013,11 @@ export class ItemService {
   ): Promise<void> {
     const { LifecycleService } = await import('../../services/LifecycleService')
     const label = item.itemNumber || id
+
+    // First, because the refusals below advise to cancel it instead
+    if (item.itemType === 'ChangeOrder') {
+      await assertNothingReleased(id, 'delete')
+    }
 
     if (
       await LifecycleService.isReleasedFamilyState(item.itemType, item.state)
@@ -1182,6 +1190,10 @@ export class ItemService {
 
         await this.retireOwnedBranches(id, userId, tx)
         await this.releaseBranchTracking(item, id, tx)
+        // Again, now that a release of its branches would have to wait
+        if (item.itemType === 'ChangeOrder') {
+          await assertNothingReleased(id, 'delete', tx)
+        }
         await tx.delete(items).where(eq(items.id, id))
         await publishDomainEvent(tx, ITEM_DELETED, {
           actorId: userId,

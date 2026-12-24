@@ -4,11 +4,17 @@
 import type { ReleasePreviewItem } from '@/query/options/change-orders'
 import { formatConflictName } from '@/components/change-orders/conflict-name'
 
-/** A value short enough to read in a list; null for one that is not. */
+const ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+
+/**
+ * A value short enough to read in a list; null for one that is not, and for the
+ * id of another record, which says nothing to a person.
+ */
 function short(value: unknown): string | null {
   if (value === null || value === undefined || value === '') return 'empty'
   if (typeof value === 'object') return null
-  return String(value)
+  const text = String(value)
+  return ID.test(text) ? null : text
 }
 
 /**

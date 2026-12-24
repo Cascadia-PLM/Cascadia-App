@@ -20,6 +20,7 @@ import { ItemRelationshipService } from '@/items/services/ItemRelationshipServic
 import { isSuspectable, suspectFields } from '@/items/trace-affirmation'
 import { findWhereUsedForViewer } from '@/items/where-used-visibility'
 import { BranchService } from '@/services/BranchService'
+import { RevisionService } from '@/services/RevisionService'
 import { VersionResolver } from '@/services/VersionResolver'
 import {
   ImpactAnalysisService,
@@ -616,7 +617,7 @@ app.get(
       const relationshipType = url.searchParams.get('type') || undefined
       const branchId = url.searchParams.get('branch') || undefined
 
-      const relationships = branchId
+      const found = branchId
         ? await ItemRelationshipService.getRelationshipsWithDetailsForBranch(
             params.id,
             branchId,
@@ -626,6 +627,16 @@ app.get(
             params.id,
             relationshipType,
           )
+      const relationships = RevisionService.isWorkingRevision(subject.revision)
+        ? [
+            ...found,
+            ...(await ItemRelationshipService.getLinesToDeletedItems(
+              params.id,
+              found,
+              relationshipType,
+            )),
+          ]
+        : found
 
       // A trace claim among them carries its suspect flag, as every
       // dedicated trace reader does; the lookup is confined to the types
@@ -789,12 +800,6 @@ app.post(
           updatedFields.push('state')
         }
 
-        // Update base item if there are changes
-        if (Object.keys(baseUpdates).length > 2) {
-          // More than just modifiedBy/modifiedAt
-          await db.update(items).set(baseUpdates).where(eq(items.id, id))
-        }
-
         // Update type-specific properties based on item type
         if (item.itemType === 'Part') {
           const partUpdates: any = {}
@@ -846,6 +851,12 @@ app.post(
         }
 
         // TODO: Handle other item types (Documents, etc.)
+
+        // A change to any of them is one to the item. No commit records it, so
+        // the date is all that shows it to whoever compares two versions.
+        if (updatedFields.length > 0) {
+          await db.update(items).set(baseUpdates).where(eq(items.id, id))
+        }
 
         return {
           success: true,

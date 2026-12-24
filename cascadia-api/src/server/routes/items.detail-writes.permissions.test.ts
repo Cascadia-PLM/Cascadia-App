@@ -311,6 +311,28 @@ describe('item detail writes — RBAC gate', () => {
       expect(await readRow()).toEqual(before)
     })
 
+    it('dates the item whatever sync-properties writes', async () => {
+      // No commit records it. A branch's copy of the item is weighed against
+      // main by this date, and loses the change without it.
+      const modifiedAt = async () =>
+        (
+          await testDb.db
+            .select({ modifiedAt: items.modifiedAt })
+            .from(items)
+            .where(eq(items.id, partId))
+        )
+          .at(0)
+          ?.modifiedAt.getTime() ?? 0
+      const before = await modifiedAt()
+
+      const response = await call(partsWriter, `/${partId}/sync-properties`, {
+        properties: { material: 'steel' },
+      })
+      expect(response.status).toBe(200)
+
+      expect(await modifiedAt()).toBeGreaterThan(before)
+    })
+
     it('leaves the edge count untouched when the relationship write is refused', async () => {
       const edgeCount = async () =>
         (

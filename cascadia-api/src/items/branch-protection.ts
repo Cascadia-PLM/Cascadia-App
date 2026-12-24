@@ -320,9 +320,11 @@ async function unlessHeld(
  * *version*, and a merge re-points only the lines of the items it touched, so
  * a line is matched to its child by the child's master — the same rule as
  * `ImpactAssessmentService.findWhereUsed`. A parent counts only when its row
- * is the one main currently resolves for that parent's master
- * (`VersionResolver.getReleasedItems`): a superseded revision, or a branch's
- * working copy, still carries lines but is not main's structure.
+ * is the version main holds of that parent (`mainVersions`): a superseded
+ * revision, or a branch's working copy, still carries lines but is not main's
+ * structure. Asked of main itself and not of its history, which knows nothing
+ * of an item created or copied straight onto main until it is first released:
+ * the walk would end there and miss the released assembly above it.
  *
  * Within the design only, like the protection it refines; a released assembly
  * in another design that references this one is that design's baseline.
@@ -357,9 +359,6 @@ async function findReleasedAncestorOnMain(
       )
       .orderBy(parent.itemNumber, parent.id)
 
-  // Main's resolution of the whole design, read only once a parent line
-  // exists at all — most items being edited are in no assembly.
-  let mainItemIds: Set<string> | null = null
   const visited = new Set([masterId])
   let frontier = [masterId]
 
@@ -367,15 +366,15 @@ async function findReleasedAncestorOnMain(
     const parents = await parentsOf(frontier)
     if (parents.length === 0) return null
 
-    if (!mainItemIds) {
-      const { VersionResolver } = await import('../services/VersionResolver')
-      const onMain = await VersionResolver.getReleasedItems(designId)
-      mainItemIds = new Set(onMain.items.map((row) => row.id))
-    }
+    const { mainVersions } = await import('../services/main-version')
+    const onMain = await mainVersions(
+      designId,
+      parents.map((row) => row.masterId),
+    )
 
     const next: Array<string> = []
     for (const row of parents) {
-      if (!mainItemIds.has(row.id)) continue
+      if (onMain.get(row.masterId)?.id !== row.id) continue
       if (
         await LifecycleService.isReleasedFamilyState(row.itemType, row.state)
       ) {

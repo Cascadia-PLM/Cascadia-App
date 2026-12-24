@@ -65,6 +65,11 @@ import {
 } from '../../services/design-boundary'
 import { AccessControlService } from '../../auth/AccessControlService'
 import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
+import { pointLinesAtMain } from '../../services/line-targets'
+import {
+  assertItemNotReleased,
+  assertNothingReleased,
+} from '../../services/released-already'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -1738,7 +1743,12 @@ export class ChangeOrderService {
     // Branch content for this master, across every branch this ECO owns
     const branchesOfChangeOrder = await this.branchesOf(changeOrderId)
 
+    const { itemMasterId } = affected
     await db.transaction(async (tx) => {
+      if (itemMasterId) {
+        await assertItemNotReleased(changeOrderId, itemMasterId, mayOpen, tx)
+      }
+
       // The scope row and every tracking row for this master leave together.
       const held = affected.itemMasterId
         ? await this.discardBranchContent(tx, {
@@ -1875,6 +1885,11 @@ export class ChangeOrderService {
         const itemId = trackedRow.currentItemId
         await discardAdded({ branch, itemId, userId, tx })
         continue
+      }
+
+      // Its assembly can stay on the change order, and names this version
+      if (!holdsForeign.has(branch.id)) {
+        await pointLinesAtMain({ branch, copy: trackedRow, userId, tx })
       }
 
       // A lock on the change goes with it, recorded as a cancellation: the
@@ -2095,15 +2110,20 @@ export class ChangeOrderService {
           'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
         )
       }
-      // Main has not moved under this branch: nothing to rebase onto. It can
-      // have retired the item where it stood, which no rebase changes.
+      // Main still has the row this branch started from: nothing to rebase
+      // onto, unless it was changed where it stands. It can also have been
+      // retired there, which no rebase changes.
       if (mainCurrentItemId === branchItem.baseItemId) {
-        if (await ConflictDetectionService.changesOnMain(branchItem, onMain)) {
+        const changes = await ConflictDetectionService.changesOnMain(
+          branchItem,
+          onMain,
+        )
+        if (!changes) continue
+        if (changes.standing) {
           throw new ValidationError(
             `Main has taken this item out of service: it is ${onMain.state} there. Skip the item to take it out of this change order`,
           )
         }
-        continue
       }
 
       const attempt = await ConflictDetectionService.rebaseItem(
@@ -2477,6 +2497,8 @@ export class ChangeOrderService {
     // is recorded; they used to be cleared on the pool with nothing recorded,
     // and each branch archived in a transaction of its own.
     await db.transaction(async (tx) => {
+      // Asked under the claim the transition took, so no release is running
+      await assertNothingReleased(changeOrderId, 'cancel', tx)
       await ItemService.retireOwnedBranches(changeOrderId, userId, tx)
 
       await tx

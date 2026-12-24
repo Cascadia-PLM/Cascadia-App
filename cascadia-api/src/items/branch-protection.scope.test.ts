@@ -72,6 +72,7 @@ import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
 import { CommitService } from '@/services/CommitService'
 import { DesignService } from '@/services/DesignService'
+import { UsageService } from '@/services/UsageService'
 
 import '@/items/registerItemTypes.server'
 
@@ -478,6 +479,74 @@ describe('branch protection scope', () => {
     expect(await updateRefused(draft.id!)).toBe(true)
     expect(await editContextSaysProtected(draft.id!)).toBe(true)
     expect(await editContextSaysProtected(released.id)).toBe(true)
+  })
+
+  it('protects what lies beneath a released assembly that was copied onto main', async () => {
+    await setScope('released-items')
+    const source = await DesignService.create(
+      {
+        programId,
+        name: 'Source Design',
+        code: `S-${prefix}`,
+        designType: 'Engineering',
+      },
+      user.id,
+    )
+    const sourcePart = (name: string) =>
+      ItemService.create<Part>(
+        'Part',
+        {
+          itemType: 'Part',
+          itemNumber: `SRC-${prefix}-${name}`,
+          name,
+          designId: source.id,
+          partType: 'Manufacture',
+        },
+        user.id,
+      )
+    const assembly = await sourcePart('ASSY')
+    const child = await sourcePart('CHILD')
+    const grandchild = await sourcePart('GRANDCHILD')
+    const spare = await draftPart('SPARE')
+    await ItemService.addRelationship(assembly.id!, child.id!, 'BOM', user.id)
+    await ItemService.addRelationship(child.id!, grandchild.id!, 'BOM', user.id)
+    // Nothing records a copy in main's history until it is first released, so
+    // the child is on main and in no commit
+    const { items: copies } = await UsageService.createUsageSubtree(
+      {
+        rootItemId: assembly.id!,
+        targetDesignId: designId,
+        suffixItemNumber: true,
+      },
+      user.id,
+    )
+    const copyOf = (part: Part) =>
+      copies.find((copy) => copy.usageOf === part.id)!
+
+    const order = await ChangeOrderService.create(
+      { revision: '-', changeType: 'ECO', name: 'Release the assembly' },
+      [designId],
+      user.id,
+    )
+    await ChangeOrderService.addAffectedItem(
+      order.id!,
+      { affectedItemId: copyOf(assembly).id, changeAction: 'release' },
+      user.id,
+    )
+    await ChangeOrderMergeService.merge(order.id!, user.id)
+
+    for (const part of [child, grandchild]) {
+      expect(await updateRefused(copyOf(part).id), part.name).toBe(true)
+    }
+    await expect(
+      ItemService.addRelationship(
+        copyOf(grandchild).id,
+        spare.id!,
+        'BOM',
+        user.id,
+      ),
+    ).rejects.toThrow(BranchProtectionError)
+    expect(await updateRefused(spare.id!)).toBe(false)
   })
 
   it('lets an unprotected Draft change its own structure under the released-items scope', async () => {

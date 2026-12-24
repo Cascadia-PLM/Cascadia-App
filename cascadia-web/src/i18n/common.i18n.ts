@@ -7,7 +7,7 @@ import { bundle } from './bundle'
 const messages = {
   en: {},
   'zh-CN': {},
-}
+} as const
 
 export const common_i18n_namespace = bundle('common', messages)
 

@@ -16,7 +16,7 @@ const messages = {
     testPlans: '测试计划',
     testCases: '测试用例',
   },
-}
+} as const
 
 export const requirementsNav_i18n_namespace = bundle(
   'modules.requirements.nav',

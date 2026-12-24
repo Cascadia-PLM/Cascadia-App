@@ -14,7 +14,7 @@ const messages = {
     systemElements: '系统元素',
     interfaces: '接口',
   },
-}
+} as const
 
 export const systemArchitectureNav_i18n_namespace = bundle(
   'modules.systemArchitecture.nav',

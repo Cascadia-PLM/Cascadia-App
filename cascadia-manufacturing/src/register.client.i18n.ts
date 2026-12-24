@@ -18,7 +18,7 @@ const messages = {
     physicalParts: '实物零件',
     tools: '工具',
   },
-}
+} as const
 
 export const manufacturingNav_i18n_namespace = bundle(
   'modules.manufacturing.nav',

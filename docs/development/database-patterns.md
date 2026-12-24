@@ -371,6 +371,48 @@ two shared caches (`items/registry.ts`, `extensions/enablement.ts`) and for
 `JobService.submit`, whose callers do not know that they reach the database.
 Everything else takes `tx`, where a reader can see it.
 
+### Editing an Item While It Is Released
+
+Whether an item may be edited is judged before the write
+(`ItemService.requireContentEditable`), and a change order can release the item
+in between. So the judgement goes with the write: every transaction that writes
+an item's fields, lines, files, source or instruction steps **begins with
+`holdContent`** (`cascadia-api/src/items/hold-content.ts`).
+
+```typescript
+const branch = await ItemService.requireContentEditable(item, userId)
+
+await db.transaction(async (tx) => {
+  await holdContent(tx, [{ item, branch }])
+  await tx.insert(vaultFiles).values({ ... })
+})
+```
+
+`holdContent` refuses with a `ConflictError` (409) when the item has been
+released, replaced or deleted since, or its branch closed. Otherwise the
+release waits for the write and includes it. It writes the row without changing
+it, because a lock alone does not tell a serializable transaction that waited
+that something has happened.
+
+A write that adds to a branch without making a commit there (a copy, a
+reference) uses `holdBranch` in the same way.
+
+### Lock Order
+
+Two transactions that lock the same rows in a different order wait for each
+other until PostgreSQL ends one of them. Everybody takes them in this order,
+each kind by id:
+
+1. `branch_items`
+2. `items`
+3. `branches` (a commit takes its branch's row, so commit last)
+
+Lock with `.for('no key update')`. `.for('update')` also waits for everyone who
+is adding a row that points at the one you want. On a branch or a design,
+colleagues never stop doing that. `holdInOrder` takes several rows at once in
+this order. The exceptions, and the reasons for them, are in the comment at the
+top of `hold-content.ts`.
+
 ## Migration Workflow
 
 Migration SQL is emitted into the app's own `drizzle/` directory, next to the

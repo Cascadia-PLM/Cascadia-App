@@ -633,7 +633,9 @@ For each `change_order_designs` record with a branch:
 
 3. **Merge branch to main** via `mergeBranchToMain()`, running in a serializable transaction:
 
-   First, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). Then, for each remaining changed `branch_items` record:
+   It begins by holding every item it is going to release, and reads what the branch changed only then. A save, a line or a file that was accepted before that is part of the release. One that comes later waits, and is refused with `409`, because its item has been released. Several change orders of one design that are released at the same moment go one after the other.
+
+   Then, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). After that, for each remaining changed `branch_items` record:
    - **`added` items**: Creates a new released item version with the initial revision letter (e.g., `A`). Updates or creates the main branch's `branch_items` record. Marks the draft item as `isCurrent = false`.
 
    - **`modified` items** (with working copy): If the working copy has a placeholder revision (starts with `-`), calculates the next revision from main's current version (not the base, since another change order may have released a newer revision between branch creation and now). Updates the working copy to `Released` state with the final revision. Marks the old version on main as `Superseded`.
@@ -691,6 +693,11 @@ This pass is serializable and retried on the same terms as the two above, with t
 per-attempt accumulator. The set of masters the branch merge already handled is computed
 before the transaction and deliberately stays there: it records what has already committed,
 which no retry of this pass can change.
+
+Both passes begin like the branch merge, by holding the items they act on. If somebody makes
+the first change on one of the change order's branches after the release found that branch
+empty, the pass stops with `409`: it would release main's version and leave the change behind.
+Releasing again merges it.
 
 #### Scope reconciliation
 

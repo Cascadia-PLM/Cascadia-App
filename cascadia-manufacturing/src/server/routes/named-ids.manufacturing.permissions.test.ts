@@ -284,6 +284,11 @@ describe('ids named in a shop-floor request', () => {
       const all = await populate(both)
       expect(all.hasRestricted).toBe(false)
       expect(all.created).toHaveLength(1)
+      // Nothing is missing any more, whoever asks
+      expect(await populate(outsider)).toMatchObject({
+        created: [],
+        hasRestricted: false,
+      })
     })
 
     it('consumes no material of a lineage the caller may not open', async () => {

@@ -135,7 +135,7 @@ repeat a procedure at different sequence points. `populate` dedupes; manual adds
   quantity), `populate` (walk the order part's BOM depth-first, instantiate every
   attachment on every part in the tree, deepest first — children are built before the
   assembly; idempotent by (template, part); templates and parts the caller cannot open
-  are left out, and `hasRestricted` in the answer says that there were some), `list` (+ derived status & execution
+  are left out, and `hasRestricted` in the answer says that some are still missing), `list` (+ derived status & execution
   counts), `get`, `reorder`, `updateRequiredCount`, `skip`/`unskip`,
   `refreshSnapshot` (rejected once executions exist), `remove` (rejected once executions
   exist — skip instead), `assertReadyForCompletion` (the WO completion gate),
@@ -190,8 +190,8 @@ Permissions: traveler management = `work_orders:update`; running executions =
 resubmit = `work_instructions:read` (service enforces original-executor).
 
 A line is a full copy of its template that everyone who can open the order reads. So
-whoever adds one, by hand or with `refresh`, must be able to open the template, and the
-part the line is for.
+whoever adds one must be able to open the template and the part the line is for, and
+whoever has it read again with `refresh`, the template.
 
 ## 6. UI
 

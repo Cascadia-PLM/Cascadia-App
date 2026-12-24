@@ -214,7 +214,7 @@ export class WorkOrderInstructionService {
    *
    * A line is a full copy of its template that everyone who opens the order
    * reads, so only templates and parts this user can open are taken. That
-   * others were left out is said (`hasRestricted`), or the traveler would
+   * others are still missing is said (`hasRestricted`), or the traveler would
    * look complete.
    */
   static async populate(workOrderId: string, userId: string) {
@@ -249,7 +249,7 @@ export class WorkOrderInstructionService {
     }
 
     const partIds = Array.from(depthByPart.keys())
-    const attached = await db
+    const attachments = await db
       .select({
         workInstructionId: workInstructionPartAttachments.workInstructionId,
         partId: workInstructionPartAttachments.partId,
@@ -257,19 +257,6 @@ export class WorkOrderInstructionService {
       })
       .from(workInstructionPartAttachments)
       .where(inArray(workInstructionPartAttachments.partId, partIds))
-    const named = new Set(
-      attached.flatMap((att) => [att.workInstructionId, att.partId]),
-    )
-    const openable = await openableItems(
-      userId,
-      await db
-        .select()
-        .from(items)
-        .where(inArray(items.id, [...named])),
-    )
-    const attachments = attached.filter(
-      (att) => openable.has(att.workInstructionId) && openable.has(att.partId),
-    )
 
     const existing = await db
       .select({
@@ -282,8 +269,23 @@ export class WorkOrderInstructionService {
       existing.map((line) => `${line.workInstructionId}::${line.partId}`),
     )
 
-    const toCreate = attachments
-      .filter((att) => !present.has(`${att.workInstructionId}::${att.partId}`))
+    const missing = attachments.filter(
+      (att) => !present.has(`${att.workInstructionId}::${att.partId}`),
+    )
+    const openable = await openableItems(
+      userId,
+      await db.query.items.findMany({
+        where: inArray(
+          items.id,
+          missing.flatMap((att) => [att.workInstructionId, att.partId]),
+        ),
+      }),
+    )
+    const toCreate = missing
+      .filter(
+        (att) =>
+          openable.has(att.workInstructionId) && openable.has(att.partId),
+      )
       .sort((a, b) => {
         const depthDiff =
           (depthByPart.get(b.partId) ?? 0) - (depthByPart.get(a.partId) ?? 0)
@@ -303,8 +305,8 @@ export class WorkOrderInstructionService {
     }
     return {
       created,
-      skipped: attachments.length - toCreate.length,
-      hasRestricted: attachments.length < attached.length,
+      skipped: attachments.length - missing.length,
+      hasRestricted: toCreate.length < missing.length,
     }
   }
 

@@ -286,7 +286,7 @@ app.post(
           summary:
             "Populate the traveler from templates attached to the order's part and its BOM tree",
           description:
-            'Instructions the caller cannot open are left out. `hasRestricted` says that there were some, never how many or which.',
+            'Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.',
         },
       },
       async ({ params, user }) => {

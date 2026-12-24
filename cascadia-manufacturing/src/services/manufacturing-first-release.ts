@@ -10,6 +10,7 @@
 
 import { and, eq, exists, inArray, notExists, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
+import { withStepContentIds } from '../items/step-content-ids'
 import { EBOM_SOURCE_RELATIONSHIP } from './MbomService'
 import type { AnyPgColumn } from 'drizzle-orm/pg-core'
 import type { SQL } from 'drizzle-orm'
@@ -157,6 +158,7 @@ async function followContent(
   tx: TransactionClient,
   release: FirstRelease,
 ): Promise<void> {
+  const shown = { partId: release.successors }
   const steps = await tx
     .select()
     .from(workInstructionSteps)
@@ -170,7 +172,7 @@ async function followContent(
       .values(
         steps.slice(i, i + CONTENT_CHUNK).map((step) => ({
           ...step,
-          content: showing(step.content, release),
+          content: withStepContentIds(step.content, shown),
         })),
       )
       .onConflictDoUpdate({
@@ -191,7 +193,7 @@ async function followContent(
       .values(
         lines.slice(i, i + CONTENT_CHUNK).map((line) => ({
           ...line,
-          snapshot: showing(line.snapshot, release),
+          snapshot: withStepContentIds(line.snapshot, shown),
         })),
       )
       .onConflictDoUpdate({
@@ -210,16 +212,4 @@ function showsDraft(
     select 1 from jsonb_path_query(${content}, '$.**.partId') as shown
     where ${inArray(sql`shown #>> '{}'`, [...successors.keys()])}
   )`
-}
-
-/** The content, with every part it shows named by the version it has now. */
-function showing<T>(
-  content: T,
-  { successors }: Pick<FirstRelease, 'successors'>,
-): T {
-  return JSON.parse(JSON.stringify(content), (key, value: unknown) =>
-    key === 'partId' && typeof value === 'string'
-      ? (successors.get(value) ?? value)
-      : value,
-  )
 }

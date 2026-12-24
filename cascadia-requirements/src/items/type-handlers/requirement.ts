@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { eq } from 'drizzle-orm'
 import { registerTypeHandler } from '@/items/type-handlers/index'
+import { repointColumn } from '@/items/type-handlers/repoint'
 import { db } from '@/db'
 import { requirements } from '@/db/schema/requirements'
 
@@ -51,31 +52,7 @@ registerTypeHandler('Requirement', {
   ],
   derivedFields: ['verificationStatus', 'verificationWaiver'],
 
-  // `parentRequirementId` names the parent's row: in a clone it follows the
-  // parent that was cloned, or is cleared when the parent was not.
-  async repointClone(itemIds, maps, tx) {
-    const parents = await tx
-      .select({
-        itemId: requirements.itemId,
-        parentRequirementId: requirements.parentRequirementId,
-      })
-      .from(requirements)
-      .where(
-        and(
-          inArray(requirements.itemId, itemIds),
-          isNotNull(requirements.parentRequirementId),
-        ),
-      )
-    for (const row of parents) {
-      await tx
-        .update(requirements)
-        .set({
-          parentRequirementId:
-            maps.itemIds.get(row.parentRequirementId!) ?? null,
-        })
-        .where(eq(requirements.itemId, row.itemId))
-    }
-  },
+  repointClone: repointColumn(requirements, 'parentRequirementId', 'itemIds'),
 
   async insert(itemId, data, tx) {
     const run = tx ?? db

@@ -37,6 +37,7 @@ interface CloneResult {
   designCode: string
   itemsCloned: number
   relationshipsCloned: number
+  relationshipsLeftOut?: Array<string>
   derivedFromCreated: number
   filesReferenced: number
 }
@@ -312,6 +313,16 @@ export function CloneDesignDialog({
                   {result.filesReferenced}
                 </span>
               </div>
+              {result.relationshipsLeftOut?.length ? (
+                <div className="border-t border-border pt-2">
+                  <p className="text-fg-muted">Relationships not cloned:</p>
+                  <ul className="mt-1 max-h-32 space-y-1 overflow-y-auto font-medium text-fg">
+                    {result.relationshipsLeftOut.map((line, index) => (
+                      <li key={index}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
             </div>
             <DialogFooter className="sm:justify-center">
               <Button onClick={handleNavigateToNewDesign}>

@@ -460,12 +460,21 @@ Cloning creates a new design by duplicating items as **usage copies** following 
 2. A background job (`design.clone`) is queued via RabbitMQ.
 3. The job:
    - Creates the target design with `cloneSourceDesignId` pointing to the source.
-   - For each item on the source's main branch, creates a **usage** in the target design.
+   - For each item main shows, creates a **usage** in the target design.
    - Each usage's `usageOf` field points to the canonical **definition** (not the source's usage).
    - Field values are copied inline from the source, including any modifications.
    - All cloned items start at revision `-` and state `Draft`.
-   - BOM relationships are copied with remapped IDs.
-   - Vault file references are shared (not duplicated on disk).
+   - Relationships are copied with remapped IDs. A line to an item of another design, such as a library part, goes on naming that item. The links between an EBOM and the manufacturing BOM made from it are not copied: nothing was made from the clone.
+   - The current version of each file is copied as version 1. The stored file is shared, not duplicated on disk.
+   - What an item names inside the design — the parent of a requirement or a task, the part a work instruction builds and the parts and files its steps show, the build output of a software item — is named by its clone. What it names in another design stays, except that a work instruction is not attached to parts of other designs in the clone. Nor is it attached to a part that has it only on a change order.
+
+A clone is the source **as main shows it** when the job starts. Lines and files that belong to an earlier revision, or to a change order that is open or was cancelled, are not in it. If somebody edits an item while the job runs, its clone can have some of the new field values and some of the old. The items appear in the clone all at once. Work in the source goes on meanwhile, with one exception: deleting, moving or releasing an item that a work instruction, a requirement or a task of the source names can wait until the items are copied. A clone that fails leaves a design that is archived and renamed, so the code can be used again. The cloned items are removed from it, unless somebody has already opened one or put an item of their own under one: then all of them stay in the archived design.
+
+Three kinds of line are left out, and the dialog lists them when the job is done, as `relationshipsLeftOut` in the job's result does:
+
+- A line to an item main does not have, for example because a change order deleted it. The clone has nothing for it to point at.
+- A link from a test case that was made on a change order or in a workspace, for the draft that is there. It counts for main once that draft is released.
+- One of two lines for the same place (same type, reference designators, option and make) that name two revisions of an item. The clone has one revision of each item, so it gets the line that names the one main shows, or else the newer one. The other is listed only if it says something else, such as a different quantity.
 
 ### Item Number Suffixing
 

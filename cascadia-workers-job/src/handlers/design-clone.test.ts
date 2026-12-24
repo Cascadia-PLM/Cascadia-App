@@ -237,25 +237,29 @@ describe('cloneDesignHandler', () => {
     // Fail inside the item loop, which runs after the target design and its
     // main branch are already committed.
     const targetCode = `${uniquePrefix}-FTGT`
-    vi.spyOn(LifecycleService, 'getInitialStateId').mockRejectedValueOnce(
-      new Error('boom'),
-    )
+    const context = jobContext()
+    for (const attempt of [1, 2]) {
+      vi.spyOn(LifecycleService, 'getInitialStateId').mockRejectedValueOnce(
+        new Error('boom'),
+      )
 
-    await expect(
-      cloneDesignHandler.execute(
-        {
-          sourceDesignId: source.id,
-          targetCode,
-          targetName: 'Doomed Clone',
-          userId: user.id,
-        },
-        jobContext(),
-      ),
-    ).rejects.toThrow('boom')
+      await expect(
+        cloneDesignHandler.execute(
+          {
+            sourceDesignId: source.id,
+            targetCode,
+            targetName: 'Doomed Clone',
+            userId: user.id,
+          },
+          { ...context, attempt },
+        ),
+      ).rejects.toThrow('boom')
 
-    // The code the user asked for is available again — without this, both the
-    // configured retry and the user's own retry fail on the duplicate rather
-    // than on whatever actually went wrong.
-    expect(await DesignService.getByCode(targetCode)).toBeFalsy()
+      // The code the user asked for is available again — without this, both the
+      // configured retry and the user's own retry fail on the duplicate rather
+      // than on whatever actually went wrong. The retry can fail as well, and
+      // the user's own still needs the code.
+      expect(await DesignService.getByCode(targetCode)).toBeFalsy()
+    }
   })
 })

@@ -3,6 +3,7 @@
 
 import { eq } from 'drizzle-orm'
 import { softwareSourceSchema } from '@cascadia/commons/items/types/software'
+import { repointColumn } from './repoint'
 import { registerTypeHandler } from './index'
 import { db } from '@/db'
 import { software } from '@/db/schema'
@@ -32,6 +33,7 @@ function sourceValues(data: Record<string, unknown>) {
 
 registerTypeHandler('Software', {
   table: software,
+  repointClone: repointColumn(software, 'buildArtifactFileId', 'fileIds'),
 
   async insert(itemId, data, tx) {
     const run = tx ?? db

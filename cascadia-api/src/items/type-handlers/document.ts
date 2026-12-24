@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { eq } from 'drizzle-orm'
+import { repointColumn } from './repoint'
 import { registerTypeHandler } from './index'
 import { db } from '@/db'
 import { documents } from '@/db/schema'
 
 registerTypeHandler('Document', {
   table: documents,
+  repointClone: repointColumn(documents, 'fileId', 'fileIds'),
 
   async insert(itemId, data, tx) {
     const run = tx ?? db

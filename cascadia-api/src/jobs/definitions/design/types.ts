@@ -42,6 +42,8 @@ export const cloneDesignResultSchema = z.object({
   /** Clone statistics */
   itemsCloned: z.number(),
   relationshipsCloned: z.number(),
+  /** Lines of the source the clone does not have, each with the reason, as text */
+  relationshipsLeftOut: z.array(z.string()).optional(),
   derivedFromCreated: z.number(),
   filesReferenced: z.number(),
   crossReferencesCopied: z.number().optional(),

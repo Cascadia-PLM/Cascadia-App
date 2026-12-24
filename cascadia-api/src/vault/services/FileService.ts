@@ -1686,7 +1686,7 @@ export class FileService {
    * Converting main's model from a change order tags the preview with that
    * change order but links it from main's file, which would otherwise lose it.
    */
-  private static async filesVisibleOn(
+  static async filesVisibleOn(
     files: Array<typeof vaultFiles.$inferSelect>,
     branchId: string | null,
     client: TransactionClient | typeof db,

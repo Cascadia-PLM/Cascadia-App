@@ -2,12 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { eq } from 'drizzle-orm'
+import { repointColumn } from './repoint'
 import { registerTypeHandler } from './index'
 import { db } from '@/db'
 import { tasks } from '@/db/schema'
 
 registerTypeHandler('Task', {
   table: tasks,
+  repointClone: repointColumn(tasks, 'parentTaskId', 'itemIds'),
 
   async insert(itemId, data, tx) {
     const run = tx ?? db

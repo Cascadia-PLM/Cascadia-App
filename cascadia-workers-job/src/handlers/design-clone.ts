@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNull } from 'drizzle-orm'
-import { referenceDesignatorKey } from '@cascadia/commons/types/bom'
-import { optionConditionKey } from '@cascadia/commons/types/variants'
+import { and, eq, inArray, isNull, ne, or } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
+import { withSerializableRetry } from '@cascadia/api/db/retry'
 import { takeFirst } from '@cascadia/api/db/take-first'
-import { itemRelationships, items } from '@cascadia/api/db/schema/items'
+import { items } from '@cascadia/api/db/schema/items'
 import { vaultFiles } from '@cascadia/api/db/schema/vault'
 import { branchItems } from '@cascadia/api/db/schema/versioning'
 import { designCrossReferences } from '@cascadia/api/db/schema/crossReferences'
@@ -17,13 +16,17 @@ import { LifecycleService } from '@cascadia/api/services/LifecycleService'
 import { BranchService } from '@cascadia/api/services/BranchService'
 import { CommitService } from '@cascadia/api/services/CommitService'
 import { UsageService } from '@cascadia/api/services/UsageService'
-import { copyFileStructuresForRows } from '@cascadia/api/vault/services/file-structure-copy'
 import { VersionResolver } from '@cascadia/api/services/VersionResolver'
+import { copyFiles, planFiles } from './design-clone-files'
+import { planLines, versionsInUse, writeLines } from './design-clone-lines'
 import type {
   CloneDesignPayload,
   CloneDesignResult,
 } from '@cascadia/api/jobs/definitions/design/types'
+import type { TransactionClient } from '@cascadia/api/db'
 import type { JobContext, JobHandler } from '@cascadia/api/jobs/types'
+
+type ItemRow = typeof items.$inferSelect
 
 const BATCH_SIZE = 50
 
@@ -41,6 +44,10 @@ const BATCH_SIZE = 50
  * - Field values are copied inline from B (including B's modifications)
  * - All items start at Rev - and Draft state
  * - BOM relationships are copied with remapped IDs
+ *
+ * What is cloned is B as main shows it when the job starts. A revision main has
+ * moved past and the copy on a change order are other rows of the same item,
+ * with lines and files of their own. Those are not B's.
  */
 export const cloneDesignHandler: JobHandler<
   CloneDesignPayload,
@@ -66,6 +73,10 @@ export const cloneDesignHandler: JobHandler<
     // its code is unique, so the orphan blocks the retry the job config asks
     // for and the user's own retry through the route. See quarantineClone.
     let createdDesignId: string | null = null
+    let createdItemIds: Array<string> = []
+    const stopIfCancelled = () => {
+      if (context.signal.aborted) throw new Error('Job cancelled')
+    }
 
     try {
       // =========================================================================
@@ -88,14 +99,22 @@ export const cloneDesignHandler: JobHandler<
       }
 
       // =========================================================================
-      // 2. Get all current items from source main branch
+      // 2. Get what the source's main shows: items, their lines and files
       // =========================================================================
       await context.updateProgress(10, 'Loading source items...')
 
-      const sourceItems = await getItemsOnBranch(mainBranch.id)
+      const onMain = await getItemsOnMain(mainBranch.id)
+      // An item that was moved to another design leaves its row on main behind
+      const sourceItems = onMain.filter(
+        (item) => item.designId === sourceDesignId,
+      )
+      const lines = await planLines(sourceDesignId, onMain)
+      const files = await planFiles(sourceItems)
       const totalItems = sourceItems.length
 
-      await context.log.info(`Found ${totalItems} items to clone`)
+      await context.log.info(
+        `Found ${totalItems} items and ${lines.lines.length} relationships to clone`,
+      )
 
       // Validate that resulting item numbers won't exceed column length
       const sourceCodeSuffix = `-${sourceDesign.code}`
@@ -121,7 +140,7 @@ export const cloneDesignHandler: JobHandler<
         )
       }
 
-      if (context.signal.aborted) throw new Error('Job cancelled')
+      stopIfCancelled()
 
       // =========================================================================
       // 3. Create target design
@@ -154,394 +173,10 @@ export const cloneDesignHandler: JobHandler<
       })
 
       // =========================================================================
-      // 4. Create usage items in batches
+      // 3b. Copy cross-design references (baseline only)
       // =========================================================================
-      const itemIdMap = new Map<string, string>() // sourceItemId -> targetUsageId
-      const masterIdMap = new Map<string, string>() // sourceMasterId -> targetMasterId
-      let usagesCreated = 0
-      let filesReferenced = 0
-      // CAD structure snapshots follow copied file rows; the map spans every
-      // batch so a reference to a file cloned later still follows its copy.
-      const fileCopyPairs: Array<{
-        sourceFileId: string
-        targetFileId: string
-      }> = []
-      const fileIdMap = new Map<string, string>() // sourceFileId -> targetFileId
-
-      for (let i = 0; i < sourceItems.length; i += BATCH_SIZE) {
-        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- aborted may change between batches
-        if (context.signal.aborted) throw new Error('Job cancelled')
-
-        const batch = sourceItems.slice(i, i + BATCH_SIZE)
-
-        await db.transaction(async (tx) => {
-          for (const sourceItem of batch) {
-            // Use UsageService to resolve the canonical definition
-            // - If source is already a usage, this follows the chain to the definition
-            // - If source is a definition, it returns the source itself
-            const definitionId = sourceItem.usageOf ?? sourceItem.id
-
-            // Auto-assign sysmlType based on whether this is a usage
-            // Since we're always creating usages here, always pass true
-            const sysmlType = UsageService.getSysmlType(
-              sourceItem.itemType,
-              true,
-            )
-
-            // Create new usage item
-            const newMasterId = crypto.randomUUID()
-            const newUsage = takeFirst(
-              await tx
-                .insert(items)
-                .values({
-                  // New identity
-                  masterId: newMasterId,
-                  designId: targetDesign.id,
-
-                  // Usage reference - this is the key for traceability!
-                  usageOf: definitionId,
-
-                  // Copy field values from source (including any modifications)
-                  itemNumber: applyItemNumberSuffix(
-                    sourceItem.itemNumber,
-                    sourceDesign.code,
-                    targetCode,
-                    suffixItemNumbers,
-                  ),
-                  revision: '-', // Fresh start
-                  itemType: sourceItem.itemType,
-                  name: sourceItem.name,
-                  // Fresh start at the lifecycle's initial state ID (WI-5.1)
-                  state: await LifecycleService.getInitialStateId(
-                    sourceItem.itemType,
-                  ),
-                  isCurrent: true,
-                  attributes: sourceItem.attributes,
-                  sysmlType: sysmlType, // Auto-assigned based on item type
-                  metamodel: sourceItem.metamodel ?? 'cascadia',
-                  inDesignStructure: sourceItem.inDesignStructure,
-
-                  // Audit
-                  createdBy: userId,
-                  modifiedBy: userId,
-                })
-                .returning(),
-              'cloned usage item',
-            )
-
-            itemIdMap.set(sourceItem.id, newUsage.id)
-            masterIdMap.set(sourceItem.masterId, newMasterId)
-
-            // Copy the type-specific row whole (these are the "overrides" on the
-            // usage): every column carries over, including the source's own
-            // modifications. Whole-row on purpose — a hand-written column list
-            // here had dropped a Part's `trackingMode`, so every serial- or
-            // lot-tracked part came out of a clone reset to `none`.
-            await copyTypeSpecificData(
-              sourceItem.itemType,
-              sourceItem.id,
-              newUsage.id,
-              tx,
-            )
-
-            // Copy file references (not actual files - they reference same vault files)
-            const sourceFiles = await tx
-              .select()
-              .from(vaultFiles)
-              .where(eq(vaultFiles.itemId, sourceItem.id))
-
-            for (const file of sourceFiles) {
-              // Skip deleted files
-              if (file.deletedAt) continue
-
-              const newFile = takeFirst(
-                await tx
-                  .insert(vaultFiles)
-                  .values({
-                    itemId: newUsage.id,
-                    fileName: file.fileName,
-                    originalFileName: file.originalFileName,
-                    mimeType: file.mimeType,
-                    fileSize: file.fileSize,
-                    storagePath: file.storagePath, // Same vault file
-                    storageType: file.storageType,
-                    fileHash: file.fileHash,
-                    fileVersion: 1, // Start fresh version numbering
-                    isLatestVersion: true,
-                    uploadedBy: userId,
-                    fileCategory: file.fileCategory,
-                    isPrimaryModel: file.isPrimaryModel,
-                    isItemThumbnail: file.isItemThumbnail,
-                    cadMetadata: file.cadMetadata,
-                    metadata: file.metadata,
-                  })
-                  .returning({ id: vaultFiles.id }),
-                'cloned file row',
-              )
-              fileCopyPairs.push({
-                sourceFileId: file.id,
-                targetFileId: newFile.id,
-              })
-              fileIdMap.set(file.id, newFile.id)
-              filesReferenced++
-            }
-
-            // Track on new design's main branch
-            await tx.insert(branchItems).values({
-              branchId: targetMainBranch.id,
-              itemMasterId: newUsage.masterId,
-              currentItemId: newUsage.id,
-              baseItemId: newUsage.id,
-              changeType: null,
-            })
-          }
-        })
-
-        usagesCreated += batch.length
-        const percent =
-          15 + Math.floor((usagesCreated / Math.max(totalItems, 1)) * 60) // 15-75%
-        await context.updateProgress(
-          percent,
-          `Created ${usagesCreated} of ${totalItems} usages...`,
-        )
-      }
-
-      await context.log.info(`Created ${usagesCreated} usage items`)
-
-      // =========================================================================
-      // 4a. Copy CAD structure snapshots for the cloned file rows
-      // =========================================================================
-      // A snapshot belongs to its file version; cloned file rows are new rows,
-      // so their snapshots are copied too (all batches first, so a reference
-      // to a file cloned in a later batch can follow its copy). Done after the
-      // per-batch item transactions so the old→new map is complete.
-      if (fileCopyPairs.length > 0) {
-        await db.transaction(async (tx) => {
-          await copyFileStructuresForRows({
-            pairs: fileCopyPairs,
-            oldToNew: fileIdMap,
-            tx,
-          })
-        })
-      }
-
-      // =========================================================================
-      // 4b. Re-point the hierarchy columns inside the clone
-      // =========================================================================
-      // The whole-row copy above carries verbatim any column of a type's own
-      // table that names another item — a parent, a plan — so the clone's
-      // rows pointed back into the SOURCE design. Each type that has such
-      // columns re-points them (`TypeHandler.repointClone`): a pointer whose
-      // target was cloned follows it; one that was not is cleared, the way a
-      // usage copy clears it.
-      await db.transaction(async (tx) => {
-        const clonedIds = [...itemIdMap.values()]
-        const maps = { itemIds: itemIdMap, masterIds: masterIdMap }
-        for (let i = 0; i < clonedIds.length; i += BATCH_SIZE) {
-          const batch = clonedIds.slice(i, i + BATCH_SIZE)
-          for (const [, handler] of typeHandlerEntries()) {
-            await handler.repointClone?.(batch, maps, tx)
-          }
-        }
-      })
-
-      // =========================================================================
-      // 5. Create initial commit to record all cloned items
-      // =========================================================================
-      await context.updateProgress(76, 'Creating initial commit...')
-
-      // Build item changes for the commit (all items are 'added')
-      const itemChanges = Array.from(itemIdMap.values()).map((newItemId) => ({
-        itemId: newItemId,
-        changeType: 'added' as const,
-      }))
-
-      if (itemChanges.length > 0) {
-        await CommitService.create(
-          {
-            branchId: targetMainBranch.id,
-            message: `Cloned ${itemChanges.length} items from ${sourceDesign.code}`,
-            itemChanges,
-          },
-          userId,
-        )
-        await context.log.info(
-          `Created commit with ${itemChanges.length} cloned items`,
-        )
-      }
-
-      // =========================================================================
-      // 6. Copy BOM relationships (remapping IDs to new usages)
-      // =========================================================================
-      await context.updateProgress(80, 'Copying relationships...')
-
-      let relationshipsCopied = 0
-
-      // Build masterId -> new usage ID mapping
-      // We need this because relationships may point to older item versions (before ECO revisions)
-      const masterIdToNewUsageId = new Map<string, string>()
-      for (const sourceItem of sourceItems) {
-        const newUsageId = itemIdMap.get(sourceItem.id)
-        if (newUsageId) {
-          masterIdToNewUsageId.set(sourceItem.masterId, newUsageId)
-        }
-      }
-
-      // Get all masterIds from source items
-      const sourceMasterIds = sourceItems.map((item) => item.masterId)
-
-      if (sourceMasterIds.length > 0) {
-        // Find ALL item version IDs for these masters (including old revisions)
-        const allItemVersions = await db
-          .select({
-            id: items.id,
-            masterId: items.masterId,
-            itemNumber: items.itemNumber,
-          })
-          .from(items)
-          .where(inArray(items.masterId, sourceMasterIds))
-
-        const allSourceItemIds = allItemVersions.map((v) => v.id)
-
-        await context.log.info(
-          `Found ${allItemVersions.length} item versions for ${sourceMasterIds.length} masters`,
-        )
-
-        // Build itemId -> masterId mapping for all versions
-        const itemIdToMasterId = new Map<string, string>()
-        for (const v of allItemVersions) {
-          itemIdToMasterId.set(v.id, v.masterId)
-        }
-
-        // Get all relationships where source is any version of our items
-        const sourceRelationships = await db
-          .select()
-          .from(itemRelationships)
-          .where(inArray(itemRelationships.sourceId, allSourceItemIds))
-
-        await context.log.info(
-          `Found ${sourceRelationships.length} relationships to copy`,
-        )
-
-        // Build itemNumber lookup for logging
-        const masterIdToItemNumber = new Map<string, string>()
-        for (const v of allItemVersions) {
-          if (!masterIdToItemNumber.has(v.masterId)) {
-            masterIdToItemNumber.set(v.masterId, v.itemNumber)
-          }
-        }
-
-        // Track which relationships we've already copied (by masterId pair) to avoid duplicates
-        const copiedRelationships = new Set<string>()
-        let skippedNoSource = 0
-        let skippedNoTarget = 0
-        let skippedDuplicate = 0
-
-        for (const rel of sourceRelationships) {
-          // Skip DerivedFrom - we use usageOf for traceability now
-          if (rel.relationshipType === 'DerivedFrom') continue
-
-          // Map item IDs to masterIds, then to new usage IDs
-          const sourceMasterId = itemIdToMasterId.get(rel.sourceId)
-          const targetMasterId = itemIdToMasterId.get(rel.targetId)
-
-          if (!sourceMasterId) {
-            skippedNoSource++
-            continue
-          }
-
-          // Check if we've already copied this relationship (from a different version)
-          const relKey = [
-            sourceMasterId,
-            targetMasterId || rel.targetId,
-            rel.relationshipType,
-            optionConditionKey(rel.option),
-            rel.targetMakeCode ?? '',
-            referenceDesignatorKey(
-              rel.relationshipType,
-              rel.referenceDesignator,
-            ),
-          ].join('\u0000')
-          if (copiedRelationships.has(relKey)) {
-            skippedDuplicate++
-            continue
-          }
-          copiedRelationships.add(relKey)
-
-          const newSourceId = masterIdToNewUsageId.get(sourceMasterId)
-          const newTargetId = targetMasterId
-            ? masterIdToNewUsageId.get(targetMasterId)
-            : null
-
-          if (!newTargetId && targetMasterId) {
-            // Target is in our item set but we don't have a mapping - shouldn't happen
-            const sourceNum =
-              masterIdToItemNumber.get(sourceMasterId) || 'unknown'
-            const targetNum =
-              masterIdToItemNumber.get(targetMasterId) || 'unknown'
-            await context.log.warn(
-              `Missing target mapping for ${sourceNum} -> ${targetNum}`,
-            )
-            skippedNoTarget++
-            continue
-          }
-
-          if (newSourceId && newTargetId) {
-            // Both ends are in our set - remap to new usage IDs
-            await db.insert(itemRelationships).values({
-              sourceId: newSourceId,
-              targetId: newTargetId,
-              relationshipType: rel.relationshipType,
-              quantity: rel.quantity,
-              findNumber: rel.findNumber,
-              referenceDesignator: rel.referenceDesignator,
-              metadata: rel.metadata,
-              option: rel.option,
-              targetMakeCode: rel.targetMakeCode,
-              isComposite: rel.isComposite,
-              isDirected: rel.isDirected,
-              multiplicityLower: rel.multiplicityLower,
-              multiplicityUpper: rel.multiplicityUpper,
-              usageAttributes: rel.usageAttributes,
-              createdBy: userId,
-              modifiedBy: userId,
-            })
-            relationshipsCopied++
-          } else if (newSourceId && !targetMasterId) {
-            // Target is outside our item set (e.g., library item from another design)
-            // Preserve the relationship pointing to the original external item
-            await db.insert(itemRelationships).values({
-              sourceId: newSourceId,
-              targetId: rel.targetId, // Original external item
-              relationshipType: rel.relationshipType,
-              quantity: rel.quantity,
-              findNumber: rel.findNumber,
-              referenceDesignator: rel.referenceDesignator,
-              metadata: rel.metadata,
-              option: rel.option,
-              targetMakeCode: rel.targetMakeCode,
-              isComposite: rel.isComposite,
-              isDirected: rel.isDirected,
-              multiplicityLower: rel.multiplicityLower,
-              multiplicityUpper: rel.multiplicityUpper,
-              usageAttributes: rel.usageAttributes,
-              createdBy: userId,
-              modifiedBy: userId,
-            })
-            relationshipsCopied++
-          }
-        }
-
-        await context.log.info(
-          `Copied ${relationshipsCopied} relationships (skipped: ${skippedNoSource} no source, ${skippedNoTarget} no target, ${skippedDuplicate} duplicates)`,
-        )
-      }
-
-      // =========================================================================
-      // 7. Copy cross-design references (baseline only)
-      // =========================================================================
-      await context.updateProgress(90, 'Copying cross-design references...')
-
+      // First of all, so that whoever releases or deletes a referenced draft
+      // while the job runs finds the clone's reference to it.
       let crossReferencesCopied = 0
 
       const sourceCrossRefs = await db
@@ -574,22 +209,113 @@ export const cloneDesignHandler: JobHandler<
       }
 
       // =========================================================================
-      // 8. Done
+      // 4. Create the usages, with what they name
+      // =========================================================================
+      // All of it or none: until step 4b a copy names the source's parts and
+      // files, as the row it was copied from does. And from one snapshot, so
+      // that nobody who deletes an item of the source leaves the copy without
+      // what its own tables say. Where others have meanwhile changed what the
+      // snapshot is to build on, the number of a part a copy names for one, the
+      // database has it start over.
+      //
+      // Progress is reported before and after, because a report takes a
+      // database connection of its own. A cancelled job learns of it from the
+      // next report, so it copies the items first and then removes them.
+      await context.updateProgress(20, `Creating ${totalItems} usages...`)
+
+      const initialStates = new Map<string, string>()
+      for (const itemType of new Set(sourceItems.map((i) => i.itemType))) {
+        initialStates.set(
+          itemType,
+          await LifecycleService.getInitialStateId(itemType),
+        )
+      }
+      const { usageIdMap, filesReferenced } = await withSerializableRetry(
+        () =>
+          db.transaction(
+            (tx) =>
+              createUsages(tx, {
+                sourceDesign,
+                sourceItems,
+                files,
+                initialStates,
+                targetDesignId: targetDesign.id,
+                targetCode,
+                targetMainBranchId: targetMainBranch.id,
+                suffixItemNumbers,
+                userId,
+                stopIfCancelled,
+              }),
+            { isolationLevel: 'repeatable read' },
+          ),
+        5,
+        ['40001', '40P01'],
+      )
+      createdItemIds = [...usageIdMap.values()]
+
+      // 4c. The commit to record all cloned items (all are 'added'), apart from
+      // the snapshot: whatever anybody adds to the new design moves its main
+      // branch, and would have the copying start over each time
+      if (createdItemIds.length > 0) {
+        await CommitService.create(
+          {
+            branchId: targetMainBranch.id,
+            message: `Cloned ${totalItems} items from ${sourceDesign.code}`,
+            itemChanges: createdItemIds.map((itemId) => ({
+              itemId,
+              changeType: 'added',
+            })),
+          },
+          userId,
+        )
+      }
+
+      await context.log.info(`Created ${totalItems} usage items`)
+
+      // =========================================================================
+      // 5. Copy relationships (remapping IDs to new usages)
+      // =========================================================================
+      await context.updateProgress(80, 'Copying relationships...')
+      stopIfCancelled()
+
+      const relationshipsLeftOut = lines.leftOut
+      const relationshipsCopied = await writeLines(lines, {
+        cloneOf: new Map(
+          sourceItems.map((item) => [item.id, usageIdMap.get(item.masterId)!]),
+        ),
+        userId,
+      })
+
+      await context.log.info(`Copied ${relationshipsCopied} relationships`)
+      if (relationshipsLeftOut.length > 0) {
+        await context.log.warn(
+          `Left out ${relationshipsLeftOut.length} relationships`,
+          { relationships: relationshipsLeftOut },
+        )
+      }
+
+      // =========================================================================
+      // 6. Done
       // =========================================================================
       await context.updateProgress(100, 'Complete')
 
       return {
         designId: targetDesign.id,
         designCode: targetDesign.code,
-        itemsCloned: usagesCreated,
+        itemsCloned: totalItems,
         relationshipsCloned: relationshipsCopied,
+        relationshipsLeftOut,
         derivedFromCreated: 0, // No longer using DerivedFrom, usageOf provides traceability
         filesReferenced,
         crossReferencesCopied,
       }
     } catch (error) {
       if (createdDesignId) {
-        await quarantineClone(createdDesignId, targetCode, context, userId)
+        await quarantineClone(
+          { designId: createdDesignId, itemIds: createdItemIds, targetCode },
+          context,
+          userId,
+        )
       }
       throw error
     }
@@ -600,35 +326,227 @@ export const cloneDesignHandler: JobHandler<
 // Helper Functions
 // =============================================================================
 
+/** What the usages are made from, and the design they are made in. */
+interface UsagesToCreate {
+  sourceDesign: { id: string; code: string }
+  sourceItems: ReadonlyArray<ItemRow>
+  files: Awaited<ReturnType<typeof planFiles>>
+  /** The state an item of each type starts in. */
+  initialStates: ReadonlyMap<string, string>
+  targetDesignId: string
+  targetCode: string
+  targetMainBranchId: string
+  suffixItemNumbers: boolean | undefined
+  userId: string
+  stopIfCancelled: () => void
+}
+
+/**
+ * Create the clone's items, with what they name.
+ * Answers which item of the clone each source item, by master, became.
+ */
+async function createUsages(
+  tx: TransactionClient,
+  {
+    sourceDesign,
+    sourceItems,
+    files,
+    initialStates,
+    targetDesignId,
+    targetCode,
+    targetMainBranchId,
+    suffixItemNumbers,
+    userId,
+    stopIfCancelled,
+  }: UsagesToCreate,
+): Promise<{ usageIdMap: Map<string, string>; filesReferenced: number }> {
+  const usageIdMap = new Map<string, string>() // sourceMasterId -> targetUsageId
+  const masterIdMap = new Map<string, string>() // sourceMasterId -> targetMasterId
+  let filesReferenced = 0
+
+  await requireAll(tx, sourceItems)
+  for (const sourceItem of sourceItems) {
+    stopIfCancelled()
+
+    // Use UsageService to resolve the canonical definition
+    // - If source is already a usage, this follows the chain to the definition
+    // - If source is a definition, it returns the source itself
+    const definitionId = sourceItem.usageOf ?? sourceItem.id
+
+    // Auto-assign sysmlType based on whether this is a usage
+    // Since we're always creating usages here, always pass true
+    const sysmlType = UsageService.getSysmlType(sourceItem.itemType, true)
+
+    // Create new usage item
+    const newMasterId = crypto.randomUUID()
+    const newUsage = takeFirst(
+      await tx
+        .insert(items)
+        .values({
+          // New identity
+          masterId: newMasterId,
+          designId: targetDesignId,
+
+          // Usage reference - this is the key for traceability!
+          usageOf: definitionId,
+
+          // Copy field values from source (including any modifications)
+          itemNumber: applyItemNumberSuffix(
+            sourceItem.itemNumber,
+            sourceDesign.code,
+            targetCode,
+            suffixItemNumbers,
+          ),
+          revision: '-', // Fresh start
+          itemType: sourceItem.itemType,
+          name: sourceItem.name,
+          // Fresh start at the lifecycle's initial state ID (WI-5.1)
+          state: initialStates.get(sourceItem.itemType)!,
+          isCurrent: true,
+          attributes: sourceItem.attributes,
+          sysmlType: sysmlType, // Auto-assigned based on item type
+          metamodel: sourceItem.metamodel ?? 'cascadia',
+          inDesignStructure: sourceItem.inDesignStructure,
+
+          // Audit
+          createdBy: userId,
+          modifiedBy: userId,
+        })
+        .returning(),
+      'cloned usage item',
+    )
+
+    usageIdMap.set(sourceItem.masterId, newUsage.id)
+    masterIdMap.set(sourceItem.masterId, newMasterId)
+
+    // Copy the type-specific row whole (these are the "overrides" on the
+    // usage): every column carries over, including the source's own
+    // modifications. Whole-row on purpose — a hand-written column list
+    // here had dropped a Part's `trackingMode`, so every serial- or
+    // lot-tracked part came out of a clone reset to `none`.
+    await copyTypeSpecificData(
+      sourceItem.itemType,
+      sourceItem.id,
+      newUsage.id,
+      tx,
+    )
+
+    // Copy file references (not actual files - they reference same vault files)
+    filesReferenced += await copyFiles(tx, files, sourceItem.id, newUsage.id)
+
+    // Track on new design's main branch
+    await tx.insert(branchItems).values({
+      branchId: targetMainBranchId,
+      itemMasterId: newUsage.masterId,
+      currentItemId: newUsage.id,
+      baseItemId: newUsage.id,
+      changeType: null,
+    })
+  }
+
+  // 4b. Re-point what the clone's rows name
+  //
+  // The whole-row copy above carries verbatim any column of a type's own
+  // table that names another item or a file — a parent, a plan, the part
+  // an instruction builds — so the clone's rows point back into the SOURCE
+  // design. Each type that has such columns re-points them
+  // (`TypeHandler.repointClone`). A pointer goes on naming the version it
+  // was written against after its target is revised, so every version of a
+  // cloned item leads to the clone. By master too: an item that was moved
+  // into the source has earlier versions where it came from.
+  const isOfSource = or(
+    eq(items.designId, sourceDesign.id),
+    inArray(items.masterId, [...usageIdMap.keys()]),
+  )
+  const versions = await tx
+    .select({ id: items.id, masterId: items.masterId })
+    .from(items)
+    .where(isOfSource)
+  // Read again, for what was uploaded since the files were planned
+  const filesOfSource = await tx
+    .select({ id: vaultFiles.id })
+    .from(vaultFiles)
+    .innerJoin(items, eq(items.id, vaultFiles.itemId))
+    .where(isOfSource)
+  // An item that has moved to another design may have left a row behind,
+  // a cancelled change order's for one. It is that design's now, and
+  // what names it stays as it is
+  const moved = await versionsInUse(
+    tx,
+    await tx
+      .select({ masterId: items.masterId, designId: items.designId })
+      .from(items)
+      .where(
+        and(
+          inArray(items.masterId, [
+            ...new Set(
+              versions
+                .map(({ masterId }) => masterId)
+                .filter((masterId) => !usageIdMap.has(masterId)),
+            ),
+          ]),
+          ne(items.designId, sourceDesign.id),
+        ),
+      ),
+  )
+  const own = versions.filter(({ masterId }) => !moved.has(masterId))
+  const maps = {
+    itemIds: new Map(
+      own.map(({ id, masterId }) => [id, usageIdMap.get(masterId) ?? null]),
+    ),
+    masterIds: new Map(
+      own.map(({ masterId }) => [masterId, masterIdMap.get(masterId) ?? null]),
+    ),
+    fileIds: new Map(
+      filesOfSource.map(({ id }) => [id, files.copyIds.get(id) ?? null]),
+    ),
+  }
+  const usageIds = [...usageIdMap.values()]
+  for (let i = 0; i < usageIds.length; i += BATCH_SIZE) {
+    const batch = usageIds.slice(i, i + BATCH_SIZE)
+    for (const [, handler] of typeHandlerEntries()) {
+      await handler.repointClone?.(batch, maps, tx)
+    }
+  }
+
+  return { usageIdMap, filesReferenced }
+}
+
 /**
  * Take a half-cloned design out of the way of the retry.
  *
- * The target design and its main branch are committed before the item loop
- * starts, and the loop commits a batch at a time, so a failure anywhere after
- * that leaves a design carrying the code the user asked for. `designs.code`
- * is unique, so both the configured retry and the user's own retry through
- * the route then fail on the duplicate rather than on whatever actually went
- * wrong — and the empty design is indistinguishable from a real one in any
- * listing.
+ * The target design and its main branch are committed before anything is put
+ * in it, so a failure anywhere after that leaves a design carrying the code the
+ * user asked for. `designs.code` is unique, so both the configured retry and
+ * the user's own retry through the route then fail on the duplicate rather than
+ * on whatever actually went wrong — and the empty design is indistinguishable
+ * from a real one in any listing.
  *
- * It is renamed and archived rather than deleted: `items.design_id` has no
- * cascade, so a delete would have to walk items, branch items, commits,
- * branches and cross-references in the right order, inside a handler whose
- * job is already to report someone else's failure. Archiving keeps the
- * partial clone out of the listings and available for inspection, and the
- * rename is what frees the code.
+ * It is renamed and archived rather than deleted: that would have to walk
+ * commits and branches too in the right order, inside a handler whose job is
+ * already to report someone else's failure. Archiving keeps the design out of
+ * the listings and the rename is what frees the code. What the clone put in it
+ * goes, because nobody sees it there and it counts elsewhere: the search page
+ * finds its items, what they are copies of cannot be moved, and what they refer
+ * to cannot be deleted. What somebody else has added by then stays theirs, and
+ * all of it stays where somebody works with it: the database refuses to delete
+ * an item that a branch has opened or that another one hangs under.
  *
  * Never throws: it runs from a catch block, and the original error is the one
  * worth reporting.
  */
 async function quarantineClone(
-  designId: string,
-  targetCode: string,
+  {
+    designId,
+    itemIds,
+    targetCode,
+  }: { designId: string; itemIds: Array<string>; targetCode: string },
   context: JobContext,
   userId: string,
 ): Promise<void> {
   // `designs.code` is uppercase alphanumeric and hyphens, max 50.
-  const marker = `-FAILED-${context.jobId.slice(0, 8).toUpperCase()}`
+  // By the design, not the job: a job that is tried again can fail again.
+  const marker = `-FAILED-${designId.slice(0, 8).toUpperCase()}`
   const quarantinedCode = `${targetCode.slice(0, 50 - marker.length)}${marker}`
 
   try {
@@ -638,9 +556,13 @@ async function quarantineClone(
       'Clone failed after the target design was created; the partial design has been archived and its code released',
       { designId, releasedCode: targetCode, archivedAs: quarantinedCode },
     )
+    await db
+      .delete(designCrossReferences)
+      .where(eq(designCrossReferences.referencingDesignId, designId))
+    await deleteItems(itemIds)
   } catch (cleanupError) {
     await context.log.error(
-      'Clone failed and the partial target design could not be archived; it still holds the requested code and must be removed by hand',
+      'The partial design of a failed clone could not be cleaned up; if it still holds the requested code, it must be removed by hand, and otherwise its items stay in it',
       {
         designId,
         code: targetCode,
@@ -653,19 +575,57 @@ async function quarantineClone(
   }
 }
 
+/** Delete the items of a clone that has failed: all of them, or none. */
+async function deleteItems(itemIds: Array<string>): Promise<void> {
+  if (itemIds.length === 0) return
+  await db.transaction(async (tx) => {
+    // Before the items: one of these can name the parent of its own item
+    for (const [, { table }] of typeHandlerEntries()) {
+      await tx.delete(table).where(inArray(table.itemId, itemIds))
+    }
+    await tx
+      .delete(branchItems)
+      .where(inArray(branchItems.currentItemId, itemIds))
+    await tx.delete(items).where(inArray(items.id, itemIds))
+  })
+}
+
 /**
- * Get all items on a branch using proper version resolution.
+ * Get all items main shows, using proper version resolution.
  *
- * This uses VersionResolver.getBranchItems which:
- * - For main branch: returns items from commit history (released items)
- * - For ECO branches: merges released items with branch modifications
- *
- * This is important because branchItems table only tracks active modifications,
- * not all items that exist on a branch (especially for main).
+ * This uses VersionResolver.getBranchItems, which returns the items from the
+ * commit history. This is important because branchItems table only tracks
+ * active modifications, not all items that exist on main.
  */
-async function getItemsOnBranch(branchId: string) {
-  const result = await VersionResolver.getBranchItems(branchId)
+async function getItemsOnMain(mainBranchId: string) {
+  const result = await VersionResolver.getBranchItems(mainBranchId)
   return result.items
+}
+
+/**
+ * Stop if one of these was deleted since the clone began: a deleted draft
+ * leaves no row of its type to copy. The job is tried again, without the item.
+ */
+async function requireAll(
+  tx: TransactionClient,
+  sourceItems: ReadonlyArray<Pick<ItemRow, 'id' | 'itemNumber'>>,
+): Promise<void> {
+  const found = await tx
+    .select({ id: items.id })
+    .from(items)
+    .where(
+      inArray(
+        items.id,
+        sourceItems.map((item) => item.id),
+      ),
+    )
+  const there = new Set(found.map((item) => item.id))
+  const gone = sourceItems.find((item) => !there.has(item.id))
+  if (gone) {
+    throw new Error(
+      `${gone.itemNumber} was deleted while the design was being cloned`,
+    )
+  }
 }
 
 /**

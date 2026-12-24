@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNotNull } from 'drizzle-orm'
+import { and, eq, inArray } from 'drizzle-orm'
 import type { TransactionClient } from '@/db'
 import { registerTypeHandler } from '@/items/type-handlers/index'
+import { repointColumn } from '@/items/type-handlers/repoint'
 import { db } from '@/db'
 import { items } from '@/db/schema'
 import { testCases } from '@/db/schema/requirements'
@@ -74,30 +75,7 @@ registerTypeHandler('TestCase', {
     { fieldName: 'environment', mode: 'usage-only' },
   ],
 
-  // `testPlanMasterId` names the plan's master: in a clone it follows the
-  // plan that was cloned, or is cleared when the clone skipped it.
-  async repointClone(itemIds, maps, tx) {
-    const planned = await tx
-      .select({
-        itemId: testCases.itemId,
-        testPlanMasterId: testCases.testPlanMasterId,
-      })
-      .from(testCases)
-      .where(
-        and(
-          inArray(testCases.itemId, itemIds),
-          isNotNull(testCases.testPlanMasterId),
-        ),
-      )
-    for (const row of planned) {
-      await tx
-        .update(testCases)
-        .set({
-          testPlanMasterId: maps.masterIds.get(row.testPlanMasterId!) ?? null,
-        })
-        .where(eq(testCases.itemId, row.itemId))
-    }
-  },
+  repointClone: repointColumn(testCases, 'testPlanMasterId', 'masterIds'),
 
   async insert(itemId, data, tx) {
     const run = tx ?? db

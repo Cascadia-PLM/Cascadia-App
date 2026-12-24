@@ -39486,7 +39486,7 @@
     },
     "/api/v1/work-orders/{id}/instructions/populate": {
       "post": {
-        "description": "Instructions the caller cannot open are left out. `hasRestricted` says that there were some, never how many or which.",
+        "description": "Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.",
         "operationId": "postApiV1WorkOrdersByIdInstructionsPopulate",
         "parameters": [
           {

@@ -787,7 +787,8 @@ export class VersionResolver {
    *
    * A chain of CTEs:
    *
-   * - `commit_ancestors` walks parents and merge parents back from the target.
+   * - `commit_ancestors` walks back from the target along its own line, through
+   *   first parents only: `commit-ancestry.ts` says why.
    * - `ancestors` collapses that to one row per commit at its shallowest
    *   depth — the same de-duplication `getCommitAncestors` does.
    * - `resolved` takes, per master, the version whose commit sits earliest in
@@ -1092,7 +1093,7 @@ export class VersionResolver {
   }
 
   /**
-   * Every ancestor commit of `commitId` (including itself), as
+   * Every commit on the line of `commitId` (itself included), as
    * `{ id, depth }` in deterministic order: depth ascending — position 0 is
    * always the target commit — then created_at descending, then id. Two
    * walks of the same graph enumerate identically, so every consumer that

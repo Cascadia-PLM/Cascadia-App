@@ -537,6 +537,8 @@ Merge Commit:
   }
 ```
 
+The second parent says where the change came from: the history graph draws it, and a comparison of two commits follows it. What main _holds_ is read along `parentId` alone ([Version Resolution](#12-version-resolution)), because the merge commit records every item the release published, and the branch also holds edits that were taken off the change order before it was released.
+
 ### What Happens During Merge
 
 The `ChangeOrderMergeService.mergeBranchToMain()` method orchestrates the following within a serializable transaction:
@@ -736,10 +738,10 @@ Returns the working version on a specific branch:
 
 Returns the item as it existed at a specific point in time:
 
-1. Compute the full ancestry of the target commit using a recursive CTE.
+1. Compute the line of the target commit, following `parentId` back to the design's first commit, using a recursive CTE. The `mergeParentId` of a merge commit is not followed: it leads to a branch cut from an older main, so versions main has since replaced would count as recent again, and so would edits the branch recorded and then dropped.
 2. Find all `itemVersion` records for this item's `masterId`.
-3. Walk the item versions in reverse chronological order.
-4. Return the first version whose `commitId` is in the ancestor set.
+3. Walk the item versions from the commit nearest the target back.
+4. Return the first version whose `commitId` is on that line.
 5. If the most recent match is a `deleted` change type, return null.
 
 **Tag context** (`type: 'tag'`):
@@ -751,7 +753,7 @@ Resolves to the tag's commit and delegates to the commit strategy.
 For listing all items at a context (e.g., the Design Structure view), `getItemsAtContext()` uses optimized batch queries:
 
 - For **branch context**: Fetches all released items, then overlays branch-specific modifications.
-- For **commit context**: Fetches all items and `itemVersions` for the design in bulk, then resolves per-masterId in memory using the commit ancestry set.
+- For **commit context**: Fetches all items and `itemVersions` for the design in bulk, then resolves per-masterId in memory using the same commit line.
 
 ### Cross-Design Resolution
 
@@ -773,8 +775,8 @@ The equivalent of a `currentItemVersions` view is computed dynamically:
 **For the main branch:**
 
 1. Start from the main branch's `headCommitId`.
-2. Compute the commit ancestry (all commits reachable by walking `parentId` and `mergeParentId` chains).
-3. For each unique `masterId` in the design, find the most recent `itemVersion` record whose `commitId` is in the ancestry set.
+2. Compute main's line (the commits reached by walking the `parentId` chain; a merge commit records every item its release published, so the merged branch adds nothing).
+3. For each unique `masterId` in the design, find the `itemVersion` record nearest the head on that line.
 4. If the most recent record has `changeType: 'deleted'`, the item does not exist at this point.
 5. Otherwise, return the `itemId` from that `itemVersion` record.
 
@@ -786,8 +788,8 @@ The equivalent of a `currentItemVersions` view is computed dynamically:
 
 **For commit/tag contexts:**
 
-1. Compute the commit ancestry from the specific commit.
-2. For each `masterId`, find the most recent `itemVersion` in that ancestry.
+1. Compute the commit's line the same way, from the specific commit.
+2. For each `masterId`, find the `itemVersion` nearest it on that line.
 3. This gives a point-in-time snapshot that never changes (commits are immutable).
 
 ### Why Not a Materialized View?

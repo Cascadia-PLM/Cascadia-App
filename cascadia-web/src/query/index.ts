@@ -193,6 +193,11 @@ export type {
   ApiKeyRecord,
 } from './options/api-keys'
 export {
+  adminConnectedAppsQuery,
+  connectionRequestQuery,
+  myConnectedAppsQuery,
+} from './options/connected-apps'
+export {
   itemTypeConfigListQuery,
   itemTypeConfigQuery,
 } from './options/item-types'

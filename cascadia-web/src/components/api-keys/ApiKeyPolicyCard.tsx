@@ -131,8 +131,9 @@ export function ApiKeyPolicyCard() {
               }
             />
             <p className="text-xs text-fg-muted">
-              Requests beyond this are rejected, not silently clamped. Blank
-              means no ceiling.
+              Requests beyond this are rejected, not silently clamped. Also how
+              long a connected app may go before its owner must sign in again.
+              Blank means no ceiling.
             </p>
           </div>
         </div>

@@ -2,10 +2,10 @@
 
 Cascadia ships two Model Context Protocol (MCP) servers with distinct audiences:
 
-| Server         | Audience                              | Transport                  | Auth                       |
-| -------------- | ------------------------------------- | -------------------------- | -------------------------- |
-| `cascadia-plm` | End users' agents (PLM work)          | Streamable HTTP `/api/mcp` | API key (`Bearer csc_...`) |
-| `cascadia-dev` | Self-hosting devs/admins (operations) | stdio, from a checkout     | None — local trust only    |
+| Server         | Audience                              | Transport                  | Auth                    |
+| -------------- | ------------------------------------- | -------------------------- | ----------------------- |
+| `cascadia-plm` | End users' agents (PLM work)          | Streamable HTTP `/api/mcp` | Sign-in, or an API key  |
+| `cascadia-dev` | Self-hosting devs/admins (operations) | stdio, from a checkout     | None — local trust only |
 
 Both are thin protocol layers over existing infrastructure; neither invents its
 own tool implementations, permission checks, or audit trails.
@@ -40,29 +40,80 @@ flagged `chat`/`search` only and never appear over MCP. The read tools that
 attach a chat dialog to their result (`search_items`, `get_bom`, …) do so only
 when the chat panel is listening; over MCP they return the plain result.
 
+### Signing in from Claude
+
+No API key is needed. The address is your Cascadia address followed by
+`/api/mcp`; it is also shown on your profile, under **API Keys → Connected
+apps**.
+
+**Claude (web, desktop, mobile).** Add a custom connector with that address,
+then choose _Connect_. On a Team or Enterprise plan an owner adds the connector
+once and each person connects it for themselves.
+
+**Claude Code:**
+
+```bash
+claude mcp add --transport http cascadia https://your-cascadia-host/api/mcp
+claude mcp login cascadia
+```
+
+Your browser opens on Cascadia. Sign in as usual, including with Google or
+GitHub, then choose what Claude may do:
+
+- **Read only** — search and look things up. The tools that change something are
+  not offered at all.
+- **Read and make changes** — also create and edit, within your own permissions.
+
+The connection renews itself while it is used. It ends when you disconnect it on
+that same page, when an administrator does (**Administration → API Keys**), when
+it goes unused for 30 days, or at the maximum key lifetime an administrator set
+(a year by default).
+
+The server must be reachable from where Claude runs, and an administrator can
+limit or switch off sign-in: see
+[Connected Apps](../orchestration/configuration.md#connected-apps). If the
+sign-in does not start, open
+`https://your-cascadia-host/.well-known/oauth-protected-resource/api/mcp`. Its
+`resource` must be exactly the address you gave Claude; `http://` there means
+`TRUSTED_PROXY_COUNT` is not set.
+
+A sign-in opens the MCP endpoint only. The [Claude Code
+plugin](./claude-code-plugin.md) uses the REST API and still needs an API key.
+
 ### Endpoint and authentication
 
 ```
 POST /api/mcp
-Authorization: Bearer csc_...
+Authorization: Bearer csc_...   an API key
+Authorization: Bearer cat_...   an access token from a sign-in
 ```
 
-- **API keys only.** Keys are minted per user (Settings → API Keys, or
-  `POST /api/v1/auth/api-keys`) and sent as a bearer token. Session cookies
-  are rejected even when valid: MCP clients are non-browser processes, and
-  refusing ambient cookie credentials removes the endpoint's CSRF surface.
+- **Never a session cookie.** They are rejected even when valid: MCP clients are
+  non-browser processes, and refusing ambient cookie credentials removes the
+  endpoint's CSRF surface. Keys are created per user (Settings → API Keys, or
+  `POST /api/v1/auth/api-keys`).
 - **Scope narrowing.** A key may carry a permission scope (e.g.
-  `{ "parts": ["read"] }`). Tool execution intersects the scope with the
-  user's role permissions — a scoped key can only narrow access, never widen
-  it, exactly as on REST routes.
+  `{ "parts": ["read"] }`), and a read-only sign-in carries one that reads
+  everything. Tool execution intersects the scope with the user's role
+  permissions, so either can only narrow access, never widen it, exactly as on
+  REST routes.
+- **Sign-in is OAuth 2.1 as MCP profiles it.** A request without a token gets a
+  401 whose `WWW-Authenticate` header points at the discovery documents under
+  `/.well-known`; from there the app uses `/api/oauth/authorize`,
+  `/api/oauth/token` and `/api/oauth/revoke`. Apps identify themselves with a
+  Client ID Metadata Document; dynamic client registration, which the MCP
+  specification has deprecated, is not offered. The rules are in
+  [Signing In From an App](../architecture/security.md#signing-in-from-an-app).
 - **Stateless transport.** Each request builds a fresh server bound to the
   caller's identity; no session affinity is needed for horizontal scaling.
 - The endpoint speaks JSON-RPC per the MCP spec, not the REST envelope, so it
   lives at `/api/mcp` — outside the frozen `/api/v1` OpenAPI contract.
 
-### Client configuration
+### Connecting with an API key
 
-Claude Code (`.mcp.json` or `claude mcp add`):
+For clients that cannot open a browser, such as a CI job. Claude Code
+(`.mcp.json` or `claude mcp add`) — with a key configured it uses the key and
+does not offer to sign in:
 
 ```json
 {
@@ -175,6 +226,8 @@ cascadia-api/src/mcp/dev-server.ts        cascadia-dev: server assembly
 cascadia-api/src/mcp/dev-tools.ts         cascadia-dev: tool implementations
 cascadia-api/src/mcp/repo-root.ts         Workspace root the docs and db_* tools resolve against
 cascadia-api/src/server/routes/mcp.ts         /api/mcp HTTP endpoint (auth + Streamable HTTP transport)
+cascadia-api/src/server/routes/oauth.ts       Signing in from an app: discovery, tokens
+cascadia-api/src/auth/ConnectedAppService.ts  … approvals, codes, tokens, disconnecting
 cascadia-api/src/mcp-dev-server.ts            stdio entry point (npm run mcp:dev-server)
 ```
 
@@ -225,4 +278,6 @@ fails silently as an empty result set, and pins the traversal guard that keeps
 `cascadia-api/src/server/routes/mcp.test.ts` pins the endpoint invariants: 401 for
 missing/invalid/expired credentials, session cookies rejected, UI tools never
 listed, scoped keys narrow but never widen access, and unconfirmed write
-calls do not mutate.
+calls do not mutate. `oauth.test.ts` beside it does the same for signing in:
+which apps are let in, that codes and tokens work once and for one app, and
+every way a connection ends.

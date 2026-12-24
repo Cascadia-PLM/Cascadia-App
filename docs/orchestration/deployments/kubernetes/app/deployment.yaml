@@ -115,6 +115,12 @@ spec:
                 configMapKeyRef:
                   name: cascadia-config
                   key: CASCADIA_DISABLED_MODULES
+            - name: CONNECTED_APP_HOSTS
+              valueFrom:
+                configMapKeyRef:
+                  name: cascadia-config
+                  key: CONNECTED_APP_HOSTS
+                  optional: true
 
             # From Secrets
             - name: DATABASE_URL

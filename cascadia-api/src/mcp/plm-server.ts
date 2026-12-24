@@ -50,21 +50,28 @@ pass its changeOrderId to the write call.`
  * Create an MCP server exposing the PLM tool registry for one
  * authenticated user context.
  */
-export function createPlmMcpServer(context: ToolContext): Server {
+export function createPlmMcpServer(
+  context: ToolContext,
+  options: { readOnly?: boolean } = {},
+): Server {
   return buildMcpServer({
     name: PLM_SERVER_NAME,
     version: PLM_SERVER_VERSION,
     instructions: SERVER_INSTRUCTIONS,
-    tools: toolsForSurface('mcp').map((entry) => ({
-      name: entry.name,
-      description: entry.description,
-      inputSchema: entry.inputSchema,
-      annotations: {
-        readOnlyHint: entry.readOnly,
-        // Every tool operates on the connected Cascadia instance only.
-        openWorldHint: false,
-      },
-      execute: (input) => entry.invoke(input, context),
-    })),
+    // Offered a tool that can only fail, an agent tries it and then reports
+    // that its user lacks a permission they in fact hold.
+    tools: toolsForSurface('mcp')
+      .filter((entry) => entry.readOnly || !options.readOnly)
+      .map((entry) => ({
+        name: entry.name,
+        description: entry.description,
+        inputSchema: entry.inputSchema,
+        annotations: {
+          readOnlyHint: entry.readOnly,
+          // Every tool operates on the connected Cascadia instance only.
+          openWorldHint: false,
+        },
+        execute: (input) => entry.invoke(input, context),
+      })),
   })
 }

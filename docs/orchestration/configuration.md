@@ -270,6 +270,33 @@ account, so personal accounts and consumer aliases at an allowed domain are refu
 Signing in with Azure AD is a roadmap item, not configuration: the `AZURE_*`
 variables below belong to the file vault.
 
+### Connected Apps
+
+Lets people use Cascadia from Claude by signing in, with no API key. See
+[Signing in from Claude](../features/mcp.md#signing-in-from-claude) for how it
+works.
+
+| Variable              | Default     | Description                                                                                                            |
+| --------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `CONNECTED_APP_HOSTS` | `claude.ai` | Comma-separated sites whose apps may ask people to sign in. Unset or empty means the default; `off` turns sign-in off. |
+
+It is on by default, because a connection can do no more than an API key anyone
+may already create for themselves. Removing a site, or `off`, also stops the
+connections it already has, as soon as the app restarts with the new value.
+
+The deployment needs:
+
+- **An address Claude can reach.** claude.ai connects from Anthropic's servers,
+  so it needs a public address with HTTPS on port 443. Claude Code connects from
+  the person's own computer, so an address on their network is enough.
+- **The right public address.** Cascadia tells Claude where to sign in, using
+  the address the request came to. Behind a proxy that terminates TLS, set
+  `TRUSTED_PROXY_COUNT` ([Reverse Proxy Trust](#reverse-proxy-trust)); without
+  it Cascadia hands out `http://` addresses and the sign-in fails.
+- **`/.well-known/oauth-*` passed to the app**, not answered by the proxy.
+- **Outbound HTTPS to the listed sites**, to read what an app publishes about
+  itself when somebody connects it.
+
 ---
 
 ## Vault Storage Configuration

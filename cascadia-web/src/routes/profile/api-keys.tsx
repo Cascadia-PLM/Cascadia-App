@@ -14,12 +14,16 @@ import {
   CardTitle,
 } from '@/components/ui'
 import { ApiKeyManager } from '@/components/api-keys'
-import { myApiKeysQuery } from '@/query'
+import { MyConnectedAppsCard } from '@/components/connected-apps'
+import { myApiKeysQuery, myConnectedAppsQuery } from '@/query'
 
 export const Route = createFileRoute('/profile/api-keys')({
   component: MyApiKeysPage,
   loader: ({ context: { queryClient } }) =>
-    queryClient.ensureQueryData(myApiKeysQuery()),
+    Promise.all([
+      queryClient.ensureQueryData(myApiKeysQuery()),
+      queryClient.ensureQueryData(myConnectedAppsQuery()),
+    ]),
 })
 
 /**
@@ -51,7 +55,7 @@ function MyApiKeysPage() {
             <h1 className="text-xl font-semibold text-fg">API Keys</h1>
             <p className="text-sm text-fg-muted mt-0.5">
               Credentials for headless clients that act as you — CI jobs, CAD
-              connectors, and MCP.
+              connectors, and MCP — and the apps you have signed in from.
             </p>
           </div>
         </div>
@@ -97,15 +101,16 @@ function MyApiKeysPage() {
         <CardContent>
           <pre className="p-3 bg-surface-muted rounded text-xs overflow-x-auto">
             {`curl -H "Authorization: Bearer csc_..." \\
-  ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/parts`}
+  ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/programs`}
           </pre>
           <p className="text-xs text-fg-muted mt-3">
-            The same key authenticates the MCP endpoint at{' '}
-            <code>/api/v1/mcp</code>, which accepts keys only — never browser
-            sessions.
+            The same key authenticates the MCP endpoint at <code>/api/mcp</code>
+            .
           </p>
         </CardContent>
       </Card>
+
+      <MyConnectedAppsCard />
     </PageContainer>
   )
 }

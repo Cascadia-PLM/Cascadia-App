@@ -24,6 +24,10 @@ data:
   # docs/orchestration/configuration.md.
   CASCADIA_DISABLED_MODULES: ''
 
+  # Sites whose apps may ask people to sign in to Cascadia over MCP. claude.ai
+  # is Claude and Claude Code; "off" means none.
+  CONNECTED_APP_HOSTS: 'claude.ai'
+
   # Vault configuration. The app and the jobs worker must see the same vault:
   # CAD conversion runs in the jobs worker, which reads the uploaded file and
   # writes the model the app then serves. With "s3" that is one bucket, with

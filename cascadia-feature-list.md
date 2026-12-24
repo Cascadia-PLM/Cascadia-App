@@ -607,6 +607,7 @@ LLM-powered chatbot for navigating and querying PLM data.
 | --------------------------- | ------ | --------------------------------------------------------------------------------------- |
 | PLM server (`cascadia-plm`) | ✅     | Chatbot tool registry over Streamable HTTP at `/api/mcp`                                |
 | API-key auth + scoping      | ✅     | Bearer `csc_` keys; key scope intersects role permissions                               |
+| Sign-in from Claude         | ✅     | OAuth 2.1 server for `/api/mcp`; read-only or read-write, per person, disconnectable    |
 | Dev server (`cascadia-dev`) | ✅     | Stdio server for self-hosters: status, docs, db push/seed/reset                         |
 | Shared tool registry        | ✅     | One tool stack for the in-app chatbot and MCP (`cascadia-api/src/ai/tools/registry.ts`) |
 | API key management UI       | ✅     | Self-service (profile) and admin issuance: scope editor, activity log, policy           |

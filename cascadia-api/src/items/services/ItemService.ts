@@ -5,7 +5,13 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, ne, or } from 'drizzle-orm'
 import { ZodError } from 'zod'
 import { db, withTx } from '../../db'
-import { branchItems, branches, designs, items } from '../../db/schema'
+import {
+  branchItems,
+  branches,
+  designs,
+  items,
+  lifecycleInstances,
+} from '../../db/schema'
 import {
   ITEM_CREATED,
   ITEM_DELETED,
@@ -1202,6 +1208,16 @@ export class ItemService {
         references: Array<CrossDesignReferenceToItem>
         users: Array<typeof items.$inferSelect>
       }> => {
+        if (item.itemType === 'ChangeOrder') {
+          // It goes with the change order, by its foreign key and last of all.
+          // A checkout holds it from the start and then asks for the branch,
+          // so it is taken first here as well
+          await tx
+            .select({ id: lifecycleInstances.id })
+            .from(lifecycleInstances)
+            .where(eq(lifecycleInstances.itemId, id))
+            .for('update')
+        }
         await holdInOrder(tx, {
           tracking: or(
             eq(branchItems.currentItemId, id),

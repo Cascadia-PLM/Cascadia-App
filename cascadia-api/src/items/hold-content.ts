@@ -16,12 +16,15 @@
  * a different order wait for each other, and one of them fails. Everybody
  * takes them in this one, and may leave out what it does not need:
  *
- *   1. `branch_items`, by id — what a branch tracks
- *   2. `items`, by id
- *   3. `branches`, by id — a commit takes its branch's row, so whatever a
+ *   1. `workflow_instances` — a change order's workflow. Whoever brings an
+ *      item onto its branch holds it shared; a submit, a release and a delete
+ *      of the change order wait for that
+ *   2. `branch_items`, by id — what a branch tracks
+ *   3. `items`, by id
+ *   4. `branches`, by id — a commit takes its branch's row, so whatever a
  *      write changes on items it changes before it commits
  *
- * All of them `for no key update`. The stronger `for update` also waits for
+ * All but the first `for no key update`. The stronger `for update` also waits for
  * everyone who is adding a row that points at the one held: on a branch or a
  * design, where colleagues never stop doing that, it may never be granted.
  * The one exception is an item that is about to get another revision. That

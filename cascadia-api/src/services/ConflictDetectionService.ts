@@ -40,6 +40,7 @@ import {
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
 import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
+import { changesInPlace, contentAsTaken } from './version-taken'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
@@ -403,7 +404,8 @@ export class ConflictDetectionService {
         // Main's own row, or, once it is deleted there, nothing to compare
         const latestMainItem = main ?? baseItem ?? ourFullItem
         // The very version the branch started from: nothing of it to take in
-        const retiredInPlace = main !== null && main.id === baseItem?.id
+        const retiredInPlace =
+          main !== null && main.id === baseItem?.id && standing !== null
         const attached: Array<AttachedChange> = [
           ...mainChanges.files,
           ...mainChanges.lines,
@@ -556,13 +558,12 @@ export class ConflictDetectionService {
     const statesOf = async (itemType: string) =>
       release?.states.get(itemType) ??
       (await LifecycleService.resolveActionStates(itemType))
-    if (onMain?.id === baseItemId) {
-      if (
-        branchItem.changeType === 'deleted' ||
-        !isOutOfService(onMain.state, await statesOf(onMain.itemType))
-      ) {
-        return null
-      }
+    const inPlace = onMain?.id === baseItemId
+    if (
+      inPlace &&
+      branchItem.changeType !== 'deleted' &&
+      isOutOfService(onMain.state, await statesOf(onMain.itemType))
+    ) {
       const [retired, ours] = await Promise.all([
         ItemService.findById(baseItemId, tx),
         ItemService.findById(currentItemId, tx),
@@ -582,12 +583,37 @@ export class ConflictDetectionService {
         },
       }
     }
+    const filesFrom = async (theirItemId: string) => {
+      const files = await FileService.planMergeFromMain({
+        baseItemId,
+        ourItemId: currentItemId,
+        theirItemId,
+        branchId,
+        tx,
+      })
+      // A model converted from a file nobody touched is no change to the row
+      return inPlace
+        ? files.filter(
+            ({ follows }) =>
+              follows === null || files.some((file) => file.key === follows),
+          )
+        : files
+    }
+    // Most items main has left alone, and this is all it takes to see it. A
+    // new version of a file is the one change no commit records.
+    if (
+      inPlace &&
+      !(await changesInPlace(baseItemId, currentItemId, tx)) &&
+      (await filesFrom(baseItemId)).length === 0
+    ) {
+      return null
+    }
 
-    const [base, ours, main] = await Promise.all([
-      ItemService.findById(baseItemId, tx),
+    const [ours, main] = await Promise.all([
       ItemService.findById(currentItemId, tx),
       onMain ? ItemService.findById(onMain.id, tx) : null,
     ])
+    const base = await this.versionTaken(baseItemId, ours, main, tx)
 
     if (!main) {
       // Gone only if the version that was current is marked so: an item may
@@ -624,13 +650,7 @@ export class ConflictDetectionService {
     }
 
     const [files, lines, states] = await Promise.all([
-      FileService.planMergeFromMain({
-        baseItemId,
-        ourItemId: currentItemId,
-        theirItemId: main.id,
-        branchId,
-        tx,
-      }),
+      filesFrom(main.id),
       planLinesFromMain({
         baseItemId,
         ourItemId: currentItemId,
@@ -661,6 +681,28 @@ export class ConflictDetectionService {
       standing !== null
       ? { base, ours, main, fields, files, lines, standing }
       : null
+  }
+
+  /**
+   * The version a branch started from, as it was when the branch took its copy.
+   * It is main's own row as long as main has released no other, and has to be
+   * worked out if main has changed that one since.
+   */
+  private static async versionTaken(
+    baseItemId: string | null,
+    ours: PersistedItem | null,
+    main: PersistedItem | null,
+    tx?: TransactionClient,
+  ): Promise<PersistedItem | null> {
+    if (!baseItemId) return null
+    if (!ours || main?.id !== baseItemId) {
+      return ItemService.findById(baseItemId, tx)
+    }
+    return contentAsTaken(
+      main as unknown as Record<string, unknown>,
+      ours as unknown as Record<string, unknown>,
+      await changesInPlace(main.id, ours.id, tx),
+    ) as unknown as PersistedItem
   }
 
   /**
@@ -1157,12 +1199,12 @@ export class ConflictDetectionService {
     }
     await assertMainsCurrentVersion(branchItemId, newBaseItemId, userId)
 
-    // Get current working copy, old base, and new base
-    const [ourItem, oldBase, newBase] = await Promise.all([
+    // Get current working copy, new base, and old base
+    const [ourItem, newBase] = await Promise.all([
       bi.currentItemId ? ItemService.findById(bi.currentItemId) : null,
-      bi.baseItemId ? ItemService.findById(bi.baseItemId) : null,
       ItemService.findById(newBaseItemId),
     ])
+    const oldBase = await this.versionTaken(bi.baseItemId, ourItem, newBase)
 
     if (!ourItem || !newBase) {
       return {
@@ -1471,7 +1513,9 @@ export class ConflictDetectionService {
           {
             itemId,
             changeType: 'modified',
-            previousItemId: copy.inPlace ? undefined : ourItem.id,
+            // Tells when the copy last took main's version in, for as long as
+            // main goes on changing that very row (`version-taken.ts`)
+            previousItemId: copy.inPlace ? mainItem.id : ourItem.id,
             fieldChanges: [...copy.fieldChanges, ...lines.fieldChanges],
           },
         ],

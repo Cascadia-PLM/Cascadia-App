@@ -2166,6 +2166,15 @@ export class ChangeOrderMergeService {
               )
             }
 
+            // What each of them replaces or retires: main's version now, and
+            // not the one the branch started from. Another change order can
+            // have released a newer one that says the same.
+            const onMain = await mainVersions(
+              branch.designId,
+              releasing.map((bi) => bi.itemMasterId),
+              tx,
+            )
+
             for (const bi of releasing) {
               if (!bi.currentItemId || !bi.changeType) continue
 
@@ -2454,7 +2463,10 @@ export class ChangeOrderMergeService {
                   itemId: releasedItemId,
                   itemMasterId: bi.itemMasterId,
                   changeType: 'modified',
-                  previousItemId: bi.baseItemId || undefined,
+                  previousItemId:
+                    onMain.get(bi.itemMasterId)?.id ??
+                    bi.baseItemId ??
+                    undefined,
                 })
               } else if (bi.changeType === 'deleted') {
                 // Deleted item - mark as obsolete on main using lifecycle config
@@ -2465,7 +2477,11 @@ export class ChangeOrderMergeService {
                 // `CheckoutService.createOnBranch`, and deleting what the
                 // branch added retires that row outright — and soft-deletes
                 // its working copy — rather than restamping it 'deleted'.
-                if (bi.baseItemId) {
+                //
+                // Main without the item had it deleted by somebody else, and
+                // then there is nothing left to retire.
+                const retired = onMain.get(bi.itemMasterId)
+                if (retired) {
                   await tx
                     .update(items)
                     .set({
@@ -2478,7 +2494,7 @@ export class ChangeOrderMergeService {
                       deletedAt: new Date(),
                       deletedBy: userId,
                     })
-                    .where(eq(items.id, bi.baseItemId))
+                    .where(eq(items.id, retired.id))
 
                   // Remove from main branch tracking
                   await tx
@@ -2493,7 +2509,7 @@ export class ChangeOrderMergeService {
 
                 itemsDeleted++
                 itemChanges.push({
-                  itemId: bi.baseItemId || bi.currentItemId,
+                  itemId: retired?.id ?? bi.baseItemId ?? bi.currentItemId,
                   itemMasterId: bi.itemMasterId,
                   changeType: 'deleted',
                 })
@@ -2947,15 +2963,17 @@ export class ChangeOrderMergeService {
         release,
       )
       if (!changes) continue
-      const { base, ours, main } = changes
+      const { base, ours, main, standing } = changes
       conflicts.push({
         itemId: bi.itemMasterId,
         itemNumber: (base ?? main ?? ours)?.itemNumber ?? '',
         reason: !main
           ? 'Item was deleted on main since branch creation'
-          : main.id === bi.baseItemId
-            ? `Item was taken out of service on main (it is ${main.state} there)`
-            : `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`,
+          : main.id !== bi.baseItemId
+            ? `Item was modified on main since branch creation (main has ${main.revision}, branch based on ${base?.revision ?? 'no version'})`
+            : standing
+              ? `Item was taken out of service on main (it is ${main.state} there)`
+              : 'Item was modified on main since the branch took its copy',
         mainVersion: main?.id,
         branchBase: bi.baseItemId ?? undefined,
         conflictType: 'concurrent_modification',
@@ -3320,7 +3338,12 @@ export class ChangeOrderMergeService {
             previewScheme,
           )
         } else {
-          newRevision = item.revision // deleted items keep their revision
+          // What a deletion retires is main's version, which keeps its revision
+          const { designId } = changeOrderDesign
+          const retired = await mainVersions(designId, [item.masterId])
+          currentRevision =
+            retired.get(item.masterId)?.revision ?? item.revision
+          newRevision = currentRevision
         }
 
         previewItems.push({

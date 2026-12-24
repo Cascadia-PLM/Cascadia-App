@@ -1965,15 +1965,20 @@ export class ChangeOrderService {
           'Main no longer has this item, so there is no version to merge with. Skip the item to take it out of this change order',
         )
       }
-      // Main has not moved under this branch: nothing to rebase onto. It can
-      // have retired the item where it stood, which no rebase changes.
+      // Main still has the row this branch started from: nothing to rebase
+      // onto, unless it was changed where it stands. It can also have been
+      // retired there, which no rebase changes.
       if (mainCurrentItemId === branchItem.baseItemId) {
-        if (await ConflictDetectionService.changesOnMain(branchItem, onMain)) {
+        const changes = await ConflictDetectionService.changesOnMain(
+          branchItem,
+          onMain,
+        )
+        if (!changes) continue
+        if (changes.standing) {
           throw new ValidationError(
             `Main has taken this item out of service: it is ${onMain.state} there. Skip the item to take it out of this change order`,
           )
         }
-        continue
       }
 
       const attempt = await ConflictDetectionService.rebaseItem(

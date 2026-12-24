@@ -62,8 +62,14 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { changesInPlace } from '../../services/version-taken'
 import { copyFileStructuresForRows } from './file-structure-copy'
-import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
+import {
+  fileKey,
+  fileMergeActions,
+  filesAsTaken,
+  planFileMerge,
+} from './file-merge'
 import type {
   CategorySource,
   FileCategory,
@@ -1927,6 +1933,10 @@ export class FileService {
    * The rows of the three versions a merge compares, dead ones included, each
    * as its own reader sees it. Nothing without a base: there is no telling who
    * changed what.
+   *
+   * The base can be the row main has now, which main changes where it stands
+   * until the item is released. It then counts as it was when the branch took
+   * its copy.
    */
   private static async filesToMerge(args: {
     baseItemId: string | null
@@ -1954,10 +1964,21 @@ export class FileService {
         reader,
         client,
       )
+    const theirs = await seenFrom(theirItemId, null)
+    const ours = await seenFrom(ourItemId, branchId)
     return {
-      base: await seenFrom(baseItemId, null),
-      ours: await seenFrom(ourItemId, branchId),
-      theirs: await seenFrom(theirItemId, null),
+      base:
+        baseItemId !== theirItemId
+          ? await seenFrom(baseItemId, null)
+          : shared
+            ? theirs
+            : filesAsTaken(
+                theirs,
+                ours,
+                await changesInPlace(theirItemId, ourItemId, tx),
+              ),
+      ours,
+      theirs,
       shared,
     }
   }

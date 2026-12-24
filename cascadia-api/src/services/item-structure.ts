@@ -15,6 +15,8 @@
 import { and, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import { catalogEntry } from '@cascadia/commons/items/relationships/catalog'
+import { userMetadataOf } from '@cascadia/commons/items/relationships/metadata'
+import { normalizeReferenceDesignator } from '@cascadia/commons/types/bom'
 import { db } from '../db'
 import { notDeleted } from '../db/filters'
 import { branchItems, itemRelationships, items, parts } from '../db/schema'
@@ -27,9 +29,16 @@ import { carryAffirmation } from '../items/trace-affirmation'
 import { VariantService } from './VariantService'
 import { childOf, grouped, lineMergeActions, planLineMerge } from './line-merge'
 import { currentOnMain } from './main-version'
+import { changesInPlace } from './version-taken'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
-import type { ItemLine, LineChange, LineMergeSide } from './line-merge'
+import type {
+  ItemLine,
+  LineChange,
+  LineMergeSide,
+  RelationshipRow,
+} from './line-merge'
+import type { ChangesInPlace } from './version-taken'
 
 /** Lines per statement: some 25 values each, under Postgres's 65,535. */
 const LINES_PER_WRITE = 1000
@@ -97,11 +106,115 @@ export async function planLinesFromMain(args: {
     [...(baseItemId ? [baseItemId] : []), ourItemId, theirItemId],
     tx,
   )
+  const ours = lines.get(ourItemId) ?? []
+  const theirs = lines.get(theirItemId) ?? []
   return planLineMerge({
-    base: lines.get(baseItemId ?? '') ?? [],
-    ours: lines.get(ourItemId) ?? [],
-    theirs: lines.get(theirItemId) ?? [],
+    base:
+      baseItemId === theirItemId
+        ? linesAsTaken(
+            theirs,
+            ours,
+            await changesInPlace(theirItemId, ourItemId, tx),
+          )
+        : (lines.get(baseItemId ?? '') ?? []),
+    ours,
+    theirs,
   })
+}
+
+const LINE_CHANGED: Record<string, keyof RelationshipRow> = {
+  bom_quantity_changed: 'quantity',
+  bom_target_execution_changed: 'targetMakeCode',
+  bom_refdes_changed: 'referenceDesignator',
+  bom_findnumber_changed: 'findNumber',
+  bom_metadata_changed: 'metadata',
+  bom_option_changed: 'option',
+}
+
+/** One attribute of a line, as the row and a record of it both can say it. */
+function lineValue(attribute: string, value: unknown): string {
+  return JSON.stringify(
+    value == null
+      ? null
+      : attribute === 'quantity'
+        ? Number(value)
+        : attribute === 'referenceDesignator'
+          ? normalizeReferenceDesignator(String(value))
+          : attribute === 'metadata'
+            ? userMetadataOf(value)
+            : value,
+  )
+}
+
+/**
+ * The lines of main's row when a branch took its copy: those it has now, with
+ * what the history records about them since undone.
+ *
+ * A record names the child by its number and says only some of the line. The
+ * rest is taken from the line it can only be about; where there is none, the
+ * child's lines count as what the copy has, so that main's read as changed.
+ */
+export function linesAsTaken(
+  theirs: Array<ItemLine>,
+  ours: Array<ItemLine>,
+  since: ChangesInPlace | null,
+): Array<ItemLine> {
+  let lines = [...theirs]
+  const unclear = new Set<string>()
+  const withValues = (line: ItemLine, values: Partial<RelationshipRow>) => {
+    const row = { ...line.row, ...values }
+    return { ...line, row, key: lineKey(line.targetMasterId, row) }
+  }
+
+  for (const change of since?.recorded ?? []) {
+    if (change.fieldCategory !== 'relationship') continue
+    const type = change.fieldPath?.replace(/^relationships\./, '')
+    const said = (change.newValue ?? change.oldValue) as Record<string, unknown>
+    const ofChild = (line: ItemLine) =>
+      line.row.relationshipType === type &&
+      (line.row.targetId === said.targetId ||
+        line.targetNumber === said.targetItemNumber)
+    const fits = (line: ItemLine) =>
+      ofChild(line) &&
+      Object.entries(said).every(
+        ([attribute, value]) =>
+          attribute === 'targetId' ||
+          attribute === 'targetItemNumber' ||
+          lineValue(attribute, value) ===
+            lineValue(attribute, line.row[attribute as keyof RelationshipRow]),
+      )
+
+    const alike = [...lines, ...ours].find(ofChild)
+    // Neither side has the child any more, so there is nothing to compare
+    if (!alike) continue
+    if (change.fieldName.endsWith('_removed')) {
+      const {
+        targetId: _targetId,
+        targetItemNumber: _number,
+        ...values
+      } = said as Partial<RelationshipRow> & { targetItemNumber?: string }
+      lines.push(ours.find(fits) ?? withValues(alike, values))
+      continue
+    }
+    const line = lines.find(fits)
+    if (!line) {
+      unclear.add(childOf(alike))
+      continue
+    }
+    lines = lines.filter((other) => other !== line)
+    const attribute = LINE_CHANGED[change.fieldName]
+    if (attribute) {
+      const before = change.oldValue as Record<string, unknown>
+      lines.push(withValues(line, { [attribute]: before[attribute] ?? null }))
+    }
+  }
+
+  return unclear.size === 0
+    ? lines
+    : [
+        ...lines.filter((line) => !unclear.has(childOf(line))),
+        ...ours.filter((line) => unclear.has(childOf(line))),
+      ]
 }
 
 /**
@@ -137,7 +250,14 @@ export async function mergeLinesFromMain(args: {
   const ours = before.get(workingCopy.id) ?? []
   const theirs = before.get(theirItemId) ?? []
   const changes = planLineMerge({
-    base: before.get(baseItemId ?? '') ?? [],
+    base:
+      baseItemId === theirItemId
+        ? linesAsTaken(
+            theirs,
+            ours,
+            await changesInPlace(theirItemId, workingCopy.id, tx),
+          )
+        : (before.get(baseItemId ?? '') ?? []),
     ours,
     theirs,
   })

@@ -584,10 +584,10 @@ For each revised item the preview lists `lineChanges`: every BOM line or link ma
 version has that the release would remove or change, with what it says now and what it will say.
 The transition dialog shows them, so a revision that drops a part says so before it is approved.
 It reads main's version as it is at that moment, not the version the branch started from.
-`fieldChanges` says the same of the item's fields. Together they are what shows that a branch
-started from an older version than main holds: main edits an unreleased item in the same row, so
-a workspace's version of one can lack those edits by the time the workspace becomes a change
-order, and there is no newer version on main for conflict detection to notice.
+`fieldChanges` says the same of the item's fields. Where such a difference is something main
+changed after the branch took its copy, it is a conflict as well, also for an unreleased item
+that main edits in the same row. For an item the change order deletes, the preview shows the
+revision main has now, which is the one the release retires.
 
 An item the change order adds and main has already, saying the same, is not in the preview's
 items. A `validationIssue` that does not block says that the release uses main's.
@@ -640,7 +640,7 @@ For each `change_order_designs` record with a branch:
 
    - **`modified` items** (legacy, no working copy): Creates a new item version with the next revision letter. This is the fallback path for backward compatibility.
 
-   - **`deleted` items**: Marks the item as `isCurrent = false` on main and sets state to `Obsolete`.
+   - **`deleted` items**: Marks main's version of the item, as it is at that moment, as deleted, sets its state to `Obsolete` and removes the item from main's `branch_items`. The merge commit names that version. It can be a newer one than the branch started from: another change order may have released a revision in between that says the same, and one that says something else is a conflict. If main no longer has the item, there is nothing left to retire.
 
 4. **Create merge commit**: Records the merge on main with:
    - `mergeParentId` pointing to the change-order branch HEAD (two-parent merge, like Git)
@@ -818,6 +818,8 @@ The release asks again inside its transaction, so two change orders released at 
 `ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped.
 
 Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state that is neither one a release or a revision starts from or leaves behind, nor one that the lifecycle's transitions, or a promotion, lead on from to such a state. A requirement whose text is still in review on main, or was sent back, is therefore in service there, and a change order that carries the approved text releases it. An item out of service is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
+
+The version the branch started from can also be **changed where it stands**, because main edits an item that was never released in the same row, and releases it there. Main then holds no newer version to compare with, and the branch's copy is compared with what that row said when the copy was taken: `cascadia-api/src/services/version-taken.ts` works it out from main's history, by undoing what was recorded about the row since. What only main changed, and what both sides changed, is reported and blocks the release as it does for an item main released again, and a rebase settles it. If something wrote to the row and the history does not say what, everything in which main's row and the copy differ, and which the branch is not known to have changed itself, counts as changed on main: somebody is asked, and nothing is overwritten. This holds for change orders that were opened before the check existed too. Being released where it stands is no change by itself, and neither is a model converted from a file that stayed the same.
 
 ### Cross-change-order Conflict Detection
 

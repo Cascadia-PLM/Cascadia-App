@@ -30,6 +30,7 @@
 import { THUMBNAIL_FILE_CATEGORY } from '@cascadia/commons/vault/file-categories'
 import type { FieldConflict } from '@cascadia/commons/services/types/conflicts'
 import type { vaultFiles } from '../../db/schema'
+import type { ChangesInPlace } from '../../services/version-taken'
 
 export type VaultFileRow = typeof vaultFiles.$inferSelect
 
@@ -156,6 +157,43 @@ export function filesOnlyOn(
           },
         ]
   })
+}
+
+/**
+ * The files of main's row as they were when a branch copied it, main having
+ * changed that very row since: what the copy has a row for, because it was
+ * given one for each file main had. A file main has now is one of them as it
+ * is. One that it replaced or deleted counts as there only if that happened
+ * afterwards, for a rebase that keeps the branch's version against a deletion
+ * has settled it.
+ */
+export function filesAsTaken(
+  theirs: Array<VaultFileRow>,
+  ours: Array<VaultFileRow>,
+  since: ChangesInPlace | null,
+): Array<VaultFileRow> {
+  const copied = pathsOf(ours)
+  const removed = new Set(
+    (since?.recorded ?? [])
+      .filter((change) => change.fieldName === 'file_removed')
+      .map((change) => (change.oldValue as { fileId?: string }).fileId),
+  )
+  const changedSince = new Set(
+    theirs
+      .filter((file) =>
+        isCurrent(file) ? !copied.has(file.storagePath) : removed.has(file.id),
+      )
+      .map(keyOf),
+  )
+  return theirs
+    .filter(
+      (file) =>
+        copied.has(file.storagePath) &&
+        (isCurrent(file) ||
+          removed.has(file.id) ||
+          (file.deletedAt === null && changedSince.has(keyOf(file)))),
+    )
+    .map((file) => ({ ...file, isLatestVersion: true, deletedAt: null }))
 }
 
 /**

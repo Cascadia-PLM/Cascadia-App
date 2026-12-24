@@ -1,4 +1,11 @@
 {
+  "files": [
+    "cascadia-web/src/i18next.generated.d.ts",
+    "cascadia-design-engine/src/i18next.generated.d.ts",
+    "cascadia-manufacturing/src/i18next.generated.d.ts",
+    "cascadia-requirements/src/i18next.generated.d.ts",
+    "cascadia-system-architecture/src/i18next.generated.d.ts"
+  ],
   "compilerOptions": {
     "target": "ES2022",
     "jsx": "react-jsx",

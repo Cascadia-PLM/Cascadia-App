@@ -3,7 +3,7 @@
 
 import { bundle } from '@/i18n/bundle'
 
-const messages = {
+export const messages = {
   en: {
     navigation: 'Navigation',
     pinMenu: 'Pin menu open',
@@ -63,9 +63,3 @@ const messages = {
 }
 
 export const sidebar_i18n_namespace = bundle('layout.sidebar', messages)
-
-declare global {
-  interface I18nResources {
-    'layout.sidebar': typeof messages.en
-  }
-}

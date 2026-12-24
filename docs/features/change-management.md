@@ -817,7 +817,7 @@ The release asks again inside its transaction, so two change orders released at 
 
 `ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped.
 
-Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state from which the item's lifecycle configures neither a release nor a revision. That is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
+Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state that is neither one a release or a revision starts from or leaves behind, nor one that the lifecycle's transitions, or a promotion, lead on from to such a state. A requirement whose text is still in review on main, or was sent back, is therefore in service there, and a change order that carries the approved text releases it. An item out of service is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
 
 ### Cross-change-order Conflict Detection
 

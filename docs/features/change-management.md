@@ -638,6 +638,15 @@ after the lifecycle instance's own state write failed re-runs nothing — in par
 the branchless `revise` arm, which would otherwise base a second letter on the
 version the first pass created.
 
+From the moment the first design has landed, the change order can only be completed
+(`cascadia-api/src/services/released-already.ts`). It cannot be cancelled or deleted, and what
+the landed design released cannot be taken off its affected items: that content is on main, and
+the change order is what says why. Each of these refusals, and the one that stopped the release,
+names the design that is released already. Releasing again completes the rest. If a conflict in
+another design is what stopped it, settle that conflict, or move the change order back to its
+initial state, take the item in conflict off it, and submit and release it again. A design with
+nothing left on its branch is then skipped.
+
 For each `change_order_designs` record with a branch:
 
 1. **Auto-checkin**: All checked-out items on the branch are automatically checked in.
@@ -863,6 +872,8 @@ Both take only the version of this same item that main holds now, and ask for it
 
 Change-order cancellation is a lifecycle transition like any other. When a change order transitions to a final state whose kind is `cancel` (or is abandoned), the associated branches are archived.
 
+A change order that has released one of its designs already cannot be cancelled any more, only completed: see [Branch Merge Path](#branch-merge-path-designs-with-branches).
+
 ### What Happens on Cancellation
 
 1. **Transition**: The change order transitions to a final state whose
@@ -882,7 +893,7 @@ Change-order cancellation is a lifecycle transition like any other. When a chang
 
 ### Deleting a Change Order
 
-A change order can also be deleted outright, but only while it is still in its initial state; past that it is cancelled instead (see [Deleting an Item, and What Survives](./versioning.md#deleting-an-item-and-what-survives)). Deleting retires the change order's branches exactly as cancelling does, in the transaction that removes it: every checkout lock still held on them is released and recorded as `item.checkout_cancelled`, and each branch is archived and recorded as `branch.archived`. The working copies stay behind on the archived branches, inert.
+A change order can also be deleted outright, but only while it is still in its initial state; past that it is cancelled instead (see [Deleting an Item, and What Survives](./versioning.md#deleting-an-item-and-what-survives)). One that has released a design already cannot be deleted either, also when it is back in its initial state. Deleting retires the change order's branches exactly as cancelling does, in the transaction that removes it: every checkout lock still held on them is released and recorded as `item.checkout_cancelled`, and each branch is archived and recorded as `branch.archived`. The working copies stay behind on the archived branches, inert.
 
 `ItemService.delete` finds the branches by `branches.change_order_item_id`, the column the delete clears — it is `SET NULL` so that a draft change order can be deleted at all. Before the delete retired them, that left each branch live with no owner: still offered in the version picker of every item it touched, still holding its locks, with no change order left to cancel.
 

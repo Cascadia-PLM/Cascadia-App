@@ -66,6 +66,7 @@ import { linesOf } from './item-structure'
 import { linesLost } from './line-merge'
 import { assertLinesLeadToMain, linesToNowhere } from './line-targets'
 import { mainVersions } from './main-version'
+import { withWhatIsReleased } from './released-already'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import { releaseBranchLocks } from './checkout-locks'
 import type { TraceImpact } from './TraceImpactService'
@@ -1924,7 +1925,9 @@ export class ChangeOrderMergeService {
       userId,
       designsWithBranches,
       results,
-    )
+    ).catch(async (error: unknown) => {
+      throw await withWhatIsReleased(error, changeOrderId)
+    })
 
     if (branchesMerged === 0) {
       await this.applyAffectedItems(

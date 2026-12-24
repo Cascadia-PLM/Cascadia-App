@@ -65,6 +65,10 @@ import {
 import { AccessControlService } from '../../auth/AccessControlService'
 import { discardAdded, settleWithMains } from '../../services/duplicate-usages'
 import { pointLinesAtMain } from '../../services/line-targets'
+import {
+  assertItemNotReleased,
+  assertNothingReleased,
+} from '../../services/released-already'
 import { LifecycleService } from '../../services/LifecycleService'
 import { RevisionService } from '../../services/RevisionService'
 import { FileService } from '../../vault/services/FileService'
@@ -1625,7 +1629,12 @@ export class ChangeOrderService {
       branchId ? [{ id: branchId, designId }] : [],
     )
 
+    const { itemMasterId } = affected
     await db.transaction(async (tx) => {
+      if (itemMasterId) {
+        await assertItemNotReleased(changeOrderId, itemMasterId, mayOpen, tx)
+      }
+
       // The scope row and every tracking row for this master leave together.
       const held = affected.itemMasterId
         ? await this.discardBranchContent(tx, {
@@ -2353,6 +2362,9 @@ export class ChangeOrderService {
     // is recorded; they used to be cleared on the pool with nothing recorded,
     // and each branch archived in a transaction of its own.
     await db.transaction(async (tx) => {
+      // Asked under the claim the transition took, so no release is running
+      await assertNothingReleased(changeOrderId, 'cancel', tx)
+
       for (const changeOrderDesign of ecoDesigns) {
         if (!changeOrderDesign.branchId) continue
 

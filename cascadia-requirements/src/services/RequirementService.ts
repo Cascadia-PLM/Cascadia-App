@@ -635,7 +635,8 @@ export class RequirementService {
 
     const branchId =
       options?.branchId ??
-      (await ItemService.getItemBranchInfo(parentRequirementId))?.branchId
+      (await ItemService.getItemBranchInfo(parentRequirementId, { userId }))
+        ?.branchId
 
     // No branch in play: create on main. ItemService.create is what rejects
     // this once the design has released something.

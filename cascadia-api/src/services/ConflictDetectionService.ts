@@ -40,6 +40,7 @@ import {
 import { assertMainsCurrentVersion, mainVersions } from './main-version'
 import { IGNORED_COMPARISON_FIELDS, fieldsThatDiffer } from './version-content'
 import { ThreadCacheService } from './ThreadCacheService'
+import { freeWorkingRevision } from './working-copy'
 import { expandSourceFieldChanges } from './software-source-changes'
 import type { TransactionClient } from '../db'
 import type { FieldChange } from './CommitService'
@@ -1499,6 +1500,7 @@ export class ConflictDetectionService {
     { userId }: { userId: string },
   ): Promise<string> {
     const { branchId } = branchItem
+    await freeWorkingRevision(branchId, ourItem, userId, tx)
     const newWorkingCopy = takeFirst(
       await tx
         .insert(items)

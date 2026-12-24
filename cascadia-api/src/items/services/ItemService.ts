@@ -32,6 +32,7 @@ import '../type-handlers/init'
 import {
   AlreadyExistsError,
   BranchProtectionError,
+  ConflictError,
   InternalError,
   NotFoundError,
   PermissionDeniedError,
@@ -875,11 +876,14 @@ export class ItemService {
       // Must use tx to see uncommitted changes within this transaction
       const completeItem = await this.findById(id, tx)
 
+      // It was there when this began, so somebody has taken it away since: the
+      // branch's copy goes with a cancelled checkout, for one. The write above
+      // waited for that, and is undone.
       if (!completeItem) {
-        throw new InternalError('Failed to fetch updated item', undefined, {
-          operation: 'update',
-          itemId: id,
-        })
+        throw new ConflictError(
+          `Item '${oldItem.itemNumber || id}' was taken away while it was being saved. Reload and try again.`,
+          { operation: 'update', itemId: id },
+        )
       }
 
       // What changed, by field: the commit's content below and the event's
@@ -1148,7 +1152,12 @@ export class ItemService {
       await this.requireDesignAccess(item, userId, 'delete')
     }
 
-    const branchInfo = await ItemEditPolicy.requireContentEditable(item, userId)
+    const branchInfo = await ItemEditPolicy.requireContentEditable(
+      item,
+      userId,
+      // Refused below for being on the branch at all
+      { allowSharedBase: true },
+    )
     if (branchInfo) {
       throw new ValidationError(
         `Item '${item.itemNumber || id}' is tracked on branch "${branchInfo.branchName}". Use the branch delete operation (deleteOnBranch) so the change is recorded on the branch.`,
@@ -1929,7 +1938,10 @@ export class ItemService {
   // ============================================================================
 
   /** @see ItemEditPolicy.getItemBranchInfo */
-  static async getItemBranchInfo(itemId: string): Promise<{
+  static async getItemBranchInfo(
+    itemId: string,
+    reader?: { branchId?: string | null; userId?: string },
+  ): Promise<{
     branchId: string
     branchName: string
     branchType: string
@@ -1937,7 +1949,7 @@ export class ItemService {
     checkedOutBy: string | null
     changeType: string | null
   } | null> {
-    return ItemEditPolicy.getItemBranchInfo(itemId)
+    return ItemEditPolicy.getItemBranchInfo(itemId, reader)
   }
 
   /** @see ItemEditPolicy.requireContentEditable */
@@ -1951,7 +1963,11 @@ export class ItemService {
       state?: string | null
     },
     userId: string,
-    options?: { allowSharedBase?: boolean; bypassBranchProtection?: boolean },
+    options?: {
+      allowSharedBase?: boolean
+      bypassBranchProtection?: boolean
+      branchId?: string | null
+    },
   ) {
     return ItemEditPolicy.requireContentEditable(item, userId, options)
   }

@@ -1,14 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import {
-  and,
-  eq,
-  getTableColumns,
-  inArray,
-  isNotNull,
-  isNull,
-} from 'drizzle-orm'
+import { and, eq, getTableColumns, inArray, isNotNull } from 'drizzle-orm'
 import { z } from 'zod'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import { db } from '../db'
@@ -32,8 +25,16 @@ import { takeFirst } from '../db/take-first'
 import { getTypeHandler } from '../items/type-handlers'
 import { copyTypeSpecificData } from '../items/type-handlers/copy'
 import '../items/type-handlers/init'
-import { canEditOnMain } from '../items/branch-protection'
-import { NotFoundError, ResourceLockedError, ValidationError } from '../errors'
+import {
+  canEditOnMain,
+  isBranchProtectionExempt,
+} from '../items/branch-protection'
+import {
+  ConflictError,
+  NotFoundError,
+  ResourceLockedError,
+  ValidationError,
+} from '../errors'
 import { guardOrThrow, hasGuardExtensions } from '../extensions/dispatch'
 import { ITEM_UPDATE } from '../extensions/operations'
 import { itemUpdateIntent } from '../items/guard-intents'
@@ -50,6 +51,13 @@ import {
 } from './design-boundary'
 import { publishCheckoutEvent } from './checkout-locks'
 import { discardAdded } from './duplicate-usages'
+import { mainVersions } from './main-version'
+import {
+  freeWorkingRevision,
+  removeFilesOnSharedRows,
+  withdrawUntouchedCopy,
+  workingStateOf,
+} from './working-copy'
 import type { TransactionClient } from '../db'
 import type { commits } from '../db/schema'
 import type { FieldChange } from './CommitService'
@@ -377,13 +385,10 @@ export async function assertBranchAcceptsNewItems(
  */
 export class CheckoutService {
   /**
-   * Checkout an item to a branch for editing
-   */
-  /**
    * Name the holder of an exclusive checkout, and refuse.
    *
-   * Both race paths end here, so the message a loser gets does not depend on
-   * which of them lost.
+   * Every caller that loses a checkout ends here, so the message does not
+   * depend on where it lost.
    */
   private static async refuseLockedByAnother(
     holderId: string,
@@ -404,83 +409,200 @@ export class CheckoutService {
   }
 
   /**
-   * Take the lock on a `branch_items` row that already exists.
+   * Win the exclusive checkout, on the row the branch tracks the item by or on
+   * a new one that names the version main holds.
    *
-   * The claim is a compare-and-set: the UPDATE carries
-   * `checkedOutBy IS NULL` in its WHERE, so the database decides who wins
-   * rather than a SELECT taken moments earlier. An empty `returning()` is a
-   * legitimate outcome — somebody else got there — which is why this reads it
-   * with `.at(0)` and not `takeFirst`.
+   * The database decides who wins, never a read taken moments earlier. A row
+   * that is there is locked before it is looked at, and a new one is inserted
+   * with `onConflictDoNothing`, which waits for whoever is writing the same
+   * row. The loop is for the caller who lost that insert: the row exists now,
+   * so the second pass finds and locks it.
    *
-   * The loop exists for one case only: losing the CAS to a caller who then
-   * checked the item straight back in, leaving the row free again. Two passes,
-   * then stop. Spinning against real contention would turn a 409 into a hang,
-   * and the second failure is answered by naming whoever holds it now.
+   * `claimed` is false where the caller held the checkout already: a
+   * double-click is not a conflict, and not a second checkout either.
    */
-  private static async claimExistingCheckout(
-    branchId: string,
+  private static async claimCheckout(
+    branch: typeof branches.$inferSelect,
     itemMasterId: string,
     userId: string,
-    designId: string,
-  ): Promise<typeof branchItems.$inferSelect> {
-    const read = async () =>
-      db
+    tx: TransactionClient,
+  ): Promise<{ row: typeof branchItems.$inferSelect; claimed: boolean }> {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const row = await tx
         .select()
         .from(branchItems)
         .where(
           and(
-            eq(branchItems.branchId, branchId),
+            eq(branchItems.branchId, branch.id),
             eq(branchItems.itemMasterId, itemMasterId),
           ),
         )
         .limit(1)
+        .for('update')
         .then((rows) => rows.at(0))
 
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const row = await read()
-      if (!row) {
-        throw new NotFoundError('Item', itemMasterId, { operation: 'checkout' })
-      }
-      // Already ours: a double-click is not a conflict.
-      if (row.checkedOutBy === userId) return row
-      if (row.checkedOutBy) {
-        await this.refuseLockedByAnother(row.checkedOutBy, itemMasterId)
-      }
-
-      const won = await db.transaction(async (tx) => {
-        const claimed = await tx
-          .update(branchItems)
-          .set({ checkedOutBy: userId, checkedOutAt: new Date() })
-          .where(
-            and(eq(branchItems.id, row.id), isNull(branchItems.checkedOutBy)),
-          )
-          .returning()
-        const winner = claimed.at(0)
-        if (winner) {
-          await publishCheckoutEvent(
-            tx,
-            ITEM_CHECKED_OUT,
-            winner,
-            branchId,
-            designId,
-            userId,
+      if (row) {
+        await assertBranchHoldsOwnItems([branch.id], { itemMasterId }, tx)
+        if (row.changeType === 'deleted') {
+          throw new ValidationError(
+            `This item is marked for deletion on this branch. Take it off the ${branch.branchType === BRANCH_TYPES.workspace ? 'workspace' : 'change order'} to undo the deletion; after that it can be edited.`,
+            undefined,
+            { operation: 'checkout', itemMasterId },
           )
         }
-        return winner
-      })
-      if (won) return won
-    }
+        if (row.checkedOutBy === userId) return { row, claimed: false }
+        if (row.checkedOutBy) {
+          await this.refuseLockedByAnother(row.checkedOutBy, itemMasterId, tx)
+        }
+        const [won] = await tx
+          .update(branchItems)
+          .set({ checkedOutBy: userId, checkedOutAt: new Date() })
+          .where(eq(branchItems.id, row.id))
+          .returning()
+        if (!won) {
+          throw new NotFoundError('Item', itemMasterId, {
+            operation: 'checkout',
+          })
+        }
+        return { row: won, claimed: true }
+      }
 
-    const settled = await read()
-    if (settled?.checkedOutBy === userId) return settled
-    if (settled?.checkedOutBy) {
-      await this.refuseLockedByAnother(settled.checkedOutBy, itemMasterId)
+      // Bringing a new item onto the branch - scope has to still be open
+      await assertBranchAcceptsNewItems(branch, tx)
+      const source = await this.versionOnMain(branch, itemMasterId, tx)
+      const [created] = await tx
+        .insert(branchItems)
+        .values({
+          branchId: branch.id,
+          itemMasterId,
+          currentItemId: source.id, // Start with main's version
+          baseItemId: source.id, // Base for diff calculation
+          changeType: null, // No changes yet
+          checkedOutBy: userId,
+          checkedOutAt: new Date(),
+        })
+        .onConflictDoNothing({
+          target: [branchItems.branchId, branchItems.itemMasterId],
+        })
+        .returning()
+      if (created) return { row: created, claimed: true }
     }
     throw new ResourceLockedError(
       'Item',
       'contended by concurrent checkouts; try again',
       { operation: 'checkout', itemMasterId },
     )
+  }
+
+  /**
+   * The version of an item main holds, which is what a branch starts from.
+   *
+   * @throws NotFoundError when main does not hold the item: it was deleted
+   * there, belongs to another design now, or exists only on another branch
+   */
+  private static async versionOnMain(
+    branch: { designId: string },
+    itemMasterId: string,
+    tx: TransactionClient,
+  ): Promise<typeof items.$inferSelect> {
+    const source = (
+      await mainVersions(branch.designId, [itemMasterId], tx)
+    ).get(itemMasterId)
+    if (!source) {
+      const [elsewhere] = await tx
+        .select({ designId: items.designId })
+        .from(items)
+        .where(eq(items.masterId, itemMasterId))
+        .limit(1)
+      if (elsewhere) assertItemOfBranchDesign(branch, elsewhere.designId)
+      throw new NotFoundError('Item', itemMasterId, { operation: 'checkout' })
+    }
+    return source
+  }
+
+  /**
+   * Give the item a row of its own on the branch, where it has none.
+   *
+   * On a branch that is not main nobody writes to a row main also holds, a
+   * Draft's no more than a released item's: what is changed there is not on
+   * main until the change order releases it, and is gone when that is
+   * cancelled. So the copy is cut here, with the checkout, and every edit that
+   * follows (fields, lines, files, source) finds it.
+   *
+   * It is cut from the version the branch shares, which is main's. Only a
+   * branch that shares one from before its checkouts did this can be behind,
+   * and then the release in between is reported as the conflict it is, with
+   * the files the branch attached to that version on the copy.
+   *
+   * A type outside branch protection (a Free or Driving lifecycle) is edited in
+   * place wherever it is checked out, so it keeps the shared row.
+   *
+   * Registering the item with the owning change order belongs to the same
+   * transaction: what merges and what reviewers see stay the same set.
+   */
+  private static async ensureOwnRow(
+    branch: typeof branches.$inferSelect,
+    row: typeof branchItems.$inferSelect,
+    userId: string,
+    tx: TransactionClient,
+  ): Promise<typeof branchItems.$inferSelect> {
+    if (row.changeType !== null || branch.branchType === BRANCH_TYPES.main) {
+      return row
+    }
+    const [shared] = row.currentItemId
+      ? await tx.select().from(items).where(eq(items.id, row.currentItemId))
+      : []
+    const source =
+      shared && !shared.isDeleted
+        ? shared
+        : await this.versionOnMain(branch, row.itemMasterId, tx)
+
+    const ChangeOrderService = await getChangeOrderService()
+    let own = row
+    if (!(await isBranchProtectionExempt(source.itemType))) {
+      const isCopy =
+        source.revision === RevisionService.getWorkingRevision(branch.id)
+      own = isCopy
+        ? await this.trackAsCopy(branch, row, tx)
+        : (
+            await ChangeOrderService.createRevisionWorkingCopy(
+              source,
+              branch.id,
+              userId,
+              tx,
+            )
+          ).branchItem
+    }
+    await ChangeOrderService.registerBranchChange(
+      branch.id,
+      row.itemMasterId,
+      source.id,
+      userId,
+      tx,
+    )
+    return own
+  }
+
+  /**
+   * An earlier version could give an item a row of its own on the branch and
+   * leave it tracked as unchanged. That row holds what was done on the branch
+   * since, so it is the branch's copy, and only has to be tracked as one.
+   */
+  private static async trackAsCopy(
+    branch: { designId: string },
+    row: typeof branchItems.$inferSelect,
+    tx: TransactionClient,
+  ): Promise<typeof branchItems.$inferSelect> {
+    const baseItemId =
+      row.baseItemId && row.baseItemId !== row.currentItemId
+        ? row.baseItemId
+        : (await this.versionOnMain(branch, row.itemMasterId, tx)).id
+    const [tracked] = await tx
+      .update(branchItems)
+      .set({ changeType: 'modified', baseItemId })
+      .where(eq(branchItems.id, row.id))
+      .returning()
+    return tracked ?? row
   }
 
   /**
@@ -504,6 +626,19 @@ export class CheckoutService {
     return row?.itemType ?? null
   }
 
+  /**
+   * Check an item out on a branch: take its exclusive edit lock and, on a
+   * branch that is not main, give the branch a row of its own to edit.
+   *
+   * Answers with the branch's row for the item. Its `currentItemId` is the row
+   * to edit from then on, which is not the one the caller asked with when this
+   * checkout made the copy.
+   *
+   * One transaction: a caller who does not get the lock leaves nothing behind,
+   * and one who gets it has the copy and the scope row with it. The same
+   * holder may ask again. That is also how a checkout taken before the branch
+   * had a row of its own comes by one.
+   */
   static async checkout(
     data: CheckoutInput,
     userId: string,
@@ -552,193 +687,33 @@ export class CheckoutService {
       throw new ValidationError('Cannot checkout items on a locked branch')
     }
 
-    // Check if already checked out on this branch
-    const existingBranchItem = await db
-      .select()
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, validated.branchId),
-          eq(branchItems.itemMasterId, validated.itemMasterId),
-        ),
-      )
-      .limit(1)
-
-    // The row exists: claiming it is a compare-and-set, not a decision taken
-    // from the SELECT above. That read is a hint — between it and the write,
-    // another caller can take the lock — and an unguarded UPDATE would simply
-    // overwrite them, handing the same exclusive checkout to two people.
-    if (existingBranchItem[0]) {
-      await assertBranchHoldsOwnItems([branch.id], {
-        itemMasterId: validated.itemMasterId,
-      })
-      return await this.claimExistingCheckout(
-        validated.branchId,
-        validated.itemMasterId,
-        userId,
-        branch.designId,
-      )
-    }
-
-    // Bringing a new item onto the branch - scope has to still be open
-    await assertBranchAcceptsNewItems(branch)
-
-    // No branchItem exists - get the current released version
-    const releasedItem = await VersionResolver.getReleasedVersion(
-      validated.itemMasterId,
-      branch.designId,
+    // Cutting a copy commits to the branch, and one that had to wait for
+    // another writer of it starts over (`CommitService.create`)
+    return withSerializableRetry(
+      () =>
+        db.transaction(async (tx) => {
+          const { row, claimed } = await this.claimCheckout(
+            branch,
+            validated.itemMasterId,
+            userId,
+            tx,
+          )
+          const own = await this.ensureOwnRow(branch, row, userId, tx)
+          if (claimed) {
+            await publishCheckoutEvent(
+              tx,
+              ITEM_CHECKED_OUT,
+              own,
+              branch.id,
+              branch.designId,
+              userId,
+            )
+          }
+          return own
+        }),
+      SAVE_RETRIES,
+      ['40001', '40P01'],
     )
-    if (!releasedItem) {
-      throw new NotFoundError('Item', validated.itemMasterId, {
-        operation: 'checkout',
-      })
-    }
-
-    // Create branchItem entry. `onConflictDoNothing` rather than a bare
-    // insert: two callers reaching the check above at the same time both find
-    // no row, and `branch_items_unique` would turn the loser's insert into a
-    // raw 23505 — a 500 with a constraint name in it, for what is really "the
-    // other tab got there first".
-    const created = await db.transaction(async (tx) => {
-      const branchItem = await tx
-        .insert(branchItems)
-        .values({
-          branchId: validated.branchId,
-          itemMasterId: validated.itemMasterId,
-          currentItemId: releasedItem.id, // Start with the released version
-          baseItemId: releasedItem.id, // Base for diff calculation
-          changeType: null, // No changes yet
-          checkedOutBy: userId,
-          checkedOutAt: new Date(),
-        })
-        .onConflictDoNothing({
-          target: [branchItems.branchId, branchItems.itemMasterId],
-        })
-        .returning()
-      const row = branchItem.at(0)
-      if (row) {
-        await publishCheckoutEvent(
-          tx,
-          ITEM_CHECKED_OUT,
-          row,
-          validated.branchId,
-          branch.designId,
-          userId,
-        )
-      }
-      return row
-    })
-    if (!created) {
-      // Lost the insert. The row now exists and belongs to whoever won, so
-      // resolve against it exactly as the update path does — and do not
-      // register the branch change: that is the winner's to do, and doing it
-      // twice would be two callers racing on the affected-items list as well.
-      return await this.claimExistingCheckout(
-        validated.branchId,
-        validated.itemMasterId,
-        userId,
-        branch.designId,
-      )
-    }
-
-    // Record it on the owning change order, so what merges and what
-    // reviewers see stay the same set
-    const ChangeOrderService = await getChangeOrderService()
-    await ChangeOrderService.registerBranchChange(
-      branch.id,
-      validated.itemMasterId,
-      releasedItem.id,
-      userId,
-    )
-
-    return created
-  }
-
-  /**
-   * Give a released item a branch-local working copy before the edit lock is
-   * taken, so every subsequent content edit (fields, relationships,
-   * work-instruction steps) targets the branch copy — never the shared
-   * released row.
-   *
-   * The single-item and batch checkout routes used to do this inline: mint
-   * the copy, then call `checkout` — which found the row already present,
-   * took the claim path, and never registered the change on the owning
-   * change order (registration is the row-creator's job). The branch then
-   * carried modified content the affected-items list did not show, and the
-   * release preview refused the change order with nothing left for the user
-   * but to re-add the item by hand. Minting and registering are one
-   * transaction here, the same pairing `addAffectedItem`,
-   * `checkoutItem` and the plain-checkout create path each guarantee.
-   *
-   * A master the branch does not track yet is new scope, so it runs the
-   * same gate as `checkout` bringing a new item onto the branch: refused
-   * once the change order leaves its initial state. A master the branch
-   * already tracks without branch-local content (checked out earlier, copy
-   * not yet minted) is scope the reviewers already see — minting its copy
-   * stays open during review, exactly like the lazy mint in `saveChanges`.
-   *
-   * No-op on main, for items whose state does not imply a revision, and for
-   * masters whose branch row already carries branch-local content.
-   */
-  static async ensureRevisionWorkingCopy(
-    sourceItem: typeof items.$inferSelect,
-    branchId: string,
-    userId: string,
-  ): Promise<void> {
-    const branch = await BranchService.getById(branchId)
-    if (!branch || branch.branchType === 'main') return
-
-    // Refused even when there is nothing left to mint: the checkout routes
-    // take the lock straight after, and that is a write too
-    BranchService.assertNotArchived(branch, 'ensureRevisionWorkingCopy')
-    assertItemOfBranchDesign(branch, sourceItem.designId)
-
-    // "Released" is whatever state the lifecycle revises from, not the
-    // literal name — inferChangeAction reads the mappings.
-    const ChangeOrderService = await getChangeOrderService()
-    const action = await ChangeOrderService.inferChangeAction(
-      sourceItem.itemType,
-      sourceItem.state,
-    )
-    if (action !== 'revise') return
-
-    const existingRow = await db
-      .select({ changeType: branchItems.changeType })
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, branchId),
-          eq(branchItems.itemMasterId, sourceItem.masterId),
-        ),
-      )
-      .limit(1)
-      .then((rows) => rows.at(0))
-
-    // Already tracking branch-local content: nothing to mint.
-    if (existingRow && existingRow.changeType !== null) return
-
-    if (!existingRow) {
-      await assertBranchAcceptsNewItems(branch)
-    }
-
-    await db.transaction(async (tx) => {
-      await ChangeOrderService.createRevisionWorkingCopy(
-        sourceItem,
-        branchId,
-        userId,
-        tx,
-      )
-      // Record it on the owning change order, so what merges and what
-      // reviewers see stay the same set. Idempotent, and a no-op for
-      // branches no change order owns.
-      await ChangeOrderService.registerBranchChange(
-        branch.id,
-        sourceItem.masterId,
-        sourceItem.id,
-        userId,
-        tx,
-      )
-    })
   }
 
   /**
@@ -781,6 +756,20 @@ export class CheckoutService {
   /**
    * Cancel checkout (release without saving changes)
    *
+   * What was saved on the branch stays. Where nothing was, no trace of the
+   * checkout does: the row that only held the lock goes, and so does the copy
+   * of an item never released that nobody changed (`withdrawUntouchedCopy`),
+   * so main is not held by it.
+   *
+   * Decided on the row as it is once locked. A save that got there first is
+   * seen and kept, and one that comes second finds the checkout gone.
+   *
+   * `options.ofAnyHolder` releases somebody else's checkout, which is an
+   * administrator's to do (the routes ask for `system:manage`). The event
+   * names the holder either way, as every checkout fact does.
+   *
+   * Answers with the row the branch shows for the item from then on.
+   *
    * Allowed on an archived branch, deliberately: it writes no content and no
    * commit, and a lock can outlive its branch. See
    * `BranchService.assertNotArchived`.
@@ -789,29 +778,8 @@ export class CheckoutService {
     itemMasterId: string,
     branchId: string,
     userId: string,
-  ): Promise<void> {
-    const branchItem = await db
-      .select()
-      .from(branchItems)
-      .where(
-        and(
-          eq(branchItems.branchId, branchId),
-          eq(branchItems.itemMasterId, itemMasterId),
-        ),
-      )
-      .limit(1)
-
-    const bi = branchItem[0]
-    if (!bi) {
-      throw new NotFoundError('BranchItem', `${branchId}/${itemMasterId}`, {
-        operation: 'cancelCheckout',
-      })
-    }
-
-    if (bi.checkedOutBy !== userId) {
-      throw new ValidationError('You do not have this item checked out')
-    }
-
+    options: { ofAnyHolder?: boolean } = {},
+  ): Promise<{ currentItemId: string | null }> {
     const branch = await BranchService.getById(branchId)
     if (!branch) {
       throw new NotFoundError('Branch', branchId, {
@@ -819,29 +787,98 @@ export class CheckoutService {
       })
     }
 
-    await db.transaction(async (tx) => {
-      // If no changes were made (changeType is null), remove the branchItem entirely
-      if (!bi.changeType) {
-        await tx.delete(branchItems).where(eq(branchItems.id, bi.id))
-      } else {
-        // Otherwise, just clear the checkout
-        await tx
-          .update(branchItems)
-          .set({
-            checkedOutBy: null,
-            checkedOutAt: null,
-          })
-          .where(eq(branchItems.id, bi.id))
-      }
-      await publishCheckoutEvent(
-        tx,
-        ITEM_CHECKOUT_CANCELLED,
-        bi,
-        branchId,
-        branch.designId,
-        userId,
+    return withSerializableRetry(
+      () =>
+        db.transaction(async (tx) => {
+          const row = await tx
+            .select()
+            .from(branchItems)
+            .where(
+              and(
+                eq(branchItems.branchId, branchId),
+                eq(branchItems.itemMasterId, itemMasterId),
+              ),
+            )
+            .limit(1)
+            .for('update')
+            .then((rows) => rows.at(0))
+          if (!row) {
+            throw new NotFoundError(
+              'BranchItem',
+              `${branchId}/${itemMasterId}`,
+              { operation: 'cancelCheckout' },
+            )
+          }
+          if (!row.checkedOutBy) {
+            throw new ValidationError('This item is not checked out')
+          }
+          if (row.checkedOutBy !== userId && !options.ofAnyHolder) {
+            throw new ValidationError('You do not have this item checked out')
+          }
+
+          let currentItemId = row.currentItemId
+          if (!row.changeType) {
+            await removeFilesOnSharedRows(branchId, userId, tx, itemMasterId)
+            await tx.delete(branchItems).where(eq(branchItems.id, row.id))
+          } else if (
+            // What is on an archived branch is history
+            !branch.isArchived &&
+            (await withdrawUntouchedCopy(row, userId, tx))
+          ) {
+            currentItemId = row.baseItemId
+          } else {
+            await tx
+              .update(branchItems)
+              .set({ checkedOutBy: null, checkedOutAt: null })
+              .where(eq(branchItems.id, row.id))
+          }
+          await publishCheckoutEvent(
+            tx,
+            ITEM_CHECKOUT_CANCELLED,
+            row,
+            branchId,
+            branch.designId,
+            row.checkedOutBy,
+          )
+          return { currentItemId }
+        }),
+      SAVE_RETRIES,
+      ['40001', '40P01'],
+    )
+  }
+
+  /**
+   * Hold the caller's checkout to the end of a save: nobody can cancel it, or
+   * take the item off the branch, between the check and the write.
+   *
+   * Under the save's snapshot a row changed since it began ends the attempt,
+   * and `saveChanges` starts it over. One changed before that, but after the
+   * attempt read it, is caught by the comparison.
+   */
+  private static async holdOwnCheckout(
+    seen: typeof branchItems.$inferSelect,
+    userId: string,
+    tx: TransactionClient,
+  ): Promise<void> {
+    const row = await tx
+      .select()
+      .from(branchItems)
+      .where(eq(branchItems.id, seen.id))
+      .limit(1)
+      .for('update')
+      .then((rows) => rows.at(0))
+    if (row?.checkedOutBy !== userId) {
+      throw new ValidationError('You do not have this item checked out')
+    }
+    if (
+      row.currentItemId !== seen.currentItemId ||
+      row.changeType !== seen.changeType
+    ) {
+      throw new ConflictError(
+        'The item changed on this branch while it was being saved. Reload and try again.',
+        { operation: 'saveChanges' },
       )
-    })
+    }
   }
 
   /**
@@ -1022,6 +1059,11 @@ export class CheckoutService {
     if (bi.checkedOutBy !== userId) {
       throw new ValidationError('You do not have this item checked out')
     }
+    if (bi.changeType === 'deleted') {
+      throw new ValidationError(
+        'This item is marked for deletion on this branch, and cannot be edited there',
+      )
+    }
 
     // The caller's id picks the master; the branch row picks the row to edit.
     // A detail page addresses the save by the row it checked out from (still
@@ -1083,13 +1125,15 @@ export class CheckoutService {
 
     const changeType = bi.changeType === 'added' ? 'added' : 'modified'
 
-    // A branch-local working copy already exists (first save happened, or the
-    // item was added on this branch): update it in place. Inserting another
-    // row per save would collide with the (itemNumber, revision, designId,
-    // itemType) unique constraint.
+    // The branch has a row of its own (the checkout made one, or the item was
+    // added on this branch): update it in place. Inserting another row per
+    // save would collide with the (itemNumber, revision, designId, itemType)
+    // unique constraint.
     if (bi.changeType !== null) {
       return db.transaction(
         async (tx) => {
+          await this.holdOwnCheckout(bi, userId, tx)
+
           // The baseline for the history diff, read inside the transaction:
           // `item`/`extData` above were read before it opened and can be
           // stale, and the diff must compare two snapshots of the same row.
@@ -1209,25 +1253,19 @@ export class CheckoutService {
       )
     }
 
-    // First save on this branch: create the branch-local working copy so the
-    // shared base version (still visible on main) is never mutated in place.
+    // The branch still tracks main's row. The checkout gives an item a row of
+    // its own, so two are left that get here: one of a type outside branch
+    // protection, and one checked out before the checkout did so. The save cuts
+    // the copy from the row the caller was looking at, so the shared version
+    // (still visible on main) is never mutated in place, and a release of main
+    // since then is reported as the conflict it is.
     // The branch-specific placeholder revision (same scheme as ECO working
     // copies) keeps concurrent branches from colliding on the unique
     // constraint; the real revision letter is assigned at merge.
     const placeholderRevision = RevisionService.getWorkingRevision(
       validated.branchId,
     )
-    // A working copy of an already-released version starts over at the
-    // lifecycle's initial state. Resolved from the revise mapping's `fromState`;
-    // a lifecycle with no revise mapping (Free) has no released state to reset
-    // from, so the working copy keeps the item's state.
-    const reviseFromState = (
-      await LifecycleService.getActionMapping(item.itemType, 'revise')
-    )?.fromState
-    const workingState =
-      reviseFromState != null && item.state === reviseFromState
-        ? await LifecycleService.getInitialStateId(item.itemType)
-        : item.state
+    const workingState = await workingStateOf(item)
 
     // Loaded dynamically, and before the transaction opens: ItemService imports
     // this module, so importing FileService statically here would close the
@@ -1238,6 +1276,9 @@ export class CheckoutService {
 
     const saved = await db.transaction(
       async (tx) => {
+        await this.holdOwnCheckout(bi, userId, tx)
+        await freeWorkingRevision(validated.branchId, item, userId, tx)
+
         // 1. Create new item record with changes. Working copies are never
         // the released-current version (the source row keeps its isCurrent);
         // the merge flips isCurrent when the branch releases.
@@ -1486,6 +1527,11 @@ export class CheckoutService {
     const ChangeOrderService = await getChangeOrderService()
 
     const created = await db.transaction(async (tx) => {
+      // The number may have been on this branch before, and been taken off
+      if (branch.branchType !== BRANCH_TYPES.main) {
+        await freeWorkingRevision(branchId, data, userId, tx)
+      }
+
       // 1. Generate a new masterId for this item
       const masterId = crypto.randomUUID()
 
@@ -1715,8 +1761,8 @@ export class CheckoutService {
       // in-progress working copy. `cancelCheckout`, `saveChanges` and
       // `checkin` all refuse a non-holder; so does this now, with the same
       // named-holder error `checkout` gives a loser. There is no bypass flag —
-      // the holder cancels their own checkout, and admin lock-force stays the
-      // deliberate override.
+      // the holder cancels their own checkout, or an administrator does it
+      // for them.
       if (locked?.checkedOutBy && locked.checkedOutBy !== userId) {
         await this.refuseLockedByAnother(locked.checkedOutBy, itemMasterId, tx)
       }
@@ -1906,13 +1952,20 @@ export class CheckoutService {
     }
 
     await db.transaction(async (tx) => {
-      await tx
+      const [released] = await tx
         .update(branchItems)
         .set({
           checkedOutBy: null,
           checkedOutAt: null,
         })
-        .where(eq(branchItems.id, bi.id))
+        .where(
+          // Somebody else may have it by now
+          and(eq(branchItems.id, bi.id), eq(branchItems.checkedOutBy, userId)),
+        )
+        .returning()
+      if (!released) {
+        throw new ValidationError('You do not have this item checked out')
+      }
       await publishCheckoutEvent(
         tx,
         ITEM_CHECKED_IN,

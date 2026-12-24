@@ -248,13 +248,18 @@ async function requireWritableRow(
     }
     if (tracked.changeType === null) {
       throw new ConflictError(
-        `'${item.itemNumber}' has no copy of its own on this branch yet, so its structure there is still main's. Save a change to it on the branch first.`,
+        `'${item.itemNumber}' has no version of its own on this branch yet, so its structure there is still main's. Check it out on the branch again, then make the change.`,
         { itemId: item.id, branchId: target.branch.id },
       )
     }
   }
 
-  await requireRowEditable(target.designId, row, userId)
+  await requireRowEditable(
+    target.designId,
+    row,
+    userId,
+    target.onMain ? undefined : target.branch.id,
+  )
   return row
 }
 
@@ -267,8 +272,11 @@ async function requireRowEditable(
   designId: string,
   row: ItemRow,
   userId: string,
+  branchId?: string,
 ): Promise<void> {
-  const branch = await ItemService.requireContentEditable(row, userId)
+  const branch = await ItemService.requireContentEditable(row, userId, {
+    branchId,
+  })
   if (branch && branch.changeType === null) {
     await requireEditableOnMain(designId, row)
   }

@@ -66,7 +66,9 @@ export const watermarkPdfHandler: JobHandler<
             import('@cascadia/api/items/services/ItemService'),
           ])
           const item = await requireItemAccess(payload.userId, file.itemId)
-          await ItemService.requireContentEditable(item, payload.userId)
+          await ItemService.requireContentEditable(item, payload.userId, {
+            branchId: file.branchId,
+          })
         }
         if (previewKindFor(file.originalFileName) !== 'pdf') {
           skipped.push({ fileId, reason: 'Not a PDF' })
@@ -112,7 +114,9 @@ export const watermarkPdfHandler: JobHandler<
             import('@cascadia/api/items/services/ItemService'),
           ])
           const item = await requireItemAccess(payload.userId, file.itemId)
-          await ItemService.requireContentEditable(item, payload.userId)
+          await ItemService.requireContentEditable(item, payload.userId, {
+            branchId: file.branchId,
+          })
         }
 
         await FileService.replaceContent({

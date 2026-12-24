@@ -20,14 +20,13 @@
  */
 
 import { createHash } from 'node:crypto'
-import { and, eq, inArray } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { unzipSync } from 'fflate'
 import { db } from '../db'
-import { branchItems, softwareBlobs, softwareManifests } from '../db/schema'
+import { softwareBlobs, softwareManifests } from '../db/schema'
 import {
   BranchProtectionError,
   NotFoundError,
-  ResourceLockedError,
   ValidationError,
 } from '../errors'
 import { ItemService } from '../items/services/ItemService'
@@ -169,7 +168,7 @@ export class SoftwareSourceService {
     // Repoint the item at the new snapshot through the standard update path
     // (enforces branch protection / checkout rules, records the field change)
     const updated = await ItemService.update<Software>(
-      itemId,
+      softwareItem.id,
       { manifestId: manifest.id },
       userId,
     )
@@ -258,7 +257,7 @@ export class SoftwareSourceService {
       return this.createManifest(Array.from(merged.values()), userId, tx)
     })
 
-    const updated = await this.setDraft(itemId, manifest.id, userId)
+    const updated = await this.setDraft(item.id, manifest.id, userId)
     return { item: updated, manifest, path: normalized }
   }
 
@@ -286,7 +285,7 @@ export class SoftwareSourceService {
       ),
     )
 
-    const updated = await this.setDraft(itemId, manifest.id, userId)
+    const updated = await this.setDraft(item.id, manifest.id, userId)
     return { item: updated, manifest }
   }
 
@@ -324,7 +323,7 @@ export class SoftwareSourceService {
       ),
     )
 
-    const updated = await this.setDraft(itemId, manifest.id, userId)
+    const updated = await this.setDraft(item.id, manifest.id, userId)
     return { item: updated, manifest, path: to }
   }
 
@@ -333,7 +332,7 @@ export class SoftwareSourceService {
     const item = await this.getEditableSoftware(itemId, userId)
     if (!item.draftManifestId) return item
     return ItemService.update<Software>(
-      itemId,
+      item.id,
       { draftManifestId: null },
       userId,
       { skipCommit: true },
@@ -359,7 +358,7 @@ export class SoftwareSourceService {
     }
 
     const updated = await ItemService.update<Software>(
-      itemId,
+      item.id,
       { manifestId: item.draftManifestId, draftManifestId: null },
       userId,
       { commitMessage: message.trim() },
@@ -378,7 +377,7 @@ export class SoftwareSourceService {
   private static async getEditableSoftware(
     itemId: string,
     userId: string,
-  ): Promise<Software> {
+  ): Promise<Software & { id: string }> {
     const item = await ItemService.findById(itemId)
     if (!item) {
       throw new NotFoundError('Software', itemId, {
@@ -390,7 +389,7 @@ export class SoftwareSourceService {
         `Item ${itemId} is not a Software item (got ${item.itemType})`,
       )
     }
-    const softwareItem = item as unknown as Software
+    const softwareItem = item as unknown as Software & { id: string }
     if ((softwareItem.sourceMode ?? 'internal') !== 'internal') {
       throw new ValidationError(
         'Source can only be edited on internal-mode Software items',
@@ -401,7 +400,7 @@ export class SoftwareSourceService {
     // user blocks edits; starting to edit acquires the lock for this user
     // (source editing is the edit intent, like the Edit button elsewhere).
     // ItemService.update then requires the held lock on the actual write.
-    const branchInfo = await ItemService.getItemBranchInfo(itemId)
+    const branchInfo = await ItemService.getItemBranchInfo(itemId, { userId })
     if (branchInfo) {
       if (branchInfo.isLocked) {
         throw new BranchProtectionError(
@@ -409,28 +408,20 @@ export class SoftwareSourceService {
           { operation: 'editSource', itemId },
         )
       }
-      const [bi] = await db
-        .select()
-        .from(branchItems)
-        .where(
-          and(
-            eq(branchItems.branchId, branchInfo.branchId),
-            eq(branchItems.itemMasterId, item.masterId),
-          ),
-        )
-        .limit(1)
-      if (bi?.checkedOutBy && bi.checkedOutBy !== userId) {
-        throw new ResourceLockedError(
-          `${item.itemNumber}`,
-          'checked out by another user',
-          { operation: 'editSource', itemId },
-        )
-      }
-      if (!bi?.checkedOutBy) {
-        await CheckoutService.checkout(
-          { itemMasterId: item.masterId, branchId: branchInfo.branchId },
-          userId,
-        )
+      const { currentItemId } = await CheckoutService.checkout(
+        { itemMasterId: item.masterId, branchId: branchInfo.branchId },
+        userId,
+      )
+      // The checkout gives the branch a row of its own where it had none, and
+      // that one is what the edit is written to
+      if (currentItemId && currentItemId !== itemId) {
+        const own = await ItemService.findById(currentItemId)
+        if (!own) {
+          throw new NotFoundError('Software', currentItemId, {
+            operation: 'editSource',
+          })
+        }
+        return own as unknown as Software & { id: string }
       }
     }
 

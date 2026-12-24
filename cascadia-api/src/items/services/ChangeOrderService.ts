@@ -81,7 +81,14 @@ import {
   isUniqueViolation,
   safeErrorMessage,
 } from '../../errors/pg'
+import { linesOf } from '../../services/item-structure'
 import { mainVersions } from '../../services/main-version'
+import {
+  freeWorkingRevision,
+  isUntouchedCopy,
+  removeFilesOnSharedRows,
+  workingStateOf,
+} from '../../services/working-copy'
 import { copyTypeSpecificData } from '../type-handlers/copy'
 import { ItemService } from './ItemService'
 import { ItemRelationshipService } from './ItemRelationshipService'
@@ -899,7 +906,8 @@ export class ChangeOrderService {
   }
 
   /**
-   * Create a working copy of a Released item for revision on an ECO branch.
+   * Cut a branch's own row of an item from the version main holds: of a
+   * released version to revise it, of one never released to go on with it.
    * This allows users to edit the item during the ECO lifecycle.
    *
    * Working copies use a branch-specific placeholder revision (e.g., "-abc12345").
@@ -907,6 +915,7 @@ export class ChangeOrderService {
    * concurrent ECOs modifying the same item on different branches.
    *
    * @throws ValidationError when the branch belongs to another design
+   * @throws ConflictError when somebody else put the item on the branch first
    */
   static async createRevisionWorkingCopy(
     sourceItem: typeof items.$inferSelect,
@@ -925,15 +934,12 @@ export class ChangeOrderService {
     }
     assertItemOfBranchDesign(branch, sourceItem.designId)
 
-    // Initial state comes from the lifecycle (no fallback: every type has one)
-    const initialState = await LifecycleService.getInitialStateId(
-      sourceItem.itemType,
-    )
+    const workingState = await workingStateOf(sourceItem)
 
     // Use branch-specific placeholder revision to allow multiple ECOs to have
     // working copies of the same item (unique constraint is on item_number + revision)
     // Format: "-{first8CharsOfBranchId}" e.g., "-abc12345"
-    const placeholderRevision = `-${branchId.substring(0, 8)}`
+    const placeholderRevision = RevisionService.getWorkingRevision(branchId)
 
     // One transaction for the whole operation: the working copy, its
     // type-specific rows, relationships, files, branch tracking and commit
@@ -942,7 +948,9 @@ export class ChangeOrderService {
     // split into a transaction for item creation plus a free-standing commit
     // no longer holds.
     return withTx(outerTx, async (tx) => {
-      // 1. Create the working copy with initial state and placeholder revision
+      await freeWorkingRevision(branchId, sourceItem, userId, tx)
+
+      // 1. Create the working copy under the placeholder revision
       const workingCopyData = {
         masterId: sourceItem.masterId, // Same master - it's a new revision of the same logical item
         designId: sourceItem.designId,
@@ -950,7 +958,7 @@ export class ChangeOrderService {
         revision: placeholderRevision,
         itemType: sourceItem.itemType,
         name: sourceItem.name,
-        state: initialState, // Working copy starts in configured initial state
+        state: workingState,
         isCurrent: false, // Not current until released - original stays current
         attributes: sourceItem.attributes || {},
         // SysML metadata - preserve from source item
@@ -967,7 +975,18 @@ export class ChangeOrderService {
       }
 
       const wc = takeFirst(
-        await tx.insert(items).values(workingCopyData).returning(),
+        await tx
+          .insert(items)
+          .values(workingCopyData)
+          .returning()
+          .catch((error: unknown) => {
+            // The branch has one, written since the caller looked
+            if (!isUniqueViolation(error, { table: 'items' })) throw error
+            throw new ConflictError(
+              `${sourceItem.itemNumber} was put on this branch by somebody else at the same moment. Reload and try again.`,
+              { operation: 'createRevisionWorkingCopy', branchId },
+            )
+          }),
       )
 
       // 2. Copy type-specific data (parts table, documents table, etc.)
@@ -1010,7 +1029,7 @@ export class ChangeOrderService {
             branchId,
             itemMasterId: sourceItem.masterId,
             currentItemId: wc.id,
-            baseItemId: sourceItem.id, // The Released version we're revising from
+            baseItemId: sourceItem.id, // The version main holds
             changeType: 'modified',
           })
           .onConflictDoUpdate({
@@ -1028,7 +1047,9 @@ export class ChangeOrderService {
       const commit = await CommitService.create(
         {
           branchId,
-          message: `Started revision of ${sourceItem.itemType} ${sourceItem.itemNumber} (from ${sourceItem.revision})`,
+          message: RevisionService.isWorkingRevision(sourceItem.revision)
+            ? `Started work on ${sourceItem.itemType} ${sourceItem.itemNumber}`
+            : `Started revision of ${sourceItem.itemType} ${sourceItem.itemNumber} (from ${sourceItem.revision})`,
           itemChanges: [
             {
               itemId: wc.id,
@@ -1707,9 +1728,12 @@ export class ChangeOrderService {
       }
     }
     if (trackedRows.some((r) => r.checkedOutBy && r.checkedOutBy !== userId)) {
-      throw new ResourceLockedError('Item', 'checked out by another user')
+      throw new ResourceLockedError(
+        'Item',
+        'checked out by another user. They have to check it in or cancel their checkout first; an administrator can release it for them',
+      )
     }
-    if (keepChanges && trackedRows.some((row) => row.changeType !== null)) {
+    if (keepChanges && (await this.holdsChanges(trackedRows, tx))) {
       throw new ValidationError(
         'This item has unreleased changes on the ECO branch. Removing it from the ' +
           'affected items list alone would leave those changes to release anyway. ' +
@@ -1763,9 +1787,31 @@ export class ChangeOrderService {
       // it. Resetting a revised row to changeType=null used to leave a
       // baseline tracking row behind; VersionResolver then correctly saw a
       // branch row and continued offering the removed ECO on the Part.
+      await removeFilesOnSharedRows(
+        branch.id,
+        userId,
+        tx,
+        trackedRow.itemMasterId,
+      )
       await tx.delete(branchItems).where(eq(branchItems.id, trackedRow.id))
     }
     return trackedRows.length
+  }
+
+  /**
+   * Whether any of these branch rows says something main does not. The copy a
+   * checkout cut and nobody changed is no change to lose.
+   */
+  private static async holdsChanges(
+    rows: Array<typeof branchItems.$inferSelect>,
+    tx: TransactionClient,
+  ): Promise<boolean> {
+    for (const row of rows) {
+      if (row.changeType !== null && !(await isUntouchedCopy(row, tx))) {
+        return true
+      }
+    }
+    return false
   }
 
   /**
@@ -2933,13 +2979,17 @@ export class ChangeOrderService {
    * Acquire (or verify) this user's edit lock on the parent's working copy
    * on the change order's branch: editing a BOM is checkout-to-ECO intent.
    * A lock held by another user rejects with 423.
+   *
+   * Answers with the row to write to: the branch's own, whichever version of
+   * the parent the caller named. Null where the change order has no branch for
+   * the parent's design.
    */
   private static async checkoutBomParent(
     changeOrderId: string,
     parentItem: { masterId: string; designId?: string | null },
     userId: string,
-  ): Promise<void> {
-    if (!parentItem.designId) return
+  ): Promise<string | null> {
+    if (!parentItem.designId) return null
     const changeOrderDesign = await db
       .select({ branchId: changeOrderDesigns.branchId })
       .from(changeOrderDesigns)
@@ -2951,24 +3001,24 @@ export class ChangeOrderService {
       )
       .limit(1)
       .then((r) => r.at(0))
-    if (changeOrderDesign?.branchId) {
-      await CheckoutService.checkout(
-        {
-          itemMasterId: parentItem.masterId,
-          branchId: changeOrderDesign.branchId,
-        },
-        userId,
-      )
-    }
+    if (!changeOrderDesign?.branchId) return null
+    const { currentItemId } = await CheckoutService.checkout(
+      {
+        itemMasterId: parentItem.masterId,
+        branchId: changeOrderDesign.branchId,
+      },
+      userId,
+    )
+    return currentItemId
   }
 
   /**
    * Add, remove or modify a BOM relationship on the ECO's working copy of an
    * affected item.
    *
-   * The write goes to the ECO's working copy of the parent whenever one
-   * exists, never to the row on main: the parent is matched by master, so
-   * the client can legitimately pass the released item's id, and writing the
+   * The write goes to the ECO's working copy of the parent, which the checkout
+   * answers with, never to the row on main: the parent is matched by master,
+   * so the client can legitimately pass the released item's id, and writing the
    * relationship against that id edited the released baseline in place,
    * outside the branch and outside the change order entirely. The edit lock
    * is checked on the row being written, whichever id the client named.
@@ -2995,7 +3045,7 @@ export class ChangeOrderService {
         'Parent item must be an affected item in this change order. BOM changes require a revision on the parent item.',
       )
     }
-    const targetId = affected.workingCopyId ?? input.parentItemId
+    let targetId = affected.workingCopyId ?? input.parentItemId
 
     const childItem = await ItemService.findById(input.childItemId)
     if (!childItem) {
@@ -3003,7 +3053,9 @@ export class ChangeOrderService {
     }
 
     if (parentItem?.designId) {
-      await this.checkoutBomParent(changeOrderId, parentItem, userId)
+      targetId =
+        (await this.checkoutBomParent(changeOrderId, parentItem, userId)) ??
+        targetId
       const target =
         targetId === parentItem.id
           ? parentItem
@@ -3024,13 +3076,16 @@ export class ChangeOrderService {
       return { message: 'BOM relationship added.' }
     }
 
+    // By master, as the parent is: the branch can have a row of its own of the
+    // child too, and the line name either
     const existing = await db
       .select({ id: itemRelationships.id })
       .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
       .where(
         and(
           eq(itemRelationships.sourceId, targetId),
-          eq(itemRelationships.targetId, input.childItemId),
+          eq(items.masterId, childItem.masterId),
           eq(itemRelationships.relationshipType, 'BOM'),
         ),
       )
@@ -3087,13 +3142,45 @@ export class ChangeOrderService {
         'Parent item must be an affected item in this change order to remove BOM relationships.',
       )
     }
-    if (parentItem?.designId) {
-      await this.checkoutBomParent(changeOrderId, parentItem, userId)
-    }
+    const parentId = parentItem?.designId
+      ? await this.checkoutBomParent(changeOrderId, parentItem, userId)
+      : null
 
     // Through the audited service, which also enforces the edit lock on the
     // source item
-    await ItemRelationshipService.removeRelationship(relationshipId, userId)
+    await ItemRelationshipService.removeRelationship(
+      parentId && parentId !== relationship.sourceId
+        ? await this.sameLineOn(parentId, relationship)
+        : relationshipId,
+      userId,
+    )
+  }
+
+  /**
+   * The line of another version of the parent that says what this one says: to
+   * the same child, in the same place.
+   */
+  private static async sameLineOn(
+    parentId: string,
+    relationship: typeof itemRelationships.$inferSelect,
+  ): Promise<string> {
+    const lines = await linesOf([relationship.sourceId, parentId])
+    const named = lines
+      .get(relationship.sourceId)
+      ?.find(({ row }) => row.id === relationship.id)
+    const same = lines
+      .get(parentId)
+      ?.find(
+        ({ row, key }) =>
+          key === named?.key &&
+          row.relationshipType === relationship.relationshipType,
+      )
+    if (!same) {
+      throw new NotFoundError('Relationship', relationship.id, {
+        operation: 'removeBomRelationship',
+      })
+    }
+    return same.row.id
   }
 
   /**

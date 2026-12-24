@@ -36,6 +36,7 @@
 import { and, asc, eq, inArray, or, sql } from 'drizzle-orm'
 import {
   authorizeMaterialization,
+  followFirstReleases,
   resolveReusedPart,
   reusedItemId,
   sessionDesignCode,
@@ -406,6 +407,7 @@ export class MaterializationService {
       )
     }
 
+    await followFirstReleases(artifacts)
     // Last chance for a variant's reuse to be wrong: a correction may have
     // regenerated a part since the BOM gate, and that part is no longer the
     // source design's part. Before the check below, which has to see the items

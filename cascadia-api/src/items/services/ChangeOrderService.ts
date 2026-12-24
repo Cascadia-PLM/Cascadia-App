@@ -1071,7 +1071,7 @@ export class ChangeOrderService {
    * concurrent ECOs modifying the same item on different branches.
    *
    * @throws ValidationError when the branch belongs to another design
-   * @throws ConflictError when somebody else put the item on the branch first
+   * @throws ConflictError when the branch has an item of this number already
    */
   static async createRevisionWorkingCopy(
     sourceItem: typeof items.$inferSelect,
@@ -1136,10 +1136,12 @@ export class ChangeOrderService {
           .values(workingCopyData)
           .returning()
           .catch((error: unknown) => {
-            // The branch has one, written since the caller looked
+            // One of two things, told apart only by looking again: the branch
+            // was given this item since the caller looked, or an item created
+            // there goes by this number
             if (!isUniqueViolation(error, { table: 'items' })) throw error
             throw new ConflictError(
-              `${sourceItem.itemNumber} was put on this branch by somebody else at the same moment. Reload and try again.`,
+              `${sourceItem.itemNumber} cannot be opened on this branch, which has an item under that number already: either somebody opened it there a moment ago, or a new item was created there with the same number. Reload to see which. A new item has to be taken off the branch first.`,
               { operation: 'createRevisionWorkingCopy', branchId },
             )
           }),

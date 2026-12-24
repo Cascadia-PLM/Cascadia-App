@@ -221,9 +221,15 @@ export function InterfaceDetail({
       setIsCheckoutDialogOpen(true)
       return
     }
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialInterface.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -235,17 +241,21 @@ export function InterfaceDetail({
 
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page — see the requirement page for the reasoning.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setIface(currentInterface)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentInterface.id) {
-      navigate({
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialInterface?.id) {
+      await navigate({
         to: '/interfaces/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       })
+      setIsEditing(true)
       return
     }
+    setIface(currentInterface)
+    setIsEditing(true)
     setContext({ type: 'branch', branchId })
   }
 
@@ -268,15 +278,24 @@ export function InterfaceDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        void editLock.cancel().catch(() => {})
-      }
-      setIface(currentInterface)
-      setIsEditing(false)
+      return
+    }
+    setIface(currentInterface)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialInterface.id) {
+      void navigate({
+        to: '/interfaces/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      })
     }
   }
 

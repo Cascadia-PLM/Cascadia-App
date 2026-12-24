@@ -316,6 +316,9 @@ export function PartDetail({
   // version directly (BOM, relationships load against the right item). Tag
   // and commit contexts are read-only snapshots, displayed in place.
   useEffect(() => {
+    // An answer being asked again may name a row that is gone by now: the
+    // branch's copy, after its checkout was cancelled.
+    if (versionAtContext.isFetching) return
     const resolvedItemId = versionAtContext.data?.resolvedItemId
     if (
       (context.type === 'branch' || context.type === 'main') &&
@@ -338,7 +341,14 @@ export function PartDetail({
         replace: true,
       } as any)
     }
-  }, [versionAtContext.data, context, part.id, activeTab, navigate])
+  }, [
+    versionAtContext.data,
+    versionAtContext.isFetching,
+    context,
+    part.id,
+    activeTab,
+    navigate,
+  ])
 
   // Check if current context is a workspace branch
   // Whether the viewing context is a workspace branch, read through the
@@ -457,9 +467,15 @@ export function PartDetail({
     }
     // Acquire the edit lock (checkout) before entering edit mode — the
     // server rejects saves without it, and other users see the lock.
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialPart.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -472,20 +488,25 @@ export function PartDetail({
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page: the route-level save PUTs the id in the URL,
   // and from the released row's page it would target the released version and
-  // be refused (BRANCH_PROTECTED). Navigate there in edit mode — the route
-  // component survives the param change, so `isEditing` carries over and the
-  // working copy drops into the form via the initialPart effect above.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setPart(currentPart)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentPart.id) {
-      navigate({
+  // be refused (BRANCH_PROTECTED). Navigate there first — the route
+  // component survives the param change, and the working copy drops
+  // into the form via the initialPart effect above — then edit: what is typed
+  // before the row has arrived would be lost with the form it was typed into.
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialPart?.id) {
+      await navigate({
         to: '/parts/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       } as any)
+      setIsEditing(true)
       return
     }
+    setPart(currentPart)
+    setIsEditing(true)
     // The branch still tracks the row this page is showing — edit in place.
     setContext({ type: 'branch', branchId })
   }
@@ -517,16 +538,24 @@ export function PartDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        // Discard the checkout (removes the untouched branch row entirely)
-        void editLock.cancel().catch(() => {})
-      }
-      setPart(currentPart)
-      setIsEditing(false)
+      return
+    }
+    setPart(currentPart)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialPart.id) {
+      void navigate({
+        to: '/parts/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      } as any)
     }
   }
 

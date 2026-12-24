@@ -250,9 +250,15 @@ export function SystemElementDetail({
       setIsCheckoutDialogOpen(true)
       return
     }
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialElement.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -264,17 +270,21 @@ export function SystemElementDetail({
 
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page — see the requirement page for the reasoning.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setElement(currentElement)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentElement.id) {
-      navigate({
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialElement?.id) {
+      await navigate({
         to: '/system-elements/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       } as any)
+      setIsEditing(true)
       return
     }
+    setElement(currentElement)
+    setIsEditing(true)
     setContext({ type: 'branch', branchId })
   }
 
@@ -297,15 +307,24 @@ export function SystemElementDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        void editLock.cancel().catch(() => {})
-      }
-      setElement(currentElement)
-      setIsEditing(false)
+      return
+    }
+    setElement(currentElement)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialElement.id) {
+      void navigate({
+        to: '/system-elements/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      } as any)
     }
   }
 

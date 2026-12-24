@@ -27,15 +27,19 @@ import {
   it,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
+import { Hono } from 'hono'
 import type { Order } from '@/__tests__/fixtures/structure-scenario'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import { StructureScenario } from '@/__tests__/fixtures/structure-scenario'
+import { SessionManager } from '@/auth/session'
 import { itemRelationships, items } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { ValidationError } from '@/errors'
 import { ItemTypeRegistry } from '@/items/registry'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
+import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
+import itemsRoutes from '@/server/routes/items'
 import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
@@ -262,6 +266,27 @@ describe('the item a line of main names', () => {
       await s.release(other)
 
       await isRefused(order, 'PLATE', 'BOLT')
+
+      // Whoever reads the lines of the assembly can still find it to remove it
+      const { sessionToken } = await SessionManager.createSession(s.user.id)
+      const response = await new Hono()
+        .route('/api/v1/items', itemsRoutes)
+        .request(
+          `/api/v1/items/${await s.on(order, 'PLATE')}/relationships?type=BOM&branch=${order.branchId}`,
+          { headers: { Cookie: `session=${sessionToken}` } },
+        )
+      const { data } = (await response.json()) as {
+        data: { relationships: Array<{ id: string; targetId: string }> }
+      }
+      expect(data.relationships.map((line) => line.targetId)).toEqual([
+        s.item('BOLT').id,
+      ])
+      await ItemRelationshipService.removeRelationship(
+        takeFirst(data.relationships).id,
+        s.user.id,
+      )
+      await s.release(order)
+      expect(await s.lines(await s.onMain('PLATE'))).toEqual([])
     })
 
     it('does not hold up the next revision of an assembly that has it already', async () => {

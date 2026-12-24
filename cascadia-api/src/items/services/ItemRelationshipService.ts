@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { and, eq, inArray, isNull, ne } from 'drizzle-orm'
+import { and, eq, inArray, isNull, ne, notInArray } from 'drizzle-orm'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
 import {
   catalogEndMismatch,
@@ -810,6 +810,35 @@ export class ItemRelationshipService {
     )
 
     return enrichedRelationships.filter((rel) => rel.targetItem !== null)
+  }
+
+  /**
+   * The lines of an unreleased version that the readings above leave out of
+   * `shown`, because the item they name was deleted since. No release takes
+   * such a line (`linesToNowhere`), so whoever has to remove it must see it.
+   */
+  static async getLinesToDeletedItems(
+    itemId: string,
+    shown: Array<{ id: string }>,
+    relationshipType?: string,
+  ) {
+    const rows = await db
+      .select({ line: itemRelationships, targetItem: items })
+      .from(itemRelationships)
+      .innerJoin(items, eq(items.id, itemRelationships.targetId))
+      .where(
+        and(
+          eq(itemRelationships.sourceId, itemId),
+          relationshipType
+            ? eq(itemRelationships.relationshipType, relationshipType)
+            : undefined,
+          notInArray(
+            itemRelationships.id,
+            shown.map((line) => line.id),
+          ),
+        ),
+      )
+    return rows.map(({ line, targetItem }) => ({ ...line, targetItem }))
   }
 
   /**

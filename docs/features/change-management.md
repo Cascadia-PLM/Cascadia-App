@@ -590,7 +590,8 @@ main has to name an item that is on main, in this revision or an earlier one, or
 change order releases. A version of another change order or of a workspace is neither, and an item
 main has deleted since is not either. The refusal names the assembly and the item, for as many
 lines as there are, and comes before the first design is merged. The way out is to remove the line
-from the assembly on the change order, and to add the item again if main has it. A line that the
+from the assembly on the change order, and to add the item again if main has it. For that, the
+relationships of an unreleased version also list a line whose item was deleted. A line that the
 released revision on main has already does not hold up the next one.
 
 For each revised item the preview lists `lineChanges`: every BOM line or link main's current

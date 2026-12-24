@@ -12,6 +12,7 @@ import {
   ValidationError,
 } from '../../errors'
 import { BranchService } from '../../services/BranchService'
+import { trackedByMain } from '../../services/main-version'
 import { RevisionService } from '../../services/RevisionService'
 import { canEditOnMain, isBranchProtectionExempt } from '../branch-protection'
 import type { MainEditRefusal } from '../branch-protection'
@@ -58,6 +59,10 @@ export class ItemEditPolicy {
    * Otherwise the reader's own checkout comes first, then somebody else's: a
    * colleague's checkout on another change order is no answer to whether the
    * reader may go on with their own.
+   *
+   * `changeType` is null while the branch has nothing of its own: its row is
+   * main's. A row main tracks is main's whatever the branch recorded, so it
+   * reads as null as well.
    *
    * @param itemId - The item ID to check
    * @param reader - Who asks, and on which branch, as far as it is known
@@ -114,6 +119,10 @@ export class ItemEditPolicy {
     if (!branchInfo) {
       return null
     }
+    const isMains =
+      (branchInfo.changeType === 'added' ||
+        branchInfo.changeType === 'modified') &&
+      (await trackedByMain([itemId])).size > 0
 
     return {
       branchId: branchInfo.branchId,
@@ -121,7 +130,7 @@ export class ItemEditPolicy {
       branchType: branchInfo.branchType,
       isLocked: branchInfo.isLocked ?? false,
       checkedOutBy: branchInfo.checkedOutBy,
-      changeType: branchInfo.changeType,
+      changeType: isMains ? null : branchInfo.changeType,
     }
   }
 

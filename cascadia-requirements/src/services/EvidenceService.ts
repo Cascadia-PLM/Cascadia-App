@@ -18,6 +18,7 @@ import {
   EVIDENCES_RELATIONSHIP,
   SATISFIES_RELATIONSHIP,
 } from '@/requirements/relationships'
+import { resolveLineTargets } from '@/services/foreign-drafts'
 import { ThreadCacheService } from '@/services/ThreadCacheService'
 
 /**
@@ -78,6 +79,13 @@ export class EvidenceService {
       )
       .limit(1)
     if (!req) throw new NotFoundError('Requirement', requirementId)
+    const [targetId = requirementId] = await resolveLineTargets([
+      {
+        sourceId: physicalPartItemId,
+        targetId: requirementId,
+        relationshipType: EVIDENCES_RELATIONSHIP,
+      },
+    ])
 
     const [existing] = await db
       .select({ id: itemRelationships.id })
@@ -85,7 +93,7 @@ export class EvidenceService {
       .where(
         and(
           eq(itemRelationships.sourceId, physicalPartItemId),
-          eq(itemRelationships.targetId, requirementId),
+          eq(itemRelationships.targetId, targetId),
           eq(itemRelationships.relationshipType, EVIDENCES_RELATIONSHIP),
         ),
       )
@@ -98,7 +106,7 @@ export class EvidenceService {
 
     await db.insert(itemRelationships).values({
       sourceId: physicalPartItemId,
-      targetId: requirementId,
+      targetId,
       relationshipType: EVIDENCES_RELATIONSHIP,
       metadata: note ? { note } : null,
       createdBy: userId,
@@ -109,14 +117,14 @@ export class EvidenceService {
     try {
       await ThreadCacheService.invalidateForRelationship(
         physicalPartItemId,
-        requirementId,
+        targetId,
       )
     } catch (err) {
       serviceLogger.warn({ err }, 'Failed to invalidate thread cache')
     }
 
     const links = await this.listEvidence(physicalPartItemId)
-    return links.find((l) => l.requirementItemId === requirementId)!
+    return links.find((l) => l.requirementItemId === targetId)!
   }
 
   static async removeEvidence(

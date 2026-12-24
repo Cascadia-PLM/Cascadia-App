@@ -90,6 +90,78 @@ export async function linesOf(
 }
 
 /**
+ * A branch's lines as they compare with main's. A part both brought in from
+ * the same definition under one number is two items until the release settles
+ * it (`duplicate-usages.ts`), and it is one child: a line to the branch's copy
+ * reads here as the line to main's item it stands beside.
+ */
+async function besideMains(
+  branchId: string,
+  ours: Array<ItemLine>,
+  theirs: Array<ItemLine>,
+  tx?: TransactionClient,
+): Promise<Array<ItemLine>> {
+  const notIn = (lines: Array<ItemLine>, others: Array<ItemLine>) => {
+    const known = new Set(others.map((line) => line.targetMasterId))
+    return lines.filter((line) => !known.has(line.targetMasterId))
+  }
+  const oursAlone = notIn(ours, theirs)
+  const theirsAlone = notIn(theirs, ours)
+  if (oursAlone.length === 0 || theirsAlone.length === 0) return ours
+
+  const definition = alias(items, 'definition')
+  const usages = await (tx ?? db)
+    .select({
+      masterId: items.masterId,
+      itemNumber: items.itemNumber,
+      itemType: items.itemType,
+      // No foreign key: the definition may be gone, and stays the same one
+      definition: sql<string>`coalesce(${definition.masterId}, ${items.usageOf})`,
+      branchItemId: branchItems.id,
+    })
+    .from(items)
+    .leftJoin(definition, eq(definition.id, items.usageOf))
+    .leftJoin(
+      branchItems,
+      and(
+        eq(branchItems.branchId, branchId),
+        eq(branchItems.currentItemId, items.id),
+        eq(branchItems.changeType, 'added'),
+      ),
+    )
+    .where(
+      and(
+        inArray(
+          items.id,
+          [...oursAlone, ...theirsAlone].map((line) => line.row.targetId),
+        ),
+        isNotNull(items.usageOf),
+      ),
+    )
+  const nameOf = (usage: (typeof usages)[number]) =>
+    [usage.definition, usage.itemType, usage.itemNumber].join('\u0000')
+  // Only what main's version has: the branch may keep a line to main's item
+  // that main has dropped, beside the one to its own copy
+  const onMain = new Set(theirsAlone.map((line) => line.targetMasterId))
+  const mains = new Map(
+    usages
+      .filter((usage) => onMain.has(usage.masterId))
+      .map((usage) => [nameOf(usage), usage.masterId]),
+  )
+  const mainsOf = new Map(
+    usages
+      .filter((usage) => usage.branchItemId !== null)
+      .map((copy) => [copy.masterId, mains.get(nameOf(copy))]),
+  )
+  return ours.map((line) => {
+    const targetMasterId = mainsOf.get(line.targetMasterId)
+    return targetMasterId
+      ? { ...line, targetMasterId, key: lineKey(targetMasterId, line.row) }
+      : line
+  })
+}
+
+/**
  * What a branch's working copy has to take in because main released other
  * lines meanwhile; empty when there is nothing. Conflict detection and the
  * release ask, `mergeLinesFromMain` acts.
@@ -99,9 +171,10 @@ export async function planLinesFromMain(args: {
   /** The branch's version: its working copy, or still main's own row. */
   ourItemId: string
   theirItemId: string
+  branchId: string
   tx?: TransactionClient
 }): Promise<Array<LineChange>> {
-  const { baseItemId, ourItemId, theirItemId, tx } = args
+  const { baseItemId, ourItemId, theirItemId, branchId, tx } = args
   const lines = await linesOf(
     [...(baseItemId ? [baseItemId] : []), ourItemId, theirItemId],
     tx,
@@ -116,7 +189,7 @@ export async function planLinesFromMain(args: {
           await changesInPlace(baseItemId, ourItemId, tx),
         )
       : [],
-    ours,
+    ours: await besideMains(branchId, ours, theirs, tx),
     theirs,
   })
 }
@@ -256,7 +329,7 @@ export async function mergeLinesFromMain(args: {
           await changesInPlace(baseItemId, workingCopy.id, tx),
         )
       : [],
-    ours,
+    ours: await besideMains(branchId, ours, theirs, tx),
     theirs,
   })
   const unanswered = changes.find(
@@ -268,7 +341,11 @@ export async function mergeLinesFromMain(args: {
       { operation: 'mergeLinesFromMain' },
     )
   }
-  const { take, drop } = lineMergeActions(changes, args.sideOf)
+  const actions = lineMergeActions(changes, args.sideOf)
+  const { take } = actions
+  // As the branch has them, with the child each of them names
+  const dropped = new Set(actions.drop.map((line) => line.row.id))
+  const drop = ours.filter((line) => dropped.has(line.row.id))
 
   if (drop.length > 0) {
     await tx.delete(itemRelationships).where(

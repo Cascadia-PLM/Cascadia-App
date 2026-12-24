@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import { db, withTx } from '../db'
-import { notDeleted } from '../db/filters'
+import { notDeleted, notWorkingRevision } from '../db/filters'
 import { itemRelationships, items } from '../db/schema/items'
 import { branchItems } from '../db/schema/versioning'
 import { designs } from '../db/schema/designs'
@@ -38,6 +38,7 @@ import {
   requireWritableLine,
   resolveStructureTarget,
 } from './design-structure-writes'
+import { assertNoForeignDraft, ownersOn } from './foreign-drafts'
 import { freeWorkingRevision } from './working-copy'
 import type { StructureTarget } from './design-structure-writes'
 import type { BaseItem } from '@cascadia/commons/items/types/base'
@@ -888,10 +889,11 @@ export class UsageService {
     const { target, named, existing, suffixItemNumber } = copy
     const originals = named.filter((item) => !existing.has(item.id))
 
-    // Charged before any of them is written, and before the check below quotes
+    // Charged before any of them is written, and before the checks below quote
     // one of their item numbers back.
     if (originals.length > 0) {
       await options.authorize?.(originals)
+      await assertNoForeignDraft(originals, ownersOn(target.branch))
       await assertTakesNewItems(
         target,
         originals.map((item) => item.itemType),
@@ -927,7 +929,80 @@ export class UsageService {
       }
     }
 
-    return { ...copy, originals, sources, suffix, initialStates, topLevelId }
+    const plan = {
+      ...copy,
+      originals,
+      sources,
+      suffix,
+      initialStates,
+      topLevelId,
+    }
+    await this.assertNumbersNeverGivenOut(plan)
+    return plan
+  }
+
+  /**
+   * Refuse a copy whose item number a release gave out before in the target
+   * design, to another item of the type: the current one, one that was deleted
+   * since, or one the same change order deletes. A release gives a number out
+   * once, so the copy could be written and never be released.
+   */
+  private static async assertNumbersNeverGivenOut(
+    plan: CopyPlan,
+  ): Promise<void> {
+    const { target, originals } = plan
+    if (originals.length === 0) return
+    const numberFor = (itemType: string, itemNumber: string) =>
+      `${itemType}\u0000${itemNumber}`
+    const planned = originals.map((original) => ({
+      itemType: original.itemType,
+      itemNumber: this.numberOfCopy(plan, original),
+    }))
+    const wanted = new Set(
+      planned.map((copy) => numberFor(copy.itemType, copy.itemNumber)),
+    )
+    const taken = (
+      await db
+        .select({
+          itemNumber: items.itemNumber,
+          itemType: items.itemType,
+          masterId: items.masterId,
+        })
+        .from(items)
+        .where(
+          and(
+            eq(items.designId, target.designId),
+            inArray(
+              items.itemNumber,
+              planned.map((copy) => copy.itemNumber),
+            ),
+            notWorkingRevision(),
+          ),
+        )
+    ).find((item) => wanted.has(numberFor(item.itemType, item.itemNumber)))
+    if (!taken) return
+
+    const deletedHere = (
+      await db
+        .select({ id: branchItems.id })
+        .from(branchItems)
+        .where(
+          and(
+            eq(branchItems.branchId, target.branch.id),
+            eq(branchItems.itemMasterId, taken.masterId),
+            eq(branchItems.changeType, 'deleted'),
+          ),
+        )
+    ).at(0)
+    const instead = plan.suffix
+      ? 'create a part with a number of its own'
+      : "add the copy with this design's suffix on its number"
+    throw new ConflictError(
+      `The number ${taken.itemNumber} was given out before in this design, and a release gives a number out only once. ` +
+        (deletedHere
+          ? `Take the deletion of ${taken.itemNumber} off this ${target.branch.changeOrderItemId ? 'change order' : 'workspace'} to keep that item, or ${instead}.`
+          : `${instead.charAt(0).toUpperCase()}${instead.slice(1)}.`),
+    )
   }
 
   /**

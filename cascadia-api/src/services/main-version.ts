@@ -130,6 +130,33 @@ export async function mainVersions(
 }
 
 /**
+ * Those of these versions that main tracks. Whatever a branch says about such
+ * a row, it is main's: only a release writes to it, and only main's own rules
+ * mark it deleted.
+ */
+export async function trackedByMain(
+  itemIds: Iterable<string>,
+  client: Client = db,
+): Promise<Set<string>> {
+  const wanted = [...new Set(itemIds)]
+  const tracked = new Set<string>()
+  for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
+    const rows = await client
+      .select({ itemId: branchItems.currentItemId })
+      .from(branchItems)
+      .innerJoin(branches, eq(branchItems.branchId, branches.id))
+      .where(
+        and(
+          eq(branches.branchType, BRANCH_TYPES.main),
+          inArray(branchItems.currentItemId, wanted.slice(i, i + LOOKUP_CHUNK)),
+        ),
+      )
+    for (const { itemId } of rows) if (itemId) tracked.add(itemId)
+  }
+  return tracked
+}
+
+/**
  * Whether a branch item may take `mainItemId` in, as a rebase and a pull do.
  *
  * Both rewrite the branch's working copy from a version the caller names by

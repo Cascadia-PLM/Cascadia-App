@@ -52,7 +52,7 @@ import {
 import { publishCheckoutEvent } from './checkout-locks'
 import { discardAdded } from './duplicate-usages'
 import { mergeLinesFromMain } from './item-structure'
-import { mainVersions } from './main-version'
+import { mainVersions, trackedByMain } from './main-version'
 import {
   freeWorkingRevision,
   removeFilesOnSharedRows,
@@ -547,7 +547,11 @@ export class CheckoutService {
     userId: string,
     tx: TransactionClient,
   ): Promise<typeof branchItems.$inferSelect> {
-    if (row.changeType !== null || branch.branchType === BRANCH_TYPES.main) {
+    if (
+      branch.branchType === BRANCH_TYPES.main ||
+      row.changeType === 'deleted' ||
+      (await this.hasOwnContent(row, tx))
+    ) {
       return row
     }
     const [shared] = row.currentItemId
@@ -730,6 +734,20 @@ export class CheckoutService {
       SAVE_RETRIES,
       ['40001', '40P01'],
     )
+  }
+
+  /**
+   * Whether a branch has content of its own for an item: it recorded a change,
+   * and the row it did so on is not the one main tracks. What main tracks is
+   * main's, and a branch that edits it takes a copy first.
+   */
+  private static async hasOwnContent(
+    row: Pick<typeof branchItems.$inferSelect, 'changeType' | 'currentItemId'>,
+    client?: TransactionClient,
+  ): Promise<boolean> {
+    if (row.changeType === null) return false
+    if (!row.currentItemId) return true
+    return (await trackedByMain([row.currentItemId], client)).size === 0
   }
 
   /**
@@ -1155,13 +1173,15 @@ export class CheckoutService {
       )
     }
 
-    const changeType = bi.changeType === 'added' ? 'added' : 'modified'
+    const ownContent = await this.hasOwnContent(bi)
+    const changeType =
+      ownContent && bi.changeType === 'added' ? 'added' : 'modified'
 
     // The branch has a row of its own (the checkout made one, or the item was
     // added on this branch): update it in place. Inserting another row per
     // save would collide with the (itemNumber, revision, designId, itemType)
     // unique constraint.
-    if (bi.changeType !== null) {
+    if (ownContent) {
       return db.transaction(
         async (tx) => {
           await this.holdOwnCheckout(bi, userId, tx)
@@ -1400,6 +1420,8 @@ export class CheckoutService {
           .set({
             currentItemId: newItem.id,
             changeType: changeType,
+            // A row that said 'added' has no base until now
+            ...(bi.changeType !== null && { baseItemId: item.id }),
             // Keep checkout - user may continue editing
           })
           .where(eq(branchItems.id, bi.id))

@@ -144,13 +144,13 @@ export function AddPartToDesignDialog({
   const debouncedQuery = useDebouncedValue(searchQuery.trim())
   const { data: partsByType = [], isFetching: listing } = useQuery(
     itemSearchQuery<Item>(
-      { itemType: 'Part', limit: 50, ...scope },
+      { itemType: 'Part', limit: 50, branchId, ...scope },
       existing && !debouncedQuery,
     ),
   )
   const { data: partsByText = [], isFetching: textSearching } = useQuery(
     itemTextSearchQuery<Item>(
-      { q: debouncedQuery, types: ['Part'], limit: 50, ...scope },
+      { q: debouncedQuery, types: ['Part'], limit: 50, branchId, ...scope },
       existing && Boolean(debouncedQuery),
     ),
   )

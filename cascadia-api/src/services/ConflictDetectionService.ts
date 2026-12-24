@@ -661,6 +661,7 @@ export class ConflictDetectionService {
         baseItemId,
         ourItemId: currentItemId,
         theirItemId: main.id,
+        branchId,
         tx,
       }),
       statesOf(main.itemType),
@@ -1307,12 +1308,10 @@ export class ConflictDetectionService {
       baseItemId: branchItem.baseItemId,
       ourItemId,
       theirItemId: mainItemId,
+      branchId: branchItem.branchId,
     }
     const [files, lines] = await Promise.all([
-      FileService.planMergeFromMain({
-        ...versions,
-        branchId: branchItem.branchId,
-      }),
+      FileService.planMergeFromMain(versions),
       planLinesFromMain(versions),
     ])
     return [...files, ...lines]

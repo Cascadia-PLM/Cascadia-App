@@ -390,6 +390,7 @@ export function PartRelationshipsPanel({
           onOpenChange={setAddDialogOpen}
           itemId={itemId}
           relationshipType={selectedType}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}
@@ -399,6 +400,7 @@ export function PartRelationshipsPanel({
           open={newTypeDialogOpen}
           onOpenChange={setNewTypeDialogOpen}
           itemId={itemId}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}

@@ -29,6 +29,7 @@ import {
   tasks,
 } from '../../db/schema'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
+import { offeredTo } from '../../services/foreign-drafts'
 import { getTypeHandler } from '../type-handlers'
 // Registers the handlers this file reads the extension tables from.
 import '../type-handlers/init'
@@ -56,6 +57,12 @@ export interface SearchCriteria {
    */
   accessScope?: AccessScope | null
   currentOnly?: boolean // Only return isCurrent=true items (default: true)
+  /**
+   * Whose unreleased drafts to list besides what is on main, for a search that
+   * offers items to pick: `ownersOn` the branch it is made from, nobody's on
+   * main. Omitted, drafts of every branch are listed.
+   */
+  draftsOf?: ReadonlySet<string>
   definitionsOnly?: boolean // Only return definitions (usageOf IS NULL), excludes usages
   includeUsageCount?: boolean // Include count of usages for each definition
   limit?: number
@@ -154,6 +161,8 @@ export class ItemSearchService {
     if (criteria.currentOnly !== false) {
       conditions.push(eq(items.isCurrent, true))
     }
+
+    if (criteria.draftsOf) conditions.push(offeredTo(criteria.draftsOf))
 
     // Filter for definitions only (usageOf IS NULL)
     // This excludes usage items, showing only canonical definitions
@@ -330,6 +339,8 @@ export class ItemSearchService {
       offset?: number
       itemTypes?: Array<string>
       currentOnly?: boolean
+      /** See `SearchCriteria`. */
+      draftsOf?: ReadonlySet<string>
       designIds?: Array<string> // Filter by multiple designs (for cross-design search)
       /** What the caller may read; `null`/omitted is unrestricted. See `SearchCriteria`. */
       accessScope?: AccessScope | null
@@ -370,6 +381,8 @@ export class ItemSearchService {
     if (options?.currentOnly !== false) {
       conditions.push(eq(items.isCurrent, true))
     }
+
+    if (options?.draftsOf) conditions.push(offeredTo(options.draftsOf))
 
     // Filter by item types if specified
     if (options?.itemTypes && options.itemTypes.length > 0) {

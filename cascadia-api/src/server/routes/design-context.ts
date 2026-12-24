@@ -34,6 +34,7 @@ export async function requireBranchOfDesign(
   if (branch?.designId !== designId) {
     throw new NotFoundError('Branch', branchId)
   }
+  return branch
 }
 
 /**

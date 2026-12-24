@@ -34,6 +34,8 @@ import { releaseBranchLocks } from './checkout-locks'
 import { findForeignBranchItems } from './design-boundary'
 import { pointLinesAtMain } from './line-targets'
 import { removeFilesOnSharedRows } from './working-copy'
+import { describeUsers, usersOutside } from './item-users'
+import { trackedByMain } from './main-version'
 import type { CrossDesignReferenceToItem } from './CrossDesignReferenceService'
 import type { TransactionClient } from '../db'
 import type { BranchType } from '@cascadia/commons/versioning/branch-types'
@@ -60,6 +62,13 @@ export interface BranchFilters {
   includeArchived?: boolean
   limit?: number
   offset?: number
+}
+
+/** What keeps a workspace's drafts from being discarded; nothing, mostly. */
+interface DraftUses {
+  references: Array<CrossDesignReferenceToItem>
+  /** Items outside the workspace with a line to one of them. */
+  users: Array<typeof items.$inferSelect>
 }
 
 /**
@@ -427,8 +436,8 @@ export class BranchService {
       throw new PermissionDeniedError('workspace', 'delete')
     }
 
-    const referencesToDrafts = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const { references: referencesToDrafts, users: outside } =
+      await db.transaction(async (tx): Promise<DraftUses> => {
         // Find all items that were created on this workspace (changeType: 'added')
         // These items exist only on this branch and should be deleted. Locked,
         // ahead of the items below as `CheckoutService.deleteOnBranch` takes
@@ -474,7 +483,7 @@ export class BranchService {
           ),
         )
 
-        const itemIds = workspaceOnlyItems
+        const created = workspaceOnlyItems
           .filter(
             (bi) =>
               !referencedMasters.has(bi.itemMasterId) &&
@@ -482,6 +491,8 @@ export class BranchService {
           )
           .map((bi) => bi.currentItemId)
           .filter((id): id is string => id !== null)
+        const mainsOwn = await trackedByMain(created, tx)
+        const itemIds = created.filter((id) => !mainsOwn.has(id))
 
         // Before anything writes: a refusal returns and the transaction
         // commits, so nothing may have been written by then — releasing the
@@ -491,7 +502,10 @@ export class BranchService {
             itemIds,
             tx,
           )
-        if (references.length > 0) return references
+        const users = await usersOutside(branchId, itemIds, tx)
+        if (references.length > 0 || users.length > 0) {
+          return { references, users }
+        }
 
         // Every lock on the workspace goes with it, recorded as a cancellation:
         // the workspace's edits are being discarded.
@@ -537,9 +551,8 @@ export class BranchService {
         // Archived through `archiveBranch`, so the archive records its own fact
         // with the owner as its actor. A raw update used to archive it silently.
         await this.archiveBranch(branchId, tx, userId)
-        return []
-      },
-    )
+        return { references: [], users: [] }
+      })
 
     if (referencesToDrafts.length > 0) {
       throw await this.draftReferenceRefusal(
@@ -547,6 +560,9 @@ export class BranchService {
         userId,
         'workspace',
       )
+    }
+    if (outside.length > 0) {
+      throw await this.draftUsedRefusal(outside, userId, 'workspace')
     }
   }
 
@@ -624,8 +640,8 @@ export class BranchService {
       throw new PermissionDeniedError('workspace', 'modify')
     }
 
-    const referencesToDraft = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const { references: referencesToDraft, users: outside } =
+      await db.transaction(async (tx): Promise<DraftUses> => {
         // Read under a lock in the transaction that removes it, and ahead of
         // the draft's own row — the order `CheckoutService.deleteOnBranch`
         // takes the two in.
@@ -664,7 +680,11 @@ export class BranchService {
           (await findForeignBranchItems([branchId], { itemMasterId }, tx))
             .length > 0
         const draftId =
-          row.changeType === 'added' && !adopted && !foreign
+          row.changeType === 'added' &&
+          !adopted &&
+          !foreign &&
+          row.currentItemId &&
+          (await trackedByMain([row.currentItemId], tx)).size === 0
             ? row.currentItemId
             : null
 
@@ -676,7 +696,10 @@ export class BranchService {
               [draftId],
               tx,
             )
-          if (references.length > 0) return references
+          const users = await usersOutside(branchId, [draftId], tx)
+          if (references.length > 0 || users.length > 0) {
+            return { references, users }
+          }
         }
 
         // The holder's claim goes with the row, recorded as a cancellation: the
@@ -703,13 +726,36 @@ export class BranchService {
             await this.recordDraftDeleted(tx, draft, userId, branchId)
           }
         }
-        return []
-      },
-    )
+        return { references: [], users: [] }
+      })
 
     if (referencesToDraft.length > 0) {
       throw await this.draftReferenceRefusal(referencesToDraft, userId, 'draft')
     }
+    if (outside.length > 0) {
+      throw await this.draftUsedRefusal(outside, userId, 'draft')
+    }
+  }
+
+  /**
+   * The refusal for discarding drafts that items outside the workspace have a
+   * line to, raised like `draftReferenceRefusal` once the transaction is over.
+   */
+  private static async draftUsedRefusal(
+    users: Array<typeof items.$inferSelect>,
+    userId: string,
+    discarding: 'workspace' | 'draft',
+  ): Promise<ValidationError> {
+    // Loaded here: the access checks import this module
+    const { openableItems } = await import('../auth/access')
+    const openable = await openableItems(userId, users)
+    const usedBy = describeUsers(users, (user) => openable.has(user.id))
+    return new ValidationError(
+      (discarding === 'workspace'
+        ? `This workspace cannot be deleted: a draft in it is used by ${usedBy}`
+        : `This draft cannot be removed from the workspace: it is used by ${usedBy}`) +
+        '. Take it out there first, or keep it by merging the workspace into a change order.',
+    )
   }
 
   /**

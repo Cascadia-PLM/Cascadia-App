@@ -871,6 +871,7 @@ function WorkInstructionDetailView({
         <TabsContent value="parts" className="mt-6">
           <PartAttachmentPanel
             workInstructionId={workInstruction.id ?? ''}
+            branchId={editContext?.lockBranchId}
             readOnly={!isEditing}
             onError={(error) =>
               handleError(error, { title: 'Part attachment error' })

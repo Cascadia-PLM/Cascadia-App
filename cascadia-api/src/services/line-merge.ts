@@ -127,6 +127,10 @@ function describe({ row }: ItemLine): string {
 /** What two lines have in common when nobody changed one into the other. */
 const saying = (line: ItemLine) => JSON.stringify([line.key, describe(line)])
 
+/** Whether two lines are the same line, saying the same. */
+export const sayTheSame = (one: ItemLine, other: ItemLine): boolean =>
+  saying(one) === saying(other)
+
 /** The same lines saying the same things, in whatever order they come. */
 function same(one: Array<ItemLine>, other: Array<ItemLine>): boolean {
   if (one.length !== other.length) return false

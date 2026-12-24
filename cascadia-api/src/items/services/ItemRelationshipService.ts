@@ -65,6 +65,7 @@ import {
   publishDomainEvent,
 } from '../../events'
 import { publishStructureEdges, structurePayload } from '../structure-events'
+import { resolveLineTargets } from '../../services/foreign-drafts'
 import { ThreadCacheService } from '../../services/ThreadCacheService'
 import type { SuspectState } from '../trace-affirmation'
 import type { TransactionClient } from '../../db'
@@ -1045,6 +1046,37 @@ export class ItemRelationshipService {
   }
 
   /**
+   * Which of `edges` are stored already, by index into the array as given.
+   * `resolvedTargetIds` are the versions their lines would name
+   * (`resolveLineTargets`). A line stored under either id is the one asked
+   * for: whoever repeats a request holds the id they named the first time.
+   */
+  static async findStoredEdges(
+    edges: Array<Parameters<typeof ItemRelationshipService.edgeKey>[0]>,
+    resolvedTargetIds: Array<string>,
+  ): Promise<Set<number>> {
+    if (edges.length === 0) return new Set()
+    const stored = await db
+      .select()
+      .from(itemRelationships)
+      .where(
+        inArray(itemRelationships.sourceId, [
+          ...new Set(edges.map((edge) => edge.sourceId)),
+        ]),
+      )
+    const keys = new Set(stored.map((edge) => this.edgeKey(edge)))
+    return new Set(
+      edges.flatMap((edge, index) => {
+        const targetId = resolvedTargetIds[index] ?? edge.targetId
+        return keys.has(this.edgeKey(edge)) ||
+          keys.has(this.edgeKey({ ...edge, targetId }))
+          ? [index]
+          : []
+      }),
+    )
+  }
+
+  /**
    * Enforce the edit-lock policy for one edge, on whichever end answers for it.
    *
    * The source always goes through `requireContentEditable` — an edge is that
@@ -1368,10 +1400,14 @@ export class ItemRelationshipService {
    *
    * `data.metadata` is the caller's own keys; a reserved key in it is dropped
    * (see `items/relationships/metadata.ts` in commons).
+   *
+   * The target may be named by any of its versions. The line names the one
+   * that belongs beside its source, and a target that exists only on another
+   * branch is refused; see `resolveLineTargets`.
    */
   static async addRelationship(
     sourceId: string,
-    targetId: string,
+    namedTargetId: string,
     relationshipType: string,
     userId: string,
     data?: {
@@ -1387,6 +1423,9 @@ export class ItemRelationshipService {
     // Lazy import to avoid circular dependency
     const { ItemService } = await import('./ItemService')
 
+    const [targetId = namedTargetId] = await resolveLineTargets([
+      { sourceId, targetId: namedTargetId, relationshipType },
+    ])
     const option = await this.normalizeOption(
       sourceId,
       relationshipType,
@@ -1430,7 +1469,8 @@ export class ItemRelationshipService {
       .where(
         and(
           eq(itemRelationships.sourceId, sourceId),
-          eq(itemRelationships.targetId, targetId),
+          // Under the id the caller holds, or the one the line would name
+          inArray(itemRelationships.targetId, [targetId, namedTargetId]),
           eq(itemRelationships.relationshipType, relationshipType),
           option
             ? eq(itemRelationships.option, option)
@@ -1601,9 +1641,11 @@ export class ItemRelationshipService {
    * from a CAD export, say. The clear and the insert share one transaction, so
    * a rejected batch leaves the old structure standing; when they did not, a
    * single duplicated child left the parent with no BOM at all.
+   *
+   * Targets are resolved as `addRelationship` resolves one.
    */
   static async addRelationshipBatch(
-    relationships: Array<{
+    named: Array<{
       sourceId: string
       targetId: string
       relationshipType: string
@@ -1623,9 +1665,15 @@ export class ItemRelationshipService {
       replaceExisting?: boolean
     },
   ): Promise<Array<typeof itemRelationships.$inferSelect>> {
-    if (relationships.length === 0) return []
+    if (named.length === 0) return []
 
     const { ItemService } = await import('./ItemService')
+
+    const targetIds = await resolveLineTargets(named)
+    const relationships = named.map((line, index) => ({
+      ...line,
+      targetId: targetIds[index] ?? line.targetId,
+    }))
 
     // Canonical conditions first, so the duplicate check below and the
     // partial unique index agree on what "the same line" is.
@@ -1731,6 +1779,26 @@ export class ItemRelationshipService {
         source,
         target,
       )
+    }
+
+    const alreadyThere = () =>
+      new ValidationError(
+        'One or more relationships already exist (a child may repeat on a ' +
+          'parent only under a different option condition, target ' +
+          'execution or, on a BOM line, reference designators)',
+        undefined,
+        { relationshipCount: relationships.length },
+      )
+    if (
+      !options?.replaceExisting &&
+      (
+        await this.findStoredEdges(
+          withOption,
+          named.map((line) => line.targetId),
+        )
+      ).size > 0
+    ) {
+      throw alreadyThere()
     }
 
     // Replace + insert as one unit: either the new structure is in place or
@@ -1847,13 +1915,7 @@ export class ItemRelationshipService {
       // Which edge collided is in the driver's `detail`, but its `message` is
       // the whole INSERT with every bound parameter. Report neither.
       if (isUniqueViolation(error, { table: 'item_relationships' })) {
-        throw new ValidationError(
-          'One or more relationships already exist (a child may repeat on a ' +
-            'parent only under a different option condition, target ' +
-            'execution or, on a BOM line, reference designators)',
-          undefined,
-          { relationshipCount: relationships.length },
-        )
+        throw alreadyThere()
       }
       throw error
     }

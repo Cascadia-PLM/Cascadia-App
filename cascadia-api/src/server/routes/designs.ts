@@ -29,6 +29,7 @@ import { BranchService } from '@/services/BranchService'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { getResourceType } from '@/items/item-type-resources'
 import { CrossDesignReferenceService } from '@/services/CrossDesignReferenceService'
+import { offeredTo, ownersOn } from '@/services/foreign-drafts'
 import { UsageService } from '@/services/UsageService'
 import { VersionResolver } from '@/services/VersionResolver'
 import { setInDesignStructure } from '@/services/design-structure-writes'
@@ -1415,7 +1416,7 @@ app.get(
       // Parse version context params
       const tagId = url.searchParams.get('tag')
       const commitId = url.searchParams.get('commit')
-      // Note: branch param available via url.searchParams.get('branch') for future use
+      const branchId = url.searchParams.get('branch')
 
       // Resolved below without asking whose they are, as on GET /:id/structure.
       if (tagId) await requireTagOfDesign(designId, tagId)
@@ -1462,10 +1463,16 @@ app.get(
 
         total = historicalResult.total
       } else {
-        // Build query conditions for current/branch view
+        // Build query conditions for current/branch view: what main has, and
+        // on a branch the items created there. Another branch's are not in the
+        // design yet, and nothing here may be picked that cannot be used.
         const conditions = [
           eq(items.designId, designId),
-          eq(items.isCurrent, true),
+          offeredTo(
+            branchId
+              ? ownersOn(await requireBranchOfDesign(designId, branchId))
+              : new Set(),
+          ),
         ]
 
         if (hiddenTypes.length > 0) {

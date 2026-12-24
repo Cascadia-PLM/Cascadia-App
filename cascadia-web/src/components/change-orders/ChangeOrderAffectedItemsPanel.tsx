@@ -1026,6 +1026,9 @@ export function ChangeOrderAffectedItemsPanel({
             designs.find((d) => d.designId === selectedDesignId)?.designName ||
             ''
           }
+          branchId={
+            designs.find((d) => d.designId === selectedDesignId)?.branchId
+          }
           onSuccess={handleAddSuccess}
         />
       )}

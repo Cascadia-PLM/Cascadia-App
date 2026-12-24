@@ -44,6 +44,7 @@ import {
   vaultFiles,
 } from '../db/schema'
 import {
+  ConflictError,
   MergeConflictError,
   NotFoundError,
   ResourceLockedError,
@@ -66,8 +67,9 @@ import { ThreadCacheService } from './ThreadCacheService'
 import { releaseBranchLocks } from './checkout-locks'
 import { assertItemOfBranchDesign } from './design-boundary'
 import { lineFieldChange, lineKey, linesOf } from './item-structure'
-import { planLineMerge } from './line-merge'
-import { currentOnMain, mainVersions } from './main-version'
+import { describeUsers, usersOutside } from './item-users'
+import { planLineMerge, sayTheSame } from './line-merge'
+import { currentOnMain, mainVersions, trackedByMain } from './main-version'
 import { contentOf, fieldsThatDiffer } from './version-content'
 import type { TransactionClient } from '../db'
 import type { commits } from '../db/schema'
@@ -109,15 +111,25 @@ export const usesMains = (
   duplicate.sameDefinition &&
   duplicate.differences.length === 0
 
-/** Why a duplicate stops the release, in one sentence. */
+/** Why a duplicate stops the release and what settles it, in one paragraph. */
 export function duplicateReason(duplicate: DuplicateOnMain): string {
   const { copy, onMain, sameDefinition, differences } = duplicate
-  if (!onMain) {
-    return `The number ${copy.itemNumber} was given out before in this design. Renumber this item, or take it out of this change order`
+  if (usesMains(duplicate)) {
+    return `Main already has ${copy.itemNumber}, and the release uses that one`
   }
-  return sameDefinition
-    ? `Main already has ${copy.itemNumber}, and it differs from the one this change order adds (${differences.map((d) => d.fieldName).join(', ')}). Use main's item, and edit that one if it needs a change`
-    : `Main already has an item with the number ${copy.itemNumber}. Renumber this one, or take it out of this change order`
+  if (onMain && sameDefinition) {
+    return `Main already has ${copy.itemNumber}, and it differs from the one this change order adds (${differences.map((d) => d.fieldName).join(', ')}). Use main's item, and edit that one if it needs a change`
+  }
+  // An item keeps the number it was created with
+  const wayOut = copy.usageOf
+    ? `add the part again with this design's suffix on its number`
+    : 'create it again under another number'
+  return (
+    (onMain
+      ? `Main already has an item with the number ${copy.itemNumber}`
+      : `The number ${copy.itemNumber} was given out before in this design`) +
+    `. Take this one out of the change order and ${wayOut}`
+  )
 }
 
 // ----------------------------------------------------------------------------
@@ -127,8 +139,8 @@ export function duplicateReason(duplicate: DuplicateOnMain): string {
 /**
  * The items a branch adds whose number an item of the design has by now, each
  * compared with that item. A branch without one, which is nearly all of them,
- * costs two queries. The design is no part of the join: on a large branch that
- * was just filled, Postgres would pair each of its items with all of the
+ * costs three queries. The design is no part of the join: on a large branch
+ * that was just filled, Postgres would pair each of its items with all of the
  * design's.
  */
 export async function findDuplicatesOnMain(
@@ -155,6 +167,7 @@ export async function findDuplicatesOnMain(
       )
   ).filter((item) => item.designId === branch.designId)
   if (added.length === 0) return []
+  const already = await onMainAlready(added, client)
 
   const numbered = new Map<
     string,
@@ -191,7 +204,7 @@ export async function findDuplicatesOnMain(
       return ofNumber.length > 0 ? [[id, ofNumber] as const] : []
     }),
   )
-  if (taken.size === 0) return []
+  if (taken.size === 0) return already
 
   const holders = [
     ...new Set(
@@ -254,7 +267,34 @@ export async function findDuplicatesOnMain(
   }
 
   await compare(branch, duplicates, overrides, tx)
-  return duplicates
+  return [...already, ...duplicates]
+}
+
+/**
+ * The rows a branch says it adds that main tracks by now. No service lets
+ * another change order release a branch's own row any more, but an earlier
+ * version did. Main has the item, so the branch has nothing to add.
+ */
+async function onMainAlready(
+  added: Array<{ id: string }>,
+  client: TransactionClient | typeof db,
+): Promise<Array<DuplicateOnMain>> {
+  const tracked = await trackedByMain(
+    added.map((item) => item.id),
+    client,
+  )
+  if (tracked.size === 0) return []
+  const rows = await client
+    .select()
+    .from(items)
+    .where(inArray(items.id, [...tracked]))
+    .orderBy(items.itemNumber, items.id)
+  return rows.map((row) => ({
+    copy: row,
+    onMain: row,
+    sameDefinition: true,
+    differences: [],
+  }))
 }
 
 /**
@@ -493,9 +533,9 @@ async function neitherTopLevelNorNested(
 }
 
 /**
- * The items with a line to a copy and the same line to main's item, by the
- * copy's id. The two would become one line, and which of them it is has to be
- * said by somebody.
+ * The items with a line to a copy and the same line to main's item, saying
+ * something else, by the copy's id. The two would become one line, and which
+ * of them it is has to be said by somebody.
  */
 async function parentsNamingBoth(
   pairs: Array<{ copy: ItemRow }>,
@@ -518,9 +558,14 @@ async function parentsNamingBoth(
     const ofParent = lines.get(id) ?? []
     for (const line of ofParent) {
       if (!copies.has(line.row.targetId)) continue
-      const { key } = asOnMain(line)
-      if (!ofParent.some((other) => other !== line && other.key === key))
-        continue
+      const asMains = asOnMain(line)
+      const contradicted = ofParent.some(
+        (other) =>
+          other !== line &&
+          other.key === asMains.key &&
+          !sayTheSame(other, asMains),
+      )
+      if (!contradicted) continue
       const { targetId } = line.row
       found.set(targetId, [...(found.get(targetId) ?? []), itemNumber])
     }
@@ -587,11 +632,11 @@ interface RetiredCopy {
   main: ItemRow | null
 }
 
-/** A change to an item's own lines, as a commit records it. */
-interface ParentChange {
+/** What a commit records: a copy that went, or an item whose lines changed. */
+interface RecordedChange {
   itemId: string
-  changeType: 'modified'
-  fieldChanges: Array<FieldChange>
+  changeType: 'modified' | 'deleted'
+  fieldChanges?: Array<FieldChange>
 }
 
 /**
@@ -600,8 +645,11 @@ interface ParentChange {
  * instead, or goes with the copy when main has none.
  *
  * The copy itself is marked deleted and not removed, because the commits of
- * the branch show it. The caller records the removal in a commit, together
- * with the changes returned, and settles the change order's list.
+ * the branch show it. The caller records the changes returned in a commit, and
+ * settles the change order's list.
+ *
+ * A row main tracks is not the branch's to take away, whatever the branch says
+ * about it: the branch lets go of it, and nothing else changes.
  *
  * `cause` is who does it. A person may not change an item somebody else has
  * checked out, and what they put in the copy's place can say something else: a
@@ -614,11 +662,16 @@ async function retireCopies(args: {
   cause: 'release' | 'person'
   userId: string
   tx: TransactionClient
-}): Promise<Array<ParentChange>> {
-  const { branch, copies, cause, userId, tx } = args
-  if (copies.length === 0) return []
+}): Promise<Array<RecordedChange>> {
+  const { branch, cause, userId, tx } = args
+  if (args.copies.length === 0) return []
+  const masterIds = args.copies.map(({ copy }) => copy.masterId)
+  const mainsOwn = await trackedByMain(
+    args.copies.map(({ copy }) => copy.id),
+    tx,
+  )
+  const copies = args.copies.filter(({ copy }) => !mainsOwn.has(copy.id))
   const byCopyId = new Map(copies.map((entry) => [entry.copy.id, entry]))
-  const masterIds = copies.map(({ copy }) => copy.masterId)
 
   const naming = (
     await tx
@@ -659,16 +712,17 @@ async function retireCopies(args: {
       continue
     }
     const key = lineKey(main.masterId, row)
-    if (
-      linesByParent
-        .get(row.sourceId)
-        ?.some((other) => other.row.id !== row.id && other.key === key)
-    ) {
-      if (parent) {
-        throw new ValidationError(
-          `${parent.itemNumber} has a line to the ${copy.itemNumber} this change order adds and the same line to main's ${main.itemNumber}. Remove one of the two first`,
+    const mains = linesByParent
+      .get(row.sourceId)
+      ?.find((other) => other.row.id !== row.id && other.key === key)
+    if (mains) {
+      // Whoever puts main's item in the copy's place has chosen main's line
+      // with it. A release chooses nothing: `findDuplicatesOnMain` has found
+      // the two to say the same.
+      if (cause === 'release' && parent && !sayTheSame(mains, { ...from, key }))
+        throw new ConflictError(
+          `${parent.itemNumber} has two lines to ${main.itemNumber} that say different things. Remove one of them first`,
         )
-      }
       dropped.push(from)
       continue
     }
@@ -793,18 +847,24 @@ async function retireCopies(args: {
     ]),
   ])
 
-  return [...parents.keys()].map((itemId) => ({
-    itemId,
-    changeType: 'modified',
-    fieldChanges: [
-      ...removed
-        .filter((line) => line.row.sourceId === itemId)
-        .map((line) => lineFieldChange('removed', line)),
-      ...added
-        .filter((line) => line.row.sourceId === itemId)
-        .map((line) => lineFieldChange('added', line)),
-    ],
-  }))
+  return [
+    ...copies.map(({ copy }) => ({
+      itemId: copy.id,
+      changeType: 'deleted' as const,
+    })),
+    ...[...parents.keys()].map((itemId) => ({
+      itemId,
+      changeType: 'modified' as const,
+      fieldChanges: [
+        ...removed
+          .filter((line) => line.row.sourceId === itemId)
+          .map((line) => lineFieldChange('removed', line)),
+        ...added
+          .filter((line) => line.row.sourceId === itemId)
+          .map((line) => lineFieldChange('added', line)),
+      ],
+    })),
+  ]
 }
 
 /** Which of these versions a branch works with, and who has them checked out. */
@@ -841,7 +901,7 @@ async function replaceWithMains(args: {
   cause: 'release' | 'person'
   userId: string
   tx: TransactionClient
-}): Promise<Array<ParentChange>> {
+}): Promise<Array<RecordedChange>> {
   const { branch, duplicates, cause, userId, tx } = args
   const changes = await retireCopies({
     branch,
@@ -850,8 +910,10 @@ async function replaceWithMains(args: {
     userId,
     tx,
   })
-  if (branch.changeOrderItemId) {
-    await listMains(branch.changeOrderItemId, duplicates, tx)
+  // The list has main's own row already
+  const others = duplicates.filter(({ copy, onMain }) => copy.id !== onMain.id)
+  if (branch.changeOrderItemId && others.length > 0) {
+    await listMains(branch.changeOrderItemId, others, tx)
   }
   return changes
 }
@@ -976,14 +1038,26 @@ export async function useMainsOnRelease(
       },
     )
   }
-  await replaceWithMains({
-    branch,
-    duplicates: found.filter(usesMains),
-    cause: 'release',
-    userId,
-    tx,
-  })
-  return new Set(found.map(({ copy }) => copy.masterId))
+  const duplicates = found.filter(usesMains)
+  await replaceWithMains({ branch, duplicates, cause: 'release', userId, tx })
+  return new Set(duplicates.map(({ copy }) => copy.masterId))
+}
+
+/** The one duplicate of an item the branch adds, for an answer that names it. */
+export async function duplicateOf(
+  branch: Branch,
+  itemMasterId: string,
+  tx?: TransactionClient,
+): Promise<DuplicateOnMain> {
+  const duplicate = (await findDuplicatesOnMain(branch, tx)).find(
+    ({ copy }) => copy.masterId === itemMasterId,
+  )
+  if (!duplicate) {
+    throw new ValidationError(
+      'Main has no other item that could take the place of this one',
+    )
+  }
+  return duplicate
 }
 
 /**
@@ -1016,14 +1090,7 @@ export async function settleWithMains(
       throw new ResourceLockedError('Item', 'checked out by another user')
     }
 
-    const duplicate = (await findDuplicatesOnMain(branch, tx)).find(
-      ({ copy }) => copy.masterId === itemMasterId,
-    )
-    if (!duplicate) {
-      throw new ValidationError(
-        'Main has no other item that could take the place of this one',
-      )
-    }
+    const duplicate = await duplicateOf(branch, itemMasterId, tx)
     const { copy, onMain, sameDefinition } = duplicate
     if (!onMain || !sameDefinition) {
       throw new ValidationError(duplicateReason(duplicate))
@@ -1039,7 +1106,7 @@ export async function settleWithMains(
       {
         branchId,
         message: `Used main's ${onMain.itemNumber}`,
-        itemChanges: [{ itemId: copy.id, changeType: 'deleted' }, ...changes],
+        itemChanges: changes,
       },
       userId,
       tx,
@@ -1048,9 +1115,35 @@ export async function settleWithMains(
 }
 
 /**
+ * Refuse to discard an item that something outside the branch has a line to:
+ * the line would be left naming an item that is gone. An earlier revision is
+ * no obstacle: nobody could take its line out, and the row it names is kept.
+ * Users in the branch's own design are named, the rest are counted, since a
+ * caller's access cannot be asked for inside their transaction.
+ */
+async function assertUnusedOutside(
+  item: ItemRow,
+  branch: Pick<Branch, 'id' | 'designId'>,
+  tx: TransactionClient,
+): Promise<void> {
+  const users = (await usersOutside(branch.id, [item.id], tx)).filter(
+    (user) => user.isCurrent || RevisionService.isBranchRevision(user.revision),
+  )
+  if (users.length === 0) return
+  const used = describeUsers(
+    users,
+    (user) => user.designId === branch.designId,
+    'outside its design',
+  )
+  throw new ValidationError(
+    `${item.itemNumber} cannot be discarded: outside this branch it is used by ${used}. Take it out there first.`,
+  )
+}
+
+/**
  * Discard an item a branch added, in the caller's transaction. Lines that name
- * it name main's usage of the same definition from now on, and go with it when
- * main has none.
+ * it name main's usage of the same definition from now on. When main has none,
+ * the branch's own go with it, and it stays while anybody else has one.
  */
 export async function discardAdded(args: {
   branch: Pick<Branch, 'id' | 'designId'>
@@ -1063,9 +1156,13 @@ export async function discardAdded(args: {
   const copy = (await tx.select().from(items).where(eq(items.id, itemId))).at(0)
   if (!copy) throw new NotFoundError('Item', itemId)
   assertItemOfBranchDesign(branch, copy.designId)
+  const main = await mainsUsageOf(copy, branch, tx)
+  if (!main && (await trackedByMain([copy.id], tx)).size === 0) {
+    await assertUnusedOutside(copy, branch, tx)
+  }
   const changes = await retireCopies({
     branch,
-    copies: [{ copy, main: await mainsUsageOf(copy, branch, tx) }],
+    copies: [{ copy, main }],
     cause: 'person',
     userId,
     tx,
@@ -1074,7 +1171,7 @@ export async function discardAdded(args: {
     {
       branchId: branch.id,
       message: message ?? `Discarded ${copy.itemNumber}`,
-      itemChanges: [{ itemId: copy.id, changeType: 'deleted' }, ...changes],
+      itemChanges: changes,
     },
     userId,
     tx,

@@ -669,6 +669,7 @@ export function InterfaceDetail({
               <RelationshipSection
                 itemId={currentInterface.id}
                 itemType="Interface"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

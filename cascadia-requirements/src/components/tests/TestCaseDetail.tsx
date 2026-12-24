@@ -1207,6 +1207,7 @@ export function TestCaseDetail({
               <RelationshipSection
                 itemId={currentTestCase.id}
                 itemType="TestCase"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

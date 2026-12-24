@@ -646,7 +646,7 @@ export function describeFilesLeftBehind(
     return {
       message:
         `${names} ${ofItem.length > 1 ? 'were' : 'was'} attached to ${itemNumber} on this change order, which does not release that version of the item. ` +
-        `Check the item out here again to keep ${it}, or take the item off the change order to drop ${it}`,
+        `Check the item out here again to keep ${it}, or to delete ${it} there. Taking the item off the change order drops ${it} as well`,
       designIds: [designId],
     }
   })

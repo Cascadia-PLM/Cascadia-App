@@ -66,6 +66,7 @@ import { RevisionService } from './RevisionService'
 import { ThreadCacheService } from './ThreadCacheService'
 import { releaseBranchLocks } from './checkout-locks'
 import { assertItemOfBranchDesign } from './design-boundary'
+import { followDrafts } from './first-release'
 import { lineFieldChange, lineKey, linesOf } from './item-structure'
 import { describeUsers, usersOutside } from './item-users'
 import { planLineMerge, sayTheSame } from './line-merge'
@@ -787,6 +788,13 @@ async function retireCopies(args: {
   const byUser = ({ row }: ItemLine) => ({ edge: row, actorId: userId })
   await publishStructureEdges(tx, RELATIONSHIP_REMOVED, removed.map(byUser))
   await publishStructureEdges(tx, RELATIONSHIP_ADDED, added.map(byUser))
+  // Whatever else names the copy, an issue or a work order, goes with the lines
+  await followDrafts(tx, {
+    successors: new Map(
+      copies.flatMap(({ copy, main }) => (main ? [[copy.id, main.id]] : [])),
+    ),
+    userId,
+  })
 
   await releaseBranchLocks(
     tx,

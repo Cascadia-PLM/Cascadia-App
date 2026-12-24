@@ -26,6 +26,7 @@ import {
 import { and, eq } from 'drizzle-orm'
 import { ErrorCode } from '@cascadia/commons/errors/codes'
 import { AFFIRMATION_KEY } from '@cascadia/commons/items/relationships/metadata'
+import type { Issue } from '@cascadia/commons/items/types/issue'
 import type { Order } from '@/__tests__/fixtures/shared-parts'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { SharedParts } from '@/__tests__/fixtures/shared-parts'
@@ -35,6 +36,7 @@ import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import {
   branchItems,
   domainEvents,
+  issueAffectedItems,
   itemFieldChanges,
   itemRelationships,
   itemVersions,
@@ -52,6 +54,7 @@ import {
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
 import { ItemSearchService } from '@/items/services/ItemSearchService'
+import { ItemService } from '@/items/services/ItemService'
 import { BranchService } from '@/services/BranchService'
 import { ChangeOrderMergeService } from '@/services/ChangeOrderMergeService'
 import { CheckoutService } from '@/services/CheckoutService'
@@ -249,6 +252,28 @@ describe('two change orders that bring in the same part', () => {
       expect(await s.main()).toEqual(['PUMP-C A Released', 'SCREW A Released'])
       expect((await s.onMain('SCREW')).masterId).toBe(draft.masterId)
       expect(await s.brokenLines()).toEqual([])
+    })
+
+    it("has whatever named the dropped copy name main's item", async () => {
+      const a = await s.orderWith('A', 'PUMP-A')
+      const b = await s.orderWith('B', 'PUMP-B')
+      const copy = await s.copyOn(b, 'SCREW')
+      const issue = await ItemService.create<Issue>(
+        'Issue',
+        { itemType: 'Issue', revision: '-', name: 'It comes loose', designId },
+        user.id,
+      )
+      await testDb.db
+        .insert(issueAffectedItems)
+        .values({ issueItemId: issue.id!, affectedItemId: copy.id })
+      await s.release(a)
+      await s.release(b)
+
+      const named = await testDb.db
+        .select({ id: issueAffectedItems.affectedItemId })
+        .from(issueAffectedItems)
+        .where(eq(issueAffectedItems.issueItemId, issue.id!))
+      expect(named).toEqual([{ id: (await s.onMain('SCREW')).id }])
     })
 
     it('leaves the dropped copy neither in the history of main nor to be found', async () => {

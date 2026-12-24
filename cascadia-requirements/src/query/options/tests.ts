@@ -41,15 +41,21 @@ export function testCaseExecutionsQuery(testCaseId: string, enabled = true) {
  * The test cases belonging to a test plan.
  *
  * Parentage is a column on `test_cases`, not a relationship edge, so this
- * reads from the plan's own endpoint rather than the relationships API.
+ * reads from the plan's own endpoint rather than the relationships API. Read
+ * at a branch, it lists the ones created there too.
  */
-export function testPlanTestCasesQuery(testPlanId: string, enabled = true) {
+export function testPlanTestCasesQuery(
+  testPlanId: string,
+  branchId: string | undefined,
+  enabled = true,
+) {
   return queryOptions({
-    queryKey: qk.sub('test-plans', testPlanId, 'test-cases'),
+    queryKey: qk.sub('test-plans', testPlanId, 'test-cases', branchId),
     queryFn: async (): Promise<Array<TestPlanTestCase>> => {
+      const suffix = branchId ? `?branch=${branchId}` : ''
       const result = await apiFetch<{
         data: { testCases: Array<TestPlanTestCase> }
-      }>(`/api/v1/test-plans/${testPlanId}/test-cases`)
+      }>(`/api/v1/test-plans/${testPlanId}/test-cases${suffix}`)
       return result.data.testCases
     },
     enabled,

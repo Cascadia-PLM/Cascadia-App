@@ -35,6 +35,7 @@ import { RelationshipSection } from '@/components/items/RelationshipSection'
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { ImpactAnalysisDialog } from '@/components/impact'
+import { useMainRowOfItem } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -182,8 +183,10 @@ export function SystemElementDetail({
   })
 
   // The element as it stood at the selected version context. Viewing `main`
-  // addresses nothing, so the query stays disabled and the caller's copy is
-  // shown — the same rule the shared factory encodes for every detail page.
+  // asks nothing here: the page is on main's own row, which the hook sees to.
+  const isLeavingCopy = useMainRowOfItem(element, context, {
+    stay: isEditing || isSubmitting,
+  })
   const { data: versionAtContext, isFetching: isLoadingVersion } = useQuery(
     itemAtContextQuery<SystemElement>(
       element.id ?? '',
@@ -375,7 +378,11 @@ export function SystemElementDetail({
     <Button
       variant="outline"
       onClick={handleEdit}
-      disabled={(!isEditable && !needsCheckout) || editLock.lockedByOther}
+      disabled={
+        isLeavingCopy ||
+        (!isEditable && !needsCheckout) ||
+        editLock.lockedByOther
+      }
     >
       {needsCheckout ? (
         <>

@@ -28,6 +28,7 @@ import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
 import { resolveItemBranchActions } from '@/components/items/itemBranchActions'
 import { ImpactAnalysisDialog } from '@/components/impact'
+import { useMainRowOfItem } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -209,8 +210,10 @@ export function RequirementDetail({
   })
 
   // The requirement as it stood at the selected version context. Viewing `main`
-  // addresses nothing, so the query stays disabled and the caller's copy is
-  // shown — the same rule the shared factory encodes for every detail page.
+  // asks nothing here: the page is on main's own row, which the hook sees to.
+  const isLeavingCopy = useMainRowOfItem(requirement, context, {
+    stay: isEditing || isSubmitting,
+  })
   const { data: versionAtContext, isFetching: isLoadingVersion } = useQuery(
     itemAtContextQuery<Requirement>(
       requirement.id ?? '',
@@ -528,6 +531,7 @@ export function RequirementDetail({
                           variant="outline"
                           onClick={handleEdit}
                           disabled={
+                            isLeavingCopy ||
                             (!isEditable && !needsCheckout) ||
                             editLock.lockedByOther
                           }
@@ -550,7 +554,9 @@ export function RequirementDetail({
                     variant="outline"
                     onClick={handleEdit}
                     disabled={
-                      (!isEditable && !needsCheckout) || editLock.lockedByOther
+                      isLeavingCopy ||
+                      (!isEditable && !needsCheckout) ||
+                      editLock.lockedByOther
                     }
                   >
                     {needsCheckout ? (

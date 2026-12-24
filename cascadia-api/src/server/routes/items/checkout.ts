@@ -140,6 +140,11 @@ interface BatchCheckoutResult {
     itemId: string
     masterId: string
     branchItemId: string
+    /**
+     * The row to edit from here on, as `branchItem.currentItemId` is in the
+     * answer to a single checkout. `itemId` only repeats the id asked for.
+     */
+    currentItemId: string | null
   }>
   errors: Array<{
     itemId: string
@@ -252,11 +257,7 @@ app.post(
         // Verify branch exists and user has access
         await requireBranchAccess(user.id, branchId)
 
-        const checkedOut: Array<{
-          itemId: string
-          masterId: string
-          branchItemId: string
-        }> = []
+        const checkedOut: BatchCheckoutResult['checkedOut'] = []
         const errors: Array<{
           itemId: string
           error: string
@@ -300,6 +301,7 @@ app.post(
               itemId,
               masterId: item.masterId,
               branchItemId: branchItem.id,
+              currentItemId: branchItem.currentItemId,
             })
           } catch (error) {
             errors.push({

@@ -222,7 +222,7 @@ export function itemAtContextQuery<T>(
  * One item resolved at a context, with the id the resolution landed on.
  *
  * `itemAtContextQuery`'s sibling for pages that navigate rather than display
- * in place: `PartDetail` swaps routes when the context resolves to a
+ * in place: `useRowAtContext` swaps routes when the context resolves to a
  * different row (a branch working copy vs its released counterpart), so it
  * needs `resolvedItemId` — and `main` is a real request here
  * (`released=true`) rather than "nothing to ask", because the page may be

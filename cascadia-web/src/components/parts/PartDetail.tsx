@@ -60,6 +60,7 @@ import {
   fillEmptyFields,
   mergeEnrichmentAttributes,
 } from '@/components/items/apply-enrichment'
+import { useRowAtContext } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -96,7 +97,6 @@ import {
   designStatusQuery,
   useInvalidateResources,
 } from '@/query'
-import { itemResolvedAtContextQuery } from '@/query/options/items'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
 
@@ -268,14 +268,12 @@ export function PartDetail({
   // The part as it stood at the selected version context. Unlike the other
   // detail pages, `main` is a real request here (released=true): the route
   // may have loaded a branch working copy whose main counterpart is a
-  // different row. `resolvedItemId` drives the navigation effect below.
-  const versionAtContext = useQuery(
-    itemResolvedAtContextQuery<Part>(
-      part.id ?? '',
-      context,
-      !isCreateMode && Boolean(part.designId),
-    ),
-  )
+  // different row. The hook then takes the page to the row the context has.
+  const versionAtContext = useRowAtContext<Part>({
+    itemId: part.id,
+    context,
+    enabled: !isCreateMode && Boolean(part.designId),
+  })
   const displayedPart = isCreateMode
     ? part
     : (versionAtContext.data?.item ?? part)
@@ -310,45 +308,6 @@ export function PartDetail({
   useEffect(() => {
     setSelectedBranchId(undefined)
   }, [part.designId])
-
-  // For branch/main contexts a different resolved id means the route is
-  // showing the wrong row — navigate so the route loader fetches the correct
-  // version directly (BOM, relationships load against the right item). Tag
-  // and commit contexts are read-only snapshots, displayed in place.
-  useEffect(() => {
-    // An answer being asked again may name a row that is gone by now: the
-    // branch's copy, after its checkout was cancelled.
-    if (versionAtContext.isFetching) return
-    const resolvedItemId = versionAtContext.data?.resolvedItemId
-    if (
-      (context.type === 'branch' || context.type === 'main') &&
-      resolvedItemId &&
-      resolvedItemId !== part.id
-    ) {
-      const search: Record<string, string | undefined> = { tab: activeTab }
-      if (context.type === 'branch' && context.branchId) {
-        search.branch = context.branchId
-      }
-      // `replace`, because this is a correction of the id the user arrived
-      // with, not a place they chose to be. Pushing it left Back pointing at
-      // the URL that redirects here, so Back could not escape the page — and
-      // made each correction a new history entry while the breadcrumb's own
-      // auto-select was still settling the branch half of the same URL.
-      navigate({
-        to: '/parts/$id',
-        params: { id: resolvedItemId },
-        search,
-        replace: true,
-      } as any)
-    }
-  }, [
-    versionAtContext.data,
-    versionAtContext.isFetching,
-    context,
-    part.id,
-    activeTab,
-    navigate,
-  ])
 
   // Check if current context is a workspace branch
   // Whether the viewing context is a workspace branch, read through the

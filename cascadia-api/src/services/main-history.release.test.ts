@@ -109,6 +109,13 @@ describe('what the history of main says main holds', () => {
       'the list on a new change order': ids(
         (await VersionResolver.getBranchItems(later.branchId)).items,
       ),
+      'each item, at the head commit': ids(
+        await Promise.all(
+          items.map((masterId) =>
+            VersionResolver.getItemAtCommit(masterId, main.head!),
+          ),
+        ),
+      ),
       'each item on its own': ids(
         await Promise.all(
           items.map((masterId) =>
@@ -119,11 +126,11 @@ describe('what the history of main says main holds', () => {
     }
   }
 
-  async function expectHistoryIsWhatMainHolds(): Promise<void> {
+  async function expectHistoryIsWhatMainHolds(except?: string): Promise<void> {
     const holds = await tracked()
     expect(holds).not.toEqual([])
     for (const [reader, found] of Object.entries(await read())) {
-      expect(found, reader).toEqual(holds)
+      if (reader !== except) expect(found, reader).toEqual(holds)
     }
   }
 
@@ -180,5 +187,30 @@ describe('what the history of main says main holds', () => {
     await s.release(order)
 
     await expectHistoryIsWhatMainHolds()
+  })
+
+  // A deletion is recorded on the row it deletes, and an item that was opened
+  // before leaves the branch's copy behind as well. Either way the revision
+  // before the deleted one is still there to be mistaken for main's.
+  it.each([
+    { how: 'as it stood on main', opened: false },
+    { how: 'after it was opened on the change order', opened: true },
+  ])('has nothing of an item deleted $how', async ({ opened }) => {
+    await s.releaseAll()
+    await revise('PLATE', 'Plate, second')
+    const order = await s.order('Retire the plate')
+    if (opened) await s.open(order, 'PLATE')
+    await CheckoutService.deleteOnBranch(
+      s.item('PLATE').masterId,
+      order.branchId,
+      'Delete the plate',
+      s.user.id,
+    )
+    await s.release(order)
+
+    // Asked for an item main has lost, `getReleasedVersion` answers with the
+    // last revision released before: what the page of such an item shows.
+    await expectHistoryIsWhatMainHolds('each item on its own')
+    expect(await tracked()).toHaveLength(2)
   })
 })

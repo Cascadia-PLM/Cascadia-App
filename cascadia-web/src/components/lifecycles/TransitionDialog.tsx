@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check, Loader2 } from 'lucide-react'
 import { ReleaseFieldChanges } from './ReleaseFieldChanges'
@@ -38,6 +38,16 @@ interface TransitionDialogProps {
   initialTransitionId?: string | null
   onConfirm: (toStateId: string, comments?: string) => Promise<void>
   isSubmitting?: boolean
+}
+
+/**
+ * What a release changes, or why it cannot happen, is what the reader is asked
+ * to confirm. On a laptop it starts below the edge of the part that scrolls,
+ * where nothing would say that it is there. Once, when it first appears: from
+ * then on the reader decides what to look at.
+ */
+function bringIntoView(preview: HTMLDivElement | null): void {
+  preview?.scrollIntoView({ block: 'nearest' })
 }
 
 export function TransitionDialog({
@@ -98,15 +108,6 @@ export function TransitionDialog({
   const { data: releasePreview, isFetching: loadingPreview } = useQuery(
     changeOrderReleasePreviewQuery(changeOrderId, isReleaseTransition),
   )
-
-  // What a release changes, or why it cannot happen, is what the reader is
-  // asked to confirm. On a laptop it starts below the edge of the part that
-  // scrolls, where nothing would say that it is there.
-  const previewRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!isReleaseTransition || loadingPreview) return
-    previewRef.current?.scrollIntoView({ block: 'nearest' })
-  }, [isReleaseTransition, loadingPreview])
 
   // A release the preview says cannot happen must not be offered. It used to
   // render the reasons in red and leave Confirm enabled, so the user pressed it
@@ -257,20 +258,20 @@ export function TransitionDialog({
 
           {/* Release Preview (shown when the transition releases) */}
           {isReleaseTransition && (
-            <div
-              ref={previewRef}
-              className="rounded-lg border border-warning-border bg-warning-soft p-3"
-            >
+            <div className="rounded-lg border border-warning-border bg-warning-soft p-3">
               <div className="text-sm font-medium text-warning-fg mb-2">
                 Release Preview
               </div>
-              {loadingPreview ? (
+              {loadingPreview && !releasePreview ? (
                 <div className="flex items-center gap-2 text-sm text-warning-fg">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Loading preview...
                 </div>
               ) : releasePreview ? (
-                <div className="space-y-2 text-sm">
+                <div
+                  ref={bringIntoView}
+                  className="scroll-mt-10 space-y-2 text-sm"
+                >
                   {releasePreview.hasRestricted && (
                     <div
                       className="text-xs text-warning-fg"

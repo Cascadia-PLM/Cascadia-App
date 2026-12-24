@@ -9,7 +9,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TransitionDialog } from './TransitionDialog'
 import type {
@@ -77,9 +77,9 @@ describe('confirming a release', () => {
     vi.clearAllMocks()
   })
 
-  const open = () =>
+  const open = (client = new QueryClient()) =>
     render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <TransitionDialog
           isOpen
           onClose={vi.fn()}
@@ -138,6 +138,38 @@ describe('confirming a release', () => {
         .getAllByText(/BOM line/)
         .map((line) => /R\d+/.exec(line.textContent)?.[0]),
     ).toEqual(['R1', 'R2', 'R10'])
+  })
+
+  it('leaves the reader where they are when it is asked again', async () => {
+    lineChanges = [
+      { line: 'BOM line BOLT-1', before: 'quantity 21', after: null },
+    ]
+    const bringIntoView = vi.spyOn(Element.prototype, 'scrollIntoView')
+    const client = new QueryClient()
+    open(client)
+    await screen.findByText(/BOLT-1/)
+    expect(bringIntoView).toHaveBeenCalledTimes(1)
+
+    // Asked again, as when the window comes back into focus
+    let answer = (_value: unknown) => {}
+    const second = new Promise((resolve) => {
+      answer = resolve
+    })
+    const [first] = apiFetch.mock.results
+    apiFetch.mockReturnValue(second)
+    act(() => void client.invalidateQueries())
+    await vi.waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2))
+
+    // What was there stays, and cannot be confirmed before it is known to hold
+    const confirm = screen.getByRole<HTMLButtonElement>('button', {
+      name: 'Confirm Transition',
+    })
+    await vi.waitFor(() => expect(confirm.disabled).toBe(true))
+    expect(screen.getByText(/BOLT-1/)).toBeTruthy()
+
+    await act(async () => answer(await first?.value))
+    await vi.waitFor(() => expect(confirm.disabled).toBe(false))
+    expect(bringIntoView).toHaveBeenCalledTimes(1)
   })
 
   it('names each field it changes on main', async () => {

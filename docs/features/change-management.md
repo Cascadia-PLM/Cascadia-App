@@ -381,26 +381,26 @@ Once items are on an change-order branch, engineers edit them through the checko
 
 `CheckoutService.checkout(itemMasterId, branchId, userId)`:
 
-1. Validates the branch is not `main`, not locked, not archived.
-2. If a `branch_items` record exists and is already checked out by the same user, returns it (idempotent).
-3. If checked out by another user, throws an error (exclusive lock).
-4. If no `branch_items` record exists, creates one pointing to the current released version.
-5. Sets `checkedOutBy = userId` and `checkedOutAt = now`.
+1. Validates that the branch is not locked and not archived, and that main allows the edit when the branch is `main`.
+2. Takes the lock (`checkedOutBy`, `checkedOutAt`) on the `branch_items` record, which it creates from the version main holds when the branch does not track the item yet. If another user has the lock, it throws an error (exclusive lock). An item main no longer holds, and one the branch deletes, are refused.
+3. Gives the branch a row of its own when it has none: a working copy with the type-specific fields, relationship lines and files of main's version, for a draft as for a released item. Types outside branch protection are edited in place and get none.
+4. Lists the item on the change order that owns the branch.
+
+All of it is one transaction, so somebody who does not get the lock leaves nothing behind. It answers with the `branch_items` record, whose `currentItemId` is the row to edit. Asking again as the holder changes nothing. See [A Branch Edits a Row of Its Own](./versioning.md#a-branch-edits-a-row-of-its-own).
 
 ### Save Changes
 
 `CheckoutService.saveChanges(branchId, itemId, changes, commitMessage, userId)`:
 
 1. Validates the user has the item checked out on this branch.
-2. On the first save, creates a new `items` row with the merged changes (new
-   `id`, same `masterId`, branch-scoped working revision `-{branchId8}`). Later
-   saves edit that working copy in place — a row per save would collide on the
-   items unique constraint. Lifecycle and identity fields (`state`, `revision`,
-   `itemNumber`) are stripped from the change set rather than rejected.
+2. Edits the working copy the checkout made in place — a row per save would
+   collide on the items unique constraint. Lifecycle and identity fields
+   (`state`, `revision`, `itemNumber`) are stripped from the change set rather
+   than rejected. Where the branch still shares main's row (an exempt type, or a
+   checkout from before the checkout made the copy), the first save makes it:
+   new `id`, same `masterId`, branch-scoped working revision `-{branchId8}`.
 3. Computes field-level differences via `computeFieldChanges()`.
-4. Updates `branch_items.currentItemId` to the new item row.
-5. Sets `branch_items.changeType` to `'modified'` (or keeps `'added'` for new items).
-6. Creates a commit with `itemFieldChanges` for full audit trail.
+4. Creates a commit with `itemFieldChanges` for full audit trail.
 
 Each save is a commit. The branch accumulates a linear commit history, just like Git.
 
@@ -415,8 +415,20 @@ Each save is a commit. The branch accumulates a linear commit history, just like
 
 `CheckoutService.cancelCheckout(itemMasterId, branchId, userId)`:
 
-- If no changes were made (`changeType = null`), removes the `branch_items` record entirely.
-- If changes exist, just clears the checkout lock.
+- Clears the checkout lock. What was saved stays on the branch.
+- Takes the working copy of a never-released item away again when nobody changed
+  it: fields, lines, incoming links, files and source are compared with the
+  version it was made from. The branch then shows main's version, and main is
+  free to be edited. The copy of a released item stays; it is to be the next
+  revision, and taking the item off the change order is what gives it up.
+- Decides under the lock on the `branch_items` record, so a save that got there
+  first is seen and kept.
+- The affected-items list does not change: an item listed for its first release
+  is still released with the change order.
+
+The holder can always cancel, whatever their role allows by then. An
+administrator (`system:manage`) can cancel anybody's, through
+`POST /api/v1/items/:id/cancel-checkout` with the branch.
 
 ### Creating New Items on a Branch
 
@@ -446,8 +458,7 @@ release, naming items it had never been given the chance to list.
   named-holder `ResourceLockedError` a contended checkout returns. A delete is
   a write to the working copy, so it answers to the exclusive lock exactly as
   `cancelCheckout`, `saveChanges` and `checkin` do. There is no bypass flag:
-  the holder cancels their own checkout, and the admin lock-force paths stay
-  the deliberate override.
+  the holder cancels their own checkout, or an administrator does it for them.
 - Runs the scope gate above when the branch does not track the master yet,
   because minting branch content for it is new scope.
 - If the item was added on this branch (`changeType = 'added'`), removes the
@@ -651,8 +662,9 @@ For each `change_order_designs` record with a branch:
 
 6. **Update BOM relationships**: Remaps item relationship source/target IDs from draft items to their released counterparts.
 
-7. **Promote vault files**: `FileService.promoteFilesToMain()` makes the branch's
-   file attachments visible on main.
+7. **Promote vault files**: `FileService.promoteFilesToMain()` makes the files the
+   branch attached to the items it released visible on main. A file it attached
+   to a row it did not release stays out of main.
 
 #### Affected Items Path (no branches)
 
@@ -834,7 +846,7 @@ Main can also take the very version the branch started from **out of service**, 
 
 **Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Files and lines are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same one.
 
-Both make main's current version the working copy's base, and create a commit on the branch that records the fields and lines they changed. An item that was only checked out gets its working copy here, as its first save would give it one. The copy keeps its own lifecycle state: main's is never copied onto it. A line taken from main, or removed because main removed it, is published as `relationship.added` or `relationship.removed` like an edit by hand.
+Both make main's current version the working copy's base, and create a commit on the branch that records the fields and lines they changed. An item the branch still shares with main gets its working copy here. The copy keeps its own lifecycle state: main's is never copied onto it. A line taken from main, or removed because main removed it, is published as `relationship.added` or `relationship.removed` like an edit by hand.
 
 Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution. Their first statement locks the working copy and the branch, in the order a save takes them, so somebody saving another item of the same change order waits for the merge to end and is not refused, nor is the merge. A merge that had to wait itself starts its transaction again, up to six times. What was compared beforehand is checked at each start: if the working copy, its base or main's version was changed in the meantime, the answer is a conflict (`409`) that asks for the comparison to be repeated.
 
@@ -859,7 +871,7 @@ Change-order cancellation is a lifecycle transition like any other. When a chang
    - Do not appear in branch selectors
    - Remain in the database for audit trail
 
-3. **Working copies**: Items created on the change-order branch (with `isCurrent = false` and placeholder revisions) remain in the database but are orphaned -- they are never merged to main and never become `isCurrent`. They serve as historical evidence of what was attempted.
+3. **Working copies**: Items created on the change-order branch (with `isCurrent = false` and placeholder revisions) remain in the database but are orphaned -- they are never merged to main and never become `isCurrent`. They serve as historical evidence of what was attempted. A file the branch attached to a row main holds is removed instead: that row is not part of the evidence, and the file was never published.
 
 4. **No revision consumption**: Because revisions are only assigned at merge time, cancelling a change order wastes no revision letters.
 

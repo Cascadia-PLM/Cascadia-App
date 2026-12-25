@@ -11,10 +11,13 @@
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { Hono } from 'hono'
 import authRoutes from './auth'
+import { insertTestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { SessionManager } from '@/auth/session'
+import { users } from '@/db/schema'
 
 /** One `Set-Cookie` header as a browser reads it: the last Max-Age wins. */
 function readSetCookie(header: string) {
@@ -35,6 +38,11 @@ describe('Coming back from GitHub', () => {
   const testDb = new TestDatabase()
   const app = new Hono().route('/api/v1/auth', authRoutes)
 
+  /** Whom GitHub says is signing in. An administrator made the first one an account. */
+  const KNOWN = 'dev@example.com'
+  const STRANGER = 'stranger@example.com'
+  let comingBack = KNOWN
+
   beforeAll(async () => {
     vi.stubEnv('GITHUB_CLIENT_ID', 'id')
     vi.stubEnv('GITHUB_CLIENT_SECRET', 'secret')
@@ -48,13 +56,21 @@ describe('Coming back from GitHub', () => {
       return Promise.resolve(
         url.endsWith('/emails')
           ? Response.json([
-              { email: 'dev@example.com', primary: true, verified: true },
+              { email: comingBack, primary: true, verified: true },
             ])
-          : Response.json({ id: 42, login: 'dev', name: 'Dev', email: null }),
+          : Response.json({
+              // A GitHub account of their own each: a known id signs its
+              // account in whatever email comes with it.
+              id: comingBack === KNOWN ? 42 : 43,
+              login: 'dev',
+              name: 'Dev',
+              email: null,
+            }),
       )
     })
     await testDb.setup()
     await testDb.beginTransaction()
+    await insertTestUser(testDb.db, { email: KNOWN })
   })
 
   afterAll(async () => {
@@ -101,6 +117,27 @@ describe('Coming back from GitHub', () => {
     expect((await signIn(wanted)).location).toBe(wanted)
     for (const elsewhere of ['https://evil.example', '//evil.example']) {
       expect((await signIn(elsewhere)).location).toBe('/')
+    }
+  })
+
+  it('signs nobody in whom no administrator gave an account', async () => {
+    comingBack = STRANGER
+    try {
+      const { cookies, location } = await signIn('/parts')
+
+      expect(cookies.find(({ name }) => name === 'session')).toBeUndefined()
+      expect(new URL(location, 'http://here').pathname).toBe('/login')
+      expect(new URL(location, 'http://here').searchParams.get('error')).toBe(
+        'no_account',
+      )
+      expect(
+        await testDb.db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.email, STRANGER)),
+      ).toHaveLength(0)
+    } finally {
+      comingBack = KNOWN
     }
   })
 })

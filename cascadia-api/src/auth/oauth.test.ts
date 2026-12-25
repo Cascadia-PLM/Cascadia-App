@@ -14,7 +14,12 @@
  */
 
 import { afterEach, describe, expect, it } from 'vitest'
-import { getAllowedGoogleDomains, isGoogleAccountPermitted } from './oauth'
+import {
+  getAllowedGoogleDomains,
+  getOAuthSignupProviders,
+  isGoogleAccountPermitted,
+  isOAuthSignupAllowed,
+} from './oauth'
 
 describe('isGoogleAccountPermitted', () => {
   it('admits any account when no domains are configured', () => {
@@ -62,5 +67,30 @@ describe('getAllowedGoogleDomains', () => {
   it('splits on commas, trims, and lowercases', () => {
     process.env.GOOGLE_ALLOWED_DOMAINS = ' Example.com, example.org ,'
     expect(getAllowedGoogleDomains()).toEqual(['example.com', 'example.org'])
+  })
+})
+
+describe('getOAuthSignupProviders', () => {
+  const original = process.env.OAUTH_SIGNUP_PROVIDERS
+
+  afterEach(() => {
+    if (original === undefined) delete process.env.OAUTH_SIGNUP_PROVIDERS
+    else process.env.OAUTH_SIGNUP_PROVIDERS = original
+  })
+
+  it('names no provider when unset or blank, so no sign-in makes an account', () => {
+    delete process.env.OAUTH_SIGNUP_PROVIDERS
+    expect(getOAuthSignupProviders()).toEqual([])
+    expect(isOAuthSignupAllowed('github')).toBe(false)
+    expect(isOAuthSignupAllowed('google')).toBe(false)
+
+    process.env.OAUTH_SIGNUP_PROVIDERS = ' , '
+    expect(getOAuthSignupProviders()).toEqual([])
+  })
+
+  it('opens only the providers it names', () => {
+    process.env.OAUTH_SIGNUP_PROVIDERS = ' Google ,'
+    expect(isOAuthSignupAllowed('google')).toBe(true)
+    expect(isOAuthSignupAllowed('github')).toBe(false)
   })
 })

@@ -290,16 +290,26 @@ and secret is what enables it -- there is no separate on/off flag -- and each
 callback URL is derived from `BASE_URL` (`{BASE_URL}/api/v1/auth/callback/github`,
 `{BASE_URL}/api/v1/auth/callback/google`), so it has no variable of its own.
 
-| Variable                 | Description                                                                                   |
-| ------------------------ | --------------------------------------------------------------------------------------------- |
-| `GITHUB_CLIENT_ID`       | GitHub OAuth app client ID                                                                    |
-| `GITHUB_CLIENT_SECRET`   | GitHub OAuth app secret                                                                       |
-| `GOOGLE_CLIENT_ID`       | Google OAuth client ID                                                                        |
-| `GOOGLE_CLIENT_SECRET`   | Google OAuth client secret                                                                    |
-| `GOOGLE_ALLOWED_DOMAINS` | Comma-separated Google Workspace domains allowed to sign in. Unset admits any Google account. |
+| Variable                 | Description                                                                                         |
+| ------------------------ | --------------------------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`       | GitHub OAuth app client ID                                                                          |
+| `GITHUB_CLIENT_SECRET`   | GitHub OAuth app secret                                                                             |
+| `GOOGLE_CLIENT_ID`       | Google OAuth client ID                                                                              |
+| `GOOGLE_CLIENT_SECRET`   | Google OAuth client secret                                                                          |
+| `GOOGLE_ALLOWED_DOMAINS` | Comma-separated Google Workspace domains allowed to sign in. Unset admits any Google account.       |
+| `OAUTH_SIGNUP_PROVIDERS` | Providers whose first sign-in creates an account: `github`, `google`, comma-separated. Unset: none. |
 
 `GOOGLE_ALLOWED_DOMAINS` is matched against the `hd` claim Google asserts for the
 account, so personal accounts and consumer aliases at an allowed domain are refused.
+A provider signs in the people who already have an account: the one it signed
+in before, or one an administrator made under the verified email address the
+provider reports, exactly as it is written there. Anybody else is sent back to
+the login page. `OAUTH_SIGNUP_PROVIDERS` changes that for the providers it
+names: a first sign-in through one of them creates an account with the User
+role. Naming `github` gives an account to anyone with a GitHub account, so do
+it only where everybody who can reach the login page may come in; name `google`
+together with `GOOGLE_ALLOWED_DOMAINS`.
+
 Signing in with Azure AD is a roadmap item, not configuration: the `AZURE_*`
 variables below belong to the file vault.
 

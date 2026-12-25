@@ -26,6 +26,8 @@ const OAUTH_ERROR_MESSAGES: Record<string, string> = {
     'That account is not part of an organisation permitted to sign in here. Use your work Google account.',
   account_inactive:
     'Your account has been deactivated. Contact an administrator.',
+  no_account:
+    'There is no account for that email address here. Ask an administrator to create one, then sign in again.',
   oauth_failed: 'OAuth authentication failed. Please try again.',
 }
 

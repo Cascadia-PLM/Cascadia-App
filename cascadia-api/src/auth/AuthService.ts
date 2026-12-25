@@ -18,12 +18,23 @@ import {
   verifyPassword,
 } from '@/auth/password'
 import { SessionManager } from '@/auth/session'
+import { isOAuthSignupAllowed } from '@/auth/oauth'
 import {
   AccountLockedError,
   AuthenticationError,
   ValidationError,
 } from '@/errors'
 import { takeFirst } from '@/db/take-first'
+
+/**
+ * A provider vouched for somebody who has no account here, and this deployment
+ * does not let that provider create one (`OAUTH_SIGNUP_PROVIDERS`).
+ */
+export class OAuthAccountRequiredError extends AuthenticationError {
+  constructor() {
+    super('No account exists for this sign-in')
+  }
+}
 
 export interface LoginInput {
   username: string
@@ -310,7 +321,8 @@ export class AuthService {
   /**
    * Authenticate a user via OAuth provider.
    * Finds existing user by provider+providerId, or by email.
-   * Creates a new user if none exists.
+   * Creates a new user if none exists and the deployment lets this provider
+   * create accounts; otherwise refuses with `OAuthAccountRequiredError`.
    */
   static async loginWithOAuth(input: {
     provider: 'github' | 'google' | 'azure'
@@ -355,6 +367,17 @@ export class AuthService {
           .set({ provider, providerId })
           .where(eq(users.id, matchedByEmail.id))
       }
+    }
+
+    // Still nobody: the provider says who this is, not that they belong
+    // here. Only a deployment that asked for it lets that make an account.
+    if (!user && !isOAuthSignupAllowed(provider)) {
+      await db.insert(authEvents).values({
+        eventType: 'login_failed',
+        ipAddress,
+        metadata: { username: email, provider, reason: 'no_account' },
+      })
+      throw new OAuthAccountRequiredError()
     }
 
     // If still no user, create one

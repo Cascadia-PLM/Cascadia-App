@@ -131,12 +131,13 @@ Required for notification jobs in production. In development, emails are logged 
 
 ### OAuth providers (optional)
 
-Cascadia supports OAuth login via GitHub. It is optional -- local email/password authentication works without it.
+Cascadia supports OAuth login via GitHub and Google. It is optional -- local email/password authentication works without it. A provider signs in people who already have an account; it creates accounts only if `OAUTH_SIGNUP_PROVIDERS` names it -- see [OAuth Providers](../orchestration/configuration.md#oauth-providers-optional).
 
-| Variable               | Description                            |
-| ---------------------- | -------------------------------------- |
-| `GITHUB_CLIENT_ID`     | GitHub OAuth application client ID     |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth application client secret |
+| Variable                 | Description                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`       | GitHub OAuth application client ID                                                 |
+| `GITHUB_CLIENT_SECRET`   | GitHub OAuth application client secret                                             |
+| `OAUTH_SIGNUP_PROVIDERS` | Providers whose first sign-in creates an account (`github`, `google`). Unset: none |
 
 There is no separate redirect-URI variable: the callback URL is derived from `BASE_URL`.
 

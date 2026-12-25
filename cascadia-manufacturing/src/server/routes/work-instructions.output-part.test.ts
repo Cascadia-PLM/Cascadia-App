@@ -203,19 +203,22 @@ describe('work instruction output part', () => {
   })
 
   it('writes nothing when the output part is missing or not a part', async () => {
-    const before = await testDb.db
-      .select()
-      .from(items)
-      .where(eq(items.itemType, 'WorkInstruction'))
-
     expect((await createWorkInstruction(undefined)).status).toBe(400)
     expect((await createWorkInstruction(crypto.randomUUID())).status).toBe(404)
 
-    const after = await testDb.db
+    // Counted by who made them, not across the table: other suites commit
+    // and clear work instructions in the same database while this one runs,
+    // and `admin` is new for this test, so anything of theirs is from here.
+    const written = await testDb.db
       .select()
       .from(items)
-      .where(eq(items.itemType, 'WorkInstruction'))
-    expect(after).toHaveLength(before.length)
+      .where(
+        and(
+          eq(items.itemType, 'WorkInstruction'),
+          eq(items.createdBy, admin.id),
+        ),
+      )
+    expect(written).toHaveLength(0)
   })
 
   it('refuses a service-level create with no output part', async () => {

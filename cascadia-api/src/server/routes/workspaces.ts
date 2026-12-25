@@ -82,6 +82,20 @@ async function requireOwnedWorkspace(userId: string, branchId: string) {
   return branch
 }
 
+/**
+ * Converting or merging a workspace is a change-order write, and the route's
+ * tuple says so. Asked to delete the workspace afterwards as well, it does
+ * what `DELETE /workspaces/:id` does, and a key needs for it what it needs
+ * there. Asked before anything is written, so a refusal leaves no change
+ * order behind.
+ */
+async function requireKeyScopeToDelete(
+  request: Request,
+  deleteWorkspace: boolean,
+) {
+  if (deleteWorkspace) await requireKeyScope(request, 'designs', 'update')
+}
+
 // GET /api/workspaces
 app.get(
   '/',
@@ -188,7 +202,10 @@ app.delete(
           request: { params: z.object({ id: z.string().uuid() }) },
         },
       },
-      async ({ params, user }) => {
+      async ({ params, request, user }) => {
+        // Owning the workspace says whose it is. A key that may only read
+        // has not been given the right to throw its drafts away.
+        await requireKeyScope(request, 'designs', 'update')
         await requireOwnedWorkspace(user.id, params.id)
         await BranchService.deleteWorkspaceBranch(params.id, user.id)
 
@@ -285,7 +302,8 @@ app.delete(
           },
         },
       },
-      async ({ params, user }) => {
+      async ({ params, request, user }) => {
+        await requireKeyScope(request, 'designs', 'update')
         await requireOwnedWorkspace(user.id, params.id)
         await BranchService.removeWorkspaceItem(
           params.id,
@@ -322,8 +340,10 @@ function convertToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
       async ({
         body: { ecoTitle, ecoDescription, changeType, deleteWorkspace },
         params,
+        request,
         user,
       }) => {
+        await requireKeyScopeToDelete(request, deleteWorkspace)
         const workspace = await requireOwnedWorkspace(user.id, params.id)
 
         // Refuse before creating the ECO, not after
@@ -414,8 +434,10 @@ function mergeToChangeOrderHandler(options: { deprecated?: boolean } = {}) {
       async ({
         body: { ecoId: changeOrderId, deleteWorkspace },
         params,
+        request,
         user,
       }) => {
+        await requireKeyScopeToDelete(request, deleteWorkspace)
         const workspace = await requireOwnedWorkspace(user.id, params.id)
         // The change order is named in the body, so nothing has judged it yet
         await requireChangeOrderAccess(user.id, changeOrderId)

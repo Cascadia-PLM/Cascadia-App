@@ -29,7 +29,8 @@ import {
   expect,
   it,
 } from 'vitest'
-import { resolveChatScope } from './chat-scope'
+import { chatToolContext, resolveChatScope } from './chat-scope'
+import { toolRegistry } from './tools/registry'
 import { sessionService } from './SessionService'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
@@ -189,5 +190,42 @@ describe('resolveChatScope — AI chat program isolation', () => {
         sessionService,
       ),
     ).rejects.toBeInstanceOf(PermissionDeniedError)
+  })
+
+  describe('the tools of a turn made with an API key', () => {
+    // The chat route accepts a key like any other route, and its tools are
+    // where the reading and writing happens. The member's role holds
+    // `programs:read`, so a refusal below can only be the key's scope.
+    const searchPrograms = () =>
+      toolRegistry.find((entry) => entry.name === 'search_programs')!
+
+    const turnWith = async (keyScope: Record<string, Array<string>> | null) =>
+      chatToolContext({
+        userId: member.id,
+        keyScope,
+        session: await sessionService.createSession(member.id, programId),
+        mode: 'chat',
+      })
+
+    it('are held to the scope of the key', async () => {
+      // The same call, by the same person, as the two below that go through:
+      // only the scope differs. (The tool wrapper refuses with a plain Error,
+      // so there is no class to name here.)
+      await expect(
+        searchPrograms().invoke({}, await turnWith({ parts: ['read'] })),
+      ).rejects.toThrow()
+    })
+
+    it('do what the key was given', async () => {
+      await expect(
+        searchPrograms().invoke({}, await turnWith({ programs: ['read'] })),
+      ).resolves.toBeDefined()
+    })
+
+    it('do all the person may when there is no key, or it has no scope', async () => {
+      await expect(
+        searchPrograms().invoke({}, await turnWith(null)),
+      ).resolves.toBeDefined()
+    })
   })
 })

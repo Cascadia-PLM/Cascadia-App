@@ -563,8 +563,9 @@ instance level by `requireItemAccess`.
 
 These tuples are checked in the tool wrapper, which is the only RBAC gate on
 this path: the services below it do not re-check. The wrapper also intersects
-an API key's scope with the user's role permissions, so an MCP key can narrow
-what a tool reaches but never widen it. RBAC is type-level only — the
+an API key's scope with the user's role permissions, so a key can narrow what a
+tool reaches but never widen it — over MCP, and on `POST /api/v1/ai/chat`
+when a key makes the request. RBAC is type-level only — the
 instance-level program and design boundaries are drawn inside each handler.
 
 ---

@@ -370,10 +370,10 @@ describe('design-engine routes — access', () => {
   const SESSIONS = '/api/v1/design-engine/sessions'
 
   function createSession(
-    user: TestUser,
+    who: TestUser | { apiKey: string },
     body: { designId?: string; programId?: string } = {},
   ) {
-    return send(user, 'POST', SESSIONS, {
+    return send(who, 'POST', SESSIONS, {
       description: 'A bracket',
       programId: homeId,
       ...body,
@@ -949,6 +949,135 @@ describe('design-engine routes — access', () => {
       await expectMaterialized(
         await materialize({ apiKey: rawKey }, intoExisting),
       )
+    })
+  })
+
+  // --- a key drawn narrower than its owner -----------------------------------
+
+  describe('what an API key needs to start or steer a session', () => {
+    // No role permission is asked for these: being in the program, and the
+    // session being one's own, is what admits a person. A key's scope says
+    // neither, so it has to be asked for itself.
+    const keyOf = async (user: TestUser, permissions: Permissions) => ({
+      apiKey: (
+        await ApiKeyService.create(user.id, { name: 'a key', permissions })
+      ).rawKey,
+    })
+    const sessionsOf = (user: TestUser) =>
+      testDb.db
+        .select({ id: designSessions.id })
+        .from(designSessions)
+        .where(eq(designSessions.userId, user.id))
+
+    type Who = Parameters<typeof send>[0]
+    const STEERING: Record<
+      string,
+      (who: Who, sessionId: string) => Promise<Response>
+    > = {
+      'change it': (who, id) =>
+        send(who, 'PATCH', `${SESSIONS}/${id}`, { description: 'By key' }),
+      'fork it': (who, id) => send(who, 'POST', `${SESSIONS}/${id}/fork`, {}),
+      'derive a variant of it': (who, id) =>
+        send(who, 'POST', `${SESSIONS}/${id}/variant`, {
+          changeBrief: 'Twice as long',
+        }),
+      // Nothing is sent to a model: without a part named, the action is
+      // refused as invalid, after everything that decides who may ask.
+      'run the engine on it': (who, id) =>
+        send(who, 'POST', `${SESSIONS}/${id}/stream`, {
+          action: 'regenerate_part',
+        }),
+    }
+
+    it('starts none with a key drawn to read only', async () => {
+      const user = await memberWith()
+      const narrow = await keyOf(user, engineerWithout('parts:create'))
+
+      expect((await createSession(narrow)).status).toBe(403)
+      expect(await sessionsOf(user)).toHaveLength(0)
+
+      await sessionIdOf(await createSession(await keyOf(user, ENGINEER)))
+      expect(await sessionsOf(user)).toHaveLength(1)
+    })
+
+    it.each(Object.keys(STEERING))(
+      'does not %s with a key drawn to read only',
+      async (act) => {
+        const user = await memberWith()
+        const sessionId = await openSession(user)
+        const before = await DesignSessionService.getById(sessionId)
+
+        const refused = await STEERING[act]!(
+          await keyOf(user, engineerWithout('parts:create')),
+          sessionId,
+        )
+
+        expect(refused.status).toBe(403)
+        expect(await sessionsOf(user)).toHaveLength(1)
+        expect(
+          (await DesignSessionService.getById(sessionId))?.artifacts,
+        ).toEqual(before?.artifacts)
+
+        // The same request with a key that was given it is not refused for
+        // want of a permission, whatever else it comes to.
+        const admitted = await STEERING[act]!(
+          await keyOf(user, ENGINEER),
+          sessionId,
+        )
+        expect(admitted.status).not.toBe(403)
+      },
+    )
+  })
+
+  describe('what a materialized session generates onto its parts', () => {
+    // Its files go onto the parts it made, which is an edit of those parts.
+    const regenerate = (who: Parameters<typeof send>[0], sessionId: string) =>
+      send(who, 'POST', `${SESSIONS}/${sessionId}/stream`, {
+        action: 'regenerate_part',
+      })
+
+    async function materializedSession(user: TestUser): Promise<string> {
+      const sessionId = await openSession(user, await createDesign(homeId))
+      await expectMaterialized(
+        await writeAndMaterialize(user, sessionId, { root: newPart('asm') }),
+      )
+      return sessionId
+    }
+
+    it('takes parts:update of the role', async () => {
+      const without = await memberWith(engineerWithout('parts:update'))
+      expect(
+        (await regenerate(without, await materializedSession(without))).status,
+      ).toBe(403)
+
+      // Past the gate, the request is turned down only for naming no part.
+      const engineer = await memberWith()
+      expect(
+        (await regenerate(engineer, await materializedSession(engineer)))
+          .status,
+      ).toBe(400)
+    })
+
+    it("takes parts:update of an API key's scope", async () => {
+      const user = await memberWith()
+      const sessionId = await materializedSession(user)
+      const keyWith = async (permissions: Permissions) => ({
+        apiKey: (
+          await ApiKeyService.create(user.id, { name: 'a key', permissions })
+        ).rawKey,
+      })
+
+      expect(
+        (
+          await regenerate(
+            await keyWith(engineerWithout('parts:update')),
+            sessionId,
+          )
+        ).status,
+      ).toBe(403)
+      expect(
+        (await regenerate(await keyWith(ENGINEER), sessionId)).status,
+      ).toBe(400)
     })
   })
 

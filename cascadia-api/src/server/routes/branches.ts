@@ -13,6 +13,7 @@ import {
   requireBranchAccess,
   requireDesignManageAuthority,
 } from '@/auth/access'
+import { requireKeyScope } from '@/auth/server'
 import { apiHandler, parseQuery } from '@/api/handler'
 import { itemListSchema } from '@/api/schemas'
 
@@ -57,7 +58,11 @@ app.put(
         // `if (design.programId)` with no else, so on a design carrying no
         // program it fell through and any authenticated caller could archive a
         // branch — discarding the in-flight work on it.
-        access: async ({ params, user }) => {
+        //
+        // That authority is the person's. A key is asked separately, and
+        // first: one drawn narrower than its owner locks and archives nothing.
+        access: async ({ params, request, user }) => {
+          await requireKeyScope(request, 'designs', 'update')
           const branch = await BranchService.getById(params.id)
           if (!branch) throw new NotFoundError('Branch', params.id)
           await requireDesignManageAuthority(user.id, branch.designId, 'update')

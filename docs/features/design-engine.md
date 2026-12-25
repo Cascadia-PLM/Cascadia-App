@@ -275,6 +275,8 @@ The `MaterializationPreview` component renders the plan as a "What will happen" 
 - Every existing item the BOM names is one they may open, and so is everything beneath an assembly that is pulled in from another design.
 - `parts:create` for the parts; `parts:update` when lines are added to an assembly that already exists; `requirements:create` and `work_instructions:create` when the session creates those; `change_orders:create` and the program's _Create change orders_ right for the ECO; the program's _Manage Designs_ right for a new design. An API key's scope has to cover them too.
 
+Before that, a session writes nothing into PLM, and a person needs no role permission to start or steer one: being in the program, and the session being theirs, is enough. An API key is asked more, because its scope says neither: `parts:create` to start, change, fork or run a session. And once a session is materialized, what it generates goes onto the parts it made, so running it then takes `parts:update` — of the role and of a key — as generating CAD from a part's own page does.
+
 **Execution** (on user confirmation): `MaterializationService.execute()` re-derives the plan, then:
 
 1. Creates the target Design if the session has none (mode `create_design`)

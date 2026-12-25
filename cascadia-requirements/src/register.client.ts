@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ClipboardList, FlaskConical, ListChecks } from 'lucide-react'
-import { requirementsNav_i18n_namespace } from './register.client.i18n'
+import { requirementsNav_i18n_namespace } from '@/requirements/nav.i18n'
 import { RequirementsTab } from '@/components/designs/RequirementsTab'
 import { GapAnalysisAction } from '@/components/gaps/GapAnalysisAction'
 import {

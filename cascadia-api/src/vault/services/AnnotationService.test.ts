@@ -33,6 +33,7 @@ import { itemVersions, programs, vaultFiles } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import {
   ItemCheckoutRequiredError,
+  NotFoundError,
   PermissionDeniedError,
   ResourceLockedError,
 } from '@/errors'
@@ -250,6 +251,7 @@ describe('AnnotationService', () => {
 
     await expect(
       AnnotationService.update(
+        file.id,
         annotation.id,
         { contents: 'Looks fine' },
         bystander.id,
@@ -282,8 +284,55 @@ describe('AnnotationService', () => {
       bystander.id,
     )
 
-    await AnnotationService.delete(annotation.id, bystander.id)
+    await AnnotationService.delete(file.id, annotation.id, bystander.id)
     expect(await AnnotationService.list(file.id)).toHaveLength(0)
+  })
+
+  it('is reached only as markup of its own file', async () => {
+    // The route decides who may write by the file in its path. Markup named
+    // together with some other file must not be found, or that decision is
+    // made about the wrong file.
+    const { document, file } = await createDocumentWithFile()
+    await CheckoutService.checkout(
+      { itemMasterId: document.masterId, branchId: changeOrderBranchId },
+      owner.id,
+    )
+    const annotation = await AnnotationService.create(
+      file.id,
+      highlight,
+      owner.id,
+    )
+    const otherFile = takeFirst(
+      await testDb.db
+        .insert(vaultFiles)
+        .values({
+          itemId: document.id,
+          fileName: 'other.pdf',
+          originalFileName: 'other.pdf',
+          fileSize: 1024,
+          mimeType: 'application/pdf',
+          fileHash: 'b'.repeat(64),
+          storagePath: `${document.masterId}/A/other.pdf`,
+          uploadedBy: owner.id,
+        })
+        .returning(),
+    )
+
+    await expect(
+      AnnotationService.update(
+        otherFile.id,
+        annotation.id,
+        { contents: 'Through another file' },
+        owner.id,
+      ),
+    ).rejects.toThrow(NotFoundError)
+    await expect(
+      AnnotationService.delete(otherFile.id, annotation.id, owner.id),
+    ).rejects.toThrow(NotFoundError)
+
+    const [unchanged] = await AnnotationService.list(file.id)
+    expect(unchanged?.id).toBe(annotation.id)
+    expect(unchanged?.contents).toBeNull()
   })
 
   it('counts markup per file for the file list badge', async () => {

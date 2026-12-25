@@ -927,6 +927,7 @@ app.patch(
       async ({ body: input, params, user }) => {
         return {
           annotation: await AnnotationService.update(
+            params.fileId,
             params.annotationId,
             input,
             user.id,
@@ -958,7 +959,11 @@ app.delete(
         },
       },
       async ({ params, user }) => {
-        await AnnotationService.delete(params.annotationId, user.id)
+        await AnnotationService.delete(
+          params.fileId,
+          params.annotationId,
+          user.id,
+        )
         return { deleted: true }
       },
     ),

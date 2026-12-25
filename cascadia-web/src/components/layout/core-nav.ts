@@ -10,7 +10,8 @@ import {
   HardDrive,
   Package,
 } from 'lucide-react'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { coreNav_i18n_namespace } from './core-nav.i18n'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 
 /**
  * The item groups core ships. Imported once, for its side effect, by the
@@ -22,30 +23,49 @@ import { registerNavGroup } from '@/ui/nav-registry'
  */
 registerNavGroup({
   id: 'plm',
-  label: 'PLM',
+  label: navLabel(coreNav_i18n_namespace, 'group'),
   order: 10,
   items: [
     {
       to: '/change-orders',
-      label: 'Change Orders',
+      label: navLabel(coreNav_i18n_namespace, 'changeOrders'),
       icon: GitBranch,
       testId: 'nav-change-orders',
     },
-    { to: '/parts', label: 'Parts', icon: Package, testId: 'nav-parts' },
-    { to: '/software', label: 'Software', icon: Cpu, testId: 'nav-software' },
+    {
+      to: '/parts',
+      label: navLabel(coreNav_i18n_namespace, 'parts'),
+      icon: Package,
+      testId: 'nav-parts',
+    },
+    {
+      to: '/software',
+      label: navLabel(coreNav_i18n_namespace, 'software'),
+      icon: Cpu,
+      testId: 'nav-software',
+    },
     {
       to: '/documents',
-      label: 'Documents',
+      label: navLabel(coreNav_i18n_namespace, 'documents'),
       icon: FileText,
       testId: 'nav-documents',
     },
-    { to: '/files', label: 'Files', icon: HardDrive, testId: 'nav-files' },
+    {
+      to: '/files',
+      label: navLabel(coreNav_i18n_namespace, 'files'),
+      icon: HardDrive,
+      testId: 'nav-files',
+    },
     {
       to: '/issues',
-      label: 'Issues',
+      label: navLabel(coreNav_i18n_namespace, 'issues'),
       icon: AlertTriangle,
       testId: 'nav-issues',
     },
-    { to: '/tasks', label: 'Tasks', icon: CheckSquare },
+    {
+      to: '/tasks',
+      label: navLabel(coreNav_i18n_namespace, 'tasks'),
+      icon: CheckSquare,
+    },
   ],
 })

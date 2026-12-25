@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Sparkles } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { designSessionsNav_i18n_namespace } from './DesignSessionsNavItem.i18n'
 import { NavSubItem } from '@/components/layout/NavSubItem'
 
 /**
@@ -15,11 +17,12 @@ export function DesignSessionsNavItem({
 }: {
   onNavClick: () => void
 }) {
+  const { t } = useTranslation(designSessionsNav_i18n_namespace)
   return (
     <NavSubItem
       to="/designs/collaborative"
       icon={Sparkles}
-      label="Design Sessions"
+      label={t('designSessions')}
       onClick={onNavClick}
       activeOptions={{ exact: true }}
       testId="nav-design-sessions"

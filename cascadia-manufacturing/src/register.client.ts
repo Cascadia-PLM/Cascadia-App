@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ClipboardCheck, Hammer, PackageCheck, Wrench } from 'lucide-react'
+import { manufacturingNav_i18n_namespace } from '@/manufacturing/nav.i18n'
 import {
   CreateMbomFromConfigurationAction,
   ReleaseToManufacturingAction,
@@ -17,7 +18,7 @@ import {
   defineManufacturing,
 } from '@/manufacturing/definitions'
 import { registerManufacturingResources } from '@/query/manufacturing-resources'
-import { registerNavGroup } from '@/ui/nav-registry'
+import { navLabel, registerNavGroup } from '@/ui/nav-registry'
 import { registerPartTab } from '@/ui/part-tabs'
 import { registerSetupStep } from '@/ui/setup-steps'
 import { registerSlot } from '@/ui/slot-registry'
@@ -46,30 +47,35 @@ export function registerManufacturingClient(): void {
   registerManufacturingResources()
   registerNavGroup({
     id: MANUFACTURING_MODULE,
-    label: 'Manufacturing',
+    label: navLabel(manufacturingNav_i18n_namespace, 'group'),
     // After System Architecture (25).
     order: 30,
     module: MANUFACTURING_MODULE,
     items: [
       {
         to: '/work-orders',
-        label: 'Work Orders',
+        label: navLabel(manufacturingNav_i18n_namespace, 'workOrders'),
         icon: Wrench,
         testId: 'nav-work-orders',
       },
       {
         to: '/work-instructions',
-        label: 'Work Instructions',
+        label: navLabel(manufacturingNav_i18n_namespace, 'workInstructions'),
         icon: ClipboardCheck,
         testId: 'nav-work-instructions',
       },
       {
         to: '/physical-parts',
-        label: 'Physical Parts',
+        label: navLabel(manufacturingNav_i18n_namespace, 'physicalParts'),
         icon: PackageCheck,
         testId: 'nav-physical-parts',
       },
-      { to: '/tools', label: 'Tools', icon: Hammer, testId: 'nav-tools' },
+      {
+        to: '/tools',
+        label: navLabel(manufacturingNav_i18n_namespace, 'tools'),
+        icon: Hammer,
+        testId: 'nav-tools',
+      },
     ],
   })
   registerPartTab({

@@ -2,12 +2,15 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Moon, Sun } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { themeToggle_i18n_namespace } from './ThemeToggle.i18n'
 import type { ThemeToggleProps } from './types'
 import { useTheme } from '@/theme'
 import { cn } from '@/utils'
 
 export function ThemeToggle({ className }: ThemeToggleProps) {
   const { theme, toggleTheme } = useTheme()
+  const { t } = useTranslation(themeToggle_i18n_namespace)
 
   return (
     <button
@@ -16,8 +19,8 @@ export function ThemeToggle({ className }: ThemeToggleProps) {
         'p-1.5 hover:bg-surface-muted rounded-lg transition-colors',
         className,
       )}
-      aria-label="Toggle theme"
-      title={`Switch to ${theme === 'light' ? 'dark' : 'light'} mode`}
+      aria-label={t('toggleTheme')}
+      title={theme === 'light' ? t('switchToDark') : t('switchToLight')}
     >
       {theme === 'light' ? (
         <Moon size={18} className="text-fg-secondary" />

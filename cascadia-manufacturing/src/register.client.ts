@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ClipboardCheck, Hammer, PackageCheck, Wrench } from 'lucide-react'
-import { manufacturingNav_i18n_namespace } from './register.client.i18n'
+import { manufacturingNav_i18n_namespace } from '@/manufacturing/nav.i18n'
 import {
   CreateMbomFromConfigurationAction,
   ReleaseToManufacturingAction,

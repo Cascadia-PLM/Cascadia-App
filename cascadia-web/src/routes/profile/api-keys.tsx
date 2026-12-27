@@ -3,7 +3,9 @@
 
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, KeyRound } from 'lucide-react'
+import { profile_i18n_namespace } from './profile.i18n'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -34,6 +36,7 @@ export const Route = createFileRoute('/profile/api-keys')({
  * point: issuing a key for your own integrations should not require an admin.
  */
 function MyApiKeysPage() {
+  const { t } = useTranslation(profile_i18n_namespace)
   const { data, isPending, error } = useQuery(myApiKeysQuery())
 
   const keys = data?.apiKeys ?? []
@@ -47,15 +50,14 @@ function MyApiKeysPage() {
           className="inline-flex items-center gap-1 text-sm text-fg-secondary hover:underline"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to profile
+          {t('backToProfile')}
         </Link>
         <div className="flex items-center gap-3 mt-3">
           <KeyRound className="w-5 h-5 text-fg-secondary" />
           <div>
-            <h1 className="text-xl font-semibold text-fg">API Keys</h1>
+            <h1 className="text-xl font-semibold text-fg">{t('apiKeys')}</h1>
             <p className="text-sm text-fg-muted mt-0.5">
-              Credentials for headless clients that act as you — CI jobs, CAD
-              connectors, and MCP — and the apps you have signed in from.
+              {t('apiKeysSubtitle')}
             </p>
           </div>
         </div>
@@ -64,17 +66,19 @@ function MyApiKeysPage() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2">
-            <CardTitle>Your keys</CardTitle>
-            <Badge variant="secondary">{activeCount} active</Badge>
+            <CardTitle>{t('yourKeys')}</CardTitle>
+            <Badge variant="secondary">
+              {t('activeCount', { count: activeCount })}
+            </Badge>
           </div>
           <CardDescription>
-            A key can only ever do less than you can, never more. Scope each one
-            to what its client actually needs — if it leaks, the scope is the
-            blast radius.
+            {t('keysScopeDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent>
-          {isPending && <p className="text-sm text-fg-muted">Loading keys…</p>}
+          {isPending && (
+            <p className="text-sm text-fg-muted">{t('loadingKeys')}</p>
+          )}
           {error && (
             <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
               {error.message}
@@ -93,9 +97,9 @@ function MyApiKeysPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Using a key</CardTitle>
+          <CardTitle>{t('usingAKey')}</CardTitle>
           <CardDescription>
-            Send it as a bearer token on any <code>/api/v1</code> request.
+            {t('usingAKeyDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -104,8 +108,7 @@ function MyApiKeysPage() {
   ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/programs`}
           </pre>
           <p className="text-xs text-fg-muted mt-3">
-            The same key authenticates the MCP endpoint at <code>/api/mcp</code>
-            .
+            {t('mcpHint')}
           </p>
         </CardContent>
       </Card>

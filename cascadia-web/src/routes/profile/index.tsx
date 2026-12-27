@@ -3,7 +3,9 @@
 
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { KeyRound, LockKeyhole, Mail, User } from 'lucide-react'
+import { profile_i18n_namespace } from './profile.i18n'
 import type { FormEvent } from 'react'
 import { PageContainer } from '@/components/layout'
 import {
@@ -33,6 +35,7 @@ export const Route = createFileRoute('/profile/')({
 })
 
 function ProfilePage() {
+  const { t } = useTranslation(profile_i18n_namespace)
   const { user } = Route.useRouteContext()
 
   // Generate initials from name or email
@@ -52,17 +55,17 @@ function ProfilePage() {
     <PageContainer maxWidth="wide">
       {/* Header */}
       <div>
-        <h1 className="text-xl font-semibold text-fg">Profile</h1>
+        <h1 className="text-xl font-semibold text-fg">{t('profile')}</h1>
         <p className="text-sm text-fg-muted mt-0.5">
-          Manage your account information
+          {t('profileSubtitle')}
         </p>
       </div>
 
       {/* Profile Card */}
       <Card>
         <CardHeader>
-          <CardTitle>Account Information</CardTitle>
-          <CardDescription>Your personal details</CardDescription>
+          <CardTitle>{t('accountInformation')}</CardTitle>
+          <CardDescription>{t('personalDetails')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Avatar */}
@@ -72,7 +75,7 @@ function ProfilePage() {
             </div>
             <div>
               <h3 className="text-lg font-semibold text-fg">
-                {user.name || 'User'}
+                {user.name || t('user')}
               </h3>
               <p className="text-sm text-fg-secondary">{user.email}</p>
             </div>
@@ -84,9 +87,9 @@ function ProfilePage() {
               <User className="w-5 h-5 text-fg-subtle mt-0.5" />
               <div className="flex-1">
                 <label className="text-sm font-medium text-fg-secondary">
-                  Name
+                  {t('name')}
                 </label>
-                <p className="text-fg">{user.name || 'Not set'}</p>
+                <p className="text-fg">{user.name || t('notSet')}</p>
               </div>
             </div>
 
@@ -94,7 +97,7 @@ function ProfilePage() {
               <Mail className="w-5 h-5 text-fg-subtle mt-0.5" />
               <div className="flex-1">
                 <label className="text-sm font-medium text-fg-secondary">
-                  Email
+                  {t('email')}
                 </label>
                 <p className="text-fg">{user.email}</p>
               </div>
@@ -104,7 +107,7 @@ function ProfilePage() {
           {/* Coming Soon Notice */}
           <div className="pt-6 border-t border-border-strong">
             <p className="text-sm text-fg-secondary text-center py-4">
-              Profile detail editing and additional settings coming soon
+              {t('editingComingSoon')}
             </p>
           </div>
         </CardContent>
@@ -117,24 +120,21 @@ function ProfilePage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>API Keys</CardTitle>
+            <CardTitle>{t('apiKeys')}</CardTitle>
           </div>
           <CardDescription>
-            Credentials for headless clients that act as you
+            {t('apiKeysDescription')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <p className="text-sm text-fg-secondary">
-              Issue keys for CI jobs, CAD connectors, and MCP; scope each one to
-              the permissions and roles its client actually needs, and review
-              where it has been used. Apps you connected by signing in, such as
-              Claude, are listed there too.
+              {t('apiKeysLongDescription')}
             </p>
             <Link to="/profile/api-keys">
               <Button>
                 <KeyRound className="w-4 h-4 mr-2" />
-                Manage API Keys
+                {t('manageApiKeys')}
               </Button>
             </Link>
           </div>
@@ -145,6 +145,7 @@ function ProfilePage() {
 }
 
 function PasswordChangeCard() {
+  const { t } = useTranslation(profile_i18n_namespace)
   const [currentPassword, setCurrentPassword] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -158,17 +159,17 @@ function PasswordChangeCard() {
     setSuccess(null)
 
     if (password.length < 8) {
-      setError('New password must be at least 8 characters')
+      setError(t('passwordTooShort'))
       return
     }
 
     if (password.length > 128) {
-      setError('New password must not exceed 128 characters')
+      setError(t('passwordTooLong'))
       return
     }
 
     if (password !== confirmPassword) {
-      setError('New passwords do not match')
+      setError(t('passwordsDoNotMatch'))
       return
     }
 
@@ -183,12 +184,12 @@ function PasswordChangeCard() {
       setCurrentPassword('')
       setPassword('')
       setConfirmPassword('')
-      setSuccess('Password changed. Your other sessions have been signed out.')
+      setSuccess(t('passwordChanged'))
     } catch (changeError) {
       setError(
         changeError instanceof Error
           ? changeError.message
-          : 'Failed to change password',
+          : t('passwordChangeFailed'),
       )
     } finally {
       setIsSubmitting(false)
@@ -200,16 +201,16 @@ function PasswordChangeCard() {
       <CardHeader>
         <div className="flex items-center gap-2">
           <LockKeyhole className="w-5 h-5 text-fg-secondary" />
-          <CardTitle>Change Password</CardTitle>
+          <CardTitle>{t('changePassword')}</CardTitle>
         </div>
         <CardDescription>
-          Verify your current password before choosing a new one
+          {t('changePasswordDescription')}
         </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
           <div className="space-y-2">
-            <Label htmlFor="current-password">Current Password</Label>
+            <Label htmlFor="current-password">{t('currentPassword')}</Label>
             <Input
               id="current-password"
               type="password"
@@ -221,7 +222,7 @@ function PasswordChangeCard() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="new-password">New Password</Label>
+            <Label htmlFor="new-password">{t('newPassword')}</Label>
             <Input
               id="new-password"
               type="password"
@@ -232,11 +233,11 @@ function PasswordChangeCard() {
               maxLength={128}
               required
             />
-            <p className="text-xs text-fg-muted">8 to 128 characters</p>
+            <p className="text-xs text-fg-muted">{t('passwordLength')}</p>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="confirm-new-password">Confirm New Password</Label>
+            <Label htmlFor="confirm-new-password">{t('confirmNewPassword')}</Label>
             <Input
               id="confirm-new-password"
               type="password"
@@ -253,7 +254,7 @@ function PasswordChangeCard() {
           {success && <p className="text-sm text-success-fg">{success}</p>}
 
           <Button type="submit" disabled={isSubmitting}>
-            {isSubmitting ? 'Changing...' : 'Change Password'}
+            {isSubmitting ? t('changing') : t('changePassword')}
           </Button>
         </form>
       </CardContent>

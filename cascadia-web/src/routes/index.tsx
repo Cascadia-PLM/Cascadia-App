@@ -4,6 +4,7 @@
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowRight,
   Box,
@@ -29,6 +30,7 @@ import {
   itemCollectionQuery,
 } from '@/query'
 import { DashboardCharts } from '@/components/dashboard'
+import { dashboard_i18n_namespace } from '@/components/dashboard/dashboard.i18n'
 import { StateBadge } from '@/components/items/StateBadge'
 
 const recentPartsQuery = () =>
@@ -50,6 +52,7 @@ export const Route = createFileRoute('/')({
 })
 
 function DashboardPage() {
+  const { t } = useTranslation(dashboard_i18n_namespace)
   const { data: parts = [] } = useQuery(recentPartsQuery())
   const { data: stats } = useQuery(dashboardStatsQuery())
   const { data: chartData } = useQuery(dashboardChartsQuery())
@@ -71,32 +74,32 @@ function DashboardPage() {
 
   const dashboardCards = [
     {
-      title: 'Parts',
-      description: 'Manage your parts library',
+      title: t('parts'),
+      description: t('partsDescription'),
       icon: <Package className="h-4 w-4" />,
       listHref: '/parts',
       createHref: '/parts/new',
       count: stats?.parts ?? 0,
     },
     {
-      title: 'Designs',
-      description: 'Engineering designs',
+      title: t('designs'),
+      description: t('designsDescription'),
       icon: <Box className="h-4 w-4" />,
       listHref: '/designs',
       createHref: '/designs/new',
       count: stats?.designs ?? 0,
     },
     {
-      title: 'Programs',
-      description: 'Program management',
+      title: t('programs'),
+      description: t('programsDescription'),
       icon: <Briefcase className="h-4 w-4" />,
       listHref: '/programs',
       createHref: '/programs/new',
       count: stats?.programs ?? 0,
     },
     {
-      title: 'Change Orders',
-      description: 'Engineering changes',
+      title: t('changeOrders'),
+      description: t('changeOrdersDescription'),
       icon: <GitBranch className="h-4 w-4" />,
       listHref: '/change-orders',
       createHref: '/change-orders/new',
@@ -106,7 +109,7 @@ function DashboardPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Dashboard" />
+      <PageHeader title={t('dashboard')} />
 
       {/* Dashboard Cards */}
       <div
@@ -132,7 +135,7 @@ function DashboardPage() {
                 <Link to={card.createHref}>
                   <Button variant="outline" size="sm">
                     <Plus className="h-3.5 w-3.5 mr-1" />
-                    New
+                    {t('new')}
                   </Button>
                 </Link>
               </div>
@@ -155,12 +158,12 @@ function DashboardPage() {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>Recent Parts</CardTitle>
-              <CardDescription>Latest created parts</CardDescription>
+              <CardTitle>{t('recentParts')}</CardTitle>
+              <CardDescription>{t('recentPartsDescription')}</CardDescription>
             </div>
             <Link to="/parts">
               <Button variant="ghost" size="sm">
-                View All
+                {t('viewAll')}
                 <ArrowRight className="w-4 h-4 ml-2" />
               </Button>
             </Link>
@@ -170,11 +173,11 @@ function DashboardPage() {
           {recentParts.length === 0 ? (
             <div className="text-center py-8">
               <Package className="w-12 h-12 mx-auto text-fg-subtle mb-4" />
-              <p className="text-fg-secondary mb-4">No parts yet</p>
+              <p className="text-fg-secondary mb-4">{t('noPartsYet')}</p>
               <Link to="/parts">
                 <Button>
                   <Plus className="w-4 h-4 mr-2" />
-                  Create First Part
+                  {t('createFirstPart')}
                 </Button>
               </Link>
             </div>

@@ -29,7 +29,7 @@ const messages = {
     apiKeys: 'API Keys',
     jobs: 'Jobs',
     domainEvents: 'Domain Events',
-    webhooks: 'Webhook',
+    webhooks: 'Webhooks',
     aiAssistant: 'AI Assistant',
   },
   'zh-CN': {

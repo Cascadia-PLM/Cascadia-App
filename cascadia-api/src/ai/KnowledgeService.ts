@@ -623,19 +623,6 @@ ${lines.join('\n')}
 - When the user creates or searches without naming a design or program, default to this page's.
 - The page can change between messages. This block is the current one; an earlier turn may have been about a different page.`
   }
-
-  /**
-   * Get a concise summary of available item types for quick reference
-   */
-  async getItemTypesSummary(): Promise<string> {
-    await ItemTypeRegistry.initialize()
-
-    const itemTypes = ItemTypeRegistry.getAllTypes()
-
-    return itemTypes
-      .map((type) => `${type.label} (${type.name}): ${type.pluralLabel}`)
-      .join('\n')
-  }
 }
 
 // Export singleton instance

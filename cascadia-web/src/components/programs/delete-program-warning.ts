@@ -6,6 +6,10 @@
  * program that still holds some can be deleted by an administrator only, and
  * leaves them in no program, where every user can open them.
  */
+import { i18n } from '@/i18n'
+import { deleteProgramWarning_i18n_namespace } from './delete-program-warning.i18n'
+
 export function deleteProgramWarning(code: string): string {
-  return `Delete ${code}? This cannot be undone. If it still has designs, move them to another program first: they are not deleted with it. Only an administrator can delete a program that still has designs, and every user can then open those designs.`
+  const t = i18n.getFixedT(null, deleteProgramWarning_i18n_namespace)
+  return t('warning', { code })
 }

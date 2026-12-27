@@ -12,8 +12,10 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
+import { useTranslation } from 'react-i18next'
 import { AlertCircle, Loader2 } from 'lucide-react'
 import { DesignHeaderNode } from './DesignHeaderNode'
+import { programHistory_i18n_namespace } from './ProgramHistoryGraphView.i18n'
 import type { Edge, Node } from '@xyflow/react'
 import type {
   CommitGraphEdge,
@@ -202,15 +204,14 @@ function ProgramHistoryGraphViewInner({
   designIds,
 }: ProgramHistoryGraphViewProps) {
   const { theme } = useTheme()
+  const { t } = useTranslation(programHistory_i18n_namespace)
 
   const {
     data: graphData = null,
     isPending: loading,
     error: loadError,
   } = useQuery(programHistoryGraphQuery<ProgramGraphData>(programId, designIds))
-  const error = loadError
-    ? 'Failed to load program history graph. Please try again.'
-    : null
+  const error = loadError ? t('loadError') : null
 
   // Process nodes and edges
   const { nodes, allEdges } = useMemo(() => {
@@ -436,7 +437,7 @@ function ProgramHistoryGraphViewInner({
       <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
-          <p className="text-sm text-fg-muted">Loading program history...</p>
+          <p className="text-sm text-fg-muted">{t('loadingHistory')}</p>
         </div>
       </div>
     )
@@ -457,11 +458,8 @@ function ProgramHistoryGraphViewInner({
     return (
       <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3 text-center px-4">
-          <p className="text-fg-muted">No commits yet</p>
-          <p className="text-sm text-fg-subtle">
-            Commits will appear here once changes are made to designs in this
-            program
-          </p>
+          <p className="text-fg-muted">{t('noCommitsYet')}</p>
+          <p className="text-sm text-fg-subtle">{t('noCommitsDescription')}</p>
         </div>
       </div>
     )
@@ -475,36 +473,51 @@ function ProgramHistoryGraphViewInner({
       </div>
       <div className="flex items-center gap-1.5">
         <div className="w-3 h-3 rounded-full bg-warning" />
-        <span className="text-fg-secondary">Change order</span>
+        <span className="text-fg-secondary">{t('legendChangeOrder')}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div className="w-6 h-0.5 bg-surface-stronger" />
-        <span className="text-fg-secondary">parent</span>
+        <span className="text-fg-secondary">{t('legendParent')}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div
           className="w-6 h-0.5 bg-warning"
           style={{ borderStyle: 'dashed' }}
         />
-        <span className="text-fg-secondary">merge</span>
+        <span className="text-fg-secondary">{t('legendMerge')}</span>
       </div>
     </div>
   )
 
-  const crossDesignInfo =
+  const crossDesign =
     graphData.crossDesignEcos.length > 0
-      ? ` - ${graphData.crossDesignEcos.length} cross-design change order${graphData.crossDesignEcos.length !== 1 ? 's' : ''}`
-      : ''
+      ? t('crossDesignCount', {
+          count: graphData.crossDesignEcos.length,
+        })
+      : null
 
   // Calculate commit count (exclude header nodes)
   const commitCount = nodes.filter(
     (n) => n.type !== 'designHeader' && n.type !== 'mainHeadNode',
   ).length
-  const subtitle = `${graphData.designs.length} design${graphData.designs.length !== 1 ? 's' : ''}, ${commitCount} commit${commitCount !== 1 ? 's' : ''}${crossDesignInfo}`
+  const designsSummary = t('designSummary', {
+    count: graphData.designs.length,
+  })
+  const commitsSummary = t('commitSummary', { count: commitCount })
+  const subtitle = crossDesign
+    ? t('historySubtitleWithCross', {
+        designs: designsSummary,
+        commits: commitsSummary,
+        crossDesign,
+      })
+    : t('historySubtitle', {
+        designs: designsSummary,
+        commits: commitsSummary,
+      })
 
   return (
     <FullscreenGraphWrapper
-      title="Program History"
+      title={t('programHistory')}
       subtitle={subtitle}
       inlineHeight="600px"
       footer={legend}

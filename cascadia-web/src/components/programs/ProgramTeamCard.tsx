@@ -3,12 +3,16 @@
 
 import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Shield, Trash2, UserPlus } from 'lucide-react'
 import type {
   Program,
   ProgramMember,
   ProgramMemberRole,
 } from '@cascadia/commons/types/program'
+import type { ProgramTeamCardMessageKey } from './ProgramTeamCard.i18n'
+import { programTeamCard_i18n_namespace } from './ProgramTeamCard.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -48,12 +52,19 @@ import {
 } from '@/query'
 import { apiFetch } from '@/api/client'
 
-const ROLE_OPTIONS: Array<{ value: ProgramMemberRole; label: string }> = [
-  { value: 'admin', label: 'Admin' },
-  { value: 'lead', label: 'Lead' },
-  { value: 'engineer', label: 'Engineer' },
-  { value: 'viewer', label: 'Viewer' },
+const ROLE_VALUES: Array<ProgramMemberRole> = [
+  'admin',
+  'lead',
+  'engineer',
+  'viewer',
 ]
+
+const ROLE_LABEL_KEYS: Record<ProgramMemberRole, ProgramTeamCardMessageKey> = {
+  admin: 'roleAdmin',
+  lead: 'roleLead',
+  engineer: 'roleEngineer',
+  viewer: 'roleViewer',
+}
 
 function roleVariant(
   role: string,
@@ -96,6 +107,12 @@ export function ProgramTeamCard({ program }: { program: Program }) {
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(programTeamCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const roleOptions = ROLE_VALUES.map((value) => ({
+    value,
+    label: t(ROLE_LABEL_KEYS[value] as never),
+  }))
 
   const isSystemAdmin = session?.setupStatus?.isAdmin ?? false
   const isProgramAdmin = program.userRole === 'admin' || isSystemAdmin
@@ -103,18 +120,21 @@ export function ProgramTeamCard({ program }: { program: Program }) {
   // A lead may add members but not mint admins — mirror the server rule so
   // the option is not offered and then rejected.
   const grantableRoles = isProgramAdmin
-    ? ROLE_OPTIONS
-    : ROLE_OPTIONS.filter((r) => r.value !== 'admin')
+    ? roleOptions
+    : roleOptions.filter((r) => r.value !== 'admin')
 
   const [addOpen, setAddOpen] = useState(false)
   const [editing, setEditing] = useState<ProgramMember | null>(null)
 
   const removeMember = (member: ProgramMember) => {
     confirm({
-      title: 'Remove member',
-      description: `Remove ${member.user.name ?? member.user.email} from ${program.code}? They will lose access to everything in this program.`,
-      actionLabel: 'Remove',
-      cancelLabel: 'Cancel',
+      title: t('removeMember'),
+      description: t('removeMemberDescription', {
+        name: member.user.name ?? member.user.email,
+        code: program.code,
+      }),
+      actionLabel: tc('remove'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -122,10 +142,13 @@ export function ProgramTeamCard({ program }: { program: Program }) {
             `/api/v1/programs/${program.id}/members/${member.userId}`,
             { method: 'DELETE' },
           )
-          showSuccess('Member removed', `${member.user.email} was removed`)
+          showSuccess(
+            t('memberRemoved'),
+            t('memberRemovedDescription', { email: member.user.email }),
+          )
           await invalidate('programs')
         } catch (error) {
-          handleError(error, { title: 'Failed to remove member' })
+          handleError(error, { title: t('failedToRemoveMember') })
         }
       },
     })
@@ -135,16 +158,15 @@ export function ProgramTeamCard({ program }: { program: Program }) {
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
-          <CardTitle>Team</CardTitle>
+          <CardTitle>{t('team')}</CardTitle>
           <CardDescription>
-            {members.length} {members.length === 1 ? 'member' : 'members'} of
-            this program
+            {t('memberCount', { count: members.length })}
           </CardDescription>
         </div>
         {canAddMembers && (
           <Button variant="outline" size="sm" onClick={() => setAddOpen(true)}>
             <UserPlus className="h-4 w-4 mr-2" />
-            Add Member
+            {t('addMember')}
           </Button>
         )}
       </CardHeader>
@@ -152,10 +174,10 @@ export function ProgramTeamCard({ program }: { program: Program }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Member</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead>Joined</TableHead>
+              <TableHead>{t('memberColumn')}</TableHead>
+              <TableHead>{t('roleColumn')}</TableHead>
+              <TableHead>{t('permissionsColumn')}</TableHead>
+              <TableHead>{t('joinedColumn')}</TableHead>
               {isProgramAdmin && <TableHead className="w-24" />}
             </TableRow>
           </TableHeader>
@@ -172,14 +194,14 @@ export function ProgramTeamCard({ program }: { program: Program }) {
                 </TableCell>
                 <TableCell>
                   <Badge variant={roleVariant(member.role)}>
-                    {member.role}
+                    {t(ROLE_LABEL_KEYS[member.role] as never)}
                   </Badge>
                 </TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    {flagBadge('Create change orders', member.canCreateEco)}
-                    {flagBadge('Approve change orders', member.canApproveEco)}
-                    {flagBadge('Manage Designs', member.canManageDesigns)}
+                    {flagBadge(t('canCreateEco'), member.canCreateEco)}
+                    {flagBadge(t('canApproveEco'), member.canApproveEco)}
+                    {flagBadge(t('canManageDesigns'), member.canManageDesigns)}
                   </div>
                 </TableCell>
                 <TableCell className="text-fg-muted">
@@ -191,7 +213,7 @@ export function ProgramTeamCard({ program }: { program: Program }) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        title="Edit role & permissions"
+                        title={t('editRolePermissions')}
                         onClick={() => setEditing(member)}
                       >
                         <Shield className="h-4 w-4" />
@@ -199,7 +221,7 @@ export function ProgramTeamCard({ program }: { program: Program }) {
                       <Button
                         variant="ghost"
                         size="icon"
-                        title="Remove from program"
+                        title={t('removeFromProgram')}
                         onClick={() => removeMember(member)}
                       >
                         <Trash2 className="h-4 w-4 text-danger-fg" />
@@ -250,6 +272,8 @@ function AddMemberDialog({
 }) {
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(programTeamCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Only fetch the picker list once the dialog is opened by someone who may
   // add members.
   const { data: users = [] } = useQuery({
@@ -272,13 +296,13 @@ function AddMemberDialog({
         method: 'POST',
         body: JSON.stringify({ userId, role }),
       })
-      showSuccess('Member added', 'The user now has access to this program')
+      showSuccess(t('memberAdded'), t('memberAddedDescription'))
       setUserId('')
       setRole('engineer')
       onOpenChange(false)
       await invalidate('programs')
     } catch (error) {
-      handleError(error, { title: 'Failed to add member' })
+      handleError(error, { title: t('failedToAddMember') })
     } finally {
       setIsSubmitting(false)
     }
@@ -288,15 +312,14 @@ function AddMemberDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Add team member</DialogTitle>
+          <DialogTitle>{t('addTeamMember')}</DialogTitle>
           <DialogDescription>
-            Grant a user access to {program.code}. Their program role sets the
-            default ECO and product permissions.
+            {t('addTeamMemberDescription', { code: program.code })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label id={userLabelId}>User</Label>
+            <Label id={userLabelId}>{t('user')}</Label>
             <SearchableSelect
               aria-labelledby={userLabelId}
               value={userId}
@@ -305,18 +328,18 @@ function AddMemberDialog({
                 value: u.id,
                 label: u.name ? `${u.name} (${u.email})` : u.email,
               }))}
-              placeholder="Select a user…"
-              searchPlaceholder="Search users…"
-              emptyMessage="No users available to add."
+              placeholder={t('selectUserPlaceholder')}
+              searchPlaceholder={t('searchUsersPlaceholder')}
+              emptyMessage={t('noUsersAvailable')}
             />
           </div>
           <div className="space-y-2">
-            <Label>Program role</Label>
+            <Label>{t('programRole')}</Label>
             <Select
               value={role}
               onValueChange={(v) => setRole(v as ProgramMemberRole)}
             >
-              <SelectTrigger aria-label="Program role">
+              <SelectTrigger aria-label={t('programRole')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -331,10 +354,10 @@ function AddMemberDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleAdd} disabled={!userId || isSubmitting}>
-            {isSubmitting ? 'Adding…' : 'Add Member'}
+            {isSubmitting ? tc('adding') : t('addMember')}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -353,6 +376,8 @@ function EditMemberDialog({
 }) {
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
+  const { t } = useTranslation(programTeamCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
 
   const [role, setRole] = useState<ProgramMemberRole>(member.role)
   const [canCreateEco, setCanCreateEco] = useState(!!member.canCreateEco)
@@ -377,11 +402,14 @@ function EditMemberDialog({
           }),
         },
       )
-      showSuccess('Member updated', `${member.user.email} was updated`)
+      showSuccess(
+        t('memberUpdated'),
+        t('memberUpdatedDescription', { email: member.user.email }),
+      )
       onOpenChange(false)
       await invalidate('programs')
     } catch (error) {
-      handleError(error, { title: 'Failed to update member' })
+      handleError(error, { title: t('failedToUpdateMember') })
     } finally {
       setIsSubmitting(false)
     }
@@ -393,17 +421,17 @@ function EditMemberDialog({
     set: (v: boolean) => void
   }> = [
     {
-      label: 'Can create change orders',
+      label: t('canCreateChangeOrders'),
       value: canCreateEco,
       set: setCanCreateEco,
     },
     {
-      label: 'Can approve change orders',
+      label: t('canApproveChangeOrders'),
       value: canApproveEco,
       set: setCanApproveEco,
     },
     {
-      label: 'Can manage designs',
+      label: t('canManageDesignsFlag'),
       value: canManageDesigns,
       set: setCanManageDesigns,
     },
@@ -413,26 +441,27 @@ function EditMemberDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Edit team member</DialogTitle>
+          <DialogTitle>{t('editTeamMember')}</DialogTitle>
           <DialogDescription>
-            {member.user.name ?? member.user.email} — changing the role resets
-            these permissions to the role's defaults unless you set them here.
+            {t('editTeamMemberDescription', {
+              name: member.user.name ?? member.user.email,
+            })}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           <div className="space-y-2">
-            <Label>Program role</Label>
+            <Label>{t('programRole')}</Label>
             <Select
               value={role}
               onValueChange={(v) => setRole(v as ProgramMemberRole)}
             >
-              <SelectTrigger aria-label="Program role">
+              <SelectTrigger aria-label={t('programRole')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {ROLE_OPTIONS.map((r) => (
-                  <SelectItem key={r.value} value={r.value}>
-                    {r.label}
+                {ROLE_VALUES.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(ROLE_LABEL_KEYS[value] as never)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -455,10 +484,10 @@ function EditMemberDialog({
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? 'Saving…' : 'Save'}
+            {isSubmitting ? tc('saving') : tc('save')}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -3,8 +3,12 @@
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import type { Program } from '@cascadia/commons/types/program'
+import type { ProgramTableMessageKey } from './ProgramTable.i18n'
+import { programTable_i18n_namespace } from './ProgramTable.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import type {
   ColumnFiltersState,
   DataGridColumn,
@@ -60,6 +64,13 @@ const statusColors: Record<
   Cancelled: 'destructive',
 }
 
+const STATUS_LABEL_KEYS: Record<string, ProgramTableMessageKey> = {
+  Active: 'statusActive',
+  'On Hold': 'statusOnHold',
+  Completed: 'statusCompleted',
+  Cancelled: 'statusCancelled',
+}
+
 export function ProgramTable({
   items,
   onEdit,
@@ -81,14 +92,16 @@ export function ProgramTable({
   pagination,
   onPaginationChange,
 }: ProgramTableProps) {
+  const { t } = useTranslation(programTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const columns: Array<DataGridColumn<Program>> = [
     {
       id: 'code',
-      header: 'Code',
+      header: tc('code'),
       accessorKey: 'code',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ row }) => (
         <Link
           to="/programs/$id"
@@ -101,41 +114,45 @@ export function ProgramTable({
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
     },
     {
       id: 'status',
-      header: 'Status',
+      header: tc('status'),
       accessorKey: 'status',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Active', value: 'Active' },
-        { label: 'On Hold', value: 'On Hold' },
-        { label: 'Completed', value: 'Completed' },
-        { label: 'Cancelled', value: 'Cancelled' },
+        { label: t('statusActive'), value: 'Active' },
+        { label: t('statusOnHold'), value: 'On Hold' },
+        { label: t('statusCompleted'), value: 'Completed' },
+        { label: t('statusCancelled'), value: 'Cancelled' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string
-        return <Badge variant={statusColors[value] ?? 'default'}>{value}</Badge>
+        return (
+          <Badge variant={statusColors[value] ?? 'default'}>
+            {t(STATUS_LABEL_KEYS[value] ?? 'statusActive')}
+          </Badge>
+        )
       },
     },
     {
       id: 'customer',
-      header: 'Customer',
+      header: t('customer'),
       accessorKey: 'customer',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'startDate',
-      header: 'Start Date',
+      header: t('startDate'),
       accessorKey: 'startDate',
       cell: ({ getValue }) => {
         const value = getValue() as string | Date | null
@@ -145,7 +162,7 @@ export function ProgramTable({
     },
     {
       id: 'targetEndDate',
-      header: 'Target End',
+      header: t('targetEnd'),
       accessorKey: 'targetEndDate',
       cell: ({ getValue }) => {
         const value = getValue() as string | Date | null
@@ -162,20 +179,20 @@ export function ProgramTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{t('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
             <Link to="/programs/$id" params={{ id: program.id }}>
               <Eye className="mr-2 h-4 w-4" />
-              View details
+              {t('viewDetails')}
             </Link>
           </DropdownMenuItem>
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(program)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -186,7 +203,7 @@ export function ProgramTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -207,7 +224,7 @@ export function ProgramTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(program)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onDelete && (
@@ -218,14 +235,14 @@ export function ProgramTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
         </>
       )
     },
-    [onEdit, onDelete],
+    [onEdit, onDelete, t, tc],
   )
 
   // Get URL for row (for "Open in new tab")
@@ -246,8 +263,8 @@ export function ProgramTable({
       defaultSorting={defaultSorting}
       defaultColumnFilters={defaultColumnFilters}
       defaultGlobalFilter={defaultGlobalFilter}
-      emptyMessage="No programs found"
-      emptyDescription="Create your first program to get started"
+      emptyMessage={t('noProgramsFound')}
+      emptyDescription={t('noProgramsDescription')}
       exportFilename="programs"
       serverSidePagination={serverSidePagination}
       totalRows={totalRows}

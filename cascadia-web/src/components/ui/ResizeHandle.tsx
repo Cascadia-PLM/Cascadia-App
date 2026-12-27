@@ -8,6 +8,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { resizeHandle_i18n_namespace } from './ResizeHandle.i18n'
 import { cn } from '@/utils'
 
 interface ResizeHandleProps {
@@ -33,6 +35,7 @@ export function ResizeHandle({
   maxWidth = 600,
   currentWidth,
 }: ResizeHandleProps) {
+  const { t } = useTranslation(resizeHandle_i18n_namespace)
   const [isDragging, setIsDragging] = useState(false)
   const [startX, setStartX] = useState(0)
   const [startWidth, setStartWidth] = useState(currentWidth)
@@ -118,11 +121,13 @@ export function ResizeHandle({
       )}
       role="separator"
       aria-orientation="vertical"
-      aria-label="Resize panel"
+      aria-label={t('resizePanel')}
       aria-valuenow={Math.round(currentWidth)}
       aria-valuemin={minWidth}
       aria-valuemax={maxWidth}
-      aria-valuetext={`${Math.round(currentWidth)} pixels`}
+      aria-valuetext={t('resizeValue', {
+        width: Math.round(currentWidth),
+      })}
     />
   )
 }

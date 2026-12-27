@@ -3,6 +3,8 @@
 
 import { createPortal } from 'react-dom'
 import { AlertTriangle, CheckCircle2, Info, X, XCircle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { toastContainer_i18n_namespace } from './ToastContainer.i18n'
 import type { ToastVariant } from '@/hooks/useToast'
 import { useToast } from '@/hooks/useToast'
 import { cn } from '@/utils'
@@ -36,6 +38,7 @@ const variantIcons: Record<ToastVariant, React.ReactNode> = {
  *   dialog would be gone with it.
  */
 export function ToastContainer() {
+  const { t } = useTranslation(toastContainer_i18n_namespace)
   const { toasts, removeToast } = useToast()
 
   if (toasts.length === 0) {
@@ -83,7 +86,7 @@ export function ToastContainer() {
               type="button"
               onClick={() => removeToast(toast.id)}
               className="flex-shrink-0 text-fg-muted hover:text-fg focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 rounded"
-              aria-label="Dismiss notification"
+              aria-label={t('dismissNotification')}
             >
               <X className="h-4 w-4" />
             </button>

@@ -3,6 +3,8 @@
 
 import { useCallback, useState } from 'react'
 import { ChevronDown, ChevronUp, Columns3 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { dataGridLayout_i18n_namespace } from './DataGridLayout.i18n'
 import { Button } from './Button'
 import {
   DropdownMenu,
@@ -223,6 +225,7 @@ export function ColumnResizeHandle<T>({
   onFit,
   onNudge,
 }: ColumnResizeHandleProps<T>) {
+  const { t } = useTranslation(dataGridLayout_i18n_namespace)
   const start = (event: React.MouseEvent | React.TouchEvent) => {
     onResizeStart()
     header.getResizeHandler()(event)
@@ -234,11 +237,11 @@ export function ColumnResizeHandle<T>({
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label={`Resize ${label} column`}
+      aria-label={t('resizeColumn', { column: label })}
       aria-valuenow={width}
       aria-valuemin={MIN_COLUMN_WIDTH}
       aria-valuemax={MAX_COLUMN_WIDTH}
-      aria-valuetext={`${width} pixels`}
+      aria-valuetext={t('resizeColumnValue', { width })}
       tabIndex={0}
       onMouseDown={start}
       onTouchStart={start}
@@ -253,7 +256,7 @@ export function ColumnResizeHandle<T>({
           onFit()
         }
       }}
-      title="Drag to resize. Double-click to fit."
+      title={t('dragResizeTitle')}
       className={
         'absolute inset-y-0 right-0 z-10 w-2 cursor-col-resize touch-none select-none ' +
         'after:absolute after:inset-y-1 after:right-0 after:w-px after:bg-border-strong ' +
@@ -323,6 +326,7 @@ export function ColumnChooser({
   onReset,
   canReset,
 }: ColumnChooserProps) {
+  const { t } = useTranslation(dataGridLayout_i18n_namespace)
   const shown = columns.filter((column) => column.visible).length
   const moveButton =
     'h-7 w-7 justify-center px-0 text-fg-muted data-[disabled]:opacity-30'
@@ -335,7 +339,7 @@ export function ColumnChooser({
           className="h-7 px-2 text-xs text-fg-secondary"
         >
           <Columns3 className="h-3 w-3 mr-1" />
-          Columns
+          {t('columns')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">
@@ -355,7 +359,7 @@ export function ColumnChooser({
             </DropdownMenuCheckboxItem>
             <DropdownMenuItem
               className={moveButton}
-              aria-label={`Move ${column.label} earlier`}
+              aria-label={t('moveColumnEarlier', { column: column.label })}
               disabled={index === 0}
               onSelect={(event) => {
                 event.preventDefault()
@@ -366,7 +370,7 @@ export function ColumnChooser({
             </DropdownMenuItem>
             <DropdownMenuItem
               className={moveButton}
-              aria-label={`Move ${column.label} later`}
+              aria-label={t('moveColumnLater', { column: column.label })}
               disabled={index === columns.length - 1}
               onSelect={(event) => {
                 event.preventDefault()
@@ -379,7 +383,7 @@ export function ColumnChooser({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem disabled={!canReset} onSelect={onReset}>
-          Reset columns
+          {t('resetColumns')}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

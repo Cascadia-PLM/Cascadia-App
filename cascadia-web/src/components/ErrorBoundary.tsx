@@ -4,6 +4,8 @@
 import { Component } from 'react'
 import { AlertTriangle, Home, RefreshCw } from 'lucide-react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { i18n } from '@/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui/Button'
 import {
   Card,
@@ -89,6 +91,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   render() {
+    const t = i18n.getFixedT(null, common_i18n_namespace)
     if (this.state.hasError) {
       // Use custom fallback if provided
       if (this.props.fallback) {
@@ -100,9 +103,9 @@ export class ErrorBoundary extends Component<Props, State> {
         return (
           <div className="flex items-center gap-2 p-4 text-danger-fg">
             <AlertTriangle className="h-5 w-5" />
-            <span>Something went wrong</span>
+            <span>{t('somethingWentWrong')}</span>
             <Button size="sm" variant="ghost" onClick={this.handleRetry}>
-              Try again
+              {t('tryAgain')}
             </Button>
           </div>
         )
@@ -115,18 +118,15 @@ export class ErrorBoundary extends Component<Props, State> {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-danger-fg">
                 <AlertTriangle className="h-5 w-5" />
-                Something went wrong
+                {t('somethingWentWrong')}
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-fg-muted">
-                An unexpected error occurred. Please try again or contact
-                support if the problem persists.
-              </p>
+              <p className="text-fg-muted">{t('unexpectedError')}</p>
               {process.env.NODE_ENV === 'development' && this.state.error && (
                 <div className="mt-4">
                   <p className="text-sm font-medium text-danger-fg mb-2">
-                    Error details:
+                    {t('errorDetails')}
                   </p>
                   <pre className="p-3 bg-surface-muted rounded-lg text-xs overflow-auto max-h-40">
                     {this.state.error.message}
@@ -145,17 +145,17 @@ export class ErrorBoundary extends Component<Props, State> {
             <CardFooter className="flex gap-2">
               <Button onClick={this.handleRetry} className="flex-1">
                 <RefreshCw className="h-4 w-4 mr-2" />
-                Try Again
+                {t('tryAgain')}
               </Button>
               <Button
                 variant="outline"
                 onClick={this.handleReload}
                 className="flex-1"
               >
-                Reload Page
+                {t('reloadPage')}
               </Button>
               <Button
-                aria-label="Home"
+                aria-label={t('home')}
                 variant="ghost"
                 onClick={this.handleHome}
                 size="icon"
@@ -195,6 +195,7 @@ export class InlineErrorBoundary extends Component<
   }
 
   render() {
+    const t = i18n.getFixedT(null, common_i18n_namespace)
     if (this.state.hasError) {
       if (this.props.fallback) {
         return this.props.fallback
@@ -203,13 +204,13 @@ export class InlineErrorBoundary extends Component<
       return (
         <div className="flex items-center gap-2 p-2 text-sm text-danger-fg bg-danger-soft rounded">
           <AlertTriangle className="h-4 w-4 flex-shrink-0" />
-          <span className="flex-1">Failed to load</span>
+          <span className="flex-1">{t('failedToLoad')}</span>
           <button
             type="button"
             onClick={this.handleRetry}
             className="font-medium hover:underline"
           >
-            Retry
+            {t('retry')}
           </button>
         </div>
       )

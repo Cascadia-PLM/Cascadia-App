@@ -3,6 +3,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Filter, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { columnFilter_i18n_namespace } from './ColumnFilter.i18n'
 import { Button } from './Button'
 import { Input } from './Input'
 import { Checkbox } from './Checkbox'
@@ -14,6 +16,7 @@ import {
   SelectValue,
 } from './Select'
 import { Popover, PopoverContent, PopoverTrigger } from './Popover'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 // Filter types
@@ -48,6 +51,8 @@ export function ColumnFilterPopover({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useTranslation(columnFilter_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Check if filter is active
   const isActive = useMemo(() => {
     if (value === undefined || value === null || value === '') return false
@@ -70,7 +75,7 @@ export function ColumnFilterPopover({
             isActive && 'text-accent-fg',
           )}
           onClick={(e) => e.stopPropagation()}
-          aria-label={`Filter ${columnHeader}`}
+          aria-label={t('filterColumn', { column: columnHeader })}
           aria-expanded={open}
         >
           <Filter className={cn('h-3 w-3', isActive ? 'fill-current' : '')} />
@@ -83,7 +88,7 @@ export function ColumnFilterPopover({
       >
         <div className="space-y-3">
           <div className="text-sm font-medium text-fg-secondary">
-            Filter {columnHeader}
+            {t('filterColumnHeading', { column: columnHeader })}
           </div>
 
           {filterType === 'text' && (
@@ -141,7 +146,7 @@ export function ColumnFilterPopover({
               }}
             >
               <X className="h-3 w-3 mr-1" />
-              Clear filter
+              {tc('clearFilter')}
             </Button>
           )}
         </div>
@@ -160,6 +165,7 @@ export function TextFilterContent({
   onChange: (value: string) => void
   placeholder?: string
 }) {
+  const { t } = useTranslation(columnFilter_i18n_namespace)
   const [localValue, setLocalValue] = useState(value)
   const debounceRef = useRef<NodeJS.Timeout | null>(null)
 
@@ -182,7 +188,7 @@ export function TextFilterContent({
       <Input
         value={localValue}
         onChange={(e) => handleChange(e.target.value)}
-        placeholder={placeholder || 'Type to filter...'}
+        placeholder={placeholder || t('typeToFilter')}
         className="h-8 text-sm pr-8"
         autoFocus
       />
@@ -190,7 +196,7 @@ export function TextFilterContent({
         <button
           onClick={() => handleChange('')}
           className="absolute right-2 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
-          aria-label="Clear filter text"
+          aria-label={t('clearFilterText')}
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -211,19 +217,20 @@ export function SelectFilterContent({
   options: Array<{ label: string; value: string }>
   placeholder?: string
 }) {
+  const { t } = useTranslation(common_i18n_namespace)
   return (
     <Select
       value={value || '__all__'}
       onValueChange={(v) => onChange(v === '__all__' ? '' : v)}
     >
       <SelectTrigger
-        aria-label={placeholder || 'Filter'}
+        aria-label={placeholder || t('filter')}
         className="h-8 text-sm"
       >
-        <SelectValue placeholder={placeholder || 'Select...'} />
+        <SelectValue placeholder={placeholder || t('select')} />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="__all__">All</SelectItem>
+        <SelectItem value="__all__">{t('all')}</SelectItem>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             {option.label}
@@ -280,6 +287,8 @@ export function RangeFilterContent({
   onChange: (value: RangeFilterValue) => void
   onClose: () => void
 }) {
+  const { t } = useTranslation(columnFilter_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [localMin, setLocalMin] = useState(value.min?.toString() || '')
   const [localMax, setLocalMax] = useState(value.max?.toString() || '')
 
@@ -298,27 +307,27 @@ export function RangeFilterContent({
   return (
     <div className="space-y-3">
       <div>
-        <label className="text-xs text-fg-muted mb-1 block">Min</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('min')}</label>
         <Input
           type="number"
           value={localMin}
           onChange={(e) => setLocalMin(e.target.value)}
-          placeholder="No min"
+          placeholder={t('noMin')}
           className="h-8 text-sm"
         />
       </div>
       <div>
-        <label className="text-xs text-fg-muted mb-1 block">Max</label>
+        <label className="text-xs text-fg-muted mb-1 block">{t('max')}</label>
         <Input
           type="number"
           value={localMax}
           onChange={(e) => setLocalMax(e.target.value)}
-          placeholder="No max"
+          placeholder={t('noMax')}
           className="h-8 text-sm"
         />
       </div>
       <Button size="sm" className="w-full h-8 text-xs" onClick={handleApply}>
-        Apply
+        {tc('apply')}
       </Button>
     </div>
   )

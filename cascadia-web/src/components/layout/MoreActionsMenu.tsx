@@ -11,7 +11,9 @@ import {
   useState,
 } from 'react'
 import { MoreHorizontal } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import type { ComponentPropsWithoutRef, ReactNode } from 'react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   DropdownMenu,
@@ -53,6 +55,7 @@ export function MoreActionsMenu({
   children,
   contributions,
 }: MoreActionsMenuProps) {
+  const { t } = useTranslation(common_i18n_namespace)
   // The ids say which items exist, in the order they registered. Their props
   // are read when the menu opens, so an item is always drawn as last rendered.
   const [itemIds, setItemIds] = useState<Array<string>>([])
@@ -71,7 +74,11 @@ export function MoreActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" aria-label="More actions">
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label={t('moreActions')}
+          >
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>

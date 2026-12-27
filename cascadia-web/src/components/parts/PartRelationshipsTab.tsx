@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { partRelationshipsTab_i18n_namespace } from './PartRelationshipsTab.i18n'
 
 import type { Part } from '@cascadia/commons/items/types/part'
 import { DigitalThreadNavigator } from '@/components/thread'
@@ -24,13 +26,12 @@ export function PartRelationshipsTab({
   branchId?: string
   isEditing: boolean
 }) {
+  const { t } = useTranslation(partRelationshipsTab_i18n_namespace)
   if (!part.id) {
     return (
       <Card>
         <CardContent className="py-12 text-center">
-          <p className="text-fg-muted">
-            Save the part first to manage relationships
-          </p>
+          <p className="text-fg-muted">{t('saveFirst')}</p>
         </CardContent>
       </Card>
     )

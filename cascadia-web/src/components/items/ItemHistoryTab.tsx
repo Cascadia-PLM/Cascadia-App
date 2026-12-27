@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -15,7 +16,10 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { itemHistoryTab_i18n_namespace } from './ItemHistoryTab.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { i18n } from '@/i18n'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
 import {
   Badge,
@@ -86,28 +90,33 @@ function formatFieldName(fieldName: string): string {
 
 // Helper to format field values for display
 function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '(empty)'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+  const t = i18n.getFixedT(null, itemHistoryTab_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
+  if (value === null || value === undefined) return t('emptyValue')
+  if (typeof value === 'boolean') return value ? tc('yes') : tc('no')
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
 
 // Helper to format a relationship change value in human-readable form
 function formatRelationshipValue(value: unknown): string | null {
+  const t = i18n.getFixedT(null, itemHistoryTab_i18n_namespace)
   if (value === null || value === undefined) return null
   if (typeof value !== 'object') return null
   const v = value as Record<string, unknown>
   if (!v.targetItemNumber) return null
 
   const parts: Array<string> = [String(v.targetItemNumber)]
-  if (v.quantity != null) parts.push(`qty: ${v.quantity}`)
-  if (v.findNumber != null) parts.push(`find#: ${v.findNumber}`)
-  if (v.referenceDesignator != null) parts.push(`ref: ${v.referenceDesignator}`)
+  if (v.quantity != null) parts.push(`${t('qty')}: ${v.quantity}`)
+  if (v.findNumber != null) parts.push(`${t('findHash')}: ${v.findNumber}`)
+  if (v.referenceDesignator != null)
+    parts.push(`${t('ref')}: ${v.referenceDesignator}`)
   return parts.join(', ')
 }
 
 // Render a single relationship field change with a human-readable description
 function RelationshipChange({ change }: { change: FieldChange }) {
+  const t = i18n.getFixedT(null, itemHistoryTab_i18n_namespace)
   const fieldName = change.fieldName
 
   // Determine the action type from the fieldName pattern
@@ -116,7 +125,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
     return (
       <div className="flex items-start gap-2 text-sm">
         <span className="text-success-fg">
-          + Added{' '}
+          {t('addedAction')}{' '}
           <span className="font-medium">
             {label || formatValue(change.newValue)}
           </span>
@@ -130,7 +139,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
     return (
       <div className="flex items-start gap-2 text-sm">
         <span className="text-danger-fg">
-          − Removed{' '}
+          {t('removedAction')}{' '}
           <span className="font-medium">
             {label || formatValue(change.oldValue)}
           </span>
@@ -145,7 +154,7 @@ function RelationshipChange({ change }: { change: FieldChange }) {
     const oldVal = change.oldValue as Record<string, unknown> | null
     const newVal = change.newValue as Record<string, unknown> | null
     const targetLabel =
-      newVal?.targetItemNumber || oldVal?.targetItemNumber || 'item'
+      newVal?.targetItemNumber || oldVal?.targetItemNumber || t('item')
 
     // Find the specific property that changed
     const changedProps: Array<string> = []
@@ -157,11 +166,13 @@ function RelationshipChange({ change }: { change: FieldChange }) {
           if (String(o) !== String(n)) {
             const label =
               key === 'referenceDesignator'
-                ? 'ref designator'
+                ? t('refDesignator')
                 : key === 'findNumber'
-                  ? 'find#'
+                  ? t('findHash')
                   : key
-            changedProps.push(`${label}: ${o ?? '(empty)'} → ${n ?? '(empty)'}`)
+            changedProps.push(
+              `${label}: ${o ?? t('emptyValue')} → ${n ?? t('emptyValue')}`,
+            )
           }
         }
       }
@@ -172,8 +183,8 @@ function RelationshipChange({ change }: { change: FieldChange }) {
         const newMeta = (newVal.metadata ?? {}) as Record<string, unknown>
         const keys = new Set([...Object.keys(oldMeta), ...Object.keys(newMeta)])
         for (const key of keys) {
-          const o = formatAttributeValue(oldMeta[key]) || '(empty)'
-          const n = formatAttributeValue(newMeta[key]) || '(empty)'
+          const o = formatAttributeValue(oldMeta[key]) || t('emptyValue')
+          const n = formatAttributeValue(newMeta[key]) || t('emptyValue')
           if (o !== n) changedProps.push(`${key}: ${o} → ${n}`)
         }
       }
@@ -224,12 +235,13 @@ function FieldChangesList({
     {} as Record<string, Array<FieldChange>>,
   )
 
+  const t = i18n.getFixedT(null, itemHistoryTab_i18n_namespace)
   const categoryLabels: Record<string, string> = {
-    core: 'Core Fields',
-    type: 'Type-Specific Fields',
-    attribute: 'Custom Attributes',
-    relationship: 'Relationships',
-    source: 'Source Files',
+    core: t('coreFields'),
+    type: t('typeSpecificFields'),
+    attribute: t('customAttributes'),
+    relationship: t('relationships'),
+    source: t('sourceFiles'),
   }
 
   return (
@@ -276,6 +288,8 @@ export function ItemHistoryTab({
   onViewHistoricalState,
   itemType,
 }: ItemHistoryTabProps) {
+  const { t } = useTranslation(itemHistoryTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { resolvePhase } = useLifecyclePhases(itemType)
   const [expandedCommits, setExpandedCommits] = useState<Set<string>>(new Set())
 
@@ -322,7 +336,7 @@ export function ItemHistoryTab({
 
   const entries = history?.history ?? []
   const loading = Boolean(designId) && (pendingMainBranch || loadingHistory)
-  const error = loadError ? 'Failed to load history.' : null
+  const error = loadError ? t('loadFailed') : null
 
   // Toggle expanded state for a commit
   const toggleExpanded = (commitId: string) => {
@@ -353,11 +367,11 @@ export function ItemHistoryTab({
   const getChangeBadge = (changeType: 'added' | 'modified' | 'deleted') => {
     switch (changeType) {
       case 'added':
-        return <Badge variant="success">Added</Badge>
+        return <Badge variant="success">{t('added')}</Badge>
       case 'modified':
-        return <Badge variant="default">Modified</Badge>
+        return <Badge variant="default">{t('modified')}</Badge>
       case 'deleted':
-        return <Badge variant="destructive">Deleted</Badge>
+        return <Badge variant="destructive">{t('deleted')}</Badge>
     }
   }
 
@@ -379,12 +393,10 @@ export function ItemHistoryTab({
           <div className="text-center space-y-3">
             <Info className="h-12 w-12 mx-auto text-fg-subtle" />
             <h3 className="text-lg font-medium text-fg">
-              No Version History Available
+              {t('noHistoryTitle')}
             </h3>
             <p className="text-sm text-fg-secondary max-w-md mx-auto">
-              This item is not associated with a design and does not have
-              version history. Assign this item to a design to enable version
-              tracking.
+              {t('noHistoryDescription')}
             </p>
           </div>
         </CardContent>
@@ -414,12 +426,12 @@ export function ItemHistoryTab({
       {/* Timeline */}
       <Card>
         <CardHeader>
-          <CardTitle>Version History</CardTitle>
+          <CardTitle>{t('versionHistory')}</CardTitle>
           <CardDescription>
-            Timeline of changes to this item
+            {t('timeline')}
             {versionContext.branchName && (
               <span className="ml-2 font-semibold">
-                (on {versionContext.branchName})
+                {t('onBranch', { branch: versionContext.branchName })}
               </span>
             )}
           </CardDescription>
@@ -446,7 +458,7 @@ export function ItemHistoryTab({
                           <div className="flex items-center gap-2">
                             {getChangeIcon(entry.changeType)}
                             <span className="font-medium text-fg">
-                              Revision {entry.item.revision}
+                              {t('revision', { revision: entry.item.revision })}
                             </span>
                             {getChangeBadge(entry.changeType)}
                           </div>
@@ -462,7 +474,9 @@ export function ItemHistoryTab({
                             {entry.author && <span>{entry.author.name}</span>}
                             {entry.previousItem && (
                               <span className="text-xs">
-                                from Rev {entry.previousItem.revision}
+                                {t('fromRev', {
+                                  revision: entry.previousItem.revision,
+                                })}
                               </span>
                             )}
                           </div>
@@ -493,7 +507,10 @@ export function ItemHistoryTab({
                                 <div className="mt-2 flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-warning-soft border border-warning-border text-sm">
                                   <ArrowUpCircle className="h-4 w-4 text-warning-fg shrink-0" />
                                   <span className="text-warning-fg">
-                                    Phase: {oldPhase.name} → {newPhase.name}
+                                    {t('phase', {
+                                      from: oldPhase.name,
+                                      to: newPhase.name,
+                                    })}
                                   </span>
                                 </div>
                               )
@@ -514,11 +531,9 @@ export function ItemHistoryTab({
                                   ) : (
                                     <ChevronDown className="h-4 w-4" />
                                   )}
-                                  {entry.fieldChanges.length} field
-                                  {entry.fieldChanges.length !== 1
-                                    ? 's'
-                                    : ''}{' '}
-                                  changed
+                                  {t('fieldsChanged', {
+                                    count: entry.fieldChanges.length,
+                                  })}
                                 </button>
 
                                 {expandedCommits.has(entry.commit.id) && (
@@ -542,7 +557,7 @@ export function ItemHistoryTab({
                               }
                             >
                               <Eye className="h-3 w-3 mr-1" />
-                              View
+                              {tc('view')}
                             </Button>
                           </div>
                         )}
@@ -555,7 +570,7 @@ export function ItemHistoryTab({
           ) : (
             !error && (
               <div className="text-center py-8 text-fg-muted">
-                No version history found for this item.
+                {t('noHistory')}
               </div>
             )
           )}

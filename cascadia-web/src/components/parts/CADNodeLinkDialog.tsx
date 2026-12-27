@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { cadNodeLinkDialog_i18n_namespace } from './CADNodeLinkDialog.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useMemo, useState } from 'react'
 import { Ban, RotateCcw, Search } from 'lucide-react'
@@ -37,6 +41,8 @@ export function CADNodeLinkDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }) {
+  const { t } = useTranslation(cadNodeLinkDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [search, setSearch] = useState('')
   const node = selection.selectedNode
 
@@ -61,10 +67,9 @@ export function CADNodeLinkDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Link model part</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
-            <span className="font-mono text-xs">{node.name}</span> in this
-            assembly&apos;s model. Choose the part it represents.
+            {t('description', { name: node.name })}
           </DialogDescription>
         </DialogHeader>
 
@@ -74,7 +79,7 @@ export function CADNodeLinkDialog({
             autoFocus
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Filter by part number or name"
+            placeholder={t('filterPlaceholder')}
             className="pl-8"
           />
         </div>
@@ -83,8 +88,8 @@ export function CADNodeLinkDialog({
           {matches.length === 0 ? (
             <p className="py-8 text-center text-sm text-fg-muted">
               {selection.candidates.length === 0
-                ? 'This assembly has no BOM children to link to.'
-                : 'No BOM child matches that filter.'}
+                ? t('noChildren')
+                : t('noMatch')}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -112,7 +117,7 @@ export function CADNodeLinkDialog({
                       <span className="ml-auto flex items-center gap-1.5 shrink-0">
                         {isCurrent && (
                           <Badge variant="outline" className="text-[10px]">
-                            current
+                            {t('current')}
                           </Badge>
                         )}
                         <StateBadge
@@ -138,10 +143,10 @@ export function CADNodeLinkDialog({
                 selection.linkSelected(null)
                 close()
               }}
-              title="Record that this is not a BOM part, and stop matching it"
+              title={t('notBomTitle')}
             >
               <Ban className="h-4 w-4 mr-2" />
-              Not a BOM part
+              {t('notBomPart')}
             </Button>
             {node.resolution !== 'auto' && node.resolution !== 'unmatched' && (
               <Button
@@ -152,15 +157,15 @@ export function CADNodeLinkDialog({
                   selection.unlinkSelected()
                   close()
                 }}
-                title="Forget this decision and match by name again"
+                title={t('resetAutoTitle')}
               >
                 <RotateCcw className="h-4 w-4 mr-2" />
-                Reset to automatic
+                {t('resetAuto')}
               </Button>
             )}
           </div>
           <Button variant="ghost" size="sm" onClick={close}>
-            Cancel
+            {tc('cancel')}
           </Button>
         </DialogFooter>
       </DialogContent>

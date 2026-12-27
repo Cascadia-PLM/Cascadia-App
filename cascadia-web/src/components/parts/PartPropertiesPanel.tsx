@@ -1,14 +1,21 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { partPropertiesPanel_i18n_namespace } from './PartPropertiesPanel.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import type { Part } from '@cascadia/commons/items/types/part'
 import { PropertiesPanel, Property, PropertyList } from '@/components/ui'
 import { StateBadge } from '@/components/items/StateBadge'
 
-const TRACKING_LABELS: Record<NonNullable<Part['trackingMode']>, string> = {
-  none: 'Not tracked',
-  lot: 'Lot tracked',
-  serial: 'Serial tracked',
+const TRACKING_LABELS: Record<
+  NonNullable<Part['trackingMode']>,
+  'notTracked' | 'lotTracked' | 'serialTracked'
+> = {
+  none: 'notTracked',
+  lot: 'lotTracked',
+  serial: 'serialTracked',
 }
 
 function formatCost(part: Part): string | undefined {
@@ -37,33 +44,39 @@ function formatDate(value: Part['createdAt']): string | undefined {
  * item number is not repeated here: it is the page's title.
  */
 export function PartPropertiesPanel({ part }: { part: Part }) {
+  const { t } = useTranslation(partPropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <PropertiesPanel>
       <PropertyList>
-        <Property label="Revision" mono>
+        <Property label={t('revision')} mono>
           {part.revision}
         </Property>
-        <Property label="State">
+        <Property label={t('state')}>
           {part.state && <StateBadge itemType="Part" state={part.state} />}
         </Property>
-        <Property label="Name">{part.name}</Property>
-        <Property label="Type">{part.partType}</Property>
-        <Property label="Tracking">
-          {TRACKING_LABELS[part.trackingMode ?? 'none']}
+        <Property label={tc('name')}>{part.name}</Property>
+        <Property label={tc('type')}>{part.partType}</Property>
+        <Property label={t('tracking')}>
+          {t(TRACKING_LABELS[part.trackingMode ?? 'none'])}
         </Property>
-        <Property label="Material">{part.material}</Property>
-        <Property label="Weight">
+        <Property label={t('material')}>{part.material}</Property>
+        <Property label={t('weight')}>
           {part.weight
             ? [part.weight, part.weightUnit].filter(Boolean).join(' ')
             : undefined}
         </Property>
-        <Property label="Cost">{formatCost(part)}</Property>
-        <Property label="Lead time">
+        <Property label={t('cost')}>{formatCost(part)}</Property>
+        <Property label={t('leadTime')}>
           {/* `!= null`: the API sends null for an unset lead time. */}
-          {part.leadTimeDays != null ? `${part.leadTimeDays} days` : undefined}
+          {part.leadTimeDays != null
+            ? t('days', { count: part.leadTimeDays })
+            : undefined}
         </Property>
-        <Property label="Created">{formatDate(part.createdAt)}</Property>
-        <Property label="Last modified">{formatDate(part.modifiedAt)}</Property>
+        <Property label={t('created')}>{formatDate(part.createdAt)}</Property>
+        <Property label={t('lastModified')}>
+          {formatDate(part.modifiedAt)}
+        </Property>
       </PropertyList>
     </PropertiesPanel>
   )

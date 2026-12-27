@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { itemNumberField_i18n_namespace } from './ItemNumberField.i18n'
 
 import { FormField, Input } from '@/components/ui'
 import {
@@ -36,15 +38,16 @@ export function ItemNumberField({
   onChange,
   onBlur,
   error,
-  label = 'Item Number',
+  label,
   name,
   disabled,
   className,
   'data-testid': testId,
 }: ItemNumberFieldProps) {
+  const { t } = useTranslation(itemNumberField_i18n_namespace)
   return (
     <FormField
-      label={label}
+      label={label ?? t('itemNumber')}
       error={error}
       helpText={getItemNumberHelpText(itemType)}
       className={className}

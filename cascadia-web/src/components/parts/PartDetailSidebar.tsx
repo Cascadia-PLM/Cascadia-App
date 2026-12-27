@@ -20,7 +20,9 @@ import {
   FieldList,
   ViewEditStatic,
 } from '@/components/ui'
+import { useTranslation } from 'react-i18next'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
+import { partDetailSidebar_i18n_namespace } from './PartDetailSidebar.i18n'
 
 /**
  * The right-hand column of a part's Details tab: custom attributes, the file
@@ -61,6 +63,7 @@ export function PartDetailSidebar({
   onUploaded: () => void
   onUploadError: (error: unknown) => void
 }) {
+  const { t } = useTranslation(partDetailSidebar_i18n_namespace)
   const branchId = context.type === 'branch' ? context.branchId : undefined
 
   return (
@@ -81,7 +84,7 @@ export function PartDetailSidebar({
           >
             <CardHeader className="pb-3">
               <CollapsibleTrigger className="hover:opacity-70">
-                <CardTitle>Custom Attributes</CardTitle>
+                <CardTitle>{t('customAttributes')}</CardTitle>
               </CollapsibleTrigger>
             </CardHeader>
             <CollapsibleContent>
@@ -102,9 +105,7 @@ export function PartDetailSidebar({
                     )}
                   </FieldList>
                 ) : (
-                  <p className="text-sm text-fg-muted">
-                    No custom attributes defined.
-                  </p>
+                  <p className="text-sm text-fg-muted">{t('noAttributes')}</p>
                 )}
               </CardContent>
             </CollapsibleContent>
@@ -115,7 +116,7 @@ export function PartDetailSidebar({
       {!isCreateMode && part.id && (
         <Card>
           <CardHeader>
-            <CardTitle>Files</CardTitle>
+            <CardTitle>{t('files')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <FileUploadZone
@@ -145,14 +146,14 @@ export function PartDetailSidebar({
         <Card>
           <CardHeader>
             <CollapsibleTrigger className="hover:opacity-70">
-              <CardTitle>Metadata</CardTitle>
+              <CardTitle>{t('metadata')}</CardTitle>
             </CollapsibleTrigger>
           </CardHeader>
           <CollapsibleContent>
             <CardContent>
               <FieldList className="space-y-3">
                 <ViewEditStatic
-                  label="Created"
+                  label={t('created')}
                   value={
                     part.createdAt
                       ? new Date(part.createdAt).toLocaleDateString()
@@ -160,7 +161,7 @@ export function PartDetailSidebar({
                   }
                 />
                 <ViewEditStatic
-                  label="Last Modified"
+                  label={t('lastModified')}
                   value={
                     part.modifiedAt
                       ? new Date(part.modifiedAt).toLocaleDateString()
@@ -170,11 +171,11 @@ export function PartDetailSidebar({
                 {!isCreateMode && (
                   <>
                     <ViewEditStatic
-                      label="Master ID"
+                      label={t('masterId')}
                       value={part.masterId}
                       mono
                     />
-                    <ViewEditStatic label="Part ID" value={part.id} mono />
+                    <ViewEditStatic label={t('partId')} value={part.id} mono />
                   </>
                 )}
               </FieldList>

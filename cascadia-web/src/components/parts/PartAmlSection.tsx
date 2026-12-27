@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Star, Trash2 } from 'lucide-react'
+import { partAmlSection_i18n_namespace } from './PartAmlSection.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -86,6 +90,8 @@ export function PartAmlSection({
   readOnly = false,
   requireSupplier = false,
 }: PartAmlSectionProps) {
+  const { t } = useTranslation(partAmlSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const { handleError, showSuccess } = useErrorHandler()
   const [addOpen, setAddOpen] = useState(false)
@@ -110,11 +116,11 @@ export function PartAmlSection({
 
   const handleAdd = async () => {
     if (!manufacturer.trim() || !mpn.trim()) {
-      handleError(new Error('Manufacturer and MPN are required'))
+      handleError(new Error(t('manufacturerMpnRequired')))
       return
     }
     if (requireSupplier && !supplier.trim()) {
-      handleError(new Error('Supplier is required for purchased parts'))
+      handleError(new Error(t('supplierRequired')))
       return
     }
     setSaving(true)
@@ -135,7 +141,10 @@ export function PartAmlSection({
           isPreferred: sources.length === 0,
         }),
       })
-      showSuccess('Source added', `${manufacturer} ${mpn} added to the AML`)
+      showSuccess(
+        t('sourceAdded'),
+        t('sourceAddedDescription', { manufacturer, mpn }),
+      )
       setAddOpen(false)
       resetForm()
       await invalidate('manufacturer-parts')
@@ -179,8 +188,11 @@ export function PartAmlSection({
         method: 'DELETE',
       })
       showSuccess(
-        'Source removed',
-        `${source.manufacturerPart.manufacturer} ${source.manufacturerPart.mpn} removed from the AML`,
+        t('sourceRemoved'),
+        t('sourceRemovedDescription', {
+          manufacturer: source.manufacturerPart.manufacturer,
+          mpn: source.manufacturerPart.mpn,
+        }),
       )
       await invalidate('manufacturer-parts')
     } catch (error) {
@@ -192,36 +204,31 @@ export function PartAmlSection({
     <Card>
       <CardHeader className="flex flex-row items-center justify-between">
         <div>
-          <CardTitle>Approved Sources</CardTitle>
-          <CardDescription>
-            Manufacturer parts approved to satisfy this part (AML)
-          </CardDescription>
+          <CardTitle>{t('approvedSources')}</CardTitle>
+          <CardDescription>{t('approvedSourcesDescription')}</CardDescription>
         </div>
         {!readOnly && (
           <Button size="sm" onClick={() => setAddOpen(true)}>
             <Plus className="mr-1 h-4 w-4" />
-            Add Source
+            {t('addSource')}
           </Button>
         )}
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <p className="text-sm text-fg-muted">Loading sources…</p>
+          <p className="text-sm text-fg-muted">{t('loading')}</p>
         ) : sources.length === 0 ? (
-          <p className="text-sm text-fg-muted">
-            No approved sources yet. Purchased parts should list at least one
-            manufacturer part.
-          </p>
+          <p className="text-sm text-fg-muted">{t('noApprovedSources')}</p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-8"></TableHead>
-                <TableHead>Manufacturer</TableHead>
-                <TableHead>Supplier</TableHead>
-                <TableHead>MPN</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{t('manufacturer')}</TableHead>
+                <TableHead>{t('supplier')}</TableHead>
+                <TableHead>{t('mpn')}</TableHead>
+                <TableHead>{tc('description')}</TableHead>
+                <TableHead>{tc('status')}</TableHead>
                 {!readOnly && <TableHead className="w-10"></TableHead>}
               </TableRow>
             </TableHeader>
@@ -232,9 +239,7 @@ export function PartAmlSection({
                     <button
                       type="button"
                       title={
-                        source.isPreferred
-                          ? 'Preferred source'
-                          : 'Make preferred'
+                        source.isPreferred ? t('preferred') : t('makePreferred')
                       }
                       disabled={readOnly}
                       onClick={() => handlePreferred(source.id)}
@@ -294,15 +299,21 @@ export function PartAmlSection({
                         }
                       >
                         <SelectTrigger
-                          aria-label="Qualification status"
+                          aria-label={t('qualificationStatus')}
                           className="h-8 w-32"
                         >
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="proposed">Proposed</SelectItem>
-                          <SelectItem value="approved">Approved</SelectItem>
-                          <SelectItem value="obsolete">Obsolete</SelectItem>
+                          <SelectItem value="proposed">
+                            {t('proposed')}
+                          </SelectItem>
+                          <SelectItem value="approved">
+                            {t('approved')}
+                          </SelectItem>
+                          <SelectItem value="obsolete">
+                            {t('obsolete')}
+                          </SelectItem>
                         </SelectContent>
                       </Select>
                     )}
@@ -312,7 +323,7 @@ export function PartAmlSection({
                       <Button
                         variant="ghost"
                         size="sm"
-                        title="Remove from AML"
+                        title={t('removeFromAml')}
                         onClick={() => handleRemove(source)}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -329,17 +340,15 @@ export function PartAmlSection({
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Add Approved Source</DialogTitle>
-            <DialogDescription>
-              Identify the manufacturer part that satisfies this part. If a
-              record with the same manufacturer and MPN already exists it is
-              reused.
-            </DialogDescription>
+            <DialogTitle>{t('addTitle')}</DialogTitle>
+            <DialogDescription>{t('addDescription')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-sm font-medium">Manufacturer *</label>
+                <label className="text-sm font-medium">
+                  {t('manufacturerLabel')}
+                </label>
                 <Input
                   value={manufacturer}
                   onChange={(e) => setManufacturer(e.target.value)}
@@ -348,7 +357,8 @@ export function PartAmlSection({
               </div>
               <div>
                 <label className="text-sm font-medium">
-                  Supplier {requireSupplier ? '*' : ''}
+                  {t('supplierLabel')}
+                  {requireSupplier ? t('supplierRequiredMark') : ''}
                 </label>
                 <Input
                   value={supplier}
@@ -373,7 +383,7 @@ export function PartAmlSection({
                 </datalist>
               </div>
               <div>
-                <label className="text-sm font-medium">MPN *</label>
+                <label className="text-sm font-medium">{t('mpnLabel')}</label>
                 <Input
                   value={mpn}
                   onChange={(e) => setMpn(e.target.value)}
@@ -382,7 +392,7 @@ export function PartAmlSection({
               </div>
             </div>
             <div>
-              <label className="text-sm font-medium">Description</label>
+              <label className="text-sm font-medium">{tc('description')}</label>
               <Textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -390,7 +400,7 @@ export function PartAmlSection({
               />
             </div>
             <div>
-              <label className="text-sm font-medium">Datasheet URL</label>
+              <label className="text-sm font-medium">{t('datasheetUrl')}</label>
               <Input
                 value={datasheetUrl}
                 onChange={(e) => setDatasheetUrl(e.target.value)}
@@ -400,10 +410,10 @@ export function PartAmlSection({
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAddOpen(false)}>
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={handleAdd} disabled={saving}>
-              {saving ? 'Adding…' : 'Add Source'}
+              {saving ? tc('adding') : t('addSource')}
             </Button>
           </DialogFooter>
         </DialogContent>

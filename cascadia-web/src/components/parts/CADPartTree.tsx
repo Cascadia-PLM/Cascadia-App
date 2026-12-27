@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -13,8 +15,10 @@ import {
   Search,
   X,
 } from 'lucide-react'
+import { cadPartTree_i18n_namespace } from './CADPartTree.i18n'
 import type { CadModelNode } from '@cascadia/commons/vault/cad-nodes'
 import type { CADSelectionState } from './useCADSelectionState'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 
 /**
@@ -49,6 +53,8 @@ export function CADPartTree({
   visibility: CADPartTreeVisibility
   onClose: () => void
 }) {
+  const { t } = useTranslation(cadPartTree_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const nodes = selection.nodes
   const tree = useMemo(() => buildPartTree(nodes), [nodes])
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
@@ -163,14 +169,14 @@ export function CADPartTree({
   return (
     <aside
       className="absolute right-3 top-3 bottom-3 z-20 flex w-[320px] max-w-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-lg border border-border bg-surface/95 text-fg shadow-lg backdrop-blur-sm"
-      aria-label="Part structure"
+      aria-label={t('partStructure')}
       data-testid="cad-part-tree"
     >
       <div className="flex shrink-0 items-start justify-between gap-2 border-b border-border px-3 py-2">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
-              Part structure
+              {t('partStructure')}
             </h3>
             {tree.byKey.size > 0 && (
               <span className="text-[11px] text-fg-subtle">
@@ -180,14 +186,14 @@ export function CADPartTree({
           </div>
           <p className="mt-0.5 truncate text-[11px] text-fg-muted">
             {partCount > 0
-              ? `${partCount} selectable ${partCount === 1 ? 'part' : 'parts'}`
-              : 'No part structure in this model'}
+              ? t('selectable', { count: partCount })
+              : t('noStructure')}
           </p>
         </div>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close part tree"
+          aria-label={t('closePartTree')}
           className="rounded p-1 text-fg-subtle hover:bg-surface-muted hover:text-fg-secondary"
         >
           <X className="h-3.5 w-3.5" />
@@ -196,9 +202,7 @@ export function CADPartTree({
 
       {nodes.length === 0 ? (
         <div className="flex flex-1 items-center justify-center px-4 text-center">
-          <p className="text-xs text-fg-muted">
-            No part structure in this model
-          </p>
+          <p className="text-xs text-fg-muted">{t('noStructure')}</p>
         </div>
       ) : (
         <>
@@ -209,8 +213,8 @@ export function CADPartTree({
                 type="search"
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder="Filter by name, number or path…"
-                aria-label="Filter parts"
+                placeholder={t('filterPlaceholder')}
+                aria-label={t('filterParts')}
                 data-testid="cad-part-tree-filter"
                 className="h-7 w-full rounded border border-border-strong bg-surface pl-7 pr-2 text-xs text-fg placeholder:text-fg-subtle focus:border-accent focus:outline-none"
               />
@@ -218,10 +222,10 @@ export function CADPartTree({
             <div className="flex items-center justify-between">
               <span className="text-[11px] text-fg-muted">
                 {filteredIds
-                  ? `${filteredIds.size} matching rows`
+                  ? t('matchingRows', { count: filteredIds.size })
                   : tree.roots.length === 0
-                    ? 'No assemblies'
-                    : `${tree.roots.length} ${tree.roots.length === 1 ? 'assembly' : 'assemblies'}`}
+                    ? t('noAssemblies')
+                    : t('assemblyCount', { count: tree.roots.length })}
               </span>
               <div className="flex items-center gap-1">
                 <Button
@@ -229,20 +233,20 @@ export function CADPartTree({
                   size="sm"
                   className="h-6 gap-1 px-1.5 text-[11px]"
                   onClick={expandAll}
-                  title="Expand all"
+                  title={tc('expandAll')}
                 >
                   <ChevronsUpDown className="h-3 w-3" />
-                  Expand
+                  {tc('expand')}
                 </Button>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-6 gap-1 px-1.5 text-[11px]"
                   onClick={collapseAll}
-                  title="Collapse all"
+                  title={tc('collapseAll')}
                 >
                   <ChevronsDownUp className="h-3 w-3" />
-                  Collapse
+                  {tc('collapse')}
                 </Button>
                 <Button
                   variant="ghost"
@@ -250,11 +254,11 @@ export function CADPartTree({
                   className="h-6 gap-1 px-1.5 text-[11px]"
                   onClick={visibility.onShowAll}
                   disabled={!hasHiddenOrSolo}
-                  title="Show all parts"
+                  title={tc('showAllParts')}
                   data-testid="cad-part-tree-show-all"
                 >
                   <Eye className="h-3 w-3" />
-                  Show all
+                  {tc('showAll')}
                 </Button>
               </div>
             </div>
@@ -276,22 +280,22 @@ export function CADPartTree({
                 size="sm"
                 className="h-6 gap-1 px-1.5 text-[11px]"
                 onClick={() => visibility.onShowOnly(selectedNode.nodeKey)}
-                title="Show only this part"
+                title={t('showOnlyThis')}
                 data-testid="cad-part-tree-selected-show-only"
               >
                 <Eye className="h-3 w-3" />
-                Only
+                {t('only')}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
                 className="h-6 gap-1 px-1.5 text-[11px]"
                 onClick={() => visibility.onHide(selectedNode.nodeKey)}
-                title="Hide this part"
+                title={t('hideThis')}
                 data-testid="cad-part-tree-selected-hide"
               >
                 <EyeOff className="h-3 w-3" />
-                Hide
+                {tc('hide')}
               </Button>
               <Button
                 variant="ghost"
@@ -299,11 +303,11 @@ export function CADPartTree({
                 className="h-6 gap-1 px-1.5 text-[11px]"
                 onClick={visibility.onShowAll}
                 disabled={!hasHiddenOrSolo}
-                title="Show all parts"
+                title={tc('showAllParts')}
                 data-testid="cad-part-tree-selected-show-all"
               >
                 <Eye className="h-3 w-3" />
-                All
+                {tc('all')}
               </Button>
             </div>
           )}
@@ -311,12 +315,12 @@ export function CADPartTree({
           <div
             className="min-h-0 flex-1 overflow-auto py-1"
             role="tree"
-            aria-label="Part structure tree"
+            aria-label={t('partStructureTree')}
             data-testid="cad-part-tree-rows"
           >
             {rows.length === 0 ? (
               <p className="px-3 py-2 text-xs text-fg-muted">
-                No parts match “{query.trim()}”.
+                {t('noMatch', { query: query.trim() })}
               </p>
             ) : (
               rows.map((item) => {
@@ -400,7 +404,7 @@ export function CADPartTree({
                         {hiddenRow && (
                           <EyeOff
                             className="h-3 w-3 shrink-0 text-fg-subtle"
-                            aria-label="Hidden part"
+                            aria-label={t('hiddenPart')}
                           />
                         )}
                         {node.polygonCount !== undefined &&
@@ -415,8 +419,8 @@ export function CADPartTree({
                       <div className="ml-1 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                         <button
                           type="button"
-                          aria-label="Show only this part"
-                          title="Show only this part"
+                          aria-label={t('showOnlyThis')}
+                          title={t('showOnlyThis')}
                           data-testid="cad-part-tree-row-show-only"
                           onClick={(event) => {
                             event.stopPropagation()
@@ -428,8 +432,8 @@ export function CADPartTree({
                         </button>
                         <button
                           type="button"
-                          aria-label="Hide this part"
-                          title="Hide this part"
+                          aria-label={t('hideThis')}
+                          title={t('hideThis')}
                           data-testid="cad-part-tree-row-hide"
                           onClick={(event) => {
                             event.stopPropagation()
@@ -454,11 +458,12 @@ export function CADPartTree({
 
 /** Small badge describing how a node's PLM part was resolved. */
 function ResolutionBadge({ node }: { node: CadModelNode }) {
+  const { t } = useTranslation(cadPartTree_i18n_namespace)
   if (node.resolution === 'manual') {
     return (
       <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-success/15 px-1 text-[10px] font-medium text-success-fg">
         <Link2 className="h-2.5 w-2.5" />
-        linked
+        {t('linked')}
       </span>
     )
   }
@@ -466,8 +471,8 @@ function ResolutionBadge({ node }: { node: CadModelNode }) {
     return (
       <span
         className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning"
-        title="No matching part"
-        aria-label="No matching part"
+        title={t('noMatchingPart')}
+        aria-label={t('noMatchingPart')}
         data-testid="cad-part-tree-unmatched"
       />
     )
@@ -476,9 +481,9 @@ function ResolutionBadge({ node }: { node: CadModelNode }) {
     return (
       <span
         className="shrink-0 text-[10px] text-fg-subtle"
-        title="Not a BOM part"
+        title={t('notBomPart')}
       >
-        not a BOM part
+        {t('notBomPart')}
       </span>
     )
   }

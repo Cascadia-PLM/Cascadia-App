@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { suspectLinks_i18n_namespace } from './suspect-links.i18n'
 
 import { useCallback, useState } from 'react'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
@@ -50,14 +52,11 @@ interface BulkAffirmResult {
   }>
 }
 
-const OUTCOME_TEXT: Record<
-  Exclude<BulkAffirmResult['results'][number]['outcome'], 'affirmed'>,
-  string
-> = {
-  not_found: 'no longer exist',
-  forbidden: 'are not yours to affirm',
-  not_suspectable: 'carry no affirmation',
-}
+const OUTCOME_KEYS = {
+  not_found: 'notFound',
+  forbidden: 'forbidden',
+  not_suspectable: 'notSuspectable',
+} as const
 
 /**
  * Affirm one or more trace links and refresh what lists them.
@@ -71,6 +70,7 @@ export function useAffirmLinks(options: {
   invalidates: ReadonlyArray<Resource>
   onAffirmed?: () => void
 }) {
+  const { t } = useTranslation(suspectLinks_i18n_namespace)
   const { handleError } = useErrorHandler()
   const { addToast } = useToast()
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(
@@ -90,7 +90,7 @@ export function useAffirmLinks(options: {
     },
     invalidates: options.invalidates,
     onSuccess: (result, relationshipIds) => {
-      const byOutcome = new Map<keyof typeof OUTCOME_TEXT, number>()
+      const byOutcome = new Map<keyof typeof OUTCOME_KEYS, number>()
       for (const row of result.results) {
         if (row.outcome === 'affirmed') continue
         byOutcome.set(row.outcome, (byOutcome.get(row.outcome) ?? 0) + 1)
@@ -100,10 +100,13 @@ export function useAffirmLinks(options: {
           variant: 'warning',
           title:
             result.affirmed > 0
-              ? `Affirmed ${result.affirmed} of ${relationshipIds.length} links`
-              : 'No links were affirmed',
+              ? t('affirmedOf', {
+                  affirmed: result.affirmed,
+                  total: relationshipIds.length,
+                })
+              : t('noneAffirmed'),
           description: [...byOutcome]
-            .map(([outcome, count]) => `${count} ${OUTCOME_TEXT[outcome]}`)
+            .map(([outcome, count]) => `${count} ${t(OUTCOME_KEYS[outcome])}`)
             .join('; '),
         })
       }
@@ -121,12 +124,12 @@ export function useAffirmLinks(options: {
       try {
         await mutateAsync(relationshipIds)
       } catch (error) {
-        handleError(error, { title: 'Could not affirm link' })
+        handleError(error, { title: t('couldNotAffirm') })
       } finally {
         setPendingIds(new Set())
       }
     },
-    [mutateAsync, handleError],
+    [mutateAsync, handleError, t],
   )
 
   return { affirm, pendingIds, isPending: mutation.isPending }
@@ -142,6 +145,7 @@ export function SuspectBadge({
   labels: SuspectReasonLabels
   className?: string
 }) {
+  const { t } = useTranslation(suspectLinks_i18n_namespace)
   return (
     <Badge
       variant="warning"
@@ -149,7 +153,7 @@ export function SuspectBadge({
       title={reasons.map((reason) => labels[reason]).join('; ')}
     >
       <AlertTriangle className="h-3 w-3 mr-1" />
-      Suspect
+      {t('suspect')}
     </Badge>
   )
 }
@@ -168,6 +172,7 @@ export function AffirmButton({
   title: string
   variant?: 'outline' | 'ghost'
 }) {
+  const { t } = useTranslation(suspectLinks_i18n_namespace)
   const pending = pendingIds.has(relationshipId)
   return (
     <Button
@@ -183,7 +188,7 @@ export function AffirmButton({
       ) : (
         <ShieldCheck className="h-4 w-4 mr-1" />
       )}
-      Affirm
+      {t('affirm')}
     </Button>
   )
 }
@@ -203,6 +208,7 @@ export function AffirmAllButton({
   onAffirm: (relationshipIds: Array<string>) => void
   title: string
 }) {
+  const { t } = useTranslation(suspectLinks_i18n_namespace)
   if (relationshipIds.length < 2) return null
   return (
     <Button
@@ -218,7 +224,7 @@ export function AffirmAllButton({
       ) : (
         <ShieldCheck className="h-4 w-4 mr-1" />
       )}
-      Affirm all suspect ({relationshipIds.length})
+      {t('affirmAll', { count: relationshipIds.length })}
     </Button>
   )
 }

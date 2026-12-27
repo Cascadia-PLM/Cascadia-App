@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
+import { attributesEditor_i18n_namespace } from './AttributesEditor.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
+
 import { cn } from '@/utils'
 import {
   Badge,
@@ -66,9 +70,11 @@ export function AttributesEditor({
   onChange,
   disabled = false,
   className,
-  emptyMessage = 'No custom attributes defined. Add attributes to store additional metadata on this item.',
+  emptyMessage,
   compact = false,
 }: AttributesEditorProps) {
+  const { t } = useTranslation(attributesEditor_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [isOpen, setIsOpen] = useState(false)
   // Rows open in the same alphabetical order as the read-only lists, then stay
   // where they are while editing. Sorting on every render would move the row
@@ -130,7 +136,7 @@ export function AttributesEditor({
         >
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold leading-none">
-              Custom Attributes
+              {t('customAttributes')}
             </span>
             {attributeCount > 0 && (
               <Badge variant="secondary">{attributeCount}</Badge>
@@ -141,7 +147,9 @@ export function AttributesEditor({
         <CollapsibleContent>
           <div className={cn('space-y-3', compact ? 'px-3 pb-3' : 'px-4 pb-4')}>
             {entries.length === 0 ? (
-              <p className="text-sm text-fg-muted py-2">{emptyMessage}</p>
+              <p className="text-sm text-fg-muted py-2">
+                {emptyMessage ?? t('noCustomAttributes')}
+              </p>
             ) : (
               <div className="space-y-2">
                 {entries.map(([key, val], index) => {
@@ -157,25 +165,21 @@ export function AttributesEditor({
                             handleRemove(key)
                           }
                         }}
-                        placeholder="Key"
+                        placeholder={t('key')}
                         className="flex-1"
                         disabled={disabled}
                       />
                       <Input
                         value={formatAttributeValue(val)}
                         onChange={(e) => handleValueChange(key, e.target.value)}
-                        placeholder="Value"
+                        placeholder={t('value')}
                         className={cn('flex-1', !isText && 'text-fg-muted')}
                         disabled={disabled}
                         readOnly={!isText}
-                        title={
-                          isText
-                            ? undefined
-                            : 'Structured value — edit it where it is written, or remove it here'
-                        }
+                        title={isText ? undefined : t('structuredTitle')}
                       />
                       <Button
-                        aria-label="Delete"
+                        aria-label={tc('delete')}
                         type="button"
                         variant="ghost"
                         size="icon"
@@ -200,7 +204,7 @@ export function AttributesEditor({
               className="mt-2"
             >
               <Plus className="h-4 w-4 mr-2" />
-              Add Attribute
+              {t('addAttribute')}
             </Button>
           </div>
         </CollapsibleContent>

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useEffect, useState } from 'react'
@@ -15,11 +16,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { partDetail_i18n_namespace } from './PartDetail.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Design } from '@cascadia/commons/types/design'
 import type { EnrichmentResult } from '@/components/items/useDropEnrichment'
 import type { EnrichmentSources } from '@/components/items/enrichment-sources'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   DetailHeader,
   MoreActionsMenu,
@@ -190,6 +194,8 @@ export function PartDetail({
   activeTab = 'details',
   onTabChange,
 }: PartDetailProps) {
+  const { t } = useTranslation(partDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
@@ -234,9 +240,7 @@ export function PartDetail({
       const attached =
         sources.images.length === 0
           ? ''
-          : sources.images.length === 1
-            ? ' The image will be attached when you save.'
-            : ' The images will be attached when you save.'
+          : ` ${t('imageAttached', { count: sources.images.length })}`
       const show = notice.variant === 'success' ? showSuccess : showInfo
       show(notice.title, `${notice.description}${attached}`)
     },
@@ -443,7 +447,7 @@ export function PartDetail({
           return
         }
       } catch (error) {
-        handleError(error, { title: 'Cannot edit item' })
+        handleError(error, { title: t('cannotEditItem') })
         return
       }
     }
@@ -532,7 +536,7 @@ export function PartDetail({
       title: branchActions.deleteTitle,
       description: branchActions.deleteDescription,
       actionLabel: branchActions.deleteButtonLabel,
-      cancelLabel: 'Cancel',
+      cancelLabel: t('deleteCancel'),
       variant: 'destructive',
       onConfirm: async () => {
         await onDelete(branchActions.deleteIntent)
@@ -550,19 +554,19 @@ export function PartDetail({
     // opens CheckoutDialog, which either revises released lineage or adds an
     // unreleased item to a branch for its first release.
     if (editLock.lockedByOther) {
-      return `Checked out by ${editLock.lockHolderLabel}`
+      return t('checkedOutBy', { name: editLock.lockHolderLabel ?? '' })
     }
     if (needsCheckout) {
       return undefined
     }
     if (!isEditable) {
       if (context.type === 'tag' || context.type === 'commit') {
-        return 'Cannot edit historical versions'
+        return t('cannotEditHistorical')
       }
       if (context.type === 'main' && editLock.isMainProtected) {
-        return 'This design has released items, so main is protected. Switch to an ECO or workspace branch to edit this item.'
+        return t('mainProtected')
       }
-      return 'Editing not available in this context'
+      return t('editingUnavailable')
     }
     return undefined
   }
@@ -588,7 +592,11 @@ export function PartDetail({
         <DetailHeader
           back={
             <Link to="/parts">
-              <Button variant="outline" size="icon" aria-label="Back to parts">
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label={t('backToParts')}
+              >
                 <ArrowLeft className="h-4 w-4" />
               </Button>
             </Link>
@@ -605,8 +613,8 @@ export function PartDetail({
           }
           title={
             isCreateMode
-              ? 'Create New Part'
-              : currentPart.itemNumber || 'New Part'
+              ? t('createNewPart')
+              : currentPart.itemNumber || t('newPart')
           }
           badges={
             <>
@@ -631,16 +639,16 @@ export function PartDetail({
                 <Badge
                   variant="outline"
                   className="text-sm text-accent-fg border-accent"
-                  title="This part has option families; its BOM lines can carry option conditions"
+                  title={t('configurableTitle')}
                 >
-                  Configurable
+                  {t('configurable')}
                 </Badge>
               )}
               {!isCreateMode && currentPart.productFamilyCode && (
                 <Badge
                   variant="outline"
                   className="text-sm font-mono"
-                  title="Product family and independently revisioned variant"
+                  title={t('familyVariantTitle')}
                 >
                   {currentPart.productFamilyCode} / {currentPart.variantCode}
                 </Badge>
@@ -652,16 +660,21 @@ export function PartDetail({
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
-                    ? 'Checked out by you'
-                    : `Checked out by ${editLock.lockHolderLabel}`}
+                    ? t('checkedOutByYou')
+                    : t('checkedOutBy', {
+                        name: editLock.lockHolderLabel ?? '',
+                      })}
                 </Badge>
               )}
             </>
           }
           summary={
             isCreateMode
-              ? 'Enter the details for the new part'
-              : `Revision ${currentPart.revision} · ${currentPart.name || 'Unnamed'}`
+              ? t('newPartSummary')
+              : t('revisionSummary', {
+                  revision: currentPart.revision ?? '',
+                  name: currentPart.name || t('unnamed'),
+                })
           }
         >
           {isEditing ? (
@@ -672,7 +685,7 @@ export function PartDetail({
                 disabled={isSubmitting}
               >
                 <X className="h-4 w-4 mr-2" />
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button
                 onClick={handleSave}
@@ -684,10 +697,10 @@ export function PartDetail({
               >
                 <Save className="h-4 w-4 mr-2" />
                 {isSubmitting
-                  ? 'Saving...'
+                  ? tc('saving')
                   : isCreateMode
-                    ? 'Create Part'
-                    : 'Save Changes'}
+                    ? t('createPart')
+                    : t('saveChanges')}
               </Button>
             </>
           ) : (
@@ -698,7 +711,7 @@ export function PartDetail({
                   onClick={() => setIsImpactDialogOpen(true)}
                 >
                   <Search className="h-4 w-4 mr-2" />
-                  Impact Analysis
+                  {t('impactAnalysis')}
                 </Button>
               )}
               {/* Edit button with tooltip when disabled */}
@@ -773,9 +786,9 @@ export function PartDetail({
                       (context.type === 'branch' && !contextBranch)) && (
                       <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
                         {needsCheckout
-                          ? 'This part is protected on main. Use a change order to remove it.'
+                          ? t('protectedDeleteHint')
                           : (getEditDisabledReason() ??
-                            'Not available in this context')}
+                            t('unavailableInContext'))}
                       </p>
                     )}
                   </>
@@ -810,17 +823,21 @@ export function PartDetail({
           className="w-full"
         >
           <TabsList>
-            <TabsTrigger value="details">Details</TabsTrigger>
-            {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
-            {hasDrawings && (
-              <TabsTrigger value="drawings">Drawings</TabsTrigger>
+            <TabsTrigger value="details">{tc('details')}</TabsTrigger>
+            {hasGallery && (
+              <TabsTrigger value="gallery">{t('gallery')}</TabsTrigger>
             )}
-            <TabsTrigger value="relationships">Relationships</TabsTrigger>
+            {hasDrawings && (
+              <TabsTrigger value="drawings">{t('drawings')}</TabsTrigger>
+            )}
+            <TabsTrigger value="relationships">
+              {t('relationships')}
+            </TabsTrigger>
             {hasVariants && (
-              <TabsTrigger value="variants">Variants</TabsTrigger>
+              <TabsTrigger value="variants">{t('variants')}</TabsTrigger>
             )}
             {!isCreateMode && (
-              <TabsTrigger value="sources">Sources</TabsTrigger>
+              <TabsTrigger value="sources">{t('sources')}</TabsTrigger>
             )}
             {!isCreateMode &&
               moduleTabs.map((tab) => (
@@ -829,7 +846,7 @@ export function PartDetail({
                 </TabsTrigger>
               ))}
             {!isCreateMode && (
-              <TabsTrigger value="history">History</TabsTrigger>
+              <TabsTrigger value="history">{t('history')}</TabsTrigger>
             )}
           </TabsList>
 
@@ -846,15 +863,15 @@ export function PartDetail({
                     {/* Overview Card */}
                     <Card>
                       <CardHeader>
-                        <CardTitle>Overview</CardTitle>
+                        <CardTitle>{t('overview')}</CardTitle>
                         <CardDescription>
-                          General information about this part
+                          {t('overviewDescription')}
                         </CardDescription>
                       </CardHeader>
                       <CardContent>
                         <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                           <ViewEditText
-                            label="Item Number"
+                            label={t('itemNumber')}
                             value={
                               isEditing
                                 ? part.itemNumber
@@ -867,7 +884,7 @@ export function PartDetail({
                             data-testid="part-item-number"
                           />
                           <ViewEditText
-                            label="Revision"
+                            label={t('revision')}
                             value={
                               isEditing ? part.revision : currentPart.revision
                             }
@@ -875,16 +892,16 @@ export function PartDetail({
                             isEditing={false} // Revision is system-managed
                           />
                           <ViewEditText
-                            label="Name"
+                            label={tc('name')}
                             value={isEditing ? part.name : currentPart.name}
                             onChange={(v) => updateField('name', v)}
                             isEditing={isEditing}
-                            placeholder="Part name"
+                            placeholder={t('namePlaceholder')}
                             required
                             data-testid="part-name"
                           />
                           <ViewEditTextarea
-                            label="Description"
+                            label={tc('description')}
                             value={
                               isEditing
                                 ? part.description
@@ -892,7 +909,7 @@ export function PartDetail({
                             }
                             onChange={(v) => updateField('description', v)}
                             isEditing={isEditing}
-                            placeholder="Enter a description..."
+                            placeholder={t('descriptionPlaceholder')}
                             className="md:col-span-2"
                           />
                           {/* Where a new part is going: design, then branch */}
@@ -927,7 +944,7 @@ export function PartDetail({
                   currentPart.description && (
                     <Card>
                       <CardHeader>
-                        <CardTitle>Description</CardTitle>
+                        <CardTitle>{tc('description')}</CardTitle>
                       </CardHeader>
                       <CardContent>
                         <p className="whitespace-pre-wrap text-sm text-fg">
@@ -974,15 +991,15 @@ export function PartDetail({
                   cadViewer={cadViewer}
                   onUploaded={() => {
                     showSuccess(
-                      'File uploaded',
-                      'File has been uploaded successfully',
+                      t('fileUploadedTitle'),
+                      t('fileUploadedDescription'),
                     )
                     cadViewer.refreshFiles()
                     cadViewer.bumpThumbnail()
                     void invalidate('files')
                   }}
                   onUploadError={(error) =>
-                    handleError(error, { title: 'Upload failed' })
+                    handleError(error, { title: t('uploadFailed') })
                   }
                 />
               </div>
@@ -994,11 +1011,8 @@ export function PartDetail({
             <TabsContent value="gallery" className="mt-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Gallery</CardTitle>
-                  <CardDescription>
-                    Images attached to this part — click one to view it full
-                    size
-                  </CardDescription>
+                  <CardTitle>{t('gallery')}</CardTitle>
+                  <CardDescription>{t('galleryDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ImageGallery
@@ -1018,10 +1032,8 @@ export function PartDetail({
             <TabsContent value="drawings" className="mt-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>Drawings</CardTitle>
-                  <CardDescription>
-                    PDF drawings attached to this part — click one to preview
-                  </CardDescription>
+                  <CardTitle>{t('drawings')}</CardTitle>
+                  <CardDescription>{t('drawingsDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <ItemFilePreviewPanel
@@ -1031,8 +1043,8 @@ export function PartDetail({
                     }
                     mainBranchId={mainBranchId}
                     fileFilter={isDrawingFile}
-                    emptyTitle="No drawing PDFs yet"
-                    emptyDescription="Attach a PDF and set its category to Drawing to show it here."
+                    emptyTitle={t('noDrawings')}
+                    emptyDescription={t('noDrawingsDescription')}
                   />
                 </CardContent>
               </Card>
@@ -1082,7 +1094,9 @@ export function PartDetail({
                   partId={currentPart.id!}
                   onError={(error) =>
                     handleError(error, {
-                      title: `Failed to load ${tab.label.toLowerCase()}`,
+                      title: t('failedToLoadTab', {
+                        tab: tab.label.toLowerCase(),
+                      }),
                     })
                   }
                 />

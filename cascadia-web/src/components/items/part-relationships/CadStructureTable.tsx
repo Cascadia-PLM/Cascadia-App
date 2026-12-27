@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
 
 import { useMemo, useState } from 'react'
 import { Columns3, CornerDownRight } from 'lucide-react'
+import { cadStructureTable_i18n_namespace } from './CadStructureTable.i18n'
 import { flattenStructureRows } from './structure-files'
 import type {
   CadFileStructure,
   CadFileStructureRow,
 } from '@cascadia/commons/vault/file-structure'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { i18n } from '@/i18n'
 import {
   Badge,
   Button,
@@ -60,10 +64,9 @@ interface StructureColumn {
   align?: 'left' | 'center' | 'right'
 }
 
-const CLASS_LABEL: Record<CadFileStructureRow['class'], string> = {
-  external: 'External',
-  library: 'Library',
-  local: 'Local',
+function classLabel(kind: CadFileStructureRow['class']): string {
+  const t = i18n.getFixedT(null, cadStructureTable_i18n_namespace)
+  return t(kind)
 }
 
 const CLASS_STYLE: Record<CadFileStructureRow['class'], string> = {
@@ -95,7 +98,7 @@ function columnText(
     case 'name':
       return row.label
     case 'class':
-      return CLASS_LABEL[row.class]
+      return classLabel(row.class)
     case 'qty':
       return quantityText(row)
     case 'type':
@@ -142,10 +145,12 @@ export function buildStructureColumns(
     ),
   ]
 
+  const t = i18n.getFixedT(null, cadStructureTable_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const columns: Array<StructureColumn> = [
     {
       id: 'name',
-      label: 'Name',
+      label: tc('name'),
       kind: 'name',
       hideable: false,
       defaultVisible: true,
@@ -153,7 +158,7 @@ export function buildStructureColumns(
     },
     {
       id: 'class',
-      label: 'Class',
+      label: t('class'),
       kind: 'class',
       hideable: true,
       defaultVisible: true,
@@ -161,7 +166,7 @@ export function buildStructureColumns(
     },
     {
       id: 'qty',
-      label: 'Qty',
+      label: t('qty'),
       kind: 'qty',
       hideable: true,
       defaultVisible: true,
@@ -172,7 +177,7 @@ export function buildStructureColumns(
   if (hasType) {
     columns.push({
       id: 'type',
-      label: 'Type',
+      label: tc('type'),
       kind: 'type',
       hideable: true,
       defaultVisible: true,
@@ -195,7 +200,7 @@ export function buildStructureColumns(
   columns.push(
     {
       id: 'cadName',
-      label: 'CAD name',
+      label: t('cadName'),
       kind: 'cadName',
       hideable: true,
       defaultVisible: false,
@@ -203,7 +208,7 @@ export function buildStructureColumns(
     },
     {
       id: 'line',
-      label: 'Line',
+      label: t('line'),
       kind: 'line',
       hideable: true,
       defaultVisible: false,
@@ -211,7 +216,7 @@ export function buildStructureColumns(
     },
     {
       id: 'itemNumber',
-      label: 'Item #',
+      label: t('itemNumber'),
       kind: 'itemNumber',
       hideable: true,
       defaultVisible: false,
@@ -219,7 +224,7 @@ export function buildStructureColumns(
     },
     {
       id: 'itemName',
-      label: 'Item name',
+      label: t('itemName'),
       kind: 'itemName',
       hideable: true,
       defaultVisible: false,
@@ -318,6 +323,7 @@ export function CadStructureTable({
 }: {
   snapshot: CadFileStructure
 }) {
+  const { t } = useTranslation(cadStructureTable_i18n_namespace)
   const rows = useMemo(() => flattenStructureRows(snapshot), [snapshot])
   const columns = useMemo(() => buildStructureColumns(snapshot), [snapshot])
   // User visibility overrides keyed by column id; unset means the column's
@@ -350,7 +356,7 @@ export function CadStructureTable({
     <div className="space-y-1.5" data-testid="cad-structure-table">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-fg-subtle">
-          {rows.length} {rows.length === 1 ? 'row' : 'rows'} from the drawing
+          {t('rows', { count: rows.length })}
         </span>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -361,7 +367,7 @@ export function CadStructureTable({
               data-testid="cad-structure-columns"
             >
               <Columns3 className="mr-1 h-3.5 w-3.5" />
-              Columns
+              {t('columns')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent
@@ -369,7 +375,7 @@ export function CadStructureTable({
             className="max-h-80 w-52 overflow-y-auto"
           >
             <DropdownMenuLabel className="text-xs font-normal text-fg-muted">
-              Show columns
+              {t('showColumns')}
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             {columns.map((column) => (
@@ -395,7 +401,7 @@ export function CadStructureTable({
         enableGlobalFilter={false}
         enableFiltering={false}
         enableExport={false}
-        emptyMessage="This drawing has no BOM rows"
+        emptyMessage={t('noBomRows')}
       />
     </div>
   )

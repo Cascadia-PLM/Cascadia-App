@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { partTable_i18n_namespace } from './PartTable.i18n'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
 import { PartThumbnail } from './PartThumbnail'
 import type { Part } from '@cascadia/commons/items/types/part'
@@ -75,6 +79,8 @@ export function PartTable({
   pagination,
   onPaginationChange,
 }: PartTableProps) {
+  const { t } = useTranslation(partTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // State filter options and badges come from the Part lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('Part')
@@ -97,11 +103,11 @@ export function PartTable({
     },
     {
       id: 'itemNumber',
-      header: 'Item Number',
+      header: t('itemNumber'),
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -117,49 +123,49 @@ export function PartTable({
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: t('rev'),
       accessorKey: 'revision',
       enableSorting: true,
       enableFiltering: false, // Revisions are short, filtering not useful
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'configurable',
-      header: 'Variants',
+      header: t('variants'),
       accessorFn: (row) => (row.optionModel ? 'yes' : 'no'),
       enableSorting: true,
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: 'Configurable', value: 'yes' },
-        { label: 'Not configurable', value: 'no' },
+        { label: t('configurable'), value: 'yes' },
+        { label: t('notConfigurable'), value: 'no' },
       ],
       cell: ({ getValue }) =>
         getValue() === 'yes' ? (
           <Badge variant="outline" className="text-accent-fg border-accent">
-            Configurable
+            {t('configurable')}
           </Badge>
         ) : null,
     },
     {
       id: 'partType',
-      header: 'Type',
+      header: tc('type'),
       accessorKey: 'partType',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Manufacture', value: 'Manufacture' },
-        { label: 'Purchase', value: 'Purchase' },
-        { label: 'Software', value: 'Software' },
-        { label: 'Phantom', value: 'Phantom' },
+        { label: t('manufacture'), value: 'Manufacture' },
+        { label: t('purchase'), value: 'Purchase' },
+        { label: t('software'), value: 'Software' },
+        { label: t('phantom'), value: 'Phantom' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as
@@ -176,23 +182,29 @@ export function PartTable({
               }[value]
             }
           >
-            {value}
+            {value === 'Manufacture'
+              ? t('manufacture')
+              : value === 'Purchase'
+                ? t('purchase')
+                : value === 'Software'
+                  ? t('software')
+                  : t('phantom')}
           </Badge>
         )
       },
     },
     {
       id: 'material',
-      header: 'Material',
+      header: t('material'),
       accessorKey: 'material',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'state',
-      header: 'State',
+      header: t('state'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -203,7 +215,7 @@ export function PartTable({
     },
     {
       id: 'phase',
-      header: 'Phase',
+      header: t('phase'),
       enableSorting: false,
       enableFiltering: false,
       meta: { width: '120px' },
@@ -217,11 +229,11 @@ export function PartTable({
     },
     {
       id: 'cost',
-      header: 'Cost',
+      header: t('cost'),
       accessorKey: 'cost',
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: t('any'),
       meta: { align: 'right' },
       cell: ({ row }) => {
         const cost = row.original.cost
@@ -232,7 +244,7 @@ export function PartTable({
     },
     {
       id: 'usageCount',
-      header: 'Used In',
+      header: t('usedIn'),
       accessorKey: 'usageCount',
       enableFiltering: false,
       enableSorting: true,
@@ -243,7 +255,7 @@ export function PartTable({
         if (count === 0) return <span className="text-fg-subtle">-</span>
         return (
           <Badge variant="outline" className="text-xs">
-            {count} {count === 1 ? 'design' : 'designs'}
+            {t('designCount', { count })}
           </Badge>
         )
       },
@@ -260,7 +272,7 @@ export function PartTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{t('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -268,14 +280,14 @@ export function PartTable({
             <DropdownMenuItem asChild>
               <Link to="/parts/$id" params={{ id: part.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                View details
+                {t('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(part)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -286,7 +298,7 @@ export function PartTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -307,7 +319,7 @@ export function PartTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(part)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onDelete && (
@@ -318,14 +330,14 @@ export function PartTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
         </>
       )
     },
-    [onEdit, onDelete],
+    [onEdit, onDelete, t],
   )
 
   // Get URL for row (for "Open in new tab")
@@ -351,8 +363,8 @@ export function PartTable({
         defaultSorting={defaultSorting}
         defaultColumnFilters={defaultColumnFilters}
         defaultGlobalFilter={defaultGlobalFilter}
-        emptyMessage="No parts found"
-        emptyDescription="Create your first part to get started"
+        emptyMessage={t('emptyMessage')}
+        emptyDescription={t('emptyDescription')}
         exportFilename="parts"
         serverSidePagination={serverSidePagination}
         totalRows={totalRows}

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { relationshipGraphView_i18n_namespace } from './GraphView.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Background, Controls, ReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
@@ -30,6 +34,8 @@ export function GraphView({
   graph: ReturnType<typeof useRelationshipGraph>
   theme: 'light' | 'dark'
 }) {
+  const { t } = useTranslation(relationshipGraphView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <Card>
       <CardContent className="pt-6">
@@ -37,39 +43,39 @@ export function GraphView({
         <div className="flex items-center justify-between mb-4 pb-4 border-b border-border-strong">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <label className="text-sm text-fg-secondary">Mode:</label>
+              <label className="text-sm text-fg-secondary">{t('mode')}:</label>
               <NativeSelect
-                aria-label="Mode"
+                aria-label={t('mode')}
                 value={graph.direction}
                 onChange={(e) =>
                   graph.setDirection(e.target.value as DirectionMode)
                 }
                 disabled={graph.loading}
               >
-                <option value="all">All relationships</option>
-                <option value="outgoing">Uses (outgoing)</option>
-                <option value="incoming">Where-used (incoming)</option>
+                <option value="all">{t('allRelationships')}</option>
+                <option value="outgoing">{t('outgoing')}</option>
+                <option value="incoming">{t('incoming')}</option>
               </NativeSelect>
             </div>
             <div className="flex items-center gap-2">
-              <label className="text-sm text-fg-secondary">Depth:</label>
+              <label className="text-sm text-fg-secondary">{t('depth')}:</label>
               <NativeSelect
-                aria-label="Depth"
+                aria-label={t('depth')}
                 value={graph.depth}
                 onChange={(e) => graph.setDepth(parseInt(e.target.value, 10))}
                 disabled={graph.loading}
               >
-                <option value={0}>This item only</option>
-                <option value={1}>1 level</option>
-                <option value={2}>2 levels</option>
-                <option value={3}>3 levels</option>
-                <option value={4}>4 levels</option>
-                <option value={5}>5 levels</option>
+                <option value={0}>{t('thisOnly')}</option>
+                {[1, 2, 3, 4, 5].map((level) => (
+                  <option key={level} value={level}>
+                    {t('levels', { count: level })}
+                  </option>
+                ))}
               </NativeSelect>
             </div>
           </div>
           <Button
-            aria-label="Refresh"
+            aria-label={tc('refresh')}
             variant="outline"
             size="sm"
             onClick={() => graph.refetch()}
@@ -86,7 +92,7 @@ export function GraphView({
           <div className="mb-4 pb-4 border-b border-border-strong">
             <div className="flex items-center justify-between mb-2">
               <label className="text-sm font-medium text-fg-secondary">
-                Relationship Types:
+                {t('relationshipTypes')}
               </label>
               <div className="flex gap-2">
                 <button
@@ -95,7 +101,7 @@ export function GraphView({
                   disabled={graph.loading || graph.selectedTypes.length === 0}
                   className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  All
+                  {tc('all')}
                 </button>
                 <span className="text-xs text-fg-subtle">|</span>
                 <button
@@ -107,7 +113,7 @@ export function GraphView({
                   }
                   className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
                 >
-                  None
+                  {tc('none')}
                 </button>
               </div>
             </div>
@@ -140,27 +146,30 @@ export function GraphView({
               onClick={() => graph.refetch()}
             >
               <RefreshCw className="h-4 w-4 mr-1" />
-              Retry
+              {tc('retry')}
             </Button>
           </div>
         ) : graph.loading && graph.nodes.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-fg-muted">
             <RefreshCw className="h-6 w-6 animate-spin mr-2" />
-            Loading graph...
+            {t('loading')}
           </div>
         ) : graph.nodes.length === 0 ? (
           <div className="text-center py-8">
             <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-            <p className="text-fg-muted">No relationships found</p>
+            <p className="text-fg-muted">{t('noRelationships')}</p>
           </div>
         ) : (
           <FullscreenGraphWrapper
-            title="Relationship Graph"
-            subtitle={`${graph.nodes.length} item${graph.nodes.length !== 1 ? 's' : ''}, ${graph.edges.length} relationship${graph.edges.length !== 1 ? 's' : ''}`}
+            title={t('relationshipGraph')}
+            subtitle={t('subtitle', {
+              items: graph.nodes.length,
+              rels: graph.edges.length,
+            })}
             inlineHeight="500px"
             headerControls={
               <Button
-                aria-label="Refresh"
+                aria-label={tc('refresh')}
                 variant="outline"
                 size="sm"
                 onClick={() => graph.refetch()}
@@ -174,21 +183,15 @@ export function GraphView({
             footer={
               <div className="text-sm text-fg-secondary">
                 <p>
-                  Showing {graph.nodes.length} item
-                  {graph.nodes.length !== 1 ? 's' : ''} and {graph.edges.length}{' '}
-                  relationship
-                  {graph.edges.length !== 1 ? 's' : ''}
+                  {t('showing', {
+                    items: graph.nodes.length,
+                    rels: graph.edges.length,
+                  })}
                 </p>
                 <div className="mt-2">
-                  <EdgeDirectionLegend example="a BOM line on an assembly points at the part it uses" />
+                  <EdgeDirectionLegend example={t('directionExample')} />
                 </div>
-                <p className="mt-1 text-xs">
-                  Use mouse wheel to zoom, drag to pan. Click item numbers to
-                  navigate. Click +/- buttons to expand or collapse neighbors —
-                  attached files appear below their item when it is expanded
-                  downstream. Drag edge labels to reposition, double-click to
-                  reset.
-                </p>
+                <p className="mt-1 text-xs">{t('zoomHelp')}</p>
               </div>
             }
           >

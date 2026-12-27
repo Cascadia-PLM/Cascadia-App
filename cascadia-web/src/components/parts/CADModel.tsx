@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { i18n } from '@/i18n'
+import { cadModel_i18n_namespace } from './CADModel.i18n'
 
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -422,7 +424,9 @@ export function CADModel({
 
             const firstMesh = meshes[0]
             if (!firstMesh) {
-              throw new Error('No geometry found in OBJ file')
+              throw new Error(
+                i18n.getFixedT(null, cadModel_i18n_namespace)('noGeometry'),
+              )
             }
 
             loadedGeometry = firstMesh

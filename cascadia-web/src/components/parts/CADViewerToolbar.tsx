@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { cadViewerToolbar_i18n_namespace } from './CADViewerToolbar.i18n'
 
 import {
   Aperture,
@@ -150,6 +152,7 @@ export function CADViewerToolbar({
   onDownload,
   onSnapshot,
 }: CADViewerToolbarProps) {
+  const { t } = useTranslation(cadViewerToolbar_i18n_namespace)
   return (
     <TooltipProvider delayDuration={300}>
       <div
@@ -157,16 +160,16 @@ export function CADViewerToolbar({
         data-testid="cad-viewer-toolbar"
       >
         {/* View Group */}
-        <ToolbarButton tooltip="Reset View (R)" onClick={onResetView}>
+        <ToolbarButton tooltip={t('resetView')} onClick={onResetView}>
           <RotateCcw className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
           tooltip={
             canShowPartTree
               ? partTreeOpen
-                ? 'Hide part tree'
-                : 'Show part tree'
-              : 'No part structure in this model'
+                ? t('hidePartTree')
+                : t('showPartTree')
+              : t('noStructure')
           }
           active={partTreeOpen}
           disabled={!canShowPartTree}
@@ -176,7 +179,7 @@ export function CADViewerToolbar({
           <ListTree className="h-3.5 w-3.5" />
         </ToolbarButton>
         <ToolbarButton
-          tooltip="Grid (G)"
+          tooltip={t('grid')}
           active={showGrid}
           onClick={onToggleGrid}
         >
@@ -184,11 +187,7 @@ export function CADViewerToolbar({
         </ToolbarButton>
         <ToolbarDivider />
         <ToolbarButton
-          tooltip={
-            measureMode
-              ? 'Exit measurement'
-              : 'Measure distance (points or faces)'
-          }
+          tooltip={measureMode ? t('exitMeasure') : t('measure')}
           active={measureMode}
           onClick={onToggleMeasure}
           control="measure"
@@ -204,7 +203,7 @@ export function CADViewerToolbar({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
-                  aria-label="Background"
+                  aria-label={t('background')}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7"
@@ -214,11 +213,11 @@ export function CADViewerToolbar({
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="text-xs">
-              Background
+              {t('background')}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Background</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('background')}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={backgroundPreset}
@@ -245,7 +244,7 @@ export function CADViewerToolbar({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
-                  aria-label="Material"
+                  aria-label={t('material')}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7"
@@ -255,11 +254,11 @@ export function CADViewerToolbar({
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="text-xs">
-              Material
+              {t('material')}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Material</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('material')}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={materialPreset}
@@ -289,7 +288,7 @@ export function CADViewerToolbar({
                     }}
                   />
                   {key === 'default' && hasEmbeddedColors
-                    ? 'Original Colors'
+                    ? t('originalColors')
                     : config.label}
                 </DropdownMenuRadioItem>
               ))}
@@ -305,7 +304,7 @@ export function CADViewerToolbar({
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
                 <Button
-                  aria-label="Render mode"
+                  aria-label={t('renderMode')}
                   variant={renderMode === 'shaded' ? 'ghost' : 'default'}
                   size="icon"
                   className="h-7 w-7"
@@ -316,11 +315,11 @@ export function CADViewerToolbar({
               </DropdownMenuTrigger>
             </TooltipTrigger>
             <TooltipContent side="bottom" className="text-xs">
-              Render mode: {RENDER_MODE_LABELS[renderMode]}
+              {t('renderModeLabel', { mode: RENDER_MODE_LABELS[renderMode] })}
             </TooltipContent>
           </Tooltip>
           <DropdownMenuContent align="start">
-            <DropdownMenuLabel>Render mode</DropdownMenuLabel>
+            <DropdownMenuLabel>{t('renderMode')}</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
               value={renderMode}
@@ -340,9 +339,7 @@ export function CADViewerToolbar({
         </DropdownMenu>
         <ToolbarButton
           tooltip={
-            projection === 'orthographic'
-              ? 'Perspective projection'
-              : 'Orthographic projection'
+            projection === 'orthographic' ? t('perspective') : t('orthographic')
           }
           active={projection === 'orthographic'}
           onClick={onToggleProjection}
@@ -355,19 +352,19 @@ export function CADViewerToolbar({
 
         {/* Actions Group */}
         <ToolbarButton
-          tooltip="Snapshot (PNG)"
+          tooltip={t('snapshot')}
           onClick={onSnapshot}
           control="snapshot"
         >
           <Aperture className="h-3.5 w-3.5" />
         </ToolbarButton>
         {onDownload && (
-          <ToolbarButton tooltip="Download" onClick={onDownload}>
+          <ToolbarButton tooltip={t('download')} onClick={onDownload}>
             <Download className="h-3.5 w-3.5" />
           </ToolbarButton>
         )}
         <ToolbarButton
-          tooltip={isFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+          tooltip={isFullscreen ? t('exitFullscreen') : t('fullscreen')}
           active={isFullscreen}
           onClick={onToggleFullscreen}
         >
@@ -386,7 +383,7 @@ export function CADViewerToolbar({
               {polygonCount >= 1000
                 ? `${(polygonCount / 1000).toFixed(1)}k`
                 : polygonCount}{' '}
-              tris
+              {t('tris')}
             </span>
           </>
         )}

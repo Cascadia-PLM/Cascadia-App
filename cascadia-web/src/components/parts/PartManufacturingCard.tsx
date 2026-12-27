@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { partManufacturingCard_i18n_namespace } from './PartManufacturingCard.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import type { Part } from '@cascadia/commons/items/types/part'
 import {
@@ -17,18 +21,18 @@ import {
 
 // Shared with the design page's in-place part form, so both offer the one
 // list of types.
-export const PART_TYPE_OPTIONS = [
-  { value: 'Manufacture', label: 'Manufacture' },
-  { value: 'Purchase', label: 'Purchase' },
-  { value: 'Software', label: 'Software' },
-  { value: 'Phantom', label: 'Phantom' },
-]
+export const PART_TYPE_OPTION_VALUES = [
+  { value: 'Manufacture', labelKey: 'manufacture' },
+  { value: 'Purchase', labelKey: 'purchase' },
+  { value: 'Software', labelKey: 'software' },
+  { value: 'Phantom', labelKey: 'phantom' },
+] as const
 
 const TRACKING_MODE_OPTIONS = [
-  { value: 'none', label: 'Not tracked' },
-  { value: 'lot', label: 'Lot tracked' },
-  { value: 'serial', label: 'Serial tracked' },
-]
+  { value: 'none', labelKey: 'notTracked' },
+  { value: 'lot', labelKey: 'lotTracked' },
+  { value: 'serial', labelKey: 'serialTracked' },
+] as const
 
 const WEIGHT_UNIT_OPTIONS = [
   { value: 'kg', label: 'kg' },
@@ -64,18 +68,28 @@ export function PartManufacturingCard({
   isEditing: boolean
   onFieldChange: (field: keyof Part, value: unknown) => void
 }) {
+  const { t } = useTranslation(partManufacturingCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const updateField = onFieldChange
+  const PART_TYPE_OPTIONS = PART_TYPE_OPTION_VALUES.map((o) => ({
+    value: o.value,
+    label: t(o.labelKey),
+  }))
+  const trackingOptions = TRACKING_MODE_OPTIONS.map((o) => ({
+    value: o.value,
+    label: t(o.labelKey),
+  }))
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Manufacturing Details</CardTitle>
-        <CardDescription>Production and sourcing information</CardDescription>
+        <CardTitle>{t('title')}</CardTitle>
+        <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <ViewEditBadge
-            label="Type"
+            label={tc('type')}
             value={isEditing ? edited.partType : displayed.partType}
             onChange={(v) => updateField('partType', v)}
             isEditing={isEditing}
@@ -94,7 +108,7 @@ export function PartManufacturingCard({
             }}
           />
           <ViewEditBadge
-            label="Tracking"
+            label={t('tracking')}
             value={
               isEditing
                 ? (edited.trackingMode ?? 'none')
@@ -102,7 +116,7 @@ export function PartManufacturingCard({
             }
             onChange={(v) => updateField('trackingMode', v)}
             isEditing={isEditing}
-            options={TRACKING_MODE_OPTIONS}
+            options={trackingOptions}
             variant={(v) => {
               const m: Record<
                 string,
@@ -116,14 +130,14 @@ export function PartManufacturingCard({
             }}
           />
           <ViewEditText
-            label="Material"
+            label={t('material')}
             value={isEditing ? edited.material : displayed.material}
             onChange={(v) => updateField('material', v)}
             isEditing={isEditing}
-            placeholder="e.g., Aluminum 6061"
+            placeholder={t('materialPlaceholder')}
           />
           <ViewEditNumber
-            label="Weight"
+            label={t('weight')}
             value={isEditing ? edited.weight : displayed.weight}
             onChange={(v) => updateField('weight', v)}
             isEditing={isEditing}
@@ -133,7 +147,7 @@ export function PartManufacturingCard({
             step="0.001"
           />
           <ViewEditCurrency
-            label="Cost"
+            label={t('cost')}
             value={isEditing ? edited.cost : displayed.cost}
             onChange={(v) => updateField('cost', v)}
             isEditing={isEditing}
@@ -142,13 +156,13 @@ export function PartManufacturingCard({
             onCurrencyChange={(v) => updateField('costCurrency', v)}
           />
           <ViewEditNumber
-            label="Lead Time"
+            label={t('leadTime')}
             value={isEditing ? edited.leadTimeDays : displayed.leadTimeDays}
             onChange={(v) =>
               updateField('leadTimeDays', v ? parseInt(v) : undefined)
             }
             isEditing={isEditing}
-            unit="days"
+            unit={t('days')}
             min={0}
           />
         </FieldList>

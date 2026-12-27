@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { useTranslation } from 'react-i18next'
+import { partsList_i18n_namespace } from './index.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
@@ -95,6 +99,8 @@ export const Route = createFileRoute('/parts/')({
 })
 
 function PartsListPage() {
+  const { t } = useTranslation(partsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -126,10 +132,10 @@ function PartsListPage() {
     if (!part.id) return
 
     confirm({
-      title: 'Delete Part',
-      description: `Are you sure you want to delete ${part.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', { number: part.itemNumber }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -137,10 +143,13 @@ function PartsListPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Part deleted', `${part.itemNumber} has been deleted`)
+          showSuccess(
+            t('deletedTitle'),
+            t('deletedDescription', { number: part.itemNumber }),
+          )
           await invalidate('parts')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete part' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -165,7 +174,7 @@ function PartsListPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Parts"
+        title={t('title')}
         badge={
           selectedDesignId && (
             <Badge variant={getContextBadgeVariant()} className="text-sm">
@@ -190,7 +199,7 @@ function PartsListPage() {
             data-testid="create-part-button"
           >
             <Plus className="h-4 w-4 mr-2" />
-            Create Part
+            {t('createPart')}
           </Button>
         </Link>
       </PageHeader>

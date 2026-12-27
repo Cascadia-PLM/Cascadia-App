@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useForm, useStore } from '@tanstack/react-form'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { partSchema } from '@cascadia/commons/items/types/part'
+import { partForm_i18n_namespace } from './PartForm.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Design } from '@cascadia/commons/types/design'
 import { DesignSelector } from '@/components/versioning/DesignSelector'
@@ -47,6 +51,8 @@ export function PartForm({
   onCancel,
   isSubmitting,
 }: PartFormProps) {
+  const { t } = useTranslation(partForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Track selected design's protection status
   const [selectedBranchId, setSelectedBranchId] = useState<string | undefined>()
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
@@ -118,10 +124,10 @@ export function PartForm({
         <form.Field name="designId">
           {(field) => (
             <FormField
-              label="Design"
+              label={t('design')}
               required
               error={field.state.meta.errors[0]}
-              helpText="The design this part belongs to"
+              helpText={t('designHelp')}
               className="md:col-span-2"
             >
               <div className="flex items-center gap-4">
@@ -146,17 +152,15 @@ export function PartForm({
         {/* Branch Selection - Available for new items in both phases */}
         {showBranchSelector && (
           <FormField
-            label="Target Branch"
+            label={t('targetBranch')}
             required={branchRequired}
             error={
               branchRequired && !selectedBranchId
-                ? 'Please select a branch to create this part on'
+                ? t('branchRequiredError')
                 : undefined
             }
             helpText={
-              branchRequired
-                ? 'Select a change-order or workspace branch for the new part'
-                : 'Optional: Create on a workspace branch for private development'
+              branchRequired ? t('branchRequiredHelp') : t('branchOptionalHelp')
             }
             className="md:col-span-2"
           >
@@ -166,25 +170,19 @@ export function PartForm({
               onChange={setSelectedBranchId}
               showMainOption={!branchRequired}
               placeholder={
-                branchRequired ? 'Select branch...' : 'Main branch (default)'
+                branchRequired ? t('selectBranch') : t('mainBranchDefault')
               }
             />
             {branchRequired && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  This design is under change control. New parts must be created
-                  on an ECO or workspace branch.
-                </span>
+                <span>{t('branchRequiredNotice')}</span>
               </div>
             )}
             {!branchRequired && !selectedBranchId && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-surface-muted text-fg-secondary text-sm rounded-md">
                 <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-                <span>
-                  No branch selected - part will be created on the main branch.
-                  Select a workspace branch for private development work.
-                </span>
+                <span>{t('branchOptionalNotice')}</span>
               </div>
             )}
           </FormField>
@@ -209,7 +207,7 @@ export function PartForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Name"
+              label={tc('name')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -218,7 +216,7 @@ export function PartForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Widget Assembly"
+                placeholder={t('namePlaceholder')}
                 error={!!field.state.meta.errors.length}
                 data-testid="part-name"
               />
@@ -230,7 +228,7 @@ export function PartForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -239,7 +237,7 @@ export function PartForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Detailed description of the part..."
+                placeholder={t('descriptionPlaceholder')}
                 rows={4}
                 error={!!field.state.meta.errors.length}
               />
@@ -250,7 +248,7 @@ export function PartForm({
         {/* Type */}
         <form.Field name="partType">
           {(field) => (
-            <FormField label="Type" error={field.state.meta.errors[0]}>
+            <FormField label={tc('type')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -261,13 +259,15 @@ export function PartForm({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select option" />
+                  <SelectValue placeholder={t('selectOption')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Manufacture">Manufacture</SelectItem>
-                  <SelectItem value="Purchase">Purchase</SelectItem>
-                  <SelectItem value="Software">Software</SelectItem>
-                  <SelectItem value="Phantom">Phantom</SelectItem>
+                  <SelectItem value="Manufacture">
+                    {t('manufacture')}
+                  </SelectItem>
+                  <SelectItem value="Purchase">{t('purchase')}</SelectItem>
+                  <SelectItem value="Software">{t('software')}</SelectItem>
+                  <SelectItem value="Phantom">{t('phantom')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -277,7 +277,7 @@ export function PartForm({
         {/* Tracking Mode */}
         <form.Field name="trackingMode">
           {(field) => (
-            <FormField label="Tracking" error={field.state.meta.errors[0]}>
+            <FormField label={t('tracking')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -285,12 +285,12 @@ export function PartForm({
                 }
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Select option" />
+                  <SelectValue placeholder={t('selectOption')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Not tracked</SelectItem>
-                  <SelectItem value="lot">Lot tracked</SelectItem>
-                  <SelectItem value="serial">Serial tracked</SelectItem>
+                  <SelectItem value="none">{t('notTracked')}</SelectItem>
+                  <SelectItem value="lot">{t('lotTracked')}</SelectItem>
+                  <SelectItem value="serial">{t('serialTracked')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -300,13 +300,13 @@ export function PartForm({
         {/* Material */}
         <form.Field name="material">
           {(field) => (
-            <FormField label="Material" error={field.state.meta.errors[0]}>
+            <FormField label={t('material')} error={field.state.meta.errors[0]}>
               <Input
                 name={field.name}
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Steel, Aluminum, etc."
+                placeholder={t('materialPlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -316,7 +316,7 @@ export function PartForm({
         {/* Weight */}
         <form.Field name="weight">
           {(field) => (
-            <FormField label="Weight" error={field.state.meta.errors[0]}>
+            <FormField label={t('weight')} error={field.state.meta.errors[0]}>
               <div className="flex gap-2">
                 <Input
                   name={field.name}
@@ -355,7 +355,7 @@ export function PartForm({
         {/* Cost */}
         <form.Field name="cost">
           {(field) => (
-            <FormField label="Cost" error={field.state.meta.errors[0]}>
+            <FormField label={t('cost')} error={field.state.meta.errors[0]}>
               <div className="flex gap-2">
                 <form.Field name="costCurrency">
                   {(currencyField) => (
@@ -396,10 +396,7 @@ export function PartForm({
         {/* Lead Time */}
         <form.Field name="leadTimeDays">
           {(field) => (
-            <FormField
-              label="Lead Time (days)"
-              error={field.state.meta.errors[0]}
-            >
+            <FormField label={t('leadTime')} error={field.state.meta.errors[0]}>
               <Input
                 name={field.name}
                 value={field.state.value ?? ''}
@@ -434,7 +431,7 @@ export function PartForm({
             disabled={isSubmitting}
             data-testid="part-cancel"
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button
@@ -443,10 +440,10 @@ export function PartForm({
           data-testid="part-submit"
         >
           {isSubmitting
-            ? 'Saving...'
+            ? tc('saving')
             : part?.id
-              ? 'Update Part'
-              : 'Create Part'}
+              ? t('updatePart')
+              : t('createPart')}
         </Button>
       </div>
     </form>

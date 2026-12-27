@@ -4,6 +4,9 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Package, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { addMemberDialog_i18n_namespace } from './AddMemberDialog.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,
@@ -48,6 +51,8 @@ export function AddMemberDialog({
   existingMemberIds,
   onSuccess,
 }: AddMemberDialogProps) {
+  const { t } = useTranslation(addMemberDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDesignId, setSelectedDesignId] = useState<string | null>(null)
@@ -94,7 +99,7 @@ export function AddMemberDialog({
       onOpenChange(false)
     },
     onError: (error: Error) => {
-      handleError(error, { title: 'Failed to add design to family' })
+      handleError(error, { title: t('addFailed') })
     },
   })
 
@@ -107,10 +112,9 @@ export function AddMemberDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
-          <DialogTitle>Add Member to Family</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
-            Select a standalone design to add to the{' '}
-            <span className="font-medium">{familyDesignCode}</span> family
+            {t('description', { code: familyDesignCode })}
           </DialogDescription>
         </DialogHeader>
 
@@ -120,7 +124,7 @@ export function AddMemberDialog({
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-fg-subtle" />
             <Input
               type="text"
-              placeholder="Search designs..."
+              placeholder={t('searchPlaceholder')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9"
@@ -131,13 +135,13 @@ export function AddMemberDialog({
           <div className="border border-border-strong rounded-lg max-h-64 overflow-y-auto auto-hide-scroll">
             {searching ? (
               <div className="p-4 text-center text-sm text-fg-muted">
-                Loading designs...
+                {t('loading')}
               </div>
             ) : filteredDesigns.length === 0 ? (
               <div className="p-4 text-center text-sm text-fg-muted">
                 {searchQuery
-                  ? `No designs matching "${searchQuery}"`
-                  : 'No eligible designs found. Designs must be standalone (no parent) and in the same program.'}
+                  ? t('noMatching', { query: searchQuery })
+                  : t('noEligible')}
               </div>
             ) : (
               <RadioGroup
@@ -186,14 +190,14 @@ export function AddMemberDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
             onClick={handleAdd}
             disabled={!selectedDesignId || addMember.isPending}
           >
-            {addMember.isPending ? 'Adding...' : 'Add to Family'}
+            {addMember.isPending ? tc('adding') : t('addToFamily')}
           </Button>
         </DialogFooter>
       </DialogContent>

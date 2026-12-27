@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import {
   Ban,
   Check,
@@ -13,7 +15,9 @@ import {
   RefreshCw,
   Search,
 } from 'lucide-react'
+import { changeOrdersTab_i18n_namespace } from './ChangeOrdersTab.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button, Card, CardContent } from '@/components/ui'
 import {
   Select,
@@ -38,6 +42,8 @@ export function ChangeOrdersTab({
   isHistoricalView,
   onCreateChangeOrder: onCreateChangeOrder,
 }: ChangeOrdersTabProps) {
+  const { t } = useTranslation(changeOrdersTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [statusFilter, setStatusFilter] = useState<string>('all')
 
   const {
@@ -45,7 +51,7 @@ export function ChangeOrdersTab({
     isPending: loading,
     error: loadError,
   } = useQuery(designChangeOrdersQuery(designId))
-  const error = loadError ? 'Failed to load change orders.' : null
+  const error = loadError ? t('loadFailed') : null
 
   // Filter ECOs by status
   const filteredChangeOrders = useMemo(() => {
@@ -83,10 +89,10 @@ export function ChangeOrdersTab({
     const diffMs = now.getTime() - date.getTime()
     const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24))
 
-    if (diffDays === 0) return 'Today'
-    if (diffDays === 1) return 'Yesterday'
-    if (diffDays < 7) return `${diffDays} days ago`
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`
+    if (diffDays === 0) return t('today')
+    if (diffDays === 1) return t('yesterday')
+    if (diffDays < 7) return t('daysAgo', { count: diffDays })
+    if (diffDays < 30) return t('weeksAgo', { count: Math.floor(diffDays / 7) })
     return date.toLocaleDateString()
   }
 
@@ -103,13 +109,13 @@ export function ChangeOrdersTab({
       {/* Toolbar */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-sm text-fg-muted">Status:</span>
+          <span className="text-sm text-fg-muted">{tc('status')}:</span>
           <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger aria-label="Status" className="w-40">
+            <SelectTrigger aria-label={tc('status')} className="w-40">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All</SelectItem>
+              <SelectItem value="all">{tc('all')}</SelectItem>
               {(coLifecycle?.states ?? []).map((state) => (
                 <SelectItem key={state.id} value={state.id}>
                   {state.name}
@@ -121,7 +127,7 @@ export function ChangeOrdersTab({
         {onCreateChangeOrder && (
           <Button onClick={onCreateChangeOrder} disabled={isHistoricalView}>
             <Plus className="h-4 w-4 mr-2" />
-            New ECO
+            {t('newEco')}
           </Button>
         )}
       </div>
@@ -131,9 +137,7 @@ export function ChangeOrdersTab({
         <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
             <p className="text-warning-fg">{error}</p>
-            <p className="text-sm text-warning-fg mt-1">
-              This feature requires the ECOs API endpoint to be implemented.
-            </p>
+            <p className="text-sm text-warning-fg mt-1">{t('loadHint')}</p>
           </CardContent>
         </Card>
       )}
@@ -168,15 +172,21 @@ export function ChangeOrdersTab({
                       <p className="text-fg-secondary mt-1">
                         {changeOrder.reasonForChange ||
                           changeOrder.name ||
-                          'No description'}
+                          t('noDescription')}
                       </p>
                       <div className="flex items-center gap-4 mt-2 text-sm text-fg-muted">
-                        <span>{changeOrder.itemCount} items</span>
+                        <span>
+                          {t('itemCount', { count: changeOrder.itemCount })}
+                        </span>
                         <span>{changeOrder.owner.name}</span>
                         <span>
                           {changeOrder.releasedAt
-                            ? `Released ${getTimeSince(changeOrder.releasedAt)}`
-                            : `Started ${getTimeSince(changeOrder.createdAt)}`}
+                            ? t('released', {
+                                time: getTimeSince(changeOrder.releasedAt),
+                              })
+                            : t('started', {
+                                time: getTimeSince(changeOrder.createdAt),
+                              })}
                         </span>
                       </div>
                     </div>
@@ -187,7 +197,7 @@ export function ChangeOrdersTab({
                   <Link to={`/change-orders/${changeOrder.id}` as any}>
                     <Button variant="outline" size="sm">
                       <ExternalLink className="h-3 w-3 mr-1" />
-                      View ECO
+                      {t('viewEco')}
                     </Button>
                   </Link>
                 </div>
@@ -200,9 +210,7 @@ export function ChangeOrdersTab({
           <Card>
             <CardContent className="py-8">
               <div className="text-center text-fg-muted">
-                {changeOrders.length === 0
-                  ? 'No change orders found for this design.'
-                  : 'No change orders match the selected filter.'}
+                {changeOrders.length === 0 ? t('noChangeOrders') : t('noMatches')}
               </div>
             </CardContent>
           </Card>

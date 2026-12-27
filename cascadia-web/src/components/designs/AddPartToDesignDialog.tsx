@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { addPartToDesignDialog_i18n_namespace } from './AddPartToDesignDialog.i18n'
 import { AddPartChoice } from './AddPartChoice'
 import { CreatePartInDesignForm } from './CreatePartInDesignForm'
 import type { AddPartStep } from './AddPartChoice'
@@ -92,6 +95,8 @@ export function AddPartToDesignDialog({
   branchId,
   onSuccess,
 }: AddPartToDesignDialogProps) {
+  const { t } = useTranslation(addPartToDesignDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const [step, setStep] = useState<AddPartStep>('choose')
@@ -229,7 +234,7 @@ export function AddPartToDesignDialog({
       }
 
       if (successCount === 0) {
-        throw failures[0]?.reason ?? new Error('Failed to add parts to design')
+        throw failures[0]?.reason ?? new Error(t('failedToAddParts'))
       }
 
       return { successCount, failures }
@@ -239,11 +244,15 @@ export function AddPartToDesignDialog({
       if (failures.length > 0) {
         const reasons = failures.map(
           ({ item, reason }) =>
-            `${item}: ${reason instanceof Error ? reason.message : 'failed to add'}`,
+            `${item}: ${reason instanceof Error ? reason.message : t('failedToAdd')}`,
         )
         alert({
-          title: 'Partial Success',
-          description: `Added ${successCount} part(s). ${failures.length} failed to add. ${reasons.join(' ')}`,
+          title: t('partialSuccess'),
+          description: t('partialSuccessDescription', {
+            success: successCount,
+            failed: failures.length,
+            reasons: reasons.join(' '),
+          }),
           variant: 'default',
         })
       }
@@ -251,7 +260,7 @@ export function AddPartToDesignDialog({
       onOpenChange(false)
     },
     onError: (error: unknown) => {
-      handleError(error, { title: 'Failed to add parts to design' })
+      handleError(error, { title: t('failedToAddParts') })
     },
   })
 
@@ -266,26 +275,26 @@ export function AddPartToDesignDialog({
         <DialogHeader>
           <DialogTitle>
             {step === 'choose'
-              ? 'Add Part'
+              ? t('addPart')
               : step === 'create'
-                ? 'New Part'
-                : 'Add Parts to Design'}
+                ? t('newPart')
+                : t('addPartsToDesign')}
           </DialogTitle>
           <DialogDescription>
             {step === 'choose'
-              ? `Create a new part in ${designName}, or bring in one that already exists.`
+              ? t('chooseDescription', { design: designName })
               : step === 'create'
-                ? `Created in ${designName}, at the top level of its structure.`
+                ? t('createDescriptionStep', { design: designName })
                 : addMode === 'usage_copy'
-                  ? `Selected parts will be copied as usages in ${designName}.`
-                  : `Selected parts will be linked as read-only references in ${designName}.`}
+                  ? t('usageCopyStep', { design: designName })
+                  : t('referenceStep', { design: designName })}
           </DialogDescription>
         </DialogHeader>
 
         {step === 'choose' && (
           <AddPartChoice
-            createDescription={`A new part, created in ${designCode} and placed at the top level of its structure.`}
-            existingDescription="Copy or reference a part from the standard library or another design."
+            createDescription={t('createDescription', { code: designCode })}
+            existingDescription={t('existingDescription')}
             onCreateNew={() => setStep('create')}
             onUseExisting={() => setStep('existing')}
           />
@@ -317,7 +326,7 @@ export function AddPartToDesignDialog({
                 }`}
                 onClick={() => setAddMode('usage_copy')}
               >
-                Usage Copy
+                {t('usageCopy')}
               </button>
               <button
                 type="button"
@@ -328,7 +337,7 @@ export function AddPartToDesignDialog({
                 }`}
                 onClick={() => setAddMode('cross_design_ref')}
               >
-                Cross-Design Reference
+                {t('crossDesignRef')}
               </button>
             </div>
 
@@ -341,13 +350,13 @@ export function AddPartToDesignDialog({
                 }
               >
                 <SelectTrigger
-                  aria-label="Program"
+                  aria-label={t('program')}
                   className="h-8 text-xs flex-1"
                 >
-                  <SelectValue placeholder="All Programs" />
+                  <SelectValue placeholder={t('allPrograms')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__all__">All Programs</SelectItem>
+                  <SelectItem value="__all__">{t('allPrograms')}</SelectItem>
                   {programs.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name}
@@ -366,13 +375,13 @@ export function AddPartToDesignDialog({
                 disabled={!selectedProgramId}
               >
                 <SelectTrigger
-                  aria-label="Design"
+                  aria-label={t('design')}
                   className="h-8 text-xs flex-1"
                 >
-                  <SelectValue placeholder="All Designs" />
+                  <SelectValue placeholder={t('allDesigns')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__all__">All Designs</SelectItem>
+                  <SelectItem value="__all__">{t('allDesigns')}</SelectItem>
                   {designs.map((d) => (
                     <SelectItem key={d.id} value={d.id}>
                       {d.code} — {d.name}
@@ -391,13 +400,13 @@ export function AddPartToDesignDialog({
                 disabled={!selectedDesignId}
               >
                 <SelectTrigger
-                  aria-label="Branch"
+                  aria-label={t('branch')}
                   className="h-8 text-xs flex-1"
                 >
-                  <SelectValue placeholder="All Branches" />
+                  <SelectValue placeholder={t('allBranches')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="__all__">All Branches</SelectItem>
+                  <SelectItem value="__all__">{t('allBranches')}</SelectItem>
                   {branches.map((b) => (
                     <SelectItem key={b.id} value={b.id}>
                       {b.name}
@@ -409,10 +418,10 @@ export function AddPartToDesignDialog({
 
             {/* Search Input */}
             <div>
-              <Label>Search Parts</Label>
+              <Label>{t('searchParts')}</Label>
               <Input
                 type="text"
-                placeholder="Search by part number or name..."
+                placeholder={t('searchPlaceholder')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -422,7 +431,7 @@ export function AddPartToDesignDialog({
             {selectedItems.length > 0 && (
               <div className="p-3 bg-accent-soft rounded-lg">
                 <Label className="text-xs text-accent-fg">
-                  Selected ({selectedItems.length})
+                  {tc('selected', { count: selectedItems.length })}
                 </Label>
                 <div className="flex flex-wrap gap-2 mt-2">
                   {selectedItems.map((item) => (
@@ -443,11 +452,11 @@ export function AddPartToDesignDialog({
             <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
               {searching ? (
                 <div className="p-4 text-center text-sm text-fg-muted">
-                  Searching...
+                  {tc('searching')}
                 </div>
               ) : searchResults.length === 0 ? (
                 <div className="p-4 text-center text-sm text-fg-muted">
-                  No parts found. Try a different search term.
+                  {t('noParts')}
                 </div>
               ) : (
                 <div className="divide-y divide-border">
@@ -495,7 +504,7 @@ export function AddPartToDesignDialog({
                                   variant="outline"
                                   className="text-xs text-warning-fg"
                                 >
-                                  Assigned elsewhere
+                                  {t('assignedElsewhere')}
                                 </Badge>
                               )}
                           </div>
@@ -527,7 +536,7 @@ export function AddPartToDesignDialog({
                     htmlFor="suffixItemNumbers"
                     className="text-sm font-normal cursor-pointer"
                   >
-                    Suffix item numbers with design code
+                    {t('suffixItemNumbers')}
                   </Label>
                 </div>
                 {suffixItemNumbers && designCode && (
@@ -540,11 +549,7 @@ export function AddPartToDesignDialog({
 
             {/* Cross-design reference info */}
             {addMode === 'cross_design_ref' && (
-              <p className="text-xs text-fg-muted">
-                Referenced parts appear read-only in the BOM tree. You can later
-                &ldquo;pull in&rdquo; a reference to convert it to a full usage
-                copy.
-              </p>
+              <p className="text-xs text-fg-muted">{t('crossDesignInfo')}</p>
             )}
           </div>
         )}
@@ -556,7 +561,7 @@ export function AddPartToDesignDialog({
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
           </DialogFooter>
         )}
@@ -570,14 +575,14 @@ export function AddPartToDesignDialog({
               onClick={() => setStep('choose')}
             >
               <ArrowLeft className="h-4 w-4 mr-1" />
-              Back
+              {tc('back')}
             </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               type="button"
@@ -585,8 +590,10 @@ export function AddPartToDesignDialog({
               disabled={selectedItems.length === 0 || addParts.isPending}
             >
               {addParts.isPending
-                ? 'Adding...'
-                : `Add ${selectedItems.length > 0 ? `(${selectedItems.length})` : ''}`}
+                ? tc('adding')
+                : selectedItems.length > 0
+                  ? t('addCount', { count: selectedItems.length })
+                  : tc('add')}
             </Button>
           </DialogFooter>
         )}

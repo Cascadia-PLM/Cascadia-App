@@ -4,6 +4,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowDownToLine, Download, Loader2, Plus, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { structureTab_i18n_namespace } from './StructureTab.i18n'
 import { AddPartToDesignDialog } from './AddPartToDesignDialog'
 import { AddPartToStructureDialog } from './AddPartToStructureDialog'
 import { useStructureColumns } from './StructureTabColumns'
@@ -12,6 +14,7 @@ import type { NonStructureItem } from './useStructureRowActions'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { BOMTreeNode } from '@/components/bom/types'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -96,6 +99,8 @@ export function StructureTab({
   versionContext,
   isHistoricalView,
 }: StructureTabProps) {
+  const { t } = useTranslation(structureTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
 
@@ -307,11 +312,11 @@ export function StructureTab({
     () => [
       {
         id: 'itemNumber',
-        header: 'Item',
+        header: t('item'),
         accessorKey: 'itemNumber',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: 'Filter item...',
+        filterPlaceholder: t('filterItem'),
         cell: ({ row }) => (
           <ItemLink
             itemType={row.original.itemType}
@@ -325,15 +330,15 @@ export function StructureTab({
       },
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorKey: 'name',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: 'Filter name...',
+        filterPlaceholder: t('filterName'),
       },
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorKey: 'itemType',
         enableFiltering: true,
         filterType: 'multiSelect',
@@ -347,13 +352,13 @@ export function StructureTab({
       },
       {
         id: 'revision',
-        header: 'Rev',
+        header: t('rev'),
         accessorKey: 'revision',
         meta: { width: '70px', align: 'center' },
       },
       {
         id: 'state',
-        header: 'State',
+        header: t('state'),
         accessorKey: 'state',
         enableFiltering: true,
         filterType: 'multiSelect',
@@ -373,6 +378,7 @@ export function StructureTab({
       nonStructureTypeOptions,
       nonStructureStateOptions,
       versionContext.branchId,
+      t,
     ],
   )
 
@@ -463,8 +469,7 @@ export function StructureTab({
     onSuccess: () => {
       setPullInDialogOpen(false)
     },
-    onError: (error: Error) =>
-      handleError(error, { title: 'Failed to pull in reference' }),
+    onError: (error: Error) => handleError(error, { title: t('pullInFailed') }),
   })
 
   const executePullIn = () => {
@@ -618,7 +623,7 @@ export function StructureTab({
         for (const chain of chains) {
           errors.push({
             itemNumber: chain.targetNode.itemNumber,
-            error: error instanceof Error ? error.message : 'Failed to pull in',
+            error: error instanceof Error ? error.message : t('failedToPullIn'),
           })
         }
       }
@@ -659,14 +664,8 @@ export function StructureTab({
       {isError && (
         <Card className="border-warning-border bg-warning-soft">
           <CardContent className="py-4">
-            <p className="text-warning-fg">
-              Failed to load structure. The API endpoint may not be implemented
-              yet.
-            </p>
-            <p className="text-sm text-warning-fg mt-1">
-              This feature requires the structure API endpoint to be
-              implemented.
-            </p>
+            <p className="text-warning-fg">{t('loadFailed')}</p>
+            <p className="text-sm text-warning-fg mt-1">{t('loadHint')}</p>
           </CardContent>
         </Card>
       )}
@@ -678,12 +677,12 @@ export function StructureTab({
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>Design Structure</CardTitle>
+              <CardTitle>{t('designStructure')}</CardTitle>
               <CardDescription>
-                Bill of Materials hierarchy
+                {t('bomHierarchy')}
                 {isHistoricalView && (
                   <span className="text-warning-fg ml-2">
-                    (viewing historical state)
+                    {t('historical')}
                   </span>
                 )}
               </CardDescription>
@@ -691,16 +690,16 @@ export function StructureTab({
             <div className="flex items-center gap-2">
               <div className="w-80 flex-shrink-0">
                 <Input
-                  placeholder="Filter by item number or name..."
+                  placeholder={t('filterPlaceholder')}
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
                 />
               </div>
               <Button variant="outline" size="sm" onClick={expandAll}>
-                Expand All
+                {tc('expandAll')}
               </Button>
               <Button variant="outline" size="sm" onClick={collapseAll}>
-                Collapse All
+                {tc('collapseAll')}
               </Button>
               {roots.length > 0 && (
                 <Button
@@ -711,13 +710,13 @@ export function StructureTab({
                   }
                 >
                   <Download className="h-4 w-4 mr-1" />
-                  Export CSV
+                  {t('exportCsv')}
                 </Button>
               )}
               {!isHistoricalView && (
                 <Button size="sm" onClick={() => setIsAddPartDialogOpen(true)}>
                   <Plus className="h-4 w-4 mr-1" />
-                  Add Part
+                  {t('addPart')}
                 </Button>
               )}
             </div>
@@ -726,11 +725,11 @@ export function StructureTab({
           {!isHistoricalView && selection.selectedCount > 0 && (
             <div className="flex items-center gap-2 mt-3 pt-3 border-t border-border">
               <Badge variant="secondary" className="text-xs">
-                {selection.selectedCount} selected
+                {t('selectedCount', { count: selection.selectedCount })}
               </Badge>
               <Button size="sm" onClick={handleBatchPullIn}>
                 <ArrowDownToLine className="h-3.5 w-3.5 mr-1" />
-                Pull In Selected
+                {t('pullInSelected')}
               </Button>
               <Button
                 variant="ghost"
@@ -738,7 +737,7 @@ export function StructureTab({
                 onClick={selection.clearSelection}
               >
                 <X className="h-3.5 w-3.5 mr-1" />
-                Clear
+                {tc('clear')}
               </Button>
             </div>
           )}
@@ -766,15 +765,10 @@ export function StructureTab({
               })}
             />
           ) : roots.length > 0 ? (
-            <div className="text-center py-8 text-fg-muted">
-              No items match the filter.
-            </div>
+            <div className="text-center py-8 text-fg-muted">{t('noMatch')}</div>
           ) : (
             !isError && (
-              <div className="text-center py-8 text-fg-muted">
-                No BOM structure found. Add parent-child relationships between
-                parts to build the design structure.
-              </div>
+              <div className="text-center py-8 text-fg-muted">{t('noBom')}</div>
             )
           )}
         </CardContent>
@@ -786,12 +780,9 @@ export function StructureTab({
           <Card>
             <CardHeader>
               <CollapsibleTrigger className="hover:opacity-70">
-                <CardTitle>Non-Structure Items</CardTitle>
+                <CardTitle>{t('nonStructureItems')}</CardTitle>
               </CollapsibleTrigger>
-              <CardDescription>
-                Items in this design but not in the BOM hierarchy (documents,
-                other items, and removed parts)
-              </CardDescription>
+              <CardDescription>{t('nonStructureDescription')}</CardDescription>
             </CardHeader>
             <CollapsibleContent>
               <CardContent>
@@ -817,8 +808,8 @@ export function StructureTab({
                   enableRowActions={!isHistoricalView}
                   renderRowActions={rowActions.renderNonStructureRowActions}
                   exportFilename={`${designCode}-non-structure-items`}
-                  emptyMessage="No items match the filter"
-                  emptyDescription="Try adjusting your search or filters"
+                  emptyMessage={t('noItemsMatch')}
+                  emptyDescription={t('adjustFilters')}
                 />
               </CardContent>
             </CollapsibleContent>
@@ -858,19 +849,16 @@ export function StructureTab({
       >
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Pull In Selected Items</DialogTitle>
+            <DialogTitle>{t('pullInSelectedTitle')}</DialogTitle>
             <DialogDescription>
-              Convert {batchTotalItems} external item
-              {batchTotalItems !== 1 ? 's' : ''} into usage copies in this
-              design.
+              {t('pullInSelectedDescription', { count: batchTotalItems })}
             </DialogDescription>
           </DialogHeader>
 
           {/* Chain list */}
           <div className="max-h-60 overflow-y-auto space-y-1 py-1">
             <p className="text-xs font-medium text-fg-muted">
-              {batchChains.length} chain{batchChains.length !== 1 ? 's' : ''} to
-              process:
+              {t('chainsToProcess', { count: batchChains.length })}
             </p>
             <div className="space-y-0.5 ml-1">
               {batchChains.map((chain) => (
@@ -886,8 +874,9 @@ export function StructureTab({
                   </span>
                   {chain.chainNodes.length > 1 && (
                     <Badge variant="outline" className="text-xs px-1 py-0">
-                      +{chain.chainNodes.length - 1} ancestor
-                      {chain.chainNodes.length - 1 > 1 ? 's' : ''}
+                      {t('ancestorCount', {
+                        count: chain.chainNodes.length - 1,
+                      })}
                     </Badge>
                   )}
                 </div>
@@ -900,7 +889,10 @@ export function StructureTab({
             <div className="space-y-1 py-1">
               <Progress value={batchProgress} max={batchChains.length} />
               <p className="text-xs text-fg-muted text-center">
-                {batchProgress} / {batchChains.length} completed
+                {t('completed', {
+                  done: batchProgress,
+                  total: batchChains.length,
+                })}
               </p>
             </div>
           )}
@@ -909,8 +901,7 @@ export function StructureTab({
           {batchErrors.length > 0 && (
             <div className="space-y-1 py-1">
               <p className="text-xs font-medium text-danger-fg">
-                {batchErrors.length} item{batchErrors.length !== 1 ? 's' : ''}{' '}
-                failed:
+                {t('failedCount', { count: batchErrors.length })}
               </p>
               <div className="space-y-0.5 ml-1">
                 {batchErrors.map((err) => (
@@ -936,12 +927,14 @@ export function StructureTab({
                 htmlFor="batchPullInSuffix"
                 className="text-sm font-normal cursor-pointer"
               >
-                Suffix item numbers with design code
+                {t('suffixItemNumbers')}
               </Label>
             </div>
             {batchPullInSuffix && designCode && batchChains[0] && (
               <p className="text-xs text-fg-muted ml-6">
-                e.g., {batchChains[0].targetNode.itemNumber}-{designCode}
+                {t('example', {
+                  value: `${batchChains[0].targetNode.itemNumber}-${designCode}`,
+                })}
               </p>
             )}
           </div>
@@ -952,12 +945,15 @@ export function StructureTab({
               onClick={() => setBatchPullInDialogOpen(false)}
               disabled={batchPullInLoading}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={executeBatchPullIn} disabled={batchPullInLoading}>
               {batchPullInLoading
-                ? `Pulling in... (${batchProgress}/${batchChains.length})`
-                : `Pull In ${batchChains.length} Item${batchChains.length !== 1 ? 's' : ''}`}
+                ? t('pullingInProgress', {
+                    done: batchProgress,
+                    total: batchChains.length,
+                  })
+                : t('pullInCount', { count: batchChains.length })}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -967,27 +963,20 @@ export function StructureTab({
       <Dialog open={pullInDialogOpen} onOpenChange={setPullInDialogOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Pull In as Usage Copy</DialogTitle>
+            <DialogTitle>{t('pullInAsUsageCopy')}</DialogTitle>
             <DialogDescription>
               {pullInChainInfo && pullInChainInfo.chainNodes.length === 1 ? (
                 <>
-                  Convert{' '}
-                  <span className="font-medium text-fg">
-                    {pullInChainInfo.targetNode.itemNumber}
-                  </span>{' '}
-                  into a usage copy in this design. Its BOM children will remain
-                  as references to their source design.
+                  {t('usageCopyDescription', {
+                    item: pullInChainInfo.targetNode.itemNumber,
+                  })}
                 </>
               ) : pullInChainInfo ? (
                 <>
-                  Convert{' '}
-                  <span className="font-medium text-fg">
-                    {pullInChainInfo.targetNode.itemNumber}
-                  </span>{' '}
-                  into a usage copy. {pullInChainInfo.chainNodes.length - 1}{' '}
-                  ancestor
-                  {pullInChainInfo.chainNodes.length - 1 > 1 ? 's' : ''} will
-                  also be pulled in.
+                  {t('usageCopyWithAncestors', {
+                    item: pullInChainInfo.targetNode.itemNumber,
+                    count: pullInChainInfo.chainNodes.length - 1,
+                  })}
                 </>
               ) : null}
             </DialogDescription>
@@ -997,7 +986,7 @@ export function StructureTab({
           {pullInChainInfo && pullInChainInfo.chainNodes.length > 1 && (
             <div className="space-y-1 py-1">
               <p className="text-xs font-medium text-fg-muted">
-                Items to pull in:
+                {t('itemsToPullIn')}
               </p>
               <div className="space-y-0.5 ml-1">
                 {pullInChainInfo.chainNodes.map((chainNode, idx) => (
@@ -1023,7 +1012,7 @@ export function StructureTab({
                     </span>
                     {chainNode.itemId === pullInChainInfo.targetNode.itemId && (
                       <Badge variant="outline" className="text-xs px-1 py-0">
-                        target
+                        {t('target')}
                       </Badge>
                     )}
                   </div>
@@ -1045,12 +1034,14 @@ export function StructureTab({
                 htmlFor="pullInSuffix"
                 className="text-sm font-normal cursor-pointer"
               >
-                Suffix item numbers with design code
+                {t('suffixItemNumbers')}
               </Label>
             </div>
             {pullInSuffix && designCode && pullInChainInfo && (
               <p className="text-xs text-fg-muted ml-6">
-                e.g., {pullInChainInfo.targetNode.itemNumber}-{designCode}
+                {t('example', {
+                  value: `${pullInChainInfo.targetNode.itemNumber}-${designCode}`,
+                })}
               </p>
             )}
           </div>
@@ -1061,10 +1052,10 @@ export function StructureTab({
               onClick={() => setPullInDialogOpen(false)}
               disabled={pullIn.isPending}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={executePullIn} disabled={pullIn.isPending}>
-              {pullIn.isPending ? 'Pulling in...' : 'Pull In'}
+              {pullIn.isPending ? t('pullingIn') : t('pullIn')}
             </Button>
           </DialogFooter>
         </DialogContent>

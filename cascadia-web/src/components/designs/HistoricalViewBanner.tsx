@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { ArrowLeft, Clock } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { historicalViewBanner_i18n_namespace } from './HistoricalViewBanner.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import { Button } from '@/components/ui'
 
@@ -14,15 +16,18 @@ export function HistoricalViewBanner({
   context,
   onReturnToCurrent,
 }: HistoricalViewBannerProps) {
+  const { t } = useTranslation(historicalViewBanner_i18n_namespace)
   // Get display label for context
   const getContextLabel = () => {
     if (context.type === 'tag') {
-      return context.tagName || `Tag ${context.tagId?.slice(0, 8)}`
+      return (
+        context.tagName || t('tag', { id: context.tagId?.slice(0, 8) ?? '' })
+      )
     }
     if (context.type === 'commit') {
-      return `Commit ${context.commitId?.slice(0, 8)}`
+      return t('commit', { id: context.commitId?.slice(0, 8) ?? '' })
     }
-    return 'Historical State'
+    return t('historicalState')
   }
 
   return (
@@ -34,7 +39,7 @@ export function HistoricalViewBanner({
           </div>
           <div>
             <h3 className="font-semibold text-warning-fg">
-              VIEWING HISTORICAL STATE
+              {t('viewingHistorical')}
             </h3>
             <p className="text-sm text-warning-fg">{getContextLabel()}</p>
           </div>
@@ -46,14 +51,11 @@ export function HistoricalViewBanner({
           className="border-warning-border text-warning-fg hover:bg-warning-soft"
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Return to Current
+          {t('returnToCurrent')}
         </Button>
       </div>
 
-      <div className="mt-3 text-sm text-warning-fg">
-        All data shown reflects the state at this point in time. Edit and create
-        actions are disabled.
-      </div>
+      <div className="mt-3 text-sm text-warning-fg">{t('notice')}</div>
     </div>
   )
 }

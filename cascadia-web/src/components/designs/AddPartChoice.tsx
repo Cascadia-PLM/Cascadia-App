@@ -3,6 +3,8 @@
 
 import { useId } from 'react'
 import { PackagePlus, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { addPartChoice_i18n_namespace } from './AddPartChoice.i18n'
 import type { ReactNode } from 'react'
 
 /**
@@ -31,11 +33,12 @@ export function AddPartChoice({
   onCreateNew,
   onUseExisting,
 }: AddPartChoiceProps) {
+  const { t } = useTranslation(addPartChoice_i18n_namespace)
   return (
     <div className="flex items-stretch gap-4 py-2">
       <ChoiceButton
         icon={<PackagePlus className="h-8 w-8" />}
-        title="Create New"
+        title={t('createNew')}
         description={createDescription}
         onClick={onCreateNew}
         data-testid="add-part-create-new"
@@ -47,7 +50,7 @@ export function AddPartChoice({
       />
       <ChoiceButton
         icon={<Search className="h-8 w-8" />}
-        title="Use Existing"
+        title={t('useExisting')}
         description={existingDescription}
         onClick={onUseExisting}
         data-testid="add-part-use-existing"

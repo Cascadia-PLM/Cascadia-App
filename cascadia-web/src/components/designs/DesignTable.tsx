@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
+import { designTable_i18n_namespace } from './DesignTable.i18n'
 import {
   Archive,
   Edit,
@@ -113,14 +117,16 @@ export function DesignTable({
   pagination,
   onPaginationChange,
 }: DesignTableProps) {
+  const { t } = useTranslation(designTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const columns: Array<DataGridColumn<DesignWithHierarchy>> = [
     {
       id: 'code',
-      header: 'Code',
+      header: tc('code'),
       accessorKey: 'code',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           {getDesignTypeIcon(row.original.designType)}
@@ -136,35 +142,45 @@ export function DesignTable({
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
     },
     {
       id: 'designType',
-      header: 'Type',
+      header: tc('type'),
       accessorKey: 'designType',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Engineering', value: 'Engineering' },
-        { label: 'Family', value: 'Family' },
-        { label: 'Library', value: 'Library' },
+        { label: tc('engineering'), value: 'Engineering' },
+        { label: tc('family'), value: 'Family' },
+        { label: tc('library'), value: 'Library' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string
-        return <Badge variant={getDesignTypeBadgeVariant(value)}>{value}</Badge>
+        const label =
+          value === 'Engineering'
+            ? tc('engineering')
+            : value === 'Family'
+              ? tc('family')
+              : value === 'Library'
+                ? tc('library')
+                : value
+        return (
+          <Badge variant={getDesignTypeBadgeVariant(value)}>{label}</Badge>
+        )
       },
     },
     {
       id: 'programCode',
-      header: 'Program',
+      header: t('program'),
       accessorKey: 'programCode',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: t('filterPlaceholder'),
       cell: ({ row }) => {
         const programId = row.original.programId
         const programCode = row.original.programCode
@@ -183,7 +199,7 @@ export function DesignTable({
     },
     {
       id: 'plannedQuantity',
-      header: 'Qty',
+      header: t('qty'),
       accessorKey: 'plannedQuantity',
       meta: { align: 'right' },
       cell: ({ getValue }) => {
@@ -193,7 +209,7 @@ export function DesignTable({
     },
     {
       id: 'createdAt',
-      header: 'Created',
+      header: t('created'),
       accessorKey: 'createdAt',
       cell: ({ getValue }) => {
         const value = getValue() as string | Date | null
@@ -210,20 +226,20 @@ export function DesignTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{t('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
             <Link to="/designs/$id" params={{ id: design.id }}>
               <Eye className="mr-2 h-4 w-4" />
-              View details
+              {t('viewDetails')}
             </Link>
           </DropdownMenuItem>
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(design)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onArchive && !design.isArchived && (
@@ -234,7 +250,7 @@ export function DesignTable({
                 className="text-warning-fg focus:text-warning-fg"
               >
                 <Archive className="mr-2 h-4 w-4" />
-                Archive
+                {t('archive')}
               </DropdownMenuItem>
             </>
           )}
@@ -255,7 +271,7 @@ export function DesignTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(design)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onArchive && !design.isArchived && (
@@ -266,14 +282,14 @@ export function DesignTable({
                 className="text-warning-fg focus:text-warning-fg"
               >
                 <Archive className="mr-2 h-4 w-4" />
-                Archive
+                {t('archive')}
               </ContextMenuItem>
             </>
           )}
         </>
       )
     },
-    [onEdit, onArchive],
+    [onEdit, onArchive, t],
   )
 
   // Get URL for row (for "Open in new tab")
@@ -294,9 +310,9 @@ export function DesignTable({
       defaultSorting={defaultSorting}
       defaultColumnFilters={defaultColumnFilters}
       defaultGlobalFilter={defaultGlobalFilter}
-      emptyMessage="No designs found"
-      emptyDescription="Create your first design to get started"
-      exportFilename="designs"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
+      exportFilename={t('exportFilename')}
       serverSidePagination={serverSidePagination}
       totalRows={totalRows}
       onPageChange={onPageChange}

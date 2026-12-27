@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { designNew_i18n_namespace } from './new.i18n'
 import type { CreateDesignInput, Design } from '@cascadia/commons/types/design'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import { DesignForm } from '@/components/designs/DesignForm'
 import {
@@ -34,6 +38,8 @@ export const Route = createFileRoute('/designs/new')({
 })
 
 function NewDesignPage() {
+  const { t } = useTranslation(designNew_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -53,8 +59,8 @@ function NewDesignPage() {
       )
 
       showSuccess(
-        'Design created',
-        `${data.code} has been created successfully`,
+        t('createdTitle'),
+        t('createdDescription', { code: data.code }),
       )
 
       // Refresh every cached view of designs before leaving, so the list
@@ -65,7 +71,7 @@ function NewDesignPage() {
       // Navigate to the new design's detail page
       navigate({ to: '/designs/$id', params: { id: result.data.design.id } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create design' })
+      handleError(error, { title: t('createFailed') })
     } finally {
       setIsSubmitting(false)
     }
@@ -80,25 +86,21 @@ function NewDesignPage() {
       {/* Header */}
       <div className="flex items-center gap-4">
         <Link to="/designs">
-          <Button aria-label="Back" variant="outline" size="icon">
+          <Button aria-label={tc('back')} variant="outline" size="icon">
             <ArrowLeft className="h-4 w-4" />
           </Button>
         </Link>
         <div>
-          <h1 className="text-xl font-semibold text-fg">Create New Design</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Enter the details for the new design
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 
       {/* Form Card */}
       <Card>
         <CardHeader>
-          <CardTitle>Design Details</CardTitle>
-          <CardDescription>
-            All fields marked with * are required.
-          </CardDescription>
+          <CardTitle>{t('designDetails')}</CardTitle>
+          <CardDescription>{t('requiredFields')}</CardDescription>
         </CardHeader>
         <CardContent>
           <DesignForm

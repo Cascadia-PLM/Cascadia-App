@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link } from '@tanstack/react-router'
 import {
@@ -11,7 +13,9 @@ import {
   Save,
   X,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { QuickJumpPills } from './QuickJumpPills'
+import { designPageHeader_i18n_namespace } from './DesignPageHeader.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
@@ -80,6 +84,8 @@ export function DesignPageHeader({
   onArchive,
   onClone,
 }: DesignPageHeaderProps) {
+  const { t } = useTranslation(designPageHeader_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Get context badge variant based on current view mode
   const getContextBadgeVariant = () => {
     switch (versionContext.type) {
@@ -100,15 +106,15 @@ export function DesignPageHeader({
   const getContextLabel = () => {
     switch (versionContext.type) {
       case 'main':
-        return 'Main'
+        return t('main')
       case 'branch':
-        return versionContext.branchName || 'Branch'
+        return versionContext.branchName || t('branch')
       case 'tag':
-        return versionContext.tagName || 'Tag'
+        return versionContext.tagName || t('tag')
       case 'commit':
-        return `Commit ${versionContext.commitId?.slice(0, 8)}`
+        return t('commit', { id: versionContext.commitId?.slice(0, 8) ?? '' })
       default:
-        return 'Main'
+        return t('main')
     }
   }
 
@@ -120,7 +126,11 @@ export function DesignPageHeader({
       <DetailHeader
         back={
           <Link to="/designs">
-            <Button variant="outline" size="icon" aria-label="Back to designs">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label={t('backToDesigns')}
+            >
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
@@ -133,7 +143,13 @@ export function DesignPageHeader({
                 design.designType === 'Library' ? 'secondary' : 'default'
               }
             >
-              {design.designType}
+              {design.designType === 'Engineering'
+                ? tc('engineering')
+                : design.designType === 'Family'
+                  ? tc('family')
+                  : design.designType === 'Library'
+                    ? tc('library')
+                    : design.designType}
             </Badge>
             <Badge variant={getContextBadgeVariant()}>
               {getContextLabel()}
@@ -147,9 +163,9 @@ export function DesignPageHeader({
             {design.configuration && (
               <span
                 className="mt-0.5 block text-xs text-accent-fg"
-                title="The configuration this Manufacturing design was resolved with"
+                title={t('configurationTitle')}
               >
-                Configuration
+                {t('configuration')}
                 {design.configuration.makeCode && (
                   <span className="font-mono ml-1">
                     {design.configuration.makeCode}
@@ -180,11 +196,11 @@ export function DesignPageHeader({
               disabled={isSaving}
             >
               <X className="h-4 w-4 mr-2" />
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={onSave} disabled={isSaving}>
               <Save className="h-4 w-4 mr-2" />
-              {isSaving ? 'Saving...' : 'Save'}
+              {isSaving ? tc('saving') : tc('save')}
             </Button>
           </>
         ) : (
@@ -211,7 +227,7 @@ export function DesignPageHeader({
                 disabled={isHistoricalView}
               >
                 <Edit className="h-4 w-4 mr-2" />
-                Edit
+                {tc('edit')}
               </Button>
             )}
             {(canClone || canArchive) && (
@@ -220,7 +236,7 @@ export function DesignPageHeader({
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="More actions"
+                    aria-label={tc('moreActions')}
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
@@ -232,7 +248,7 @@ export function DesignPageHeader({
                       disabled={isHistoricalView}
                     >
                       <Copy className="mr-2 h-4 w-4" />
-                      Clone
+                      {t('clone')}
                     </DropdownMenuItem>
                   )}
                   {canArchive && (
@@ -241,12 +257,12 @@ export function DesignPageHeader({
                       disabled={isHistoricalView}
                     >
                       <Archive className="mr-2 h-4 w-4" />
-                      Archive
+                      {t('archive')}
                     </DropdownMenuItem>
                   )}
                   {isHistoricalView && (
                     <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
-                      Not available while viewing a past version.
+                      {t('notAvailableHistorical')}
                     </p>
                   )}
                 </DropdownMenuContent>

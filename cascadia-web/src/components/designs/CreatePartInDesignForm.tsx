@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { createPartInDesignForm_i18n_namespace } from './CreatePartInDesignForm.i18n'
 import type { FormEvent } from 'react'
 import type { PartType } from '@cascadia/commons/items/types/part'
 import {
@@ -15,7 +19,7 @@ import {
   ViewEditTextarea,
 } from '@/components/ui'
 import { DialogFooter } from '@/components/ui/Dialog'
-import { PART_TYPE_OPTIONS } from '@/components/parts/PartManufacturingCard'
+import { PART_TYPE_OPTION_VALUES } from '@/components/parts/PartManufacturingCard'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiFetch } from '@/api/client'
 import {
@@ -86,6 +90,8 @@ export function CreatePartInDesignForm({
   onBack,
   onCreated,
 }: CreatePartInDesignFormProps) {
+  const { t } = useTranslation(createPartInDesignForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess, showWarning } = useErrorHandler()
   const [itemNumber, setItemNumber] = useState('')
   const [name, setName] = useState('')
@@ -136,7 +142,7 @@ export function CreatePartInDesignForm({
         return {
           item,
           nestError:
-            error instanceof Error ? error.message : 'The BOM line was refused',
+            error instanceof Error ? error.message : t('bomLineRefused'),
         }
       }
     },
@@ -144,24 +150,30 @@ export function CreatePartInDesignForm({
     onSuccess: ({ item, nestError }) => {
       if (nestError) {
         showWarning(
-          `${item.itemNumber} was created, but not placed under ${parent?.itemNumber}`,
+          t('notPlaced', {
+            item: item.itemNumber,
+            parent: parent?.itemNumber ?? '',
+          }),
           nestError,
         )
       } else if (parent) {
         showSuccess(
-          'Part created',
-          `${item.itemNumber} is now under ${parent.itemNumber}`,
+          t('partCreated'),
+          t('underParent', {
+            item: item.itemNumber,
+            parent: parent.itemNumber,
+          }),
         )
       } else {
         showSuccess(
-          'Part created',
-          `${item.itemNumber} is now a top-level part of ${designCode}`,
+          t('partCreated'),
+          t('topLevel', { item: item.itemNumber, design: designCode }),
         )
       }
       onCreated(item)
     },
     onError: (error: unknown) => {
-      handleError(error, { title: 'Failed to create part' })
+      handleError(error, { title: t('createFailed') })
     },
   })
 
@@ -178,43 +190,46 @@ export function CreatePartInDesignForm({
     <form onSubmit={handleSubmit} data-testid="create-part-form">
       <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <ViewEditText
-          label="Item Number"
+          label={t('itemNumber')}
           value={itemNumber}
           onChange={setItemNumber}
           isEditing
-          placeholder="Leave blank to auto-number"
+          placeholder={t('itemNumberPlaceholder')}
           data-testid="create-part-item-number"
         />
         <ViewEditSelect
-          label="Type"
+          label={tc('type')}
           value={partType}
           onChange={(value) => setPartType(value as PartType)}
           isEditing
-          options={PART_TYPE_OPTIONS}
+          options={PART_TYPE_OPTION_VALUES.map((option) => ({
+            value: option.value,
+            label: t(option.labelKey),
+          }))}
           data-testid="create-part-type"
         />
         <ViewEditText
-          label="Name"
+          label={tc('name')}
           value={name}
           onChange={setName}
           isEditing
-          placeholder="Part name"
+          placeholder={t('namePlaceholder')}
           required
           className="md:col-span-2"
           data-testid="create-part-name"
         />
         <ViewEditTextarea
-          label="Description"
+          label={tc('description')}
           value={description}
           onChange={setDescription}
           isEditing
-          placeholder="Enter a description..."
+          placeholder={t('descriptionPlaceholder')}
           className="md:col-span-2"
         />
         {parent && (
           <>
             <ViewEditNumber
-              label="Quantity"
+              label={t('quantity')}
               value={quantity}
               onChange={setQuantity}
               isEditing
@@ -223,12 +238,12 @@ export function CreatePartInDesignForm({
               required
             />
             <ViewEditNumber
-              label="Find Number"
+              label={t('findNumber')}
               value={findNumber}
               onChange={setFindNumber}
               isEditing
               min={1}
-              placeholder="Optional"
+              placeholder={tc('optional')}
             />
           </>
         )}
@@ -237,11 +252,7 @@ export function CreatePartInDesignForm({
       {blocked && (
         <div className="flex items-start gap-2 mt-4 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">
           <Info className="h-4 w-4 mt-0.5 flex-shrink-0" />
-          <span>
-            This design is under change control, so nothing can be created on
-            main. Switch the page to a change-order or workspace branch and the
-            part will be created there.
-          </span>
+          <span>{t('blocked')}</span>
         </div>
       )}
 
@@ -253,7 +264,7 @@ export function CreatePartInDesignForm({
           onClick={onBack}
         >
           <ArrowLeft className="h-4 w-4 mr-1" />
-          Back
+          {tc('back')}
         </Button>
         <Button
           type="submit"
@@ -261,10 +272,10 @@ export function CreatePartInDesignForm({
           data-testid="create-part-submit"
         >
           {createPart.isPending
-            ? 'Creating...'
+            ? t('creating')
             : parent
-              ? 'Create and Add to BOM'
-              : 'Create Part'}
+              ? t('createAndAddToBom')
+              : t('createPart')}
         </Button>
       </DialogFooter>
     </form>

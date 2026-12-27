@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Tags } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { designDetailsSection_i18n_namespace } from './DesignDetailsSection.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
 import { apiFetch } from '@/api/client'
@@ -56,6 +59,8 @@ export const DesignDetailsSection = forwardRef<
   { design, programs, isEditing, onEditEnd, onUpdate },
   ref,
 ) {
+  const { t } = useTranslation(designDetailsSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
 
   // Local edit state
@@ -109,7 +114,7 @@ export const DesignDetailsSection = forwardRef<
     .filter((workflow) => workflow.lifecycleType === 'Driving')
     .sort((left, right) => left.name.localeCompare(right.name))
   const workflowOptions = [
-    { value: 'default', label: 'Use default' },
+    { value: 'default', label: t('useDefault') },
     ...drivingWorkflows.map((workflow) => ({
       value: workflow.id,
       label: workflow.name,
@@ -148,11 +153,11 @@ export const DesignDetailsSection = forwardRef<
               attributes,
             }),
           })
-          showSuccess('Design updated', 'Details have been saved')
+          showSuccess(t('updatedTitle'), t('updatedDescription'))
           onEditEnd()
           onUpdate()
         } catch (error) {
-          handleError(error, { title: 'Failed to update design' })
+          handleError(error, { title: t('updateFailed') })
           throw error
         }
       },
@@ -165,6 +170,7 @@ export const DesignDetailsSection = forwardRef<
       onUpdate,
       handleError,
       showSuccess,
+      t,
     ],
   )
 
@@ -181,27 +187,27 @@ export const DesignDetailsSection = forwardRef<
     {
       key: 'ecoWorkflowDefinitionId',
       changeType: 'ECO',
-      label: 'ECO workflow',
+      label: t('ecoWorkflow'),
     },
     {
       key: 'ecnWorkflowDefinitionId',
       changeType: 'ECN',
-      label: 'ECN workflow',
+      label: t('ecnWorkflow'),
     },
     {
       key: 'mcoWorkflowDefinitionId',
       changeType: 'MCO',
-      label: 'MCO workflow',
+      label: t('mcoWorkflow'),
     },
     {
       key: 'deviationWorkflowDefinitionId',
       changeType: 'Deviation',
-      label: 'Deviation workflow',
+      label: t('deviationWorkflow'),
     },
     {
       key: 'xcoWorkflowDefinitionId',
       changeType: 'XCO',
-      label: 'XCO workflow',
+      label: t('xcoWorkflow'),
     },
   ] as const
 
@@ -213,7 +219,7 @@ export const DesignDetailsSection = forwardRef<
   const { allowed: canManageSystem } = usePermission('system', 'manage')
   const programOptions = [
     ...(canManageSystem || !design.programId
-      ? [{ value: 'none', label: 'No Program' }]
+      ? [{ value: 'none', label: t('noProgram') }]
       : []),
     ...programs.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` })),
   ]
@@ -230,7 +236,7 @@ export const DesignDetailsSection = forwardRef<
         ]
       : []
   const familyOptions = [
-    { value: 'none', label: 'No Family' },
+    { value: 'none', label: t('noFamily') },
     ...familyEntries,
   ]
 
@@ -249,19 +255,19 @@ export const DesignDetailsSection = forwardRef<
             <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {/* Description */}
               <ViewEditTextarea
-                label="Description"
+                label={tc('description')}
                 value={isEditing ? editValues.description : design.description}
                 onChange={(v) => updateField('description', v)}
                 isEditing={isEditing}
-                placeholder="Design description..."
-                emptyText="No description"
+                placeholder={t('descriptionPlaceholder')}
+                emptyText={t('noDescription')}
                 rows={2}
                 className="md:col-span-2"
               />
 
               {/* Program */}
               <ViewEditSelect
-                label="Program"
+                label={t('program')}
                 value={
                   isEditing
                     ? editValues.programId || 'none'
@@ -270,12 +276,12 @@ export const DesignDetailsSection = forwardRef<
                 onChange={(v) => updateField('programId', v)}
                 isEditing={isEditing}
                 options={programOptions}
-                emptyText="No program"
+                emptyText={t('noProgramLower')}
               />
 
               {/* Planned Quantity */}
               <ViewEditNumber
-                label="Planned Quantity"
+                label={t('plannedQuantity')}
                 value={
                   isEditing
                     ? editValues.plannedQuantity
@@ -283,16 +289,16 @@ export const DesignDetailsSection = forwardRef<
                 }
                 onChange={(v) => updateField('plannedQuantity', v)}
                 isEditing={isEditing}
-                unit="units"
+                unit={t('units')}
                 placeholder="100"
-                emptyText="Not set"
+                emptyText={t('notSet')}
                 min={1}
               />
 
               {/* Parent Family (only for design type) */}
               {showParentSelector && (
                 <ViewEditSelect
-                  label="Parent Family"
+                  label={t('parentFamily')}
                   value={
                     isEditing
                       ? editValues.parentDesignId || 'none'
@@ -301,7 +307,7 @@ export const DesignDetailsSection = forwardRef<
                   onChange={(v) => updateField('parentDesignId', v)}
                   isEditing={isEditing}
                   options={familyOptions}
-                  emptyText="No family"
+                  emptyText={t('noFamilyLower')}
                   adornment={
                     isEditing && loadingFamilies ? (
                       <LoadingSpinner size="sm" />
@@ -312,25 +318,18 @@ export const DesignDetailsSection = forwardRef<
 
               {showWorkflowSelectors && !isEditing && !hasWorkflowOverride && (
                 <div className="md:col-span-2 text-sm">
-                  <dt className="text-fg-muted">Change Order Workflows</dt>
-                  <dd className="text-fg">
-                    Every change type uses its default workflow.
-                  </dd>
+                  <dt className="text-fg-muted">{t('changeOrderWorkflows')}</dt>
+                  <dd className="text-fg">{t('allDefault')}</dd>
                 </div>
               )}
 
               {showWorkflowSelectors && (isEditing || hasWorkflowOverride) && (
                 <div className="md:col-span-2 rounded-md border border-border p-3">
                   <dt className="text-sm font-semibold text-fg">
-                    Change Order Workflows
+                    {t('changeOrderWorkflows')}
                   </dt>
                   <dd className="space-y-3">
-                    <p className="text-xs text-fg-muted">
-                      The workflow chosen here applies to new change orders for
-                      this design. Change orders that already contain its parts
-                      keep the workflow they started with. Leave a type on
-                      Default to use the Change Order type setting.
-                    </p>
+                    <p className="text-xs text-fg-muted">{t('workflowHelp')}</p>
                     <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       {workflowFields.map((workflowField) => (
                         <ViewEditSelect
@@ -351,7 +350,7 @@ export const DesignDetailsSection = forwardRef<
                           }
                           isEditing={isEditing}
                           options={workflowOptions}
-                          emptyText="Use default"
+                          emptyText={t('useDefault')}
                         />
                       ))}
                     </FieldList>
@@ -383,7 +382,7 @@ export const DesignDetailsSection = forwardRef<
                 <CollapsibleTrigger className="hover:opacity-70">
                   <div className="flex items-center gap-2">
                     <Tags className="h-4 w-4 text-fg-subtle" />
-                    <CardTitle>Custom Attributes</CardTitle>
+                    <CardTitle>{t('customAttributes')}</CardTitle>
                     {attributeCount > 0 && (
                       <Badge variant="secondary">{attributeCount}</Badge>
                     )}
@@ -409,9 +408,7 @@ export const DesignDetailsSection = forwardRef<
                       )}
                     </FieldList>
                   ) : (
-                    <p className="text-sm text-fg-muted">
-                      No custom attributes defined.
-                    </p>
+                    <p className="text-sm text-fg-muted">{t('noAttributes')}</p>
                   )}
                 </CardContent>
               </CollapsibleContent>

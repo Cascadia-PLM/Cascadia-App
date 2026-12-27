@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { structureTabColumns_i18n_namespace } from './StructureTabColumns.i18n'
 import { Link2 } from 'lucide-react'
 import { formatPartDesignation } from '@cascadia/commons/types/variants'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
@@ -22,6 +26,8 @@ export function useStructureColumns(
   isHistoricalView: boolean,
   roots: Array<BOMTreeNode>,
 ): Array<ColumnDefinition> {
+  const { t } = useTranslation(structureTabColumns_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const showOption = useMemo(() => {
     const has = (list: Array<BOMTreeNode>): boolean =>
       list.some(
@@ -35,7 +41,7 @@ export function useStructureColumns(
       const columns: Array<ColumnDefinition> = [
         {
           id: 'item',
-          label: 'Item',
+          label: t('item'),
           width: 'flex-[2] min-w-[200px]',
           renderCell: (node) => (
             <>
@@ -56,7 +62,9 @@ export function useStructureColumns(
                 <Badge
                   variant="outline"
                   className="text-xs text-accent-fg border-accent flex-shrink-0"
-                  title={`Cross-design reference from ${node.designName || node.designCode}`}
+                  title={t('crossDesignRef', {
+                    design: node.designName || node.designCode,
+                  })}
                 >
                   XREF {node.designCode}
                 </Badge>
@@ -65,7 +73,9 @@ export function useStructureColumns(
                 <Badge
                   variant="outline"
                   className="text-xs text-warning-fg border-warning-border flex-shrink-0"
-                  title={`From ${node.designName || node.designCode}`}
+                  title={t('fromDesign', {
+                    design: node.designName || node.designCode,
+                  })}
                 >
                   <Link2 className="h-3 w-3 mr-1" />
                   {node.designCode}
@@ -76,7 +86,7 @@ export function useStructureColumns(
         },
         {
           id: 'name',
-          label: 'Name',
+          label: tc('name'),
           width: 'flex-[2] min-w-[150px]',
           renderCell: (node) => (
             <span className="truncate text-fg-secondary">{node.name}</span>
@@ -84,7 +94,7 @@ export function useStructureColumns(
         },
         {
           id: 'type',
-          label: 'Type',
+          label: tc('type'),
           width: 'w-20 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
@@ -95,7 +105,7 @@ export function useStructureColumns(
         },
         {
           id: 'qty',
-          label: 'Qty',
+          label: t('qty'),
           width: 'w-14 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
@@ -106,7 +116,7 @@ export function useStructureColumns(
         },
         {
           id: 'rev',
-          label: 'Rev',
+          label: t('rev'),
           width: 'w-14 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
@@ -115,7 +125,7 @@ export function useStructureColumns(
         },
         {
           id: 'state',
-          label: 'State',
+          label: t('state'),
           width: 'w-24 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
@@ -134,7 +144,7 @@ export function useStructureColumns(
           align: 'center',
           renderCell: (node) =>
             node.isInWork ? (
-              <span className="text-warning-fg" title="In work on ECO">
+              <span className="text-warning-fg" title={t('inWork')}>
                 &#8635;
               </span>
             ) : null,
@@ -143,12 +153,12 @@ export function useStructureColumns(
       if (showOption) {
         columns.splice(4, 0, {
           id: 'option',
-          label: 'Option',
+          label: t('option'),
           width: 'w-40 flex-shrink-0',
           renderCell: (node) => (
             <OptionConditionChips
               condition={node.option}
-              fixedLabel={node.relationshipId ? 'fixed' : undefined}
+              fixedLabel={node.relationshipId ? t('fixed') : undefined}
             />
           ),
         })
@@ -165,7 +175,7 @@ export function useStructureColumns(
       ) {
         columns.splice(4, 0, {
           id: 'refdes',
-          label: 'Ref Des',
+          label: t('refDes'),
           width: 'w-28 flex-shrink-0',
           renderCell: (node) => (
             <span
@@ -187,7 +197,7 @@ export function useStructureColumns(
       ) {
         columns.splice(4, 0, {
           id: 'execution',
-          label: 'Execution',
+          label: t('execution'),
           width: 'w-20 flex-shrink-0',
           align: 'center',
           renderCell: (node) => (
@@ -200,6 +210,6 @@ export function useStructureColumns(
       return columns
     },
     // isHistoricalView was the original memo key; the columns read it lazily.
-    [isHistoricalView, roots, showOption],
+    [isHistoricalView, roots, showOption, t],
   )
 }

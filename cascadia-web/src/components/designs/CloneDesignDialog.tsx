@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Copy, Loader2, XCircle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { cloneDesignDialog_i18n_namespace } from './CloneDesignDialog.i18n'
 import {
   Dialog,
   DialogContent,
@@ -49,6 +53,8 @@ export function CloneDesignDialog({
   sourceDesignCode,
   sourceDesignName,
 }: CloneDesignDialogProps) {
+  const { t } = useTranslation(cloneDesignDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
@@ -82,7 +88,7 @@ export function CloneDesignDialog({
   const result = job?.result ?? null
   const error =
     submitError ??
-    (job?.status === 'failed' ? (job.error ?? 'Clone failed') : null)
+    (job?.status === 'failed' ? (job.error ?? t('cloneFailed')) : null)
 
   // Reset form when dialog opens
   useEffect(() => {
@@ -121,7 +127,7 @@ export function CloneDesignDialog({
       setPhase('cloning')
     } catch (err) {
       setPhase('failed')
-      setSubmitError((err as Error).message || 'Failed to start clone')
+      setSubmitError((err as Error).message || t('startFailed'))
     }
   }
 
@@ -156,12 +162,10 @@ export function CloneDesignDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Copy className="h-5 w-5" />
-            Clone Design
+            {t('title')}
           </DialogTitle>
           <DialogDescription>
-            Create a copy of{' '}
-            <span className="font-medium">{sourceDesignCode}</span> with all its
-            items and relationships.
+            {t('description', { code: sourceDesignCode })}
           </DialogDescription>
         </DialogHeader>
 
@@ -169,41 +173,39 @@ export function CloneDesignDialog({
           <form onSubmit={handleSubmit}>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label htmlFor="code">Design Code</Label>
+                <Label htmlFor="code">{t('designCode')}</Label>
                 <Input
                   id="code"
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
-                  placeholder="e.g., HULL-3"
+                  placeholder={t('codePlaceholder')}
                   required
                   disabled={isFormDisabled}
                   pattern="[A-Z0-9\-]+"
-                  title="Uppercase letters, numbers, and hyphens only"
+                  title={t('codeTitle')}
                 />
-                <p className="text-xs text-fg-muted">
-                  Must be unique. Uppercase letters, numbers, and hyphens only.
-                </p>
+                <p className="text-xs text-fg-muted">{t('codeHelp')}</p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="name">Name</Label>
+                <Label htmlFor="name">{tc('name')}</Label>
                 <Input
                   id="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Hull Assembly 3"
+                  placeholder={t('namePlaceholder')}
                   required
                   disabled={isFormDisabled}
                 />
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="description">Description (optional)</Label>
+                <Label htmlFor="description">{t('descriptionLabel')}</Label>
                 <Textarea
                   id="description"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Description of the cloned design..."
+                  placeholder={t('descriptionPlaceholder')}
                   rows={3}
                   disabled={isFormDisabled}
                 />
@@ -222,7 +224,7 @@ export function CloneDesignDialog({
                   htmlFor="suffixItemNumbers"
                   className="text-sm font-normal cursor-pointer"
                 >
-                  Suffix item numbers with design code
+                  {t('suffixItemNumbers')}
                 </Label>
               </div>
               {suffixItemNumbers && code && (
@@ -246,16 +248,16 @@ export function CloneDesignDialog({
                 onClick={handleClose}
                 disabled={status === 'submitting'}
               >
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button type="submit" disabled={status === 'submitting'}>
                 {status === 'submitting' ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Starting...
+                    {t('starting')}
                   </>
                 ) : (
-                  'Clone Design'
+                  t('cloneDesign')
                 )}
               </Button>
             </DialogFooter>
@@ -266,9 +268,9 @@ export function CloneDesignDialog({
               <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-fg">Cloning design...</p>
+              <p className="font-medium text-fg">{t('cloning')}</p>
               <p className="text-sm text-fg-muted mt-1">
-                {progressMessage || 'Please wait'}
+                {progressMessage || t('pleaseWait')}
               </p>
             </div>
             <Progress value={progress} className="h-2" />
@@ -280,35 +282,34 @@ export function CloneDesignDialog({
               <CheckCircle2 className="h-12 w-12 text-success-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-fg">Clone Complete</p>
+              <p className="font-medium text-lg text-fg">{t('complete')}</p>
               <p className="text-sm text-fg-muted mt-1">
-                Created{' '}
-                <span className="font-medium text-fg">{result.designCode}</span>
+                {t('created', { code: result.designCode })}
               </p>
             </div>
             <div className="bg-surface-muted rounded-lg p-4 text-sm space-y-1">
               <div className="flex justify-between">
-                <span className="text-fg-muted">Items cloned:</span>
+                <span className="text-fg-muted">{t('itemsCloned')}</span>
                 <span className="font-medium text-fg">
                   {result.itemsCloned}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-fg-muted">Relationships cloned:</span>
+                <span className="text-fg-muted">
+                  {t('relationshipsCloned')}
+                </span>
                 <span className="font-medium text-fg">
                   {result.relationshipsCloned}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-fg-muted">
-                  Traceability links created:
-                </span>
+                <span className="text-fg-muted">{t('linksCreated')}</span>
                 <span className="font-medium text-fg">
                   {result.derivedFromCreated}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-fg-muted">File references:</span>
+                <span className="text-fg-muted">{t('fileReferences')}</span>
                 <span className="font-medium text-fg">
                   {result.filesReferenced}
                 </span>
@@ -326,7 +327,7 @@ export function CloneDesignDialog({
             </div>
             <DialogFooter className="sm:justify-center">
               <Button onClick={handleNavigateToNewDesign}>
-                Go to New Design
+                {t('goToNewDesign')}
               </Button>
             </DialogFooter>
           </div>
@@ -336,14 +337,14 @@ export function CloneDesignDialog({
               <XCircle className="h-12 w-12 text-danger-fg" />
             </div>
             <div className="text-center">
-              <p className="font-medium text-lg text-fg">Clone Failed</p>
+              <p className="font-medium text-lg text-fg">{t('failed')}</p>
               <p className="text-sm text-danger-fg mt-1">{error}</p>
             </div>
             <DialogFooter className="sm:justify-center">
               <Button variant="outline" onClick={handleTryAgain}>
-                Try Again
+                {tc('tryAgain')}
               </Button>
-              <Button onClick={handleClose}>Close</Button>
+              <Button onClick={handleClose}>{tc('close')}</Button>
             </DialogFooter>
           </div>
         ) : null}

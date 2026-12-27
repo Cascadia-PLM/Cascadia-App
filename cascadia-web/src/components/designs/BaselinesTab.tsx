@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { useMemo, useState } from 'react'
 import { Download, Eye, GitCompare, Plus, Tag } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { TAG_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { baselinesTab_i18n_namespace } from './BaselinesTab.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -46,6 +50,8 @@ export function BaselinesTab({
   onViewBaseline,
   onCreateBaseline,
 }: BaselinesTabProps) {
+  const { t } = useTranslation(baselinesTab_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [compareFrom, setCompareFrom] = useState<string>('')
   const [compareTo, setCompareTo] = useState<string>('')
 
@@ -80,7 +86,7 @@ export function BaselinesTab({
         {onCreateBaseline && (
           <Button onClick={onCreateBaseline} disabled={isHistoricalView}>
             <Plus className="h-4 w-4 mr-2" />
-            Create Baseline
+            {t('createBaseline')}
           </Button>
         )}
       </div>
@@ -88,9 +94,9 @@ export function BaselinesTab({
       {/* Baselines Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Baselines & Tags</CardTitle>
+          <CardTitle>{t('title')}</CardTitle>
           <CardDescription>
-            {tags.length} {tags.length === 1 ? 'baseline' : 'baselines'} created
+            {t('count', { count: tags.length })}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -98,11 +104,11 @@ export function BaselinesTab({
             <div className="border rounded-lg divide-y border-border divide-border">
               {/* Header */}
               <div className="flex items-center gap-4 py-2 px-4 bg-surface-muted text-sm font-medium text-fg-muted">
-                <div className="w-32">Name</div>
-                <div className="w-24">Type</div>
-                <div className="flex-1">Description</div>
-                <div className="w-32">Created</div>
-                <div className="w-48 text-right">Actions</div>
+                <div className="w-32">{tc('name')}</div>
+                <div className="w-24">{tc('type')}</div>
+                <div className="flex-1">{tc('description')}</div>
+                <div className="w-32">{t('created')}</div>
+                <div className="w-48 text-right">{tc('actions')}</div>
               </div>
 
               {/* Rows */}
@@ -134,7 +140,7 @@ export function BaselinesTab({
                       variant="ghost"
                       size="sm"
                       onClick={() => onViewBaseline(tag.id, tag.name)}
-                      title="View at this baseline"
+                      title={t('viewAtBaseline')}
                     >
                       <Eye className="h-3 w-3" />
                     </Button>
@@ -145,7 +151,7 @@ export function BaselinesTab({
                         setCompareFrom(tag.id)
                         // Scroll to compare section
                       }}
-                      title="Compare to another baseline"
+                      title={t('compareToAnother')}
                     >
                       <GitCompare className="h-3 w-3" />
                     </Button>
@@ -154,7 +160,7 @@ export function BaselinesTab({
                       variant="ghost"
                       size="sm"
                       disabled
-                      title="Export BOM — coming soon"
+                      title={t('exportComingSoon')}
                     >
                       <Download className="h-3 w-3" />
                     </Button>
@@ -163,10 +169,7 @@ export function BaselinesTab({
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-fg-muted">
-              No baselines or tags created yet. Create a baseline to capture the
-              current configuration.
-            </div>
+            <div className="text-center py-8 text-fg-muted">{t('noBaselines')}</div>
           )}
         </CardContent>
       </Card>
@@ -177,17 +180,15 @@ export function BaselinesTab({
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <GitCompare className="h-5 w-5" />
-              Compare Baselines
+              {t('compareTitle')}
             </CardTitle>
-            <CardDescription>
-              Compare two baselines to see what changed
-            </CardDescription>
+            <CardDescription>{t('compareDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-4">
               <Select value={compareFrom} onValueChange={setCompareFrom}>
-                <SelectTrigger aria-label="From baseline" className="w-48">
-                  <SelectValue placeholder="From baseline..." />
+                <SelectTrigger aria-label={t('fromBaseline')} className="w-48">
+                  <SelectValue placeholder={t('fromBaselinePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   {sortedTags.map((tag) => (
@@ -198,11 +199,11 @@ export function BaselinesTab({
                 </SelectContent>
               </Select>
 
-              <span className="text-fg-subtle">to</span>
+              <span className="text-fg-subtle">{t('to')}</span>
 
               <Select value={compareTo} onValueChange={setCompareTo}>
-                <SelectTrigger aria-label="To baseline" className="w-48">
-                  <SelectValue placeholder="To baseline..." />
+                <SelectTrigger aria-label={t('toBaseline')} className="w-48">
+                  <SelectValue placeholder={t('toBaselinePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   {sortedTags.map((tag) => (
@@ -214,11 +215,11 @@ export function BaselinesTab({
               </Select>
 
               {/* TODO: Navigate to comparison view or open modal when the comparison API is implemented */}
-              <Button disabled title="Baseline comparison — coming soon">
-                Compare
+              <Button disabled title={t('compareComingSoon')}>
+                {tc('compare')}
               </Button>
 
-              <span className="text-sm text-fg-muted">Coming soon</span>
+              <span className="text-sm text-fg-muted">{t('comingSoon')}</span>
             </div>
           </CardContent>
         </Card>

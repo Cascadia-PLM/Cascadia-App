@@ -5,7 +5,10 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { designsList_i18n_namespace } from './index.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import type { GridParams } from '@/query'
 import { PageContainer } from '@/components/layout'
@@ -60,6 +63,8 @@ export const Route = createFileRoute('/designs/')({
 })
 
 function DesignsListPage() {
+  const { t } = useTranslation(designsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -100,10 +105,10 @@ function DesignsListPage() {
 
   const handleArchiveDesign = (design: Design) => {
     confirm({
-      title: 'Archive Design',
-      description: `Are you sure you want to archive ${design.code}? The design will no longer appear in lists but data will be preserved.`,
-      actionLabel: 'Archive',
-      cancelLabel: 'Cancel',
+      title: t('archiveTitle'),
+      description: t('archiveDescription', { code: design.code }),
+      actionLabel: t('archive'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -111,10 +116,13 @@ function DesignsListPage() {
             method: 'POST',
           })
 
-          showSuccess('Design archived', `${design.code} has been archived`)
+          showSuccess(
+            t('archivedTitle'),
+            t('archivedDescription', { code: design.code }),
+          )
           await invalidate('designs')
         } catch (error) {
-          handleError(error, { title: 'Failed to archive design' })
+          handleError(error, { title: t('archiveFailed') })
         }
       },
     })
@@ -125,10 +133,8 @@ function DesignsListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-fg">Designs</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manage your design configurations, families, and libraries
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
         <Link
           to="/designs/new"
@@ -140,7 +146,7 @@ function DesignsListPage() {
         >
           <Button>
             <Plus className="h-4 w-4 mr-2" />
-            Create Design
+            {t('createDesign')}
           </Button>
         </Link>
       </div>
@@ -149,13 +155,13 @@ function DesignsListPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Total</CardDescription>
+            <CardDescription>{t('total')}</CardDescription>
             <CardTitle className="text-3xl">{total}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Engineering</CardDescription>
+            <CardDescription>{tc('engineering')}</CardDescription>
             <CardTitle className="text-3xl text-accent-fg">
               {counts?.design ?? 0}
             </CardTitle>
@@ -163,7 +169,7 @@ function DesignsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Families</CardDescription>
+            <CardDescription>{t('families')}</CardDescription>
             <CardTitle className="text-3xl text-warning-fg">
               {counts?.family ?? 0}
             </CardTitle>
@@ -171,7 +177,7 @@ function DesignsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Libraries</CardDescription>
+            <CardDescription>{tc('libraries')}</CardDescription>
             <CardTitle className="text-3xl text-purple-600 dark:text-purple-400">
               {counts?.library ?? 0}
             </CardTitle>
@@ -184,12 +190,17 @@ function DesignsListPage() {
         <CardHeader>
           <CardTitle>
             {searchParams.programId
-              ? `${programs.find((p) => p.id === searchParams.programId)?.name ?? 'Program'} Designs`
-              : 'All Designs'}
+              ? t('programDesigns', {
+                  program:
+                    programs.find((p) => p.id === searchParams.programId)
+                      ?.name ?? t('programFallback'),
+                })
+              : t('allDesigns')}
           </CardTitle>
           <CardDescription>
-            {total} {total === 1 ? 'design' : 'designs'}
-            {searchParams.programId ? ' in this program' : ' in the system'}
+            {searchParams.programId
+              ? t('designsInProgram', { count: total })
+              : t('designsInSystem', { count: total })}
           </CardDescription>
         </CardHeader>
         <CardContent>

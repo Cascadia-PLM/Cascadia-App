@@ -4,7 +4,10 @@
 import { useRef, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { designDetail_i18n_namespace } from './$id.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { DesignDetailsSectionHandle } from '@/components/designs/DesignDetailsSection'
 import type { Branch, TagItem } from '@/components/designs/DesignPageHeader'
@@ -92,6 +95,8 @@ export const Route = createFileRoute('/designs/$id')({
 })
 
 function DesignDetailPage() {
+  const { t } = useTranslation(designDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { id } = Route.useParams()
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
@@ -189,10 +194,10 @@ function DesignDetailPage() {
 
   const handleArchive = () => {
     confirm({
-      title: 'Archive Design',
-      description: `Are you sure you want to archive ${design.code}? The design will no longer appear in lists but data will be preserved.`,
-      actionLabel: 'Archive',
-      cancelLabel: 'Cancel',
+      title: t('archiveTitle'),
+      description: t('archiveDescription', { code: design.code }),
+      actionLabel: t('archive'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -200,11 +205,14 @@ function DesignDetailPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Design archived', `${design.code} has been archived`)
+          showSuccess(
+            t('archivedTitle'),
+            t('archivedDescription', { code: design.code }),
+          )
           await invalidate('designs')
           navigate({ to: '/designs' })
         } catch (error) {
-          handleError(error, { title: 'Failed to archive design' })
+          handleError(error, { title: t('archiveFailed') })
         }
       },
     })
@@ -279,7 +287,7 @@ function DesignDetailPage() {
           className="w-full"
         >
           <TabsList>
-            <TabsTrigger value="members">Members</TabsTrigger>
+            <TabsTrigger value="members">{t('members')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="members">
@@ -298,11 +306,11 @@ function DesignDetailPage() {
           className="w-full"
         >
           <TabsList>
-            <TabsTrigger value="items">Items</TabsTrigger>
-            <TabsTrigger value="graph">Graph</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="ecos">Change Orders</TabsTrigger>
-            <TabsTrigger value="baselines">Baselines</TabsTrigger>
+            <TabsTrigger value="items">{t('items')}</TabsTrigger>
+            <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
+            <TabsTrigger value="history">{t('history')}</TabsTrigger>
+            <TabsTrigger value="ecos">{t('changeOrders')}</TabsTrigger>
+            <TabsTrigger value="baselines">{t('baselines')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="items">
@@ -355,16 +363,16 @@ function DesignDetailPage() {
           className="w-full"
         >
           <TabsList>
-            <TabsTrigger value="structure">Structure</TabsTrigger>
+            <TabsTrigger value="structure">{t('structure')}</TabsTrigger>
             {moduleTabs.map((tab) => (
               <TabsTrigger key={tab.value} value={tab.value}>
                 {tab.label}
               </TabsTrigger>
             ))}
-            <TabsTrigger value="graph">Graph</TabsTrigger>
-            <TabsTrigger value="history">History</TabsTrigger>
-            <TabsTrigger value="ecos">Change Orders</TabsTrigger>
-            <TabsTrigger value="baselines">Baselines</TabsTrigger>
+            <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
+            <TabsTrigger value="history">{t('history')}</TabsTrigger>
+            <TabsTrigger value="ecos">{t('changeOrders')}</TabsTrigger>
+            <TabsTrigger value="baselines">{t('baselines')}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="structure" className="space-y-4">

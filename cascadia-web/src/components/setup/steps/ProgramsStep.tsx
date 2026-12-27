@@ -460,7 +460,7 @@ export function ProgramsStep({ onCompleted }: ProgramsStepProps) {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="part-design">{tc('design')}</Label>
+              <Label htmlFor="part-design">{t('design')}</Label>
               <Select
                 value={partForm.designId}
                 onValueChange={(v) => setPartForm({ ...partForm, designId: v })}

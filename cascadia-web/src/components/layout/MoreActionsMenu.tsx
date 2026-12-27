@@ -74,11 +74,7 @@ export function MoreActionsMenu({
     <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label={t('moreActions')}
-          >
+          <Button variant="outline" size="icon" aria-label={t('moreActions')}>
             <MoreHorizontal className="h-4 w-4" />
           </Button>
         </DropdownMenuTrigger>

@@ -29,9 +29,9 @@ const messages = {
     summaryTitle: "You're set up",
     summaryDescription:
       'Everything below is editable from the admin pages or by re-running this wizard.',
+    design: 'Design',
     skipStep: 'Skip step',
     skipWizard: 'Skip wizard',
-    next: 'Next',
     finish: 'Finish setup',
     saving: 'Saving…',
     saved: 'Saved',
@@ -133,9 +133,9 @@ const messages = {
     summaryTitle: '设置完成',
     summaryDescription:
       '以下所有内容都可以在管理页面中编辑，或通过重新运行本向导修改。',
+    design: '设计空间',
     skipStep: '跳过此步骤',
     skipWizard: '跳过向导',
-    next: '下一步',
     finish: '完成设置',
     saving: '保存中…',
     saved: '已保存',

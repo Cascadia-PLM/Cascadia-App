@@ -5,16 +5,12 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    searchPlaceholder: 'Search...',
     showAllItems: 'Show all {{count}} items',
-    libraries: 'Libraries',
     showAllLibraries: 'Show all {{count}} libraries',
     noResults: 'No results found',
   },
   'zh-CN': {
-    searchPlaceholder: '搜索...',
     showAllItems: '显示全部 {{count}} 个条目',
-    libraries: '资料库',
     showAllLibraries: '显示全部 {{count}} 个资料库',
     noResults: '未找到结果',
   },

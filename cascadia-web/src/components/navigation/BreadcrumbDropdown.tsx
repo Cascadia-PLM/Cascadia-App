@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
@@ -27,6 +29,7 @@ export function BreadcrumbDropdown({
   placeholder,
 }: BreadcrumbDropdownProps) {
   const { t } = useTranslation(breadcrumbDropdown_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [open, setOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [expandedRegular, setExpandedRegular] = useState(false)
@@ -133,7 +136,7 @@ export function BreadcrumbDropdown({
           <input
             ref={inputRef}
             type="text"
-            placeholder={t('searchPlaceholder')}
+            placeholder={tc('searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="flex-1 text-sm bg-transparent outline-none placeholder:text-fg-subtle text-fg"
@@ -187,7 +190,7 @@ export function BreadcrumbDropdown({
             <>
               <div className="mx-3 my-1 border-t border-border" />
               <div className="px-3 py-1 text-xs font-medium text-fg-muted">
-                {t('libraries')}
+                {tc('libraries')}
               </div>
               {visibleLibrary.map((item) => (
                 <button

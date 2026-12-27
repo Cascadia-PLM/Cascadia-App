@@ -12,7 +12,6 @@ const messages = {
     user: 'User',
     notSet: 'Not set',
     name: 'Name',
-    email: 'Email',
     editingComingSoon:
       'Profile detail editing and additional settings coming soon',
     apiKeys: 'API Keys',
@@ -44,8 +43,7 @@ const messages = {
       'A key can only ever do less than you can, never more. Scope each one to what its client actually needs — if it leaks, the scope is the blast radius.',
     loadingKeys: 'Loading keys…',
     usingAKey: 'Using a key',
-    usingAKeyDescription:
-      'Send it as a bearer token on any /api/v1 request.',
+    usingAKeyDescription: 'Send it as a bearer token on any /api/v1 request.',
     mcpHint: 'The same key authenticates the MCP endpoint at /api/mcp.',
   },
   'zh-CN': {
@@ -56,7 +54,6 @@ const messages = {
     user: '用户',
     notSet: '未设置',
     name: '姓名',
-    email: '邮箱',
     editingComingSoon: '个人资料详细编辑和更多设置即将推出',
     apiKeys: 'API 密钥',
     apiKeysDescription: '供以你的身份运行的无头客户端使用',

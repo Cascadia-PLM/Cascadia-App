@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CORE_STEPS_BEFORE_MODULES, CORE_SUMMARY_STEP } from '../strings'

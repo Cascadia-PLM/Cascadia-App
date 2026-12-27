@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CheckCircle, Loader2 } from 'lucide-react'
@@ -76,9 +77,7 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
       <div className="flex items-center gap-3">
         <Building2 className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-fg">
-            {t('orgTitle')}
-          </h2>
+          <h2 className="text-2xl font-semibold text-fg">{t('orgTitle')}</h2>
           <p className="text-sm text-fg-secondary">{t('orgDescription')}</p>
         </div>
       </div>

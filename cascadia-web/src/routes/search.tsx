@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -70,6 +72,7 @@ export const Route = createFileRoute('/search')({
 
 function SearchResultsPage() {
   const { t } = useTranslation(search_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const searchParams = Route.useSearch()
 
   const { data: programs = [] } = useQuery(programListQuery())
@@ -91,7 +94,7 @@ function SearchResultsPage() {
     () => [
       {
         id: 'itemType',
-        header: t('type'),
+        header: tc('type'),
         accessorKey: 'itemType',
         enableFiltering: true,
         filterType: 'multiSelect',
@@ -138,7 +141,7 @@ function SearchResultsPage() {
       },
       {
         id: 'name',
-        header: t('name'),
+        header: tc('name'),
         accessorKey: 'name',
         enableFiltering: true,
         filterType: 'text',

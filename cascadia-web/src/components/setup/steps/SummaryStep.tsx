@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { CheckCircle2, Circle, Loader2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { setup_i18n_namespace } from '../setup.i18n'
@@ -31,12 +32,8 @@ export function SummaryStep({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold text-fg">
-          {t('summaryTitle')}
-        </h2>
-        <p className="text-sm text-fg-secondary">
-          {t('summaryDescription')}
-        </p>
+        <h2 className="text-2xl font-semibold text-fg">{t('summaryTitle')}</h2>
+        <p className="text-sm text-fg-secondary">{t('summaryDescription')}</p>
       </div>
 
       <Card>

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -44,11 +46,7 @@ function AuthorizePage() {
     <div className="min-h-screen flex items-center justify-center px-4 bg-canvas">
       <Card className="w-full max-w-md p-6">
         <div className="flex justify-center mb-4">
-          <img
-            src={cascadiaLogo}
-            alt={t('logoAlt')}
-            className="h-12 w-12"
-          />
+          <img src={cascadiaLogo} alt={t('logoAlt')} className="h-12 w-12" />
         </div>
         {request ? (
           <Approval request={request} />
@@ -72,6 +70,7 @@ function Problem({ message }: { message: string }) {
 
 function Approval({ request }: { request: string }) {
   const { t } = useTranslation(oauthAuthorize_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: app, error } = useQuery(connectionRequestQuery(request))
   const { data: session } = useQuery(authSessionQuery())
   const [chosen, setChosen] = useState<ConnectedAppAccess | null>(null)
@@ -182,7 +181,7 @@ function Approval({ request }: { request: string }) {
           onClick={() => answer.mutate(null)}
           data-testid="connect-cancel"
         >
-          {t('cancel')}
+          {tc('cancel')}
         </Button>
         <Button
           className="flex-1"
@@ -193,9 +192,7 @@ function Approval({ request }: { request: string }) {
         </Button>
       </div>
 
-      <p className="text-xs text-fg-muted text-center">
-        {t('disconnectHint')}
-      </p>
+      <p className="text-xs text-fg-muted text-center">{t('disconnectHint')}</p>
     </div>
   )
 }

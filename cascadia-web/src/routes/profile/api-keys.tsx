@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -71,9 +72,7 @@ function MyApiKeysPage() {
               {t('activeCount', { count: activeCount })}
             </Badge>
           </div>
-          <CardDescription>
-            {t('keysScopeDescription')}
-          </CardDescription>
+          <CardDescription>{t('keysScopeDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           {isPending && (
@@ -98,18 +97,14 @@ function MyApiKeysPage() {
       <Card>
         <CardHeader>
           <CardTitle>{t('usingAKey')}</CardTitle>
-          <CardDescription>
-            {t('usingAKeyDescription')}
-          </CardDescription>
+          <CardDescription>{t('usingAKeyDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <pre className="p-3 bg-surface-muted rounded text-xs overflow-x-auto">
             {`curl -H "Authorization: Bearer csc_..." \\
   ${typeof window === 'undefined' ? '' : window.location.origin}/api/v1/programs`}
           </pre>
-          <p className="text-xs text-fg-muted mt-3">
-            {t('mcpHint')}
-          </p>
+          <p className="text-xs text-fg-muted mt-3">{t('mcpHint')}</p>
         </CardContent>
       </Card>
 

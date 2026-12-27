@@ -50,7 +50,7 @@ export function SetupNav({
           {tc('back')}
         </Button>
         <Button onClick={onNext} disabled={!canNext} size="sm">
-          {t('next')}
+          {tc('next')}
           <ArrowRight className="w-4 h-4 ml-1" />
         </Button>
       </div>

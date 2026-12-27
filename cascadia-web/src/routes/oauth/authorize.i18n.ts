@@ -12,18 +12,17 @@ const messages = {
     takingYouBack: 'Taking you back to {{app}}…',
     checkingApp: 'Checking which app is asking…',
     readOnly: 'Read only',
-    readOnlyDescription: 'Search and look things up. It cannot change anything.',
+    readOnlyDescription:
+      'Search and look things up. It cannot change anything.',
     readWrite: 'Read and make changes',
     readWriteDescription:
       'Also create and edit, within the permissions you already have.',
     connectQuestion: 'Connect {{app}} to Cascadia?',
-    appDescription:
-      '{{app}}, published by {{host}}, will act as you: {{user}}',
+    appDescription: '{{app}}, published by {{host}}, will act as you: {{user}}',
     whatItMayDo: 'What it may do',
     localWarning:
       'This hands access to a program running on this computer ({{host}}). Continue only if you just started connecting from {{app}} yourself.',
     sentBackTo: 'You will be sent back to {{host}}.',
-    cancel: 'Cancel',
     connect: 'Connect',
     disconnectHint:
       'You can disconnect it at any time from your profile, under API Keys.',
@@ -44,7 +43,6 @@ const messages = {
     localWarning:
       '这会授权访问此计算机上运行的程序（{{host}}）。仅当你本人刚从 {{app}} 发起连接时才继续。',
     sentBackTo: '你将被送回 {{host}}。',
-    cancel: '取消',
     connect: '连接',
     disconnectHint: '你可以随时在个人资料的 API 密钥中断开连接。',
   },

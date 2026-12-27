@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
 
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -36,6 +38,7 @@ export const Route = createFileRoute('/profile/')({
 
 function ProfilePage() {
   const { t } = useTranslation(profile_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { user } = Route.useRouteContext()
 
   // Generate initials from name or email
@@ -56,9 +59,7 @@ function ProfilePage() {
       {/* Header */}
       <div>
         <h1 className="text-xl font-semibold text-fg">{t('profile')}</h1>
-        <p className="text-sm text-fg-muted mt-0.5">
-          {t('profileSubtitle')}
-        </p>
+        <p className="text-sm text-fg-muted mt-0.5">{t('profileSubtitle')}</p>
       </div>
 
       {/* Profile Card */}
@@ -97,7 +98,7 @@ function ProfilePage() {
               <Mail className="w-5 h-5 text-fg-subtle mt-0.5" />
               <div className="flex-1">
                 <label className="text-sm font-medium text-fg-secondary">
-                  {t('email')}
+                  {tc('email')}
                 </label>
                 <p className="text-fg">{user.email}</p>
               </div>
@@ -122,9 +123,7 @@ function ProfilePage() {
             <KeyRound className="w-5 h-5 text-fg-secondary" />
             <CardTitle>{t('apiKeys')}</CardTitle>
           </div>
-          <CardDescription>
-            {t('apiKeysDescription')}
-          </CardDescription>
+          <CardDescription>{t('apiKeysDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -203,9 +202,7 @@ function PasswordChangeCard() {
           <LockKeyhole className="w-5 h-5 text-fg-secondary" />
           <CardTitle>{t('changePassword')}</CardTitle>
         </div>
-        <CardDescription>
-          {t('changePasswordDescription')}
-        </CardDescription>
+        <CardDescription>{t('changePasswordDescription')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4 max-w-md">
@@ -237,7 +234,9 @@ function PasswordChangeCard() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="confirm-new-password">{t('confirmNewPassword')}</Label>
+            <Label htmlFor="confirm-new-password">
+              {t('confirmNewPassword')}
+            </Label>
             <Input
               id="confirm-new-password"
               type="password"

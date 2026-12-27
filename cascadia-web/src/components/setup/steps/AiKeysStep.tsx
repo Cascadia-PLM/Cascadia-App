@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+
 import { useState } from 'react'
 import {
   AlertCircle,
@@ -85,9 +86,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
       <div className="flex items-center gap-3">
         <Sparkles className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-fg">
-            {t('aiTitle')}
-          </h2>
+          <h2 className="text-2xl font-semibold text-fg">{t('aiTitle')}</h2>
           <p className="text-sm text-fg-secondary">{t('aiDescription')}</p>
         </div>
       </div>

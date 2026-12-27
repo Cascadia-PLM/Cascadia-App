@@ -3,6 +3,7 @@
 
 import { ClipboardList, FlaskConical, ListChecks } from 'lucide-react'
 import { requirementsNav_i18n_namespace } from '@/requirements/nav.i18n'
+import '@/requirements/item-types.i18n'
 import { RequirementsTab } from '@/components/designs/RequirementsTab'
 import { GapAnalysisAction } from '@/components/gaps/GapAnalysisAction'
 import {

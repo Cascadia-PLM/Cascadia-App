@@ -3,6 +3,7 @@
 
 import { ClipboardCheck, Hammer, PackageCheck, Wrench } from 'lucide-react'
 import { manufacturingNav_i18n_namespace } from '@/manufacturing/nav.i18n'
+import '@/manufacturing/item-types.i18n'
 import {
   CreateMbomFromConfigurationAction,
   ReleaseToManufacturingAction,

@@ -22,10 +22,10 @@ import {
 } from '@/components/ui'
 import { getStateBadgeVariant } from '@/components/bom/helpers'
 import {
-  ITEM_TYPE_OPTIONS,
   getItemDetailPath,
   getItemTypeIcon,
   getItemTypeLabel,
+  getItemTypeOptions,
 } from '@/items/item-type-ui'
 import { useItemStateOptions } from '@/hooks/useItemStateOptions'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
@@ -77,7 +77,7 @@ function SearchResultsPage() {
   // From the lifecycle definitions, so the filter offers exactly the states
   // an item can hold
   const stateOptions = useItemStateOptions()
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
 
   const {
     items: results,

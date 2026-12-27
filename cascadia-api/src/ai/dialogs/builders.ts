@@ -50,13 +50,6 @@ function itemHref(itemType: string, id: string): string | undefined {
   return base ? `${base}/${id}` : undefined
 }
 
-/** Plural display label for an item type, or "Items" across types. */
-export function itemTypeLabel(itemType: string | undefined): string {
-  return itemType
-    ? (ITEM_TYPE_DEFINITIONS[itemType]?.pluralLabel ?? `${itemType}s`)
-    : 'Items'
-}
-
 /** The full result set of `search_items`. */
 export function itemGrid(
   rows: Array<ItemRow>,

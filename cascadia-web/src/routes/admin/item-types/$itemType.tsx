@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { resolveLifecycleType } from '@cascadia/commons/lifecycles/normalize'
 import type { LifecyclesByChangeType } from '@/query'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -180,7 +181,7 @@ function ItemTypeConfigEditPage() {
           </Link>
           <div>
             <h1 className="text-xl font-semibold text-fg">
-              Configure {codeConfig?.label ?? itemType}
+              Configure {getItemTypeLabel(itemType)}
             </h1>
             <p className="text-sm text-fg-muted mt-0.5">
               Type: <code className="text-sm">{itemType}</code>

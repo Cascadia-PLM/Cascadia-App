@@ -717,8 +717,6 @@ app.get(
           hasRuntimeConfig: !!runtimeConfig,
           codeConfig: codeDefinition
             ? {
-                label: codeDefinition.label,
-                pluralLabel: codeDefinition.pluralLabel,
                 icon: codeDefinition.icon,
                 relationships: codeDefinition.relationships,
               }
@@ -734,8 +732,6 @@ app.get(
               }
             : null,
           mergedConfig: {
-            label: type.label,
-            pluralLabel: type.pluralLabel,
             icon: type.icon,
             relationships: type.relationships,
           },
@@ -807,8 +803,6 @@ app.get(
         return {
           itemType,
           codeConfig: {
-            label: codeDefinition.label,
-            pluralLabel: codeDefinition.pluralLabel,
             icon: codeDefinition.icon,
             relationships: codeDefinition.relationships,
             searchableFields: codeDefinition.searchableFields,
@@ -827,8 +821,6 @@ app.get(
             : null,
           mergedConfig: mergedConfig
             ? {
-                label: mergedConfig.label,
-                pluralLabel: mergedConfig.pluralLabel,
                 icon: mergedConfig.icon,
                 relationships: mergedConfig.relationships,
               }

@@ -39,7 +39,7 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useListSelection } from '@/hooks/useListSelection'
 import { apiFetch } from '@/api/client'
 import { entityQuery, useInvalidateResources } from '@/query'
-import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import { getItemTypeOptions } from '@/items/item-type-ui'
 import {
   useEnabledItemTypeOptions,
   useItemTypeEnabled,
@@ -108,7 +108,7 @@ export function AddRelationshipDialog({
   const [itemType, setItemType] = useState(
     catalogedType?.targetTypes[0] ?? 'Part',
   )
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
   const itemTypeEnabled = useItemTypeEnabled()
   const targetTypeOptions = catalogedType
     ? itemTypeOptions.filter((option) =>

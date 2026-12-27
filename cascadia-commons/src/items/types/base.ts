@@ -184,11 +184,15 @@ export interface RelationshipConfig {
   allowMultiple: boolean
 }
 
+export interface ItemTypeLabelRef {
+  readonly ns: string
+  readonly key: string
+}
+
 // Item type configuration
 export interface ItemTypeConfig<T = any> {
   name: string
-  label: string
-  pluralLabel: string
+  label: ItemTypeLabelRef
   icon: string
   schema: z.ZodSchema<T>
   /**

@@ -39,7 +39,7 @@ import {
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiFetch } from '@/api/client'
 import { useInvalidateResources } from '@/query'
-import { ITEM_TYPE_OPTIONS } from '@/items/item-type-ui'
+import { getItemTypeOptions } from '@/items/item-type-ui'
 import {
   useEnabledItemTypeOptions,
   useItemTypeEnabled,
@@ -151,7 +151,7 @@ export function NewRelationshipTypeDialog({
 
   const isBom = finalType === BOM_RELATIONSHIP_TYPE
   const catalogedType = catalogEntry(finalType)
-  const itemTypeOptions = useEnabledItemTypeOptions(ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useEnabledItemTypeOptions(getItemTypeOptions())
   const targetTypeOptions = catalogedType
     ? itemTypeOptions.filter((option) =>
         catalogedType.targetTypes.includes(option.value),

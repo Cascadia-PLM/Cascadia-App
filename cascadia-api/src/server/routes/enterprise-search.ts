@@ -102,7 +102,6 @@ async function searchAcrossTypes(
 
       return {
         itemType: typeConfig.name,
-        label: typeConfig.pluralLabel,
         icon: typeConfig.icon,
         items: enrichedResults,
         total: enrichedResults.length,
@@ -111,7 +110,6 @@ async function searchAcrossTypes(
       console.error(`Error searching ${typeConfig.name}:`, error)
       return {
         itemType: typeConfig.name,
-        label: typeConfig.pluralLabel,
         icon: typeConfig.icon,
         items: [],
         total: 0,

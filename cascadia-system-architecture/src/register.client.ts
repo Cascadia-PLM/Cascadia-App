@@ -3,6 +3,7 @@
 
 import { Cable, Network } from 'lucide-react'
 import { systemArchitectureNav_i18n_namespace } from '@/system-architecture/nav.i18n'
+import '@/system-architecture/item-types.i18n'
 import { ArchitectureTab } from '@/components/designs/ArchitectureTab'
 import { registerSystemArchitectureResources } from '@/query/system-architecture-resources'
 import {

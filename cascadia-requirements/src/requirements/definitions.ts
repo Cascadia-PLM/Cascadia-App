@@ -18,6 +18,7 @@
  * a release or a checkout that meets such a row has to know its type.
  */
 
+import type {} from './item-types.i18n'
 import { registerPermissionResource } from '@cascadia/commons/auth/permissions'
 import { registerImportType } from '@cascadia/commons/import/field-configs'
 import { registerItemTypeDefinition } from '@cascadia/commons/items/item-type-definitions'
@@ -32,6 +33,7 @@ import {
   VALIDATES_RELATIONSHIP,
   VERIFIED_BY_RELATIONSHIP,
 } from './relationships'
+import { itemTypeLabel } from '@/items/item-type-label'
 import { REQUIREMENT_FIELDS } from '@/import/field-configs/requirement-fields'
 import { validateRequirementHierarchy } from '@/import/requirement-hierarchy'
 import { importRequirementRowSchema } from '@/import/types/requirement'
@@ -88,6 +90,12 @@ export const VALIDATION_THREAD_DOMAIN = 'validation'
  */
 const SATISFYING_TYPES = ['Part', 'Software', 'Document'] as const
 
+export const REQUIREMENTS_ITEM_TYPES = [
+  'Requirement',
+  'TestPlan',
+  'TestCase',
+] as const
+
 let done = false
 
 /** Declare the module to core. Idempotent. */
@@ -100,7 +108,7 @@ export function defineRequirements(): void {
     label: 'Requirements',
     description:
       'Requirements and their verification: requirements, test plans, test cases, the traceability matrix and gap analysis.',
-    itemTypes: ['Requirement', 'TestPlan', 'TestCase'],
+    itemTypes: [...REQUIREMENTS_ITEM_TYPES],
     // No API paths: a deployment without the module never mounts its routes,
     // so there is nothing for the server's gate to refuse.
     apiPrefixes: [],
@@ -141,8 +149,7 @@ export function defineRequirements(): void {
     },
     resource: 'requirements',
     detailPath: '/requirements',
-    label: 'Requirement',
-    pluralLabel: 'Requirements',
+    label: itemTypeLabel('modules.requirements.itemTypes', 'Requirement'),
     icon: 'ListChecks',
     schema: requirementSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.requirement,
@@ -160,8 +167,7 @@ export function defineRequirements(): void {
     name: 'TestPlan',
     resource: 'test_plans',
     detailPath: '/test-plans',
-    label: 'Test Plan',
-    pluralLabel: 'Test Plans',
+    label: itemTypeLabel('modules.requirements.itemTypes', 'TestPlan'),
     icon: 'ClipboardList',
     schema: testPlanSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.testPlan,
@@ -173,8 +179,7 @@ export function defineRequirements(): void {
     name: 'TestCase',
     resource: 'test_cases',
     detailPath: '/test-cases',
-    label: 'Test Case',
-    pluralLabel: 'Test Cases',
+    label: itemTypeLabel('modules.requirements.itemTypes', 'TestCase'),
     icon: 'TestTube2',
     schema: testCaseSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.testCase,

@@ -33,7 +33,6 @@ import {
   designGrid,
   impactGraph,
   itemGrid,
-  itemTypeLabel,
   programGrid,
   whereUsedGraph,
 } from '@/ai/dialogs/builders'
@@ -233,13 +232,9 @@ function toItemRow(item: {
   }
 }
 
-/** "Parts matching \"bracket\" in state Released" — the dialog's title. */
+// TODO: title needs translation
 function describeItemSearch(input: SearchItemsInput): string {
-  const parts = [itemTypeLabel(input.itemType)]
-  if (input.query) parts.push(`matching "${input.query}"`)
-  if (input.state) parts.push(`in state ${input.state}`)
-  if (input.designId) parts.push(`in design ${input.designId}`)
-  return parts.join(' ')
+  return input.query ?? input.itemType ?? 'Items'
 }
 
 /** The full `search_items` result set as a dialog, once it is worth one. */

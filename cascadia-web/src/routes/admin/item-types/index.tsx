@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react'
+import { getItemTypeLabel } from '@/items/item-type-ui'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -157,7 +158,7 @@ function ItemTypesConfigPage() {
                 <div className="flex items-center gap-2">
                   <Package className="w-5 h-5 text-fg-secondary" />
                   <div>
-                    <CardTitle>{config.mergedConfig.label}</CardTitle>
+                    <CardTitle>{getItemTypeLabel(config.itemType)}</CardTitle>
                     <CardDescription>
                       Type: <code className="text-xs">{config.itemType}</code>
                     </CardDescription>

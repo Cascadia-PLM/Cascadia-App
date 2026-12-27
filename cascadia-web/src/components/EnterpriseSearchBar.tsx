@@ -11,7 +11,11 @@ import { Input } from '@/components/ui/Input'
 import { cn } from '@/utils'
 import { enterpriseSearchQuery } from '@/query'
 import { useDebouncedValue } from '@/hooks/useDebouncedValue'
-import { getItemDetailPath, getItemTypeIconByName } from '@/items/item-type-ui'
+import {
+  getItemDetailPath,
+  getItemTypeIconByName,
+  getItemTypePluralLabel,
+} from '@/items/item-type-ui'
 
 interface SearchResultItem {
   id: string
@@ -26,7 +30,6 @@ interface SearchResultItem {
 
 interface SearchResultGroup {
   itemType: string
-  label: string
   icon: string
   items: Array<SearchResultItem>
   total: number
@@ -234,7 +237,7 @@ export function EnterpriseSearchBar() {
                   <div key={group.itemType} className="mb-2 last:mb-0">
                     <div className="px-3 py-2 text-xs font-semibold text-fg-muted uppercase tracking-wider flex items-center gap-2">
                       <Icon size={14} />
-                      {group.label}
+                      {getItemTypePluralLabel(group.itemType)}
                       <span className="text-fg-subtle">({group.total})</span>
                     </div>
                     <div className="space-y-1 px-2">

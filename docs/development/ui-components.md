@@ -113,7 +113,7 @@ viewer) are not covered by either mechanism and are still stock values.
 
 ## The cn() Utility
 
-Use `cn()` from `@/utils` to merge class names. It wraps `clsx` for conditional and composable class strings:
+Use `cn()` from `@/utils` to merge class names. It wraps `clsx` for conditional and composable class strings and `tailwind-merge`.
 
 ```typescript
 import { cn } from '@/utils'

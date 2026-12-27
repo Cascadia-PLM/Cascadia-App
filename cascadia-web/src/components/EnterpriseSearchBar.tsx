@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { ArrowRight, Loader2, Search } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { enterpriseSearchBar_i18n_namespace } from './EnterpriseSearchBar.i18n'
 import { Input } from '@/components/ui/Input'
 import { cn } from '@/utils'
 import { enterpriseSearchQuery } from '@/query'
@@ -57,6 +59,7 @@ function getShortcutHint(): string {
 }
 
 export function EnterpriseSearchBar() {
+  const { t } = useTranslation(enterpriseSearchBar_i18n_namespace)
   const [query, setQuery] = useState('')
   const [isOpen, setIsOpen] = useState(false)
   const [selectedIndex, setSelectedIndex] = useState(0)
@@ -195,7 +198,7 @@ export function EnterpriseSearchBar() {
         <Input
           ref={inputRef}
           type="text"
-          placeholder={`Search items...${shortcutHint}`}
+          placeholder={t('placeholder', { shortcut: shortcutHint })}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -217,7 +220,7 @@ export function EnterpriseSearchBar() {
           {results.results.length === 0 ? (
             <div className="p-8 text-center text-fg-muted">
               <Search className="mx-auto mb-2" size={32} />
-              <p>No items found for "{query}"</p>
+              <p>{t('noResults', { query })}</p>
             </div>
           ) : (
             <div className="py-2">
@@ -291,7 +294,7 @@ export function EnterpriseSearchBar() {
                                       : 'text-fg-muted',
                                   )}
                                 >
-                                  <span>Design:</span>
+                                  <span>{t('design')}</span>
                                   <span className="font-mono">
                                     {item.designCode}
                                   </span>
@@ -314,7 +317,7 @@ export function EnterpriseSearchBar() {
             onClick={navigateToResultsPage}
             className="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-sm font-medium text-accent-fg border-t border-border hover:bg-surface-muted transition-colors"
           >
-            View all results for "{query}"
+            {t('viewAll', { query })}
             <ArrowRight size={14} />
           </button>
         </div>

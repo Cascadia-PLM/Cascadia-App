@@ -4,6 +4,8 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { breadcrumbs_i18n_namespace } from './Breadcrumbs.i18n'
 import { useBreadcrumbRouteInfo } from './useBreadcrumbRouteInfo'
 import { useBreadcrumbData } from './useBreadcrumbData'
 import { BreadcrumbDropdown } from './BreadcrumbDropdown'
@@ -19,6 +21,7 @@ import { lifecycleByItemTypeQuery } from '@/query'
  * On detail pages, shows clickable links to parent entities.
  */
 export function Breadcrumbs() {
+  const { t } = useTranslation(breadcrumbs_i18n_namespace)
   const navigate = useNavigate()
   const search = useSearch({ strict: false })
 
@@ -134,7 +137,7 @@ export function Breadcrumbs() {
             items={programs}
             selectedId={selectedProgramId}
             onSelect={handleProgramSelect}
-            placeholder="All Programs"
+            placeholder={t('allPrograms')}
           />
 
           {/* Design dropdown (not shown on /designs page) */}
@@ -146,7 +149,7 @@ export function Breadcrumbs() {
                 items={sortedDesigns}
                 selectedId={selectedDesignId}
                 onSelect={handleDesignSelect}
-                placeholder="All Designs"
+                placeholder={t('allDesigns')}
               />
 
               {/* Version context selector - next breadcrumb after design */}

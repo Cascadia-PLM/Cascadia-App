@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { APP_VERSION } from '@cascadia/commons/version'
+import { buildStamp_i18n_namespace } from './BuildStamp.i18n'
 import { BUILD_DIRTY, BUILD_LABEL, BUILD_SHA, BUILD_TAG } from '@/build-info'
 
 /**
@@ -18,11 +20,12 @@ import { BUILD_DIRTY, BUILD_LABEL, BUILD_SHA, BUILD_TAG } from '@/build-info'
  * pasted into a bug report.
  */
 export function BuildStamp({ isOpen }: { isOpen: boolean }) {
+  const { t } = useTranslation(buildStamp_i18n_namespace)
   const title = [
-    `Cascadia ${APP_VERSION}`,
-    `build ${BUILD_TAG}`,
-    BUILD_SHA && `commit ${BUILD_SHA}`,
-    BUILD_DIRTY && 'built from a tree with uncommitted changes',
+    t('version', { version: APP_VERSION }),
+    t('build', { tag: BUILD_TAG }),
+    BUILD_SHA && t('commit', { sha: BUILD_SHA }),
+    BUILD_DIRTY && t('dirty'),
   ]
     .filter(Boolean)
     .join(' — ')

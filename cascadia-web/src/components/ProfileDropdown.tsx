@@ -3,6 +3,8 @@
 
 import { Link } from '@tanstack/react-router'
 import { KeyRound, LogOut, User } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { profileDropdown_i18n_namespace } from './ProfileDropdown.i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,6 +24,9 @@ interface ProfileDropdownProps {
 }
 
 export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
+  const { t } = useTranslation(profileDropdown_i18n_namespace)
+  const displayName = user.name || t('userFallback')
+
   const handleLogoutClick = () => {
     onLogout()
   }
@@ -50,16 +55,14 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
               for speech input; the rest says what the button opens. */}
           {getInitials()}
           <span className="sr-only">
-            , account menu for {user.name || 'User'}
+            {t('accountMenu', { name: displayName })}
           </span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel>
           <div className="flex flex-col space-y-1">
-            <p className="text-sm font-medium leading-none">
-              {user.name || 'User'}
-            </p>
+            <p className="text-sm font-medium leading-none">{displayName}</p>
             <p className="text-xs leading-none text-fg-muted">{user.email}</p>
           </div>
         </DropdownMenuLabel>
@@ -67,7 +70,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
         <DropdownMenuItem asChild>
           <Link to="/profile" className="flex items-center cursor-pointer">
             <User className="mr-2 h-4 w-4" />
-            <span>Profile</span>
+            <span>{t('profile')}</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuItem asChild>
@@ -76,7 +79,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
             className="flex items-center cursor-pointer"
           >
             <KeyRound className="mr-2 h-4 w-4" />
-            <span>API Keys</span>
+            <span>{t('apiKeys')}</span>
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -85,7 +88,7 @@ export function ProfileDropdown({ user, onLogout }: ProfileDropdownProps) {
           className="cursor-pointer text-danger-fg focus:text-danger-fg"
         >
           <LogOut className="mr-2 h-4 w-4" />
-          <span>Logout</span>
+          <span>{t('logout')}</span>
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

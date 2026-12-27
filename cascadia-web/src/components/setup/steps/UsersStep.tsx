@@ -4,7 +4,9 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCircle, Loader2, Plus, UserPlus, Users } from 'lucide-react'
-import { strings } from '../strings'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from '../setup.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { roleListQuery } from '@/query'
 import {
   Badge,
@@ -46,6 +48,8 @@ interface UsersStepProps {
 }
 
 export function UsersStep({ onCompleted }: UsersStepProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [draft, setDraft] = useState<UserDraft>(EMPTY_DRAFT)
   const [creating, setCreating] = useState(false)
   const [created, setCreated] = useState<Array<CreatedUser>>([])
@@ -65,15 +69,15 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
 
   const handleAdd = async () => {
     if (!draft.email.trim() || !draft.name.trim() || !draft.password) {
-      setError('Email, name, and password are required')
+      setError(t('emailRequired'))
       return
     }
     if (draft.password.length < 8) {
-      setError('Password must be at least 8 characters')
+      setError(t('passwordMinimum'))
       return
     }
     if (!draft.roleId) {
-      setError('Pick a role')
+      setError(t('pickRole'))
       return
     }
     setCreating(true)
@@ -90,7 +94,7 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
       })
       if (!response.ok) {
         const json = await response.json().catch(() => ({}))
-        throw new Error(json.error?.message ?? 'Failed to create user')
+        throw new Error(json.error?.message ?? t('failedToCreateUser'))
       }
       const json = await response.json()
       const newUser = json.data?.user ?? json.data
@@ -106,7 +110,10 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
         // User created but role assignment failed — surface but don't block.
         const json2 = await roleResponse.json().catch(() => ({}))
         setError(
-          `Created ${newUser.email} but role assignment failed: ${json2.error?.message ?? 'unknown error'}`,
+          t('roleAssignFailed', {
+            email: newUser.email,
+            message: json2.error?.message ?? t('unknownError'),
+          }),
         )
       }
 
@@ -137,12 +144,8 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
       <div className="flex items-center gap-3">
         <Users className="w-6 h-6 text-fg-secondary" />
         <div>
-          <h2 className="text-2xl font-semibold text-fg">
-            {strings.steps.users.title}
-          </h2>
-          <p className="text-sm text-fg-secondary">
-            {strings.steps.users.description}
-          </p>
+          <h2 className="text-2xl font-semibold text-fg">{t('usersTitle')}</h2>
+          <p className="text-sm text-fg-secondary">{t('usersDescription')}</p>
         </div>
       </div>
 
@@ -150,26 +153,26 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
         <CardContent className="pt-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="user-email">Email</Label>
+              <Label htmlFor="user-email">{tc('email')}</Label>
               <Input
                 id="user-email"
                 type="email"
                 value={draft.email}
                 onChange={(e) => setDraft({ ...draft, email: e.target.value })}
-                placeholder="alex@acme-robotics.com"
+                placeholder={t('emailPlaceholder')}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="user-name">Name</Label>
+              <Label htmlFor="user-name">{tc('name')}</Label>
               <Input
                 id="user-name"
                 value={draft.name}
                 onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                placeholder="Alex Patel"
+                placeholder={t('namePlaceholder')}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="user-password">Initial password</Label>
+              <Label htmlFor="user-password">{t('initialPasswordLabel')}</Label>
               <Input
                 id="user-password"
                 type="password"
@@ -177,17 +180,17 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
                 onChange={(e) =>
                   setDraft({ ...draft, password: e.target.value })
                 }
-                placeholder="At least 8 characters"
+                placeholder={t('initialPasswordPlaceholder')}
               />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="user-role">Role</Label>
+              <Label htmlFor="user-role">{t('roleLabel')}</Label>
               <Select
                 value={draft.roleId}
                 onValueChange={(v) => setDraft({ ...draft, roleId: v })}
               >
                 <SelectTrigger id="user-role">
-                  <SelectValue placeholder="Pick a role" />
+                  <SelectValue placeholder={t('pickRolePlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
                   {roles.map((role) => (
@@ -209,11 +212,11 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
               ) : (
                 <Plus className="w-4 h-4 mr-2" />
               )}
-              Add user
+              {t('addUser')}
             </Button>
             <Button onClick={handleContinue} disabled={creating}>
               <UserPlus className="w-4 h-4 mr-2" />
-              Continue
+              {t('continue')}
             </Button>
           </div>
         </CardContent>
@@ -222,7 +225,7 @@ export function UsersStep({ onCompleted }: UsersStepProps) {
       {created.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-medium text-fg-secondary">
-            Added in this session
+            {t('addedThisSession')}
           </h3>
           <div className="space-y-1">
             {created.map((user) => (

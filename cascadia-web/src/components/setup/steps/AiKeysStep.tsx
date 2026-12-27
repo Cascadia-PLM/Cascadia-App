@@ -11,13 +11,14 @@ import {
   Sparkles,
   TestTube,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   AI_PROVIDERS,
   DEFAULT_MODEL,
   DEFAULT_OLLAMA_BASE_URL,
   PROVIDER_LABELS,
 } from '@cascadia/commons/ai/model-catalog'
-import { strings } from '../strings'
+import { setup_i18n_namespace } from '../setup.i18n'
 import type { AiSettingsForm } from '@/hooks/useAiSettings'
 import type { AiProviderType } from '@cascadia/commons/ai/model-catalog'
 import { useAiSettings } from '@/hooks/useAiSettings'
@@ -41,6 +42,7 @@ interface AiKeysStepProps {
 }
 
 export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
   const [form, setForm] = useState<AiSettingsForm>({
     enabled: true,
     provider: 'anthropic',
@@ -84,11 +86,9 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
         <Sparkles className="w-6 h-6 text-fg-secondary" />
         <div>
           <h2 className="text-2xl font-semibold text-fg">
-            {strings.steps.ai.title}
+            {t('aiTitle')}
           </h2>
-          <p className="text-sm text-fg-secondary">
-            {strings.steps.ai.description}
-          </p>
+          <p className="text-sm text-fg-secondary">{t('aiDescription')}</p>
         </div>
       </div>
 
@@ -96,7 +96,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
         <CardContent className="pt-6 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="ai-provider">Provider</Label>
+              <Label htmlFor="ai-provider">{t('providerLabel')}</Label>
               <Select
                 value={form.provider}
                 onValueChange={(v) => handleProviderChange(v as AiProviderType)}
@@ -115,7 +115,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="ai-model">Model</Label>
+              <Label htmlFor="ai-model">{t('modelLabel')}</Label>
               <div className="flex items-center gap-2">
                 <Select
                   value={form.model}
@@ -138,8 +138,8 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
                   size="icon"
                   onClick={models.refresh}
                   disabled={models.isFetching}
-                  title="Refresh model list from provider"
-                  aria-label="Refresh model list from provider"
+                  title={t('refreshModels')}
+                  aria-label={t('refreshModels')}
                 >
                   <RefreshCw
                     className={`w-4 h-4 ${models.isFetching ? 'animate-spin' : ''}`}
@@ -154,9 +154,11 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
 
           <div className="space-y-2">
             <Label htmlFor="ai-key">
-              API key{' '}
+              {t('apiKeyLabel')}{' '}
               {form.provider === 'ollama' && (
-                <span className="text-xs text-fg-muted">(not required)</span>
+                <span className="text-xs text-fg-muted">
+                  {t('notRequired')}
+                </span>
               )}
             </Label>
             <Input
@@ -171,7 +173,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
 
           {form.provider === 'ollama' && (
             <div className="space-y-2">
-              <Label htmlFor="ai-baseurl">Ollama base URL</Label>
+              <Label htmlFor="ai-baseurl">{t('ollamaBaseUrlLabel')}</Label>
               <Input
                 id="ai-baseurl"
                 value={form.baseURL ?? ''}
@@ -189,7 +191,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
                 setForm({ ...form, enabled: checked })
               }
             />
-            <Label htmlFor="ai-enabled">Enable AI features</Label>
+            <Label htmlFor="ai-enabled">{t('enableAiFeatures')}</Label>
           </div>
 
           <div className="flex items-center gap-3 pt-2 flex-wrap">
@@ -203,7 +205,7 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
               ) : (
                 <TestTube className="w-4 h-4 mr-2" />
               )}
-              Test connection
+              {t('testConnection')}
             </Button>
             <Button
               onClick={handleSaveAndContinue}
@@ -214,13 +216,13 @@ export function AiKeysStep({ onCompleted }: AiKeysStepProps) {
               ) : (
                 <Save className="w-4 h-4 mr-2" />
               )}
-              Save and continue
+              {t('saveAndContinue')}
             </Button>
 
             {aiSettings.testStatus === 'success' && (
               <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
-                {aiSettings.testMessage || 'Connected'}
+                {aiSettings.testMessage || t('connected')}
               </span>
             )}
             {aiSettings.testStatus === 'error' && (

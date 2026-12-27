@@ -4,7 +4,8 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Building2, CheckCircle, Loader2 } from 'lucide-react'
-import { strings } from '../strings'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from '../setup.i18n'
 import { settingQuery } from '@/query'
 import { Button, Card, CardContent, Input, Label } from '@/components/ui'
 
@@ -25,6 +26,7 @@ interface OrgInfoStepProps {
 }
 
 export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
   const [form, setForm] = useState<OrgInfo>(DEFAULT_ORG_INFO)
   const [saving, setSaving] = useState(false)
   const [savedName, setSavedName] = useState<string | null>(null)
@@ -41,7 +43,7 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
 
   const handleSave = async () => {
     if (!form.name.trim()) {
-      setError('Organization name is required')
+      setError(t('orgNameRequired'))
       return
     }
     setSaving(true)
@@ -58,7 +60,7 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
       })
       if (!response.ok) {
         const json = await response.json().catch(() => ({}))
-        throw new Error(json.error?.message ?? 'Failed to save')
+        throw new Error(json.error?.message ?? t('failedToSave'))
       }
       setSavedName(form.name)
       onCompleted()
@@ -75,30 +77,26 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
         <Building2 className="w-6 h-6 text-fg-secondary" />
         <div>
           <h2 className="text-2xl font-semibold text-fg">
-            {strings.steps.org.title}
+            {t('orgTitle')}
           </h2>
-          <p className="text-sm text-fg-secondary">
-            {strings.steps.org.description}
-          </p>
+          <p className="text-sm text-fg-secondary">{t('orgDescription')}</p>
         </div>
       </div>
 
       <Card>
         <CardContent className="pt-6 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="org-name">Organization name</Label>
+            <Label htmlFor="org-name">{t('orgNameLabel')}</Label>
             <Input
               id="org-name"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Acme Robotics"
+              placeholder={t('orgNamePlaceholder')}
               autoFocus
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="org-contact">
-              Primary contact (email, optional)
-            </Label>
+            <Label htmlFor="org-contact">{t('primaryContactLabel')}</Label>
             <Input
               id="org-contact"
               type="email"
@@ -106,11 +104,11 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
               onChange={(e) =>
                 setForm({ ...form, primaryContact: e.target.value })
               }
-              placeholder="ops@acme-robotics.com"
+              placeholder={t('primaryContactPlaceholder')}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="org-color">Brand color (optional)</Label>
+            <Label htmlFor="org-color">{t('brandColorLabel')}</Label>
             <div className="flex gap-2 items-center">
               <input
                 id="org-color"
@@ -134,12 +132,12 @@ export function OrgInfoStep({ onCompleted }: OrgInfoStepProps) {
               {saving ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : null}
-              {saving ? strings.actions.saving : 'Save and continue'}
+              {saving ? t('saving') : t('saveAndContinue')}
             </Button>
             {savedName && !saving && (
               <span className="flex items-center gap-1 text-sm text-success-fg">
                 <CheckCircle className="w-4 h-4" />
-                Saved as {savedName}
+                {t('savedAs', { name: savedName })}
               </span>
             )}
           </div>

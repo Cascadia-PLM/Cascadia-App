@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { CheckCircle2, Circle } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { setup_i18n_namespace } from './setup.i18n'
 import type { WizardStep } from './strings'
 import type { SetupProgressState } from './hooks/useSetupStatus'
 import type { WizardStepInfo } from './hooks/useSetupProgress'
@@ -21,10 +23,11 @@ export function SetupSidebar({
   progress,
   onSelect,
 }: SetupSidebarProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
   return (
     <nav className="w-full md:w-72 shrink-0 border-r border-border p-6 bg-surface-muted">
       <h2 className="text-xs font-semibold text-fg-muted uppercase tracking-wider mb-4">
-        Setup steps
+        {t('setupSteps')}
       </h2>
       <ol className="space-y-1">
         {steps.map((step, index) => {

@@ -1,73 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-/**
- * All user-facing copy for the first-time setup wizard, kept in one
- * place so a future i18n pass is mechanical.
- */
+import type { SetupMessageKey } from './setup.i18n'
 
-export const strings = {
-  pageTitle: 'Welcome to Cascadia',
-  pageSubtitle:
-    'A few quick steps will get your team set up. You can revisit this from Admin → Run setup wizard at any time.',
+export type CoreWizardStepId = 'org' | 'users' | 'ai' | 'programs' | 'summary'
 
-  steps: {
-    org: {
-      label: 'Organization',
-      title: 'Tell us about your company',
-      description:
-        'These details show up in headers, exported reports, and audit logs.',
-    },
-    users: {
-      label: 'Users',
-      title: 'Invite your team',
-      description:
-        'Add the people who will work in Cascadia and assign their roles. You can always add more later from Admin → Users.',
-    },
-    ai: {
-      label: 'AI providers',
-      title: 'Connect an AI provider',
-      description:
-        'API keys power the chatbot, BOM drafting, and design engine. Keys are stored encrypted at rest. You can skip this and add keys later.',
-    },
-    programs: {
-      label: 'Programs & data',
-      title: 'Bootstrap your data',
-      description:
-        'Create your first program, design, and part — or load a sample standard catalog so you can see the system in action.',
-    },
-    summary: {
-      label: 'Summary',
-      title: "You're set up",
-      description:
-        'Everything below is editable from the admin pages or by re-running this wizard.',
-    },
-  },
-
-  actions: {
-    skipStep: 'Skip step',
-    skipWizard: 'Skip wizard',
-    back: 'Back',
-    next: 'Next',
-    finish: 'Finish setup',
-    saving: 'Saving…',
-    saved: 'Saved',
-  },
-} as const
-
-/** The steps core ships. A module package adds its own between them. */
-export type CoreWizardStep = 'org' | 'users' | 'ai' | 'programs' | 'summary'
+/** One of the wizard's code-defined steps. */
+export interface CoreWizardStep {
+  id: CoreWizardStepId
+  /** i18next key in the `setup` namespace. */
+  labelKey: SetupMessageKey
+  /** The flag in the saved progress; null for the summary, which has none. */
+  progressKey: string | null
+}
 
 /**
- * A core step, or the id of a step a module package registered
+ * A core step id, or the id of a step a module package registered
  * (`ui/setup-steps.ts`).
  */
 export type WizardStep = string
 
 /** Core's steps ahead of the modules'; the summary always closes. */
 export const CORE_STEPS_BEFORE_MODULES: ReadonlyArray<CoreWizardStep> = [
-  'org',
-  'users',
-  'ai',
-  'programs',
+  { id: 'org', labelKey: 'orgLabel', progressKey: 'orgInfo' },
+  { id: 'users', labelKey: 'usersLabel', progressKey: 'users' },
+  { id: 'ai', labelKey: 'aiLabel', progressKey: 'ai' },
+  { id: 'programs', labelKey: 'programsLabel', progressKey: 'programs' },
 ]
+
+export const CORE_SUMMARY_STEP: CoreWizardStep = {
+  id: 'summary',
+  labelKey: 'summaryLabel',
+  progressKey: null,
+}

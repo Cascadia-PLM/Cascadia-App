@@ -2,9 +2,12 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useMemo } from 'react'
-import { CORE_STEPS_BEFORE_MODULES, strings } from '../strings'
+import { useTranslation } from 'react-i18next'
+import { CORE_STEPS_BEFORE_MODULES, CORE_SUMMARY_STEP } from '../strings'
+import { setup_i18n_namespace } from '../setup.i18n'
 import type { ComponentType } from 'react'
 import type { CoreWizardStep, WizardStep } from '../strings'
+import type { SetupMessageKey } from '../setup.i18n'
 import type { SetupStepProps } from '@/ui/setup-steps'
 import type { SetupProgressState } from '@/query/options/setup'
 import { isModuleOn, useFeatureModules } from '@/hooks/useFeatureModules'
@@ -22,19 +25,11 @@ export interface WizardStepInfo {
   component?: ComponentType<SetupStepProps>
 }
 
-const CORE_PROGRESS_KEYS: Record<CoreWizardStep, string | null> = {
-  org: 'orgInfo',
-  users: 'users',
-  ai: 'ai',
-  programs: 'programs',
-  summary: null,
-}
-
-function coreStep(id: CoreWizardStep): WizardStepInfo {
+function coreStep(step: CoreWizardStep, label: string): WizardStepInfo {
   return {
-    id,
-    label: strings.steps[id].label,
-    progressKey: CORE_PROGRESS_KEYS[id],
+    id: step.id,
+    label,
+    progressKey: step.progressKey,
   }
 }
 
@@ -42,11 +37,31 @@ function coreStep(id: CoreWizardStep): WizardStepInfo {
  * The wizard's steps in order: core's, then each module package's — minus
  * those of a module this deployment has switched off — then the summary.
  */
+
 export function useWizardSteps(): Array<WizardStepInfo> {
+  const { t } = useTranslation(setup_i18n_namespace)
   const enabled = useFeatureModules()
-  return useMemo(
-    () => [
-      ...CORE_STEPS_BEFORE_MODULES.map(coreStep),
+  return useMemo(() => {
+    const labelFor = (key: SetupMessageKey): string => {
+      switch (key) {
+        case 'orgLabel':
+          return t('orgLabel')
+        case 'usersLabel':
+          return t('usersLabel')
+        case 'aiLabel':
+          return t('aiLabel')
+        case 'programsLabel':
+          return t('programsLabel')
+        case 'summaryLabel':
+          return t('summaryLabel')
+        default:
+          return key
+      }
+    }
+    return [
+      ...CORE_STEPS_BEFORE_MODULES.map((step) =>
+        coreStep(step, labelFor(step.labelKey)),
+      ),
       ...getSetupSteps()
         .filter((step) => isModuleOn(enabled, step.module))
         .map((step) => ({
@@ -55,10 +70,9 @@ export function useWizardSteps(): Array<WizardStepInfo> {
           progressKey: step.id,
           component: step.component,
         })),
-      coreStep('summary'),
-    ],
-    [enabled],
-  )
+      coreStep(CORE_SUMMARY_STEP, labelFor(CORE_SUMMARY_STEP.labelKey)),
+    ]
+  }, [enabled, t])
 }
 
 export function firstIncompleteStep(

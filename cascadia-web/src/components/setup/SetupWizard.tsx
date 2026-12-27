@@ -4,6 +4,7 @@
 import { useEffect, useMemo } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { Loader2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import cascadiaLogo from '/cascadia-plm-logo-icon.svg'
 import { SetupSidebar } from './SetupSidebar'
 import { SetupNav } from './SetupNav'
@@ -21,7 +22,8 @@ import {
   useSetProgress,
   useWizardSteps,
 } from './hooks/useSetupProgress'
-import { strings } from './strings'
+import { setup_i18n_namespace } from './setup.i18n'
+import { CORE_STEPS_BEFORE_MODULES } from './strings'
 import type { SetupProgressState } from './hooks/useSetupStatus'
 import type { WizardStep } from './strings'
 import { Button } from '@/components/ui'
@@ -31,6 +33,7 @@ interface SetupWizardProps {
 }
 
 export function SetupWizard({ step }: SetupWizardProps) {
+  const { t } = useTranslation(setup_i18n_namespace)
   const navigate = useNavigate()
   const statusQuery = useSetupStatus()
   const setProgress = useSetProgress()
@@ -47,7 +50,7 @@ export function SetupWizard({ step }: SetupWizardProps) {
   const moduleStep = steps.find(
     (candidate) => candidate.id === step && candidate.component,
   )
-  const isCoreStep = ['org', 'users', 'ai', 'programs'].includes(step)
+  const isCoreStep = CORE_STEPS_BEFORE_MODULES.some((s) => s.id === step)
 
   const progress: SetupProgressState = useMemo(
     () =>
@@ -141,10 +144,8 @@ export function SetupWizard({ step }: SetupWizardProps) {
         <div className="flex items-center gap-3">
           <img src={cascadiaLogo} alt="Cascadia" className="h-7 w-7" />
           <div>
-            <h1 className="text-lg font-semibold text-fg">
-              {strings.pageTitle}
-            </h1>
-            <p className="text-xs text-fg-muted">{strings.pageSubtitle}</p>
+            <h1 className="text-lg font-semibold text-fg">{t('pageTitle')}</h1>
+            <p className="text-xs text-fg-muted">{t('pageSubtitle')}</p>
           </div>
         </div>
         <Button
@@ -154,7 +155,7 @@ export function SetupWizard({ step }: SetupWizardProps) {
           disabled={completeSetup.isPending}
         >
           <X className="w-4 h-4 mr-1" />
-          {strings.actions.skipWizard}
+          {t('skipWizard')}
         </Button>
       </header>
 

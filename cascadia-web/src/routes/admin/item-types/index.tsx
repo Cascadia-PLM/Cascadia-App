@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Settings,
 } from 'lucide-react'
-import { getItemTypeLabel } from '@/items/item-type-ui'
+import { getItemTypeDescription, getItemTypeLabel } from '@/items/item-type-ui'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -160,8 +160,11 @@ function ItemTypesConfigPage() {
                   <div>
                     <CardTitle>{getItemTypeLabel(config.itemType)}</CardTitle>
                     <CardDescription>
-                      Type: <code className="text-xs">{config.itemType}</code>
+                      {getItemTypeDescription(config.itemType)}
                     </CardDescription>
+                    <p className="text-xs text-fg-subtle">
+                      Type: <code className="text-xs">{config.itemType}</code>
+                    </p>
                   </div>
                 </div>
                 <Link

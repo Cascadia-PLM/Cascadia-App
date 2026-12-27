@@ -29,7 +29,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
-import type { ItemTypeLabelRef } from '@cascadia/commons/items/types/base'
+import type { ItemTypeTextRef } from '@cascadia/commons/items/types/base'
 import type {} from '@/i18n/bundle'
 import './core-item-types.i18n'
 import type { LucideIcon } from 'lucide-react'
@@ -93,31 +93,35 @@ export function getItemTypeIcon(itemType: string): LucideIcon {
   return def ? getItemTypeIconByName(def.icon) : Search
 }
 
-function translateItemTypeLabel(
-  label: ItemTypeLabelRef,
-  plural = false,
-): string {
-  const ns = label.ns as never
-  const key = plural ? `${label.key}_plural` : label.key
+function translateItemTypeText(ref: ItemTypeTextRef, plural = false): string {
+  const ns = ref.ns as never
+  const key = plural ? `${ref.key}_plural` : ref.key
   const translate = i18n.getFixedT(null, ns)
   if (plural && i18n.exists(key as never, { ns })) {
     return String(translate(key as never))
   }
-  return String(translate(label.key as never))
+  return String(translate(ref.key as never))
 }
 
 /** Singular display label for an item type. */
 export function getItemTypeLabel(itemType: string): string {
   const definition = ITEM_TYPE_DEFINITIONS[itemType]
   if (!definition) return itemType
-  return translateItemTypeLabel(definition.label)
+  return translateItemTypeText(definition.label)
 }
 
 /** Plural display label for an item type. */
 export function getItemTypePluralLabel(itemType: string): string {
   const definition = ITEM_TYPE_DEFINITIONS[itemType]
   if (!definition) return itemType
-  return translateItemTypeLabel(definition.label, true)
+  return translateItemTypeText(definition.label, true)
+}
+
+/** Short display description for an item type. */
+export function getItemTypeDescription(itemType: string): string {
+  const definition = ITEM_TYPE_DEFINITIONS[itemType]
+  if (!definition) return ''
+  return translateItemTypeText(definition.description)
 }
 
 /**

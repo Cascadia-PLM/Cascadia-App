@@ -22,7 +22,7 @@ import {
 } from './types/change-order'
 import { issueRelationships, issueSchema } from './types/issue'
 import { softwareRelationships, softwareSchema } from './types/software'
-import type { ItemTypeLabelRef, RelationshipConfig } from './types/base'
+import type { ItemTypeTextRef, RelationshipConfig } from './types/base'
 import type { ResourceType } from '../auth/permissions'
 import type { z } from 'zod'
 
@@ -46,7 +46,9 @@ export interface SharedItemTypeDef {
    * unlinkable, with nothing to say so.
    */
   detailPath: string
-  label: ItemTypeLabelRef
+  label: ItemTypeTextRef
+  /** Localized short description of the item type. */
+  description: ItemTypeTextRef
   icon: string
   schema: z.ZodSchema
   lifecycleDefinitionId: string
@@ -70,6 +72,8 @@ export interface SharedItemTypeDef {
 
 /** i18next namespace owned by core's item-type definitions. */
 export const CORE_ITEM_TYPE_I18N_NAMESPACE = 'items.coreTypes'
+export const CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE =
+  'items.coreTypes.description'
 
 /**
  * Core's built-in item type definitions. Kept as its own const so callers can
@@ -83,6 +87,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'parts',
     detailPath: '/parts',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Part' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Part',
+    },
     icon: 'Package',
     schema: partSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.part,
@@ -98,6 +106,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'documents',
     detailPath: '/documents',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Document' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Document',
+    },
     icon: 'FileText',
     schema: documentSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.document,
@@ -113,6 +125,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'tasks',
     detailPath: '/tasks',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Task' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Task',
+    },
     icon: 'CheckSquare',
     schema: taskSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.task,
@@ -128,6 +144,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'change_orders',
     detailPath: '/change-orders',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'ChangeOrder' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'ChangeOrder',
+    },
     icon: 'GitBranch',
     schema: changeOrderSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.changeOrder,
@@ -146,6 +166,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'issues',
     detailPath: '/issues',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Issue' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Issue',
+    },
     icon: 'AlertTriangle',
     schema: issueSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.issue,
@@ -166,6 +190,10 @@ export const CORE_ITEM_TYPE_DEFINITIONS = {
     resource: 'software',
     detailPath: '/software',
     label: { ns: CORE_ITEM_TYPE_I18N_NAMESPACE, key: 'Software' },
+    description: {
+      ns: CORE_ITEM_TYPE_DESCRIPTION_I18N_NAMESPACE,
+      key: 'Software',
+    },
     icon: 'Cpu',
     schema: softwareSchema,
     lifecycleDefinitionId: LIFECYCLE_IDS.part,

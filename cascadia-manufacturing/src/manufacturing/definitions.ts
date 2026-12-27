@@ -22,7 +22,7 @@ import { registerItemTypeDefinition } from '@cascadia/commons/items/item-type-de
 import { registerNumberingScheme } from '@cascadia/commons/items/numbering/schemes'
 import { defineFeatureModule } from '@cascadia/commons/modules/feature-modules'
 import type { PermissionAction } from '@cascadia/commons/auth/permissions'
-import { itemTypeLabel } from '@/items/item-type-label'
+import { ItemTypeText } from '@/items/item-type-text'
 import {
   physicalPartRelationships,
   physicalPartSchema,
@@ -141,7 +141,11 @@ export function defineManufacturing(): void {
     name: 'WorkInstruction',
     resource: 'work_instructions',
     detailPath: '/work-instructions',
-    label: itemTypeLabel('modules.manufacturing.itemTypes', 'WorkInstruction'),
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'WorkInstruction'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'WorkInstruction',
+    ),
     icon: 'ClipboardCheck',
     schema: workInstructionSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.workInstruction,
@@ -159,7 +163,11 @@ export function defineManufacturing(): void {
     name: 'Tool',
     resource: 'tools',
     detailPath: '/tools',
-    label: itemTypeLabel('modules.manufacturing.itemTypes', 'Tool'),
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'Tool'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'Tool',
+    ),
     icon: 'Wrench',
     schema: toolSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.tool,
@@ -177,7 +185,11 @@ export function defineManufacturing(): void {
     name: 'PhysicalPart',
     resource: 'physical_parts',
     detailPath: '/physical-parts',
-    label: itemTypeLabel('modules.manufacturing.itemTypes', 'PhysicalPart'),
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'PhysicalPart'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'PhysicalPart',
+    ),
     icon: 'Package',
     schema: physicalPartSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.physicalPart,
@@ -189,7 +201,11 @@ export function defineManufacturing(): void {
     name: 'WorkOrder',
     resource: 'work_orders',
     detailPath: '/work-orders',
-    label: itemTypeLabel('modules.manufacturing.itemTypes', 'WorkOrder'),
+    label: ItemTypeText('modules.manufacturing.itemTypes', 'WorkOrder'),
+    description: ItemTypeText(
+      'modules.manufacturing.itemTypes.description',
+      'WorkOrder',
+    ),
     icon: 'Factory',
     schema: workOrderItemSchema,
     lifecycleDefinitionId: MANUFACTURING_LIFECYCLE_IDS.workOrder,

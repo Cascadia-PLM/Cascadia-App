@@ -3,30 +3,42 @@
 
 import { bundle } from '@/i18n/bundle'
 
-const en = {
-  Requirement: 'Requirement',
-  Requirement_plural: 'Requirements',
-  TestPlan: 'Test Plan',
-  TestPlan_plural: 'Test Plans',
-  TestCase: 'Test Case',
-  TestCase_plural: 'Test Cases',
+const names = {
+  en: {
+    Requirement: 'Requirement',
+    Requirement_plural: 'Requirements',
+    TestPlan: 'Test Plan',
+    TestPlan_plural: 'Test Plans',
+    TestCase: 'Test Case',
+    TestCase_plural: 'Test Cases',
+  } as const,
+  'zh-CN': {
+    Requirement: '需求',
+    TestPlan: '测试计划',
+    TestCase: '测试用例',
+  } as const,
 } as const
 
-const zh = {
-  Requirement: '需求',
-  TestPlan: '测试计划',
-  TestCase: '测试用例',
+bundle('modules.requirements.itemTypes', names)
+
+const descriptions = {
+  en: {
+    Requirement: 'A verifiable statement of what the product must do',
+    TestPlan: 'A structured plan for verifying requirements',
+    TestCase: 'A repeatable test that verifies or validates an item',
+  } as const,
+  'zh-CN': {
+    Requirement: '关于产品必须做什么的可验证声明',
+    TestPlan: '验证需求的结构化计划',
+    TestCase: '验证或确认对象的可重复测试',
+  } as const,
 } as const
 
-const messages = { en, 'zh-CN': zh } as const
-
-export const requirementsItemTypes_i18n_namespace = bundle(
-  'modules.requirements.itemTypes',
-  messages,
-)
+bundle('modules.requirements.itemTypes.description', descriptions)
 
 declare global {
   interface I18nResources {
-    'modules.requirements.itemTypes': typeof messages.en
+    'modules.requirements.itemTypes': typeof names.en
+    'modules.requirements.itemTypes.description': typeof descriptions.en
   }
 }

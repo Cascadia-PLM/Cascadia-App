@@ -33,7 +33,7 @@ import {
   VALIDATES_RELATIONSHIP,
   VERIFIED_BY_RELATIONSHIP,
 } from './relationships'
-import { itemTypeLabel } from '@/items/item-type-label'
+import { ItemTypeText } from '@/items/item-type-text'
 import { REQUIREMENT_FIELDS } from '@/import/field-configs/requirement-fields'
 import { validateRequirementHierarchy } from '@/import/requirement-hierarchy'
 import { importRequirementRowSchema } from '@/import/types/requirement'
@@ -149,7 +149,11 @@ export function defineRequirements(): void {
     },
     resource: 'requirements',
     detailPath: '/requirements',
-    label: itemTypeLabel('modules.requirements.itemTypes', 'Requirement'),
+    label: ItemTypeText('modules.requirements.itemTypes', 'Requirement'),
+    description: ItemTypeText(
+      'modules.requirements.itemTypes.description',
+      'Requirement',
+    ),
     icon: 'ListChecks',
     schema: requirementSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.requirement,
@@ -167,7 +171,11 @@ export function defineRequirements(): void {
     name: 'TestPlan',
     resource: 'test_plans',
     detailPath: '/test-plans',
-    label: itemTypeLabel('modules.requirements.itemTypes', 'TestPlan'),
+    label: ItemTypeText('modules.requirements.itemTypes', 'TestPlan'),
+    description: ItemTypeText(
+      'modules.requirements.itemTypes.description',
+      'TestPlan',
+    ),
     icon: 'ClipboardList',
     schema: testPlanSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.testPlan,
@@ -179,7 +187,11 @@ export function defineRequirements(): void {
     name: 'TestCase',
     resource: 'test_cases',
     detailPath: '/test-cases',
-    label: itemTypeLabel('modules.requirements.itemTypes', 'TestCase'),
+    label: ItemTypeText('modules.requirements.itemTypes', 'TestCase'),
+    description: ItemTypeText(
+      'modules.requirements.itemTypes.description',
+      'TestCase',
+    ),
     icon: 'TestTube2',
     schema: testCaseSchema,
     lifecycleDefinitionId: REQUIREMENTS_LIFECYCLE_IDS.testCase,

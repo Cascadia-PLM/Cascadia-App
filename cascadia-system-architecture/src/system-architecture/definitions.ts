@@ -31,7 +31,7 @@ import {
   DECOMPOSES_RELATIONSHIP,
   REALIZED_BY_RELATIONSHIP,
 } from './relationships'
-import { itemTypeLabel } from '@/items/item-type-label'
+import { ItemTypeText } from '@/items/item-type-text'
 import {
   interfaceItemSchema,
   interfaceRelationships,
@@ -112,8 +112,12 @@ export function defineSystemArchitecture(): void {
     name: 'SystemElement',
     resource: 'system_elements',
     detailPath: '/system-elements',
-    label: itemTypeLabel(
+    label: ItemTypeText(
       'modules.systemArchitecture.itemTypes',
+      'SystemElement',
+    ),
+    description: ItemTypeText(
+      'modules.systemArchitecture.itemTypes.description',
       'SystemElement',
     ),
     icon: 'Network',
@@ -130,7 +134,11 @@ export function defineSystemArchitecture(): void {
     name: 'Interface',
     resource: 'system_elements',
     detailPath: '/interfaces',
-    label: itemTypeLabel('modules.systemArchitecture.itemTypes', 'Interface'),
+    label: ItemTypeText('modules.systemArchitecture.itemTypes', 'Interface'),
+    description: ItemTypeText(
+      'modules.systemArchitecture.itemTypes.description',
+      'Interface',
+    ),
     icon: 'Cable',
     schema: interfaceItemSchema,
     lifecycleDefinitionId: SYSTEM_ARCHITECTURE_LIFECYCLE_IDS.interface,

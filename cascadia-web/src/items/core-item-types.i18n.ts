@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { CORE_ITEM_TYPE_I18N_NAMESPACE } from '@cascadia/commons/items/item-type-definitions'
 import type { CORE_ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import { bundle } from '@/i18n/bundle'
 
-type CoreItemTypeKey = keyof typeof CORE_ITEM_TYPE_DEFINITIONS
-
-const messages = {
+const names = {
   en: {
     Part: 'Part',
     Part_plural: 'Parts',
@@ -31,14 +28,49 @@ const messages = {
   } as const,
 } as const
 
-type MissingKey = Exclude<CoreItemTypeKey, keyof typeof messages.en>
-const _KeysComplete: MissingKey extends never ? true : never = true
-void _KeysComplete
+bundle('items.coreTypes', names)
 
-bundle(CORE_ITEM_TYPE_I18N_NAMESPACE, messages)
+const descriptions = {
+  en: {
+    Part: 'A physical or logical component in the product structure',
+    Document: 'A version-controlled container for engineering documents',
+    Task: 'A unit of work tracked to completion',
+    ChangeOrder:
+      'An engineering change order that controls changes to released items',
+    Issue: 'A problem or defect tracked to resolution',
+    Software: 'A firmware or software configuration item with managed source',
+  } as const,
+  'zh-CN': {
+    Part: '产品结构中的物理或逻辑组件',
+    Document: '受版本控制的工程文档容器',
+    Task: '跟踪至完成的工作任务',
+    ChangeOrder: '控制已发布对象变更的工程变更',
+    Issue: '跟踪至解决的问题或缺陷',
+    Software: '具有受管源码的固件或软件配置项',
+  } as const,
+} as const
+
+bundle('items.coreTypes.description', descriptions)
+
+type CoreItemTypeKey = keyof typeof CORE_ITEM_TYPE_DEFINITIONS
+
+// Core's item types are a closed set: each namespace must cover every key.
+type MissingNameKey = Exclude<CoreItemTypeKey, keyof typeof names.en>
+const _NamesComplete: MissingNameKey extends never ? true : never = true
+void _NamesComplete
+
+type MissingDescriptionKey = Exclude<
+  CoreItemTypeKey,
+  keyof typeof descriptions.en
+>
+const _DescriptionsComplete: MissingDescriptionKey extends never
+  ? true
+  : never = true
+void _DescriptionsComplete
 
 declare global {
   interface I18nResources {
-    'items.coreTypes': typeof messages.en
+    'items.coreTypes': typeof names.en
+    'items.coreTypes.description': typeof descriptions.en
   }
 }

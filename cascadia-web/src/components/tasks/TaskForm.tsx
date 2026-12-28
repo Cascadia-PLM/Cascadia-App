@@ -3,11 +3,14 @@
 
 import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { taskSchema } from '@cascadia/commons/items/types/task'
+import { taskForm_i18n_namespace } from './TaskForm.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import { AttributesEditor } from '@/components/items/AttributesEditor'
 import { ItemNumberField } from '@/components/items/ItemNumberField'
 import { zodValidator } from '@/form-validation'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   FormField,
@@ -33,6 +36,8 @@ export function TaskForm({
   onCancel,
   isSubmitting,
 }: TaskFormProps) {
+  const { t } = useTranslation(taskForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     task?.attributes ?? {},
   )
@@ -63,6 +68,10 @@ export function TaskForm({
     },
   })
 
+  let submitLabel = t('createTask')
+  if (isSubmitting) submitLabel = tc('saving')
+  else if (task?.id) submitLabel = t('updateTask')
+
   return (
     <form
       onSubmit={(e) => {
@@ -78,7 +87,7 @@ export function TaskForm({
           {(field) => (
             <ItemNumberField
               itemType="Task"
-              label="Task Number"
+              label={t('taskNumber')}
               name={field.name}
               value={field.state.value}
               onChange={field.handleChange}
@@ -92,7 +101,7 @@ export function TaskForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Task Name"
+              label={t('taskName')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -101,7 +110,7 @@ export function TaskForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Implement user authentication"
+                placeholder={t('namePlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -112,7 +121,7 @@ export function TaskForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -121,7 +130,7 @@ export function TaskForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Detailed task description..."
+                placeholder={t('descriptionPlaceholder')}
                 rows={4}
                 error={!!field.state.meta.errors.length}
               />
@@ -132,7 +141,7 @@ export function TaskForm({
         {/* State */}
         <form.Field name="state">
           {(field) => (
-            <FormField label="State" error={field.state.meta.errors[0]}>
+            <FormField label={tc('state')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) => field.handleChange(value)}
@@ -141,12 +150,16 @@ export function TaskForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Backlog">Backlog</SelectItem>
-                  <SelectItem value="ToDo">To Do</SelectItem>
-                  <SelectItem value="InProgress">In Progress</SelectItem>
-                  <SelectItem value="InReview">In Review</SelectItem>
-                  <SelectItem value="Done">Done</SelectItem>
-                  <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  <SelectItem value="Backlog">{t('stateBacklog')}</SelectItem>
+                  <SelectItem value="ToDo">{t('stateToDo')}</SelectItem>
+                  <SelectItem value="InProgress">
+                    {t('stateInProgress')}
+                  </SelectItem>
+                  <SelectItem value="InReview">{t('stateInReview')}</SelectItem>
+                  <SelectItem value="Done">{t('stateDone')}</SelectItem>
+                  <SelectItem value="Cancelled">
+                    {t('stateCancelled')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -156,7 +169,10 @@ export function TaskForm({
         {/* Priority */}
         <form.Field name="priority">
           {(field) => (
-            <FormField label="Priority" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('priority')}
+              error={field.state.meta.errors[0]}
+            >
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -169,10 +185,10 @@ export function TaskForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Low">Low</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Critical">Critical</SelectItem>
+                  <SelectItem value="Low">{tc('low')}</SelectItem>
+                  <SelectItem value="Medium">{tc('medium')}</SelectItem>
+                  <SelectItem value="High">{tc('high')}</SelectItem>
+                  <SelectItem value="Critical">{tc('critical')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -183,9 +199,9 @@ export function TaskForm({
         <form.Field name="projectId">
           {(field) => (
             <FormField
-              label="Project ID"
+              label={t('projectId')}
               error={field.state.meta.errors[0]}
-              helpText="UUID of the project this task belongs to"
+              helpText={t('projectIdHelp')}
             >
               <Input
                 name={field.name}
@@ -203,9 +219,9 @@ export function TaskForm({
         <form.Field name="assignee">
           {(field) => (
             <FormField
-              label="Assignee"
+              label={t('assignee')}
               error={field.state.meta.errors[0]}
-              helpText="UUID of the assigned user"
+              helpText={t('assigneeHelp')}
             >
               <Input
                 name={field.name}
@@ -222,7 +238,7 @@ export function TaskForm({
         {/* Due Date */}
         <form.Field name="dueDate">
           {(field) => (
-            <FormField label="Due Date" error={field.state.meta.errors[0]}>
+            <FormField label={t('dueDate')} error={field.state.meta.errors[0]}>
               <Input
                 name={field.name}
                 value={
@@ -243,7 +259,7 @@ export function TaskForm({
         <form.Field name="estimatedHours">
           {(field) => (
             <FormField
-              label="Estimated Hours"
+              label={t('estimatedHours')}
               error={field.state.meta.errors[0]}
             >
               <Input
@@ -263,7 +279,10 @@ export function TaskForm({
         {/* Actual Hours */}
         <form.Field name="actualHours">
           {(field) => (
-            <FormField label="Actual Hours" error={field.state.meta.errors[0]}>
+            <FormField
+              label={t('actualHours')}
+              error={field.state.meta.errors[0]}
+            >
               <Input
                 name={field.name}
                 value={field.state.value}
@@ -282,8 +301,8 @@ export function TaskForm({
         <form.Field name="tags">
           {(field) => (
             <FormField
-              label="Tags"
-              helpText="Comma-separated tags"
+              label={tc('tags')}
+              helpText={t('tagsHelp')}
               className="md:col-span-2"
             >
               <Input
@@ -291,7 +310,7 @@ export function TaskForm({
                 onChange={(e) => {
                   const tags = e.target.value
                     .split(',')
-                    .map((t) => t.trim())
+                    .map((value) => value.trim())
                     .filter(Boolean)
                   field.handleChange(tags)
                 }}
@@ -318,15 +337,11 @@ export function TaskForm({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting
-            ? 'Saving...'
-            : task?.id
-              ? 'Update Task'
-              : 'Create Task'}
+          {submitLabel}
         </Button>
       </div>
     </form>

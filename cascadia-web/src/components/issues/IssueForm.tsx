@@ -3,11 +3,14 @@
 
 import { useForm } from '@tanstack/react-form'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { issueSchema } from '@cascadia/commons/items/types/issue'
+import { issueForm_i18n_namespace } from './IssueForm.i18n'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import { AttributesEditor } from '@/components/items/AttributesEditor'
 import { ItemNumberField } from '@/components/items/ItemNumberField'
 import { zodValidator } from '@/form-validation'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   FormField,
@@ -33,6 +36,8 @@ export function IssueForm({
   onCancel,
   isSubmitting,
 }: IssueFormProps) {
+  const { t } = useTranslation(issueForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [attributes, setAttributes] = useState<Record<string, unknown>>(
     issue?.attributes ?? {},
   )
@@ -64,6 +69,10 @@ export function IssueForm({
     },
   })
 
+  let submitLabel = t('createIssue')
+  if (isSubmitting) submitLabel = tc('saving')
+  else if (issue?.id) submitLabel = t('updateIssue')
+
   return (
     <form
       onSubmit={(e) => {
@@ -79,7 +88,7 @@ export function IssueForm({
           {(field) => (
             <ItemNumberField
               itemType="Issue"
-              label="Issue Number"
+              label={t('issueNumber')}
               name={field.name}
               value={field.state.value}
               onChange={field.handleChange}
@@ -93,7 +102,7 @@ export function IssueForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label="Issue Title"
+              label={t('issueTitle')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -102,7 +111,7 @@ export function IssueForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Brief title describing the issue"
+                placeholder={t('titlePlaceholder')}
                 error={!!field.state.meta.errors.length}
               />
             </FormField>
@@ -113,7 +122,7 @@ export function IssueForm({
         <form.Field name="description">
           {(field) => (
             <FormField
-              label="Description"
+              label={tc('description')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -122,7 +131,7 @@ export function IssueForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Detailed description of the issue..."
+                placeholder={t('descriptionPlaceholder')}
                 rows={4}
                 error={!!field.state.meta.errors.length}
               />
@@ -133,7 +142,7 @@ export function IssueForm({
         {/* Severity */}
         <form.Field name="severity">
           {(field) => (
-            <FormField label="Severity" error={field.state.meta.errors[0]}>
+            <FormField label={t('severity')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -146,10 +155,10 @@ export function IssueForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Critical">Critical</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="Low">Low</SelectItem>
+                  <SelectItem value="Critical">{tc('critical')}</SelectItem>
+                  <SelectItem value="High">{tc('high')}</SelectItem>
+                  <SelectItem value="Medium">{tc('medium')}</SelectItem>
+                  <SelectItem value="Low">{tc('low')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -159,7 +168,10 @@ export function IssueForm({
         {/* Priority */}
         <form.Field name="priority">
           {(field) => (
-            <FormField label="Priority" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('priority')}
+              error={field.state.meta.errors[0]}
+            >
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -172,10 +184,10 @@ export function IssueForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Critical">Critical</SelectItem>
-                  <SelectItem value="High">High</SelectItem>
-                  <SelectItem value="Medium">Medium</SelectItem>
-                  <SelectItem value="Low">Low</SelectItem>
+                  <SelectItem value="Critical">{tc('critical')}</SelectItem>
+                  <SelectItem value="High">{tc('high')}</SelectItem>
+                  <SelectItem value="Medium">{tc('medium')}</SelectItem>
+                  <SelectItem value="Low">{tc('low')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -185,7 +197,10 @@ export function IssueForm({
         {/* Category */}
         <form.Field name="category">
           {(field) => (
-            <FormField label="Category" error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('category')}
+              error={field.state.meta.errors[0]}
+            >
               <Select
                 value={field.state.value || ''}
                 onValueChange={(value) =>
@@ -193,15 +208,21 @@ export function IssueForm({
                 }
               >
                 <SelectTrigger error={!!field.state.meta.errors.length}>
-                  <SelectValue placeholder="Select category" />
+                  <SelectValue placeholder={t('selectCategory')} />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Design">Design</SelectItem>
-                  <SelectItem value="Manufacturing">Manufacturing</SelectItem>
-                  <SelectItem value="Quality">Quality</SelectItem>
-                  <SelectItem value="Customer">Customer</SelectItem>
-                  <SelectItem value="Safety">Safety</SelectItem>
-                  <SelectItem value="Other">Other</SelectItem>
+                  <SelectItem value="Design">{t('categoryDesign')}</SelectItem>
+                  <SelectItem value="Manufacturing">
+                    {t('categoryManufacturing')}
+                  </SelectItem>
+                  <SelectItem value="Quality">
+                    {t('categoryQuality')}
+                  </SelectItem>
+                  <SelectItem value="Customer">
+                    {t('categoryCustomer')}
+                  </SelectItem>
+                  <SelectItem value="Safety">{t('categorySafety')}</SelectItem>
+                  <SelectItem value="Other">{tc('other')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -211,7 +232,7 @@ export function IssueForm({
         {/* State */}
         <form.Field name="state">
           {(field) => (
-            <FormField label="State" error={field.state.meta.errors[0]}>
+            <FormField label={tc('state')} error={field.state.meta.errors[0]}>
               <Select
                 value={field.state.value}
                 onValueChange={(value) => field.handleChange(value)}
@@ -220,13 +241,17 @@ export function IssueForm({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Open">Open</SelectItem>
-                  <SelectItem value="InProgress">In Progress</SelectItem>
-                  <SelectItem value="Pending">Pending</SelectItem>
-                  <SelectItem value="Resolved">Resolved</SelectItem>
-                  <SelectItem value="Verified">Verified</SelectItem>
-                  <SelectItem value="Closed">Closed</SelectItem>
-                  <SelectItem value="Cancelled">Cancelled</SelectItem>
+                  <SelectItem value="Open">{t('stateOpen')}</SelectItem>
+                  <SelectItem value="InProgress">
+                    {t('stateInProgress')}
+                  </SelectItem>
+                  <SelectItem value="Pending">{t('statePending')}</SelectItem>
+                  <SelectItem value="Resolved">{t('stateResolved')}</SelectItem>
+                  <SelectItem value="Verified">{t('stateVerified')}</SelectItem>
+                  <SelectItem value="Closed">{t('stateClosed')}</SelectItem>
+                  <SelectItem value="Cancelled">
+                    {t('stateCancelled')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </FormField>
@@ -237,9 +262,9 @@ export function IssueForm({
         <form.Field name="assignedTo">
           {(field) => (
             <FormField
-              label="Assigned To"
+              label={t('assignedTo')}
               error={field.state.meta.errors[0]}
-              helpText="UUID of the assigned user"
+              helpText={t('assignedToHelp')}
             >
               <Input
                 name={field.name}
@@ -257,7 +282,7 @@ export function IssueForm({
         <form.Field name="rootCause">
           {(field) => (
             <FormField
-              label="Root Cause"
+              label={t('rootCause')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -266,7 +291,7 @@ export function IssueForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="Root cause analysis..."
+                placeholder={t('rootCausePlaceholder')}
                 rows={3}
                 error={!!field.state.meta.errors.length}
               />
@@ -278,7 +303,7 @@ export function IssueForm({
         <form.Field name="resolution">
           {(field) => (
             <FormField
-              label="Resolution"
+              label={t('resolution')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -287,7 +312,7 @@ export function IssueForm({
                 value={field.state.value}
                 onChange={(e) => field.handleChange(e.target.value)}
                 onBlur={field.handleBlur}
-                placeholder="How the issue was resolved..."
+                placeholder={t('resolutionPlaceholder')}
                 rows={3}
                 error={!!field.state.meta.errors.length}
               />
@@ -312,15 +337,11 @@ export function IssueForm({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
         )}
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting
-            ? 'Saving...'
-            : issue?.id
-              ? 'Update Issue'
-              : 'Create Issue'}
+          {submitLabel}
         </Button>
       </div>
     </form>

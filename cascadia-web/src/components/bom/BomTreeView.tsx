@@ -100,7 +100,6 @@ export function BomTreeView<T extends BOMTreeNode>({
   onColumnFilterChange,
   className,
 }: BomTreeViewProps<T>) {
-  const { t } = useTranslation(bomTreeView_i18n_namespace)
   const { t: tc } = useTranslation(common_i18n_namespace)
   // Column resize state — empty until first resize, then pixel widths
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})

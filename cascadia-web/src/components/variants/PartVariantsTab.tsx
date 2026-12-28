@@ -12,7 +12,6 @@ import { PartConfigurator } from './PartConfigurator'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Slot } from '@/ui/slot-registry'
 import {
   Badge,
@@ -51,7 +50,6 @@ export function PartVariantsTab({
   isEditing: boolean
 }) {
   const { t } = useTranslation(partVariantsTab_i18n_namespace)
-  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const partId = part.id!
 

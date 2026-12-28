@@ -86,7 +86,6 @@ export function swimLaneLayout(
     rankdir = 'TB',
   } = options
 
-  const t = i18n.getFixedT(null, swimLaneLayout_i18n_namespace)
   const tc = i18n.getFixedT(null, common_i18n_namespace)
   const isHorizontal = rankdir === 'LR'
 
@@ -213,7 +212,7 @@ export function swimLaneLayout(
                 edge.relationshipType === 'Produces'
               ? edgeLabel(edge)
               : edge.quantity
-                ? tc('qtyValue', { count: edge.quantity })
+                ? tc('qtyValue', { quantity: edge.quantity })
                 : undefined,
         labelStyle: {
           fontSize: 10,
@@ -330,7 +329,7 @@ function edgeLabel(edge: ThreadEdge): string {
   switch (edge.relationshipType) {
     case 'Consumes':
       return edge.quantity
-        ? t('consumesQty', { count: edge.quantity })
+        ? t('consumesQty', { quantity: edge.quantity })
         : t('consumes')
     case 'Produces':
       return t('produces')

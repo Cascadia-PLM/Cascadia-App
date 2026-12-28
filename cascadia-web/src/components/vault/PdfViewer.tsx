@@ -82,7 +82,9 @@ const MARKUP_TOOLS = [
   Icon: typeof MousePointer2
 }>
 
-const COLOR_LABEL_KEYS: Record<string, string> = {
+type ColorLabelKey = 'yellow' | 'green' | 'blue' | 'red' | 'purple'
+
+const COLOR_LABEL_KEYS: Record<string, ColorLabelKey> = {
   '#facc15': 'yellow',
   '#4ade80': 'green',
   '#60a5fa': 'blue',

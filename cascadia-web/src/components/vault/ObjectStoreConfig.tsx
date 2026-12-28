@@ -19,7 +19,10 @@ interface ConfigField {
  * What the admin page shows for each object store: its fields, and what the
  * credentials line says with and without explicit credentials.
  */
-function describeStore(config: VaultConfigInfo, t: TFunction) {
+function describeStore(
+  config: VaultConfigInfo,
+  t: TFunction<typeof objectStoreConfig_i18n_namespace>,
+) {
   if (config.type === 'azure') {
     return {
       title: t('azureTitle'),

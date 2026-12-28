@@ -6,7 +6,7 @@ import { bundle } from '@/i18n/bundle'
 const messages = {
   en: {
     consumes: 'consumes',
-    consumesQty: 'consumes ×{{count}}',
+    consumesQty: 'consumes ×{{quantity}}',
     produces: 'produces',
     instanceOf: 'instance of',
     builds: 'builds',
@@ -15,7 +15,7 @@ const messages = {
   },
   'zh-CN': {
     consumes: '消耗',
-    consumesQty: '消耗 ×{{count}}',
+    consumesQty: '消耗 ×{{quantity}}',
     produces: '产出',
     instanceOf: '实例',
     builds: '构建',

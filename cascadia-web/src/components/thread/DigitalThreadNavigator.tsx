@@ -238,7 +238,9 @@ export function DigitalThreadNavigator({
   ).length
   const physicalCount = nodes.filter((n) => n.data.domain === 'physical').length
 
-  const summaryParts = [t('engineeringCount', { count: engineeringCount })]
+  const summaryParts: Array<string> = [
+    t('engineeringCount', { count: engineeringCount }),
+  ]
   if (mesEnabled) {
     summaryParts.push(
       t('manufacturingCount', { count: manufacturingCount }),

@@ -111,7 +111,7 @@ export function exportBomTreeToCsv(
   const flattened = flattenBomTree(nodes)
 
   // Build headers
-  const headers = [
+  const headers: Array<string> = [
     tc('level'),
     tc('itemNumber'),
     t('designation'),

@@ -4,8 +4,10 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Building2, FolderKanban, GitBranch } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { getImportConfig } from '@cascadia/commons/import'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { contextSelectStep_i18n_namespace } from './ContextSelectStep.i18n'
 import type { ImportContext, ImportItemType } from '@cascadia/commons/import'
 import {
   Select,
@@ -15,6 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/Select'
 import { Badge, Checkbox, FormField } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   authSessionQuery,
   designBranchesQuery,
@@ -59,6 +62,8 @@ export function ContextSelectStep({
   value: _value, // Used by parent to track context state
   onChange,
 }: ContextSelectStepProps) {
+  const { t } = useTranslation(contextSelectStep_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const config = getImportConfig(itemType)
   const requiresDesign = config.requiresDesign
 
@@ -176,24 +181,30 @@ export function ContextSelectStep({
       <div className="text-center mb-4">
         <h3 className="text-base font-semibold text-fg">
           {requiresDesign
-            ? `Where do you want to import ${config.pluralLabel.toLowerCase()}?`
-            : `Select a program for the ${config.pluralLabel.toLowerCase()} (optional)`}
+            ? t('headingRequiresDesign', {
+                itemType: config.pluralLabel.toLowerCase(),
+              })
+            : t('headingSelectProgram', {
+                itemType: config.pluralLabel.toLowerCase(),
+              })}
         </h3>
         <p className="text-sm text-fg-secondary mt-1">
           {requiresDesign
-            ? `Select the program and design to import ${config.pluralLabel.toLowerCase()} into`
-            : `You can optionally associate imported ${config.pluralLabel.toLowerCase()} with a program`}
+            ? t('subheadingRequiresDesign', {
+                itemType: config.pluralLabel.toLowerCase(),
+              })
+            : t('subheadingSelectProgram', {
+                itemType: config.pluralLabel.toLowerCase(),
+              })}
         </p>
       </div>
 
       {/* Program Selection */}
       <FormField
-        label="Program"
+        label={tc('program')}
         required={requiresDesign}
         helpText={
-          requiresDesign
-            ? 'Select the program containing the design'
-            : 'Optional: Associate imported items with a program'
+          requiresDesign ? t('programHelpRequired') : t('programHelpOptional')
         }
       >
         <div className="flex items-center gap-2">
@@ -204,7 +215,7 @@ export function ContextSelectStep({
             disabled={loadingPrograms}
           >
             <SelectTrigger className="flex-1">
-              <SelectValue placeholder="Select a program..." />
+              <SelectValue placeholder={t('selectProgramPlaceholder')} />
             </SelectTrigger>
             <SelectContent>
               {programs.map((program) => (
@@ -225,9 +236,11 @@ export function ContextSelectStep({
       {/* Design Selection - only shown for items that require design */}
       {requiresDesign && (
         <FormField
-          label="Design"
+          label={tc('design')}
           required
-          helpText={`Select the design to import ${config.pluralLabel.toLowerCase()} into`}
+          helpText={t('designHelp', {
+            itemType: config.pluralLabel.toLowerCase(),
+          })}
         >
           <div className="flex items-center gap-2">
             <FolderKanban className="h-5 w-5 text-fg-subtle" />
@@ -240,10 +253,10 @@ export function ContextSelectStep({
                 <SelectValue
                   placeholder={
                     !selectedProgramId
-                      ? 'Select a program first'
+                      ? t('selectProgramFirst')
                       : loadingDesigns
-                        ? 'Loading designs...'
-                        : 'Select a design...'
+                        ? t('loadingDesigns')
+                        : t('selectDesignPlaceholder')
                   }
                 />
               </SelectTrigger>
@@ -284,12 +297,10 @@ export function ContextSelectStep({
                 htmlFor="importAsReleased"
                 className="cursor-pointer text-sm font-medium text-accent-fg"
               >
-                Import as existing formal releases
+                {t('importAsReleasedLabel')}
               </label>
               <p className="text-xs text-accent-fg">
-                Each row must provide a revision matching the lifecycle (for
-                example R4). Items are recorded as released directly on main; no
-                placeholder ECOs are created.
+                {t('importAsReleasedHelp')}
               </p>
             </div>
           </div>
@@ -302,12 +313,16 @@ export function ContextSelectStep({
         designStatus &&
         !importAsReleased && (
           <FormField
-            label="Branch"
+            label={tc('branch')}
             required={isPostRelease}
             helpText={
               isPostRelease
-                ? `This design has released items. Select a branch to import new ${config.pluralLabel.toLowerCase()}.`
-                : `${config.pluralLabel} will be imported to the main branch.`
+                ? t('branchHelpPostRelease', {
+                    itemType: config.pluralLabel.toLowerCase(),
+                  })
+                : t('branchHelpPreRelease', {
+                    itemType: config.pluralLabel,
+                  })
             }
           >
             <div className="flex items-center gap-2">
@@ -321,9 +336,9 @@ export function ContextSelectStep({
                   <SelectValue
                     placeholder={
                       loadingBranches
-                        ? 'Loading branches...'
+                        ? t('loadingBranches')
                         : isPostRelease
-                          ? 'Select a branch...'
+                          ? t('selectBranchPlaceholder')
                           : 'main'
                     }
                   />
@@ -378,19 +393,19 @@ export function ContextSelectStep({
                 className={`font-medium ${importAsReleased ? 'text-accent-fg' : isPostRelease ? 'text-warning-fg' : 'text-success-fg'}`}
               >
                 {importAsReleased
-                  ? 'Existing release import'
+                  ? t('statusExistingRelease')
                   : isPostRelease
-                    ? 'Post-Release Design'
-                    : 'Pre-Release Design'}
+                    ? t('statusPostRelease')
+                    : t('statusPreRelease')}
               </p>
               <p
                 className={`text-xs ${importAsReleased ? 'text-accent-fg' : isPostRelease ? 'text-warning-fg' : 'text-success-fg'}`}
               >
                 {importAsReleased
-                  ? 'Rows will become the current formal releases on main.'
+                  ? t('statusExistingReleaseHelp')
                   : isPostRelease
-                    ? 'New parts must be imported through a change-order or workspace branch.'
-                    : 'Parts can be imported directly to this design.'}
+                    ? t('statusPostReleaseHelp')
+                    : t('statusPreReleaseHelp')}
               </p>
             </div>
           </div>

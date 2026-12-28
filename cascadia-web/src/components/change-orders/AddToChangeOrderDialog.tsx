@@ -4,9 +4,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
 import { leftOutDesignsNote } from './added-items-answer'
 import type { AddedItemsAnswer } from './added-items-answer'
+import { addToChangeOrderDialog_i18n_namespace } from './AddToChangeOrderDialog.i18n'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import { changeActionOptionsQuery } from '@/query'
@@ -28,6 +30,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 
@@ -46,6 +49,8 @@ export function AddToChangeOrderDialog({
   item,
   onSuccess,
 }: AddToChangeOrderDialogProps) {
+  const { t } = useTranslation(addToChangeOrderDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const [loading, setLoading] = useState(false)
@@ -82,13 +87,13 @@ export function AddToChangeOrderDialog({
       )
 
       alert({
-        title: 'Item Added',
-        description: `${item.itemNumber} has been added to the change order.${leftOutDesignsNote(answer)}`,
+        title: t('itemAdded'),
+        description: `${t('itemAddedDescription', { itemNumber: item.itemNumber })}${leftOutDesignsNote(answer)}`,
       })
 
       onSuccess()
     } catch (error) {
-      handleError(error, { title: 'Failed to add item to the change order' })
+      handleError(error, { title: t('addFailed') })
     } finally {
       setLoading(false)
     }
@@ -98,9 +103,9 @@ export function AddToChangeOrderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Add to Change Order</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
-            Add {item.itemNumber} to this engineering change order.
+            {t('description', { itemNumber: item.itemNumber })}
           </DialogDescription>
         </DialogHeader>
 
@@ -113,25 +118,28 @@ export function AddToChangeOrderDialog({
             </div>
             <div className="text-sm text-fg-secondary">{item.name}</div>
             <div className="text-sm text-fg-muted mt-1">
-              Current: Rev {formatRevision(item.revision)} ({item.state})
+              {t('currentValue', {
+                revision: formatRevision(item.revision),
+                state: item.state,
+              })}
             </div>
           </div>
 
           {/* Change action */}
           <div className="space-y-2">
-            <Label>Change Action</Label>
+            <Label>{tc('changeAction')}</Label>
             {loadingOptions ? (
               <div className="flex items-center gap-2 text-sm text-fg-muted">
                 <Loader2 className="h-4 w-4 animate-spin" />
-                Resolving available actions...
+                {t('resolvingActions')}
               </div>
             ) : availableActions.length > 0 ? (
               <Select
                 value={changeAction ?? undefined}
                 onValueChange={(v) => setSelectedAction(v as ChangeAction)}
               >
-                <SelectTrigger aria-label="Change action">
-                  <SelectValue placeholder="Select action" />
+                <SelectTrigger aria-label={tc('changeAction')}>
+                  <SelectValue placeholder={t('selectAction')} />
                 </SelectTrigger>
                 <SelectContent>
                   {availableActions.map((action) => (
@@ -144,7 +152,7 @@ export function AddToChangeOrderDialog({
             ) : (
               <div className="text-sm text-fg-muted">
                 {itemOptions?.blockedReason ??
-                  `No change action is available for items in ${item.state} state.`}
+                  t('noActionForState', { state: item.state })}
               </div>
             )}
           </div>
@@ -153,10 +161,13 @@ export function AddToChangeOrderDialog({
               revision it is recomputed against main at release. */}
           {targetInfo?.targetState && (
             <div className="text-sm">
-              <span className="text-fg-muted">Target: </span>
+              <span className="text-fg-muted">{t('targetLabel')} </span>
               <span className="font-medium text-fg">
                 {targetInfo.targetRevision
-                  ? `Rev ${targetInfo.targetRevision} (${targetInfo.targetState})`
+                  ? tc('revWithState', {
+                      revision: targetInfo.targetRevision,
+                      state: targetInfo.targetState,
+                    })
                   : targetInfo.targetState}
               </span>
             </div>
@@ -164,10 +175,10 @@ export function AddToChangeOrderDialog({
 
           {/* Description */}
           <div className="space-y-2">
-            <Label htmlFor="description">Description (optional)</Label>
+            <Label htmlFor="description">{tc('descriptionOptional')}</Label>
             <Textarea
               id="description"
-              placeholder="Describe the change..."
+              placeholder={t('describeChangePlaceholder')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
@@ -177,14 +188,14 @@ export function AddToChangeOrderDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={loading || loadingOptions || !changeAction}
           >
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Add to ECO
+            {t('addToEco')}
           </Button>
         </DialogFooter>
       </DialogContent>

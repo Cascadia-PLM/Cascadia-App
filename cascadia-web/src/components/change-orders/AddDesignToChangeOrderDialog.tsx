@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from 'react'
 import { Box, Check } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { addDesignToChangeOrderDialog_i18n_namespace } from './AddDesignToChangeOrderDialog.i18n'
 import {
   Dialog,
   DialogContent,
@@ -17,6 +19,7 @@ import { Label } from '@/components/ui/Label'
 import { Badge } from '@/components/ui/Badge'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface Design {
   id: string
@@ -45,6 +48,8 @@ export function AddDesignToChangeOrderDialog({
   existingDesignIds,
   onSuccess,
 }: AddDesignToChangeOrderDialogProps) {
+  const { t } = useTranslation(addDesignToChangeOrderDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError } = useErrorHandler()
   const [searchQuery, setSearchQuery] = useState('')
@@ -116,8 +121,11 @@ export function AddDesignToChangeOrderDialog({
 
       if (failedCount > 0) {
         alert({
-          title: 'Partial Success',
-          description: `Added ${successCount} design(s). ${failedCount} failed to add.`,
+          title: t('partialSuccess'),
+          description: t('partialDescription', {
+            success: successCount,
+            failed: failedCount,
+          }),
           variant: 'default',
         })
       }
@@ -127,10 +135,18 @@ export function AddDesignToChangeOrderDialog({
         onOpenChange(false)
       }
     } catch (error) {
-      handleError(error, { title: 'Failed to add designs to the change order' })
+      handleError(error, { title: t('addFailed') })
     } finally {
       setLoading(false)
     }
+  }
+
+  let addButtonLabel = tc('add')
+  if (selectedDesigns.length > 0) {
+    addButtonLabel = t('addCount', { count: selectedDesigns.length })
+  }
+  if (loading) {
+    addButtonLabel = tc('adding')
   }
 
   // Filter designs based on search query
@@ -146,21 +162,23 @@ export function AddDesignToChangeOrderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
-          <DialogTitle>Add Designs to Change Order</DialogTitle>
+          <DialogTitle>{t('title')}</DialogTitle>
           <DialogDescription>
-            Select designs to associate with this ECO
-            {changeOrderNumber ? ` (${changeOrderNumber})` : ''}. ECO branches
-            will be created when you check out items from these designs.
+            {t('description', {
+              number: changeOrderNumber
+                ? t('numberSuffix', { number: changeOrderNumber })
+                : '',
+            })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           {/* Search Input */}
           <div>
-            <Label>Search Designs</Label>
+            <Label>{t('searchDesigns')}</Label>
             <Input
               type="text"
-              placeholder="Search by code or name..."
+              placeholder={t('searchByCodeOrName')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
@@ -170,7 +188,7 @@ export function AddDesignToChangeOrderDialog({
           {selectedDesigns.length > 0 && (
             <div className="p-3 bg-accent-soft rounded-lg">
               <Label className="text-xs text-accent-fg">
-                Selected ({selectedDesigns.length})
+                {tc('selected', { count: selectedDesigns.length })}
               </Label>
               <div className="flex flex-wrap gap-2 mt-2">
                 {selectedDesigns.map((design) => (
@@ -191,13 +209,13 @@ export function AddDesignToChangeOrderDialog({
           <div className="border border-border-strong rounded-lg max-h-60 overflow-y-auto auto-hide-scroll">
             {fetching ? (
               <div className="p-4 text-center text-sm text-fg-muted">
-                Loading designs...
+                {t('loadingDesigns')}
               </div>
             ) : filteredDesigns.length === 0 ? (
               <div className="p-4 text-center text-sm text-fg-muted">
                 {allDesigns.length === 0
-                  ? 'No designs available to add. All designs may already be associated with this change order.'
-                  : 'No designs match your search.'}
+                  ? t('noDesignsAvailable')
+                  : t('noDesignsMatchSearch')}
               </div>
             ) : (
               <div className="divide-y divide-border">
@@ -265,16 +283,14 @@ export function AddDesignToChangeOrderDialog({
             variant="outline"
             onClick={() => onOpenChange(false)}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
             onClick={handleAdd}
             disabled={selectedDesigns.length === 0 || loading}
           >
-            {loading
-              ? 'Adding...'
-              : `Add${selectedDesigns.length > 0 ? ` (${selectedDesigns.length})` : ''}`}
+            {addButtonLabel}
           </Button>
         </DialogFooter>
       </DialogContent>

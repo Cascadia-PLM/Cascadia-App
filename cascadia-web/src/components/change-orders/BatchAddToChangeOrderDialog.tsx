@@ -4,9 +4,11 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
 import { leftOutDesignsNote } from './added-items-answer'
 import type { AddedItemsAnswer } from './added-items-answer'
+import { batchAddToChangeOrderDialog_i18n_namespace } from './BatchAddToChangeOrderDialog.i18n'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import { changeActionOptionsQuery } from '@/query'
@@ -29,6 +31,7 @@ import {
   Textarea,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import {
@@ -55,6 +58,8 @@ export function BatchAddToChangeOrderDialog({
   items,
   onSuccess,
 }: BatchAddToChangeOrderDialogProps) {
+  const { t } = useTranslation(batchAddToChangeOrderDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const { handleError, showWarning } = useErrorHandler()
   const [loading, setLoading] = useState(false)
@@ -107,10 +112,7 @@ export function BatchAddToChangeOrderDialog({
       })
 
       if (itemsPayload.length === 0) {
-        showWarning(
-          'Nothing to add',
-          'None of the selected items are in a state this change order can act on.',
-        )
+        showWarning(t('nothingToAdd'), t('nothingToAddDescription'))
         return
       }
 
@@ -124,15 +126,15 @@ export function BatchAddToChangeOrderDialog({
       )
 
       alert({
-        title: 'Items Added',
-        description: `${itemsPayload.length} item${itemsPayload.length !== 1 ? 's' : ''} added to the change order.${leftOutDesignsNote(answer)}`,
+        title: t('itemsAdded'),
+        description: `${t('addedDescription', { count: itemsPayload.length })}${leftOutDesignsNote(answer)}`,
       })
 
       setDescription('')
       setActionOverrides({})
       onSuccess()
     } catch (error) {
-      handleError(error, { title: 'Failed to add items to the change order' })
+      handleError(error, { title: t('failedAddItemsChangeOrder') })
     } finally {
       setLoading(false)
     }
@@ -142,11 +144,8 @@ export function BatchAddToChangeOrderDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-3xl max-h-[85vh] grid-rows-[auto_1fr_auto] overflow-hidden">
         <DialogHeader>
-          <DialogTitle>Add {items.length} Items to Change Order</DialogTitle>
-          <DialogDescription>
-            Review the change actions for each item before adding them to the
-            ECO.
-          </DialogDescription>
+          <DialogTitle>{t('title', { count: items.length })}</DialogTitle>
+          <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4 overflow-y-auto min-h-0">
@@ -155,12 +154,12 @@ export function BatchAddToChangeOrderDialog({
             <Table scrollContainer={false}>
               <TableHeader className="sticky top-0">
                 <TableRow>
-                  <TableHead>Item</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead className="text-center!">Rev</TableHead>
-                  <TableHead className="text-center!">State</TableHead>
-                  <TableHead className="text-center!">Action</TableHead>
-                  <TableHead className="text-center!">Target</TableHead>
+                  <TableHead>{tc('item')}</TableHead>
+                  <TableHead>{tc('name')}</TableHead>
+                  <TableHead className="text-center!">{tc('rev')}</TableHead>
+                  <TableHead className="text-center!">{tc('state')}</TableHead>
+                  <TableHead className="text-center!">{tc('action')}</TableHead>
+                  <TableHead className="text-center!">{tc('target')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -199,7 +198,7 @@ export function BatchAddToChangeOrderDialog({
                             }
                           >
                             <SelectTrigger
-                              aria-label="Change action"
+                              aria-label={tc('changeAction')}
                               className="h-7 w-24 text-xs"
                             >
                               <SelectValue />
@@ -225,14 +224,17 @@ export function BatchAddToChangeOrderDialog({
                             }
                             className="text-xs"
                           >
-                            {available.at(0)?.label ?? 'No action available'}
+                            {available.at(0)?.label ?? t('noActionAvailable')}
                           </Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-center text-xs text-fg-muted">
                         {target?.targetState
                           ? target.targetRevision
-                            ? `Rev ${target.targetRevision} (${target.targetState})`
+                            ? tc('revWithState', {
+                                revision: target.targetRevision,
+                                state: target.targetState,
+                              })
                             : target.targetState
                           : (itemOptions?.blockedReason ?? '—')}
                       </TableCell>
@@ -245,10 +247,12 @@ export function BatchAddToChangeOrderDialog({
 
           {/* Description */}
           <div className="space-y-2">
-            <Label htmlFor="batch-description">Description (optional)</Label>
+            <Label htmlFor="batch-description">
+              {tc('descriptionOptional')}
+            </Label>
             <Textarea
               id="batch-description"
-              placeholder="Describe the changes..."
+              placeholder={t('describeChangesPlaceholder')}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
@@ -258,14 +262,14 @@ export function BatchAddToChangeOrderDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={loading || loadingOptions || addableCount === 0}
           >
             {loading && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
-            Add {addableCount} Item{addableCount !== 1 ? 's' : ''} to ECO
+            {t('addButton', { count: addableCount })}
           </Button>
         </DialogFooter>
       </DialogContent>

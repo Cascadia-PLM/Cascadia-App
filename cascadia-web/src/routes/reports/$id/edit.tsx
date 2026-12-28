@@ -4,7 +4,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
+import { reportEditRoute_i18n_namespace } from './edit.i18n'
 import type { ReportCreateInput } from '@cascadia/commons/reports/types'
 import { PageContainer } from '@/components/layout'
 import { ReportBuilder } from '@/components/reports/ReportBuilder'
@@ -12,6 +14,7 @@ import { Button } from '@/components/ui'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { reportDetailQuery, useInvalidateResources } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/reports/$id/edit')({
   component: EditReportPage,
@@ -20,6 +23,8 @@ export const Route = createFileRoute('/reports/$id/edit')({
 })
 
 function EditReportPage() {
+  const { t } = useTranslation(reportEditRoute_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { handleError } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -41,7 +46,7 @@ function EditReportPage() {
 
       navigate({ to: '/reports/$id/view', params: { id } })
     } catch (error) {
-      handleError(error, { title: 'Failed to update report' })
+      handleError(error, { title: t('updateFailed') })
     } finally {
       setIsSubmitting(false)
     }
@@ -57,13 +62,11 @@ function EditReportPage() {
           onClick={() => navigate({ to: '/reports/$id/view', params: { id } })}
         >
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Back
+          {tc('back')}
         </Button>
         <div>
-          <h1 className="text-xl font-semibold text-fg">Edit Report</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Modify your report configuration
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 

@@ -236,6 +236,7 @@ function FieldChangesList({
   )
 
   const t = i18n.getFixedT(null, itemHistoryTab_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const categoryLabels: Record<string, string> = {
     core: t('coreFields'),
     type: t('typeSpecificFields'),

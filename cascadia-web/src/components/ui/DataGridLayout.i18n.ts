@@ -10,7 +10,6 @@ const messages = {
     dragResizeTitle: 'Drag to resize. Double-click to fit.',
     moveColumnEarlier: 'Move {{column}} earlier',
     moveColumnLater: 'Move {{column}} later',
-    columns: 'Columns',
     resetColumns: 'Reset columns',
   },
   'zh-CN': {
@@ -19,7 +18,6 @@ const messages = {
     dragResizeTitle: '拖动以调整宽度，双击以适应内容。',
     moveColumnEarlier: '将 {{column}} 前移',
     moveColumnLater: '将 {{column}} 后移',
-    columns: '列',
     resetColumns: '重置列',
   },
 } as const

@@ -291,7 +291,7 @@ export function ValidationPreviewStep({
           <Table scrollContainer={false}>
             <TableHeader className="sticky top-0">
               <TableRow>
-                <TableHead className="w-16">{t('row')}</TableHead>
+                <TableHead className="w-16">{tc('row')}</TableHead>
                 <TableHead className="w-20">{tc('status')}</TableHead>
                 {displayColumns.map((col) => (
                   <TableHead key={col}>{col}</TableHead>

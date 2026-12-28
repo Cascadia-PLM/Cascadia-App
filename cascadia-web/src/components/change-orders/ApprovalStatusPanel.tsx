@@ -33,6 +33,7 @@ import {
   CollapsibleTrigger,
 } from '@/components/ui'
 import { changeOrderApprovalsQuery, useInvalidateResources } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ApprovalStatusPanelProps {
   changeOrderId: string
@@ -189,6 +190,7 @@ function StateApprovalSection({
   onApprove,
 }: StateApprovalSectionProps) {
   const { t } = useTranslation(approvalStatusPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
 
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggle}>
@@ -327,6 +329,7 @@ interface ApproverRowProps {
 
 function ApproverRow({ approver }: ApproverRowProps) {
   const { t } = useTranslation(approvalStatusPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const hasVoted = approver.vote !== null && approver.vote !== undefined
 
   return (

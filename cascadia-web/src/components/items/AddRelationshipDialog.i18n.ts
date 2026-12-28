@@ -15,7 +15,6 @@ const messages = {
     title: 'Add {{type}}',
     description:
       'Search for items to add as {{type}}. Pick as many as you need — they are added together.',
-    itemType: 'Item Type',
     searchPlaceholder: 'Search by item number or name...',
     selectHint:
       'Click to select. Shift+click for a range, Ctrl/Cmd+click to add one at a time.',
@@ -48,7 +47,6 @@ const messages = {
     failedMany: '添加关系失败',
     title: '添加 {{type}}',
     description: '搜索要添加为 {{type}} 的对象。可选取多个 — 它们将一起添加。',
-    itemType: '对象类型',
     searchPlaceholder: '按对象编号或名称搜索...',
     selectHint:
       '点击选择。按住 Shift 点击选择范围，按住 Ctrl/Cmd 点击逐个添加。',

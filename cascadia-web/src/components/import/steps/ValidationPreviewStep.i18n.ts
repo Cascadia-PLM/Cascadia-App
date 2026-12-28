@@ -32,7 +32,6 @@ const messages = {
     allFilter: 'All ({{count}})',
     validFilter: 'Valid ({{count}})',
     invalidFilter: 'Invalid ({{count}})',
-    row: 'Row',
     issues: 'Issues',
     errorBadge: 'Error',
     showingFirst:
@@ -66,7 +65,6 @@ const messages = {
     allFilter: '全部（{{count}}）',
     validFilter: '有效（{{count}}）',
     invalidFilter: '无效（{{count}}）',
-    row: '行',
     issues: '问题',
     errorBadge: '错误',
     showingFirst:

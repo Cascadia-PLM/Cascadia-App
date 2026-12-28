@@ -263,9 +263,9 @@ export function AddRelationshipDialog({
             <BomScopeNotice scope={bomScope} />
           ) : (
             <div>
-              <Label>{t('itemType')}</Label>
+              <Label>{tc('itemType')}</Label>
               <Select value={itemType} onValueChange={setItemType}>
-                <SelectTrigger aria-label={t('itemType')}>
+                <SelectTrigger aria-label={tc('itemType')}>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

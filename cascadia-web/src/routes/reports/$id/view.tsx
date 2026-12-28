@@ -3,10 +3,13 @@
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Pencil } from 'lucide-react'
+import { reportViewRoute_i18n_namespace } from './view.i18n'
 import { ReportViewer } from '@/components/reports/ReportViewer'
 import { Button } from '@/components/ui'
 import { reportDetailQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/reports/$id/view')({
   component: ViewReportPage,
@@ -15,6 +18,8 @@ export const Route = createFileRoute('/reports/$id/view')({
 })
 
 function ViewReportPage() {
+  const { t } = useTranslation(reportViewRoute_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { id } = Route.useParams()
   const { data: report } = useQuery(reportDetailQuery(id))
@@ -33,13 +38,13 @@ function ViewReportPage() {
               onClick={() => navigate({ to: '/reports' })}
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
-              Back
+              {tc('back')}
             </Button>
           </div>
           <Link to="/reports/$id/edit" params={{ id }}>
             <Button variant="outline">
               <Pencil className="h-4 w-4 mr-2" />
-              Edit Report
+              {t('editReport')}
             </Button>
           </Link>
         </div>

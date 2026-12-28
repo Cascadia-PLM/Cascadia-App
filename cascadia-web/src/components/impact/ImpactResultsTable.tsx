@@ -42,14 +42,6 @@ const domainIcons: Record<ThreadDomain, typeof Cog> = {
   physical: Package,
 }
 
-const domainLabels: Record<ThreadDomain, string> = {
-  requirements: 'Requirements',
-  engineering: 'Engineering',
-  manufacturing: 'Manufacturing',
-  validation: 'Validation',
-  physical: 'Physical',
-}
-
 const severityVariants: Record<
   ImpactSeverity,
   'destructive' | 'warning' | 'secondary' | 'outline'

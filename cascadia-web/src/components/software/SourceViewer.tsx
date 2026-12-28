@@ -213,7 +213,7 @@ function TreeNodeRow({
   dirtyPaths: Set<string>
   onSelect: (path: string) => void
 }) {
-  const { t } = useTranslation(sourceViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const isDir = node.children.size > 0
   const [open, setOpen] = useState(depth < 2)
 

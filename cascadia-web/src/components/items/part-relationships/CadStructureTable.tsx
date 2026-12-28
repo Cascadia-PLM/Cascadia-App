@@ -324,6 +324,7 @@ export function CadStructureTable({
   snapshot: CadFileStructure
 }) {
   const { t } = useTranslation(cadStructureTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const rows = useMemo(() => flattenStructureRows(snapshot), [snapshot])
   const columns = useMemo(() => buildStructureColumns(snapshot), [snapshot])
   // User visibility overrides keyed by column id; unset means the column's
@@ -367,7 +368,7 @@ export function CadStructureTable({
               data-testid="cad-structure-columns"
             >
               <Columns3 className="mr-1 h-3.5 w-3.5" />
-              {t('columns')}
+              {tc('columns')}
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent

@@ -21,6 +21,7 @@ import type {
   Updater,
   VisibilityState,
 } from '@tanstack/react-table'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /** The narrowest and widest a column can be dragged or fitted to. */
 export const MIN_COLUMN_WIDTH = 48
@@ -327,6 +328,7 @@ export function ColumnChooser({
   canReset,
 }: ColumnChooserProps) {
   const { t } = useTranslation(dataGridLayout_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const shown = columns.filter((column) => column.visible).length
   const moveButton =
     'h-7 w-7 justify-center px-0 text-fg-muted data-[disabled]:opacity-30'
@@ -339,7 +341,7 @@ export function ColumnChooser({
           className="h-7 px-2 text-xs text-fg-secondary"
         >
           <Columns3 className="h-3 w-3 mr-1" />
-          {t('columns')}
+          {tc('columns')}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="max-h-96 overflow-y-auto">

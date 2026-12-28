@@ -3,6 +3,7 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowUpDown,
   Clock,
@@ -12,6 +13,7 @@ import {
   RefreshCw,
   Rows3,
 } from 'lucide-react'
+import { reportViewer_i18n_namespace } from './ReportViewer.i18n'
 import type { Report, ReportColumn } from '@cascadia/commons/reports/types'
 import {
   Badge,
@@ -28,12 +30,15 @@ import {
 import { reportExecutionQuery } from '@/query'
 import { apiErrorFromResponse } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ReportViewerProps {
   report: Report
 }
 
 export function ReportViewer({ report }: ReportViewerProps) {
+  const { t } = useTranslation(reportViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // The CSV download is the one thing here that is not a cached read, so its
   // failure is the one error this component still holds itself.
   const [exportError, setExportError] = useState<string | null>(null)
@@ -64,7 +69,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Failed to export report')
+        throw await apiErrorFromResponse(response, t('exportFailed'))
       }
 
       // Get the filename from the Content-Disposition header
@@ -82,7 +87,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
       setExportError(
         exportFailure instanceof Error
           ? exportFailure.message
-          : 'Failed to export report',
+          : t('exportFailed'),
       )
     }
   }
@@ -130,7 +135,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
 
       case 'boolean': {
         const boolValue = value as boolean
-        return boolValue ? 'Yes' : 'No'
+        return boolValue ? tc('yes') : tc('no')
       }
 
       case 'email':
@@ -164,7 +169,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             <RefreshCw
               className={`w-4 h-4 mr-2 ${isFetching ? 'animate-spin' : ''}`}
             />
-            Refresh
+            {tc('refresh')}
           </Button>
           <Button
             variant="outline"
@@ -173,7 +178,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             disabled={isFetching || !result}
           >
             <Download className="w-4 h-4 mr-2" />
-            Export CSV
+            {t('exportCsv')}
           </Button>
         </div>
       </div>
@@ -185,7 +190,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             <div className="flex items-center gap-3">
               <Rows3 className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-fg-muted">Total Rows</p>
+                <p className="text-sm text-fg-muted">{t('totalRows')}</p>
                 <p className="text-xl font-semibold">{result.totalRows}</p>
               </div>
             </div>
@@ -194,7 +199,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             <div className="flex items-center gap-3">
               <Columns3 className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-fg-muted">Columns</p>
+                <p className="text-sm text-fg-muted">{tc('columns')}</p>
                 <p className="text-xl font-semibold">{result.columns.length}</p>
               </div>
             </div>
@@ -203,7 +208,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             <div className="flex items-center gap-3">
               <Clock className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-fg-muted">Execution Time</p>
+                <p className="text-sm text-fg-muted">{t('executionTime')}</p>
                 <p className="text-xl font-semibold">{result.durationMs}ms</p>
               </div>
             </div>
@@ -212,7 +217,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             <div className="flex items-center gap-3">
               <Filter className="w-5 h-5 text-accent-fg" />
               <div>
-                <p className="text-sm text-fg-muted">Active Filters</p>
+                <p className="text-sm text-fg-muted">{t('activeFilters')}</p>
                 <p className="text-xl font-semibold">
                   {report.filters?.length || 0}
                 </p>
@@ -227,7 +232,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <Card className="p-12">
           <div className="flex flex-col items-center justify-center">
             <LoadingSpinner size="lg" />
-            <p className="mt-4 text-fg-muted">Executing report...</p>
+            <p className="mt-4 text-fg-muted">{t('executingReport')}</p>
           </div>
         </Card>
       )}
@@ -242,7 +247,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
             onClick={handleRefresh}
             className="mt-4"
           >
-            Try Again
+            {tc('tryAgain')}
           </Button>
         </Card>
       )}
@@ -252,9 +257,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         <Card className="overflow-hidden">
           {result.rows.length === 0 ? (
             <div className="p-12 text-center">
-              <p className="text-fg-muted">
-                No data found matching the report criteria.
-              </p>
+              <p className="text-fg-muted">{t('noDataDescription')}</p>
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -290,8 +293,11 @@ export function ReportViewer({ report }: ReportViewerProps) {
           {/* Pagination info */}
           {result.pagination && (
             <div className="px-4 py-3 border-t bg-surface-muted text-sm text-fg-muted">
-              Showing {result.rows.length} of {result.totalRows} results
-              {result.pagination.hasMore && ' (more results available)'}
+              {t('showingResults', {
+                shown: result.rows.length,
+                total: result.totalRows,
+              })}
+              {result.pagination.hasMore && t('moreResultsSuffix')}
             </div>
           )}
         </Card>
@@ -299,33 +305,33 @@ export function ReportViewer({ report }: ReportViewerProps) {
 
       {/* Report Details */}
       <Card className="p-6">
-        <h3 className="text-lg font-semibold mb-4">Report Details</h3>
+        <h3 className="text-lg font-semibold mb-4">{t('reportDetails')}</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <p className="text-sm text-fg-muted">Item Type</p>
+            <p className="text-sm text-fg-muted">{tc('itemType')}</p>
             <Badge variant="secondary" className="mt-1">
               {report.itemType}
             </Badge>
           </div>
           <div>
-            <p className="text-sm text-fg-muted">Visibility</p>
+            <p className="text-sm text-fg-muted">{tc('visibility')}</p>
             <Badge
               variant={report.isPublic ? 'default' : 'outline'}
               className="mt-1"
             >
-              {report.isPublic ? 'Public' : 'Private'}
+              {report.isPublic ? tc('public') : tc('private')}
             </Badge>
           </div>
           <div>
-            <p className="text-sm text-fg-muted">Filters</p>
+            <p className="text-sm text-fg-muted">{tc('filters')}</p>
             <p className="font-medium">
-              {report.filters?.length || 0} configured
+              {t('configuredCount', { count: report.filters?.length || 0 })}
             </p>
           </div>
           <div>
-            <p className="text-sm text-fg-muted">Sort Order</p>
+            <p className="text-sm text-fg-muted">{t('sortOrder')}</p>
             <p className="font-medium">
-              {report.sorts?.length || 0} configured
+              {t('configuredCount', { count: report.sorts?.length || 0 })}
             </p>
           </div>
         </div>
@@ -333,12 +339,14 @@ export function ReportViewer({ report }: ReportViewerProps) {
         {/* Filter Summary */}
         {report.filters && report.filters.length > 0 && (
           <div className="mt-4 pt-4 border-t">
-            <p className="text-sm text-fg-muted mb-2">Active Filters:</p>
+            <p className="text-sm text-fg-muted mb-2">
+              {t('activeFiltersLabel')}
+            </p>
             <div className="flex flex-wrap gap-2">
               {report.filters.map((filter, index) => (
                 <Badge key={index} variant="outline">
                   {filter.fieldPath} {filter.operator}{' '}
-                  {filter.value || '(empty)'}
+                  {filter.value || t('emptyValue')}
                 </Badge>
               ))}
             </div>
@@ -348,7 +356,7 @@ export function ReportViewer({ report }: ReportViewerProps) {
         {/* Sort Summary */}
         {report.sorts && report.sorts.length > 0 && (
           <div className="mt-4 pt-4 border-t">
-            <p className="text-sm text-fg-muted mb-2">Sort Order:</p>
+            <p className="text-sm text-fg-muted mb-2">{t('sortOrderLabel')}</p>
             <div className="flex flex-wrap gap-2">
               {report.sorts.map((sort, index) => (
                 <Badge key={index} variant="outline">

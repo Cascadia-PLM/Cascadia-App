@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -9,6 +7,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { CheckCircle2, Copy, Loader2, XCircle } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { cloneDesignDialog_i18n_namespace } from './CloneDesignDialog.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Dialog,
   DialogContent,

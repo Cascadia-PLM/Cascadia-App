@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -9,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { designDetailsSection_i18n_namespace } from './DesignDetailsSection.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { apiFetch } from '@/api/client'
 import { designFamiliesQuery, lifecycleListQuery } from '@/query'
 import { useErrorHandler } from '@/hooks/useErrorHandler'

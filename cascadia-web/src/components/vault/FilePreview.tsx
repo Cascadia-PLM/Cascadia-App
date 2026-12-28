@@ -2,10 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Suspense, lazy, useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Download, Loader2 } from 'lucide-react'
 import { previewKindFor } from '@cascadia/commons/vault/preview'
+import { filePreview_i18n_namespace } from './FilePreview.i18n'
 import type { PreviewKind } from '@cascadia/commons/vault/preview'
 import type { PdfMarkupBinding } from '@/components/vault/PdfViewer'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { SvgViewer } from '@/components/vault/SvgViewer'
@@ -68,6 +71,8 @@ function Centered({ children }: { children: React.ReactNode }) {
  * the thing that keeps the credential out of the URL.
  */
 export function FilePreview({ file, markup, className }: FilePreviewProps) {
+  const { t } = useTranslation(filePreview_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [content, setContent] = useState<LoadedContent | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -87,7 +92,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
         const response = await fetch(`/api/v1/files/${file.id}/content`)
 
         if (!response.ok) {
-          throw await apiErrorFromResponse(response, 'Preview failed')
+          throw await apiErrorFromResponse(response, t('previewFailed'))
         }
 
         if (TEXTUAL_KINDS.has(kind)) {
@@ -112,10 +117,10 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
       cancelled = true
       if (objectUrl !== null) URL.revokeObjectURL(objectUrl)
     }
-  }, [file.id, kind])
+  }, [file.id, kind, t])
 
   const downloadButton = (
-    <Button variant="ghost" size="icon" asChild title="Download">
+    <Button variant="ghost" size="icon" asChild title={tc('download')}>
       <a href={`/api/v1/files/${file.id}/download`} download>
         <Download className="h-4 w-4" />
       </a>
@@ -126,8 +131,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
     return (
       <Centered>
         <p className="text-fg-secondary">
-          {file.originalFileName} cannot be previewed. Download it to open it in
-          another application.
+          {t('cannotPreview', { fileName: file.originalFileName })}
         </p>
       </Centered>
     )
@@ -137,7 +141,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
     return (
       <Centered>
         <div className="space-y-1">
-          <p className="text-danger-fg">Preview unavailable</p>
+          <p className="text-danger-fg">{t('previewUnavailable')}</p>
           <p className="text-sm text-fg-secondary">{error}</p>
         </div>
       </Centered>
@@ -149,7 +153,7 @@ export function FilePreview({ file, markup, className }: FilePreviewProps) {
       <Centered>
         <span className="flex items-center gap-2 text-fg-secondary">
           <Loader2 className="h-4 w-4 animate-spin" />
-          Loading {file.originalFileName}...
+          {t('loading', { fileName: file.originalFileName })}
         </span>
       </Centered>
     )

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,6 +7,7 @@ import { libraryItemsTab_i18n_namespace } from './LibraryItemsTab.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type { DesignItem, GridParams } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useEnabledItemTypeOptions } from '@/hooks/useFeatureModules'
 import { useServerDataGrid } from '@/hooks/useServerDataGrid'
 import { designItemsGridQuery } from '@/query'

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { cadViewer_i18n_namespace } from './CADViewer.i18n'
 
 import {
   Suspense,
@@ -27,6 +26,7 @@ import {
 } from '@react-three/drei'
 import * as THREE from 'three'
 import { AlertTriangle, Loader2 } from 'lucide-react'
+import { cadViewer_i18n_namespace } from './CADViewer.i18n'
 import { BACKGROUND_PRESETS } from './CADViewerTypes'
 import { CADModel, CAD_MODEL_ROOT_USERDATA } from './CADModel'
 import type {

@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { i18n } from '@/i18n'
-import { cadModel_i18n_namespace } from './CADModel.i18n'
 
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
@@ -10,9 +8,11 @@ import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useThree } from '@react-three/fiber'
+import { cadModel_i18n_namespace } from './CADModel.i18n'
 import { MATERIAL_PRESETS } from './CADViewerTypes'
 import type { MaterialPreset, RenderMode } from './CADViewerTypes'
 import type { ThreeEvent } from '@react-three/fiber'
+import { i18n } from '@/i18n'
 
 /**
  * The geometry half of the CAD viewer: loading a file, dressing it in the

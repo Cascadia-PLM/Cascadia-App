@@ -15,7 +15,8 @@ const messages = {
     addAttribute: 'Add Attribute',
   },
   'zh-CN': {
-    noCustomAttributes: '未定义自定义属性。添加属性以在此对象上存储额外元数据。',
+    noCustomAttributes:
+      '未定义自定义属性。添加属性以在此对象上存储额外元数据。',
     customAttributes: '自定义属性',
     key: '键',
     value: '值',

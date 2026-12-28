@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { MessageSquare, Trash2 } from 'lucide-react'
 import { MIN_DRAG_EXTENT } from '@cascadia/commons/vault/annotations'
+import { pdfAnnotationLayer_i18n_namespace } from './PdfAnnotationLayer.i18n'
 import type {
   AnnotationGeometry,
   AnnotationKind,
@@ -11,6 +13,7 @@ import type {
   NormalizedPoint,
   NormalizedRect,
 } from '@cascadia/commons/vault/annotations'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 export type AnnotationTool = AnnotationKind | 'select'
@@ -210,10 +213,12 @@ function AnnotationShape({
   onSelect: (annotation: FileAnnotation) => void
   onDelete: (annotation: FileAnnotation) => void
 }) {
+  const { t } = useTranslation(pdfAnnotationLayer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { geometry, color } = annotation
   const title = annotation.contents
-    ? `${annotation.authorName ?? 'Unknown'}: ${annotation.contents}`
-    : (annotation.authorName ?? 'Markup')
+    ? `${annotation.authorName ?? tc('unknown')}: ${annotation.contents}`
+    : (annotation.authorName ?? tc('markup'))
 
   // Re-enable pointer events per shape, so markup stays clickable even while
   // the layer as a whole is transparent to the text layer beneath it.
@@ -286,7 +291,7 @@ function AnnotationShape({
         {deletable && (
           <button
             type="button"
-            title="Delete markup"
+            title={t('deleteMarkup')}
             onClick={() => onDelete(annotation)}
             className="absolute -right-2 -top-2 hidden h-4 w-4 items-center justify-center rounded-full bg-danger text-white group-hover:flex"
           >

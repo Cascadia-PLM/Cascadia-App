@@ -3,9 +3,12 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { FileSearch } from 'lucide-react'
 import { isPreviewable, previewKindFor } from '@cascadia/commons/vault/preview'
+import { itemFilePreviewPanel_i18n_namespace } from './ItemFilePreviewPanel.i18n'
 import type { FileRecord } from '@/components/vault/FileList'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { NativeSelect } from '@/components/ui/NativeSelect'
 import { Card, CardContent } from '@/components/ui'
 import { cn } from '@/utils'
@@ -92,10 +95,12 @@ export function ItemFilePreviewPanel({
   mainBranchId,
   canAnnotate = false,
   fileFilter,
-  emptyTitle = 'No previewable files attached',
-  emptyDescription = 'Attach a PDF, drawing, image, or text file to read it here.',
+  emptyTitle,
+  emptyDescription,
   className,
 }: ItemFilePreviewPanelProps) {
+  const { t } = useTranslation(itemFilePreviewPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { previewable: allPreviewable, isLoading } = useItemPreviewableFiles(
     itemId,
     { branchId, mainBranchId },
@@ -123,7 +128,7 @@ export function ItemFilePreviewPanel({
   const { markup, markupDialog } = useFileMarkup({
     fileId: selected?.id ?? '',
     canAnnotate,
-    disabledReason: 'Check out this item to mark it up',
+    disabledReason: t('checkoutToMarkup'),
     currentUserId: session?.user?.id,
   })
 
@@ -131,7 +136,7 @@ export function ItemFilePreviewPanel({
     return (
       <Card className={className}>
         <CardContent className="py-12 text-center text-fg-secondary">
-          Loading files...
+          {tc('loadingFiles')}
         </CardContent>
       </Card>
     )
@@ -142,8 +147,10 @@ export function ItemFilePreviewPanel({
       <Card className={className}>
         <CardContent className="py-12 text-center">
           <FileSearch className="mx-auto mb-4 h-12 w-12 text-fg-subtle" />
-          <p className="text-fg-secondary">{emptyTitle}</p>
-          <p className="mt-1 text-sm text-fg-muted">{emptyDescription}</p>
+          <p className="text-fg-secondary">{emptyTitle ?? t('emptyTitle')}</p>
+          <p className="mt-1 text-sm text-fg-muted">
+            {emptyDescription ?? t('emptyDescription')}
+          </p>
         </CardContent>
       </Card>
     )
@@ -157,7 +164,7 @@ export function ItemFilePreviewPanel({
             htmlFor="preview-file-select"
             className="text-sm text-fg-secondary"
           >
-            File
+            {tc('file')}
           </label>
           <NativeSelect
             id="preview-file-select"

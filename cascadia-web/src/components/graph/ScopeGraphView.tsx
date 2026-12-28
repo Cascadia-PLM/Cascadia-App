@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Background,
@@ -16,15 +17,17 @@ import { GitBranch, RefreshCw } from 'lucide-react'
 import { GraphScopeNode } from './GraphScopeNode'
 import { RelationshipEdge } from './RelationshipEdge'
 import { EdgeDirectionLegend } from './EdgeDirectionLegend'
+import { scopeGraphView_i18n_namespace } from './ScopeGraphView.i18n'
 import {
-  USAGE_EDGE_LABEL,
   graphEdgeKind,
   graphEdgeVisuals,
   parallelEdgeOffsets,
+  usageEdgeLabel,
   withEdgeDirectionLabels,
 } from './edgeStyles'
 import type { Edge, Node, ReactFlowInstance } from '@xyflow/react'
 import type { NodeExpandState } from './GraphExpandButton'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { GraphItemNode } from '@/components/items/GraphItemNode'
 import { GraphFileNode } from '@/components/items/GraphFileNode'
 import { Button, FullscreenGraphWrapper } from '@/components/ui'
@@ -286,7 +289,7 @@ function processItemGraphResponse(data: ItemGraphApiResponse): {
       id: edge.id,
       source,
       target,
-      label: isUsageEdge ? USAGE_EDGE_LABEL : edge.label,
+      label: isUsageEdge ? usageEdgeLabel() : edge.label,
       type: 'relationship',
       animated: isUsageEdge,
       markerEnd: visuals.markerEnd,
@@ -311,11 +314,13 @@ export function ScopeGraphView({
   title,
   inlineHeight = '600px',
 }: ScopeGraphViewProps) {
+  const { t } = useTranslation(scopeGraphView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const queryClient = useQueryClient()
   const rootNodeId = `${rootType}:${rootId}`
   const graphTitle =
-    title ?? (rootType === 'program' ? 'Program Graph' : 'Design Graph')
+    title ?? (rootType === 'program' ? t('programGraph') : t('designGraph'))
 
   const [availableItemTypes, setAvailableItemTypes] = useState<
     Array<ItemTypeCount>
@@ -345,7 +350,7 @@ export function ScopeGraphView({
   const rootQuery = isProgramRoot ? programRootQuery : designRootQuery
   const loading = rootQuery.isPending || rootQuery.isFetching
   const rootError = rootQuery.error
-  const error = rootError ? rootError.message || 'Failed to load graph' : null
+  const error = rootError ? rootError.message || t('failedToLoadGraph') : null
 
   // Graph caches: everything ever fetched; visibility derives from expandedMap
   const nodeCacheRef = useRef<Map<string, CachedNode>>(new Map())
@@ -443,9 +448,9 @@ export function ScopeGraphView({
   const mergeAvailableItemTypes = useCallback(
     (incoming: Array<ItemTypeCount>) => {
       setAvailableItemTypes((prev) => {
-        const merged = new Map(prev.map((t) => [t.itemType, t.count]))
-        for (const t of incoming) {
-          if (!merged.has(t.itemType)) merged.set(t.itemType, t.count)
+        const merged = new Map(prev.map((item) => [item.itemType, item.count]))
+        for (const item of incoming) {
+          if (!merged.has(item.itemType)) merged.set(item.itemType, item.count)
         }
         return Array.from(merged, ([itemType, count]) => ({
           itemType,
@@ -715,7 +720,9 @@ export function ScopeGraphView({
 
   const handleTypeToggle = (type: string) => {
     setSelectedItemTypes((prev) =>
-      prev.includes(type) ? prev.filter((t) => t !== type) : [...prev, type],
+      prev.includes(type)
+        ? prev.filter((itemType) => itemType !== type)
+        : [...prev, type],
     )
   }
 
@@ -726,13 +733,16 @@ export function ScopeGraphView({
         <div className="mb-4 pb-4 border-b border-border-strong">
           <div className="flex items-center justify-between mb-2">
             <label className="text-sm font-medium text-fg-secondary">
-              Item Types:
+              {t('itemTypes')}
             </label>
             <div className="flex items-center gap-3">
               <span className="text-xs text-fg-muted">
                 {selectedItemTypes.length === 0
-                  ? 'Showing all types'
-                  : `${selectedItemTypes.length} of ${availableItemTypes.length} types selected`}
+                  ? t('showingAllTypes')
+                  : t('selectedTypes', {
+                      selected: selectedItemTypes.length,
+                      total: availableItemTypes.length,
+                    })}
               </span>
               <button
                 type="button"
@@ -740,7 +750,7 @@ export function ScopeGraphView({
                 disabled={loading || selectedItemTypes.length === 0}
                 className="text-xs text-accent-fg hover:text-accent-fg disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                All
+                {tc('all')}
               </button>
             </div>
           </div>
@@ -772,7 +782,7 @@ export function ScopeGraphView({
       {error && graphNodes.length > 0 && (
         <div className="mb-4 flex items-center justify-between gap-3 px-3 py-2 rounded-lg border border-danger-border bg-danger-soft">
           <p className="text-sm text-danger-fg">
-            {error} — showing the last version that loaded.
+            {t('showingLast', { error })}
           </p>
           <Button
             variant="outline"
@@ -783,7 +793,7 @@ export function ScopeGraphView({
             <RefreshCw
               className={`h-4 w-4 mr-1 ${loading ? 'animate-spin' : ''}`}
             />
-            Retry
+            {tc('retry')}
           </Button>
         </div>
       )}
@@ -799,27 +809,35 @@ export function ScopeGraphView({
             onClick={() => void rootQuery.refetch()}
           >
             <RefreshCw className="h-4 w-4 mr-1" />
-            Retry
+            {tc('retry')}
           </Button>
         </div>
       ) : loading && graphNodes.length === 0 ? (
         <div className="flex items-center justify-center py-12 text-fg-muted">
           <RefreshCw className="h-6 w-6 animate-spin mr-2" />
-          Loading graph...
+          {t('loadingGraph')}
         </div>
       ) : graphNodes.length === 0 ? (
         <div className="text-center py-8">
           <GitBranch className="h-12 w-12 mx-auto mb-4 opacity-50 text-fg-subtle" />
-          <p className="text-fg-muted">Nothing to show</p>
+          <p className="text-fg-muted">{t('nothingToShow')}</p>
         </div>
       ) : (
         <FullscreenGraphWrapper
           title={graphTitle}
-          subtitle={`${graphNodes.length} node${graphNodes.length !== 1 ? 's' : ''}, ${graphEdges.length} connection${graphEdges.length !== 1 ? 's' : ''}`}
+          subtitle={`${t(
+            graphNodes.length === 1 ? 'nodeCount_one' : 'nodeCount_other',
+            { count: graphNodes.length },
+          )}${t('summarySeparator')}${t(
+            graphEdges.length === 1
+              ? 'connectionCount_one'
+              : 'connectionCount_other',
+            { count: graphEdges.length },
+          )}`}
           inlineHeight={inlineHeight}
           headerControls={
             <Button
-              aria-label="Refresh"
+              aria-label={tc('refresh')}
               variant="outline"
               size="sm"
               onClick={() => void rootQuery.refetch()}
@@ -835,27 +853,21 @@ export function ScopeGraphView({
               <div className="flex flex-wrap gap-4 text-xs">
                 <div className="flex items-center gap-1">
                   <span className="inline-block w-4 h-3 rounded border-2 border-accent bg-accent-soft" />
-                  <span>Program</span>
+                  <span>{tc('program')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="inline-block w-4 h-3 rounded border-2 border-violet-500 bg-violet-100 dark:bg-violet-950" />
-                  <span>Design</span>
+                  <span>{tc('design')}</span>
                 </div>
                 <div className="flex items-center gap-1">
                   <span className="inline-block w-4 h-3 rounded border-2 border-border-strong bg-surface-muted" />
-                  <span>Item</span>
+                  <span>{tc('item')}</span>
                 </div>
               </div>
               <div className="mt-2">
-                <EdgeDirectionLegend example="a BOM line on an assembly points at the part it uses" />
+                <EdgeDirectionLegend example={t('directionExample')} />
               </div>
-              <p className="mt-2 text-xs">
-                Click +/− buttons to drill down step by step: program → designs
-                → items → related items (documents, change orders, …). Designs
-                show their top-level items; expand an item to reveal what sits
-                beneath it. The type filter applies when expanding designs.
-                Click a code to open its page.
-              </p>
+              <p className="mt-2 text-xs">{t('usageHelp')}</p>
             </div>
           }
         >

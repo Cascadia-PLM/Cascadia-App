@@ -5,9 +5,6 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { ProgramDetailMessageKey } from './program-detail.i18n'
-import { programDetail_i18n_namespace } from './program-detail.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   ArrowLeft,
   Box,
@@ -18,11 +15,14 @@ import {
   Trash2,
   X,
 } from 'lucide-react'
+import { programDetail_i18n_namespace } from './program-detail.i18n'
+import type { ProgramDetailMessageKey } from './program-detail.i18n'
 import type {
   CreateProgramInput,
   Program,
 } from '@cascadia/commons/types/program'
 import type { Design } from '@cascadia/commons/types/design'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import { ProgramHistoryGraphView } from '@/components/programs/ProgramHistoryGraphView'
 import { ProgramModelViewer } from '@/components/programs/ProgramModelViewer'

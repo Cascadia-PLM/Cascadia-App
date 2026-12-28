@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo, useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -9,6 +10,7 @@ import {
   useReactFlow,
 } from '@xyflow/react'
 import { ArrowRight, GripVertical } from 'lucide-react'
+import { relationshipEdge_i18n_namespace } from './RelationshipEdge.i18n'
 import { graphEdgeKind } from './edgeStyles'
 import type { Edge, EdgeProps } from '@xyflow/react'
 
@@ -63,6 +65,7 @@ function RelationshipEdgeComponent({
   markerEnd,
   label,
 }: EdgeProps<RelationshipEdgeType>) {
+  const { t } = useTranslation(relationshipEdge_i18n_namespace)
   const { screenToFlowPosition } = useReactFlow()
   const [isDragging, setIsDragging] = useState(false)
   const dragStartPos = useRef<{ x: number; y: number } | null>(null)
@@ -176,9 +179,7 @@ function RelationshipEdgeComponent({
   // hint only applies where the host view wired up waypoints.
   const tooltip = [
     data?.directionSentence,
-    data?.onWaypointChange
-      ? 'Drag to reposition • Double-click to reset'
-      : undefined,
+    data?.onWaypointChange ? t('dragHint') : undefined,
   ]
     .filter(Boolean)
     .join(' • ')

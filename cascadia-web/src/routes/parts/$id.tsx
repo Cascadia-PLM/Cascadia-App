@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { partDetailRoute_i18n_namespace } from './detail.i18n'
 
 import { createFileRoute, useNavigate, useRouter } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { z } from 'zod'
+import { partDetailRoute_i18n_namespace } from './detail.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { PartDetailTab } from '@/components/parts/PartDetail'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'

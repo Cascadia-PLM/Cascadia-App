@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -10,6 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { oauthAuthorize_i18n_namespace } from './authorize.i18n'
 import type { ConnectedAppAccess } from '@cascadia/commons/auth/connected-app-types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button, Card } from '@/components/ui'
 import { Label } from '@/components/ui/Label'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'

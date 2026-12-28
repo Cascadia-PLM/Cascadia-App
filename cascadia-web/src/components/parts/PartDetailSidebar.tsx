@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { partDetailSidebar_i18n_namespace } from './PartDetailSidebar.i18n'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { CADViewerState } from './useCADViewerState'
@@ -20,9 +22,7 @@ import {
   FieldList,
   ViewEditStatic,
 } from '@/components/ui'
-import { useTranslation } from 'react-i18next'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
-import { partDetailSidebar_i18n_namespace } from './PartDetailSidebar.i18n'
 
 /**
  * The right-hand column of a part's Details tab: custom attributes, the file

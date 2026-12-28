@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Background,
@@ -22,6 +23,7 @@ import {
   Loader2,
 } from 'lucide-react'
 import { ContextSelector } from './ContextSelector'
+import { threadComparisonDialog_i18n_namespace } from './ThreadComparisonDialog.i18n'
 import { ComparisonSummaryCards } from './ComparisonSummaryCards'
 import { DiffLegend } from './DiffLegend'
 import { ThreadNodeDiff } from './ThreadNodeDiff'
@@ -34,6 +36,7 @@ import type {
   ThreadDomain,
 } from '@cascadia/commons/thread/types'
 import type { VersionContext } from '@cascadia/commons/versioning/version-context'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { apiFetch } from '@/api/client'
 import { threadComparisonTargetsQuery } from '@/query'
 import { cn } from '@/utils'
@@ -64,13 +67,17 @@ type WizardStep = 'configure' | 'comparing' | 'results'
 
 const domainOptions: Array<{
   value: ThreadDomain
-  label: string
+  labelKey:
+    | 'domainRequirements'
+    | 'domainEngineering'
+    | 'domainManufacturing'
+    | 'domainValidation'
   Icon: typeof Cog
 }> = [
-  { value: 'requirements', label: 'Requirements', Icon: FileText },
-  { value: 'engineering', label: 'Engineering', Icon: Cog },
-  { value: 'manufacturing', label: 'Manufacturing', Icon: Factory },
-  { value: 'validation', label: 'Validation', Icon: FlaskConical },
+  { value: 'requirements', labelKey: 'domainRequirements', Icon: FileText },
+  { value: 'engineering', labelKey: 'domainEngineering', Icon: Cog },
+  { value: 'manufacturing', labelKey: 'domainManufacturing', Icon: Factory },
+  { value: 'validation', labelKey: 'domainValidation', Icon: FlaskConical },
 ]
 
 /**
@@ -84,6 +91,8 @@ export function ThreadComparisonDialog({
   itemName,
   designId,
 }: ThreadComparisonDialogProps) {
+  const { t } = useTranslation(threadComparisonDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const domainEnabled = useThreadDomainEnabled()
   // Wizard state
@@ -225,7 +234,7 @@ export function ThreadComparisonDialog({
       setEdges(edgesWithDiff)
       setStep('results')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Comparison failed')
+      setError(err instanceof Error ? err.message : t('comparisonFailed'))
       setStep('configure')
     }
   }, [
@@ -236,6 +245,7 @@ export function ThreadComparisonDialog({
     showOnlyChanges,
     setNodes,
     setEdges,
+    t,
   ])
 
   // Reset dialog state when closed
@@ -265,12 +275,13 @@ export function ThreadComparisonDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <GitCompare className="h-5 w-5" />
-            Compare Thread Versions
+            {t('title')}
           </DialogTitle>
           <DialogDescription>
-            Compare the digital thread for{' '}
-            <span className="font-medium text-fg">{itemNumber}</span>
-            {itemName && <> ({itemName})</>} at different version contexts.
+            {t('description', {
+              item: itemNumber,
+              name: itemName ? ` (${itemName})` : '',
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -281,7 +292,7 @@ export function ThreadComparisonDialog({
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-fg-subtle" />
                 <span className="ml-2 text-fg-muted">
-                  Loading version contexts...
+                  {t('loadingContexts')}
                 </span>
               </div>
             ) : targets ? (
@@ -292,7 +303,7 @@ export function ThreadComparisonDialog({
                   designId={designId}
                   value={beforeContext}
                   onChange={setBeforeContext}
-                  label="Before (baseline)"
+                  label={t('beforeBaseline')}
                 />
 
                 {/* After Context */}
@@ -301,16 +312,18 @@ export function ThreadComparisonDialog({
                   designId={designId}
                   value={afterContext}
                   onChange={setAfterContext}
-                  label="After (compare to)"
+                  label={t('afterCompareTo')}
                 />
 
                 {/* Domains */}
                 <div className="space-y-3">
-                  <Label className="text-sm font-medium">Include Domains</Label>
+                  <Label className="text-sm font-medium">
+                    {t('includeDomains')}
+                  </Label>
                   <div className="flex flex-wrap gap-3">
                     {domainOptions
                       .filter(({ value }) => domainEnabled(value))
-                      .map(({ value, label, Icon }) => (
+                      .map(({ value, labelKey, Icon }) => (
                         <label
                           key={value}
                           className={cn(
@@ -325,14 +338,14 @@ export function ThreadComparisonDialog({
                             onCheckedChange={() => toggleDomain(value)}
                           />
                           <Icon className="h-4 w-4" />
-                          <span className="text-sm">{label}</span>
+                          <span className="text-sm">{t(labelKey)}</span>
                         </label>
                       ))}
                   </div>
                   {includeDomains.length === 0 && (
                     <p className="text-sm text-warning-fg flex items-center gap-1">
                       <AlertCircle className="h-4 w-4" />
-                      Select at least one domain
+                      {t('selectAtLeastOneDomain')}
                     </p>
                   )}
                 </div>
@@ -346,14 +359,14 @@ export function ThreadComparisonDialog({
                     }
                   />
                   <span className="text-sm text-fg-secondary">
-                    Show only changed items (hide unchanged)
+                    {t('showOnlyChanged')}
                   </span>
                 </label>
               </>
             ) : (
               <div className="text-center py-8 text-fg-muted">
                 <AlertCircle className="h-8 w-8 mx-auto mb-2 text-danger-fg" />
-                <p>Failed to load version contexts.</p>
+                <p>{t('failedLoadContexts')}</p>
                 {error && (
                   <p className="text-danger-fg text-sm mt-1">{error}</p>
                 )}
@@ -374,10 +387,8 @@ export function ThreadComparisonDialog({
         {step === 'comparing' && (
           <div className="py-12 flex flex-col items-center justify-center gap-4">
             <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
-            <p className="text-fg-secondary">Comparing threads...</p>
-            <p className="text-sm text-fg-muted">
-              Analyzing changes between version contexts
-            </p>
+            <p className="text-fg-secondary">{t('comparing')}</p>
+            <p className="text-sm text-fg-muted">{t('analyzing')}</p>
           </div>
         )}
 
@@ -387,14 +398,16 @@ export function ThreadComparisonDialog({
             {/* Context labels */}
             <div className="flex items-center justify-between p-3 rounded-lg bg-surface-muted border border-border-strong">
               <div>
-                <span className="text-xs text-fg-muted">Before:</span>
+                <span className="text-xs text-fg-muted">
+                  {t('beforeColon')}
+                </span>
                 <p className="text-sm font-medium">
                   {result.beforeContext.label}
                 </p>
               </div>
               <GitCompare className="h-5 w-5 text-fg-subtle" />
               <div className="text-right">
-                <span className="text-xs text-fg-muted">After:</span>
+                <span className="text-xs text-fg-muted">{t('afterColon')}</span>
                 <p className="text-sm font-medium">
                   {result.afterContext.label}
                 </p>
@@ -434,18 +447,18 @@ export function ThreadComparisonDialog({
           {step === 'configure' && (
             <>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                Cancel
+                {tc('cancel')}
               </Button>
               <Button onClick={runComparison} disabled={!canCompare}>
                 <GitCompare className="h-4 w-4 mr-2" />
-                Compare
+                {tc('compare')}
               </Button>
             </>
           )}
 
           {step === 'comparing' && (
             <Button variant="outline" onClick={() => setStep('configure')}>
-              Cancel
+              {tc('cancel')}
             </Button>
           )}
 
@@ -457,10 +470,10 @@ export function ThreadComparisonDialog({
                 className="mr-auto"
               >
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                Reconfigure
+                {t('reconfigure')}
               </Button>
               <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                Close
+                {tc('close')}
               </Button>
             </>
           )}

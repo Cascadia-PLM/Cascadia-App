@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { partRelationshipsPanel_i18n_namespace } from './PartRelationshipsPanel.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
@@ -15,6 +12,7 @@ import {
   Plus,
   Table as TableIcon,
 } from 'lucide-react'
+import { partRelationshipsPanel_i18n_namespace } from './PartRelationshipsPanel.i18n'
 import { AddRelationshipDialog } from './AddRelationshipDialog'
 import { EditRelationshipDialog } from './EditRelationshipDialog'
 import { NewRelationshipTypeDialog } from './NewRelationshipTypeDialog'
@@ -33,6 +31,7 @@ import type {
   WhereUsedNode,
 } from './part-relationships/types'
 import type { Part } from '@cascadia/commons/items/types/part'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,

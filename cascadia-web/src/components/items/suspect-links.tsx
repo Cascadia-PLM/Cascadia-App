@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { suspectLinks_i18n_namespace } from './suspect-links.i18n'
 
 import { useCallback, useState } from 'react'
 import { AlertTriangle, Loader2, ShieldCheck } from 'lucide-react'
+import { suspectLinks_i18n_namespace } from './suspect-links.i18n'
 import type { Resource } from '@/query'
 import type { SuspectReason } from '@cascadia/commons/items/suspect-reason'
 import { apiFetch } from '@/api/client'

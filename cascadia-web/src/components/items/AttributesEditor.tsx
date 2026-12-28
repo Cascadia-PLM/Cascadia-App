@@ -6,7 +6,6 @@ import { Plus, Trash2 } from 'lucide-react'
 import { attributesEditor_i18n_namespace } from './AttributesEditor.i18n'
 import { common_i18n_namespace } from '@/i18n/common.i18n'
 
-
 import { cn } from '@/utils'
 import {
   Badge,

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { itemCreateDesignSection_i18n_namespace } from './ItemCreateDesignSection.i18n'
 
 import { useId } from 'react'
 import { Info } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
+import { itemCreateDesignSection_i18n_namespace } from './ItemCreateDesignSection.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicator'
 import { BranchSelector } from '@/components/versioning/BranchSelector'

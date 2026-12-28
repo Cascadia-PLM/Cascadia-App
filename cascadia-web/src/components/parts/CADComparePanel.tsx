@@ -3,10 +3,10 @@
 
 import { ArrowUpDown, Eye, EyeOff, Loader2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { i18n } from '@/i18n'
 import { cadComparePanel_i18n_namespace } from './CADComparePanel.i18n'
 import type { CADCompareSlot } from './CADViewer'
 import type { ModelVersionEntry, ModelVersionFile } from '@/query'
+import { i18n } from '@/i18n'
 import {
   Button,
   Popover,

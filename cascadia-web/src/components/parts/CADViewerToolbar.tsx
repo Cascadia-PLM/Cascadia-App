@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { cadViewerToolbar_i18n_namespace } from './CADViewerToolbar.i18n'
-
 import {
   Aperture,
   Box,
@@ -17,6 +15,8 @@ import {
   Ruler,
   Sun,
 } from 'lucide-react'
+import { cadViewerToolbar_i18n_namespace } from './CADViewerToolbar.i18n'
+
 import {
   BACKGROUND_PRESETS,
   MATERIAL_PRESETS,

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Handle, Position } from '@xyflow/react'
 import { Link } from '@tanstack/react-router'
 import {
@@ -18,6 +19,7 @@ import {
   Settings,
   Wrench,
 } from 'lucide-react'
+import { threadNode_i18n_namespace } from './ThreadNode.i18n'
 import {
   THREAD_HANDLE_SOURCE,
   THREAD_HANDLE_SOURCE_ALT,
@@ -27,6 +29,7 @@ import {
 import type { Node, NodeProps } from '@xyflow/react'
 import type { LucideIcon } from 'lucide-react'
 import type { ThreadNode as ThreadNodeData } from '@cascadia/commons/thread/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useLifecycleState } from '@/components/items/StateBadge'
 import { getItemDetailRoutePattern } from '@/items/item-type-ui'
 
@@ -71,6 +74,7 @@ function ThreadExpandButton({
   isHorizontal: boolean
   onClick: () => void
 }) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
   if (state === 'leaf') return null
 
   const isExpanded = state === 'expanded'
@@ -110,9 +114,15 @@ function ThreadExpandButton({
         transition-all shadow-sm
         ${placement}
       `}
-      title={
-        isExpanded ? `Collapse ${direction}stream` : `Expand ${direction}stream`
-      }
+      title={tc(
+        isExpanded
+          ? direction === 'up'
+            ? 'collapseUpstream'
+            : 'collapseDownstream'
+          : direction === 'up'
+            ? 'expandUpstream'
+            : 'expandDownstream',
+      )}
     >
       {isExpanded ? (
         <ExpandedIcon className="h-3 w-3" />
@@ -183,14 +193,6 @@ const domainColors: Record<string, DomainColors> = {
   },
 }
 
-const domainLabels: Record<string, string> = {
-  requirements: 'REQ',
-  engineering: 'EBOM',
-  manufacturing: 'MBOM',
-  validation: 'TEST',
-  physical: 'PHYSICAL',
-}
-
 const domainIcons: Record<string, LucideIcon> = {
   requirements: ListChecks,
   engineering: Wrench,
@@ -205,6 +207,24 @@ function ThreadNodeComponent({
   sourcePosition = Position.Bottom,
   targetPosition = Position.Top,
 }: ThreadNodeProps) {
+  const { t } = useTranslation(threadNode_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const domainLabel = (domain: string): string => {
+    switch (domain) {
+      case 'requirements':
+        return t('domainRequirements')
+      case 'engineering':
+        return t('domainEngineering')
+      case 'manufacturing':
+        return t('domainManufacturing')
+      case 'validation':
+        return t('domainValidation')
+      case 'physical':
+        return t('domainPhysical')
+      default:
+        return domain
+    }
+  }
   const data = rawData as unknown as ThreadNodeData &
     ThreadNodeExpandData & { onClick?: () => void }
   const colors = domainColors[data.domain] ?? engineeringColors
@@ -254,7 +274,7 @@ function ThreadNodeComponent({
           <div className="flex items-center gap-1.5">
             <DomainIcon className={`h-3.5 w-3.5 ${colors.text}`} />
             <span className={`text-xs font-medium ${colors.text}`}>
-              {domainLabels[data.domain] || data.domain}
+              {domainLabel(data.domain)}
             </span>
           </div>
           <span className={`text-xs ${colors.text}`}>{data.designCode}</span>
@@ -280,7 +300,7 @@ function ThreadNodeComponent({
             {/* Physical items are not versioned — a revision is meaningless */}
             {data.domain !== 'physical' && (
               <span className="text-xs font-medium text-fg-muted">
-                Rev {data.revision}
+                {tc('revWithValue', { revision: data.revision })}
               </span>
             )}
           </div>

@@ -5,13 +5,13 @@ import { useId, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Shield, Trash2, UserPlus } from 'lucide-react'
+import { programTeamCard_i18n_namespace } from './ProgramTeamCard.i18n'
 import type {
   Program,
   ProgramMember,
   ProgramMemberRole,
 } from '@cascadia/commons/types/program'
 import type { ProgramTeamCardMessageKey } from './ProgramTeamCard.i18n'
-import { programTeamCard_i18n_namespace } from './ProgramTeamCard.i18n'
 import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,

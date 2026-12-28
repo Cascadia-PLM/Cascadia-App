@@ -3,10 +3,13 @@
 
 import { ChevronDown, ChevronRight, Link2 } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { bomTreeView_i18n_namespace } from './BomTreeView.i18n'
 import type { ReactNode } from 'react'
 
 import type { BOMTreeNode } from './types'
 import type { FilterType } from '@/components/ui/ColumnFilter'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { StateBadge } from '@/components/items/StateBadge'
 import { Badge, Checkbox } from '@/components/ui'
 import { ColumnFilterPopover } from '@/components/ui/ColumnFilter'
@@ -97,6 +100,8 @@ export function BomTreeView<T extends BOMTreeNode>({
   onColumnFilterChange,
   className,
 }: BomTreeViewProps<T>) {
+  const { t } = useTranslation(bomTreeView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Column resize state — empty until first resize, then pixel widths
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>({})
   const [openFilters, setOpenFilters] = useState<Record<string, boolean>>({})
@@ -172,7 +177,7 @@ export function BomTreeView<T extends BOMTreeNode>({
               <Checkbox
                 checked={isIndeterminate ? 'indeterminate' : isAllSelected}
                 onCheckedChange={() => onSelectAll?.()}
-                aria-label="Select all"
+                aria-label={tc('selectAll')}
                 className="h-3.5 w-3.5"
               />
             </div>
@@ -324,6 +329,8 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
   onCheckboxChange,
   isItemSelectable,
 }: BomTreeNodeGridProps<T>) {
+  const { t } = useTranslation(bomTreeView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const hasChildren = node.children && node.children.length > 0
   const isExpanded = expandedNodes.has(node.itemId)
   const indentSize = depth * indentPx
@@ -368,7 +375,7 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
             checked={isSelected}
             onCheckedChange={() => onCheckboxChange?.(node.itemId)}
             disabled={!isSelectable}
-            aria-label={`Select ${node.itemNumber}`}
+            aria-label={t('selectItem', { itemNumber: node.itemNumber })}
             className="h-3.5 w-3.5"
           />
         </div>
@@ -389,7 +396,7 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
 
               <button
                 type="button"
-                aria-label={isExpanded ? 'Collapse' : 'Expand'}
+                aria-label={tc(isExpanded ? 'collapse' : 'expand')}
                 aria-expanded={isExpanded}
                 onClick={() => onToggle(node.itemId)}
                 className={cn(
@@ -416,7 +423,9 @@ function BomTreeNodeGrid<T extends BOMTreeNode>({
                     <Badge
                       variant="outline"
                       className="text-xs text-warning-fg border-warning-border flex-shrink-0"
-                      title={`From ${node.designName || node.designCode}`}
+                      title={t('fromDesign', {
+                        name: node.designName || node.designCode,
+                      })}
                     >
                       <Link2 className="h-3 w-3 mr-1" />
                       {node.designCode}
@@ -522,6 +531,8 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
   indentPx,
   readOnly,
 }: BomTreeNodeFlowProps<T>) {
+  const { t } = useTranslation(bomTreeView_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const hasChildren = node.children && node.children.length > 0
   const isExpanded = expandedNodes.has(node.itemId)
   const paddingLeft = depth * indentPx + 8
@@ -535,7 +546,7 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
         {/* Expand/collapse button */}
         <button
           type="button"
-          aria-label={isExpanded ? 'Collapse' : 'Expand'}
+          aria-label={tc(isExpanded ? 'collapse' : 'expand')}
           aria-expanded={isExpanded}
           onClick={() => onToggle(node.itemId)}
           className={`p-0.5 hover:bg-surface-strong rounded ${!hasChildren ? 'invisible' : ''}`}
@@ -557,7 +568,9 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
             <Badge
               variant="outline"
               className="text-xs text-warning-fg border-warning-border"
-              title={`From ${node.designName || node.designCode}`}
+              title={t('fromDesign', {
+                name: node.designName || node.designCode,
+              })}
             >
               <Link2 className="h-3 w-3 mr-1" />
               {node.designCode}
@@ -566,7 +579,9 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
 
           <span className="text-fg-secondary truncate">{node.name}</span>
 
-          <span className="text-xs text-fg-muted">Rev {node.revision}</span>
+          <span className="text-xs text-fg-muted">
+            {tc('revWithValue', { revision: node.revision })}
+          </span>
 
           <StateBadge
             itemType={node.itemType}

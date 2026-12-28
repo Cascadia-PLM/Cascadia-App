@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
 import { OPTION_CODE_PATTERN } from '@cascadia/commons/types/variants'
+import { optionModelEditor_i18n_namespace } from './OptionModelEditor.i18n'
 import { ConditionPicker } from './ConditionPicker'
 import type {
   OptionCondition,
   OptionFamily,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Badge, Button, Checkbox, Input, Label } from '@/components/ui'
 
 /**
@@ -25,6 +28,8 @@ export function OptionModelEditor({
   onChange: (next: OptionModel) => void
   isEditing: boolean
 }) {
+  const { t } = useTranslation(optionModelEditor_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const setFamilies = (families: Array<OptionFamily>) =>
     onChange({ ...value, families })
 
@@ -80,7 +85,7 @@ export function OptionModelEditor({
     <div className="space-y-6">
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-sm font-semibold">Option families</h4>
+          <h4 className="text-sm font-semibold">{tc('optionFamilies')}</h4>
           {isEditing && (
             <Button
               type="button"
@@ -89,15 +94,12 @@ export function OptionModelEditor({
               onClick={addFamily}
             >
               <Plus className="h-4 w-4 mr-1" />
-              Family
+              {tc('optionFamily')}
             </Button>
           )}
         </div>
         {value.families.length === 0 && (
-          <p className="text-sm text-fg-muted">
-            No option families. Add one here, or from the option icon on a BOM
-            line.
-          </p>
+          <p className="text-sm text-fg-muted">{t('noFamilies')}</p>
         )}
         {value.families.map((family, index) => {
           const codeInvalid =
@@ -109,12 +111,12 @@ export function OptionModelEditor({
             >
               <div className="grid grid-cols-[1fr_2fr_auto_auto] gap-2 items-end">
                 <div>
-                  <Label className="text-xs">Code</Label>
+                  <Label className="text-xs">{tc('code')}</Label>
                   {isEditing ? (
                     <Input
                       className={`h-8 text-sm font-mono ${codeInvalid ? 'border-danger' : ''}`}
                       value={family.code}
-                      placeholder="color"
+                      placeholder={tc('codePlaceholder')}
                       onChange={(e) =>
                         updateFamily(index, {
                           code: e.target.value.toLowerCase(),
@@ -126,12 +128,12 @@ export function OptionModelEditor({
                   )}
                 </div>
                 <div>
-                  <Label className="text-xs">Name</Label>
+                  <Label className="text-xs">{tc('name')}</Label>
                   {isEditing ? (
                     <Input
                       className="h-8 text-sm"
                       value={family.name}
-                      placeholder="Colour"
+                      placeholder={t('namePlaceholder')}
                       onChange={(e) =>
                         updateFamily(index, { name: e.target.value })
                       }
@@ -148,7 +150,7 @@ export function OptionModelEditor({
                       updateFamily(index, { required: checked === true })
                     }
                   />
-                  Required
+                  {tc('required')}
                 </label>
                 {isEditing && (
                   <Button
@@ -156,7 +158,7 @@ export function OptionModelEditor({
                     variant="ghost"
                     size="sm"
                     className="h-8 w-8 p-0"
-                    aria-label="Remove family"
+                    aria-label={t('removeFamily')}
                     onClick={() => removeFamily(index)}
                   >
                     <Trash2 className="h-4 w-4 text-danger-fg" />
@@ -174,7 +176,7 @@ export function OptionModelEditor({
                       <button
                         type="button"
                         className="ml-0.5 opacity-60 hover:opacity-100"
-                        aria-label={`Remove ${v.label}`}
+                        aria-label={t('removeValue', { value: v.label })}
                         onClick={() => removeValue(index, v.code)}
                       >
                         ×
@@ -185,7 +187,7 @@ export function OptionModelEditor({
                 {isEditing && (
                   <Input
                     className="h-7 w-40 text-xs"
-                    placeholder="Add value, press Enter"
+                    placeholder={t('addValuePlaceholder')}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault()
@@ -203,7 +205,7 @@ export function OptionModelEditor({
 
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h4 className="text-sm font-semibold">Constraints</h4>
+          <h4 className="text-sm font-semibold">{t('constraints')}</h4>
           {isEditing && value.families.length > 0 && (
             <Button
               type="button"
@@ -224,15 +226,12 @@ export function OptionModelEditor({
               }
             >
               <Plus className="h-4 w-4 mr-1" />
-              Constraint
+              {t('constraint')}
             </Button>
           )}
         </div>
         {value.constraints.length === 0 && (
-          <p className="text-sm text-fg-muted">
-            No constraints. A constraint says: when these selections are made,
-            these others are required.
-          </p>
+          <p className="text-sm text-fg-muted">{t('noConstraints')}</p>
         )}
         {value.constraints.map((constraint, index) => (
           <div
@@ -241,7 +240,7 @@ export function OptionModelEditor({
           >
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <div className="text-xs font-medium mb-1">When</div>
+                <div className="text-xs font-medium mb-1">{t('when')}</div>
                 <ConditionPicker
                   model={value}
                   value={constraint.when.all.length ? constraint.when : null}
@@ -252,7 +251,7 @@ export function OptionModelEditor({
                 />
               </div>
               <div>
-                <div className="text-xs font-medium mb-1">Require</div>
+                <div className="text-xs font-medium mb-1">{t('require')}</div>
                 <ConditionPicker
                   model={value}
                   value={
@@ -267,12 +266,12 @@ export function OptionModelEditor({
             </div>
             <div className="flex items-end gap-2">
               <div className="flex-1">
-                <Label className="text-xs">Message</Label>
+                <Label className="text-xs">{t('message')}</Label>
                 {isEditing ? (
                   <Input
                     className="h-8 text-sm"
                     value={constraint.message}
-                    placeholder="Without a display only 2 or 3 buttons fit"
+                    placeholder={t('messagePlaceholder')}
                     onChange={(e) =>
                       setConstraint(index, { message: e.target.value })
                     }
@@ -287,7 +286,7 @@ export function OptionModelEditor({
                   variant="ghost"
                   size="sm"
                   className="h-8 w-8 p-0"
-                  aria-label="Remove constraint"
+                  aria-label={t('removeConstraint')}
                   onClick={() =>
                     onChange({
                       ...value,

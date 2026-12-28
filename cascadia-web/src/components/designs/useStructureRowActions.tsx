@@ -1,13 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { Fragment } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { useStructureRowActions_i18n_namespace } from './useStructureRowActions.i18n'
 import {
   ArrowDownToLine,
   ExternalLink,
@@ -17,12 +14,14 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
+import { useStructureRowActions_i18n_namespace } from './useStructureRowActions.i18n'
 import type { ReactNode } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import type { Row } from '@tanstack/react-table'
 import type { BOMTreeNode } from '@/components/bom/types'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { VersionContext } from '@/hooks/useVersionContext'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import {
   ContextMenuItem,

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
+
 import { useTranslation } from 'react-i18next'
-import { relationshipGraphView_i18n_namespace } from './GraphView.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
-
 import { Background, Controls, ReactFlow } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { GitBranch, RefreshCw } from 'lucide-react'
+import { relationshipGraphView_i18n_namespace } from './GraphView.i18n'
 import type { DirectionMode } from './types'
 import type { useRelationshipGraph } from './useRelationshipGraph'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { EdgeDirectionLegend } from '@/components/graph/EdgeDirectionLegend'
 import {
   Button,

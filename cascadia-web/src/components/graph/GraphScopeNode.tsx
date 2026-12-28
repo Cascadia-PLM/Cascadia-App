@@ -2,11 +2,13 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Handle, Position } from '@xyflow/react'
 import { Link } from '@tanstack/react-router'
 import { Box, FolderKanban } from 'lucide-react'
 import { GraphExpandButton } from './GraphExpandButton'
 import type { NodeExpandState } from './GraphExpandButton'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export type ScopeNodeKind = 'program' | 'design'
 
@@ -33,6 +35,7 @@ interface GraphScopeNodeProps {
  * with GraphItemNode; this component covers the two container kinds.
  */
 export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
+  const { t } = useTranslation(common_i18n_namespace)
   const {
     kind,
     entityId,
@@ -128,7 +131,7 @@ export const GraphScopeNode = memo(({ data }: GraphScopeNodeProps) => {
         {/* Badges */}
         <div className="flex flex-wrap gap-1">
           <span className={`text-xs px-2 py-0.5 rounded ${kindBadgeClass}`}>
-            {isProgram ? 'Program' : 'Design'}
+            {isProgram ? t('program') : t('design')}
           </span>
           <span className="text-xs px-2 py-0.5 rounded bg-surface-strong text-fg-secondary">
             {subtype}

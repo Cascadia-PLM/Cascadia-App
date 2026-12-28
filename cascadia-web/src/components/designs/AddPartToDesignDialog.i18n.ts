@@ -39,7 +39,7 @@ const messages = {
     suffixItemNumbers: 'Suffix item numbers with design code',
     crossDesignInfo:
       'Referenced parts appear read-only in the BOM tree. You can later \u201cpull in\u201d a reference to convert it to a full usage copy.',
-    addCount: 'Add {{count}}',
+    addCount: 'Add ({{count}})',
   },
   'zh-CN': {
     failedToAddParts: '将零件添加到设计空间失败',

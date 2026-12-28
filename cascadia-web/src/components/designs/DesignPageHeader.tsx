@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { Link } from '@tanstack/react-router'
 import {
@@ -19,6 +17,7 @@ import { designPageHeader_i18n_namespace } from './DesignPageHeader.i18n'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import type { Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicator'
 import { VersionContextSelector } from '@/components/versioning/VersionContextSelector'
 import {

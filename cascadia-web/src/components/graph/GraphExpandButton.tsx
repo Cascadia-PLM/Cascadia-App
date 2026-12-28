@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Loader2, Plus } from 'lucide-react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export type ExpandDirection = 'expanded' | 'collapsed' | 'leaf'
 
@@ -26,6 +28,7 @@ export function GraphExpandButton({
   isExpanding: boolean
   onClick: () => void
 }) {
+  const { t } = useTranslation(common_i18n_namespace)
   if (state === 'leaf') return null
 
   const isTop = direction === 'upstream'
@@ -52,7 +55,15 @@ export function GraphExpandButton({
         disabled:opacity-50 disabled:cursor-not-allowed
         ${isTop ? '-top-3 left-1/2 -translate-x-1/2' : '-bottom-3 left-1/2 -translate-x-1/2'}
       `}
-      title={isExpanded ? `Collapse ${direction}` : `Expand ${direction}`}
+      title={t(
+        isExpanded
+          ? direction === 'upstream'
+            ? 'collapseUpstream'
+            : 'collapseDownstream'
+          : direction === 'upstream'
+            ? 'expandUpstream'
+            : 'expandDownstream',
+      )}
     >
       {isExpanding ? (
         <Loader2 className="h-3 w-3 animate-spin" />

@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { lifecycleStateChips_i18n_namespace } from './LifecycleStateChips.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useQuery } from '@tanstack/react-query'
+import { lifecycleStateChips_i18n_namespace } from './LifecycleStateChips.i18n'
 import type { ColumnFiltersState } from '@tanstack/react-table'
 import type { ItemFilters } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { itemCountsQuery, lifecycleByItemTypeQuery } from '@/query'
 import { cn } from '@/utils'
 

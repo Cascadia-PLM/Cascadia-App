@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { Link, createFileRoute, redirect } from '@tanstack/react-router'
 import { useState } from 'react'
@@ -9,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { KeyRound, LockKeyhole, Mail, User } from 'lucide-react'
 import { profile_i18n_namespace } from './profile.i18n'
 import type { FormEvent } from 'react'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import {
   Button,

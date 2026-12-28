@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
@@ -18,6 +16,7 @@ import { useTranslation } from 'react-i18next'
 import { membersTab_i18n_namespace } from './MembersTab.i18n'
 
 import { AddMemberDialog } from './AddMemberDialog'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,

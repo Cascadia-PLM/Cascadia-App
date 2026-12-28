@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { freeTransitionControl_i18n_namespace } from './FreeTransitionControl.i18n'
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { freeTransitionControl_i18n_namespace } from './FreeTransitionControl.i18n'
 import type { FinalKind } from '@cascadia/commons/lifecycles/types'
 import { Button } from '@/components/ui'
 import { apiFetch } from '@/api/client'

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import type {
   OptionCondition,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Checkbox } from '@/components/ui'
 
 /**
@@ -27,6 +29,7 @@ export function ConditionPicker({
   onChange: (next: OptionCondition | null) => void
   disabled?: boolean
 }) {
+  const { t } = useTranslation(common_i18n_namespace)
   const isTicked = (family: string, code: string) =>
     value?.all.some((e) => e.family === family && e.values.includes(code)) ??
     false
@@ -50,7 +53,7 @@ export function ConditionPicker({
 
   if (model.families.length === 0) {
     return (
-      <p className="text-xs text-fg-muted">No option families declared yet.</p>
+      <p className="text-xs text-fg-muted">{t('noOptionFamiliesDeclared')}</p>
     )
   }
 

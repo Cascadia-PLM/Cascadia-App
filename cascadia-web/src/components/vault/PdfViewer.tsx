@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Document, Page, pdfjs } from 'react-pdf'
 import {
   ChevronLeft,
@@ -20,11 +21,13 @@ import {
   ZoomOut,
 } from 'lucide-react'
 import { ANNOTATION_COLORS } from '@cascadia/commons/vault/annotations'
+import { pdfViewer_i18n_namespace } from './PdfViewer.i18n'
 import type {
   AnnotationGeometry,
   FileAnnotation,
 } from '@cascadia/commons/vault/annotations'
 import type { AnnotationTool } from '@/components/vault/PdfAnnotationLayer'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { PdfAnnotationLayer } from '@/components/vault/PdfAnnotationLayer'
@@ -61,17 +64,31 @@ const PDFJS_OPTIONS = {
  * starts armed leaves stray marks the first time someone drags to scroll.
  */
 const MARKUP_TOOLS = [
-  { tool: 'select', label: 'Select', Icon: MousePointer2 },
-  { tool: 'highlight', label: 'Highlight', Icon: Highlighter },
-  { tool: 'rect', label: 'Box', Icon: Square },
-  { tool: 'ink', label: 'Freehand', Icon: Pencil },
-  { tool: 'note', label: 'Comment', Icon: MessageSquarePlus },
-  { tool: 'text', label: 'Text label', Icon: Type },
+  { tool: 'select', labelKey: 'toolSelect', Icon: MousePointer2 },
+  { tool: 'highlight', labelKey: 'toolHighlight', Icon: Highlighter },
+  { tool: 'rect', labelKey: 'toolBox', Icon: Square },
+  { tool: 'ink', labelKey: 'toolFreehand', Icon: Pencil },
+  { tool: 'note', labelKey: 'toolComment', Icon: MessageSquarePlus },
+  { tool: 'text', labelKey: 'toolTextLabel', Icon: Type },
 ] as const satisfies ReadonlyArray<{
   tool: AnnotationTool
-  label: string
+  labelKey:
+    | 'toolSelect'
+    | 'toolHighlight'
+    | 'toolBox'
+    | 'toolFreehand'
+    | 'toolComment'
+    | 'toolTextLabel'
   Icon: typeof MousePointer2
 }>
+
+const COLOR_LABEL_KEYS: Record<string, string> = {
+  '#facc15': 'yellow',
+  '#4ade80': 'green',
+  '#60a5fa': 'blue',
+  '#f87171': 'red',
+  '#c084fc': 'purple',
+}
 
 /**
  * Everything the viewer needs to show and capture markup. Absent when the
@@ -120,6 +137,8 @@ export function PdfViewer({
   className,
   onError,
 }: PdfViewerProps) {
+  const { t } = useTranslation(pdfViewer_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [pageCount, setPageCount] = useState(0)
   const [currentPage, setCurrentPage] = useState(1)
   const [rotation, setRotation] = useState(0)
@@ -238,7 +257,7 @@ export function PdfViewer({
           className,
         )}
       >
-        <p className="text-danger-fg">This PDF could not be displayed</p>
+        <p className="text-danger-fg">{t('couldNotDisplay')}</p>
         <p className="text-sm text-fg-secondary">{error}</p>
       </div>
     )
@@ -259,8 +278,8 @@ export function PdfViewer({
           size="icon"
           onClick={() => goToPage(currentPage - 1)}
           disabled={currentPage <= 1}
-          title="Previous page"
-          aria-label="Previous page"
+          title={t('previousPage')}
+          aria-label={t('previousPage')}
         >
           <ChevronLeft className="h-4 w-4" />
         </Button>
@@ -272,8 +291,8 @@ export function PdfViewer({
           size="icon"
           onClick={() => goToPage(currentPage + 1)}
           disabled={pageCount === 0 || currentPage >= pageCount}
-          title="Next page"
-          aria-label="Next page"
+          title={t('nextPage')}
+          aria-label={t('nextPage')}
         >
           <ChevronRight className="h-4 w-4" />
         </Button>
@@ -285,8 +304,8 @@ export function PdfViewer({
           size="icon"
           onClick={() => stepZoom(-1)}
           disabled={!canZoomOut}
-          title="Zoom out"
-          aria-label="Zoom out"
+          title={tc('zoomOut')}
+          aria-label={tc('zoomOut')}
         >
           <ZoomOut className="h-4 w-4" />
         </Button>
@@ -294,7 +313,7 @@ export function PdfViewer({
           type="button"
           onClick={resetZoom}
           className="min-w-14 rounded px-1 text-sm text-fg-secondary tabular-nums hover:bg-surface-muted"
-          title="Reset zoom to fit width"
+          title={t('resetZoom')}
         >
           {Math.round(zoom * 100)}%
         </button>
@@ -303,8 +322,8 @@ export function PdfViewer({
           size="icon"
           onClick={() => stepZoom(1)}
           disabled={!canZoomIn}
-          title="Zoom in"
-          aria-label="Zoom in"
+          title={tc('zoomIn')}
+          aria-label={tc('zoomIn')}
         >
           <ZoomIn className="h-4 w-4" />
         </Button>
@@ -312,8 +331,8 @@ export function PdfViewer({
           variant="ghost"
           size="icon"
           onClick={() => setRotation((r) => (r + 90) % 360)}
-          title="Rotate 90°"
-          aria-label="Rotate 90 degrees"
+          title={tc('rotate90')}
+          aria-label={tc('rotate90Aria')}
         >
           <RotateCw className="h-4 w-4" />
         </Button>
@@ -321,8 +340,8 @@ export function PdfViewer({
           variant="ghost"
           size="icon"
           onClick={toggleFullscreen}
-          title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-          aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+          title={tc(isFullscreen ? 'exitFullscreen' : 'fullscreen')}
+          aria-label={tc(isFullscreen ? 'exitFullscreen' : 'fullscreen')}
         >
           {isFullscreen ? (
             <Minimize2 className="h-4 w-4" />
@@ -336,15 +355,15 @@ export function PdfViewer({
             <div className="mx-1 h-5 w-px bg-surface-strong" />
             {markup.canAnnotate ? (
               <>
-                {MARKUP_TOOLS.map(({ tool, label, Icon }) => (
+                {MARKUP_TOOLS.map(({ tool, labelKey, Icon }) => (
                   <Button
                     key={tool}
                     variant="ghost"
                     size="icon"
                     onClick={() => markup.onToolChange(tool)}
                     aria-pressed={markup.tool === tool}
-                    title={label}
-                    aria-label={label}
+                    title={t(labelKey)}
+                    aria-label={t(labelKey)}
                     className={cn(
                       markup.tool === tool && 'bg-accent-soft text-accent-fg',
                     )}
@@ -359,8 +378,10 @@ export function PdfViewer({
                       type="button"
                       onClick={() => markup.onColorChange(swatch.value)}
                       aria-pressed={markup.color === swatch.value}
-                      title={swatch.label}
-                      aria-label={swatch.label}
+                      title={tc(COLOR_LABEL_KEYS[swatch.value] ?? 'yellow')}
+                      aria-label={tc(
+                        COLOR_LABEL_KEYS[swatch.value] ?? 'yellow',
+                      )}
                       style={{ backgroundColor: swatch.value }}
                       className={cn(
                         'h-4 w-4 rounded-full ring-1 ring-black/20',
@@ -397,12 +418,12 @@ export function PdfViewer({
           loading={
             <div className="flex items-center justify-center gap-2 py-12 text-fg-secondary">
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Loading {fileName ?? 'document'}...</span>
+              <span>{t('loading', { name: fileName ?? t('document') })}</span>
             </div>
           }
           error={
             <div className="py-12 text-center text-danger-fg">
-              This PDF could not be displayed
+              {t('couldNotDisplay')}
             </div>
           }
           className="flex flex-col items-center gap-4"

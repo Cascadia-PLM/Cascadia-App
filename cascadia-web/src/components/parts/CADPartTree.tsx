@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
 
-
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ChevronDown,

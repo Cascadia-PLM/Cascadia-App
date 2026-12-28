@@ -5,18 +5,18 @@ import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-import { programForm_i18n_namespace } from './ProgramForm.i18n'
 import {
   DEFAULT_BRANCH_PROTECTION_SCOPE,
   branchProtectionScopeOf,
   branchProtectionScopeSchema,
 } from '@cascadia/commons/types/program'
+import { programForm_i18n_namespace } from './ProgramForm.i18n'
 import type {
   BranchProtectionScope,
   CreateProgramInput,
   Program,
 } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { zodValidator } from '@/form-validation'
 import { useSystemAccess } from '@/hooks/usePermissions'
 import {

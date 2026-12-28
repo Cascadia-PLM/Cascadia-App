@@ -24,10 +24,10 @@ import { FullscreenGraphWrapper } from '@/components/ui/FullscreenGraphWrapper'
 import { RelationshipEdge } from '@/components/graph/RelationshipEdge'
 import { EdgeDirectionLegend } from '@/components/graph/EdgeDirectionLegend'
 import {
-  USAGE_EDGE_LABEL,
   graphEdgeKind,
   graphEdgeVisuals,
   parallelEdgeOffsets,
+  usageEdgeLabel,
   withEdgeDirectionLabels,
 } from '@/components/graph/edgeStyles'
 import { itemGraphQuery, itemRelationshipsQuery } from '@/query'
@@ -204,7 +204,7 @@ export function GraphNavigator({
         id: edge.id,
         source,
         target,
-        label: isUsageEdge ? USAGE_EDGE_LABEL : edge.label,
+        label: isUsageEdge ? usageEdgeLabel() : edge.label,
         type: 'relationship',
         animated: isUsageEdge,
         markerEnd: visuals.markerEnd,
@@ -241,7 +241,9 @@ export function GraphNavigator({
 
   const handleTypeToggle = (type: string) => {
     setSelectedTypes((prev) =>
-      prev.includes(type) ? prev.filter((item) => item !== type) : [...prev, type],
+      prev.includes(type)
+        ? prev.filter((item) => item !== type)
+        : [...prev, type],
     )
   }
 

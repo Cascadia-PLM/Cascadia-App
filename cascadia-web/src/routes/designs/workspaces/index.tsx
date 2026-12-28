@@ -5,10 +5,10 @@ import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { GitBranch, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { workspacesList_i18n_namespace } from './index.i18n'
 import type { Workspace } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,

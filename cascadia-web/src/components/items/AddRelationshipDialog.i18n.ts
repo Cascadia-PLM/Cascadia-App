@@ -54,8 +54,7 @@ const messages = {
       '点击选择。按住 Shift 点击选择范围，按住 Ctrl/Cmd 点击逐个添加。',
     selectAll: '全选',
     noItems: '未找到对象',
-    bomHelp:
-      '物料清单行需要填写数量（例如 4 或 2.5）',
+    bomHelp: '物料清单行需要填写数量（例如 4 或 2.5）',
     genericHelp: '数量、元件位号和查找编号为可选项。',
     item: '对象',
     qty: '数量',

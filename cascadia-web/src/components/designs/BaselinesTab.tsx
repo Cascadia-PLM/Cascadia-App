@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-
 import { useMemo, useState } from 'react'
 import { Download, Eye, GitCompare, Plus, Tag } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -169,7 +168,9 @@ export function BaselinesTab({
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-fg-muted">{t('noBaselines')}</div>
+            <div className="text-center py-8 text-fg-muted">
+              {t('noBaselines')}
+            </div>
           )}
         </CardContent>
       </Card>

@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
 
-
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, Star, Trash2 } from 'lucide-react'

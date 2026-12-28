@@ -2,15 +2,18 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Save } from 'lucide-react'
 import { makeCodeSchema } from '@cascadia/commons/types/variants'
 import { OptionConditionChips } from './OptionConditionChips'
+import { partConfigurator_i18n_namespace } from './PartConfigurator.i18n'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { BOMTreeNode } from '@/components/bom/types'
 import type { ReactNode } from 'react'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
 import type { ResolvedBomNode } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -54,6 +57,8 @@ export function PartConfigurator({
    */
   renderActions?: (state: { valid: boolean }) => ReactNode
 }) {
+  const { t } = useTranslation(partConfigurator_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const hasSelection = Object.keys(selections).length > 0
   const resolved = useQuery(
     partVariantResolveQuery(partId, selections, branchId, hasSelection),
@@ -100,7 +105,7 @@ export function PartConfigurator({
   const columns: Array<ColumnDefinition> = [
     {
       id: 'item',
-      label: 'Item',
+      label: tc('item'),
       width: 'flex-[2] min-w-[180px]',
       renderCell: (node) => (
         <span className="font-medium text-fg truncate">
@@ -110,7 +115,7 @@ export function PartConfigurator({
     },
     {
       id: 'name',
-      label: 'Name',
+      label: tc('name'),
       width: 'flex-[2] min-w-[140px]',
       renderCell: (node) => (
         <span className="truncate text-fg-secondary">{node.name}</span>
@@ -118,7 +123,7 @@ export function PartConfigurator({
     },
     {
       id: 'qty',
-      label: 'Qty',
+      label: tc('qty'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -127,19 +132,19 @@ export function PartConfigurator({
     },
     {
       id: 'admitted',
-      label: 'Admitted by',
+      label: t('admittedBy'),
       width: 'w-44 flex-shrink-0',
       renderCell: (node) => (
         <OptionConditionChips
           condition={node.option}
           model={model}
-          fixedLabel="fixed"
+          fixedLabel={t('fixed')}
         />
       ),
     },
     {
       id: 'rev',
-      label: 'Rev',
+      label: tc('rev'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -148,7 +153,7 @@ export function PartConfigurator({
     },
     {
       id: 'state',
-      label: 'State',
+      label: tc('state'),
       width: 'w-24 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -190,7 +195,7 @@ export function PartConfigurator({
               }
             >
               <SelectTrigger aria-label={family.name} className="h-8 text-sm">
-                <SelectValue placeholder="Select…" />
+                <SelectValue placeholder={tc('select')} />
               </SelectTrigger>
               <SelectContent>
                 {family.values.map((v) => (
@@ -222,11 +227,15 @@ export function PartConfigurator({
       {resolved.data && (
         <div className="flex flex-wrap items-center gap-2 text-sm text-fg-secondary">
           <Badge variant={validation?.valid ? 'success' : 'warning'}>
-            {validation?.valid ? 'Valid configuration' : 'Incomplete'}
+            {validation?.valid ? t('validConfiguration') : t('incomplete')}
           </Badge>
           <span>
-            {resolved.data.droppedLines} line
-            {resolved.data.droppedLines === 1 ? '' : 's'} not selected
+            {t(
+              resolved.data.droppedLines === 1
+                ? 'droppedLines_one'
+                : 'droppedLines_other',
+              { count: resolved.data.droppedLines },
+            )}
           </span>
           {matchingMake && (
             <Badge variant="outline" className="font-mono">
@@ -260,16 +269,16 @@ export function PartConfigurator({
           />
         </div>
       ) : (
-        <p className="text-sm text-fg-muted">
-          Select options to preview the resolved BOM.
-        </p>
+        <p className="text-sm text-fg-muted">{t('selectOptionsHint')}</p>
       )}
 
       <div className="flex flex-wrap items-end gap-2">
         {onSaveAsMake && (
           <>
             <div>
-              <div className="text-xs text-fg-muted mb-1">Execution code</div>
+              <div className="text-xs text-fg-muted mb-1">
+                {t('executionCode')}
+              </div>
               <Input
                 className="h-8 w-28 text-sm font-mono"
                 placeholder="MK1"
@@ -278,10 +287,10 @@ export function PartConfigurator({
               />
             </div>
             <div>
-              <div className="text-xs text-fg-muted mb-1">Name</div>
+              <div className="text-xs text-fg-muted mb-1">{tc('name')}</div>
               <Input
                 className="h-8 w-40 text-sm"
-                placeholder="Black"
+                placeholder={t('namePlaceholder')}
                 value={makeName}
                 onChange={(e) => setMakeName(e.target.value)}
               />
@@ -303,7 +312,7 @@ export function PartConfigurator({
               }}
             >
               <Save className="h-4 w-4 mr-1" />
-              Save as execution
+              {t('saveAsExecution')}
             </Button>
           </>
         )}

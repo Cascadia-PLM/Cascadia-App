@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { cadNodeLinkDialog_i18n_namespace } from './CADNodeLinkDialog.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useMemo, useState } from 'react'
 import { Ban, RotateCcw, Search } from 'lucide-react'
+import { cadNodeLinkDialog_i18n_namespace } from './CADNodeLinkDialog.i18n'
 import type { CADSelectionState } from './useCADSelectionState'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,

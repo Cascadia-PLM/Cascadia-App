@@ -2,13 +2,16 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { SlidersHorizontal } from 'lucide-react'
 import { OPTION_CODE_PATTERN } from '@cascadia/commons/types/variants'
+import { optionConditionPopover_i18n_namespace } from './OptionConditionPopover.i18n'
 import { ConditionPicker } from './ConditionPicker'
 import type {
   OptionCondition,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   Input,
@@ -42,6 +45,8 @@ export function OptionConditionPopover({
   parent: { id: string; optionModel?: OptionModel | null }
   disabled?: boolean
 }) {
+  const { t } = useTranslation(optionConditionPopover_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { alert } = useAlertDialog()
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<OptionCondition | null>(option ?? null)
@@ -70,7 +75,7 @@ export function OptionConditionPopover({
       }),
     invalidates: ['relationships'],
     onSuccess: () => setOpen(false),
-    onError: fail('Failed to update the option condition'),
+    onError: fail(t('updateFailed')),
   })
 
   const addFamily = useResourceMutation({
@@ -86,7 +91,7 @@ export function OptionConditionPopover({
       setNewName('')
       setNewValues('')
     },
-    onError: fail('Failed to add the option family'),
+    onError: fail(t('addFamilyFailed')),
   })
 
   const newCodeValid = OPTION_CODE_PATTERN.test(newCode.trim().toLowerCase())
@@ -133,8 +138,8 @@ export function OptionConditionPopover({
           variant="ghost"
           size="sm"
           className="h-8 w-8 p-0"
-          aria-label="Option condition"
-          title="Option condition"
+          aria-label={t('title')}
+          title={t('title')}
           disabled={disabled}
         >
           <SlidersHorizontal
@@ -145,11 +150,8 @@ export function OptionConditionPopover({
       <PopoverContent align="end" className="w-80">
         <div className="space-y-3">
           <div>
-            <div className="text-sm font-medium">Option condition</div>
-            <p className="text-xs text-fg-muted">
-              Tick the selections that put this line in the BOM. Nothing ticked
-              means the line is always present.
-            </p>
+            <div className="text-sm font-medium">{t('title')}</div>
+            <p className="text-xs text-fg-muted">{t('description')}</p>
           </div>
 
           <ConditionPicker model={model} value={draft} onChange={setDraft} />
@@ -159,24 +161,24 @@ export function OptionConditionPopover({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <Label htmlFor="opt-new-code" className="text-xs">
-                    Code
+                    {tc('code')}
                   </Label>
                   <Input
                     id="opt-new-code"
                     className="h-8 text-sm font-mono"
-                    placeholder="color"
+                    placeholder={tc('codePlaceholder')}
                     value={newCode}
                     onChange={(e) => setNewCode(e.target.value)}
                   />
                 </div>
                 <div>
                   <Label htmlFor="opt-new-name" className="text-xs">
-                    Name
+                    {tc('name')}
                   </Label>
                   <Input
                     id="opt-new-name"
                     className="h-8 text-sm"
-                    placeholder="Colour"
+                    placeholder={t('namePlaceholder')}
                     value={newName}
                     onChange={(e) => setNewName(e.target.value)}
                   />
@@ -184,12 +186,12 @@ export function OptionConditionPopover({
               </div>
               <div>
                 <Label htmlFor="opt-new-values" className="text-xs">
-                  Values, comma separated
+                  {t('valuesLabel')}
                 </Label>
                 <Input
                   id="opt-new-values"
                   className="h-8 text-sm"
-                  placeholder="Black, White"
+                  placeholder={t('valuesPlaceholder')}
                   value={newValues}
                   onChange={(e) => setNewValues(e.target.value)}
                 />
@@ -201,7 +203,7 @@ export function OptionConditionPopover({
                   size="sm"
                   onClick={() => setShowNewFamily(false)}
                 >
-                  Cancel
+                  {tc('cancel')}
                 </Button>
                 <Button
                   type="button"
@@ -209,7 +211,7 @@ export function OptionConditionPopover({
                   disabled={!canAddFamily || addFamily.isPending}
                   onClick={submitFamily}
                 >
-                  Add family
+                  {t('addFamily')}
                 </Button>
               </div>
             </div>
@@ -221,7 +223,7 @@ export function OptionConditionPopover({
               className="h-auto p-0 text-xs"
               onClick={() => setShowNewFamily(true)}
             >
-              + New family
+              {t('newFamily')}
             </Button>
           )}
 
@@ -232,7 +234,7 @@ export function OptionConditionPopover({
               size="sm"
               onClick={() => setOpen(false)}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               type="button"
@@ -240,7 +242,7 @@ export function OptionConditionPopover({
               disabled={saveLine.isPending}
               onClick={() => saveLine.mutate(draft)}
             >
-              Save
+              {tc('save')}
             </Button>
           </div>
         </div>

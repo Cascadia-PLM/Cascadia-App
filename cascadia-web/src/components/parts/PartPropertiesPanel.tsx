@@ -2,10 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
 import { partPropertiesPanel_i18n_namespace } from './PartPropertiesPanel.i18n'
+import type { Part } from '@cascadia/commons/items/types/part'
 import { common_i18n_namespace } from '@/i18n/common.i18n'
 
-
-import type { Part } from '@cascadia/commons/items/types/part'
 import { PropertiesPanel, Property, PropertyList } from '@/components/ui'
 import { StateBadge } from '@/components/items/StateBadge'
 

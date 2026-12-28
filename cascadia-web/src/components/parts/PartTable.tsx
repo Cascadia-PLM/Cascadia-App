@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { partTable_i18n_namespace } from './PartTable.i18n'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { partTable_i18n_namespace } from './PartTable.i18n'
 import { PartThumbnail } from './PartThumbnail'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type {
@@ -17,6 +15,7 @@ import type {
   Row,
   SortingState,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Badge, Button, DataGrid, TooltipProvider } from '@/components/ui'
 import { PhaseBadge } from '@/components/items/PhaseBadge'
 import {

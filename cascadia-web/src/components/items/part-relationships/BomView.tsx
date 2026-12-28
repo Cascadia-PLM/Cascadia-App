@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
 
-
 import { useNavigate } from '@tanstack/react-router'
 import {
   Download,

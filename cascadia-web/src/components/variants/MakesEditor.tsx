@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { Plus, Trash2 } from 'lucide-react'
 import { formatPartDesignation } from '@cascadia/commons/types/variants'
+import { makesEditor_i18n_namespace } from './MakesEditor.i18n'
 import type { Make, OptionModel } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,
@@ -38,6 +41,8 @@ export function MakesEditor({
   itemNumber: string
   revision?: string
 }) {
+  const { t } = useTranslation(makesEditor_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const update = (index: number, patch: Partial<Make>) =>
     onChange(value.map((m, i) => (i === index ? { ...m, ...patch } : m)))
 
@@ -50,7 +55,7 @@ export function MakesEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h4 className="text-sm font-semibold">Executions</h4>
+        <h4 className="text-sm font-semibold">{tc('executions')}</h4>
         {isEditing && (
           <Button
             type="button"
@@ -69,15 +74,12 @@ export function MakesEditor({
             }
           >
             <Plus className="h-4 w-4 mr-1" />
-            Execution
+            {t('execution')}
           </Button>
         )}
       </div>
       {value.length === 0 && (
-        <p className="text-sm text-fg-muted">
-          No executions yet. An execution is a named, complete set of
-          selections; save one from the configurator or add one here.
-        </p>
+        <p className="text-sm text-fg-muted">{t('noExecutions')}</p>
       )}
       {value.map((make, index) => (
         <div
@@ -111,14 +113,14 @@ export function MakesEditor({
                   update(index, { active: checked === true })
                 }
               />
-              Active
+              {tc('active')}
             </label>
           </div>
           <div className="space-y-2">
             {isEditing ? (
               <Input
                 className="h-8 text-sm"
-                placeholder="Name, e.g. Black"
+                placeholder={t('namePlaceholder')}
                 value={make.name}
                 onChange={(e) => update(index, { name: e.target.value })}
               />
@@ -138,7 +140,7 @@ export function MakesEditor({
                         aria-label={family.name}
                         className="h-8 text-sm"
                       >
-                        <SelectValue placeholder="Select…" />
+                        <SelectValue placeholder={tc('select')} />
                       </SelectTrigger>
                       <SelectContent>
                         {family.values.map((v) => (
@@ -153,7 +155,9 @@ export function MakesEditor({
                       {family.values.find(
                         (v) => v.code === make.selections[family.code],
                       )?.label ?? (
-                        <span className="text-warning-fg">not selected</span>
+                        <span className="text-warning-fg">
+                          {t('notSelected')}
+                        </span>
                       )}
                     </div>
                   )}
@@ -170,7 +174,7 @@ export function MakesEditor({
                 disabled={!make.active}
                 onClick={() => onLoad(make)}
               >
-                Load
+                {tc('load')}
               </Button>
             )}
             {isEditing && (
@@ -179,7 +183,7 @@ export function MakesEditor({
                 variant="ghost"
                 size="sm"
                 className="h-8 w-8 p-0 self-end"
-                aria-label="Remove execution"
+                aria-label={t('removeExecution')}
                 onClick={() => onChange(value.filter((_, i) => i !== index))}
               >
                 <Trash2 className="h-4 w-4 text-danger-fg" />

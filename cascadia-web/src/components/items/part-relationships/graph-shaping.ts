@@ -5,10 +5,10 @@ import * as dagre from 'dagre'
 import type { Edge, Node } from '@xyflow/react'
 import type { CachedEdge, CachedNode, ExpandState } from './types'
 import {
-  USAGE_EDGE_LABEL,
   graphEdgeKind,
   graphEdgeVisuals,
   parallelEdgeOffsets,
+  usageEdgeLabel,
 } from '@/components/graph/edgeStyles'
 
 /**
@@ -151,7 +151,7 @@ export function processApiResponse(
       id: edge.id,
       source,
       target,
-      label: isUsageEdge ? USAGE_EDGE_LABEL : edge.label,
+      label: isUsageEdge ? usageEdgeLabel() : edge.label,
       type: 'relationship',
       animated: isUsageEdge,
       markerEnd: visuals.markerEnd,

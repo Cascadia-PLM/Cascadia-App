@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, Search } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { breadcrumbDropdown_i18n_namespace } from './BreadcrumbDropdown.i18n'
 import type { BreadcrumbDropdownProps } from './breadcrumb-types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Popover,
   PopoverContent,

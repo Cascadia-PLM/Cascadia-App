@@ -3,9 +3,9 @@
 
 import { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { programModelViewer_i18n_namespace } from './ProgramModelViewer.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import type { VersionContext } from '@/hooks/useVersionContext'
-import { programModelViewer_i18n_namespace } from './ProgramModelViewer.i18n'
 import { DesignModelViewer } from '@/components/designs/DesignModelViewer'
 import {
   Select,

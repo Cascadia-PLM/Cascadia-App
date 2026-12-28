@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
+import { useState } from 'react'
 import { cadViewerSurface_i18n_namespace } from './CADViewerSurface.i18n'
 
-import { useState } from 'react'
 import { CADViewer } from './CADViewer'
 import { CADViewerToolbar } from './CADViewerToolbar'
 import { CADPartTree } from './CADPartTree'

@@ -3,6 +3,8 @@
 
 import { Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
+import { restrictedStructureNotice_i18n_namespace } from './RestrictedStructureNotice.i18n'
 import { cn } from '@/utils'
 
 /**
@@ -25,6 +27,7 @@ export function RestrictedStructureNotice({
   className?: string
   children?: ReactNode
 }) {
+  const { t } = useTranslation(restrictedStructureNotice_i18n_namespace)
   return (
     <div
       className={cn(
@@ -34,16 +37,7 @@ export function RestrictedStructureNotice({
       data-testid="structure-restricted-notice"
     >
       <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-      <span>
-        {children ?? (
-          <>
-            Part of this structure is in programs you do not have access to.
-            Those items, and everything under them, are not shown here and are
-            left out of anything exported from it. Ask your administrator for
-            access to the other programs this structure uses.
-          </>
-        )}
-      </span>
+      <span>{children ?? t('notice')}</span>
     </div>
   )
 }

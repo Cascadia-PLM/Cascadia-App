@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { structureTabColumns_i18n_namespace } from './StructureTabColumns.i18n'
 import { Link2 } from 'lucide-react'
 import { formatPartDesignation } from '@cascadia/commons/types/variants'
+import { structureTabColumns_i18n_namespace } from './StructureTabColumns.i18n'
 import type { ColumnDefinition } from '@/components/bom/BomTreeView'
 import type { BOMTreeNode } from '@/components/bom/types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Badge } from '@/components/ui'
 import { getStateBadgeVariant } from '@/components/bom/helpers'
 import { OptionConditionChips } from '@/components/variants/OptionConditionChips'

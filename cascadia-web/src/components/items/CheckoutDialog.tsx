@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
-import { checkoutDialog_i18n_namespace } from './CheckoutDialog.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { useMemo, useState } from 'react'
 import { useQueries, useQuery } from '@tanstack/react-query'
 import { AlertTriangle, GitBranch, Loader2, Lock, Plus } from 'lucide-react'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { checkoutDialog_i18n_namespace } from './CheckoutDialog.i18n'
 import type { CheckoutStatus } from '@cascadia/commons/services/types/checkout'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Badge,
   Button,

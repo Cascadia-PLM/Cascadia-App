@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { getBezierPath } from '@xyflow/react'
-import type { EdgeProps } from '@xyflow/react'
 import { useTranslation } from 'react-i18next'
 import { changeOrderConnectorEdge_i18n_namespace } from './ChangeOrderConnectorEdge.i18n'
+import type { EdgeProps } from '@xyflow/react'
 
 interface ChangeOrderConnectorData {
   edgeType: 'eco-connector'

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
@@ -210,7 +209,9 @@ export function ChangeOrdersTab({
           <Card>
             <CardContent className="py-8">
               <div className="text-center text-fg-muted">
-                {changeOrders.length === 0 ? t('noChangeOrders') : t('noMatches')}
+                {changeOrders.length === 0
+                  ? t('noChangeOrders')
+                  : t('noMatches')}
               </div>
             </CardContent>
           </Card>

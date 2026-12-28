@@ -2,14 +2,17 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { FileIcon, ImageIcon, Upload, X } from 'lucide-react'
 import { FileApplicabilityPicker } from './FileApplicabilityPicker'
+import { fileUploadZone_i18n_namespace } from './FileUploadZone.i18n'
 import type { ChangeEvent, DragEvent } from 'react'
 import type {
   Make,
   OptionApplicability,
   OptionModel,
 } from '@cascadia/commons/types/variants'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import { cn } from '@/utils'
 import { apiErrorFromResponse } from '@/api/client'
@@ -71,6 +74,8 @@ export function FileUploadZone({
   optionModel,
   makes,
 }: FileUploadZoneProps) {
+  const { t } = useTranslation(fileUploadZone_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [isDragging, setIsDragging] = useState(false)
   const [selectedFiles, setSelectedFiles] = useState<Array<FileWithPreview>>([])
   const [uploading, setUploading] = useState(false)
@@ -195,7 +200,7 @@ export function FileUploadZone({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Upload failed')
+        throw await apiErrorFromResponse(response, t('uploadFailed'))
       }
 
       const result = await response.json()
@@ -246,11 +251,9 @@ export function FileUploadZone({
         )}
       >
         <Upload className="w-12 h-12 mx-auto mb-4 text-fg-subtle" />
-        <p className="text-lg font-medium text-fg mb-2">
-          Drop files here or click to browse
-        </p>
+        <p className="text-lg font-medium text-fg mb-2">{t('dropHere')}</p>
         <p className="text-sm text-fg-secondary mb-4">
-          Maximum file size: {formatFileSize(maxSizeBytes)}
+          {t('maxFileSize', { size: formatFileSize(maxSizeBytes) })}
         </p>
         <input
           ref={fileInputRef}
@@ -266,7 +269,7 @@ export function FileUploadZone({
           onClick={() => fileInputRef.current?.click()}
           disabled={uploading}
         >
-          Select Files
+          {t('selectFiles')}
         </Button>
       </div>
 
@@ -274,7 +277,7 @@ export function FileUploadZone({
       {selectedFiles.length > 0 && (
         <div className="space-y-2">
           <h3 className="font-medium text-fg">
-            Selected Files ({selectedFiles.length})
+            {t('selectedFiles', { count: selectedFiles.length })}
           </h3>
           <div className="space-y-2 max-h-64 overflow-y-auto">
             {selectedFiles.map((fileWithPreview) => (
@@ -299,7 +302,7 @@ export function FileUploadZone({
                     {formatFileSize(fileWithPreview.file.size)}
                     {fileWithPreview.id === thumbnailId && (
                       <span className="ml-2 text-accent-fg">
-                        Will be used as thumbnail
+                        {t('willBeThumbnail')}
                       </span>
                     )}
                   </p>
@@ -329,8 +332,8 @@ export function FileUploadZone({
                       aria-pressed={fileWithPreview.id === thumbnailId}
                       title={
                         fileWithPreview.id === thumbnailId
-                          ? 'Do not use as thumbnail'
-                          : 'Use as thumbnail'
+                          ? t('doNotUseAsThumbnail')
+                          : t('useAsThumbnail')
                       }
                     >
                       <ImageIcon className="w-4 h-4" />
@@ -342,7 +345,7 @@ export function FileUploadZone({
                   size="icon"
                   onClick={() => removeFile(fileWithPreview.id)}
                   disabled={uploading}
-                  title="Remove"
+                  title={tc('remove')}
                 >
                   <X className="w-4 h-4" />
                 </Button>
@@ -366,12 +369,17 @@ export function FileUploadZone({
               }}
               disabled={uploading}
             >
-              Clear All
+              {tc('clearAll')}
             </Button>
             <Button type="button" onClick={handleUpload} disabled={uploading}>
               {uploading
-                ? 'Uploading...'
-                : `Upload ${selectedFiles.length} File${selectedFiles.length > 1 ? 's' : ''}`}
+                ? tc('uploading')
+                : t(
+                    selectedFiles.length === 1
+                      ? 'uploadFiles_one'
+                      : 'uploadFiles_other',
+                    { count: selectedFiles.length },
+                  )}
             </Button>
           </div>
         </div>

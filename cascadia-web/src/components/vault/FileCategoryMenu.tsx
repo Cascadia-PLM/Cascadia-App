@@ -2,11 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { RotateCcw, Tag } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import {
   FILE_CATEGORY_OPTIONS,
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
+import { fileCategoryMenu_i18n_namespace } from './FileCategoryMenu.i18n'
 import type { FileCategory } from '@cascadia/commons/vault/file-categories'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -42,6 +45,16 @@ export function FileCategoryMenu({
   onChange,
   disabled,
 }: FileCategoryMenuProps) {
+  const { t } = useTranslation(fileCategoryMenu_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const categoryLabels: Record<FileCategory, string> = {
+    cad_model: tc('cadModel'),
+    drawing: tc('drawing'),
+    specification: tc('specification'),
+    analysis: tc('analysis'),
+    reference: tc('reference'),
+    other: tc('other'),
+  }
   const isManual = categorySource === 'manual'
 
   return (
@@ -51,17 +64,17 @@ export function FileCategoryMenu({
           variant="ghost"
           size="icon"
           disabled={disabled}
-          title="Change category"
+          title={t('changeCategory')}
         >
           <Tag className="w-4 h-4" />
-          <span className="sr-only">Change category</span>
+          <span className="sr-only">{t('changeCategory')}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>
-          Category
+          {tc('category')}
           <span className="ml-2 font-normal text-xs text-fg-muted">
-            {isManual ? 'set manually' : 'auto-detected'}
+            {isManual ? t('setManually') : t('autoDetected')}
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
@@ -73,7 +86,7 @@ export function FileCategoryMenu({
         >
           {FILE_CATEGORY_OPTIONS.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
-              {option.label}
+              {categoryLabels[option.value]}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -82,7 +95,7 @@ export function FileCategoryMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => onChange(null)}>
               <RotateCcw className="mr-2 h-4 w-4" />
-              Reset to auto-detected
+              {t('resetToAuto')}
             </DropdownMenuItem>
           </>
         )}

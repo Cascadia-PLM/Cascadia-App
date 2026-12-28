@@ -5,10 +5,9 @@ import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { programTable_i18n_namespace } from './ProgramTable.i18n'
 import type { Program } from '@cascadia/commons/types/program'
 import type { ProgramTableMessageKey } from './ProgramTable.i18n'
-import { programTable_i18n_namespace } from './ProgramTable.i18n'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 import type {
   ColumnFiltersState,
   DataGridColumn,
@@ -16,6 +15,7 @@ import type {
   Row,
   SortingState,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,

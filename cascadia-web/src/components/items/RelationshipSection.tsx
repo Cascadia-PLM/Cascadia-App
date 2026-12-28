@@ -2,7 +2,6 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 import { useTranslation } from 'react-i18next'
 
-
 import { useCallback, useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChevronDown, ExternalLink, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -448,7 +447,9 @@ export function RelationshipSection({
         <CardContent>
           {Object.keys(groupedRelationships).length === 0 ? (
             <div className="text-center py-6">
-              <p className="text-sm text-fg-muted mb-4">{t('noRelationshipsYet')}</p>
+              <p className="text-sm text-fg-muted mb-4">
+                {t('noRelationshipsYet')}
+              </p>
               {!readOnly && (
                 <Button
                   type="button"

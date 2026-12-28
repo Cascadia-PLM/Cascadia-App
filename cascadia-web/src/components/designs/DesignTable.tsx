@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
-
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
-import { designTable_i18n_namespace } from './DesignTable.i18n'
 import {
   Archive,
   Edit,
@@ -16,6 +13,7 @@ import {
   MoreVertical,
   Package,
 } from 'lucide-react'
+import { designTable_i18n_namespace } from './DesignTable.i18n'
 import type { Design } from '@cascadia/commons/types/design'
 import type {
   ColumnFiltersState,
@@ -24,6 +22,7 @@ import type {
   Row,
   SortingState,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Badge, Button, DataGrid } from '@/components/ui'
 import {
   DropdownMenu,
@@ -169,9 +168,7 @@ export function DesignTable({
               : value === 'Library'
                 ? tc('library')
                 : value
-        return (
-          <Badge variant={getDesignTypeBadgeVariant(value)}>{label}</Badge>
-        )
+        return <Badge variant={getDesignTypeBadgeVariant(value)}>{label}</Badge>
       },
     },
     {

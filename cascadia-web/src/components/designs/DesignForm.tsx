@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 import { useEffect } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
@@ -10,6 +9,7 @@ import { z } from 'zod'
 import { designForm_i18n_namespace } from './DesignForm.i18n'
 import type { CreateDesignInput, Design } from '@cascadia/commons/types/design'
 import type { Program } from '@cascadia/commons/types/program'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { zodValidator } from '@/form-validation'
 import { usePermission } from '@/hooks/usePermissions'
 import { designFamiliesQuery, lifecycleListQuery } from '@/query'

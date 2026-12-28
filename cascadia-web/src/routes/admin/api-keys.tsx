@@ -4,8 +4,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { KeyRound, Search, ShieldAlert } from 'lucide-react'
+import { adminApiKeys_i18n_namespace } from './api-keys.i18n'
 import type { ApiKeyStatus } from '@cascadia/commons/auth/api-key-types'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { PageContainer } from '@/components/layout'
 import {
   Badge,
@@ -37,16 +40,35 @@ export const Route = createFileRoute('/admin/api-keys')({
     ]),
 })
 
-const STATUS_FILTERS: Array<{ value: ApiKeyStatus | 'all'; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'active', label: 'Active' },
-  { value: 'disabled', label: 'Disabled' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'revoked', label: 'Revoked' },
-]
+const STATUS_FILTERS = [
+  { value: 'all' },
+  { value: 'active' },
+  { value: 'disabled' },
+  { value: 'expired' },
+  { value: 'revoked' },
+] as const satisfies ReadonlyArray<{ value: ApiKeyStatus | 'all' }>
+
+type StatusFilterValue = (typeof STATUS_FILTERS)[number]['value']
 
 function AdminApiKeysPage() {
+  const { t } = useTranslation(adminApiKeys_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: keys = [], isPending, error } = useQuery(adminApiKeysQuery())
+
+  const statusLabel = (status: StatusFilterValue): string => {
+    switch (status) {
+      case 'all':
+        return tc('all')
+      case 'active':
+        return tc('active')
+      case 'disabled':
+        return tc('disabled')
+      case 'expired':
+        return t('statusExpired')
+      case 'revoked':
+        return t('statusRevoked')
+    }
+  }
   const { data: mine } = useQuery(myApiKeysQuery())
   const { data: connectedApps = [] } = useQuery(adminConnectedAppsQuery())
 
@@ -86,11 +108,8 @@ function AdminApiKeysPage() {
       <div className="flex items-center gap-3">
         <KeyRound className="w-5 h-5 text-fg-secondary" />
         <div>
-          <h1 className="text-xl font-semibold text-fg">API Keys</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Every key and connected app on this instance, and the policy applied
-            when new ones are issued
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 
@@ -99,15 +118,10 @@ function AdminApiKeysPage() {
           <ShieldAlert className="w-5 h-5 text-warning-fg shrink-0 mt-0.5" />
           <div className="text-sm">
             <p className="font-medium text-warning-fg">
-              {unscopedRoleKeys} active{' '}
-              {unscopedRoleKeys === 1 ? 'key inherits' : 'keys inherit'} every
-              role their owner holds
+              {t('unscopedRoleWarning', { count: unscopedRoleKeys })}
             </p>
             <p className="text-warning-fg mt-1">
-              Role scope is separate from permission scope, so these clear
-              role-gated actions — such as bypassing branch protection on import
-              — regardless of how narrow their permissions are. Edit a key to
-              restrict its roles.
+              {t('unscopedRoleExplanation')}
             </p>
           </div>
         </div>
@@ -116,21 +130,21 @@ function AdminApiKeysPage() {
       <Card>
         <CardHeader>
           <div className="flex items-center gap-2 flex-wrap">
-            <CardTitle>Keys</CardTitle>
+            <CardTitle>{t('keysTitle')}</CardTitle>
             {STATUS_FILTERS.filter((f) => f.value !== 'all').map((filter) => {
               const count = counts.get(filter.value) ?? 0
               if (count === 0) return null
               return (
                 <Badge key={filter.value} variant="secondary">
-                  {count} {filter.label.toLowerCase()}
+                  {t('statusCount', {
+                    count,
+                    label: statusLabel(filter.value).toLowerCase(),
+                  })}
                 </Badge>
               )
             })}
           </div>
-          <CardDescription>
-            Key material is shown once at creation and never again — only a hash
-            is stored, so a lost key is rotated, not recovered.
-          </CardDescription>
+          <CardDescription>{t('keysDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -139,7 +153,7 @@ function AdminApiKeysPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by key name, prefix, or owner"
+                placeholder={t('searchPlaceholder')}
                 className="pl-9"
               />
             </div>
@@ -153,13 +167,15 @@ function AdminApiKeysPage() {
                   size="sm"
                   onClick={() => setStatusFilter(filter.value)}
                 >
-                  {filter.label}
+                  {statusLabel(filter.value)}
                 </Button>
               ))}
             </div>
           </div>
 
-          {isPending && <p className="text-sm text-fg-muted">Loading keys…</p>}
+          {isPending && (
+            <p className="text-sm text-fg-muted">{t('loadingKeys')}</p>
+          )}
           {error && (
             <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
               {error.message}
@@ -181,11 +197,8 @@ function AdminApiKeysPage() {
       {connectedApps.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle>Connected apps</CardTitle>
-            <CardDescription>
-              Apps people signed in from, such as Claude. Each acts as the
-              person who connected it, through the MCP endpoint only.
-            </CardDescription>
+            <CardTitle>{t('connectedAppsTitle')}</CardTitle>
+            <CardDescription>{t('connectedAppsDescription')}</CardDescription>
           </CardHeader>
           <CardContent>
             <ConnectedAppsTable

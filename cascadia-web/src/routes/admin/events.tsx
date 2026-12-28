@@ -4,7 +4,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Radio, RefreshCw } from 'lucide-react'
+import { adminEvents_i18n_namespace } from './events.i18n'
 import type { EventConsumerStatus } from '@/query'
 import { Button } from '@/components/ui'
 import { ConsumerErrorDialog } from '@/components/events/ConsumerErrorDialog'
@@ -18,6 +20,7 @@ import {
   useResourceMutation,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -34,6 +37,8 @@ export const Route = createFileRoute('/admin/events')({
 })
 
 function EventsPage() {
+  const { t } = useTranslation(adminEvents_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { addToast } = useToast()
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
@@ -103,11 +108,8 @@ function EventsPage() {
     for (const id of fresh) announced.current.add(id)
 
     addToast({
-      title:
-        fresh.length === 1
-          ? 'An event consumer is parked'
-          : `${fresh.length} event consumers are parked`,
-      description: `${fresh.join(', ')} — stopped retrying after repeated failures. Nothing behind the cursor is being handled, and the log cannot be pruned past it.`,
+      title: t('consumerParkedTitle', { count: fresh.length }),
+      description: t('consumerParkedDescription', { ids: fresh.join(', ') }),
       variant: 'warning',
       duration: 10000,
     })
@@ -115,12 +117,14 @@ function EventsPage() {
 
   const confirmForget = (consumer: EventConsumerStatus) => {
     confirm({
-      title: `Forget ${consumer.id}?`,
+      title: t('forgetTitle', { id: consumer.id }),
       description:
         consumer.lag > 0
-          ? `This deletes the cursor row, abandoning the ${consumer.lag.toLocaleString()} event(s) it has not handled. They will never be delivered to it. If the consumer is re-registered it restarts wherever its code declares — which for most consumers means treating everything now in the log as already delivered. Use this for a consumer no process owns any more, not to unstick a working one.`
-          : 'This deletes the cursor row. The consumer is up to date, so nothing is lost today, but a re-registered consumer restarts wherever its code declares rather than where this cursor sat.',
-      actionLabel: 'Forget the cursor',
+          ? t('forgetDescriptionWithLag', {
+              lag: consumer.lag.toLocaleString(),
+            })
+          : t('forgetDescriptionWithoutLag'),
+      actionLabel: t('forgetCursor'),
       variant: 'destructive',
       onConfirm: () => forget.mutate(consumer.id),
     })
@@ -139,7 +143,7 @@ function EventsPage() {
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Radio size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Domain Events</h1>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
         </div>
         <Button
           onClick={() => void refetch()}
@@ -150,7 +154,7 @@ function EventsPage() {
           <RefreshCw
             className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`}
           />
-          Refresh
+          {tc('refresh')}
         </Button>
       </div>
 
@@ -161,20 +165,20 @@ function EventsPage() {
       )}
 
       <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-5">
-        <Stat label="Head of log" value={latestSeq.toLocaleString()} />
-        <Stat label="Consumers" value={consumers.length} />
+        <Stat label={t('headOfLog')} value={latestSeq.toLocaleString()} />
+        <Stat label={t('consumers')} value={consumers.length} />
         <Stat
-          label="Behind"
+          label={t('behind')}
           value={behind}
           tone={behind > 0 ? 'warn' : 'calm'}
         />
         <Stat
-          label="Parked"
+          label={t('parked')}
           value={parked}
           tone={parked > 0 ? 'bad' : 'calm'}
         />
         <Stat
-          label="Abandoned"
+          label={t('abandoned')}
           value={abandoned}
           tone={abandoned > 0 ? 'bad' : 'calm'}
         />
@@ -200,20 +204,19 @@ function EventsPage() {
 
       <section className="mt-8">
         <h2 className="mb-1 text-lg font-semibold text-fg">
-          Event types this build emits
+          {t('eventTypesTitle')}
         </h2>
         <p className="mb-3 text-sm text-fg-muted">
-          The catalog an extension can subscribe to. A type absent here is a
-          type nothing in this instance publishes.
+          {t('eventTypesDescription')}
         </p>
         <div className="overflow-hidden rounded-lg border border-border-strong bg-surface">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Type</TableHead>
-                <TableHead>Subject</TableHead>
-                <TableHead>v</TableHead>
-                <TableHead>Description</TableHead>
+                <TableHead>{tc('type')}</TableHead>
+                <TableHead>{t('subject')}</TableHead>
+                <TableHead>{t('versionShort')}</TableHead>
+                <TableHead>{tc('description')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

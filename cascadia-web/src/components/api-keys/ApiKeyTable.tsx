@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import {
   Activity,
   Ban,
@@ -10,6 +11,7 @@ import {
   RefreshCw,
   ShieldAlert,
 } from 'lucide-react'
+import { apiKeyTable_i18n_namespace } from './ApiKeyTable.i18n'
 import type { AdminApiKeyRecord, ApiKeyRecord } from '@/query'
 import type { ApiKeyStatus } from '@cascadia/commons/auth/api-key-types'
 import { Badge, Button } from '@/components/ui'
@@ -28,6 +30,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/Table'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 const STATUS_VARIANT: Record<
   ApiKeyStatus,
@@ -84,12 +87,24 @@ export function ApiKeyTable({
   onViewActivity,
   busyKeyId,
 }: ApiKeyTableProps) {
+  const { t } = useTranslation(apiKeyTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+
+  const statusLabel = (status: ApiKeyStatus): string => {
+    switch (status) {
+      case 'active':
+        return tc('active')
+      case 'disabled':
+        return tc('disabled')
+      case 'expired':
+        return t('statusExpired')
+      case 'revoked':
+        return t('statusRevoked')
+    }
+  }
+
   if (keys.length === 0) {
-    return (
-      <p className="text-sm text-fg-muted">
-        No API keys yet. Create one to let a headless client authenticate.
-      </p>
-    )
+    return <p className="text-sm text-fg-muted">{t('empty')}</p>
   }
 
   return (
@@ -97,14 +112,14 @@ export function ApiKeyTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Name</TableHead>
-            {showOwner && <TableHead>Owner</TableHead>}
-            <TableHead>Permissions</TableHead>
-            <TableHead>Roles</TableHead>
-            <TableHead>Expires</TableHead>
-            <TableHead>Last used</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead>{tc('name')}</TableHead>
+            {showOwner && <TableHead>{t('owner')}</TableHead>}
+            <TableHead>{t('permissions')}</TableHead>
+            <TableHead>{tc('roles')}</TableHead>
+            <TableHead>{t('expires')}</TableHead>
+            <TableHead>{tc('lastUsed')}</TableHead>
+            <TableHead>{tc('status')}</TableHead>
+            <TableHead className="text-right">{tc('actions')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -124,7 +139,7 @@ export function ApiKeyTable({
                   </code>
                   {key.rotatedAt && (
                     <div className="text-xs text-fg-muted">
-                      Rotated {formatDate(key.rotatedAt)}
+                      {t('rotated', { date: formatDate(key.rotatedAt) })}
                     </div>
                   )}
                 </TableCell>
@@ -147,12 +162,11 @@ export function ApiKeyTable({
                 <TableCell>
                   {permissionCount === null ? (
                     <Badge variant="outline" className="text-xs">
-                      All owner permissions
+                      {t('allOwnerPermissions')}
                     </Badge>
                   ) : (
                     <span className="text-xs">
-                      {permissionCount} resource
-                      {permissionCount === 1 ? '' : 's'}
+                      {t('resourceCount', { count: permissionCount })}
                     </span>
                   )}
                 </TableCell>
@@ -161,14 +175,14 @@ export function ApiKeyTable({
                   {key.roles === null ? (
                     <span
                       className="inline-flex items-center gap-1 text-xs text-warning-fg"
-                      title="This key inherits every role its owner holds, including role-gated actions like import branch-protection bypass."
+                      title={t('allOwnerRolesTitle')}
                     >
                       <ShieldAlert className="w-3 h-3" />
-                      All owner roles
+                      {t('allOwnerRoles')}
                     </span>
                   ) : key.roles.length === 0 ? (
                     <Badge variant="secondary" className="text-xs">
-                      None
+                      {tc('none')}
                     </Badge>
                   ) : (
                     <div className="flex flex-wrap gap-1">
@@ -189,7 +203,7 @@ export function ApiKeyTable({
                   <div>{formatDate(key.expiresAt)}</div>
                   {remaining !== null && remaining <= 14 && (
                     <div className="text-xs text-warning-fg">
-                      {remaining}d left
+                      {t('daysLeft', { count: remaining })}
                     </div>
                   )}
                 </TableCell>
@@ -201,7 +215,7 @@ export function ApiKeyTable({
                     variant={STATUS_VARIANT[key.status]}
                     className="text-xs capitalize"
                   >
-                    {key.status}
+                    {statusLabel(key.status)}
                   </Badge>
                 </TableCell>
 
@@ -212,7 +226,7 @@ export function ApiKeyTable({
                         variant="ghost"
                         size="sm"
                         disabled={busyKeyId === key.id}
-                        aria-label={`Actions for ${key.name}`}
+                        aria-label={t('actionsFor', { name: key.name })}
                       >
                         <MoreHorizontal className="w-4 h-4" />
                       </Button>
@@ -220,7 +234,7 @@ export function ApiKeyTable({
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => onViewActivity(key)}>
                         <Activity className="w-4 h-4 mr-2" />
-                        View activity
+                        {t('viewActivity')}
                       </DropdownMenuItem>
 
                       {/* A revoked key is a historical record: readable, not
@@ -229,7 +243,7 @@ export function ApiKeyTable({
                         <>
                           <DropdownMenuItem onClick={() => onEdit(key)}>
                             <Pencil className="w-4 h-4 mr-2" />
-                            Edit name &amp; scope
+                            {t('editNameScope')}
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => onToggleDisabled(key)}
@@ -237,18 +251,18 @@ export function ApiKeyTable({
                             {key.status === 'disabled' ? (
                               <>
                                 <Play className="w-4 h-4 mr-2" />
-                                Enable
+                                {tc('enable')}
                               </>
                             ) : (
                               <>
                                 <Ban className="w-4 h-4 mr-2" />
-                                Disable
+                                {tc('disable')}
                               </>
                             )}
                           </DropdownMenuItem>
                           <DropdownMenuItem onClick={() => onRotate(key)}>
                             <RefreshCw className="w-4 h-4 mr-2" />
-                            Rotate secret
+                            {t('rotateSecret')}
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
@@ -256,7 +270,7 @@ export function ApiKeyTable({
                             className="text-danger-fg focus:text-danger-fg"
                           >
                             <Ban className="w-4 h-4 mr-2" />
-                            Revoke permanently
+                            {t('revokePermanently')}
                           </DropdownMenuItem>
                         </>
                       )}

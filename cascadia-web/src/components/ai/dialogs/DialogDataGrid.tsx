@@ -10,6 +10,8 @@
  */
 
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
+import { dialogDataGrid_i18n_namespace } from './DialogDataGrid.i18n'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type {
   DataGridDialogPayload,
@@ -87,6 +89,7 @@ function cellFor(
 }
 
 export function DialogDataGrid({ payload, onNavigate }: DialogDataGridProps) {
+  const { t } = useTranslation(dialogDataGrid_i18n_namespace)
   const columns = useMemo<Array<DataGridColumn<DialogGridRow>>>(() => {
     const allRows = flatten(payload.rows)
     return payload.columns.map((column) => {
@@ -123,8 +126,8 @@ export function DialogDataGrid({ payload, onNavigate }: DialogDataGridProps) {
         getRowUrl={(row) => row.href}
         defaultPageSize={20}
         exportFilename="chat-results"
-        emptyMessage="No rows"
-        emptyDescription="Nothing matched the filters"
+        emptyMessage={t('noRows')}
+        emptyDescription={t('nothingMatched')}
       />
     </div>
   )

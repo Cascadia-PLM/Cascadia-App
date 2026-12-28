@@ -19,8 +19,10 @@ import {
   Users,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { SettingKeys } from '@cascadia/commons/config/SettingKeys'
 import { APP_VERSION } from '@cascadia/commons/version'
+import { adminIndex_i18n_namespace } from './index.i18n'
 import { PageContainer } from '@/components/layout'
 import { ObjectStoreConfig } from '@/components/vault/ObjectStoreConfig'
 import { Slot } from '@/ui/slot-registry'
@@ -37,6 +39,7 @@ import {
 } from '@/components/ui'
 import { useInvalidateResources, vaultConfigQuery } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/admin/')({
   component: AdminPage,
@@ -45,6 +48,8 @@ export const Route = createFileRoute('/admin/')({
 })
 
 function AdminPage() {
+  const { t } = useTranslation(adminIndex_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const { data: vaultConfig, isPending: loading } = useQuery(vaultConfigQuery())
   // `null` means untouched, so the field tracks the server until it is edited
@@ -108,12 +113,12 @@ function AdminPage() {
     switch (source) {
       case 'env':
         return envVarName
-          ? `From environment variable ${envVarName}`
-          : 'From environment variable'
+          ? t('fromEnvWithName', { name: envVarName })
+          : t('fromEnv')
       case 'db':
-        return 'Database override'
+        return t('databaseOverride')
       case 'default':
-        return 'Default value'
+        return t('defaultValue')
       default:
         return ''
     }
@@ -125,10 +130,8 @@ function AdminPage() {
       <div className="flex items-center gap-3">
         <Settings className="w-5 h-5 text-fg-secondary" />
         <div>
-          <h1 className="text-xl font-semibold text-fg">Administration</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            System configuration and settings
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('adminTitle')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('adminSubtitle')}</p>
         </div>
       </div>
 
@@ -137,24 +140,22 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <FolderOpen className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>Vault Configuration</CardTitle>
+            <CardTitle>{t('vaultConfigTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            File storage configuration for the vault
-          </CardDescription>
+          <CardDescription>{t('vaultConfigDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           {loading ? (
             <div className="flex items-center gap-2 text-fg-secondary">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Loading configuration...
+              {t('loadingConfig')}
             </div>
           ) : vaultConfig ? (
             <div className="space-y-6">
               {/* Storage Type */}
               <div className="space-y-2">
                 <Label className="flex items-center gap-2">
-                  Storage Type
+                  {t('storageType')}
                   {vaultConfig.sources.type === 'env' && (
                     <Lock className="w-3.5 h-3.5 text-warning-fg" />
                   )}
@@ -164,13 +165,13 @@ function AdminPage() {
                     <Badge variant="secondary" className="gap-1.5">
                       <Cloud className="w-3.5 h-3.5" />
                       {vaultConfig.type === 's3'
-                        ? 'S3 Object Storage'
-                        : 'Azure Blob Storage'}
+                        ? t('s3Storage')
+                        : t('azureStorage')}
                     </Badge>
                   ) : (
                     <Badge variant="outline" className="gap-1.5">
                       <HardDrive className="w-3.5 h-3.5" />
-                      Local File System
+                      {t('localFilesystem')}
                     </Badge>
                   )}
                 </div>
@@ -187,7 +188,7 @@ function AdminPage() {
                 <div className="space-y-4 border-l-2 border-border-strong pl-4">
                   <h4 className="text-sm font-medium text-fg-secondary flex items-center gap-2">
                     <HardDrive className="w-4 h-4" />
-                    Local Storage
+                    {t('localStorage')}
                   </h4>
 
                   <div className="space-y-2">
@@ -195,7 +196,7 @@ function AdminPage() {
                       htmlFor="vaultLocation"
                       className="flex items-center gap-2"
                     >
-                      Vault Location
+                      {t('vaultLocation')}
                       {isVaultRootLocked && (
                         <Lock className="w-3 h-3 text-warning-fg" />
                       )}
@@ -217,7 +218,7 @@ function AdminPage() {
                       <Button
                         variant="outline"
                         size="icon"
-                        title="Browse"
+                        title={t('browse')}
                         disabled
                       >
                         <FolderOpen className="w-4 h-4" />
@@ -231,9 +232,7 @@ function AdminPage() {
                     </p>
                     {!isVaultRootLocked && (
                       <p className="text-sm text-fg-secondary">
-                        Specify the directory path where vault files will be
-                        stored. This location should be accessible by the
-                        application and have adequate storage space.
+                        {t('vaultLocationHelp')}
                       </p>
                     )}
                   </div>
@@ -252,18 +251,18 @@ function AdminPage() {
                         ) : (
                           <Save className="w-4 h-4 mr-2" />
                         )}
-                        {saving ? 'Saving...' : 'Save Configuration'}
+                        {saving ? tc('saving') : t('saveConfiguration')}
                       </Button>
                       {saveStatus === 'success' && (
                         <span className="flex items-center gap-1 text-sm text-success-fg">
                           <CheckCircle className="w-4 h-4" />
-                          Settings saved!
+                          {t('settingsSaved')}
                         </span>
                       )}
                       {saveStatus === 'error' && (
                         <span className="flex items-center gap-1 text-sm text-danger-fg">
                           <AlertCircle className="w-4 h-4" />
-                          {errorMessage || 'Failed to save'}
+                          {errorMessage || t('failedToSave')}
                         </span>
                       )}
                     </div>
@@ -273,7 +272,7 @@ function AdminPage() {
             </div>
           ) : (
             <div className="text-fg-secondary">
-              Failed to load vault configuration.
+              {t('failedLoadVaultConfig')}
             </div>
           )}
         </CardContent>
@@ -284,23 +283,19 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>Item Type Configuration</CardTitle>
+            <CardTitle>{t('itemTypeConfigTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            Configure permissions, states, and labels for item types
-          </CardDescription>
+          <CardDescription>{t('itemTypeConfigDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <p className="text-sm text-fg-secondary">
-              Manage runtime configurations for Part, Document, Change Order,
-              and other item types. Override code defaults without redeploying
-              the application.
+              {t('itemTypeConfigBody')}
             </p>
             <Link to="/admin/item-types">
               <Button>
                 <Settings className="w-4 h-4 mr-2" />
-                Configure Item Types
+                {t('configureItemTypes')}
               </Button>
             </Link>
           </div>
@@ -312,22 +307,19 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Users className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>User Management</CardTitle>
+            <CardTitle>{t('userManagementTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            Manage users, reset passwords, and view account status
-          </CardDescription>
+          <CardDescription>{t('userManagementDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <p className="text-sm text-fg-secondary">
-              View all users, reset locked accounts, and manage passwords.
-              Requires the users:manage permission.
+              {t('userManagementBody')}
             </p>
             <Link to="/admin/users">
               <Button>
                 <Users className="w-4 h-4 mr-2" />
-                Manage Users
+                {t('manageUsers')}
               </Button>
             </Link>
           </div>
@@ -339,23 +331,17 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>API Keys</CardTitle>
+            <CardTitle>{t('apiKeysTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            Issue, scope, and revoke keys for headless clients
-          </CardDescription>
+          <CardDescription>{t('apiKeysDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <p className="text-sm text-fg-secondary">
-              Review every key on the instance, revoke compromised ones, and set
-              the expiration policy applied at issuance. Keys can be scoped to a
-              subset of permissions and roles.
-            </p>
+            <p className="text-sm text-fg-secondary">{t('apiKeysBody')}</p>
             <Link to="/admin/api-keys">
               <Button>
                 <KeyRound className="w-4 h-4 mr-2" />
-                Manage API Keys
+                {t('manageApiKeys')}
               </Button>
             </Link>
           </div>
@@ -367,24 +353,19 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <Package className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>Component Catalog</CardTitle>
+            <CardTitle>{t('componentCatalogTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            Reference library of real, purchasable components and raw stock
-            materials
-          </CardDescription>
+          <CardDescription>{t('componentCatalogDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
             <p className="text-sm text-fg-secondary">
-              Manage the component catalog used by the design engine during BOM
-              drafting. Browse, add, and import components with specs, pricing,
-              and sourcing info.
+              {t('componentCatalogBody')}
             </p>
             <Link to="/admin/component-catalog">
               <Button>
                 <Package className="w-4 h-4 mr-2" />
-                Manage Catalog
+                {t('manageCatalog')}
               </Button>
             </Link>
           </div>
@@ -396,23 +377,17 @@ function AdminPage() {
         <CardHeader>
           <div className="flex items-center gap-2">
             <PlayCircle className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>First-time setup wizard</CardTitle>
+            <CardTitle>{t('setupWizardTitle')}</CardTitle>
           </div>
-          <CardDescription>
-            Re-run the guided setup flow to bootstrap users, AI keys, programs,
-            designs and parts
-          </CardDescription>
+          <CardDescription>{t('setupWizardDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            <p className="text-sm text-fg-secondary">
-              The wizard auto-launches the first time an administrator signs in
-              after a fresh database. You can re-enter it anytime from here.
-            </p>
+            <p className="text-sm text-fg-secondary">{t('setupWizardBody')}</p>
             <Link to="/setup">
               <Button>
                 <PlayCircle className="w-4 h-4 mr-2" />
-                Run setup wizard
+                {t('runSetupWizard')}
               </Button>
             </Link>
           </div>
@@ -425,15 +400,17 @@ function AdminPage() {
       {/* System */}
       <Card>
         <CardHeader>
-          <CardTitle>System</CardTitle>
-          <CardDescription>About this Cascadia instance</CardDescription>
+          <CardTitle>{t('systemTitle')}</CardTitle>
+          <CardDescription>{t('systemDescription')}</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm font-medium text-fg-secondary">Version</p>
+              <p className="text-sm font-medium text-fg-secondary">
+                {tc('version')}
+              </p>
               <p className="text-sm text-fg-secondary">
-                Also reported by <code>GET /api/v1/health</code>
+                {t('versionReported')} <code>GET /api/v1/health</code>
               </p>
             </div>
             <Badge variant="outline">{APP_VERSION}</Badge>

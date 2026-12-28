@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import {
   KeyRound,
   ListOrdered,
@@ -10,6 +11,7 @@ import {
   Play,
   Trash2,
 } from 'lucide-react'
+import { webhookSubscriptionsTable_i18n_namespace } from './WebhookSubscriptionsTable.i18n'
 import type { DataGridColumn, Row } from '@/components/ui'
 import type { WebhookSubscription } from '@/query'
 import { Badge, Button, DataGrid } from '@/components/ui'
@@ -20,6 +22,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export interface WebhookSubscriptionsTableProps {
   subscriptions: Array<WebhookSubscription>
@@ -59,18 +62,20 @@ export function WebhookSubscriptionsTable({
   onViewDeliveries,
   busyId = null,
 }: WebhookSubscriptionsTableProps) {
+  const { t } = useTranslation(webhookSubscriptionsTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const columns: Array<DataGridColumn<WebhookSubscription>> = [
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter by name...',
+      filterPlaceholder: t('filterByName'),
     },
     {
       id: 'targetUrl',
-      header: 'Target',
+      header: tc('target'),
       accessorKey: 'targetUrl',
       cell: ({ getValue }) => (
         <span
@@ -83,15 +88,15 @@ export function WebhookSubscriptionsTable({
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('state'),
       accessorFn: (row) =>
         row.disabledAt ? 'auto-disabled' : row.enabled ? 'active' : 'off',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Active', value: 'active' },
-        { label: 'Off', value: 'off' },
-        { label: 'Auto-disabled', value: 'auto-disabled' },
+        { label: tc('active'), value: 'active' },
+        { label: t('filterOff'), value: 'off' },
+        { label: t('filterAutoDisabled'), value: 'auto-disabled' },
       ],
       cell: ({ row, getValue }) => {
         const state = getValue() as string
@@ -99,61 +104,55 @@ export function WebhookSubscriptionsTable({
           return (
             <Badge
               variant="destructive"
-              title={
-                row.original.disabledReason ??
-                'Switched off automatically after repeated failures'
-              }
+              title={row.original.disabledReason ?? t('autoDisabledTitle')}
             >
-              auto-disabled
+              {t('badgeAutoDisabled')}
             </Badge>
           )
         }
-        if (state === 'off') return <Badge variant="secondary">off</Badge>
-        return <Badge variant="success">active</Badge>
+        if (state === 'off')
+          return <Badge variant="secondary">{t('badgeOff')}</Badge>
+        return <Badge variant="success">{t('badgeActive')}</Badge>
       },
     },
     {
       id: 'eventTypes',
-      header: 'Events',
+      header: t('events'),
       cell: ({ row }) => {
         const types = row.original.eventTypes
         if (types.length === 0) {
           return (
-            <span
-              className="text-fg-muted"
-              title="Every type, including ones a future release adds"
-            >
-              all types
+            <span className="text-fg-muted" title={t('allTypesTitle')}>
+              {t('allTypes')}
             </span>
           )
         }
         return (
           <span className="text-xs text-fg-secondary" title={types.join('\n')}>
-            {types.length === 1 ? types[0] : `${types.length} types`}
+            {types.length === 1
+              ? types[0]
+              : t('typesCount', { count: types.length })}
           </span>
         )
       },
     },
     {
       id: 'signing',
-      header: 'Signing',
+      header: t('signing'),
       cell: ({ row }) =>
         row.original.secretPrefix ? (
           <span className="font-mono text-xs text-fg-muted">
             {row.original.secretPrefix}…
           </span>
         ) : (
-          <Badge
-            variant="warning"
-            title="Deliveries are sent unsigned — the receiver cannot verify them"
-          >
-            unsigned
+          <Badge variant="warning" title={t('unsignedTitle')}>
+            {t('unsigned')}
           </Badge>
         ),
     },
     {
       id: 'failures',
-      header: 'Failures',
+      header: tc('failures'),
       accessorKey: 'consecutiveFailures',
       cell: ({ getValue }) => {
         const count = getValue() as number
@@ -166,7 +165,7 @@ export function WebhookSubscriptionsTable({
     },
     {
       id: 'lastSuccessAt',
-      header: 'Last delivered',
+      header: t('lastDelivered'),
       accessorKey: 'lastSuccessAt',
       cell: ({ getValue }) => (
         <span className="text-xs text-fg-muted">
@@ -190,40 +189,40 @@ export function WebhookSubscriptionsTable({
             disabled={busyId === subscription.id}
           >
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onClick={() => onViewDeliveries(subscription)}>
             <ListOrdered className="mr-2 h-4 w-4" />
-            Delivery log
+            {t('deliveryLog')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => onEdit(subscription)}>
             <Pencil className="mr-2 h-4 w-4" />
-            Edit
+            {tc('edit')}
           </DropdownMenuItem>
           {isOn ? (
             <DropdownMenuItem onClick={() => onDisable(subscription)}>
               <Pause className="mr-2 h-4 w-4" />
-              Disable
+              {tc('disable')}
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => onEnable(subscription)}>
               <Play className="mr-2 h-4 w-4" />
-              Enable
+              {tc('enable')}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => onRotate(subscription)}>
             <KeyRound className="mr-2 h-4 w-4" />
-            Rotate signing secret
+            {t('rotateSigningSecret')}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => onDelete(subscription)}
             className={DESTRUCTIVE_ITEM}
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Delete
+            {tc('delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -237,8 +236,8 @@ export function WebhookSubscriptionsTable({
       getRowId={(subscription) => subscription.id}
       enableRowActions={true}
       renderRowActions={renderRowActions}
-      emptyMessage="No webhook subscriptions"
-      emptyDescription="Create one to deliver domain events to an external system."
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
     />
   )
 }

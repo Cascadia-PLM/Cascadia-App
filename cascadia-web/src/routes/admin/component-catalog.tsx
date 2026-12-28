@@ -4,6 +4,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AlertCircle,
   CheckCircle2,
@@ -17,6 +18,7 @@ import {
   Upload,
   X,
 } from 'lucide-react'
+import { adminComponentCatalog_i18n_namespace } from './component-catalog.i18n'
 import type { ChangeEvent, DragEvent } from 'react'
 import type { CatalogCategory } from '@/query'
 import type { CatalogEntryWithCategory } from '@cascadia/commons/services/types/catalog'
@@ -29,6 +31,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Table,
   TableBody,
@@ -51,6 +54,8 @@ export const Route = createFileRoute('/admin/component-catalog')({
 })
 
 function ComponentCatalogPage() {
+  const { t } = useTranslation(adminComponentCatalog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
@@ -80,7 +85,7 @@ function ComponentCatalogPage() {
   const totalEntries = entryPage?.total ?? 0
 
   const handleDeleteEntry = async (id: string) => {
-    if (!confirm('Delete this catalog entry?')) return
+    if (!confirm(t('deleteConfirm'))) return
     try {
       await apiFetch(`/api/v1/admin/component-catalog/${id}`, {
         method: 'DELETE',
@@ -102,11 +107,8 @@ function ComponentCatalogPage() {
       <div className="flex items-center gap-3">
         <Database className="w-5 h-5 text-fg-secondary" />
         <div>
-          <h1 className="text-xl font-semibold text-fg">Component Catalog</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manage the reference library of real, purchasable components and raw
-            stock materials
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 
@@ -115,10 +117,10 @@ function ComponentCatalogPage() {
         <div className="w-64 flex-shrink-0 overflow-y-auto border-r border-border pr-4">
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-fg-secondary uppercase tracking-wider">
-              Categories
+              {t('categories')}
             </h3>
             <Button
-              aria-label="Add"
+              aria-label={tc('add')}
               variant="ghost"
               size="sm"
               onClick={() => setShowCategoryDialog(true)}
@@ -138,7 +140,7 @@ function ComponentCatalogPage() {
               setPage(0)
             }}
           >
-            All Categories
+            {t('allCategories')}
           </button>
 
           {rootCategories.map((cat) => (
@@ -162,7 +164,7 @@ function ComponentCatalogPage() {
             <div className="relative flex-1 max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-fg-subtle" />
               <Input
-                placeholder="Search components..."
+                placeholder={t('searchComponents')}
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value)
@@ -173,16 +175,16 @@ function ComponentCatalogPage() {
             </div>
 
             <NativeSelect
-              aria-label="Entry type"
+              aria-label={t('entryTypeAria')}
               value={entryTypeFilter}
               onChange={(e) => {
                 setEntryTypeFilter(e.target.value)
                 setPage(0)
               }}
             >
-              <option value="all">All Types</option>
-              <option value="component">Components</option>
-              <option value="raw_stock">Raw Stock</option>
+              <option value="all">{tc('allTypes')}</option>
+              <option value="component">{t('components')}</option>
+              <option value="raw_stock">{t('rawStock')}</option>
             </NativeSelect>
 
             <Button
@@ -192,12 +194,12 @@ function ComponentCatalogPage() {
               }}
             >
               <Plus className="w-4 h-4 mr-1" />
-              Add Entry
+              {t('addEntry')}
             </Button>
 
             <Button variant="outline" onClick={() => setShowImportDialog(true)}>
               <Upload className="w-4 h-4 mr-1" />
-              Import
+              {t('importButton')}
             </Button>
           </div>
 
@@ -209,19 +211,20 @@ function ComponentCatalogPage() {
               </div>
             ) : entries.length === 0 ? (
               <div className="text-center py-12 text-fg-muted">
-                No entries found.{' '}
-                {searchQuery && 'Try a different search query.'}
+                {t('noEntriesFound')} {searchQuery && t('tryDifferentSearch')}
               </div>
             ) : (
               <Table scrollContainer={false}>
                 <TableHeader className="sticky top-0">
                   <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Category</TableHead>
-                    <TableHead>Suppliers</TableHead>
-                    <TableHead>Verified</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
+                    <TableHead>{tc('name')}</TableHead>
+                    <TableHead>{tc('type')}</TableHead>
+                    <TableHead>{tc('category')}</TableHead>
+                    <TableHead>{t('suppliers')}</TableHead>
+                    <TableHead>{t('verified')}</TableHead>
+                    <TableHead className="text-right">
+                      {tc('actions')}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -251,8 +254,8 @@ function ComponentCatalogPage() {
                           }
                         >
                           {entry.entryType === 'raw_stock'
-                            ? 'Raw Stock'
-                            : 'Component'}
+                            ? t('rawStockSingular')
+                            : t('component')}
                         </Badge>
                       </TableCell>
                       <TableCell className="text-fg-secondary">
@@ -272,14 +275,14 @@ function ComponentCatalogPage() {
                       </TableCell>
                       <TableCell>
                         {entry.verified ? (
-                          <Badge variant="default">Verified</Badge>
+                          <Badge variant="default">{t('verified')}</Badge>
                         ) : (
-                          <Badge variant="secondary">Unverified</Badge>
+                          <Badge variant="secondary">{t('unverified')}</Badge>
                         )}
                       </TableCell>
                       <TableCell className="text-right">
                         <Button
-                          aria-label="Delete"
+                          aria-label={tc('delete')}
                           variant="ghost"
                           size="sm"
                           onClick={(e) => {
@@ -301,9 +304,11 @@ function ComponentCatalogPage() {
           {totalEntries > PAGE_SIZE && (
             <div className="flex items-center justify-between pt-3 border-t border-border">
               <span className="text-sm text-fg-muted">
-                Showing {page * PAGE_SIZE + 1}-
-                {Math.min((page + 1) * PAGE_SIZE, totalEntries)} of{' '}
-                {totalEntries}
+                {t('paginationRange', {
+                  from: page * PAGE_SIZE + 1,
+                  to: Math.min((page + 1) * PAGE_SIZE, totalEntries),
+                  total: totalEntries,
+                })}
               </span>
               <div className="flex gap-2">
                 <Button
@@ -312,7 +317,7 @@ function ComponentCatalogPage() {
                   disabled={page === 0}
                   onClick={() => setPage((p) => p - 1)}
                 >
-                  Previous
+                  {tc('previous')}
                 </Button>
                 <Button
                   variant="outline"
@@ -320,7 +325,7 @@ function ComponentCatalogPage() {
                   disabled={(page + 1) * PAGE_SIZE >= totalEntries}
                   onClick={() => setPage((p) => p + 1)}
                 >
-                  Next
+                  {tc('next')}
                 </Button>
               </div>
             </div>
@@ -433,6 +438,8 @@ function EntryDialog({
   onClose: () => void
   onSaved: () => void
 }) {
+  const { t } = useTranslation(adminComponentCatalog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const isEditing = !!entry
   const invalidate = useInvalidateResources()
   const [saving, setSaving] = useState(false)
@@ -473,7 +480,7 @@ function EntryDialog({
     try {
       const parsedTags = tags
         .split(',')
-        .map((t) => t.trim())
+        .map((tag) => tag.trim())
         .filter(Boolean)
 
       const body = {
@@ -502,7 +509,7 @@ function EntryDialog({
       await invalidate('admin')
       onSaved()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save')
+      setError(err instanceof Error ? err.message : t('failedToSave'))
     } finally {
       setSaving(false)
     }
@@ -513,10 +520,10 @@ function EntryDialog({
       <div className="bg-surface rounded-lg shadow-xl w-full max-w-2xl max-h-[80vh] overflow-y-auto p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold text-fg">
-            {isEditing ? 'Edit Entry' : 'New Catalog Entry'}
+            {isEditing ? t('editEntry') : t('newCatalogEntry')}
           </h2>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             variant="ghost"
             size="sm"
             onClick={onClose}
@@ -534,7 +541,7 @@ function EntryDialog({
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>Name *</Label>
+              <Label>{tc('name')} *</Label>
               <Input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -542,14 +549,14 @@ function EntryDialog({
               />
             </div>
             <div>
-              <Label>Category *</Label>
+              <Label>{tc('category')} *</Label>
               <NativeSelect
-                aria-label="Category"
+                aria-label={tc('category')}
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="w-full"
               >
-                <option value="">Select category...</option>
+                <option value="">{t('selectCategory')}</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
@@ -560,28 +567,28 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Description</Label>
+            <Label>{tc('description')}</Label>
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Dense, keyword-rich description for search..."
+              placeholder={t('descriptionPlaceholder')}
               rows={3}
             />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <Label>Entry Type</Label>
+              <Label>{t('entryTypeLabel')}</Label>
               <NativeSelect
-                aria-label="Entry Type"
+                aria-label={t('entryTypeLabel')}
                 value={entryType}
                 onChange={(e) =>
                   setEntryType(e.target.value as 'component' | 'raw_stock')
                 }
                 className="w-full"
               >
-                <option value="component">Component</option>
-                <option value="raw_stock">Raw Stock</option>
+                <option value="component">{t('component')}</option>
+                <option value="raw_stock">{t('rawStockSingular')}</option>
               </NativeSelect>
             </div>
             <div className="flex items-end gap-2">
@@ -592,13 +599,15 @@ function EntryDialog({
                   onChange={(e) => setVerified(e.target.checked)}
                   className="rounded border-border-strong"
                 />
-                <span className="text-sm text-fg-secondary">Verified</span>
+                <span className="text-sm text-fg-secondary">
+                  {t('verified')}
+                </span>
               </label>
             </div>
           </div>
 
           <div>
-            <Label>Tags (comma-separated)</Label>
+            <Label>{t('tagsCommaSeparated')}</Label>
             <Input
               value={tags}
               onChange={(e) => setTags(e.target.value)}
@@ -607,17 +616,17 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Design Notes (LLM guidance)</Label>
+            <Label>{t('designNotes')}</Label>
             <Textarea
               value={designNotes}
               onChange={(e) => setDesignNotes(e.target.value)}
-              placeholder="Pair with A4988 driver. Mount with M3x8 screws on 31mm bolt circle."
+              placeholder={t('designNotesPlaceholder')}
               rows={2}
             />
           </div>
 
           <div>
-            <Label>Suppliers (JSON)</Label>
+            <Label>{t('suppliersJson')}</Label>
             <Textarea
               value={suppliersJson}
               onChange={(e) => setSuppliersJson(e.target.value)}
@@ -627,7 +636,7 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Dimensions (JSON)</Label>
+            <Label>{t('dimensionsJson')}</Label>
             <Textarea
               value={dimensionsJson}
               onChange={(e) => setDimensionsJson(e.target.value)}
@@ -637,7 +646,7 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Mounting Features (JSON)</Label>
+            <Label>{t('mountingFeaturesJson')}</Label>
             <Textarea
               value={mountingFeaturesJson}
               onChange={(e) => setMountingFeaturesJson(e.target.value)}
@@ -647,7 +656,7 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Electrical (JSON)</Label>
+            <Label>{t('electricalJson')}</Label>
             <Textarea
               value={electricalJson}
               onChange={(e) => setElectricalJson(e.target.value)}
@@ -657,7 +666,7 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>Specs (JSON key-value)</Label>
+            <Label>{t('specsJson')}</Label>
             <Textarea
               value={specsJson}
               onChange={(e) => setSpecsJson(e.target.value)}
@@ -668,7 +677,7 @@ function EntryDialog({
 
           {entryType === 'raw_stock' && (
             <div>
-              <Label>Stock Sizes (JSON)</Label>
+              <Label>{t('stockSizesJson')}</Label>
               <Textarea
                 value={stockSizesJson}
                 onChange={(e) => setStockSizesJson(e.target.value)}
@@ -681,14 +690,14 @@ function EntryDialog({
 
         <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-border">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={saving || !name || !categoryId}
           >
             {saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-            {isEditing ? 'Save Changes' : 'Create Entry'}
+            {isEditing ? tc('saveChanges') : t('createEntry')}
           </Button>
         </div>
       </div>
@@ -724,6 +733,8 @@ interface BulkImportResult {
 }
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation(adminComponentCatalog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const [files, setFiles] = useState<Array<FileRow>>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -785,7 +796,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         const text = await row.file.text()
         const parsed = JSON.parse(text)
         if (!Array.isArray(parsed)) {
-          throw new Error('JSON must be an array of entries')
+          throw new Error(t('jsonMustBeArray'))
         }
         const response = await apiFetch<{ data: Partial<BulkImportResult> }>(
           '/api/v1/admin/component-catalog/import',
@@ -802,7 +813,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       } catch (err) {
         updateStatus(row.id, {
           state: 'failed',
-          message: err instanceof Error ? err.message : 'Import failed',
+          message: err instanceof Error ? err.message : t('importFailed'),
         })
       }
     }
@@ -835,9 +846,9 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 bg-black/50">
       <div className="bg-surface rounded-lg shadow-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-fg">Bulk Import</h2>
+          <h2 className="text-lg font-semibold text-fg">{t('bulkImport')}</h2>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             variant="ghost"
             size="sm"
             onClick={onClose}
@@ -847,10 +858,13 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <p className="text-sm text-fg-secondary mb-3">
-          Drop one or more <code>.json</code> files. Each file should contain an
-          array of catalog entries (e.g. the files in <code>test-data/</code>).
-          Each entry needs at minimum <code>name</code>, <code>entryType</code>,
-          and <code>categorySlug</code> or <code>categoryId</code>.
+          {t('importHelp1')} <code>.json</code> {t('importHelp2')}{' '}
+          <code>test-data/</code>
+          {t('importHelp3')} <code>name</code>
+          {t('importHelpAfterName')} <code>entryType</code>
+          {t('importHelpAfterEntryType')} <code>categorySlug</code>{' '}
+          {t('importHelpAfterCategorySlug')} <code>categoryId</code>
+          {t('importHelpEnd')}
         </p>
 
         <div
@@ -867,7 +881,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         >
           <Upload className="w-8 h-8 mx-auto mb-2 text-fg-subtle" />
           <div className="text-sm text-fg-secondary">
-            Drop <code>.json</code> files here, or click to browse
+            {t('dropFilesBefore')} <code>.json</code> {t('dropFilesAfter')}
           </div>
           <input
             ref={fileInputRef}
@@ -894,7 +908,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                   <StatusBadge status={row.status} />
                   {!importing && row.status.state !== 'uploading' && (
                     <Button
-                      aria-label="Remove"
+                      aria-label={tc('remove')}
                       variant="ghost"
                       size="sm"
                       onClick={() => removeFile(row.id)}
@@ -909,12 +923,14 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                     <div className="mt-2 pl-6 space-y-0.5 text-xs">
                       {row.status.errors.slice(0, 5).map((e, i) => (
                         <div key={i} className="text-danger-fg">
-                          Row {e.row}: {e.message}
+                          {t('rowError', { row: e.row, message: e.message })}
                         </div>
                       ))}
                       {row.status.errors.length > 5 && (
                         <div className="text-fg-muted">
-                          …and {row.status.errors.length - 5} more
+                          {t('moreErrors', {
+                            count: row.status.errors.length - 5,
+                          })}
                         </div>
                       )}
                     </div>
@@ -931,17 +947,21 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 
         {anyDone && (
           <div className="mb-4 p-3 bg-surface-muted rounded text-sm">
-            Imported {totals.successRows} entries across {totals.successFiles}{' '}
-            {totals.successFiles === 1 ? 'file' : 'files'}.
-            {totals.errorRows > 0 && ` ${totals.errorRows} rows failed.`}
+            {t('importSummary', {
+              rows: totals.successRows,
+              files: totals.successFiles,
+              fileLabel: tc('fileCount', { count: totals.successFiles }),
+            })}
+            {totals.errorRows > 0 &&
+              ` ${t('rowsFailed', { count: totals.errorRows })}`}
             {totals.failedFiles > 0 &&
-              ` ${totals.failedFiles} ${totals.failedFiles === 1 ? 'file' : 'files'} failed to process.`}
+              ` ${t('filesFailed', { count: totals.failedFiles })}`}
           </div>
         )}
 
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Close
+            {tc('close')}
           </Button>
           <Button
             onClick={handleImport}
@@ -952,7 +972,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             }
           >
             {importing && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-            {allProcessed && !importing ? 'Re-run failed' : 'Import'}
+            {allProcessed && !importing ? t('rerunFailed') : t('importButton')}
           </Button>
         </div>
       </div>
@@ -961,18 +981,20 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 }
 
 function StatusBadge({ status }: { status: FileRowStatus }) {
+  const { t } = useTranslation(adminComponentCatalog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   switch (status.state) {
     case 'pending':
       return (
         <span className="text-xs text-fg-secondary px-2 py-0.5 rounded bg-surface-strong">
-          Pending
+          {tc('pending')}
         </span>
       )
     case 'uploading':
       return (
         <span className="text-xs text-accent-fg flex items-center gap-1">
           <Loader2 className="w-3 h-3 animate-spin" />
-          Uploading
+          {t('statusUploading')}
         </span>
       )
     case 'success':
@@ -983,15 +1005,16 @@ function StatusBadge({ status }: { status: FileRowStatus }) {
           }`}
         >
           <CheckCircle2 className="w-3 h-3" />
-          {status.successCount} imported
-          {status.errorCount > 0 && `, ${status.errorCount} failed`}
+          {t('importedCount', { count: status.successCount })}
+          {status.errorCount > 0 &&
+            t('failedCount', { count: status.errorCount })}
         </span>
       )
     case 'failed':
       return (
         <span className="text-xs text-danger-fg flex items-center gap-1">
           <AlertCircle className="w-3 h-3" />
-          Failed
+          {tc('failed')}
         </span>
       )
   }
@@ -1010,6 +1033,8 @@ function CategoryDialog({
   onClose: () => void
   onSaved: () => void
 }) {
+  const { t } = useTranslation(adminComponentCatalog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
@@ -1034,7 +1059,7 @@ function CategoryDialog({
       await invalidate('admin')
       onSaved()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create')
+      setError(err instanceof Error ? err.message : t('failedToCreate'))
     } finally {
       setSaving(false)
     }
@@ -1044,9 +1069,9 @@ function CategoryDialog({
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-24 bg-black/50">
       <div className="bg-surface rounded-lg shadow-xl w-full max-w-md p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-lg font-semibold text-fg">New Category</h2>
+          <h2 className="text-lg font-semibold text-fg">{t('newCategory')}</h2>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             variant="ghost"
             size="sm"
             onClick={onClose}
@@ -1063,7 +1088,7 @@ function CategoryDialog({
 
         <div className="space-y-4">
           <div>
-            <Label>Name *</Label>
+            <Label>{tc('name')} *</Label>
             <Input
               value={name}
               onChange={(e) => {
@@ -1077,11 +1102,11 @@ function CategoryDialog({
                   )
                 }
               }}
-              placeholder="Linear Motion"
+              placeholder={t('categoryNamePlaceholder')}
             />
           </div>
           <div>
-            <Label>Slug *</Label>
+            <Label>{t('slugLabel')}</Label>
             <Input
               value={slug}
               onChange={(e) => setSlug(e.target.value)}
@@ -1089,14 +1114,14 @@ function CategoryDialog({
             />
           </div>
           <div>
-            <Label>Parent Category</Label>
+            <Label>{t('parentCategory')}</Label>
             <NativeSelect
-              aria-label="Parent Category"
+              aria-label={t('parentCategory')}
               value={parentId}
               onChange={(e) => setParentId(e.target.value)}
               className="w-full"
             >
-              <option value="">None (top-level)</option>
+              <option value="">{t('noneTopLevel')}</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
@@ -1108,11 +1133,11 @@ function CategoryDialog({
 
         <div className="flex justify-end gap-2 mt-6 pt-4 border-t border-border">
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={saving || !name || !slug}>
             {saving && <Loader2 className="w-4 h-4 mr-1 animate-spin" />}
-            Create Category
+            {t('createCategory')}
           </Button>
         </div>
       </div>

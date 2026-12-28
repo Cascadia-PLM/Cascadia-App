@@ -21,12 +21,14 @@ import {
   ReactFlow,
 } from '@xyflow/react'
 import { memo, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { DialogDataGrid } from './DialogDataGrid'
 import type { Edge, Node, NodeProps } from '@xyflow/react'
 import type {
   DialogGraphNode,
   GraphDialogPayload,
 } from '@cascadia/commons/ai/dialogs'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useLifecycleState } from '@/components/items/StateBadge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs'
 import { cn } from '@/utils'
@@ -188,6 +190,7 @@ function GraphCanvas({ payload, onNavigate }: DialogGraphProps) {
 }
 
 export function DialogGraph({ payload, onNavigate }: DialogGraphProps) {
+  const { t: tc } = useTranslation(common_i18n_namespace)
   if (!payload.table) {
     return <GraphCanvas payload={payload} onNavigate={onNavigate} />
   }
@@ -195,8 +198,8 @@ export function DialogGraph({ payload, onNavigate }: DialogGraphProps) {
   return (
     <Tabs defaultValue="graph" className="flex h-full flex-col">
       <TabsList className="self-start">
-        <TabsTrigger value="graph">Graph</TabsTrigger>
-        <TabsTrigger value="table">Table</TabsTrigger>
+        <TabsTrigger value="graph">{tc('graph')}</TabsTrigger>
+        <TabsTrigger value="table">{tc('table')}</TabsTrigger>
       </TabsList>
       <TabsContent value="graph" className="min-h-0 flex-1">
         <GraphCanvas payload={payload} onNavigate={onNavigate} />

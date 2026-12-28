@@ -2,7 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Copy } from 'lucide-react'
+import { apiKeySecretDialog_i18n_namespace } from './ApiKeySecretDialog.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Button } from '@/components/ui'
 import {
   Dialog,
@@ -32,6 +35,8 @@ export function ApiKeySecretDialog({
   mode,
   onClose,
 }: ApiKeySecretDialogProps) {
+  const { t } = useTranslation(apiKeySecretDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [copied, setCopied] = useState(false)
 
   const handleCopy = () => {
@@ -55,12 +60,9 @@ export function ApiKeySecretDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>
-            {mode === 'created' ? 'API key created' : 'API key rotated'}
+            {mode === 'created' ? t('apiKeyCreated') : t('apiKeyRotated')}
           </DialogTitle>
-          <DialogDescription>
-            Copy this key now — only a hash is stored, so it cannot be shown
-            again.
-          </DialogDescription>
+          <DialogDescription>{t('copyNowDescription')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
@@ -74,23 +76,20 @@ export function ApiKeySecretDialog({
               ) : (
                 <Copy className="w-4 h-4 mr-1" />
               )}
-              {copied ? 'Copied' : 'Copy'}
+              {copied ? tc('copied') : tc('copy')}
             </Button>
           </div>
 
           {mode === 'rotated' && (
             <div className="flex items-start gap-2 text-sm text-warning-fg">
               <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
-              <span>
-                The previous secret stopped working immediately. Update every
-                client using this key before it next runs.
-              </span>
+              <span>{t('previousSecretWarning')}</span>
             </div>
           )}
         </div>
 
         <DialogFooter>
-          <Button onClick={handleClose}>Done</Button>
+          <Button onClick={handleClose}>{tc('done')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

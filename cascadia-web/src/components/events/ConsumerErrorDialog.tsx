@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { RotateCcw, SkipForward } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { consumerErrorDialog_i18n_namespace } from './ConsumerErrorDialog.i18n'
 import type { EventConsumerStatus } from '@/query'
 import { Button } from '@/components/ui'
 import {
@@ -12,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/Dialog'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export interface ConsumerErrorDialogProps {
   consumer: EventConsumerStatus | null
@@ -57,6 +60,8 @@ export function ConsumerErrorDialog({
   onSkip,
   busy = false,
 }: ConsumerErrorDialogProps) {
+  const { t } = useTranslation(consumerErrorDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <Dialog
       open={consumer !== null}
@@ -71,40 +76,42 @@ export function ConsumerErrorDialog({
               </DialogTitle>
               <DialogDescription>
                 {consumer.abandonedAt
-                  ? 'Retention gave up waiting for this consumer. Its backlog is forfeit — resuming it will not bring the skipped events back.'
+                  ? t('abandonedDescription')
                   : consumer.parkedAt
-                    ? 'Parked after repeated failures. It will not retry on its own until you resume it or skip the event it is stuck on.'
-                    : 'Still retrying. The cursor has not moved past the event below.'}
+                    ? t('parkedDescription')
+                    : t('retryingDescription')}
               </DialogDescription>
             </DialogHeader>
 
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3">
-              <Field label="Consecutive failures">
+              <Field label={t('consecutiveFailures')}>
                 {consumer.failureCount}
               </Field>
-              <Field label="Stuck at seq">{consumer.lastErrorSeq ?? '—'}</Field>
-              <Field label="Cursor">{consumer.lastSeq}</Field>
-              <Field label="Last failure">
+              <Field label={t('stuckAtSeq')}>
+                {consumer.lastErrorSeq ?? '—'}
+              </Field>
+              <Field label={t('cursor')}>{consumer.lastSeq}</Field>
+              <Field label={t('lastFailure')}>
                 {formatWhen(consumer.lastErrorAt)}
               </Field>
-              <Field label="Next attempt">
+              <Field label={t('nextAttempt')}>
                 {formatWhen(consumer.nextAttemptAt)}
               </Field>
-              <Field label="Parked">{formatWhen(consumer.parkedAt)}</Field>
+              <Field label={t('parked')}>{formatWhen(consumer.parkedAt)}</Field>
             </dl>
 
             <div>
               <div className="mb-1 text-xs font-medium text-fg-muted">
-                Error
+                {tc('error')}
               </div>
               <pre className="max-h-64 overflow-auto rounded border border-border-strong bg-surface-muted p-3 font-mono text-xs whitespace-pre-wrap text-danger-fg">
-                {consumer.lastError ?? 'No error recorded.'}
+                {consumer.lastError ?? t('noErrorRecorded')}
               </pre>
             </div>
 
             <DialogFooter>
               <Button variant="outline" onClick={onClose}>
-                Close
+                {tc('close')}
               </Button>
               <Button
                 variant="outline"
@@ -112,11 +119,11 @@ export function ConsumerErrorDialog({
                 onClick={() => onSkip(consumer)}
               >
                 <SkipForward className="mr-2 h-4 w-4" />
-                Skip seq {consumer.lastErrorSeq ?? ''}
+                {t('skipSeq', { seq: consumer.lastErrorSeq ?? '' })}
               </Button>
               <Button disabled={busy} onClick={() => onResume(consumer)}>
                 <RotateCcw className="mr-2 h-4 w-4" />
-                Resume
+                {t('resume')}
               </Button>
             </DialogFooter>
           </>

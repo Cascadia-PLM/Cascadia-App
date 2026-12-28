@@ -11,7 +11,9 @@
  */
 
 import { ArrowRight, ExternalLink, Send } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
+import { dialogActions_i18n_namespace } from './DialogActions.i18n'
 import type { ActionsDialogPayload } from '@cascadia/commons/ai/dialogs'
 import { Button } from '@/components/ui/Button'
 import { Input } from '@/components/ui/Input'
@@ -33,6 +35,7 @@ function ActionInput({
     : never
   onSubmit: (message: string) => void
 }) {
+  const { t } = useTranslation(dialogActions_i18n_namespace)
   const [value, setValue] = useState('')
   const trimmed = value.trim()
 
@@ -63,7 +66,7 @@ function ActionInput({
           className="flex-shrink-0 gap-1.5"
         >
           <Send className="h-3.5 w-3.5" />
-          {input.buttonLabel ?? 'Send'}
+          {input.buttonLabel ?? t('send')}
         </Button>
       </div>
     </div>

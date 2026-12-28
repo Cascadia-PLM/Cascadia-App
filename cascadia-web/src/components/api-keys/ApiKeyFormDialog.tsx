@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle } from 'lucide-react'
 import {
@@ -10,6 +11,7 @@ import {
   scopeStateFromKey,
   scopeStateToPayload,
 } from './ApiKeyScopeEditor'
+import { apiKeyFormDialog_i18n_namespace } from './ApiKeyFormDialog.i18n'
 import type { ApiKeyRecord } from '@/query'
 import type { ScopeState } from './ApiKeyScopeEditor'
 import { Button, Input, Label } from '@/components/ui'
@@ -23,6 +25,7 @@ import {
 } from '@/components/ui/Dialog'
 import { apiKeyPolicyQuery } from '@/query'
 import { ApiError, apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ApiKeyFormDialogProps {
   open: boolean
@@ -52,6 +55,8 @@ export function ApiKeyFormDialog({
   onCreated,
   onSaved,
 }: ApiKeyFormDialogProps) {
+  const { t } = useTranslation(apiKeyFormDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: policyData } = useQuery(apiKeyPolicyQuery())
   const policy = policyData?.policy
 
@@ -101,9 +106,7 @@ export function ApiKeyFormDialog({
         onCreated(result.data.key)
       }
     } catch (err) {
-      setErrorMessage(
-        err instanceof ApiError ? err.message : 'Failed to save API key',
-      )
+      setErrorMessage(err instanceof ApiError ? err.message : t('failedSave'))
     } finally {
       setSaving(false)
     }
@@ -113,6 +116,19 @@ export function ApiKeyFormDialog({
     expiresInDays === ''
       ? (policy?.defaultExpirationDays ?? null)
       : Number(expiresInDays)
+
+  const getExpiryHint = (
+    lifetime: number | null,
+    requireExpiration: boolean | undefined,
+  ): string => {
+    if (lifetime !== null) {
+      return t('expiresInDaysValue', { days: String(lifetime) })
+    }
+    if (requireExpiration) {
+      return t('expiryRequired')
+    }
+    return t('neverExpires')
+  }
 
   return (
     <Dialog
@@ -124,29 +140,27 @@ export function ApiKeyFormDialog({
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
-            {editing ? 'Edit API key' : 'Create API key'}
+            {editing ? t('editTitle') : t('createTitle')}
           </DialogTitle>
           <DialogDescription>
-            {editing
-              ? 'Scope changes take effect on the next request. The secret is unchanged — use Rotate to replace it.'
-              : 'The key acts as its owner. Scope it to the narrowest set of permissions and roles the client actually needs.'}
+            {editing ? t('editDescription') : t('createDescription')}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-5">
           <div className="space-y-2">
-            <Label htmlFor="key-name">Name</Label>
+            <Label htmlFor="key-name">{tc('name')}</Label>
             <Input
               id="key-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="CI pipeline, CAD connector, …"
+              placeholder={t('namePlaceholder')}
             />
           </div>
 
           {!editing && (
             <div className="space-y-2">
-              <Label htmlFor="key-expiry">Expires in (days)</Label>
+              <Label htmlFor="key-expiry">{t('expiresInDays')}</Label>
               <Input
                 id="key-expiry"
                 type="number"
@@ -155,18 +169,18 @@ export function ApiKeyFormDialog({
                 onChange={(e) => setExpiresInDays(e.target.value)}
                 placeholder={
                   policy?.defaultExpirationDays == null
-                    ? 'Policy default'
-                    : `Policy default: ${String(policy.defaultExpirationDays)}`
+                    ? t('policyDefault')
+                    : t('policyDefaultValue', {
+                        days: String(policy.defaultExpirationDays),
+                      })
                 }
               />
               <p className="text-xs text-fg-muted">
-                {effectiveLifetime === null
-                  ? policy?.requireExpiration
-                    ? 'The policy requires an expiry — enter one.'
-                    : 'This key will not expire.'
-                  : `Expires in ${String(effectiveLifetime)} days.`}
+                {getExpiryHint(effectiveLifetime, policy?.requireExpiration)}
                 {policy?.maxExpirationDays != null &&
-                  ` Maximum allowed: ${String(policy.maxExpirationDays)} days.`}
+                  ` ${t('maximumAllowed', {
+                    days: String(policy.maxExpirationDays),
+                  })}`}
               </p>
             </div>
           )}
@@ -189,13 +203,17 @@ export function ApiKeyFormDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={saving || name.trim().length === 0}
           >
-            {saving ? 'Saving…' : editing ? 'Save changes' : 'Create key'}
+            {saving
+              ? tc('saving')
+              : editing
+                ? tc('saveChanges')
+                : t('createKey')}
           </Button>
         </DialogFooter>
       </DialogContent>

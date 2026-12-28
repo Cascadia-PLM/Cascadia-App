@@ -4,8 +4,10 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Plus, RefreshCw, Webhook } from 'lucide-react'
 import { WEBHOOK_DISPATCHER_CONSUMER_ID } from '@cascadia/commons/webhooks/config'
+import { adminWebhooks_i18n_namespace } from './webhooks.i18n'
 import type { WebhookSubscription } from '@/query'
 import type { WebhookFormValues } from '@/components/webhooks/WebhookFormDialog'
 import { Button } from '@/components/ui'
@@ -22,6 +24,7 @@ import {
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/admin/webhooks')({
   component: WebhooksPage,
@@ -49,6 +52,8 @@ const DISPATCHER_STALE_MS = 5 * 60 * 1000
  * fetch-then-invalidate pair.
  */
 function WebhooksPage() {
+  const { t } = useTranslation(adminWebhooks_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError } = useErrorHandler()
 
@@ -162,25 +167,18 @@ function WebhooksPage() {
 
   const confirmRotate = (subscription: WebhookSubscription) =>
     confirm({
-      title: `Rotate the secret for ${subscription.name}?`,
-      description:
-        'The current secret stops working immediately. Every delivery signed ' +
-        'with it will fail verification until the receiver has the new one, ' +
-        'and the new secret is shown only once.',
-      actionLabel: 'Rotate the secret',
+      title: t('rotateTitle', { name: subscription.name }),
+      description: t('rotateDescription'),
+      actionLabel: t('rotateSecret'),
       variant: 'destructive',
       onConfirm: () => rotate.mutate(subscription.id),
     })
 
   const confirmDelete = (subscription: WebhookSubscription) =>
     confirm({
-      title: `Delete ${subscription.name}?`,
-      description:
-        'The subscription stops matching events immediately and its signing ' +
-        'secret becomes unusable. Deliveries still queued are expired rather ' +
-        'than sent. Its ' +
-        'delivery history stays readable until retention prunes it.',
-      actionLabel: 'Delete the subscription',
+      title: t('deleteTitle', { name: subscription.name }),
+      description: t('deleteDescription'),
+      actionLabel: t('deleteSubscription'),
       variant: 'destructive',
       onConfirm: () => remove.mutate(subscription.id),
     })
@@ -211,7 +209,7 @@ function WebhooksPage() {
       <div className="mb-6 flex items-center justify-between">
         <div className="flex items-center gap-2">
           <Webhook size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Webhooks</h1>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -223,7 +221,7 @@ function WebhooksPage() {
             <RefreshCw
               className={`mr-2 h-4 w-4 ${isFetching ? 'animate-spin' : ''}`}
             />
-            Refresh
+            {tc('refresh')}
           </Button>
           <Button
             size="sm"
@@ -234,7 +232,7 @@ function WebhooksPage() {
             }}
           >
             <Plus className="mr-2 h-4 w-4" />
-            New subscription
+            {t('newSubscription')}
           </Button>
         </div>
       </div>
@@ -247,12 +245,14 @@ function WebhooksPage() {
 
       {workerMissing && (
         <div className="mb-6 rounded border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-fg">
-          <strong>Nothing is being delivered.</strong>{' '}
+          <strong>{t('nothingDelivered')}</strong>{' '}
           {dispatcher === undefined
-            ? 'No jobs worker has run the webhook dispatcher on this instance yet.'
-            : `The webhook dispatcher has not moved since ${new Date(dispatcher.updatedAt).toLocaleString()} and is ${dispatcher.lag} events behind.`}{' '}
-          Webhooks are sent by the jobs worker, not the web server, so start
-          one.
+            ? t('noDispatcherYet')
+            : t('dispatcherBehind', {
+                time: new Date(dispatcher.updatedAt).toLocaleString(),
+                lag: dispatcher.lag,
+              })}{' '}
+          {t('dispatcherExplanation')}
         </div>
       )}
 
@@ -264,15 +264,10 @@ function WebhooksPage() {
       */}
       {autoDisabled.length > 0 && (
         <div className="mb-6 rounded border border-warning-border bg-warning-soft px-4 py-3 text-sm text-warning-fg">
-          <strong>
-            {autoDisabled.length === 1
-              ? 'One subscription was disabled automatically.'
-              : `${autoDisabled.length} subscriptions were disabled automatically.`}
-          </strong>{' '}
-          Nothing is being delivered to{' '}
-          {autoDisabled.map((s) => s.name).join(', ')} — the receiver failed
-          repeatedly, or answered 410 Gone. Fix the endpoint, then enable it
-          again.
+          <strong>{t('autoDisabled', { count: autoDisabled.length })}</strong>{' '}
+          {t('autoDisabledDescription', {
+            names: autoDisabled.map((s) => s.name).join(', '),
+          })}
         </div>
       )}
 

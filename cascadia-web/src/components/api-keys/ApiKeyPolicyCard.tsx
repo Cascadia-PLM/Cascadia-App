@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, CheckCircle, Clock, RotateCcw, Save } from 'lucide-react'
+import { apiKeyPolicyCard_i18n_namespace } from './ApiKeyPolicyCard.i18n'
 import type { ApiKeyPolicy } from '@cascadia/commons/auth/api-key-policy-types'
 import {
   Button,
@@ -18,6 +20,7 @@ import {
 } from '@/components/ui'
 import { apiKeyPolicyQuery, useInvalidateResources } from '@/query'
 import { ApiError, apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * Instance-wide expiration policy editor.
@@ -27,6 +30,8 @@ import { ApiError, apiFetch } from '@/api/client'
  * list above supports.
  */
 export function ApiKeyPolicyCard() {
+  const { t } = useTranslation(apiKeyPolicyCard_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const { data, isPending } = useQuery(apiKeyPolicyQuery())
 
@@ -58,9 +63,7 @@ export function ApiKeyPolicyCard() {
       setDraft(null)
       setStatus('success')
     } catch (err) {
-      setErrorMessage(
-        err instanceof ApiError ? err.message : 'Failed to save policy',
-      )
+      setErrorMessage(err instanceof ApiError ? err.message : t('failedToSave'))
       setStatus('error')
     } finally {
       setSaving(false)
@@ -71,10 +74,10 @@ export function ApiKeyPolicyCard() {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Expiration policy</CardTitle>
+          <CardTitle>{t('expirationPolicy')}</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-fg-muted">Loading policy…</p>
+          <p className="text-sm text-fg-muted">{t('loadingPolicy')}</p>
         </CardContent>
       </Card>
     )
@@ -85,22 +88,19 @@ export function ApiKeyPolicyCard() {
       <CardHeader>
         <div className="flex items-center gap-2">
           <Clock className="w-5 h-5 text-fg-secondary" />
-          <CardTitle>Expiration policy</CardTitle>
+          <CardTitle>{t('expirationPolicy')}</CardTitle>
         </div>
-        <CardDescription>
-          Applied when a key is issued. Changing it never shortens a key already
-          in the field — revoke those explicitly.
-        </CardDescription>
+        <CardDescription>{t('policyDescription')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
-            <Label htmlFor="default-days">Default lifetime (days)</Label>
+            <Label htmlFor="default-days">{t('defaultLifetime')}</Label>
             <Input
               id="default-days"
               type="number"
               min={1}
-              placeholder="No default"
+              placeholder={t('noDefault')}
               value={policy.defaultExpirationDays ?? ''}
               onChange={(e) =>
                 update({
@@ -109,19 +109,16 @@ export function ApiKeyPolicyCard() {
                 })
               }
             />
-            <p className="text-xs text-fg-muted">
-              Used when a key is created without an explicit expiry. Blank means
-              no default.
-            </p>
+            <p className="text-xs text-fg-muted">{t('defaultLifetimeHelp')}</p>
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="max-days">Maximum lifetime (days)</Label>
+            <Label htmlFor="max-days">{t('maxLifetime')}</Label>
             <Input
               id="max-days"
               type="number"
               min={1}
-              placeholder="No ceiling"
+              placeholder={t('noCeiling')}
               value={policy.maxExpirationDays ?? ''}
               onChange={(e) =>
                 update({
@@ -130,11 +127,7 @@ export function ApiKeyPolicyCard() {
                 })
               }
             />
-            <p className="text-xs text-fg-muted">
-              Requests beyond this are rejected, not silently clamped. Also how
-              long a connected app may go before its owner must sign in again.
-              Blank means no ceiling.
-            </p>
+            <p className="text-xs text-fg-muted">{t('maxLifetimeHelp')}</p>
           </div>
         </div>
 
@@ -147,10 +140,8 @@ export function ApiKeyPolicyCard() {
             }
           />
           <div>
-            <Label htmlFor="require-expiration">Require an expiry</Label>
-            <p className="text-xs text-fg-muted">
-              Reject key creation that would produce a key that never expires.
-            </p>
+            <Label htmlFor="require-expiration">{t('requireExpiry')}</Label>
+            <p className="text-xs text-fg-muted">{t('requireExpiryHelp')}</p>
           </div>
         </div>
 
@@ -163,14 +154,14 @@ export function ApiKeyPolicyCard() {
         {status === 'success' && (
           <div className="flex items-center gap-2 text-sm text-success-fg">
             <CheckCircle className="w-4 h-4" />
-            Policy saved.
+            {t('policySaved')}
           </div>
         )}
 
         <div className="flex items-center gap-2">
           <Button onClick={handleSave} disabled={saving || draft === null}>
             <Save className="w-4 h-4 mr-2" />
-            {saving ? 'Saving…' : 'Save policy'}
+            {saving ? tc('saving') : t('savePolicy')}
           </Button>
           {draft !== null && (
             <Button
@@ -180,7 +171,7 @@ export function ApiKeyPolicyCard() {
                 setStatus('idle')
               }}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
           )}
           {defaults && (
@@ -192,7 +183,7 @@ export function ApiKeyPolicyCard() {
               }}
             >
               <RotateCcw className="w-4 h-4 mr-2" />
-              Restore defaults
+              {t('restoreDefaults')}
             </Button>
           )}
         </div>

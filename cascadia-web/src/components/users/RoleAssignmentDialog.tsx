@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAssignmentDialog_i18n_namespace } from './RoleAssignmentDialog.i18n'
 import type { Role, UserWithRoles } from '@cascadia/commons/auth/types'
 import {
   Button,
@@ -14,6 +16,7 @@ import {
   DialogTitle,
 } from '@/components/ui'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface RoleAssignmentDialogProps {
   user: UserWithRoles | null
@@ -30,6 +33,8 @@ export function RoleAssignmentDialog({
   onClose,
   onSave,
 }: RoleAssignmentDialogProps) {
+  const { t } = useTranslation(roleAssignmentDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError } = useErrorHandler()
   const [selectedRoles, setSelectedRoles] = useState<Set<string>>(new Set())
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -58,7 +63,7 @@ export function RoleAssignmentDialog({
       await onSave(user.id, Array.from(selectedRoles))
       onClose()
     } catch (error) {
-      handleError(error, { title: 'Failed to assign roles' })
+      handleError(error, { title: t('failedAssignRoles') })
     } finally {
       setIsSubmitting(false)
     }
@@ -70,15 +75,15 @@ export function RoleAssignmentDialog({
     <Dialog open={open} onOpenChange={onClose}>
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle>Manage Roles</DialogTitle>
+          <DialogTitle>{t('manageRoles')}</DialogTitle>
           <DialogDescription>
-            Assign roles to {user.name || user.email}
+            {t('assignRolesDescription', { name: user.name || user.email })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-6 space-y-4">
           {roles.length === 0 ? (
-            <p className="text-sm text-fg-muted">No roles available</p>
+            <p className="text-sm text-fg-muted">{t('noRolesAvailable')}</p>
           ) : (
             roles.map((role) => (
               <label
@@ -105,10 +110,10 @@ export function RoleAssignmentDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button onClick={handleSave} disabled={isSubmitting}>
-            {isSubmitting ? 'Saving...' : 'Save Roles'}
+            {isSubmitting ? tc('saving') : t('saveRoles')}
           </Button>
         </DialogFooter>
       </DialogContent>

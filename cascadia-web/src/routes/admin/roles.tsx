@@ -3,7 +3,9 @@
 
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Shield, Users } from 'lucide-react'
+import { adminRoles_i18n_namespace } from './roles.i18n'
 import { useResourceEnabled } from '@/hooks/useFeatureModules'
 import { Card } from '@/components/ui/Card'
 import { Badge } from '@/components/ui/Badge'
@@ -16,6 +18,7 @@ export const Route = createFileRoute('/admin/roles')({
 })
 
 function RolesPage() {
+  const { t } = useTranslation(adminRoles_i18n_namespace)
   const resourceEnabled = useResourceEnabled()
   const { data: roles = [], isPending, error } = useQuery(roleListQuery())
 
@@ -24,9 +27,11 @@ function RolesPage() {
       <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Shield size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Role Management</h1>
+          <h1 className="text-xl font-semibold text-fg">
+            {t('roleManagement')}
+          </h1>
         </div>
-        <p className="text-fg-muted">Loading roles...</p>
+        <p className="text-fg-muted">{t('loadingRoles')}</p>
       </div>
     )
   }
@@ -36,7 +41,9 @@ function RolesPage() {
       <div className="min-h-screen bg-canvas p-6">
         <div className="flex items-center gap-2 mb-6">
           <Shield size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Role Management</h1>
+          <h1 className="text-xl font-semibold text-fg">
+            {t('roleManagement')}
+          </h1>
         </div>
         <div className="bg-danger-soft border border-danger-border text-danger-fg px-4 py-3 rounded">
           {error.message}
@@ -50,10 +57,12 @@ function RolesPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-2">
           <Shield size={32} className="text-accent-fg" />
-          <h1 className="text-xl font-semibold text-fg">Role Management</h1>
+          <h1 className="text-xl font-semibold text-fg">
+            {t('roleManagement')}
+          </h1>
         </div>
         <Badge variant="secondary">
-          {roles.length} {roles.length === 1 ? 'Role' : 'Roles'}
+          {t('roleCount', { count: roles.length })}
         </Badge>
       </div>
 
@@ -64,7 +73,7 @@ function RolesPage() {
               <div>
                 <h3 className="text-xl font-semibold mb-2">{role.name}</h3>
                 <p className="text-sm text-fg-muted">
-                  {role.description || 'No description'}
+                  {role.description || t('noDescription')}
                 </p>
               </div>
               <Users size={20} className="text-fg-muted" />
@@ -73,7 +82,7 @@ function RolesPage() {
             <div className="space-y-3">
               <div>
                 <h4 className="text-sm font-semibold text-fg mb-2">
-                  Permissions:
+                  {t('permissions')}
                 </h4>
                 <div className="space-y-2">
                   {role.permissions ? (
@@ -99,7 +108,7 @@ function RolesPage() {
                       ))
                   ) : (
                     <p className="text-sm text-fg-muted">
-                      No permissions defined
+                      {t('noPermissionsDefined')}
                     </p>
                   )}
                 </div>
@@ -110,27 +119,27 @@ function RolesPage() {
       </div>
 
       <div className="mt-8 p-4 bg-surface-muted border border-border-strong rounded">
-        <h3 className="font-semibold text-fg mb-2">Role Definitions</h3>
+        <h3 className="font-semibold text-fg mb-2">{t('roleDefinitions')}</h3>
         <ul className="text-sm text-fg-secondary space-y-1">
           <li>
-            <strong className="text-fg">Administrator:</strong> Full system
-            access including user and system management
+            <strong className="text-fg">{t('administratorLabel')}</strong>{' '}
+            {t('administratorDescription')}
           </li>
           <li>
-            <strong className="text-fg">Power User:</strong> Can create and edit
-            all item types, manage workflows
+            <strong className="text-fg">{t('powerUserLabel')}</strong>{' '}
+            {t('powerUserDescription')}
           </li>
           <li>
-            <strong className="text-fg">Approver:</strong> Can approve items and
-            change states, limited editing
+            <strong className="text-fg">{t('approverLabel')}</strong>{' '}
+            {t('approverDescription')}
           </li>
           <li>
-            <strong className="text-fg">User:</strong> Can create and edit draft
-            items, view released items
+            <strong className="text-fg">{t('userLabel')}</strong>{' '}
+            {t('userDescription')}
           </li>
           <li>
-            <strong className="text-fg">View Only:</strong> Read-only access to
-            all items
+            <strong className="text-fg">{t('viewOnlyLabel')}</strong>{' '}
+            {t('viewOnlyDescription')}
           </li>
         </ul>
       </div>

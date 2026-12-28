@@ -15,11 +15,13 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useQuery } from '@tanstack/react-query'
 import { AlertCircle, Loader2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { DIALOG_KIND_META } from './dialog-kinds'
 import { DialogActions } from './DialogActions'
 import { DialogDataGrid } from './DialogDataGrid'
 import { DialogForm } from './DialogForm'
 import { DialogGraph } from './DialogGraph'
+import { chatDialog_i18n_namespace } from './ChatDialog.i18n'
 import type {
   ChatDialogDescriptor,
   ChatDialog as ChatDialogRecord,
@@ -34,6 +36,7 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog'
 import { aiDialogQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ChatDialogProps {
   /** The dialog to show, or null for none. */
@@ -42,24 +45,6 @@ interface ChatDialogProps {
   onNavigate: (url: string) => void
   /** Send a message into the conversation as the user. */
   onSendMessage: (message: string) => void
-}
-
-/** One line under the title, for the kinds whose payload has a size. */
-function subtitleOf(dialog: ChatDialogRecord | undefined): string | undefined {
-  if (!dialog) return undefined
-  const rows = (n: number) => `${n.toLocaleString('en-US')} rows`
-  switch (dialog.kind) {
-    case 'data-grid':
-      return dialog.payload.truncated
-        ? `Showing the first ${rows(dialog.payload.rows.length)} of ${dialog.payload.total.toLocaleString('en-US')}`
-        : rows(dialog.payload.rows.length)
-    case 'graph':
-      return dialog.payload.truncated && dialog.payload.total !== undefined
-        ? `Showing ${dialog.payload.nodes.length} of ${dialog.payload.total + 1} items`
-        : `${dialog.payload.nodes.length} items`
-    default:
-      return undefined
-  }
 }
 
 function DialogBody({
@@ -74,6 +59,7 @@ function DialogBody({
   isLoading: boolean
   isError: boolean
 } & Omit<ChatDialogProps, 'descriptor'>) {
+  const { t } = useTranslation(chatDialog_i18n_namespace)
   if (isLoading) {
     return (
       <div className="flex h-full min-h-32 items-center justify-center text-fg-muted">
@@ -85,7 +71,7 @@ function DialogBody({
     return (
       <div className="flex items-center gap-2 rounded-lg bg-danger-soft p-3 text-sm text-danger-fg">
         <AlertCircle className="h-4 w-4 flex-shrink-0" />
-        <span>This dialog could not be loaded. It may have been deleted.</span>
+        <span>{t('loadError')}</span>
       </div>
     )
   }
@@ -130,12 +116,36 @@ export function ChatDialog({
   onNavigate,
   onSendMessage,
 }: ChatDialogProps) {
+  const { t } = useTranslation(chatDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data, isLoading, isError } = useQuery(aiDialogQuery(descriptor?.id))
 
   if (!descriptor) return null
 
   const meta = DIALOG_KIND_META[descriptor.kind]
-  const subtitle = subtitleOf(data)
+  let subtitle: string | undefined
+  if (data) {
+    if (data.kind === 'data-grid') {
+      // TODO: locale formatting (toLocaleString('en-US')) forces a local row-count key; revisit once locale-aware counts are supported.
+      const rows = t('rows', {
+        rows: data.payload.rows.length.toLocaleString('en-US'),
+      })
+      subtitle = data.payload.truncated
+        ? t('showingFirst', {
+            shown: rows,
+            total: data.payload.total.toLocaleString('en-US'),
+          })
+        : rows
+    } else if (data.kind === 'graph') {
+      subtitle =
+        data.payload.truncated && data.payload.total !== undefined
+          ? t('showingItems', {
+              shown: data.payload.nodes.length,
+              total: data.payload.total + 1,
+            })
+          : t('itemsCount', { count: data.payload.nodes.length })
+    }
+  }
   const body = (
     <DialogBody
       dialog={data}
@@ -173,7 +183,7 @@ export function ChatDialog({
               </div>
               <DialogPrimitive.Close className="rounded-sm opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2">
                 <X className="h-4 w-4" />
-                <span className="sr-only">Close</span>
+                <span className="sr-only">{tc('close')}</span>
               </DialogPrimitive.Close>
             </div>
             <div className="min-h-0 flex-1 overflow-hidden p-4">{body}</div>

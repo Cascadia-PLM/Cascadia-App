@@ -12,6 +12,8 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { dialogForm_i18n_namespace } from './DialogForm.i18n'
 import type {
   DialogFormField,
   FormDialogPayload,
@@ -29,6 +31,8 @@ import {
 } from '@/components/ui/Select'
 import { Textarea } from '@/components/ui/Textarea'
 import { designListQuery, programListQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import i18n from '@/i18n/i18n'
 
 interface DialogFormProps {
   title: string
@@ -95,13 +99,20 @@ function formatSubmission(
   values: Record<string, FieldValue>,
   optionsOf: (field: DialogFormField) => Array<Option>,
 ): string {
+  const t = i18n.getFixedT(null, dialogForm_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const lines: Array<string> = []
   const blank: Array<string> = []
 
   for (const field of fields) {
     const value = values[field.name]
     if (field.type === 'checkbox') {
-      lines.push(`- ${field.label}: ${value === true ? 'Yes' : 'No'}`)
+      lines.push(
+        t('line', {
+          label: field.label,
+          value: value === true ? tc('yes') : tc('no'),
+        }),
+      )
       continue
     }
     const text = typeof value === 'string' ? value.trim() : ''
@@ -116,17 +127,19 @@ function formatSubmission(
       const shown =
         option && option.label !== text
           ? field.optionsFrom
-            ? `${option.label} (id: ${text})`
-            : `${option.label} (${text})`
+            ? t('selectOptionWithId', { label: option.label, value: text })
+            : t('selectOption', { label: option.label, value: text })
           : text
-      lines.push(`- ${field.label}: ${shown}`)
+      lines.push(t('line', { label: field.label, value: shown }))
       continue
     }
-    lines.push(`- ${field.label}: ${text}`)
+    lines.push(t('line', { label: field.label, value: text }))
   }
 
-  const parts = [`Submitted form "${title}":`, ...lines]
-  if (blank.length > 0) parts.push(`Left blank: ${blank.join(', ')}`)
+  const parts = [t('submittedForm', { title }), ...lines]
+  if (blank.length > 0) {
+    parts.push(t('leftBlank', { labels: blank.join(', ') }))
+  }
   return parts.join('\n')
 }
 
@@ -136,6 +149,8 @@ export function DialogForm({
   onSubmit,
   onCancel,
 }: DialogFormProps) {
+  const { t } = useTranslation(dialogForm_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [values, setValues] = useState(() => initialValues(payload.fields))
   const [errors, setErrors] = useState<Record<string, string>>({})
   const sources = useOptionSources(payload.fields)
@@ -162,7 +177,7 @@ export function DialogForm({
       if (!field.required || field.type === 'checkbox') continue
       const value = values[field.name]
       if (typeof value !== 'string' || value.trim() === '') {
-        missing[field.name] = `${field.label} is required`
+        missing[field.name] = t('fieldRequired', { label: field.label })
       }
     }
     if (Object.keys(missing).length > 0) {
@@ -190,19 +205,17 @@ export function DialogForm({
         )
       case 'select': {
         const options = optionsOf(field)
+        const selectPlaceholder =
+          sources.loading && field.optionsFrom
+            ? tc('loadingEllipsis')
+            : (field.placeholder ?? tc('select'))
         return (
           <Select
             value={text || undefined}
             onValueChange={(next) => setValue(field.name, next)}
           >
             <SelectTrigger id={inputId} error={Boolean(errors[field.name])}>
-              <SelectValue
-                placeholder={
-                  sources.loading && field.optionsFrom
-                    ? 'Loading…'
-                    : (field.placeholder ?? 'Select…')
-                }
-              />
+              <SelectValue placeholder={selectPlaceholder} />
             </SelectTrigger>
             <SelectContent>
               {options.map((option) => (
@@ -274,9 +287,9 @@ export function DialogForm({
 
       <div className="flex justify-end gap-2 pt-2">
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          {tc('cancel')}
         </Button>
-        <Button type="submit">{payload.submitLabel ?? 'Submit'}</Button>
+        <Button type="submit">{payload.submitLabel ?? tc('submit')}</Button>
       </div>
     </form>
   )

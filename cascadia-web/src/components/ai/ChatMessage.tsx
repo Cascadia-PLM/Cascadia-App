@@ -11,11 +11,13 @@
  */
 
 import { Bot, ExternalLink, Lightbulb, User } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { ConfirmationCard } from './ConfirmationCard'
 import { DIALOG_KIND_META } from './dialogs/dialog-kinds'
 import { extractMessageParts } from './message-parts'
+import { chatMessage_i18n_namespace } from './ChatMessage.i18n'
 import type { ConfirmationResponse } from './ConfirmationCard'
 import type { ConfirmationRequest, MessagePart } from './message-parts'
 import type { UIMessage } from '@tanstack/ai-react'
@@ -50,6 +52,7 @@ export function ChatMessage({
   confirmationsDisabled,
   respondedConfirmations,
 }: ChatMessageProps) {
+  const { t } = useTranslation(chatMessage_i18n_namespace)
   const isUser = role === 'user'
   const isAssistant = role === 'assistant'
 
@@ -237,7 +240,7 @@ export function ChatMessage({
                     call that has been made. */}
                 {(tool.state === 'awaiting-input' ||
                   tool.state === 'input-streaming') && (
-                  <span className="ml-2 text-warning-fg">Running...</span>
+                  <span className="ml-2 text-warning-fg">{t('running')}</span>
                 )}
               </div>
             ))}
@@ -276,7 +279,7 @@ export function ChatMessage({
                   className="text-xs gap-1.5 bg-surface hover:bg-accent-soft border-accent text-accent-fg"
                 >
                   <meta.Icon className="h-3 w-3" />
-                  {offer.dialog.label ?? meta.label}
+                  {offer.dialog.label ?? t(meta.labelKey)}
                 </Button>
               )
             })}
@@ -295,7 +298,7 @@ export function ChatMessage({
                 className="text-xs gap-1.5 bg-surface hover:bg-accent-soft border-accent text-accent-fg"
               >
                 <ExternalLink className="h-3 w-3" />
-                {offer.label || `View ${offer.itemNumber}`}
+                {offer.label || t('viewItem', { itemNumber: offer.itemNumber })}
               </Button>
             ))}
           </div>
@@ -313,7 +316,7 @@ export function ChatMessage({
                 className="gap-2 bg-accent hover:bg-accent-hover text-white"
               >
                 <Lightbulb className="h-4 w-4" />
-                Open Design Workspace
+                {t('openDesignWorkspace')}
               </Button>
             ))}
           </div>

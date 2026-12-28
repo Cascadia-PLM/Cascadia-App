@@ -16,6 +16,7 @@ import {
   TestTube,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   AI_PROVIDERS,
   DEFAULT_MODEL,
@@ -23,6 +24,7 @@ import {
   PROVIDER_LABELS,
   isAiProviderType,
 } from '@cascadia/commons/ai/model-catalog'
+import { adminAi_i18n_namespace } from './ai.i18n'
 import type { AiProviderSettings, AiSettingsEnvVars } from '@/query'
 import type { AiProviderType } from '@cascadia/commons/ai/model-catalog'
 import type { AiSettingsForm } from '@/hooks/useAiSettings'
@@ -48,6 +50,7 @@ import {
 } from '@/components/ui'
 import { aiSettingsQuery } from '@/query'
 import { useAiSettings } from '@/hooks/useAiSettings'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 export const Route = createFileRoute('/admin/ai')({
   component: AISettingsPage,
@@ -76,6 +79,7 @@ function toFormState(record: AiProviderSettings | null): AISettings {
 }
 
 function AISettingsPage() {
+  const { t } = useTranslation(adminAi_i18n_namespace)
   const { data, isPending } = useQuery(aiSettingsQuery())
 
   return (
@@ -84,10 +88,8 @@ function AISettingsPage() {
       <div className="flex items-center gap-3">
         <Bot className="w-5 h-5 text-fg-secondary" />
         <div>
-          <h1 className="text-xl font-semibold text-fg">AI Assistant</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Configure the AI chatbot provider and settings
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{t('title')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('subtitle')}</p>
         </div>
       </div>
 
@@ -95,7 +97,7 @@ function AISettingsPage() {
         <Card>
           <CardContent className="flex items-center justify-center py-12">
             <Loader2 className="w-6 h-6 animate-spin text-fg-subtle mr-2" />
-            <span className="text-fg-secondary">Loading AI settings...</span>
+            <span className="text-fg-secondary">{t('loadingSettings')}</span>
           </CardContent>
         </Card>
       ) : (
@@ -117,6 +119,8 @@ function AIProviderForm({
   initialSettings: AiProviderSettings | null
   envVarsDetected: AiSettingsEnvVars
 }) {
+  const { t } = useTranslation(adminAi_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const aiSettings = useAiSettings()
   const [settings, setSettings] = useState<AISettings>(() =>
     toFormState(initialSettings),
@@ -192,7 +196,7 @@ function AIProviderForm({
               <Sparkles className="w-5 h-5 text-accent-fg mt-0.5" />
               <div>
                 <p className="font-medium text-accent-fg">
-                  Environment variables detected
+                  {t('envVarsDetected')}
                 </p>
                 <p className="text-sm text-accent-fg mt-1">
                   {envVarsDetected.openai && (
@@ -200,7 +204,7 @@ function AIProviderForm({
                       <Badge variant="outline" className="mr-1">
                         OPENAI_API_KEY
                       </Badge>
-                      configured
+                      {t('configured')}
                     </span>
                   )}
                   {envVarsDetected.deepseek && (
@@ -208,7 +212,7 @@ function AIProviderForm({
                       <Badge variant="outline" className="mr-1">
                         DEEPSEEK_API_KEY
                       </Badge>
-                      configured
+                      {t('configured')}
                     </span>
                   )}
                   {envVarsDetected.anthropic && (
@@ -216,13 +220,12 @@ function AIProviderForm({
                       <Badge variant="outline" className="mr-1">
                         ANTHROPIC_API_KEY
                       </Badge>
-                      configured
+                      {t('configured')}
                     </span>
                   )}
                 </p>
                 <p className="text-sm text-accent-fg mt-2">
-                  Database settings will override environment variables when
-                  enabled.
+                  {t('envVarsOverride')}
                 </p>
               </div>
             </div>
@@ -236,16 +239,16 @@ function AIProviderForm({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-fg-secondary" />
-              <CardTitle>AI Assistant Status</CardTitle>
+              <CardTitle>{t('assistantStatus')}</CardTitle>
             </div>
             <div className="flex items-center gap-3">
               <span
                 className={`text-sm ${settings.enabled ? 'text-success-fg' : 'text-fg-muted'}`}
               >
-                {settings.enabled ? 'Enabled' : 'Disabled'}
+                {settings.enabled ? t('enabled') : tc('disabled')}
               </span>
               <Switch
-                aria-label="AI assistant"
+                aria-label={t('assistantAria')}
                 checked={settings.enabled}
                 onCheckedChange={(checked) =>
                   setSettings((prev) => ({ ...prev, enabled: checked }))
@@ -253,9 +256,7 @@ function AIProviderForm({
               />
             </div>
           </div>
-          <CardDescription>
-            Enable or disable the AI chatbot for all users
-          </CardDescription>
+          <CardDescription>{t('assistantToggleDescription')}</CardDescription>
         </CardHeader>
       </Card>
 
@@ -264,16 +265,14 @@ function AIProviderForm({
         <CardHeader>
           <div className="flex items-center gap-2">
             <Bot className="w-5 h-5 text-fg-secondary" />
-            <CardTitle>Provider Configuration</CardTitle>
+            <CardTitle>{t('providerConfig')}</CardTitle>
           </div>
-          <CardDescription>
-            Select your AI provider and configure API credentials
-          </CardDescription>
+          <CardDescription>{t('providerConfigDescription')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Provider Selection */}
           <div className="space-y-2">
-            <Label htmlFor="provider">Provider</Label>
+            <Label htmlFor="provider">{tc('provider')}</Label>
             <Select
               value={settings.provider}
               onValueChange={(value) =>
@@ -281,7 +280,7 @@ function AIProviderForm({
               }
             >
               <SelectTrigger id="provider" className="w-full max-w-md">
-                <SelectValue placeholder="Select a provider" />
+                <SelectValue placeholder={t('selectProvider')} />
               </SelectTrigger>
               <SelectContent>
                 {AI_PROVIDERS.map((key) => (
@@ -296,7 +295,7 @@ function AIProviderForm({
           {/* API Key */}
           {settings.provider !== 'ollama' && (
             <div className="space-y-2">
-              <Label htmlFor="apiKey">API Key</Label>
+              <Label htmlFor="apiKey">{t('apiKey')}</Label>
               <div className="flex gap-2 max-w-md">
                 <div className="relative flex-1">
                   {/* Hidden input to prevent browser autofill from targeting the header search bar */}
@@ -318,7 +317,9 @@ function AIProviderForm({
                     id="apiKey"
                     name="api-key-field"
                     type={showApiKey ? 'text' : 'password'}
-                    placeholder={`Enter your ${PROVIDER_LABELS[settings.provider]} API key`}
+                    placeholder={t('apiKeyPlaceholder', {
+                      provider: PROVIDER_LABELS[settings.provider],
+                    })}
                     value={settings.apiKey}
                     onChange={(e) =>
                       setSettings((prev) => ({
@@ -331,7 +332,7 @@ function AIProviderForm({
                   />
                   <button
                     type="button"
-                    aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                    aria-label={showApiKey ? t('hideApiKey') : t('showApiKey')}
                     onClick={() => setShowApiKey(!showApiKey)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-fg-subtle hover:text-fg-secondary"
                   >
@@ -349,16 +350,14 @@ function AIProviderForm({
                 (settings.provider === 'anthropic' &&
                   envVarsDetected.anthropic)) &&
                 !settings.apiKey && (
-                  <p className="text-sm text-fg-muted">
-                    Leave blank to use environment variable
-                  </p>
+                  <p className="text-sm text-fg-muted">{t('useEnvVarHint')}</p>
                 )}
             </div>
           )}
 
           {/* Model Selection */}
           <div className="space-y-2">
-            <Label htmlFor="model">Model</Label>
+            <Label htmlFor="model">{t('model')}</Label>
             <div className="flex items-center gap-2 max-w-md">
               <Select
                 value={settings.model}
@@ -367,7 +366,7 @@ function AIProviderForm({
                 }
               >
                 <SelectTrigger id="model" className="flex-1">
-                  <SelectValue placeholder="Select a model" />
+                  <SelectValue placeholder={t('selectModel')} />
                 </SelectTrigger>
                 <SelectContent>
                   {modelOptions.map((model) => (
@@ -385,8 +384,8 @@ function AIProviderForm({
                 size="icon"
                 onClick={models.refresh}
                 disabled={models.isFetching}
-                title="Refresh model list from provider"
-                aria-label="Refresh model list from provider"
+                title={t('refreshModels')}
+                aria-label={t('refreshModels')}
               >
                 <RefreshCw
                   className={`w-4 h-4 ${models.isFetching ? 'animate-spin' : ''}`}
@@ -395,10 +394,15 @@ function AIProviderForm({
             </div>
             <p className="text-sm text-fg-secondary">
               {models.isFetching
-                ? 'Loading models…'
+                ? t('loadingModels')
                 : models.isLive
-                  ? `${modelOptions.length} models available from ${models.source}.`
-                  : `Showing the built-in list. ${models.fallbackReason ?? ''}`}
+                  ? t('modelsAvailable', {
+                      count: modelOptions.length,
+                      source: models.source,
+                    })
+                  : t('builtInModels', {
+                      reason: models.fallbackReason ?? '',
+                    })}
             </p>
           </div>
 
@@ -408,8 +412,10 @@ function AIProviderForm({
             settings.provider === 'ollama') && (
             <div className="space-y-2">
               <Label htmlFor="baseURL">
-                Base URL{' '}
-                <span className="text-fg-subtle font-normal">(optional)</span>
+                {t('baseUrl')}{' '}
+                <span className="text-fg-subtle font-normal">
+                  {t('optionalHint')}
+                </span>
               </Label>
               <Input
                 id="baseURL"
@@ -432,10 +438,10 @@ function AIProviderForm({
               />
               <p className="text-sm text-fg-secondary">
                 {settings.provider === 'ollama'
-                  ? 'URL of your local Ollama instance'
+                  ? t('ollamaHelp')
                   : settings.provider === 'deepseek'
-                    ? 'Default is https://api.deepseek.com/v1 — change only for a proxy'
-                    : 'Custom endpoint for OpenAI-compatible APIs (e.g., Azure OpenAI)'}
+                    ? t('deepseekHelp')
+                    : t('openaiCompatibleHelp')}
               </p>
             </div>
           )}
@@ -452,7 +458,7 @@ function AIProviderForm({
               ) : (
                 <TestTube className="w-4 h-4 mr-2" />
               )}
-              {testing ? 'Testing...' : 'Test Connection'}
+              {testing ? t('testing') : t('testConnection')}
             </Button>
             {testStatus === 'success' && (
               <span className="flex items-center gap-1 text-sm text-success-fg">
@@ -478,12 +484,12 @@ function AIProviderForm({
           ) : (
             <Save className="w-4 h-4 mr-2" />
           )}
-          {saving ? 'Saving...' : 'Save Configuration'}
+          {saving ? tc('saving') : t('saveConfiguration')}
         </Button>
         {saveStatus === 'success' && (
           <span className="flex items-center gap-1 text-sm text-success-fg">
             <CheckCircle className="w-4 h-4" />
-            Settings saved successfully!
+            {t('settingsSaved')}
           </span>
         )}
         {saveStatus === 'error' && (

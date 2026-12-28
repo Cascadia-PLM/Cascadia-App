@@ -13,9 +13,12 @@
 
 import { dialogDescriptorOf } from '@cascadia/commons/ai/dialogs'
 import { isConfirmationResult } from './ConfirmationCard'
+import { messageParts_i18n_namespace } from './message-parts.i18n'
 import type { ConfirmationDetails } from './ConfirmationCard'
 import type { ChatDialogDescriptor } from '@cascadia/commons/ai/dialogs'
 import type { UIMessage } from '@tanstack/ai-react'
+import i18n from '@/i18n/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * A part of a chat message, as TanStack AI's `useChat` hands it over. Taken
@@ -93,6 +96,8 @@ function parseJson(text: string): unknown {
 export function extractMessageParts(
   parts: Array<MessagePart>,
 ): ExtractedMessage {
+  const t = i18n.getFixedT(null, messageParts_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
   const textContent = parts
     .filter((part): part is TextPart => part.type === 'text')
     .map((part) => part.content)
@@ -130,7 +135,7 @@ export function extractMessageParts(
         | undefined
       if (offer?.navigationUrl && offer.displayed) {
         navigationOffers.push({
-          itemNumber: args?.itemNumber || 'Item',
+          itemNumber: args?.itemNumber || tc('item'),
           itemName: args?.itemName ?? null,
           label: args?.label,
           navigationUrl: offer.navigationUrl,
@@ -159,7 +164,7 @@ export function extractMessageParts(
         toolCallId: part.toolCallId,
         toolName: toolCall.name,
         toolArgs: toolCall.arguments,
-        message: result.confirmationMessage || 'Please confirm this operation.',
+        message: result.confirmationMessage || t('defaultConfirmationMessage'),
         details: result.confirmationDetails,
         confirmationToken: result.confirmationToken,
       })

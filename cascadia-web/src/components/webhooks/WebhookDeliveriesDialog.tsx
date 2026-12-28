@@ -2,7 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQueries } from '@tanstack/react-query'
+import { webhookDeliveriesDialog_i18n_namespace } from './WebhookDeliveriesDialog.i18n'
 import type { WebhookDelivery, WebhookSubscription } from '@/query'
 import { Badge, Button, LoadingSpinner } from '@/components/ui'
 import {
@@ -22,6 +24,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/Table'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface WebhookDeliveriesDialogProps {
   subscription: WebhookSubscription | null
@@ -42,16 +45,27 @@ const STATUS_VARIANTS: Record<
 }
 
 function StatusBadge({ delivery }: { delivery: WebhookDelivery }) {
+  const { t } = useTranslation(webhookDeliveriesDialog_i18n_namespace)
   const variant = STATUS_VARIANTS[delivery.status] ?? 'secondary'
   const title =
     delivery.status === 'dead'
-      ? 'Exhausted its attempts. The event was never delivered, and the log row is the record of that.'
+      ? t('deadTitle')
       : delivery.status === 'expired'
-        ? 'Dropped rather than sent: older than the maximum pending age when the pump reached it, or still queued when the subscription was deleted.'
+        ? t('expiredTitle')
         : undefined
+  const statusLabel =
+    delivery.status === 'delivered'
+      ? t('delivered')
+      : delivery.status === 'pending'
+        ? t('pending')
+        : delivery.status === 'dead'
+          ? t('dead')
+          : delivery.status === 'expired'
+            ? t('expired')
+            : delivery.status
   return (
     <Badge variant={variant} title={title}>
-      {delivery.status}
+      {statusLabel}
     </Badge>
   )
 }
@@ -72,6 +86,8 @@ export function WebhookDeliveriesDialog({
   subscription,
   onClose,
 }: WebhookDeliveriesDialogProps) {
+  const { t } = useTranslation(webhookDeliveriesDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // The cursor of every older page asked for. The call site keys this dialog on
   // the subscription, so opening another row starts from its newest page.
   const [cursors, setCursors] = useState<Array<number>>([])
@@ -108,12 +124,10 @@ export function WebhookDeliveriesDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent className="max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Delivery log — {subscription?.name}</DialogTitle>
-          <DialogDescription>
-            Newest first. Deliveries go out in event order within a
-            subscription, so a failure holds the line until it succeeds or runs
-            out of attempts.
-          </DialogDescription>
+          <DialogTitle>
+            {t('title', { name: subscription?.name ?? '' })}
+          </DialogTitle>
+          <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
 
         {newest?.isPending !== false ? (
@@ -122,19 +136,19 @@ export function WebhookDeliveriesDialog({
           </div>
         ) : deliveries.length === 0 ? (
           <p className="p-6 text-center text-sm text-fg-muted">
-            Nothing delivered yet.
+            {t('nothingDelivered')}
           </p>
         ) : (
           <div className="max-h-[28rem] overflow-auto rounded border border-border-strong">
             <Table scrollContainer={false}>
               <TableHeader className="sticky top-0">
                 <TableRow>
-                  <TableHead>Seq</TableHead>
-                  <TableHead>Event</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Attempts</TableHead>
-                  <TableHead>Response</TableHead>
-                  <TableHead>When</TableHead>
+                  <TableHead>{t('seq')}</TableHead>
+                  <TableHead>{t('event')}</TableHead>
+                  <TableHead>{tc('status')}</TableHead>
+                  <TableHead>{tc('attempts')}</TableHead>
+                  <TableHead>{t('response')}</TableHead>
+                  <TableHead>{tc('when')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -174,8 +188,8 @@ export function WebhookDeliveriesDialog({
           <div className="flex items-center justify-between gap-4">
             <p className="text-xs text-fg-muted">
               {nextBeforeSeq !== null
-                ? `Showing the newest ${deliveries.length} deliveries.`
-                : 'That is every delivery still on record. Settled deliveries are pruned once they pass the retention period.'}
+                ? t('showingNewest', { count: deliveries.length })
+                : t('allOnRecord')}
             </p>
             {nextBeforeSeq !== null && (
               <Button
@@ -186,7 +200,7 @@ export function WebhookDeliveriesDialog({
                   setCursors((current) => [...current, nextBeforeSeq])
                 }
               >
-                {loadingOlder ? 'Loading…' : 'Load older deliveries'}
+                {loadingOlder ? tc('loadingEllipsis') : t('loadOlder')}
               </Button>
             )}
           </div>
@@ -194,7 +208,7 @@ export function WebhookDeliveriesDialog({
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>
-            Close
+            {tc('close')}
           </Button>
         </DialogFooter>
       </DialogContent>

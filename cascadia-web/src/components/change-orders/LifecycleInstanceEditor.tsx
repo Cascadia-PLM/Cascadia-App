@@ -16,6 +16,8 @@ import {
 import '@xyflow/react/dist/style.css'
 import dagre from 'dagre'
 import { LayoutGrid, Loader2, Plus, Save } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { lifecycleInstanceEditor_i18n_namespace } from './LifecycleInstanceEditor.i18n'
 import { InstanceStatePropertiesPanel } from './InstanceStatePropertiesPanel'
 import { InstanceTransitionPropertiesPanel } from './InstanceTransitionPropertiesPanel'
 import type { Connection, Edge, Node, OnConnect } from '@xyflow/react'
@@ -104,6 +106,7 @@ function WorkflowInstanceEditorInner({
   canEdit,
   onStructureChange,
 }: LifecycleInstanceEditorProps) {
+  const { t } = useTranslation(lifecycleInstanceEditor_i18n_namespace)
   const { theme } = useTheme()
   // Convert states/transitions to React Flow nodes/edges
   const initialNodes = useMemo((): Array<StateNodeType> => {
@@ -206,7 +209,7 @@ function WorkflowInstanceEditorInner({
 
       const newTransition: InstanceTransition = {
         id: `transition-${Date.now()}`,
-        name: 'New Transition',
+        name: t('newTransition'),
         fromStateId: params.source,
         toStateId: params.target,
       }
@@ -237,7 +240,7 @@ function WorkflowInstanceEditorInner({
 
     const newState: InstanceState = {
       id: `state-${Date.now()}`,
-      name: 'New State',
+      name: t('newState'),
       color: 'blue',
       isInitial: false,
       isFinal: false,
@@ -373,17 +376,17 @@ function WorkflowInstanceEditorInner({
       )
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Failed to save')
+        throw await apiErrorFromResponse(response, t('failedSave'))
       }
 
       setHasChanges(false)
       onStructureChange?.()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save')
+      setError(err instanceof Error ? err.message : t('failedSave'))
     } finally {
       setIsSaving(false)
     }
-  }, [nodes, edges, changeOrderId, onStructureChange])
+  }, [nodes, edges, changeOrderId, onStructureChange, t])
 
   // Update node/edge data with callbacks
   const nodesWithCallbacks = useMemo(() => {
@@ -454,7 +457,7 @@ function WorkflowInstanceEditorInner({
                 onClick={addState}
               >
                 <Plus className="h-4 w-4 mr-1" />
-                Add State
+                {t('addState')}
               </Button>
               <Button
                 type="button"
@@ -463,7 +466,7 @@ function WorkflowInstanceEditorInner({
                 onClick={autoLayout}
               >
                 <LayoutGrid className="h-4 w-4 mr-1" />
-                Auto Layout
+                {t('autoLayout')}
               </Button>
             </>
           )}
@@ -484,7 +487,7 @@ function WorkflowInstanceEditorInner({
               ) : (
                 <Save className="h-4 w-4 mr-1" />
               )}
-              Save Changes
+              {t('saveChanges')}
             </Button>
           )}
           {error && (

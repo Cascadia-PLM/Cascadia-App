@@ -3,6 +3,8 @@
 
 import { useState } from 'react'
 import { Check, Loader2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { approvalDialog_i18n_namespace } from './ApprovalDialog.i18n'
 import type { CanApproveResult } from '@cascadia/commons/lifecycles/types'
 import {
   Button,
@@ -20,6 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { useApprovalFormSlots } from '@/lifecycles/approval-form-registry'
 
@@ -43,6 +46,8 @@ export function ApprovalDialog({
   onApprovalSubmitted,
   changeOrderNumber,
 }: ApprovalDialogProps) {
+  const { t } = useTranslation(approvalDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
   const [submitting, setSubmitting] = useState(false)
   const [selectedRoleId, setSelectedRoleId] = useState<string | undefined>(
@@ -86,8 +91,8 @@ export function ApprovalDialog({
       })
 
       showSuccess(
-        vote === 'approved' ? 'Approval submitted' : 'Rejection submitted',
-        `Your ${vote === 'approved' ? 'approval' : 'rejection'} has been recorded`,
+        vote === 'approved' ? t('approvalSubmitted') : t('rejectionSubmitted'),
+        vote === 'approved' ? t('approvalRecorded') : t('rejectionRecorded'),
       )
       onApprovalSubmitted()
       onOpenChange(false)
@@ -98,7 +103,7 @@ export function ApprovalDialog({
       setSelectedRoleId(undefined)
       setComments('')
     } catch (error) {
-      handleError(error, { title: 'Failed to submit approval' })
+      handleError(error, { title: t('submitFailed') })
     } finally {
       setSubmitting(false)
     }
@@ -108,33 +113,31 @@ export function ApprovalDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Submit Approval</DialogTitle>
-          <DialogDescription>
-            Review and submit your approval decision for this workflow state.
-          </DialogDescription>
+          <DialogTitle>{t('submitApproval')}</DialogTitle>
+          <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
           {/* Approval Identity Selection */}
           {hasMultipleOptions && (
             <div className="space-y-2">
-              <Label>Approve as</Label>
+              <Label>{t('approveAs')}</Label>
               <Select
                 value={selectedRoleId || 'self'}
                 onValueChange={(value) =>
                   setSelectedRoleId(value === 'self' ? undefined : value)
                 }
               >
-                <SelectTrigger aria-label="Approve as">
-                  <SelectValue placeholder="Select how to approve" />
+                <SelectTrigger aria-label={t('approveAs')}>
+                  <SelectValue placeholder={t('selectHowApprove')} />
                 </SelectTrigger>
                 <SelectContent>
                   {canApproveAsUser && (
-                    <SelectItem value="self">Yourself</SelectItem>
+                    <SelectItem value="self">{t('yourself')}</SelectItem>
                   )}
                   {canApproveAsRoles.map((role) => (
                     <SelectItem key={role.id} value={role.id}>
-                      {role.name} (Role)
+                      {t('roleSuffix', { name: role.name })}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -146,11 +149,11 @@ export function ApprovalDialog({
           {!hasMultipleOptions && (
             <div className="p-3 bg-surface-muted rounded-md">
               <p className="text-sm text-fg-secondary">
-                Approving as:{' '}
+                {t('approvingAs')}{' '}
                 <span className="font-medium text-fg">
                   {canApproveAsUser
-                    ? 'Yourself'
-                    : canApproveAsRoles[0]?.name || 'Unknown'}
+                    ? t('yourself')
+                    : canApproveAsRoles[0]?.name || tc('unknown')}
                 </span>
               </p>
             </div>
@@ -158,12 +161,12 @@ export function ApprovalDialog({
 
           {/* Comments */}
           <div className="space-y-2">
-            <Label htmlFor="comments">Comments (optional)</Label>
+            <Label htmlFor="comments">{t('commentsOptional')}</Label>
             <textarea
               id="comments"
               value={comments}
               onChange={(e) => setComments(e.target.value)}
-              placeholder="Add any notes about your decision..."
+              placeholder={t('commentsPlaceholder')}
               className="w-full h-24 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
             />
           </div>
@@ -178,7 +181,7 @@ export function ApprovalDialog({
             onClick={() => onOpenChange(false)}
             disabled={submitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             type="button"
@@ -191,7 +194,7 @@ export function ApprovalDialog({
             ) : (
               <>
                 <X className="h-4 w-4 mr-2" />
-                Reject
+                {t('reject')}
               </>
             )}
           </Button>
@@ -205,7 +208,7 @@ export function ApprovalDialog({
             ) : (
               <>
                 <Check className="h-4 w-4 mr-2" />
-                Approve
+                {t('approve')}
               </>
             )}
           </Button>

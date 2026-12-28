@@ -18,8 +18,10 @@ import {
   X,
 } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import { MergeConflictDialog } from './MergeConflictDialog'
 import { formatConflictName } from './conflict-name'
+import { conflictsList_i18n_namespace } from './ConflictsList.i18n'
 import type {
   ExtendedMergeConflict,
   ResolvedConflict,
@@ -38,6 +40,7 @@ import {
   CardTitle,
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { useAlertDialog } from '@/hooks/useAlertDialog'
 import { useInvalidateResources, useResourceMutation } from '@/query/hooks'
 import { changeOrderConflictsQuery } from '@/query/options/change-orders'
@@ -73,9 +76,12 @@ interface ConflictsListProps {
 }
 
 // Helper to format values for display
-function formatValue(value: unknown): string {
-  if (value === null || value === undefined) return '(empty)'
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
+function formatValue(
+  value: unknown,
+  labels: { empty: string; yes: string; no: string },
+): string {
+  if (value === null || value === undefined) return labels.empty
+  if (typeof value === 'boolean') return value ? labels.yes : labels.no
   if (typeof value === 'object') return JSON.stringify(value)
   return String(value)
 }
@@ -104,6 +110,13 @@ function FieldConflictsTable({
 }: {
   conflicts: Array<FieldConflict>
 }) {
+  const { t } = useTranslation(conflictsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const valueLabels = {
+    empty: t('emptyValue'),
+    yes: tc('yes'),
+    no: tc('no'),
+  }
   if (conflicts.length === 0) return null
 
   return (
@@ -111,10 +124,10 @@ function FieldConflictsTable({
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Field</TableHead>
-            <TableHead>Base</TableHead>
-            <TableHead>Ours</TableHead>
-            <TableHead>Theirs</TableHead>
+            <TableHead>{t('field')}</TableHead>
+            <TableHead>{t('base')}</TableHead>
+            <TableHead>{t('ours')}</TableHead>
+            <TableHead>{t('theirs')}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -124,13 +137,13 @@ function FieldConflictsTable({
                 {formatConflictName(fc.fieldPath || fc.fieldName)}
               </TableCell>
               <TableCell className="text-fg-muted">
-                {formatValue(fc.baseValue)}
+                {formatValue(fc.baseValue, valueLabels)}
               </TableCell>
               <TableCell className="text-accent-fg">
-                {formatValue(fc.ourValue)}
+                {formatValue(fc.ourValue, valueLabels)}
               </TableCell>
               <TableCell className="text-warning-fg">
-                {formatValue(fc.theirValue)}
+                {formatValue(fc.theirValue, valueLabels)}
               </TableCell>
             </TableRow>
           ))}
@@ -150,6 +163,8 @@ function ConflictCard({
   ecoId: string
   onResolve?: () => void
 }) {
+  const { t } = useTranslation(conflictsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Determine if reviewed and valid upfront for initial collapse state
   const isReviewedAndValid = conflict.isReviewed && !conflict.needsReReview
 
@@ -180,9 +195,9 @@ function ConflictCard({
       onResolve?.()
     } catch (error) {
       alert({
-        title: 'Could Not Pull Changes',
+        title: t('couldNotPull'),
         description:
-          error instanceof Error ? error.message : 'Please try again.',
+          error instanceof Error ? error.message : t('pleaseTryAgain'),
       })
     } finally {
       setResolving(false)
@@ -267,7 +282,7 @@ function ConflictCard({
             </Badge>
             {conflict.severity === 'error' && (
               <Badge variant="outline" className="border-danger text-danger-fg">
-                Blocking
+                {t('blocking')}
               </Badge>
             )}
             {/* Review status badges */}
@@ -277,7 +292,7 @@ function ConflictCard({
                 className="border-success text-success-fg"
               >
                 <CheckCircle2 className="h-3 w-3 mr-1" />
-                Reviewed
+                {t('reviewed')}
               </Badge>
             )}
             {conflict.needsReReview && (
@@ -286,7 +301,7 @@ function ConflictCard({
                 className="border-warning text-warning-fg"
               >
                 <RotateCcw className="h-3 w-3 mr-1" />
-                Needs Re-Review
+                {t('needsReReview')}
               </Badge>
             )}
           </div>
@@ -303,16 +318,22 @@ function ConflictCard({
           {conflict.isReviewed && conflict.review && (
             <div className="text-xs text-fg-muted mb-3 space-y-1">
               <p>
-                Reviewed by {conflict.review.reviewerName || 'Unknown'} on{' '}
-                {new Date(conflict.review.reviewedAt).toLocaleDateString()}
+                {t('reviewedBy', {
+                  name: conflict.review.reviewerName || tc('unknown'),
+                  date: new Date(
+                    conflict.review.reviewedAt,
+                  ).toLocaleDateString(),
+                })}
                 {conflict.review.notes && (
                   <span className="italic"> - "{conflict.review.notes}"</span>
                 )}
               </p>
               {conflict.reviewHistory?.slice(1).map((review) => (
                 <p key={review.id} className="opacity-75">
-                  Previously reviewed by {review.reviewerName || 'Unknown'} on{' '}
-                  {new Date(review.reviewedAt).toLocaleDateString()}
+                  {t('previouslyReviewedBy', {
+                    name: review.reviewerName || tc('unknown'),
+                    date: new Date(review.reviewedAt).toLocaleDateString(),
+                  })}
                   {review.notes && (
                     <span className="italic"> - "{review.notes}"</span>
                   )}
@@ -325,25 +346,28 @@ function ConflictCard({
           <div className="grid grid-cols-3 gap-4 text-sm mb-3 bg-surface-muted rounded-lg p-3">
             {conflict.baseRevision && (
               <div>
-                <p className="text-fg-muted text-xs uppercase">Base</p>
-                <p className="font-medium">Rev {conflict.baseRevision}</p>
+                <p className="text-fg-muted text-xs uppercase">{t('base')}</p>
+                <p className="font-medium">
+                  {tc('revWithValue', { revision: conflict.baseRevision })}
+                </p>
               </div>
             )}
             <div>
               <p className="text-fg-muted text-xs uppercase">
-                Ours ({conflict.ourBranchName})
+                {t('oursBranch', { branch: conflict.ourBranchName })}
               </p>
               <p className="font-medium text-accent-fg">
-                Rev {conflict.ourRevision}
+                {tc('revWithValue', { revision: conflict.ourRevision })}
               </p>
             </div>
             {conflict.theirRevision && (
               <div>
                 <p className="text-fg-muted text-xs uppercase">
-                  Theirs ({conflict.theirBranchName})
+                  {/* A theirs revision always belongs to main or another ECO, both of which name the branch. */}
+                  {t('theirsBranch', { branch: conflict.theirBranchName! })}
                 </p>
                 <p className="font-medium text-warning-fg">
-                  Rev {conflict.theirRevision}
+                  {tc('revWithValue', { revision: conflict.theirRevision })}
                 </p>
               </div>
             )}
@@ -364,8 +388,9 @@ function ConflictCard({
                 ) : (
                   <ChevronDown className="h-4 w-4" />
                 )}
-                {conflict.fieldConflicts.length} field conflict
-                {conflict.fieldConflicts.length !== 1 ? 's' : ''}
+                {t('fieldConflictCount', {
+                  count: conflict.fieldConflicts.length,
+                })}
               </button>
 
               {fieldExpanded && (
@@ -385,7 +410,7 @@ function ConflictCard({
                   disabled={resolving}
                 >
                   <GitMerge className="h-4 w-4 mr-1" />
-                  {resolving ? 'Pulling...' : 'Pull latest changes from Main'}
+                  {resolving ? t('pulling') : t('pullFromMain')}
                 </Button>
               )}
             {conflict.theirEcoNumber && conflict.theirEcoId && (
@@ -395,7 +420,7 @@ function ConflictCard({
               >
                 <Button size="sm" variant="outline">
                   <ExternalLink className="h-4 w-4 mr-1" />
-                  View {conflict.theirEcoNumber}
+                  {t('viewEco', { number: conflict.theirEcoNumber })}
                 </Button>
               </Link>
             )}
@@ -408,7 +433,7 @@ function ConflictCard({
                 disabled={markingReviewed}
               >
                 <Eye className="h-4 w-4 mr-1" />
-                {markingReviewed ? 'Marking...' : 'Mark as Reviewed'}
+                {markingReviewed ? t('marking') : t('markAsReviewed')}
               </Button>
             )}
             {/* Unmark reviewed button */}
@@ -421,7 +446,7 @@ function ConflictCard({
                 className="text-fg-muted hover:text-fg-secondary"
               >
                 <X className="h-4 w-4 mr-1" />
-                {markingReviewed ? 'Removing...' : 'Remove Review'}
+                {markingReviewed ? t('removing') : t('removeReview')}
               </Button>
             )}
           </div>
@@ -431,33 +456,13 @@ function ConflictCard({
   )
 }
 
-// Transform EnrichedItemConflict to ExtendedMergeConflict for the dialog
-function transformToMergeConflict(
-  conflict: EnrichedItemConflict,
-): ExtendedMergeConflict {
-  return {
-    itemId: conflict.itemMasterId, // API expects itemMasterId
-    itemNumber: conflict.itemNumber,
-    reason:
-      conflict.resolutionNotes ||
-      `${conflict.conflictType.replace(/_/g, ' ')} detected`,
-    mainVersion: conflict.theirRevision,
-    branchBase: conflict.baseRevision,
-    conflictType: conflict.conflictType as
-      | 'checkout'
-      | 'concurrent_modification'
-      | 'no_changes'
-      | 'branch_not_found',
-    fieldConflicts: conflict.fieldConflicts,
-    settledBy: conflict.settledBy,
-  }
-}
-
 export function ConflictsList({
   ecoId: changeOrderId,
   ecoNumber: changeOrderNumber,
   onResolve,
 }: ConflictsListProps) {
+  const { t } = useTranslation(conflictsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [dialogOpen, setDialogOpen] = useState(false)
   const { alert } = useAlertDialog()
 
@@ -470,7 +475,29 @@ export function ConflictsList({
   } = useQuery(
     changeOrderConflictsQuery<EnrichedConflictDetectionResult>(changeOrderId),
   )
-  const error = isError ? 'Failed to check for conflicts' : null
+  const error = isError ? t('failedCheckConflicts') : null
+
+  // Transform EnrichedItemConflict to ExtendedMergeConflict for the dialog
+  const transformToMergeConflict = (
+    conflict: EnrichedItemConflict,
+  ): ExtendedMergeConflict => ({
+    itemId: conflict.itemMasterId, // API expects itemMasterId
+    itemNumber: conflict.itemNumber,
+    reason:
+      conflict.resolutionNotes ||
+      t('conflictDetected', {
+        type: conflict.conflictType.replace(/_/g, ' '),
+      }),
+    mainVersion: conflict.theirRevision,
+    branchBase: conflict.baseRevision,
+    conflictType: conflict.conflictType as
+      | 'checkout'
+      | 'concurrent_modification'
+      | 'no_changes'
+      | 'branch_not_found',
+    fieldConflicts: conflict.fieldConflicts,
+    settledBy: conflict.settledBy,
+  })
 
   const handleResolve = async () => {
     await invalidate('change-orders')
@@ -534,7 +561,7 @@ export function ConflictsList({
     return (
       <div className="flex items-center justify-center py-8">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-accent" />
-        <span className="ml-3 text-fg-muted">Checking for conflicts...</span>
+        <span className="ml-3 text-fg-muted">{t('checkingConflicts')}</span>
       </div>
     )
   }
@@ -553,7 +580,7 @@ export function ConflictsList({
             className="mt-3"
             onClick={() => void checkConflicts()}
           >
-            Retry
+            {tc('retry')}
           </Button>
         </CardContent>
       </Card>
@@ -567,9 +594,9 @@ export function ConflictsList({
           <div className="flex items-center gap-3 text-success-fg">
             <Info className="h-6 w-6" />
             <div>
-              <p className="font-medium">No conflicts detected</p>
+              <p className="font-medium">{t('noConflicts')}</p>
               <p className="text-sm text-success-fg/80">
-                This ECO is ready to be released.
+                {t('readyToRelease')}
               </p>
             </div>
           </div>
@@ -597,23 +624,23 @@ export function ConflictsList({
             )}
             <div className="flex-1">
               <p className="font-medium">
-                {result.summary.total} conflict
-                {result.summary.total !== 1 ? 's' : ''} detected
+                {t('conflictCount', { count: result.summary.total })}
               </p>
               <p className="text-sm text-fg-secondary">
                 {result.summary.errors > 0 &&
-                  `${result.summary.errors} blocking`}
+                  t('blockingCount', { count: result.summary.errors })}
                 {result.summary.errors > 0 &&
                   result.summary.warnings > 0 &&
                   ', '}
                 {result.summary.warnings > 0 && (
                   <>
-                    {result.summary.warnings} warning
-                    {result.summary.warnings !== 1 ? 's' : ''}
+                    {t('warningCount', { count: result.summary.warnings })}
                     {result.summary.reviewedWarnings > 0 && (
                       <span className="text-success-fg">
                         {' '}
-                        ({result.summary.reviewedWarnings} reviewed)
+                        {t('reviewedCount', {
+                          count: result.summary.reviewedWarnings,
+                        })}
                       </span>
                     )}
                   </>
@@ -626,7 +653,7 @@ export function ConflictsList({
                 size="sm"
                 onClick={() => setDialogOpen(true)}
               >
-                Resolve before releasing
+                {t('resolveBeforeReleasing')}
               </Button>
             )}
           </div>
@@ -662,7 +689,7 @@ export function ConflictsList({
           size="sm"
           onClick={() => void checkConflicts()}
         >
-          Refresh
+          {tc('refresh')}
         </Button>
       </div>
 
@@ -671,7 +698,7 @@ export function ConflictsList({
         <MergeConflictDialog
           onClose={() => setDialogOpen(false)}
           conflicts={blockingConflicts.map(transformToMergeConflict)}
-          changeOrderNumber={changeOrderNumber || 'this change order'}
+          changeOrderNumber={changeOrderNumber || t('thisChangeOrder')}
           onResolve={resolveConflicts.mutate}
           isResolving={resolveConflicts.isPending}
         />

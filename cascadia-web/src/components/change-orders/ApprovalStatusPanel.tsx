@@ -13,7 +13,9 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { ApprovalDialog } from './ApprovalDialog'
+import { approvalStatusPanel_i18n_namespace } from './ApprovalStatusPanel.i18n'
 import type {
   ApprovalStatus,
   CanApproveResult,
@@ -42,6 +44,7 @@ export function ApprovalStatusPanel({
   changeOrderId,
   changeOrderNumber,
 }: ApprovalStatusPanelProps) {
+  const { t } = useTranslation(approvalStatusPanel_i18n_namespace)
   const invalidate = useInvalidateResources()
   const { data, isLoading } = useQuery(changeOrderApprovalsQuery(changeOrderId))
   // `null` means untouched, so the current state stays open by default.
@@ -81,7 +84,7 @@ export function ApprovalStatusPanel({
         <CardContent className="py-8">
           <div className="flex items-center justify-center gap-2">
             <Loader2 className="h-5 w-5 animate-spin text-fg-subtle" />
-            <span className="text-fg-muted">Loading approvals...</span>
+            <span className="text-fg-muted">{t('loadingApprovals')}</span>
           </div>
         </CardContent>
       </Card>
@@ -92,9 +95,7 @@ export function ApprovalStatusPanel({
     return (
       <Card>
         <CardContent className="py-8">
-          <p className="text-center text-fg-muted">
-            No approval information available
-          </p>
+          <p className="text-center text-fg-muted">{t('noApprovalInfo')}</p>
         </CardContent>
       </Card>
     )
@@ -112,15 +113,13 @@ export function ApprovalStatusPanel({
     <>
       <Card>
         <CardHeader>
-          <CardTitle>Approvals</CardTitle>
-          <CardDescription>
-            Review and submit approvals for each workflow state
-          </CardDescription>
+          <CardTitle>{t('approvals')}</CardTitle>
+          <CardDescription>{t('description')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {states.length === 0 ? (
             <p className="text-sm text-fg-muted italic">
-              No approval requirements configured for this workflow
+              {t('noRequirements')}
             </p>
           ) : (
             states.map((state, index) => {
@@ -189,6 +188,8 @@ function StateApprovalSection({
   onToggle,
   onApprove,
 }: StateApprovalSectionProps) {
+  const { t } = useTranslation(approvalStatusPanel_i18n_namespace)
+
   return (
     <Collapsible open={isExpanded} onOpenChange={onToggle}>
       <div
@@ -211,24 +212,27 @@ function StateApprovalSection({
               <span className="font-medium text-fg">{state.stateName}</span>
               {isCurrentState && (
                 <Badge variant="default" className="text-xs">
-                  Current
+                  {tc('current')}
                 </Badge>
               )}
               {isCompleted && (
                 <Badge variant="success" className="text-xs">
-                  Completed
+                  {t('completed')}
                 </Badge>
               )}
               {isUpcoming && (
                 <Badge variant="secondary" className="text-xs">
-                  Upcoming
+                  {t('upcoming')}
                 </Badge>
               )}
             </div>
             <div className="flex items-center gap-2">
               {hasApprovers && (
                 <span className="text-sm text-fg-muted">
-                  {state.approvedCount}/{state.requiredCount} required
+                  {t('requiredProgress', {
+                    approved: state.approvedCount,
+                    required: state.requiredCount,
+                  })}
                 </span>
               )}
               {state.isComplete && hasApprovers && (
@@ -242,7 +246,7 @@ function StateApprovalSection({
           <div className="px-4 pb-4 pt-1 space-y-3">
             {!hasApprovers ? (
               <p className="text-sm text-fg-muted italic">
-                No approvers configured for this state
+                {t('noApproversConfigured')}
               </p>
             ) : (
               <>
@@ -250,7 +254,7 @@ function StateApprovalSection({
                 {state.requiredApprovers.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="text-xs font-medium text-fg-muted uppercase tracking-wide">
-                      Required Approvals
+                      {t('requiredApprovals')}
                     </h4>
                     {state.requiredApprovers.map((approver, idx) => (
                       <ApproverRow key={idx} approver={approver} />
@@ -262,7 +266,7 @@ function StateApprovalSection({
                 {state.optionalApprovers.length > 0 && (
                   <div className="space-y-2">
                     <h4 className="text-xs font-medium text-fg-muted uppercase tracking-wide">
-                      Optional Approvals
+                      {t('optionalApprovals')}
                     </h4>
                     {state.optionalApprovers.map((approver, idx) => (
                       <ApproverRow key={idx} approver={approver} />
@@ -275,7 +279,7 @@ function StateApprovalSection({
                   <div className="pt-2 border-t border-border-strong">
                     <Button size="sm" onClick={onApprove}>
                       <Check className="h-4 w-4 mr-2" />
-                      Submit Approval
+                      {t('submitApproval')}
                     </Button>
                   </div>
                 )}
@@ -284,7 +288,7 @@ function StateApprovalSection({
                 {isCurrentState && canApprove?.alreadyVoted && (
                   <div className="pt-2 border-t border-border-strong">
                     <p className="text-sm text-fg-muted">
-                      You have already voted:{' '}
+                      {t('alreadyVoted')}{' '}
                       <Badge
                         variant={
                           canApprove.existingVote === 'approved'
@@ -292,7 +296,9 @@ function StateApprovalSection({
                             : 'destructive'
                         }
                       >
-                        {canApprove.existingVote}
+                        {canApprove.existingVote === 'approved'
+                          ? t('voteApproved')
+                          : t('voteRejected')}
                       </Badge>
                     </p>
                   </div>
@@ -320,6 +326,7 @@ interface ApproverRowProps {
 }
 
 function ApproverRow({ approver }: ApproverRowProps) {
+  const { t } = useTranslation(approvalStatusPanel_i18n_namespace)
   const hasVoted = approver.vote !== null && approver.vote !== undefined
 
   return (
@@ -353,17 +360,25 @@ function ApproverRow({ approver }: ApproverRowProps) {
             {approver.approverName}
           </span>
           <span className="text-xs text-fg-muted">
-            ({approver.approverType})
+            ({approver.approverType === 'role' ? tc('role') : tc('user')})
           </span>
         </div>
 
         {hasVoted && approver.votedBy && (
           <div className="mt-1 text-xs text-fg-muted">
-            {approver.vote === 'approved' ? 'Approved' : 'Rejected'} by{' '}
-            {approver.votedBy.name}
-            {approver.votedAt && (
-              <> on {new Date(approver.votedAt).toLocaleDateString()}</>
-            )}
+            {approver.vote === 'approved'
+              ? approver.votedAt
+                ? t('votedApproved', {
+                    name: approver.votedBy.name,
+                    date: new Date(approver.votedAt).toLocaleDateString(),
+                  })
+                : t('votedApprovedNoDate', { name: approver.votedBy.name })
+              : approver.votedAt
+                ? t('votedRejected', {
+                    name: approver.votedBy.name,
+                    date: new Date(approver.votedAt).toLocaleDateString(),
+                  })
+                : t('votedRejectedNoDate', { name: approver.votedBy.name })}
           </div>
         )}
 
@@ -373,7 +388,9 @@ function ApproverRow({ approver }: ApproverRowProps) {
           </p>
         )}
 
-        {!hasVoted && <span className="text-xs text-fg-subtle">Pending</span>}
+        {!hasVoted && (
+          <span className="text-xs text-fg-subtle">{t('pending')}</span>
+        )}
       </div>
     </div>
   )

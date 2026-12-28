@@ -23,6 +23,7 @@ import {
   ViewEditStatic,
 } from '@/components/ui'
 import { sortedAttributeEntries } from '@/utils/attribute-order'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * The right-hand column of a part's Details tab: custom attributes, the file
@@ -64,6 +65,7 @@ export function PartDetailSidebar({
   onUploadError: (error: unknown) => void
 }) {
   const { t } = useTranslation(partDetailSidebar_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const branchId = context.type === 'branch' ? context.branchId : undefined
 
   return (
@@ -116,7 +118,7 @@ export function PartDetailSidebar({
       {!isCreateMode && part.id && (
         <Card>
           <CardHeader>
-            <CardTitle>{t('files')}</CardTitle>
+            <CardTitle>{tc('files')}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <FileUploadZone
@@ -146,14 +148,14 @@ export function PartDetailSidebar({
         <Card>
           <CardHeader>
             <CollapsibleTrigger className="hover:opacity-70">
-              <CardTitle>{t('metadata')}</CardTitle>
+              <CardTitle>{tc('metadata')}</CardTitle>
             </CollapsibleTrigger>
           </CardHeader>
           <CollapsibleContent>
             <CardContent>
               <FieldList className="space-y-3">
                 <ViewEditStatic
-                  label={t('created')}
+                  label={tc('created')}
                   value={
                     part.createdAt
                       ? new Date(part.createdAt).toLocaleDateString()
@@ -161,7 +163,7 @@ export function PartDetailSidebar({
                   }
                 />
                 <ViewEditStatic
-                  label={t('lastModified')}
+                  label={tc('lastModified')}
                   value={
                     part.modifiedAt
                       ? new Date(part.modifiedAt).toLocaleDateString()
@@ -171,7 +173,7 @@ export function PartDetailSidebar({
                 {!isCreateMode && (
                   <>
                     <ViewEditStatic
-                      label={t('masterId')}
+                      label={tc('masterId')}
                       value={part.masterId}
                       mono
                     />

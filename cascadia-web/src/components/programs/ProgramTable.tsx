@@ -179,14 +179,14 @@ export function ProgramTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">{t('openMenu')}</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
             <Link to="/programs/$id" params={{ id: program.id }}>
               <Eye className="mr-2 h-4 w-4" />
-              {t('viewDetails')}
+              {tc('viewDetails')}
             </Link>
           </DropdownMenuItem>
           {onEdit && (

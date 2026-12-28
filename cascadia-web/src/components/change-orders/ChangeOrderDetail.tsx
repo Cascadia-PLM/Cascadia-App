@@ -368,9 +368,9 @@ export function ChangeOrderDetail({
 
   // In create mode, only show Overview tab
   const tabs = isCreateMode
-    ? [{ value: 'overview', label: t('overview') }]
+    ? [{ value: 'overview', label: tc('overview') }]
     : [
-        { value: 'overview', label: t('overview') },
+        { value: 'overview', label: tc('overview') },
         { value: 'affected-items', label: t('affectedItems') },
         { value: 'conflicts', label: t('conflicts') },
         { value: 'impact', label: t('impact') },
@@ -378,7 +378,7 @@ export function ChangeOrderDetail({
         // The value is the tab's search-param key and stays; the label
         // matches the sidebar (remediation plan, Decision 8).
         { value: 'workflow', label: t('lifecycle') },
-        { value: 'history', label: t('history') },
+        { value: 'history', label: tc('history') },
       ]
 
   return (
@@ -458,7 +458,7 @@ export function ChangeOrderDetail({
                 ? tc('saving')
                 : isCreateMode
                   ? t('createTitle')
-                  : t('saveChanges')}
+                  : tc('saveChanges')}
             </Button>
           </>
         ) : (
@@ -527,7 +527,7 @@ export function ChangeOrderDetail({
                 <>
                   <Card>
                     <CardHeader>
-                      <CardTitle>{t('overview')}</CardTitle>
+                      <CardTitle>{tc('overview')}</CardTitle>
                       <CardDescription>
                         {t('overviewDescription')}
                       </CardDescription>
@@ -771,7 +771,7 @@ export function ChangeOrderDetail({
               {!isCreateMode && currentChangeOrder.id && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>{t('files')}</CardTitle>
+                    <CardTitle>{tc('files')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <FileUploadZone
@@ -860,14 +860,14 @@ export function ChangeOrderDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>{t('metadata')}</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent>
                       <FieldList className="space-y-3">
                         <ViewEditStatic
-                          label={t('created')}
+                          label={tc('created')}
                           value={
                             currentChangeOrder.createdAt
                               ? new Date(
@@ -877,7 +877,7 @@ export function ChangeOrderDetail({
                           }
                         />
                         <ViewEditStatic
-                          label={t('lastModified')}
+                          label={tc('lastModified')}
                           value={
                             currentChangeOrder.modifiedAt
                               ? new Date(
@@ -909,7 +909,7 @@ export function ChangeOrderDetail({
                         {!isCreateMode && (
                           <>
                             <ViewEditStatic
-                              label={t('masterId')}
+                              label={tc('masterId')}
                               value={currentChangeOrder.masterId}
                               mono
                             />

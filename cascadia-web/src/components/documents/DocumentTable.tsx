@@ -4,6 +4,8 @@
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { documentTable_i18n_namespace } from './DocumentTable.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { DataGridColumn, Row } from '@/components/ui'
 import type { ServerDataGridProps } from '@/hooks/useServerDataGrid'
@@ -22,6 +24,7 @@ import {
 } from '@/components/ui/ContextMenu'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface DocumentTableProps {
   documents: Array<Document>
@@ -53,6 +56,8 @@ export function DocumentTable({
   onDelete,
   grid,
 }: DocumentTableProps) {
+  const { t } = useTranslation(documentTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // State filter options and badges come from the Document lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('Document')
@@ -64,11 +69,11 @@ export function DocumentTable({
   const columns: Array<DataGridColumn<Document>> = [
     {
       id: 'itemNumber',
-      header: 'Item Number',
+      header: tc('itemNumber'),
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -84,41 +89,41 @@ export function DocumentTable({
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: tc('rev'),
       accessorKey: 'revision',
       enableSorting: true,
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search...',
+      filterPlaceholder: tc('searchPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'fileName',
-      header: 'File Name',
+      header: tc('fileName'),
       accessorKey: 'fileName',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search files...',
+      filterPlaceholder: t('searchFiles'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'fileSize',
-      header: 'File Size',
+      header: tc('fileSize'),
       accessorKey: 'fileSize',
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       cell: ({ getValue }) => formatFileSize(getValue() as number | undefined),
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('state'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -129,7 +134,7 @@ export function DocumentTable({
     },
     {
       id: 'phase',
-      header: 'Phase',
+      header: tc('phase'),
       enableSorting: false,
       enableFiltering: false,
       meta: { width: '120px' },
@@ -143,7 +148,7 @@ export function DocumentTable({
     },
     {
       id: 'usageCount',
-      header: 'Used In',
+      header: tc('usedIn'),
       accessorKey: 'usageCount',
       enableFiltering: false,
       enableSorting: true,
@@ -154,7 +159,7 @@ export function DocumentTable({
         if (count === 0) return <span className="text-fg-subtle">-</span>
         return (
           <Badge variant="outline" className="text-xs">
-            {count} {count === 1 ? 'design' : 'designs'}
+            {tc('designCount', { count })}
           </Badge>
         )
       },
@@ -171,7 +176,7 @@ export function DocumentTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -179,14 +184,14 @@ export function DocumentTable({
             <DropdownMenuItem asChild>
               <Link to="/documents/$id" params={{ id: document.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                View details
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(document)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -197,7 +202,7 @@ export function DocumentTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -217,7 +222,7 @@ export function DocumentTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(document)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onDelete && (
@@ -228,14 +233,14 @@ export function DocumentTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
         </>
       )
     },
-    [onEdit, onDelete],
+    [onEdit, onDelete, t, tc],
   )
 
   const getRowUrl = useCallback((row: Document) => {
@@ -253,8 +258,8 @@ export function DocumentTable({
       enableContextMenu
       getRowUrl={getRowUrl}
       renderContextMenuItems={renderContextMenuItems}
-      emptyMessage="No documents found"
-      emptyDescription="Create your first document to get started"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="documents"
       {...grid}
     />

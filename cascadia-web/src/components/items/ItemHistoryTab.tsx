@@ -240,7 +240,7 @@ function FieldChangesList({
     core: t('coreFields'),
     type: t('typeSpecificFields'),
     attribute: t('customAttributes'),
-    relationship: t('relationships'),
+    relationship: tc('relationships'),
     source: t('sourceFiles'),
   }
 
@@ -507,7 +507,7 @@ export function ItemHistoryTab({
                                 <div className="mt-2 flex items-center gap-2 px-2.5 py-1.5 rounded-md bg-warning-soft border border-warning-border text-sm">
                                   <ArrowUpCircle className="h-4 w-4 text-warning-fg shrink-0" />
                                   <span className="text-warning-fg">
-                                    {t('phase', {
+                                    {t('phaseTransition', {
                                       from: oldPhase.name,
                                       to: newPhase.name,
                                     })}

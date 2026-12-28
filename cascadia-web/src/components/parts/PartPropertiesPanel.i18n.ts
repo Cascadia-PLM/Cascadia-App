@@ -16,8 +16,6 @@ const messages = {
     cost: 'Cost',
     leadTime: 'Lead time',
     days: '{{count}} days',
-    created: 'Created',
-    lastModified: 'Last modified',
   },
   'zh-CN': {
     notTracked: '不追踪',
@@ -31,8 +29,6 @@ const messages = {
     cost: '成本',
     leadTime: '提前期',
     days: '{{count}} 天',
-    created: '创建时间',
-    lastModified: '最后修改',
   },
 } as const
 

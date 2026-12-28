@@ -44,10 +44,10 @@ export function ChangeOrderPropertiesPanel({
         <Property label={tc('riskLevel')}>
           {titleCase(changeOrder.riskLevel)}
         </Property>
-        <Property label={t('created')}>
+        <Property label={tc('created')}>
           {formatDate(changeOrder.createdAt)}
         </Property>
-        <Property label={t('lastModified')}>
+        <Property label={tc('lastModified')}>
           {formatDate(changeOrder.modifiedAt)}
         </Property>
         <Property label={t('submissionDate')}>

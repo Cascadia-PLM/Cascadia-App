@@ -699,7 +699,7 @@ export function PartDetail({
                   ? tc('saving')
                   : isCreateMode
                     ? t('createPart')
-                    : t('saveChanges')}
+                    : tc('saveChanges')}
               </Button>
             </>
           ) : (
@@ -824,13 +824,13 @@ export function PartDetail({
           <TabsList>
             <TabsTrigger value="details">{tc('details')}</TabsTrigger>
             {hasGallery && (
-              <TabsTrigger value="gallery">{t('gallery')}</TabsTrigger>
+              <TabsTrigger value="gallery">{tc('gallery')}</TabsTrigger>
             )}
             {hasDrawings && (
               <TabsTrigger value="drawings">{t('drawings')}</TabsTrigger>
             )}
             <TabsTrigger value="relationships">
-              {t('relationships')}
+              {tc('relationships')}
             </TabsTrigger>
             {hasVariants && (
               <TabsTrigger value="variants">{t('variants')}</TabsTrigger>
@@ -845,7 +845,7 @@ export function PartDetail({
                 </TabsTrigger>
               ))}
             {!isCreateMode && (
-              <TabsTrigger value="history">{t('history')}</TabsTrigger>
+              <TabsTrigger value="history">{tc('history')}</TabsTrigger>
             )}
           </TabsList>
 
@@ -862,7 +862,7 @@ export function PartDetail({
                     {/* Overview Card */}
                     <Card>
                       <CardHeader>
-                        <CardTitle>{t('overview')}</CardTitle>
+                        <CardTitle>{tc('overview')}</CardTitle>
                         <CardDescription>
                           {t('overviewDescription')}
                         </CardDescription>
@@ -1010,7 +1010,7 @@ export function PartDetail({
             <TabsContent value="gallery" className="mt-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>{t('gallery')}</CardTitle>
+                  <CardTitle>{tc('gallery')}</CardTitle>
                   <CardDescription>{t('galleryDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>

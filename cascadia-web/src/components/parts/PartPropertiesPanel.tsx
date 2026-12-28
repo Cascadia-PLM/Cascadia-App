@@ -72,8 +72,8 @@ export function PartPropertiesPanel({ part }: { part: Part }) {
             ? t('days', { count: part.leadTimeDays })
             : undefined}
         </Property>
-        <Property label={t('created')}>{formatDate(part.createdAt)}</Property>
-        <Property label={t('lastModified')}>
+        <Property label={tc('created')}>{formatDate(part.createdAt)}</Property>
+        <Property label={tc('lastModified')}>
           {formatDate(part.modifiedAt)}
         </Property>
       </PropertyList>

@@ -178,7 +178,7 @@ function WorkspaceDetailPage() {
         className="w-full"
       >
         <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="overview">{t('overview')}</TabsTrigger>
+          <TabsTrigger value="overview">{tc('overview')}</TabsTrigger>
           <TabsTrigger value="items">{t('items')}</TabsTrigger>
           <TabsTrigger value="commits">
             {t('commits', { count: commits.length })}
@@ -226,7 +226,7 @@ function WorkspaceDetailPage() {
                 </div>
                 <div>
                   <dt className="text-sm font-medium text-fg-muted">
-                    {t('created')}
+                    {tc('created')}
                   </dt>
                   <dd className="mt-1 text-lg text-fg">
                     {new Date(workspace.createdAt).toLocaleDateString()}

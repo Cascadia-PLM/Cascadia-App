@@ -3,7 +3,9 @@
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { documentsList_i18n_namespace } from './index.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { ItemFilters } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
@@ -24,6 +26,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   LifecycleStateChips,
   selectedStateIds,
@@ -97,6 +100,8 @@ export const Route = createFileRoute('/documents/')({
 })
 
 function DocumentsListPage() {
+  const { t } = useTranslation(documentsList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -127,10 +132,10 @@ function DocumentsListPage() {
     if (!document.id) return
 
     confirm({
-      title: 'Delete Document',
-      description: `Are you sure you want to delete ${document.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', { itemNumber: document.itemNumber }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -139,12 +144,12 @@ function DocumentsListPage() {
           })
 
           showSuccess(
-            'Document deleted',
-            `${document.itemNumber} has been deleted`,
+            t('deletedTitle'),
+            t('deletedDescription', { itemNumber: document.itemNumber }),
           )
           await invalidate('documents')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete document' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -169,7 +174,7 @@ function DocumentsListPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Documents"
+        title={t('title')}
         badge={
           selectedDesignId && (
             <Badge variant={getContextBadgeVariant()} className="text-sm">
@@ -195,7 +200,7 @@ function DocumentsListPage() {
             data-testid="create-document-button"
           >
             <Plus className="h-4 w-4 mr-2" />
-            Create Document
+            {t('createDocument')}
           </Button>
         </Link>
       </PageHeader>

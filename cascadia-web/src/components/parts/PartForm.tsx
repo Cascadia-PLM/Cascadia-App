@@ -151,7 +151,7 @@ export function PartForm({
         {/* Branch Selection - Available for new items in both phases */}
         {showBranchSelector && (
           <FormField
-            label={t('targetBranch')}
+            label={tc('targetBranch')}
             required={branchRequired}
             error={
               branchRequired && !selectedBranchId

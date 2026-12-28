@@ -416,7 +416,7 @@ export function RelationshipSection({
     return (
       <Card>
         <CardHeader>
-          <CardTitle>{t('relationships')}</CardTitle>
+          <CardTitle>{tc('relationships')}</CardTitle>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-fg-muted">{t('loading')}</p>
@@ -430,7 +430,7 @@ export function RelationshipSection({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle>{t('relationships')}</CardTitle>
+            <CardTitle>{tc('relationships')}</CardTitle>
             {!readOnly && (
               <Button
                 type="button"

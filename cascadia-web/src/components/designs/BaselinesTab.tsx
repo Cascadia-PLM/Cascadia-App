@@ -106,7 +106,7 @@ export function BaselinesTab({
                 <div className="w-32">{tc('name')}</div>
                 <div className="w-24">{tc('type')}</div>
                 <div className="flex-1">{tc('description')}</div>
-                <div className="w-32">{t('created')}</div>
+                <div className="w-32">{tc('created')}</div>
                 <div className="w-48 text-right">{tc('actions')}</div>
               </div>
 

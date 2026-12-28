@@ -716,7 +716,7 @@ export function ChangeOrderAffectedItemsPanel({
   // Get count statistics
   const totalAffectedItems = affectedItems.length
   const totalDesigns = designs.length
-  const designsLabel = t('designCount', { count: totalDesigns })
+  const designsLabel = tc('designCount', { count: totalDesigns })
   const affectedItemsLabel = t('affectedItemCount', {
     count: totalAffectedItems,
   })

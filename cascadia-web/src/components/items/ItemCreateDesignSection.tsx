@@ -11,6 +11,7 @@ import { DesignPhaseIndicator } from '@/components/versioning/DesignPhaseIndicat
 import { BranchSelector } from '@/components/versioning/BranchSelector'
 import { ViewEditSelect } from '@/components/ui'
 import { createRequiresBranch, designStatusQuery } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ItemCreateDesignSectionProps {
   designs: Array<Design>
@@ -41,6 +42,7 @@ export function ItemCreateDesignSection({
   itemLabel,
 }: ItemCreateDesignSectionProps) {
   const { t } = useTranslation(itemCreateDesignSection_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { data: designStatus = null, isFetching: loadingStatus } = useQuery(
     designStatusQuery(designId ?? '', isCreateMode && Boolean(designId)),
   )
@@ -88,7 +90,7 @@ export function ItemCreateDesignSection({
             id={branchLabelId}
             className="text-sm font-medium text-fg-secondary"
           >
-            {t('targetBranch')}
+            {tc('targetBranch')}
             {branchRequired && (
               <span className="text-danger-fg ml-1" aria-hidden="true">
                 *

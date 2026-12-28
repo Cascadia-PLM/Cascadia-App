@@ -162,7 +162,7 @@ function WorkspacesPage() {
                               {displayName}
                             </div>
                             <div className="text-sm text-fg-muted">
-                              {t('created', {
+                              {t('createdWithDate', {
                                 date: new Date(
                                   workspace.createdAt,
                                 ).toLocaleDateString(),

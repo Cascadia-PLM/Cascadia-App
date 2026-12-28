@@ -10,7 +10,6 @@ const messages = {
     failedSave: 'Failed to save',
     addState: 'Add State',
     autoLayout: 'Auto Layout',
-    saveChanges: 'Save Changes',
   },
   'zh-CN': {
     newTransition: '新转换',
@@ -18,7 +17,6 @@ const messages = {
     failedSave: '保存失败',
     addState: '添加状态',
     autoLayout: '自动布局',
-    saveChanges: '保存更改',
   },
 } as const
 

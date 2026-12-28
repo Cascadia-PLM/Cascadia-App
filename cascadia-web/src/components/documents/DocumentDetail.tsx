@@ -4,6 +4,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import {
   ArrowLeft,
   Edit,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { formatFileSize } from '@cascadia/commons/vault/format-file-size'
+import { documentDetail_i18n_namespace } from './DocumentDetail.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { Design } from '@cascadia/commons/types/design'
 import type { ItemDeleteIntent } from '@/components/items/itemBranchActions'
@@ -79,6 +81,7 @@ import { itemAtContextQuery } from '@/query/options/items'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useReleasedFamily } from '@/hooks/useReleasedFamily'
 import { ItemCreateDesignSection } from '@/components/items/ItemCreateDesignSection'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 // Default empty document for create mode
 const createEmptyDocument = (): Document => ({
@@ -139,6 +142,8 @@ export function DocumentDetail({
   activeTab = 'details',
   onTabChange,
 }: DocumentDetailProps) {
+  const { t } = useTranslation(documentDetail_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const invalidate = useInvalidateResources()
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
@@ -303,7 +308,7 @@ export function DocumentDetail({
           return
         }
       } catch (error) {
-        handleError(error, { title: 'Cannot edit item' })
+        handleError(error, { title: t('cannotEditItem') })
         return
       }
     }
@@ -385,7 +390,7 @@ export function DocumentDetail({
       title: branchActions.deleteTitle,
       description: branchActions.deleteDescription,
       actionLabel: branchActions.deleteButtonLabel,
-      cancelLabel: 'Cancel',
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         await onDelete(branchActions.deleteIntent)
@@ -404,19 +409,19 @@ export function DocumentDetail({
     // button opens the CheckoutDialog and revises onto a branch. What is left
     // is the context itself.
     if (editLock.lockedByOther) {
-      return `Checked out by ${editLock.lockHolderLabel}`
+      return t('checkedOutBy', { user: editLock.lockHolderLabel })
     }
     if (needsCheckout) {
       return undefined
     }
     if (!isEditable) {
       if (context.type === 'tag' || context.type === 'commit') {
-        return 'Cannot edit historical versions'
+        return t('cannotEditHistorical')
       }
       if (context.type === 'main' && editLock.isMainProtected) {
-        return 'This design has released items, so main is protected. Switch to an ECO or workspace branch to edit this item.'
+        return t('mainProtected')
       }
-      return 'Editing not available in this context'
+      return t('editingUnavailable')
     }
     return undefined
   }
@@ -461,6 +466,10 @@ export function DocumentDetail({
     </Button>
   )
 
+  let saveButtonLabel = tc('saveChanges')
+  if (isSubmitting) saveButtonLabel = tc('saving')
+  else if (isCreateMode) saveButtonLabel = t('createDocument')
+
   return (
     <PageContainer>
       <DetailHeader
@@ -469,7 +478,7 @@ export function DocumentDetail({
             <Button
               variant="outline"
               size="icon"
-              aria-label="Back to documents"
+              aria-label={t('backToDocuments')}
             >
               <ArrowLeft className="h-4 w-4" />
             </Button>
@@ -477,8 +486,8 @@ export function DocumentDetail({
         }
         title={
           isCreateMode
-            ? 'Create New Document'
-            : currentDocument.itemNumber || 'New Document'
+            ? t('createNewDocument')
+            : currentDocument.itemNumber || t('newDocument')
         }
         badges={
           <>
@@ -506,16 +515,19 @@ export function DocumentDetail({
               >
                 <Lock className="h-3 w-3 mr-1" />
                 {editLock.heldByMe
-                  ? 'Checked out by you'
-                  : `Checked out by ${editLock.lockHolderLabel}`}
+                  ? t('checkedOutByYou')
+                  : t('checkedOutBy', { user: editLock.lockHolderLabel })}
               </Badge>
             )}
           </>
         }
         summary={
           isCreateMode
-            ? 'Enter the details for the new document'
-            : `Revision ${currentDocument.revision} · ${currentDocument.name || 'Unnamed'}`
+            ? t('createSummary')
+            : t('revisionWithName', {
+                revision: currentDocument.revision,
+                name: currentDocument.name || t('unnamed'),
+              })
         }
       >
         {isEditing ? (
@@ -526,7 +538,7 @@ export function DocumentDetail({
               disabled={isSubmitting}
             >
               <X className="h-4 w-4 mr-2" />
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button
               onClick={handleSave}
@@ -537,11 +549,7 @@ export function DocumentDetail({
               data-testid="document-submit"
             >
               <Save className="h-4 w-4 mr-2" />
-              {isSubmitting
-                ? 'Saving...'
-                : isCreateMode
-                  ? 'Create Document'
-                  : 'Save Changes'}
+              {saveButtonLabel}
             </Button>
           </>
         ) : (
@@ -565,7 +573,7 @@ export function DocumentDetail({
                   <Button
                     variant="outline"
                     size="icon"
-                    aria-label="More actions"
+                    aria-label={tc('moreActions')}
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </Button>
@@ -582,9 +590,9 @@ export function DocumentDetail({
                   {deleteDisabled && (
                     <p className="max-w-56 px-2 pb-1.5 text-xs text-fg-muted">
                       {needsCheckout
-                        ? 'This document is protected on main. Use a change order to remove it.'
+                        ? t('protectedDeleteHint')
                         : (getEditDisabledReason() ??
-                          'Not available in this context')}
+                          t('unavailableInContext'))}
                     </p>
                   )}
                 </DropdownMenuContent>
@@ -609,11 +617,17 @@ export function DocumentDetail({
         className="w-full"
       >
         <TabsList>
-          <TabsTrigger value="details">Details</TabsTrigger>
-          {hasPreview && <TabsTrigger value="preview">Preview</TabsTrigger>}
-          {hasGallery && <TabsTrigger value="gallery">Gallery</TabsTrigger>}
-          <TabsTrigger value="relationships">Relationships</TabsTrigger>
-          {!isCreateMode && <TabsTrigger value="history">History</TabsTrigger>}
+          <TabsTrigger value="details">{tc('details')}</TabsTrigger>
+          {hasPreview && (
+            <TabsTrigger value="preview">{tc('preview')}</TabsTrigger>
+          )}
+          {hasGallery && (
+            <TabsTrigger value="gallery">{tc('gallery')}</TabsTrigger>
+          )}
+          <TabsTrigger value="relationships">{tc('relationships')}</TabsTrigger>
+          {!isCreateMode && (
+            <TabsTrigger value="history">{tc('history')}</TabsTrigger>
+          )}
         </TabsList>
 
         {/* Details Tab */}
@@ -628,15 +642,15 @@ export function DocumentDetail({
                   {/* Overview Card */}
                   <Card>
                     <CardHeader>
-                      <CardTitle>Overview</CardTitle>
+                      <CardTitle>{tc('overview')}</CardTitle>
                       <CardDescription>
-                        General information about this document
+                        {t('overviewDescription')}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <ViewEditText
-                          label="Item Number"
+                          label={tc('itemNumber')}
                           value={
                             isEditing
                               ? document.itemNumber
@@ -649,7 +663,7 @@ export function DocumentDetail({
                           data-testid="document-item-number"
                         />
                         <ViewEditText
-                          label="Revision"
+                          label={tc('revision')}
                           value={
                             isEditing
                               ? document.revision
@@ -659,18 +673,18 @@ export function DocumentDetail({
                           isEditing={false}
                         />
                         <ViewEditText
-                          label="Name"
+                          label={tc('name')}
                           value={
                             isEditing ? document.name : currentDocument.name
                           }
                           onChange={(v) => updateField('name', v)}
                           isEditing={isEditing}
-                          placeholder="Document name"
+                          placeholder={t('documentNamePlaceholder')}
                           required
                           data-testid="document-name"
                         />
                         <ViewEditTextarea
-                          label="Description"
+                          label={tc('description')}
                           value={
                             isEditing
                               ? document.description
@@ -678,7 +692,7 @@ export function DocumentDetail({
                           }
                           onChange={(v) => updateField('description', v)}
                           isEditing={isEditing}
-                          placeholder="Enter a description..."
+                          placeholder={t('descriptionPlaceholder')}
                           className="md:col-span-2"
                         />
                         {(isCreateMode || !currentDocument.designId) &&
@@ -695,7 +709,7 @@ export function DocumentDetail({
                               isCreateMode={isCreateMode}
                               selectedBranchId={selectedBranchId}
                               onBranchChange={setSelectedBranchId}
-                              itemLabel="document"
+                              itemLabel={t('itemLabelDocument')}
                             />
                           )}
                       </FieldList>
@@ -705,15 +719,15 @@ export function DocumentDetail({
                   {/* File Information Card */}
                   <Card>
                     <CardHeader>
-                      <CardTitle>File Information</CardTitle>
+                      <CardTitle>{t('fileInformation')}</CardTitle>
                       <CardDescription>
-                        Details about the attached file
+                        {t('fileInformationDescription')}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <FieldList className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <ViewEditText
-                          label="File Name"
+                          label={tc('fileName')}
                           value={
                             isEditing
                               ? document.fileName
@@ -724,7 +738,7 @@ export function DocumentDetail({
                           placeholder="document.pdf"
                         />
                         <ViewEditStatic
-                          label="File Size"
+                          label={tc('fileSize')}
                           value={
                             currentDocument.fileSize
                               ? formatFileSize(currentDocument.fileSize)
@@ -732,7 +746,7 @@ export function DocumentDetail({
                           }
                         />
                         <ViewEditText
-                          label="MIME Type"
+                          label={tc('mimeType')}
                           value={
                             isEditing
                               ? document.mimeType
@@ -743,12 +757,12 @@ export function DocumentDetail({
                           placeholder="application/pdf"
                         />
                         <ViewEditStatic
-                          label="File ID"
+                          label={t('fileId')}
                           value={currentDocument.fileId}
                           mono
                         />
                         <ViewEditStatic
-                          label="Storage Path"
+                          label={tc('storagePath')}
                           value={currentDocument.storagePath}
                           mono
                           className="md:col-span-2"
@@ -760,7 +774,7 @@ export function DocumentDetail({
               ) : (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Description</CardTitle>
+                    <CardTitle>{tc('description')}</CardTitle>
                   </CardHeader>
                   <CardContent>
                     {currentDocument.description ? (
@@ -769,7 +783,7 @@ export function DocumentDetail({
                       </p>
                     ) : (
                       <p className="text-sm text-fg-muted">
-                        No description has been written yet.
+                        {t('noDescription')}
                       </p>
                     )}
                   </CardContent>
@@ -790,7 +804,7 @@ export function DocumentDetail({
               {!isCreateMode && currentDocument.id && (
                 <Card>
                   <CardHeader>
-                    <CardTitle>Files</CardTitle>
+                    <CardTitle>{tc('files')}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <FileUploadZone
@@ -801,13 +815,13 @@ export function DocumentDetail({
                       }
                       onUploadComplete={() => {
                         showSuccess(
-                          'File uploaded',
-                          'File has been uploaded successfully',
+                          t('uploadedTitle'),
+                          t('uploadedDescription'),
                         )
                         void invalidate('files')
                       }}
                       onUploadError={(error) =>
-                        handleError(error, { title: 'Upload failed' })
+                        handleError(error, { title: t('uploadFailed') })
                       }
                     />
                     <FileList
@@ -829,7 +843,7 @@ export function DocumentDetail({
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
                       <CardTitle>
-                        {showForm ? 'Metadata' : 'Identifiers'}
+                        {showForm ? tc('metadata') : t('identifiers')}
                       </CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
@@ -839,7 +853,7 @@ export function DocumentDetail({
                         {showForm && (
                           <>
                             <ViewEditStatic
-                              label="Created"
+                              label={tc('created')}
                               value={
                                 currentDocument.createdAt
                                   ? new Date(
@@ -849,7 +863,7 @@ export function DocumentDetail({
                               }
                             />
                             <ViewEditStatic
-                              label="Last Modified"
+                              label={tc('lastModified')}
                               value={
                                 currentDocument.modifiedAt
                                   ? new Date(
@@ -863,12 +877,12 @@ export function DocumentDetail({
                         {!showForm && (
                           <>
                             <ViewEditStatic
-                              label="File ID"
+                              label={t('fileId')}
                               value={currentDocument.fileId}
                               mono
                             />
                             <ViewEditStatic
-                              label="Storage Path"
+                              label={tc('storagePath')}
                               value={currentDocument.storagePath}
                               mono
                             />
@@ -877,12 +891,12 @@ export function DocumentDetail({
                         {!isCreateMode && (
                           <>
                             <ViewEditStatic
-                              label="Master ID"
+                              label={tc('masterId')}
                               value={currentDocument.masterId}
                               mono
                             />
                             <ViewEditStatic
-                              label="Document ID"
+                              label={t('documentId')}
                               value={currentDocument.id}
                               mono
                             />
@@ -916,11 +930,8 @@ export function DocumentDetail({
           <TabsContent value="gallery">
             <Card>
               <CardHeader>
-                <CardTitle>Gallery</CardTitle>
-                <CardDescription>
-                  Images attached to this document — click one to view it full
-                  size
-                </CardDescription>
+                <CardTitle>{tc('gallery')}</CardTitle>
+                <CardDescription>{t('galleryDescription')}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ImageGallery
@@ -955,7 +966,7 @@ export function DocumentDetail({
             <Card>
               <CardContent className="py-12 text-center">
                 <p className="text-sm text-fg-muted">
-                  Save the document first to manage relationships
+                  {t('saveFirstForRelationships')}
                 </p>
               </CardContent>
             </Card>

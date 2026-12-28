@@ -7,7 +7,6 @@ const messages = {
   en: {
     design: 'Design',
     selectDesign: 'Select a design...',
-    targetBranch: 'Target Branch',
     selectBranch: 'Select branch...',
     mainBranch: 'Main branch (default)',
     branchRequired:
@@ -19,7 +18,6 @@ const messages = {
   'zh-CN': {
     design: '设计空间',
     selectDesign: '选择设计空间...',
-    targetBranch: '目标分支',
     selectBranch: '选择分支...',
     mainBranch: 'main 分支（默认）',
     branchRequired:

@@ -283,7 +283,7 @@ export function CloneDesignDialog({
             <div className="text-center">
               <p className="font-medium text-lg text-fg">{t('complete')}</p>
               <p className="text-sm text-fg-muted mt-1">
-                {t('created', { code: result.designCode })}
+                {t('createdWithCode', { code: result.designCode })}
               </p>
             </div>
             <div className="bg-surface-muted rounded-lg p-4 text-sm space-y-1">

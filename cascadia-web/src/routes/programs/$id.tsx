@@ -296,7 +296,7 @@ function ProgramDetail({
 
       <Tabs defaultValue="overview">
         <TabsList>
-          <TabsTrigger value="overview">{t('overview')}</TabsTrigger>
+          <TabsTrigger value="overview">{tc('overview')}</TabsTrigger>
           <TabsTrigger value="team">{t('team')}</TabsTrigger>
         </TabsList>
 
@@ -312,7 +312,7 @@ function ProgramDetail({
               {/* Overview */}
               <Card>
                 <CardHeader>
-                  <CardTitle>{t('overview')}</CardTitle>
+                  <CardTitle>{tc('overview')}</CardTitle>
                   <CardDescription>{t('overviewDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -570,14 +570,14 @@ function ProgramDetail({
                 <Card>
                   <CardHeader>
                     <CollapsibleTrigger className="hover:opacity-70">
-                      <CardTitle>{t('metadata')}</CardTitle>
+                      <CardTitle>{tc('metadata')}</CardTitle>
                     </CollapsibleTrigger>
                   </CardHeader>
                   <CollapsibleContent>
                     <CardContent className="space-y-3">
                       <div className="space-y-1">
                         <dt className="text-sm font-medium text-fg-muted">
-                          {t('created')}
+                          {tc('created')}
                         </dt>
                         <dd className="text-fg">
                           {new Date(program.createdAt).toLocaleDateString()}
@@ -586,7 +586,7 @@ function ProgramDetail({
 
                       <div className="space-y-1">
                         <dt className="text-sm font-medium text-fg-muted">
-                          {t('lastModified')}
+                          {tc('lastModified')}
                         </dt>
                         <dd className="text-fg">
                           {new Date(program.updatedAt).toLocaleDateString()}

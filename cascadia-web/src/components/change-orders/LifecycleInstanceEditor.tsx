@@ -33,6 +33,7 @@ import { TransitionEdge } from '@/components/lifecycles/TransitionEdge'
 import { Button } from '@/components/ui/Button'
 import { useTheme } from '@/theme'
 import { apiErrorFromResponse } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface LifecycleInstanceEditorProps {
   changeOrderId: string
@@ -107,6 +108,7 @@ function WorkflowInstanceEditorInner({
   onStructureChange,
 }: LifecycleInstanceEditorProps) {
   const { t } = useTranslation(lifecycleInstanceEditor_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   // Convert states/transitions to React Flow nodes/edges
   const initialNodes = useMemo((): Array<StateNodeType> => {
@@ -487,7 +489,7 @@ function WorkflowInstanceEditorInner({
               ) : (
                 <Save className="h-4 w-4 mr-1" />
               )}
-              {t('saveChanges')}
+              {tc('saveChanges')}
             </Button>
           )}
           {error && (

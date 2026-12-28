@@ -27,7 +27,7 @@ const messages = {
       'Workspaces are private branches for development work. Create one when adding new items to a design.',
     workspaceCount_one: '{{count}} workspace',
     workspaceCount_other: '{{count}} workspaces',
-    created: 'Created {{date}}',
+    createdWithDate: 'Created {{date}}',
     locked: 'Locked',
   },
   'zh-CN': {
@@ -51,7 +51,7 @@ const messages = {
       '工作区是用于开发工作的私有分支。向设计空间添加新对象时可创建一个工作区。',
     workspaceCount_one: '{{count}} 个工作区',
     workspaceCount_other: '{{count}} 个工作区',
-    created: '创建于 {{date}}',
+    createdWithDate: '创建于 {{date}}',
     locked: '已锁定',
   },
 } as const

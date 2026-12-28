@@ -233,7 +233,7 @@ export function MembersTab({
                             className="h-8 w-8"
                           >
                             <MoreVertical className="h-4 w-4" />
-                            <span className="sr-only">{t('openMenu')}</span>
+                            <span className="sr-only">{tc('openMenu')}</span>
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">

@@ -8,16 +8,12 @@ const messages = {
     submissionDate: 'Submission date',
     approvalDate: 'Approval date',
     noNarrative: 'No description, reason or impact has been written yet.',
-    created: 'Created',
-    lastModified: 'Last modified',
     impact: 'Impact',
   },
   'zh-CN': {
     submissionDate: '提交日期',
     approvalDate: '批准日期',
     noNarrative: '尚未填写描述、原因或影响。',
-    created: '创建时间',
-    lastModified: '最后修改',
     impact: '影响',
   },
 } as const

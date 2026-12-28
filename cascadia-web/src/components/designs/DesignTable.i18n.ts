@@ -7,10 +7,7 @@ const messages = {
   en: {
     program: 'Program',
     qty: 'Qty',
-    created: 'Created',
     filterPlaceholder: 'Filter...',
-    openMenu: 'Open menu',
-    viewDetails: 'View details',
     archive: 'Archive',
     emptyMessage: 'No designs found',
     emptyDescription: 'Create your first design to get started',
@@ -19,10 +16,7 @@ const messages = {
   'zh-CN': {
     program: '项目',
     qty: '数量',
-    created: '创建时间',
     filterPlaceholder: '筛选...',
-    openMenu: '打开菜单',
-    viewDetails: '查看详情',
     archive: '归档',
     emptyMessage: '未找到设计空间',
     emptyDescription: '创建您的第一个设计空间以开始使用',

@@ -299,7 +299,7 @@ export function PartRelationshipsPanel({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-4">
             <h2 className="text-lg font-semibold text-fg">
-              {t('relationships')}
+              {tc('relationships')}
             </h2>
             <Badge variant="outline">
               {t('relationshipCount', { count: relationships.length })}

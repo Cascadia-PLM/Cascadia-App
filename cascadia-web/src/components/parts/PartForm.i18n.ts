@@ -7,7 +7,6 @@ const messages = {
   en: {
     design: 'Design',
     designHelp: 'The design this part belongs to',
-    targetBranch: 'Target Branch',
     branchRequiredError: 'Please select a branch to create this part on',
     branchRequiredHelp:
       'Select a change-order or workspace branch for the new part',
@@ -41,7 +40,6 @@ const messages = {
   'zh-CN': {
     design: '设计空间',
     designHelp: '此零件所属的设计空间',
-    targetBranch: '目标分支',
     branchRequiredError: '请选择要在此分支上创建的零件',
     branchRequiredHelp: '为新零件选择工程变更单或工作区分支',
     branchOptionalHelp: '可选：在工作区分支上创建以进行私有开发',

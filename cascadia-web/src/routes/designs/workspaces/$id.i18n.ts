@@ -22,7 +22,6 @@ const messages = {
     workspace: 'Workspace',
     convertToEco: 'Convert to ECO',
     mergeToEco: 'Merge to ECO',
-    overview: 'Overview',
     items: 'Items',
     commits: 'Commits ({{count}})',
     summary: 'Workspace Summary',
@@ -31,7 +30,6 @@ const messages = {
     design: 'Design',
     itemCount_one: '{{count}} item',
     itemCount_other: '{{count}} items',
-    created: 'Created',
     actions: 'Workspace Actions',
     actionsDescription: 'Convert or merge this workspace',
     convertDescription:
@@ -67,7 +65,6 @@ const messages = {
     workspace: '工作区',
     convertToEco: '转换为工程变更单',
     mergeToEco: '合并到工程变更单',
-    overview: '概览',
     items: '对象',
     commits: '提交 ({{count}})',
     summary: '工作区摘要',
@@ -76,7 +73,6 @@ const messages = {
     design: '设计空间',
     itemCount_one: '{{count}} 个对象',
     itemCount_other: '{{count}} 个对象',
-    created: '创建时间',
     actions: '工作区操作',
     actionsDescription: '转换或合并此工作区',
     convertDescription:

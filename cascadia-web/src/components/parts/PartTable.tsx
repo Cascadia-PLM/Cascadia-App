@@ -214,7 +214,7 @@ export function PartTable({
     },
     {
       id: 'phase',
-      header: t('phase'),
+      header: tc('phase'),
       enableSorting: false,
       enableFiltering: false,
       meta: { width: '120px' },
@@ -243,7 +243,7 @@ export function PartTable({
     },
     {
       id: 'usageCount',
-      header: t('usedIn'),
+      header: tc('usedIn'),
       accessorKey: 'usageCount',
       enableFiltering: false,
       enableSorting: true,
@@ -254,7 +254,7 @@ export function PartTable({
         if (count === 0) return <span className="text-fg-subtle">-</span>
         return (
           <Badge variant="outline" className="text-xs">
-            {t('designCount', { count })}
+            {tc('designCount', { count })}
           </Badge>
         )
       },
@@ -271,7 +271,7 @@ export function PartTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">{t('openMenu')}</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -279,7 +279,7 @@ export function PartTable({
             <DropdownMenuItem asChild>
               <Link to="/parts/$id" params={{ id: part.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                {t('viewDetails')}
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}

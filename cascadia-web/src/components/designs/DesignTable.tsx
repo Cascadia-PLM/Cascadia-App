@@ -206,7 +206,7 @@ export function DesignTable({
     },
     {
       id: 'createdAt',
-      header: t('created'),
+      header: tc('created'),
       accessorKey: 'createdAt',
       cell: ({ getValue }) => {
         const value = getValue() as string | Date | null
@@ -223,14 +223,14 @@ export function DesignTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">{t('openMenu')}</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem asChild>
             <Link to="/designs/$id" params={{ id: design.id }}>
               <Eye className="mr-2 h-4 w-4" />
-              {t('viewDetails')}
+              {tc('viewDetails')}
             </Link>
           </DropdownMenuItem>
           {onEdit && (

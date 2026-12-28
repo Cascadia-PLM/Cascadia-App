@@ -234,7 +234,7 @@ export function ChangeOrderTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">{t('openMenu')}</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -242,7 +242,7 @@ export function ChangeOrderTable({
             <DropdownMenuItem asChild>
               <Link to="/change-orders/$id" params={{ id: co.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                {t('viewDetails')}
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}

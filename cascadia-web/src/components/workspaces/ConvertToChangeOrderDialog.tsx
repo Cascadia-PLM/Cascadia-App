@@ -3,6 +3,8 @@
 
 import { useState } from 'react'
 import { FileBox, Loader2 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { convertToChangeOrderDialog_i18n_namespace } from './ConvertToChangeOrderDialog.i18n'
 import {
   Button,
   Checkbox,
@@ -23,6 +25,7 @@ import {
 } from '@/components/ui'
 import { apiFetch } from '@/api/client'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ConvertToChangeOrderDialogProps {
   open: boolean
@@ -41,6 +44,8 @@ export function ConvertToChangeOrderDialog({
   itemCount,
   onSuccess,
 }: ConvertToChangeOrderDialogProps) {
+  const { t } = useTranslation(convertToChangeOrderDialog_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { handleError, showSuccess } = useErrorHandler()
   const [changeOrderTitle, setChangeOrderTitle] = useState('')
   const [changeOrderDescription, setChangeOrderDescription] = useState('')
@@ -52,8 +57,8 @@ export function ConvertToChangeOrderDialog({
 
   const handleConvert = async () => {
     if (!changeOrderTitle.trim()) {
-      handleError(new Error('A title is required'), {
-        title: 'Validation Error',
+      handleError(new Error(t('titleRequired')), {
+        title: t('validationError'),
       })
       return
     }
@@ -78,10 +83,19 @@ export function ConvertToChangeOrderDialog({
         }),
       })
 
-      showSuccess(
-        'Workspace converted to a change order',
-        `Created ${response.data.ecoNumber} with ${response.data.itemsConverted} item${response.data.itemsConverted !== 1 ? 's' : ''}${response.data.itemsSkipped > 0 ? ` (${response.data.itemsSkipped} skipped)` : ''}`,
-      )
+      const { ecoNumber, itemsConverted, itemsSkipped } = response.data
+      const description =
+        itemsSkipped > 0
+          ? t('convertedDescriptionSkipped', {
+              ecoNumber,
+              count: itemsConverted,
+              skipped: itemsSkipped,
+            })
+          : t('convertedDescription', {
+              ecoNumber,
+              count: itemsConverted,
+            })
+      showSuccess(t('convertedTitle'), description)
 
       onOpenChange(false)
       setChangeOrderTitle('')
@@ -90,7 +104,7 @@ export function ConvertToChangeOrderDialog({
       onSuccess?.(response.data.ecoId, response.data.ecoNumber)
     } catch (error) {
       handleError(error, {
-        title: 'Failed to convert the workspace to a change order',
+        title: t('convertFailed'),
       })
     } finally {
       setIsSubmitting(false)
@@ -103,21 +117,22 @@ export function ConvertToChangeOrderDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileBox className="h-5 w-5" />
-            Convert to Engineering Change Order
+            {t('dialogTitle')}
           </DialogTitle>
           <DialogDescription>
-            Create a new change order from workspace{' '}
-            <strong>{workspaceName}</strong>. This will move {itemCount} item
-            {itemCount !== 1 ? 's' : ''} to formal change control.
+            {t('dialogDescription', {
+              workspaceName,
+              count: itemCount,
+            })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="py-4 space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="eco-title">Title *</Label>
+            <Label htmlFor="eco-title">{t('titleLabel')}</Label>
             <Input
               id="eco-title"
-              placeholder="e.g., Update power supply design"
+              placeholder={t('titlePlaceholder')}
               value={changeOrderTitle}
               onChange={(e) => setChangeOrderTitle(e.target.value)}
               disabled={isSubmitting}
@@ -126,10 +141,10 @@ export function ConvertToChangeOrderDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="eco-description">Description</Label>
+            <Label htmlFor="eco-description">{tc('description')}</Label>
             <Textarea
               id="eco-description"
-              placeholder="Describe the changes included in this change order..."
+              placeholder={t('descriptionPlaceholder')}
               value={changeOrderDescription}
               onChange={(e) => setChangeOrderDescription(e.target.value)}
               disabled={isSubmitting}
@@ -138,7 +153,7 @@ export function ConvertToChangeOrderDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="change-type">Change Type</Label>
+            <Label htmlFor="change-type">{tc('changeType')}</Label>
             <Select
               value={changeType}
               onValueChange={(value) =>
@@ -146,20 +161,14 @@ export function ConvertToChangeOrderDialog({
               }
               disabled={isSubmitting}
             >
-              <SelectTrigger aria-label="Change Type">
+              <SelectTrigger aria-label={tc('changeType')}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="ECO">
-                  ECO - Engineering Change Order
-                </SelectItem>
-                <SelectItem value="ECN">
-                  ECN - Engineering Change Notice
-                </SelectItem>
-                <SelectItem value="MCO">
-                  MCO - Manufacturing Change Order
-                </SelectItem>
-                <SelectItem value="Deviation">Deviation</SelectItem>
+                <SelectItem value="ECO">{t('ecoOption')}</SelectItem>
+                <SelectItem value="ECN">{t('ecnOption')}</SelectItem>
+                <SelectItem value="MCO">{t('mcoOption')}</SelectItem>
+                <SelectItem value="Deviation">{t('deviation')}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -177,7 +186,7 @@ export function ConvertToChangeOrderDialog({
               htmlFor="delete-workspace"
               className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
             >
-              Delete workspace after conversion
+              {t('deleteWorkspace')}
             </label>
           </div>
         </div>
@@ -188,7 +197,7 @@ export function ConvertToChangeOrderDialog({
             onClick={() => onOpenChange(false)}
             disabled={isSubmitting}
           >
-            Cancel
+            {tc('cancel')}
           </Button>
           <Button
             onClick={handleConvert}
@@ -197,12 +206,12 @@ export function ConvertToChangeOrderDialog({
             {isSubmitting ? (
               <>
                 <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                Converting...
+                {tc('converting')}
               </>
             ) : (
               <>
                 <FileBox className="h-4 w-4 mr-2" />
-                Convert to Change Order
+                {t('convertToChangeOrder')}
               </>
             )}
           </Button>

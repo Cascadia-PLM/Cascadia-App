@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { designSelector_i18n_namespace } from './DesignSelector.i18n'
 import type { Design } from '@cascadia/commons/types/design'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+import { i18n } from '@/i18n'
 import {
   Select,
   SelectContent,
@@ -48,11 +52,14 @@ export function DesignSelector({
   designs,
   value,
   onChange,
-  placeholder = 'Select a design',
+  placeholder,
   required = false,
   disabled = false,
   className,
 }: DesignSelectorProps) {
+  const { t } = useTranslation(designSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const placeholderText = placeholder ?? t('selectDesign')
   // Sort designs by code for consistent ordering
   const sortedDesigns = [...designs].sort((a, b) =>
     (a.code || '').localeCompare(b.code || ''),
@@ -79,16 +86,16 @@ export function DesignSelector({
       disabled={disabled}
     >
       <SelectTrigger
-        aria-label="Design"
+        aria-label={tc('design')}
         className={className}
         data-testid="design-selector"
       >
-        <SelectValue placeholder={placeholder} />
+        <SelectValue placeholder={placeholderText} />
       </SelectTrigger>
       <SelectContent>
         {!required && (
           <SelectItem value="none" className="text-fg-muted">
-            No Design
+            {t('noDesign')}
           </SelectItem>
         )}
 
@@ -103,7 +110,7 @@ export function DesignSelector({
         {/* Library designs (if any) - shown separately */}
         {libraryDesigns.length > 0 && regularDesigns.length > 0 && (
           <div className="px-2 py-1.5 text-xs font-semibold text-fg-muted">
-            Libraries
+            {tc('libraries')}
           </div>
         )}
         {libraryDesigns.map((design) => (
@@ -121,6 +128,8 @@ export function DesignSelector({
  * Get design display text (code - name)
  */
 export function getDesignDisplayText(design: Design | undefined): string {
-  if (!design) return 'Unknown Design'
+  if (!design) {
+    return i18n.getFixedT(null, designSelector_i18n_namespace)('unknownDesign')
+  }
   return `${design.code} - ${design.name}`
 }

@@ -4,7 +4,9 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { GitBranch, Lock, Plus, Unlock } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { BRANCH_TYPES } from '@cascadia/commons/versioning/branch-types'
+import { branchSelector_i18n_namespace } from './BranchSelector.i18n'
 import {
   Select,
   SelectContent,
@@ -26,6 +28,7 @@ import {
 import { Badge, Button, FormField, Input } from '@/components/ui'
 import { apiFetch } from '@/api/client'
 import { useInvalidateResources } from '@/query'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { designBranchesQuery } from '@/query/options/designs'
 import {
   createRequiresBranch,
@@ -75,10 +78,13 @@ export function BranchSelector({
   showMainOption = true,
   disabled = false,
   className,
-  placeholder = 'Select branch...',
+  placeholder,
   onCreateChangeOrder: onCreateChangeOrder,
   'aria-labelledby': labelledBy,
 }: BranchSelectorProps) {
+  const { t } = useTranslation(branchSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const placeholderText = placeholder ?? tc('selectBranch')
   const invalidate = useInvalidateResources()
   const [showCreateDialog, setShowCreateDialog] = useState(false)
   const [newWorkspaceName, setNewWorkspaceName] = useState('')
@@ -101,7 +107,7 @@ export function BranchSelector({
 
   const handleCreateWorkspace = async () => {
     if (!newWorkspaceName.trim()) {
-      setCreateError('Please enter a name for the workspace')
+      setCreateError(t('workspaceNameRequired'))
       return
     }
 
@@ -124,7 +130,7 @@ export function BranchSelector({
       setNewWorkspaceName('')
     } catch (error) {
       setCreateError(
-        error instanceof Error ? error.message : 'Failed to create workspace',
+        error instanceof Error ? error.message : t('createWorkspaceFailed'),
       )
     } finally {
       setCreating(false)
@@ -170,13 +176,13 @@ export function BranchSelector({
           disabled={disabled}
         >
           <SelectTrigger
-            aria-label={labelledBy ? undefined : 'Branch'}
+            aria-label={labelledBy ? undefined : tc('branch')}
             aria-labelledby={labelledBy}
             className="w-56"
           >
             <div className="flex items-center gap-2">
               <GitBranch className="h-4 w-4 text-fg-muted" />
-              <SelectValue placeholder={placeholder}>
+              <SelectValue placeholder={placeholderText}>
                 {selectedBranch && (
                   <span className="flex items-center gap-2">
                     {selectedBranch.branchType === 'main' &&
@@ -195,7 +201,7 @@ export function BranchSelector({
             {/* Main branch */}
             {showMainOption && mainBranch && (
               <SelectGroup>
-                <SelectLabel>Main Branch</SelectLabel>
+                <SelectLabel>{tc('mainBranch')}</SelectLabel>
                 <SelectItem value={mainBranch.id} disabled={isProtected}>
                   <div className="flex items-center gap-2">
                     {isProtected ? (
@@ -206,7 +212,7 @@ export function BranchSelector({
                     <span>main</span>
                     {isProtected && (
                       <Badge variant="outline" className="text-xs ml-2">
-                        Protected
+                        {tc('protected')}
                       </Badge>
                     )}
                   </div>
@@ -219,7 +225,7 @@ export function BranchSelector({
               <>
                 {showMainOption && mainBranch && <SelectSeparator />}
                 <SelectGroup>
-                  <SelectLabel>Change Order Branches</SelectLabel>
+                  <SelectLabel>{t('changeOrderBranches')}</SelectLabel>
                   {changeOrderBranches.map((branch) => (
                     <SelectItem
                       key={branch.id}
@@ -233,7 +239,7 @@ export function BranchSelector({
                         <span>{branch.name.replace('eco/', '')}</span>
                         {branch.isLocked && (
                           <Badge variant="secondary" className="text-xs ml-2">
-                            Locked
+                            {tc('locked')}
                           </Badge>
                         )}
                       </div>
@@ -248,7 +254,7 @@ export function BranchSelector({
               <>
                 <SelectSeparator />
                 <SelectGroup>
-                  <SelectLabel>My Workspaces</SelectLabel>
+                  <SelectLabel>{t('myWorkspaces')}</SelectLabel>
                   {workspaceBranches.map((branch) => (
                     <SelectItem key={branch.id} value={branch.id}>
                       <div className="flex items-center gap-2">
@@ -266,18 +272,18 @@ export function BranchSelector({
             {/* Create new workspace option - always available */}
             <SelectSeparator />
             <SelectGroup>
-              <SelectLabel>Create New</SelectLabel>
+              <SelectLabel>{t('createNew')}</SelectLabel>
               <SelectItem value="__create_workspace__">
                 <div className="flex items-center gap-2 text-accent-fg">
                   <Plus className="h-3 w-3" />
-                  New Workspace...
+                  {t('newWorkspace')}
                 </div>
               </SelectItem>
               {onCreateChangeOrder && (
                 <SelectItem value="__create_eco__">
                   <div className="flex items-center gap-2 text-accent-fg">
                     <Plus className="h-3 w-3" />
-                    Create ECO
+                    {t('createEco')}
                   </div>
                 </SelectItem>
               )}
@@ -290,17 +296,17 @@ export function BranchSelector({
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Create Workspace</DialogTitle>
+            <DialogTitle>{t('createWorkspace')}</DialogTitle>
             <DialogDescription>
-              Create a new private workspace branch for development work.
+              {t('createWorkspaceDescription')}
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
             <FormField
-              label="Workspace Name"
+              label={tc('workspaceName')}
               required
               error={createError || undefined}
-              helpText="Use a descriptive name like 'motor-redesign' or 'prototype-v2'"
+              helpText={t('workspaceNameHelp')}
             >
               <Input
                 placeholder="my-workspace"
@@ -328,10 +334,10 @@ export function BranchSelector({
               }}
               disabled={creating}
             >
-              Cancel
+              {tc('cancel')}
             </Button>
             <Button onClick={handleCreateWorkspace} disabled={creating}>
-              {creating ? 'Creating...' : 'Create Workspace'}
+              {creating ? tc('creating') : t('createWorkspace')}
             </Button>
           </DialogFooter>
         </DialogContent>

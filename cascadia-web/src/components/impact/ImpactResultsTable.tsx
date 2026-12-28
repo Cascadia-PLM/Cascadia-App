@@ -10,6 +10,8 @@ import {
   FlaskConical,
   Package,
 } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { impactResultsTable_i18n_namespace } from './ImpactResultsTable.i18n'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type {
   ImpactSeverity,
@@ -24,6 +26,7 @@ import { DataGrid } from '@/components/ui/DataGrid'
 import { Badge, Checkbox } from '@/components/ui'
 import { cn } from '@/utils'
 import { ItemLink } from '@/components/items/ItemLink'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface ImpactResultsTableProps {
   items: Array<ImpactedItem>
@@ -57,11 +60,19 @@ const severityVariants: Record<
   low: 'outline',
 }
 
-const severityLabels: Record<ImpactSeverity, string> = {
-  critical: 'Critical',
-  high: 'High',
-  medium: 'Medium',
-  low: 'Low',
+const severityLabelKeys: Record<ImpactSeverity, string> = {
+  critical: 'critical',
+  high: 'high',
+  medium: 'medium',
+  low: 'low',
+}
+
+const domainLabelKeys: Record<ThreadDomain, string> = {
+  requirements: 'requirements',
+  engineering: 'engineeringDomain',
+  manufacturing: 'manufacturing',
+  validation: 'validation',
+  physical: 'physical',
 }
 
 /**
@@ -87,13 +98,21 @@ export function ImpactResultsTable({
   onSelectionChange,
   className,
 }: ImpactResultsTableProps) {
+  const { t } = useTranslation(impactResultsTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   // Filters offer only the types and lanes this deployment runs.
   const itemTypeOptions = useEnabledItemTypeOptions(IMPACT_ITEM_TYPE_OPTIONS)
   const domainEnabled = useThreadDomainEnabled()
   const domainFilterOptions = useMemo(
-    () => IMPACT_DOMAIN_OPTIONS.filter((option) => domainEnabled(option.value)),
-    [domainEnabled],
+    () =>
+      IMPACT_DOMAIN_OPTIONS.filter((option) => domainEnabled(option.value)).map(
+        (option) => ({
+          ...option,
+          label: tc(domainLabelKeys[option.value as ThreadDomain]),
+        }),
+      ),
+    [domainEnabled, t, tc],
   )
 
   // Toggle selection of a single item
@@ -131,7 +150,9 @@ export function ImpactResultsTable({
           <Checkbox
             checked={selectedIds.has(row.original.item.id)}
             onCheckedChange={() => toggleSelection(row.original.item.id)}
-            aria-label={`Select ${row.original.item.itemNumber}`}
+            aria-label={t('selectItem', {
+              itemNumber: row.original.item.itemNumber,
+            })}
           />
         ),
         enableSorting: false,
@@ -141,7 +162,7 @@ export function ImpactResultsTable({
       // Item Number
       {
         id: 'itemNumber',
-        header: 'Item Number',
+        header: tc('itemNumber'),
         accessorFn: (row) => row.item.itemNumber,
         cell: ({ row }) => {
           const item = row.original.item
@@ -168,12 +189,12 @@ export function ImpactResultsTable({
         enableSorting: true,
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: 'Filter by item number...',
+        filterPlaceholder: t('filterByItemNumber'),
       },
       // Name
       {
         id: 'name',
-        header: 'Name',
+        header: tc('name'),
         accessorFn: (row) => row.item.name ?? '',
         cell: ({ row }) => (
           <span className="text-fg-secondary truncate max-w-[200px] block">
@@ -187,7 +208,7 @@ export function ImpactResultsTable({
       // Type
       {
         id: 'itemType',
-        header: 'Type',
+        header: tc('type'),
         accessorFn: (row) => row.item.itemType,
         cell: ({ row }) => (
           <span className="text-fg-secondary">
@@ -202,7 +223,7 @@ export function ImpactResultsTable({
       // Domain
       {
         id: 'domain',
-        header: 'Domain',
+        header: t('domain'),
         accessorFn: (row) => row.domain,
         cell: ({ row }) => {
           const domain = row.original.domain
@@ -210,7 +231,7 @@ export function ImpactResultsTable({
           return (
             <div className="flex items-center gap-1.5 text-sm text-fg-secondary">
               <Icon className="h-3.5 w-3.5" />
-              <span>{domainLabels[domain]}</span>
+              <span>{tc(domainLabelKeys[domain])}</span>
             </div>
           )
         },
@@ -222,13 +243,13 @@ export function ImpactResultsTable({
       // Severity
       {
         id: 'severity',
-        header: 'Severity',
+        header: t('severity'),
         accessorFn: (row) => row.severity,
         cell: ({ row }) => {
           const severity = row.original.severity
           return (
             <Badge variant={severityVariants[severity]}>
-              {severityLabels[severity]}
+              {tc(severityLabelKeys[severity])}
             </Badge>
           )
         },
@@ -236,16 +257,16 @@ export function ImpactResultsTable({
         enableFiltering: true,
         filterType: 'multiSelect',
         filterOptions: [
-          { label: 'Critical', value: 'critical' },
-          { label: 'High', value: 'high' },
-          { label: 'Medium', value: 'medium' },
-          { label: 'Low', value: 'low' },
+          { label: tc('critical'), value: 'critical' },
+          { label: tc('high'), value: 'high' },
+          { label: tc('medium'), value: 'medium' },
+          { label: tc('low'), value: 'low' },
         ],
       },
       // Impact Path
       {
         id: 'impactPath',
-        header: 'Impact Path',
+        header: t('impactPath'),
         accessorFn: (row) => row.impactPath.join(' → '),
         cell: ({ row }) => (
           <span className="text-xs text-fg-muted font-mono">
@@ -258,7 +279,7 @@ export function ImpactResultsTable({
       // Reason
       {
         id: 'reason',
-        header: 'Reason',
+        header: t('reason'),
         accessorFn: (row) => row.reason,
         cell: ({ row }) => (
           <span className="text-sm text-fg-secondary">
@@ -271,7 +292,7 @@ export function ImpactResultsTable({
       // Required Action
       {
         id: 'requiredAction',
-        header: 'Required Action',
+        header: t('requiredAction'),
         accessorFn: (row) => row.requiredAction ?? '',
         cell: ({ row }) =>
           row.original.requiredAction ? (
@@ -285,7 +306,7 @@ export function ImpactResultsTable({
         enableFiltering: false,
       },
     ],
-    [selectedIds, itemTypeOptions, domainFilterOptions],
+    [selectedIds, itemTypeOptions, domainFilterOptions, t, tc],
   )
 
   return (
@@ -296,12 +317,15 @@ export function ImpactResultsTable({
           <Checkbox
             checked={selectedIds.size === items.length && items.length > 0}
             onCheckedChange={toggleAll}
-            aria-label="Select all items"
+            aria-label={t('selectAllItems')}
           />
           <span className="text-sm text-fg-muted">
             {selectedIds.size > 0
-              ? `${selectedIds.size} of ${items.length} selected`
-              : `${items.length} items`}
+              ? t('selectedOfItems', {
+                  selected: selectedIds.size,
+                  total: items.length,
+                })
+              : t('itemCount', { count: items.length })}
           </span>
         </div>
       )}
@@ -319,8 +343,8 @@ export function ImpactResultsTable({
         exportFilename="impact-analysis"
         defaultPageSize={20}
         pageSizeOptions={[10, 20, 50, 100]}
-        emptyMessage="No impacted items found"
-        emptyDescription="This change does not appear to impact any other items"
+        emptyMessage={t('emptyMessage')}
+        emptyDescription={t('emptyDescription')}
       />
     </div>
   )

@@ -31,7 +31,7 @@ RUN mkdir -p /licenses && \
      find . -path '*/info/licenses/*' -type f -exec cp --parents {} /licenses/ \;) || true
 
 # Stage 2: Slim runtime image
-FROM docker.io/library/debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
+FROM docker.io/library/debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 
 # Install runtime dependencies for OpenCASCADE + Xvfb for offscreen rendering
 RUN apt-get update && \

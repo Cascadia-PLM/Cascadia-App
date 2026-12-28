@@ -51,12 +51,40 @@ interface ImpactAnalysisDialogProps {
 
 type WizardStep = 'configure' | 'analyzing' | 'results'
 
-const changeTypeOptions: Array<{
+type ChangeTypeDescriptionKey =
+  | 'changeTypeRevisionDescription'
+  | 'changeTypeObsolescenceDescription'
+  | 'changeTypeBomRemovalDescription'
+  | 'changeTypeSpecificationDescription'
+
+type ChangeTypeLocalLabelKey =
+  | 'changeTypeObsolescenceLabel'
+  | 'changeTypeBomRemovalLabel'
+  | 'changeTypeSpecificationLabel'
+
+type ImpactCommonLabelKey =
+  | 'downstream'
+  | 'upstream'
+  | 'bothDirections'
+  | 'requirements'
+  | 'engineeringDomain'
+  | 'manufacturing'
+  | 'validation'
+
+type DirectionDescriptionKey =
+  | 'directionDownstreamDescription'
+  | 'directionUpstreamDescription'
+  | 'directionBothDescription'
+
+type ChangeTypeOption = {
   value: ChangeType
-  labelKey: string
-  labelIsCommon?: boolean
-  descriptionKey: string
-}> = [
+  descriptionKey: ChangeTypeDescriptionKey
+} & (
+  | { labelKey: 'revision'; labelIsCommon: true }
+  | { labelKey: ChangeTypeLocalLabelKey; labelIsCommon: false }
+)
+
+const changeTypeOptions: Array<ChangeTypeOption> = [
   {
     value: 'revision',
     labelKey: 'revision',
@@ -66,49 +94,48 @@ const changeTypeOptions: Array<{
   {
     value: 'obsolescence',
     labelKey: 'changeTypeObsolescenceLabel',
+    labelIsCommon: false,
     descriptionKey: 'changeTypeObsolescenceDescription',
   },
   {
     value: 'bom_removal',
     labelKey: 'changeTypeBomRemovalLabel',
+    labelIsCommon: false,
     descriptionKey: 'changeTypeBomRemovalDescription',
   },
   {
     value: 'specification_change',
     labelKey: 'changeTypeSpecificationLabel',
+    labelIsCommon: false,
     descriptionKey: 'changeTypeSpecificationDescription',
   },
 ]
 
 const directionOptions: Array<{
   value: ImpactDirection
-  labelKey: string
-  labelIsCommon?: boolean
-  descriptionKey: string
+  labelKey: ImpactCommonLabelKey
+  descriptionKey: DirectionDescriptionKey
 }> = [
   {
     value: 'downstream',
     labelKey: 'downstream',
-    labelIsCommon: true,
     descriptionKey: 'directionDownstreamDescription',
   },
   {
     value: 'upstream',
     labelKey: 'upstream',
-    labelIsCommon: true,
     descriptionKey: 'directionUpstreamDescription',
   },
   {
     value: 'both',
     labelKey: 'bothDirections',
-    labelIsCommon: true,
     descriptionKey: 'directionBothDescription',
   },
 ]
 
 const domainOptions: Array<{
   value: ThreadDomain
-  labelKey: string
+  labelKey: ImpactCommonLabelKey
   Icon: typeof Cog
 }> = [
   { value: 'requirements', labelKey: 'requirements', Icon: FileText },
@@ -310,9 +337,7 @@ export function ImpactAnalysisDialog({
                         <div className="h-4 w-4 rounded-full border-2 border-border-strong" />
                       )}
                       <span className="font-medium text-sm text-fg">
-                        {option.labelIsCommon
-                          ? tc(option.labelKey)
-                          : t(option.labelKey)}
+                        {tc(option.labelKey)}
                       </span>
                     </div>
                     <span className="text-xs text-fg-muted mt-1 ml-6">

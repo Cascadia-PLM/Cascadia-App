@@ -67,7 +67,8 @@ type WizardStep = 'configure' | 'comparing' | 'results'
 
 const domainOptions: Array<{
   value: ThreadDomain
-  labelKey: string
+  labelKey:
+    'requirements' | 'engineeringDomain' | 'manufacturing' | 'validation'
   Icon: typeof Cog
 }> = [
   { value: 'requirements', labelKey: 'requirements', Icon: FileText },

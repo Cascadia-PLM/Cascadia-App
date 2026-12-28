@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { formatFileSize } from '@cascadia/commons/vault/format-file-size'
+import { assert } from '@cascadia/commons/types/assert'
 import { documentDetail_i18n_namespace } from './DocumentDetail.i18n'
 import type { Document } from '@cascadia/commons/items/types/document'
 import type { Design } from '@cascadia/commons/types/design'
@@ -401,6 +402,15 @@ export function DocumentDetail({
     })
   }
 
+  const checkedOutByOtherLabel = (): string => {
+    const holder = editLock.lockHolderLabel
+    assert(
+      holder !== undefined,
+      'A lock held by another user always carries a holder label; useEditLock falls back to "another user".',
+    )
+    return t('checkedOutBy', { user: holder })
+  }
+
   // Get reason for disabled Edit button
   const getEditDisabledReason = (): string | undefined => {
     // Ordered by what actually stops the click. Someone else's lock stops
@@ -409,7 +419,7 @@ export function DocumentDetail({
     // button opens the CheckoutDialog and revises onto a branch. What is left
     // is the context itself.
     if (editLock.lockedByOther) {
-      return t('checkedOutBy', { user: editLock.lockHolderLabel })
+      return checkedOutByOtherLabel()
     }
     if (needsCheckout) {
       return undefined
@@ -466,9 +476,24 @@ export function DocumentDetail({
     </Button>
   )
 
-  let saveButtonLabel = tc('saveChanges')
+  let saveButtonLabel: string = tc('saveChanges')
   if (isSubmitting) saveButtonLabel = tc('saving')
   else if (isCreateMode) saveButtonLabel = t('createDocument')
+
+  let documentSummary: string
+  if (isCreateMode) {
+    documentSummary = t('createSummary')
+  } else {
+    const revision = currentDocument.revision
+    assert(
+      revision !== undefined,
+      'A persisted document carries its server-assigned revision.',
+    )
+    documentSummary = t('revisionWithName', {
+      revision,
+      name: currentDocument.name || t('unnamed'),
+    })
+  }
 
   return (
     <PageContainer>
@@ -516,19 +541,12 @@ export function DocumentDetail({
                 <Lock className="h-3 w-3 mr-1" />
                 {editLock.heldByMe
                   ? t('checkedOutByYou')
-                  : t('checkedOutBy', { user: editLock.lockHolderLabel })}
+                  : checkedOutByOtherLabel()}
               </Badge>
             )}
           </>
         }
-        summary={
-          isCreateMode
-            ? t('createSummary')
-            : t('revisionWithName', {
-                revision: currentDocument.revision,
-                name: currentDocument.name || t('unnamed'),
-              })
-        }
+        summary={documentSummary}
       >
         {isEditing ? (
           <>

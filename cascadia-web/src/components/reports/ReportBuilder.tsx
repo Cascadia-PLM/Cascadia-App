@@ -13,6 +13,8 @@ import {
 import { reportBuilder_i18n_namespace } from './ReportBuilder.i18n'
 import type {
   FieldDefinition,
+  FilterOperator,
+  FormatType,
   ReportColumn,
   ReportCreateInput,
   ReportFilter,
@@ -50,10 +52,16 @@ const itemTypes = [
   { value: 'TestPlan', label: 'itemTypeTestPlan' },
   { value: 'TestCase', label: 'itemTypeTestCase' },
   { value: 'Issue', label: 'itemTypeIssue' },
-]
+] as const satisfies ReadonlyArray<{
+  value: string
+  label: keyof I18nResources['reports.reportBuilder']
+}>
 
 // Operator labels for display
-const operatorLabels: Record<string, string> = {
+const operatorLabels: Record<
+  FilterOperator,
+  keyof I18nResources['reports.reportBuilder']
+> = {
   eq: 'operatorEq',
   ne: 'operatorNe',
   gt: 'operatorGt',
@@ -71,7 +79,10 @@ const operatorLabels: Record<string, string> = {
   between: 'operatorBetween',
 }
 
-const formatLabels: Record<string, string> = {
+const formatLabels: Record<
+  FormatType,
+  keyof I18nResources['reports.reportBuilder']
+> = {
   text: 'formatText',
   number: 'formatNumber',
   currency: 'formatCurrency',
@@ -83,10 +94,45 @@ const formatLabels: Record<string, string> = {
   percentage: 'formatPercentage',
 }
 
-interface BuilderField extends Omit<FieldDefinition, 'label'> {
-  label: string
-  labelIsCommon?: boolean
-}
+type BuilderFieldCommonLabelKey =
+  | 'itemNumber'
+  | 'revision'
+  | 'name'
+  | 'state'
+  | 'description'
+  | 'type'
+  | 'fileName'
+  | 'fileSize'
+  | 'mimeType'
+  | 'changeType'
+  | 'priority'
+  | 'reasonForChange'
+  | 'riskLevel'
+  | 'status'
+  | 'category'
+
+type BuilderFieldLocalLabelKey =
+  | 'fieldCreatedAt'
+  | 'fieldModifiedAt'
+  | 'fieldMaterial'
+  | 'fieldWeight'
+  | 'fieldCost'
+  | 'fieldLeadTimeDays'
+  | 'fieldDueDate'
+  | 'fieldEstimatedHours'
+  | 'fieldActualHours'
+
+type BuilderField = Omit<FieldDefinition, 'label'> &
+  (
+    | {
+        label: BuilderFieldCommonLabelKey
+        labelIsCommon: true
+      }
+    | {
+        label: BuilderFieldLocalLabelKey
+        labelIsCommon?: false
+      }
+  )
 
 // Get available fields based on item type
 function getAvailableFields(itemType: string): Array<BuilderField> {
@@ -354,7 +400,7 @@ export function ReportBuilder({
   })
 
   const availableFields = getAvailableFields(selectedItemType)
-  const fieldLabel = (field: BuilderField) =>
+  const fieldLabel = (field: BuilderField): string =>
     field.labelIsCommon ? tc(field.label) : t(field.label)
 
   // Column management
@@ -498,7 +544,7 @@ export function ReportBuilder({
     form.setFieldValue('sorts', [] as ReportCreateInput['sorts'])
   }
 
-  let submitLabel = t('createReport')
+  let submitLabel: string = t('createReport')
   if (initialData?.name) submitLabel = t('updateReport')
   if (isSubmitting) submitLabel = tc('saving')
 
@@ -690,7 +736,7 @@ export function ReportBuilder({
                         <SelectContent>
                           {formatTypes.map((format) => (
                             <SelectItem key={format} value={format}>
-                              {t(formatLabels[format] ?? format)}
+                              {t(formatLabels[format])}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -775,7 +821,7 @@ export function ReportBuilder({
                           <SelectContent>
                             {filterOperators.map((op) => (
                               <SelectItem key={op} value={op}>
-                                {t(operatorLabels[op] ?? op)}
+                                {t(operatorLabels[op])}
                               </SelectItem>
                             ))}
                           </SelectContent>

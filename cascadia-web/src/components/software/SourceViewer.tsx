@@ -700,7 +700,7 @@ export function SourceViewer({
   // Render
   // --------------------------------------------------------------------------
 
-  let saveDraftLabel = t('draftSaved')
+  let saveDraftLabel: string = t('draftSaved')
   if (isSavingDraft) saveDraftLabel = tc('saving')
   else if (dirtyCount > 0) {
     saveDraftLabel = t('saveDraftCount', { count: dirtyCount })

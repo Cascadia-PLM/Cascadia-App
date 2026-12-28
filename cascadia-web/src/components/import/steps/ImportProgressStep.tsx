@@ -284,12 +284,12 @@ export function ImportProgressStep({
         <p className="text-sm text-fg-secondary mb-6">
           {hasBomRelationships
             ? t('creatingItemsWithBom', {
-                count: validRows.length.toLocaleString(),
+                count: validRows.length,
                 itemType: itemLabel,
-                bom: bomRelationships.length.toLocaleString(),
+                bom: bomRelationships.length,
               })
             : t('creatingItems', {
-                count: validRows.length.toLocaleString(),
+                count: validRows.length,
                 itemType: itemLabel,
               })}
         </p>

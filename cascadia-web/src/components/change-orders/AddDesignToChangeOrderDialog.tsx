@@ -141,7 +141,7 @@ export function AddDesignToChangeOrderDialog({
     }
   }
 
-  let addButtonLabel = tc('add')
+  let addButtonLabel: string = tc('add')
   if (selectedDesigns.length > 0) {
     addButtonLabel = t('addCount', { count: selectedDesigns.length })
   }

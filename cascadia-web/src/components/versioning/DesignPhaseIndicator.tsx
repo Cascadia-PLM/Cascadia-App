@@ -57,7 +57,7 @@ export function DesignPhaseIndicator({
   const isPreRelease = phase === 'pre-release'
 
   // Build tooltip text
-  let tooltipText = t('changeControlMainTooltip', {
+  let tooltipText: string = t('changeControlMainTooltip', {
     count: releasedItemCount,
   })
   if (isPreRelease) {

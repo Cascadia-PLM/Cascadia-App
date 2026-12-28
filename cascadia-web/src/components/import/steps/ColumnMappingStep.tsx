@@ -13,6 +13,7 @@ import {
   getUnmappedColumns,
   updateMapping,
 } from '@cascadia/commons/import'
+import { assert } from '@cascadia/commons/types/assert'
 import { columnMappingStep_i18n_namespace } from './ColumnMappingStep.i18n'
 import type {
   ColumnMapping,
@@ -45,6 +46,14 @@ interface ColumnMappingStepProps {
   parsedFile: ParsedFile
   mappings: Array<ColumnMapping>
   onMappingsChange: (mappings: Array<ColumnMapping>) => void
+}
+
+function formatEnumValues(values: Array<string> | undefined): string {
+  assert(
+    values !== undefined,
+    'An import enum field config always declares its allowed values.',
+  )
+  return values.join(', ')
 }
 
 /**
@@ -299,7 +308,7 @@ export function ColumnMappingStep({
                       sampleValue !== undefined && (
                         <span className="text-xs text-fg-subtle">
                           {t('expected', {
-                            values: fieldConfig.enumValues?.join(', '),
+                            values: formatEnumValues(fieldConfig.enumValues),
                           })}
                         </span>
                       )}

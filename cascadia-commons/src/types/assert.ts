@@ -21,3 +21,10 @@ export type Equal<TLeft, TRight> =
 
 /** Fails to compile unless `T` is `true`. */
 export type Expect<T extends true> = T
+
+/** Assert a runtime invariant the type system cannot express. */
+export function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) {
+    throw new Error(message)
+  }
+}

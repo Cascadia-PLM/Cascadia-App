@@ -69,7 +69,7 @@ export function IssueForm({
     },
   })
 
-  let submitLabel = t('createIssue')
+  let submitLabel: string = t('createIssue')
   if (isSubmitting) submitLabel = tc('saving')
   else if (issue?.id) submitLabel = t('updateIssue')
 

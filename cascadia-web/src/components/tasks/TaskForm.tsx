@@ -68,7 +68,7 @@ export function TaskForm({
     },
   })
 
-  let submitLabel = t('createTask')
+  let submitLabel: string = t('createTask')
   if (isSubmitting) submitLabel = tc('saving')
   else if (task?.id) submitLabel = t('updateTask')
 

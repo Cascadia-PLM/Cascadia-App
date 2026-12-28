@@ -93,7 +93,7 @@ export function DocumentForm({
   const showBranchSelector = currentDesignId && !document?.id
   const branchRequired = createRequiresBranch(designStatus)
 
-  let submitLabel = t('createDocument')
+  let submitLabel: string = t('createDocument')
   if (isSubmitting) submitLabel = tc('saving')
   else if (document?.id) submitLabel = t('updateDocument')
 

@@ -50,20 +50,20 @@ const severityColors: Record<ImpactSeverity, string> = {
   low: 'bg-accent-soft',
 }
 
-const severityLabelKeys: Record<ImpactSeverity, string> = {
+const severityLabelKeys = {
   critical: 'critical',
   high: 'high',
   medium: 'medium',
   low: 'low',
-}
+} as const satisfies Record<ImpactSeverity, keyof I18nResources['common']>
 
-const domainLabelKeys: Record<ThreadDomain, string> = {
+const domainLabelKeys = {
   requirements: 'requirements',
   engineering: 'engineeringDomain',
   manufacturing: 'manufacturing',
   validation: 'validation',
   physical: 'physical',
-}
+} as const satisfies Record<ThreadDomain, keyof I18nResources['common']>
 
 /**
  * Summary cards showing impact analysis results by domain and severity.

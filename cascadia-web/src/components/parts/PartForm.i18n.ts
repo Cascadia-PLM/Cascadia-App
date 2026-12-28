@@ -12,7 +12,6 @@ const messages = {
       'Select a change-order or workspace branch for the new part',
     branchOptionalHelp:
       'Optional: Create on a workspace branch for private development',
-    selectBranch: 'Select branch...',
     mainBranchDefault: 'Main branch (default)',
     branchRequiredNotice:
       'This design is under change control. New parts must be created on an ECO or workspace branch.',
@@ -43,7 +42,6 @@ const messages = {
     branchRequiredError: '请选择要在此分支上创建的零件',
     branchRequiredHelp: '为新零件选择工程变更单或工作区分支',
     branchOptionalHelp: '可选：在工作区分支上创建以进行私有开发',
-    selectBranch: '选择分支...',
     mainBranchDefault: 'main 分支（默认）',
     branchRequiredNotice:
       '此设计空间处于变更控制下。新零件必须在工程变更单或工作区分支上创建。',

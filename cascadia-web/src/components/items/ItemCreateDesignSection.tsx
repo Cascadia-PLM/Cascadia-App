@@ -104,7 +104,9 @@ export function ItemCreateDesignSection({
               onChange={onBranchChange}
               showMainOption={!branchRequired}
               aria-labelledby={branchLabelId}
-              placeholder={branchRequired ? t('selectBranch') : t('mainBranch')}
+              placeholder={
+                branchRequired ? tc('selectBranch') : t('mainBranch')
+              }
             />
             {branchRequired && (
               <div className="flex items-start gap-2 mt-2 p-3 bg-accent-soft text-accent-fg text-sm rounded-md">

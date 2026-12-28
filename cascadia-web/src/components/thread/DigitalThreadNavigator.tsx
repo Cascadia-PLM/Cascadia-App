@@ -395,7 +395,7 @@ export function DigitalThreadNavigator({
                 <div className="w-4 h-4 rounded bg-purple-100 dark:bg-purple-900 border border-purple-300 dark:border-purple-700" />
                 <ListChecks className="h-4 w-4 text-purple-600 dark:text-purple-400" />
                 <span className="text-sm text-fg-secondary">
-                  {t('legendRequirements')}
+                  {tc('requirements')}
                 </span>
                 <span className="text-xs text-fg-muted">
                   ({requirementsCount})

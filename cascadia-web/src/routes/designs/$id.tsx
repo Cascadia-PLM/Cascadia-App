@@ -309,7 +309,7 @@ function DesignDetailPage() {
             <TabsTrigger value="items">{t('items')}</TabsTrigger>
             <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
             <TabsTrigger value="history">{tc('history')}</TabsTrigger>
-            <TabsTrigger value="ecos">{t('changeOrders')}</TabsTrigger>
+            <TabsTrigger value="ecos">{tc('changeOrders')}</TabsTrigger>
             <TabsTrigger value="baselines">{t('baselines')}</TabsTrigger>
           </TabsList>
 
@@ -371,7 +371,7 @@ function DesignDetailPage() {
             ))}
             <TabsTrigger value="graph">{t('graph')}</TabsTrigger>
             <TabsTrigger value="history">{tc('history')}</TabsTrigger>
-            <TabsTrigger value="ecos">{t('changeOrders')}</TabsTrigger>
+            <TabsTrigger value="ecos">{tc('changeOrders')}</TabsTrigger>
             <TabsTrigger value="baselines">{t('baselines')}</TabsTrigger>
           </TabsList>
 

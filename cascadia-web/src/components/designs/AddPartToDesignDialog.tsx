@@ -400,7 +400,7 @@ export function AddPartToDesignDialog({
                 disabled={!selectedDesignId}
               >
                 <SelectTrigger
-                  aria-label={t('branch')}
+                  aria-label={tc('branch')}
                   className="h-8 text-xs flex-1"
                 >
                   <SelectValue placeholder={t('allBranches')} />

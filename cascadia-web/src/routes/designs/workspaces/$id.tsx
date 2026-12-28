@@ -196,7 +196,7 @@ function WorkspaceDetailPage() {
               <dl className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
                   <dt className="text-sm font-medium text-fg-muted">
-                    {t('workspaceName')}
+                    {tc('workspaceName')}
                   </dt>
                   <dd className="mt-1 text-lg font-semibold text-fg">
                     {displayName}

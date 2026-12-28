@@ -158,7 +158,7 @@ export function DocumentForm({
               onChange={setSelectedBranchId}
               showMainOption={!branchRequired}
               placeholder={
-                branchRequired ? t('selectBranch') : t('mainBranchDefault')
+                branchRequired ? tc('selectBranch') : t('mainBranchDefault')
               }
             />
             {branchRequired && (

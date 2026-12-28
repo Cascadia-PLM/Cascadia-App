@@ -25,6 +25,13 @@ interface CoverageChange {
   after: number
 }
 
+const DOMAIN_LABEL_KEYS: Record<string, string> = {
+  requirements: 'requirements',
+  engineering: 'engineeringDomain',
+  manufacturing: 'manufacturing',
+  validation: 'validation',
+}
+
 function CoverageIndicator({
   label,
   change,
@@ -167,15 +174,7 @@ export function ComparisonSummaryCards({ stats }: ComparisonSummaryCardsProps) {
                 className="p-2 rounded-lg bg-surface-muted border border-border-strong"
               >
                 <p className="text-xs font-medium text-fg-muted uppercase mb-1">
-                  {t(
-                    domain === 'requirements'
-                      ? 'domainRequirements'
-                      : domain === 'engineering'
-                        ? 'domainEngineering'
-                        : domain === 'manufacturing'
-                          ? 'domainManufacturing'
-                          : 'domainValidation',
-                  )}
+                  {tc(DOMAIN_LABEL_KEYS[domain] ?? 'requirements')}
                 </p>
                 <div className="flex gap-2 text-xs">
                   {domainStats.added > 0 && (

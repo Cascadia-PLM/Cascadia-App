@@ -147,7 +147,7 @@ function ChangeOrdersListPage() {
 
   return (
     <PageContainer>
-      <PageHeader title={t('title')}>
+      <PageHeader title={tc('changeOrders')}>
         <Link to="/change-orders/new">
           <Button>
             <Plus className="h-4 w-4 mr-2" />

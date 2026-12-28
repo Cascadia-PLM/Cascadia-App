@@ -28,7 +28,6 @@ const messages = {
     workspaceCount_one: '{{count}} workspace',
     workspaceCount_other: '{{count}} workspaces',
     createdWithDate: 'Created {{date}}',
-    locked: 'Locked',
   },
   'zh-CN': {
     deleteTitle: '删除工作区',
@@ -52,7 +51,6 @@ const messages = {
     workspaceCount_one: '{{count}} 个工作区',
     workspaceCount_other: '{{count}} 个工作区',
     createdWithDate: '创建于 {{date}}',
-    locked: '已锁定',
   },
 } as const
 

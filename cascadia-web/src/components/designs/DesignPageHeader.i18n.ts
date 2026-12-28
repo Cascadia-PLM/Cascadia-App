@@ -6,7 +6,6 @@ import { bundle } from '@/i18n/bundle'
 const messages = {
   en: {
     main: 'Main',
-    branch: 'Branch',
     tag: 'Tag',
     commit: 'Commit {{id}}',
     backToDesigns: 'Back to designs',
@@ -19,7 +18,6 @@ const messages = {
   },
   'zh-CN': {
     main: 'main',
-    branch: '分支',
     tag: '标签',
     commit: '提交 {{id}}',
     backToDesigns: '返回设计空间列表',

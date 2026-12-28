@@ -107,7 +107,7 @@ export function DesignPageHeader({
       case 'main':
         return t('main')
       case 'branch':
-        return versionContext.branchName || t('branch')
+        return versionContext.branchName || tc('branch')
       case 'tag':
         return versionContext.tagName || t('tag')
       case 'commit':

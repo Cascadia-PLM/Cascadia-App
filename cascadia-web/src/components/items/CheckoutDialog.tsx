@@ -285,7 +285,7 @@ export function CheckoutDialog({
                                         className="text-xs px-1 py-0"
                                       >
                                         <Lock className="w-3 h-3 mr-1" />
-                                        {t('locked')}
+                                        {tc('locked')}
                                       </Badge>
                                     )}
                                   </div>
@@ -334,7 +334,7 @@ export function CheckoutDialog({
                           </SelectTrigger>
                           <SelectContent>
                             <SelectGroup>
-                              <SelectLabel>{t('workspaces')}</SelectLabel>
+                              <SelectLabel>{tc('workspaces')}</SelectLabel>
                               {workspaceBranches.map((branch) => {
                                 const status = branchStatuses.get(branch.id)
                                 return (

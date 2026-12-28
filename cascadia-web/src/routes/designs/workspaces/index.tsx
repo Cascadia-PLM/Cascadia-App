@@ -170,7 +170,7 @@ function WorkspacesPage() {
                             </div>
                           </div>
                           {workspace.isLocked && (
-                            <Badge variant="secondary">{t('locked')}</Badge>
+                            <Badge variant="secondary">{tc('locked')}</Badge>
                           )}
                         </Link>
                         <Button

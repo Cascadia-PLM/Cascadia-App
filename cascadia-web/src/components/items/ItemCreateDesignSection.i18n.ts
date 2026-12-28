@@ -7,7 +7,6 @@ const messages = {
   en: {
     design: 'Design',
     selectDesign: 'Select a design...',
-    selectBranch: 'Select branch...',
     mainBranch: 'Main branch (default)',
     branchRequired:
       'This design is under change control. New {{item}} must be created on an ECO or workspace branch.',
@@ -18,7 +17,6 @@ const messages = {
   'zh-CN': {
     design: '设计空间',
     selectDesign: '选择设计空间...',
-    selectBranch: '选择分支...',
     mainBranch: 'main 分支（默认）',
     branchRequired:
       '此设计空间处于变更控制下。新的{{item}}必须在工程变更单或工作区分支上创建。',

@@ -12,7 +12,6 @@ const messages = {
     deletedDescription: '{{itemNumber}} has been deleted',
     deleteFailed: 'Failed to delete change order',
     createChangeOrder: 'Create Change Order',
-    title: 'Change Orders',
   },
   'zh-CN': {
     deleteTitle: '删除工程变更单',
@@ -21,7 +20,6 @@ const messages = {
     deletedDescription: '{{itemNumber}} 已删除',
     deleteFailed: '删除工程变更单失败',
     createChangeOrder: '创建工程变更单',
-    title: '工程变更单',
   },
 } as const
 

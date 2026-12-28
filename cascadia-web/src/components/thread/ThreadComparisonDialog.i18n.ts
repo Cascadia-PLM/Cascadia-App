@@ -8,10 +8,6 @@ const messages = {
     title: 'Compare Thread Versions',
     description:
       'Compare the digital thread for {{item}}{{name}} at different version contexts.',
-    domainRequirements: 'Requirements',
-    domainEngineering: 'Engineering',
-    domainManufacturing: 'Manufacturing',
-    domainValidation: 'Validation',
     comparisonFailed: 'Comparison failed',
     loadingContexts: 'Loading version contexts...',
     beforeBaseline: 'Before (baseline)',
@@ -29,10 +25,6 @@ const messages = {
   'zh-CN': {
     title: '比较数字主线版本',
     description: '比较 {{item}}{{name}} 在不同版本上下文中的数字主线。',
-    domainRequirements: '需求',
-    domainEngineering: '工程',
-    domainManufacturing: '制造',
-    domainValidation: '验证',
     comparisonFailed: '比较失败',
     loadingContexts: '正在加载版本上下文...',
     beforeBaseline: '之前（基线）',

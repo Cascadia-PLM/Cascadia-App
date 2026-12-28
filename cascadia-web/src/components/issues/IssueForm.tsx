@@ -213,7 +213,7 @@ export function IssueForm({
                 <SelectContent>
                   <SelectItem value="Design">{t('categoryDesign')}</SelectItem>
                   <SelectItem value="Manufacturing">
-                    {t('categoryManufacturing')}
+                    {tc('manufacturing')}
                   </SelectItem>
                   <SelectItem value="Quality">
                     {t('categoryQuality')}

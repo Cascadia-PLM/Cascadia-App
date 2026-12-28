@@ -67,17 +67,13 @@ type WizardStep = 'configure' | 'comparing' | 'results'
 
 const domainOptions: Array<{
   value: ThreadDomain
-  labelKey:
-    | 'domainRequirements'
-    | 'domainEngineering'
-    | 'domainManufacturing'
-    | 'domainValidation'
+  labelKey: string
   Icon: typeof Cog
 }> = [
-  { value: 'requirements', labelKey: 'domainRequirements', Icon: FileText },
-  { value: 'engineering', labelKey: 'domainEngineering', Icon: Cog },
-  { value: 'manufacturing', labelKey: 'domainManufacturing', Icon: Factory },
-  { value: 'validation', labelKey: 'domainValidation', Icon: FlaskConical },
+  { value: 'requirements', labelKey: 'requirements', Icon: FileText },
+  { value: 'engineering', labelKey: 'engineeringDomain', Icon: Cog },
+  { value: 'manufacturing', labelKey: 'manufacturing', Icon: Factory },
+  { value: 'validation', labelKey: 'validation', Icon: FlaskConical },
 ]
 
 /**
@@ -338,7 +334,7 @@ export function ThreadComparisonDialog({
                             onCheckedChange={() => toggleDomain(value)}
                           />
                           <Icon className="h-4 w-4" />
-                          <span className="text-sm">{t(labelKey)}</span>
+                          <span className="text-sm">{tc(labelKey)}</span>
                         </label>
                       ))}
                   </div>

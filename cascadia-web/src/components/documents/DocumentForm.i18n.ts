@@ -11,7 +11,6 @@ const messages = {
       'Select a change-order or workspace branch for the new document',
     branchOptionalHelp:
       'Optional: Create on a workspace branch for private development',
-    selectBranch: 'Select branch...',
     mainBranchDefault: 'Main branch (default)',
     branchRequiredNotice:
       'This design is under change control. New documents must be created on an ECO or workspace branch.',
@@ -28,7 +27,6 @@ const messages = {
     branchRequiredError: '请选择要创建此文档的分支',
     branchRequiredHelp: '为新文档选择工程变更单或工作区分支',
     branchOptionalHelp: '可选：在工作区分支上创建以进行私有开发',
-    selectBranch: '选择分支...',
     mainBranchDefault: 'main 分支（默认）',
     branchRequiredNotice:
       '此设计空间处于变更控制下。新文档必须在工程变更单或工作区分支上创建。',

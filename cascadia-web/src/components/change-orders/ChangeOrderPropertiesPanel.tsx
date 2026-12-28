@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
+import { changeOrderPropertiesPanel_i18n_namespace } from './ChangeOrderPropertiesPanel.i18n'
 import type { ChangeOrder } from '@cascadia/commons/items/types/change-order'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Card,
   CardContent,
@@ -28,23 +31,29 @@ export function ChangeOrderPropertiesPanel({
 }: {
   changeOrder: ChangeOrder
 }) {
+  const { t } = useTranslation(changeOrderPropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   return (
     <PropertiesPanel>
       <PropertyList>
-        <Property label="Name">{changeOrder.name}</Property>
-        <Property label="Change type">{changeOrder.changeType}</Property>
-        <Property label="Priority">{titleCase(changeOrder.priority)}</Property>
-        <Property label="Risk level">
+        <Property label={tc('name')}>{changeOrder.name}</Property>
+        <Property label={tc('changeType')}>{changeOrder.changeType}</Property>
+        <Property label={tc('priority')}>
+          {titleCase(changeOrder.priority)}
+        </Property>
+        <Property label={tc('riskLevel')}>
           {titleCase(changeOrder.riskLevel)}
         </Property>
-        <Property label="Created">{formatDate(changeOrder.createdAt)}</Property>
-        <Property label="Last modified">
+        <Property label={t('created')}>
+          {formatDate(changeOrder.createdAt)}
+        </Property>
+        <Property label={t('lastModified')}>
           {formatDate(changeOrder.modifiedAt)}
         </Property>
-        <Property label="Submission date">
+        <Property label={t('submissionDate')}>
           {formatDate(changeOrder.submittedAt)}
         </Property>
-        <Property label="Approval date">
+        <Property label={t('approvalDate')}>
           {formatDate(changeOrder.approvedAt)}
         </Property>
       </PropertyList>
@@ -61,19 +70,19 @@ export function ChangeOrderNarrative({
 }: {
   changeOrder: ChangeOrder
 }) {
+  const { t } = useTranslation(changeOrderPropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const sections = [
-    { heading: 'Description', text: changeOrder.description },
-    { heading: 'Reason for change', text: changeOrder.reasonForChange },
-    { heading: 'Impact', text: changeOrder.impactDescription },
+    { heading: tc('description'), text: changeOrder.description },
+    { heading: tc('reasonForChange'), text: changeOrder.reasonForChange },
+    { heading: t('impact'), text: changeOrder.impactDescription },
   ].filter((section) => Boolean(section.text))
 
   return (
     <Card>
       <CardContent className="space-y-4 pt-4">
         {sections.length === 0 ? (
-          <p className="text-sm text-fg-muted">
-            No description, reason or impact has been written yet.
-          </p>
+          <p className="text-sm text-fg-muted">{t('noNarrative')}</p>
         ) : (
           sections.map((section) => (
             <section key={section.heading}>

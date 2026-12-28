@@ -3,7 +3,9 @@
 
 import { memo } from 'react'
 import { Handle, Position } from '@xyflow/react'
+import { useTranslation } from 'react-i18next'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { changeOrderGraphItemNode_i18n_namespace } from './ChangeOrderGraphItemNode.i18n'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/utils'
 import { useLifecycleState } from '@/components/items/StateBadge'
@@ -40,6 +42,7 @@ const actionColors: Record<
 
 export const ChangeOrderGraphItemNode = memo(
   ({ data }: ChangeOrderGraphItemNodeProps) => {
+    const { t } = useTranslation(changeOrderGraphItemNode_i18n_namespace)
     const {
       itemId,
       itemNumber,
@@ -111,7 +114,7 @@ export const ChangeOrderGraphItemNode = memo(
           )}
 
           <div className="text-xs font-semibold text-warning-fg">
-            Change Order
+            {t('changeOrder')}
           </div>
         </div>
       )

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { Link } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { ExternalLink, GitBranch } from 'lucide-react'
+import { workspaceContextBanner_i18n_namespace } from './WorkspaceContextBanner.i18n'
 import { Badge, Card } from '@/components/ui'
 import { workspaceDetailQuery } from '@/query'
 
@@ -14,6 +16,7 @@ interface WorkspaceContextBannerProps {
 export function WorkspaceContextBanner({
   branchId,
 }: WorkspaceContextBannerProps) {
+  const { t } = useTranslation(workspaceContextBanner_i18n_namespace)
   // Shares the workspace detail cache entry with the workspace pages. A
   // branch that turns out not to be a workspace puts the query in an error
   // state, which renders as nothing — the banner is a probe, not a gate.
@@ -34,16 +37,14 @@ export function WorkspaceContextBanner({
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-medium text-accent-fg">
-                  Viewing in Workspace
+                  {t('viewingInWorkspace')}
                 </span>
                 <Badge variant="secondary" className="text-xs">
                   {displayName}
                 </Badge>
               </div>
               <p className="text-sm text-accent-fg mt-0.5">
-                You are viewing this item in your workspace context. Changes
-                made here are private until you convert to an ECO or merge with
-                main.
+                {t('workspaceNotice')}
               </p>
             </div>
           </div>
@@ -52,7 +53,7 @@ export function WorkspaceContextBanner({
             params={{ id: workspace.id }}
             className="flex items-center gap-1 text-sm font-medium text-accent-fg hover:text-accent-fg whitespace-nowrap"
           >
-            View Workspace
+            {t('viewWorkspace')}
             <ExternalLink className="h-4 w-4" />
           </Link>
         </div>

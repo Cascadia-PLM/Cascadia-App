@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import {
   Background,
@@ -13,6 +14,7 @@ import {
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { AlertCircle, Loader2 } from 'lucide-react'
+import { commitGraphView_i18n_namespace } from './CommitGraphView.i18n'
 import { CommitNode } from './CommitNode'
 import { MainHeadNode } from './MainHeadNode'
 import { SharedForkEdge } from './SharedForkEdge'
@@ -55,6 +57,7 @@ function CommitGraphViewInner({
   branchId,
   onViewHistoricalState,
 }: CommitGraphViewProps) {
+  const { t } = useTranslation(commitGraphView_i18n_namespace)
   const { theme } = useTheme()
 
   const {
@@ -62,9 +65,7 @@ function CommitGraphViewInner({
     isPending: loading,
     error: loadError,
   } = useQuery(designHistoryGraphQuery<CommitGraphData>(designId, branchId))
-  const error = loadError
-    ? 'Failed to load commit graph. Please try again.'
-    : null
+  const error = loadError ? t('loadFailed') : null
 
   // Handle commit click
   const handleCommitClick = useCallback(
@@ -255,7 +256,7 @@ function CommitGraphViewInner({
       <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="h-8 w-8 animate-spin text-fg-subtle" />
-          <p className="text-sm text-fg-muted">Loading commit graph...</p>
+          <p className="text-sm text-fg-muted">{t('loading')}</p>
         </div>
       </div>
     )
@@ -276,10 +277,8 @@ function CommitGraphViewInner({
     return (
       <div className="flex items-center justify-center h-[500px] bg-surface-muted rounded-lg border border-border-strong">
         <div className="flex flex-col items-center gap-3 text-center px-4">
-          <p className="text-fg-muted">No commits yet</p>
-          <p className="text-sm text-fg-subtle">
-            Commits will appear here once changes are made
-          </p>
+          <p className="text-fg-muted">{t('noCommits')}</p>
+          <p className="text-sm text-fg-subtle">{t('noCommitsDescription')}</p>
         </div>
       </div>
     )
@@ -301,14 +300,14 @@ function CommitGraphViewInner({
       )}
       <div className="flex items-center gap-1.5">
         <div className="w-6 h-0.5 bg-surface-stronger" />
-        <span className="text-fg-secondary">parent</span>
+        <span className="text-fg-secondary">{t('legendParent')}</span>
       </div>
       <div className="flex items-center gap-1.5">
         <div
           className="w-6 h-0.5 bg-warning"
           style={{ borderStyle: 'dashed' }}
         />
-        <span className="text-fg-secondary">merge</span>
+        <span className="text-fg-secondary">{t('legendMerge')}</span>
       </div>
     </div>
   )
@@ -318,8 +317,8 @@ function CommitGraphViewInner({
 
   return (
     <FullscreenGraphWrapper
-      title="Design History"
-      subtitle={`${commitCount} commit${commitCount !== 1 ? 's' : ''}`}
+      title={t('designHistory')}
+      subtitle={t('commitCount', { count: commitCount })}
       inlineHeight="600px"
       footer={legend}
     >

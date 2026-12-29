@@ -58,25 +58,39 @@ const itemTypes = [
 }>
 
 // Operator labels for display
-const operatorLabels: Record<
-  FilterOperator,
-  keyof I18nResources['reports.reportBuilder']
-> = {
-  eq: 'operatorEq',
-  ne: 'operatorNe',
-  gt: 'operatorGt',
-  lt: 'operatorLt',
-  gte: 'operatorGte',
-  lte: 'operatorLte',
-  like: 'operatorLike',
-  not_like: 'operatorNotLike',
-  in: 'operatorIn',
-  not_in: 'operatorNotIn',
-  is_null: 'operatorIsNull',
-  is_not_null: 'operatorIsNotNull',
-  starts_with: 'operatorStartsWith',
-  ends_with: 'operatorEndsWith',
-  between: 'operatorBetween',
+type OperatorLabelKey =
+  | 'equals'
+  | 'notEquals'
+  | 'greaterThan'
+  | 'lessThan'
+  | 'greaterThanOrEqual'
+  | 'lessThanOrEqual'
+  | 'contains'
+  | 'doesNotContain'
+  | 'inList'
+  | 'notInList'
+  | 'isEmpty'
+  | 'isNotEmpty'
+  | 'startsWith'
+  | 'endsWith'
+  | 'between'
+
+const operatorLabels: Record<FilterOperator, OperatorLabelKey> = {
+  eq: 'equals',
+  ne: 'notEquals',
+  gt: 'greaterThan',
+  lt: 'lessThan',
+  gte: 'greaterThanOrEqual',
+  lte: 'lessThanOrEqual',
+  like: 'contains',
+  not_like: 'doesNotContain',
+  in: 'inList',
+  not_in: 'notInList',
+  is_null: 'isEmpty',
+  is_not_null: 'isNotEmpty',
+  starts_with: 'startsWith',
+  ends_with: 'endsWith',
+  between: 'between',
 }
 
 const formatLabels: Record<
@@ -821,7 +835,7 @@ export function ReportBuilder({
                           <SelectContent>
                             {filterOperators.map((op) => (
                               <SelectItem key={op} value={op}>
-                                {t(operatorLabels[op])}
+                                {tc(operatorLabels[op])}
                               </SelectItem>
                             ))}
                           </SelectContent>

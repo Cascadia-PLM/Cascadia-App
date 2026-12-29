@@ -10,6 +10,7 @@ import {
   getLayoutedElements,
   processApiResponse,
 } from './graph-shaping'
+import { useRelationshipGraph_i18n_namespace } from './useRelationshipGraph.i18n'
 import type { Edge, Node, ReactFlowInstance } from '@xyflow/react'
 import type {
   CachedEdge,
@@ -25,6 +26,7 @@ import { GraphFileNode } from '@/components/items/GraphFileNode'
 import { RelationshipEdge } from '@/components/graph/RelationshipEdge'
 import { withEdgeDirectionLabels } from '@/components/graph/edgeStyles'
 import { itemGraphQuery } from '@/query/options/relationships'
+import { i18n } from '@/i18n'
 
 /**
  * The relationship graph: its query, its filters, its React Flow model, and
@@ -94,7 +96,8 @@ export function useRelationshipGraph({
   )
   const graphLoading = graphQuery.isPending || graphQuery.isFetching
   const graphError = graphQuery.error
-    ? graphQuery.error.message || 'Failed to load graph data'
+    ? graphQuery.error.message ||
+      i18n.getFixedT(null, useRelationshipGraph_i18n_namespace)('loadFailed')
     : null
 
   // --- Graph cache state ---

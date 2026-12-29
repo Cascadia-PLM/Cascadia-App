@@ -425,7 +425,7 @@ export function ChangeOrderDetail({
             : t('revisionWithName', {
                 // Persisted change orders always have a revision; create mode is handled above.
                 revision: currentChangeOrder.revision!,
-                name: currentChangeOrder.name || t('unnamed'),
+                name: currentChangeOrder.name || tc('unnamed'),
               })
         }
       >
@@ -789,7 +789,7 @@ export function ChangeOrderDetail({
                         void invalidate('files')
                       }}
                       onUploadError={(error) =>
-                        handleError(error, { title: t('uploadFailed') })
+                        handleError(error, { title: tc('uploadFailed') })
                       }
                     />
                     <FileList
@@ -823,7 +823,7 @@ export function ChangeOrderDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="hover:opacity-70">
-                        <CardTitle>{t('customAttributes')}</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -846,7 +846,7 @@ export function ChangeOrderDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            {t('noCustomAttributes')}
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>

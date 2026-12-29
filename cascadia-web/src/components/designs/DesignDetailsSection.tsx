@@ -382,7 +382,7 @@ export const DesignDetailsSection = forwardRef<
                 <CollapsibleTrigger className="hover:opacity-70">
                   <div className="flex items-center gap-2">
                     <Tags className="h-4 w-4 text-fg-subtle" />
-                    <CardTitle>{t('customAttributes')}</CardTitle>
+                    <CardTitle>{tc('customAttributes')}</CardTitle>
                     {attributeCount > 0 && (
                       <Badge variant="secondary">{attributeCount}</Badge>
                     )}
@@ -408,7 +408,9 @@ export const DesignDetailsSection = forwardRef<
                       )}
                     </FieldList>
                   ) : (
-                    <p className="text-sm text-fg-muted">{t('noAttributes')}</p>
+                    <p className="text-sm text-fg-muted">
+                      {tc('noCustomAttributes')}
+                    </p>
                   )}
                 </CardContent>
               </CollapsibleContent>

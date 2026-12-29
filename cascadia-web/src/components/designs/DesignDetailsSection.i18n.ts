@@ -29,8 +29,6 @@ const messages = {
     allDefault: 'Every change type uses its default workflow.',
     workflowHelp:
       'The workflow chosen here applies to new change orders for this design. Change orders that already contain its parts keep the workflow they started with. Leave a type on Default to use the Change Order type setting.',
-    customAttributes: 'Custom Attributes',
-    noAttributes: 'No custom attributes defined.',
   },
   'zh-CN': {
     useDefault: '使用默认',
@@ -57,8 +55,6 @@ const messages = {
     allDefault: '所有变更类型均使用其默认工作流。',
     workflowHelp:
       '此处选择的工作流适用于此设计空间的新工程变更单。已包含其零件的工程变更单会保留其最初使用的工作流。将类型保留为“默认”以使用工程变更单类型设置。',
-    customAttributes: '自定义属性',
-    noAttributes: '未定义自定义属性。',
   },
 } as const
 

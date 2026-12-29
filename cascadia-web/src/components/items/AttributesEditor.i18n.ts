@@ -7,7 +7,6 @@ const messages = {
   en: {
     noCustomAttributes:
       'No custom attributes defined. Add attributes to store additional metadata on this item.',
-    customAttributes: 'Custom Attributes',
     key: 'Key',
     value: 'Value',
     structuredTitle:
@@ -17,7 +16,6 @@ const messages = {
   'zh-CN': {
     noCustomAttributes:
       '未定义自定义属性。添加属性以在此对象上存储额外元数据。',
-    customAttributes: '自定义属性',
     key: '键',
     value: '值',
     structuredTitle: '结构化值 — 请在写入处编辑，或在此移除',

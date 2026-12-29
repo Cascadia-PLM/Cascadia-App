@@ -86,7 +86,7 @@ export function PartDetailSidebar({
           >
             <CardHeader className="pb-3">
               <CollapsibleTrigger className="hover:opacity-70">
-                <CardTitle>{t('customAttributes')}</CardTitle>
+                <CardTitle>{tc('customAttributes')}</CardTitle>
               </CollapsibleTrigger>
             </CardHeader>
             <CollapsibleContent>
@@ -107,7 +107,9 @@ export function PartDetailSidebar({
                     )}
                   </FieldList>
                 ) : (
-                  <p className="text-sm text-fg-muted">{t('noAttributes')}</p>
+                  <p className="text-sm text-fg-muted">
+                    {tc('noCustomAttributes')}
+                  </p>
                 )}
               </CardContent>
             </CollapsibleContent>

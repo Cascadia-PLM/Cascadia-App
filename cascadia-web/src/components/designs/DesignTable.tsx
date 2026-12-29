@@ -125,7 +125,7 @@ export function DesignTable({
       accessorKey: 'code',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
           {getDesignTypeIcon(row.original.designType)}
@@ -145,7 +145,7 @@ export function DesignTable({
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
     },
     {
       id: 'designType',
@@ -177,7 +177,7 @@ export function DesignTable({
       accessorKey: 'programCode',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) => {
         const programId = row.original.programId
         const programCode = row.original.programCode

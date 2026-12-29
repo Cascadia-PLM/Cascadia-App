@@ -5,13 +5,9 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    customAttributes: 'Custom Attributes',
-    noAttributes: 'No custom attributes defined.',
     partId: 'Part ID',
   },
   'zh-CN': {
-    customAttributes: '自定义属性',
-    noAttributes: '未定义自定义属性。',
     partId: '零件 ID',
   },
 } as const

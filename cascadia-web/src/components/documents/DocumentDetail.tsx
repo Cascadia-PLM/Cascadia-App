@@ -309,7 +309,7 @@ export function DocumentDetail({
           return
         }
       } catch (error) {
-        handleError(error, { title: t('cannotEditItem') })
+        handleError(error, { title: tc('cannotEditItem') })
         return
       }
     }
@@ -408,7 +408,7 @@ export function DocumentDetail({
       holder !== undefined,
       'A lock held by another user always carries a holder label; useEditLock falls back to "another user".',
     )
-    return t('checkedOutBy', { user: holder })
+    return tc('checkedOutBy', { name: holder })
   }
 
   // Get reason for disabled Edit button
@@ -426,12 +426,12 @@ export function DocumentDetail({
     }
     if (!isEditable) {
       if (context.type === 'tag' || context.type === 'commit') {
-        return t('cannotEditHistorical')
+        return tc('cannotEditHistorical')
       }
       if (context.type === 'main' && editLock.isMainProtected) {
         return t('mainProtected')
       }
-      return t('editingUnavailable')
+      return tc('editingUnavailable')
     }
     return undefined
   }
@@ -491,7 +491,7 @@ export function DocumentDetail({
     )
     documentSummary = t('revisionWithName', {
       revision,
-      name: currentDocument.name || t('unnamed'),
+      name: currentDocument.name || tc('unnamed'),
     })
   }
 
@@ -540,7 +540,7 @@ export function DocumentDetail({
               >
                 <Lock className="h-3 w-3 mr-1" />
                 {editLock.heldByMe
-                  ? t('checkedOutByYou')
+                  ? tc('checkedOutByYou')
                   : checkedOutByOtherLabel()}
               </Badge>
             )}
@@ -839,7 +839,7 @@ export function DocumentDetail({
                         void invalidate('files')
                       }}
                       onUploadError={(error) =>
-                        handleError(error, { title: t('uploadFailed') })
+                        handleError(error, { title: tc('uploadFailed') })
                       }
                     />
                     <FileList

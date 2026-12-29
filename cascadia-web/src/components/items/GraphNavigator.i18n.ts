@@ -7,7 +7,6 @@ const messages = {
   en: {
     loadFailed: 'Failed to load graph data',
     relationshipGraph: 'Relationship Graph',
-    mode: 'Mode',
     allRelationships: 'All relationships',
     outgoing: 'Uses (outgoing)',
     incoming: 'Where-used (incoming)',
@@ -44,7 +43,6 @@ const messages = {
   'zh-CN': {
     loadFailed: '加载图谱数据失败',
     relationshipGraph: '关系图谱',
-    mode: '模式',
     allRelationships: '全部关系',
     outgoing: '使用（出向）',
     incoming: '查询使用处（入向）',

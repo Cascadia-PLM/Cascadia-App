@@ -54,7 +54,7 @@ function makeColumns(
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) => (
         <ItemLink
           itemType={row.original.itemType}
@@ -87,7 +87,7 @@ function makeColumns(
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
     },
     {
       id: 'revision',

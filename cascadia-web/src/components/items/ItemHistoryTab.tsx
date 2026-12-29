@@ -240,7 +240,7 @@ function FieldChangesList({
   const categoryLabels: Record<string, string> = {
     core: t('coreFields'),
     type: t('typeSpecificFields'),
-    attribute: t('customAttributes'),
+    attribute: tc('customAttributes'),
     relationship: tc('relationships'),
     source: t('sourceFiles'),
   }

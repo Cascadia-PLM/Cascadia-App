@@ -534,7 +534,7 @@ function ProgramDetail({
                   >
                     <CardHeader className="pb-3">
                       <CollapsibleTrigger className="flex items-center justify-between w-full hover:opacity-70">
-                        <CardTitle>{t('customAttributes')}</CardTitle>
+                        <CardTitle>{tc('customAttributes')}</CardTitle>
                       </CollapsibleTrigger>
                     </CardHeader>
                     <CollapsibleContent>
@@ -556,7 +556,7 @@ function ProgramDetail({
                           </FieldList>
                         ) : (
                           <p className="text-sm text-fg-muted">
-                            {t('noCustomAttributes')}
+                            {tc('noCustomAttributes')}
                           </p>
                         )}
                       </CardContent>

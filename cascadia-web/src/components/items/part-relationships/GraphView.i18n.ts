@@ -5,7 +5,6 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    mode: 'Mode',
     depth: 'Depth',
     allRelationships: 'All relationships',
     outgoing: 'Uses (outgoing)',
@@ -23,7 +22,6 @@ const messages = {
       'Use mouse wheel to zoom, drag to pan. Click item numbers to navigate. Click +/- buttons to expand or collapse neighbors — attached files appear below their item when it is expanded downstream. Drag edge labels to reposition, double-click to reset.',
   },
   'zh-CN': {
-    mode: '模式',
     depth: '深度',
     allRelationships: '全部关系',
     outgoing: '使用（出向）',

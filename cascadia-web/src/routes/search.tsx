@@ -115,7 +115,7 @@ function SearchResultsPage() {
         accessorKey: 'itemNumber',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: t('filterPlaceholder'),
+        filterPlaceholder: tc('filterPlaceholder'),
         cell: ({ row }) => {
           const path = getItemDetailPath(row.original.itemType, row.original.id)
           return path ? (
@@ -144,7 +144,7 @@ function SearchResultsPage() {
         accessorKey: 'name',
         enableFiltering: true,
         filterType: 'text',
-        filterPlaceholder: t('filterPlaceholder'),
+        filterPlaceholder: tc('filterPlaceholder'),
         cell: ({ getValue }) => (getValue() as string | null) || '-',
       },
       {

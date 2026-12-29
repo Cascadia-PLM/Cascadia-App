@@ -101,7 +101,7 @@ export function ProgramTable({
       accessorKey: 'code',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) => (
         <Link
           to="/programs/$id"
@@ -118,7 +118,7 @@ export function ProgramTable({
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
     },
     {
       id: 'status',
@@ -147,7 +147,7 @@ export function ProgramTable({
       accessorKey: 'customer',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {

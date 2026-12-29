@@ -5,7 +5,6 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    uploadFailed: 'Upload failed',
     dropHere: 'Drop files here or click to browse',
     maxFileSize: 'Maximum file size: {{size}}',
     selectFiles: 'Select Files',
@@ -17,7 +16,6 @@ const messages = {
     uploadFiles_other: 'Upload {{count}} Files',
   },
   'zh-CN': {
-    uploadFailed: '上传失败',
     dropHere: '将文件拖到此处或点击浏览',
     maxFileSize: '最大文件大小：{{size}}',
     selectFiles: '选择文件',

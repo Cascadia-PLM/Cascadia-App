@@ -42,9 +42,9 @@ export function GraphView({
         <div className="flex items-center justify-between mb-4 pb-4 border-b border-border-strong">
           <div className="flex items-center gap-4">
             <div className="flex items-center gap-2">
-              <label className="text-sm text-fg-secondary">{t('mode')}:</label>
+              <label className="text-sm text-fg-secondary">{tc('mode')}:</label>
               <NativeSelect
-                aria-label={t('mode')}
+                aria-label={tc('mode')}
                 value={graph.direction}
                 onChange={(e) =>
                   graph.setDirection(e.target.value as DirectionMode)

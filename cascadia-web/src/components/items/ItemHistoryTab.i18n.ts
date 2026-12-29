@@ -7,7 +7,6 @@ const messages = {
   en: {
     coreFields: 'Core Fields',
     typeSpecificFields: 'Type-Specific Fields',
-    customAttributes: 'Custom Attributes',
     sourceFiles: 'Source Files',
     emptyValue: '(empty)',
     addedAction: '+ Added',
@@ -38,7 +37,6 @@ const messages = {
   'zh-CN': {
     coreFields: '核心字段',
     typeSpecificFields: '类型特定字段',
-    customAttributes: '自定义属性',
     sourceFiles: '源文件',
     emptyValue: '（空）',
     addedAction: '+ 已添加',

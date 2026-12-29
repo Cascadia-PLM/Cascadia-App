@@ -135,7 +135,7 @@ export function AttributesEditor({
         >
           <div className="flex items-center gap-3">
             <span className="text-sm font-semibold leading-none">
-              {t('customAttributes')}
+              {tc('customAttributes')}
             </span>
             {attributeCount > 0 && (
               <Badge variant="secondary">{attributeCount}</Badge>

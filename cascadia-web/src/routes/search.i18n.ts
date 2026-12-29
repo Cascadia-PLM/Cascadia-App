@@ -17,7 +17,6 @@ const messages = {
     program: 'Program',
     design: 'Design',
     modified: 'Modified',
-    filterPlaceholder: 'Filter...',
     noResultsFor: 'No items found for "{{term}}"',
     noResults: 'No items found',
     emptyDescription:
@@ -36,7 +35,6 @@ const messages = {
     program: '项目',
     design: '设计空间',
     modified: '修改时间',
-    filterPlaceholder: '筛选...',
     noResultsFor: '未找到匹配“{{term}}”的对象',
     noResults: '未找到对象',
     emptyDescription: '请尝试其他搜索词，或放宽类型、项目或设计空间筛选条件。',

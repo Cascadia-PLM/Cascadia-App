@@ -446,7 +446,7 @@ export function PartDetail({
           return
         }
       } catch (error) {
-        handleError(error, { title: t('cannotEditItem') })
+        handleError(error, { title: tc('cannotEditItem') })
         return
       }
     }
@@ -553,19 +553,19 @@ export function PartDetail({
     // opens CheckoutDialog, which either revises released lineage or adds an
     // unreleased item to a branch for its first release.
     if (editLock.lockedByOther) {
-      return t('checkedOutBy', { name: editLock.lockHolderLabel ?? '' })
+      return tc('checkedOutBy', { name: editLock.lockHolderLabel ?? '' })
     }
     if (needsCheckout) {
       return undefined
     }
     if (!isEditable) {
       if (context.type === 'tag' || context.type === 'commit') {
-        return t('cannotEditHistorical')
+        return tc('cannotEditHistorical')
       }
       if (context.type === 'main' && editLock.isMainProtected) {
         return t('mainProtected')
       }
-      return t('editingUnavailable')
+      return tc('editingUnavailable')
     }
     return undefined
   }
@@ -659,8 +659,8 @@ export function PartDetail({
                 >
                   <Lock className="h-3 w-3 mr-1" />
                   {editLock.heldByMe
-                    ? t('checkedOutByYou')
-                    : t('checkedOutBy', {
+                    ? tc('checkedOutByYou')
+                    : tc('checkedOutBy', {
                         name: editLock.lockHolderLabel ?? '',
                       })}
                 </Badge>
@@ -672,7 +672,7 @@ export function PartDetail({
               ? t('newPartSummary')
               : t('revisionSummary', {
                   revision: currentPart.revision ?? '',
-                  name: currentPart.name || t('unnamed'),
+                  name: currentPart.name || tc('unnamed'),
                 })
           }
         >
@@ -998,7 +998,7 @@ export function PartDetail({
                     void invalidate('files')
                   }}
                   onUploadError={(error) =>
-                    handleError(error, { title: t('uploadFailed') })
+                    handleError(error, { title: tc('uploadFailed') })
                   }
                 />
               </div>

@@ -106,7 +106,7 @@ export function PartTable({
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -133,7 +133,7 @@ export function PartTable({
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
@@ -198,7 +198,7 @@ export function PartTable({
       accessorKey: 'material',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('filterPlaceholder'),
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {

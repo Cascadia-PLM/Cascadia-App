@@ -35,8 +35,6 @@ const messages = {
     addDesign: 'Add Design',
     noDesigns:
       'No designs in this program yet. Click "{{action}}" to create one.',
-    customAttributes: 'Custom Attributes',
-    noCustomAttributes: 'No custom attributes defined.',
     programId: 'Program ID',
     yourRole: 'Your Role',
     designTypeEngineering: 'Engineering',
@@ -76,8 +74,6 @@ const messages = {
     designCount_other: '该项目中有 {{count}} 个设计空间',
     addDesign: '添加设计空间',
     noDesigns: '该项目中还没有设计空间。点击“{{action}}”创建一个。',
-    customAttributes: '自定义属性',
-    noCustomAttributes: '尚未定义自定义属性。',
     programId: '项目 ID',
     yourRole: '你的角色',
     designTypeEngineering: '工程',

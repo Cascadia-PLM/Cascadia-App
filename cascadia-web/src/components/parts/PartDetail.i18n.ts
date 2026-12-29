@@ -7,13 +7,9 @@ const messages = {
   en: {
     imageAttached_one: 'The image will be attached when you save.',
     imageAttached_other: 'The images will be attached when you save.',
-    cannotEditItem: 'Cannot edit item',
     deleteCancel: 'Cancel',
-    checkedOutBy: 'Checked out by {{name}}',
-    cannotEditHistorical: 'Cannot edit historical versions',
     mainProtected:
       'This design has released items, so main is protected. Switch to an ECO or workspace branch to edit this item.',
-    editingUnavailable: 'Editing not available in this context',
     backToParts: 'Back to parts',
     createNewPart: 'Create New Part',
     newPart: 'New Part',
@@ -21,10 +17,8 @@ const messages = {
     configurableTitle:
       'This part has option families; its BOM lines can carry option conditions',
     familyVariantTitle: 'Product family and independently revisioned variant',
-    checkedOutByYou: 'Checked out by you',
     newPartSummary: 'Enter the details for the new part',
     revisionSummary: 'Revision {{revision}} · {{name}}',
-    unnamed: 'Unnamed',
     createPart: 'Create Part',
     impactAnalysis: 'Impact Analysis',
     protectedDeleteHint:
@@ -40,7 +34,6 @@ const messages = {
     descriptionPlaceholder: 'Enter a description...',
     fileUploadedTitle: 'File uploaded',
     fileUploadedDescription: 'File has been uploaded successfully',
-    uploadFailed: 'Upload failed',
     galleryDescription:
       'Images attached to this part — click one to view it full size',
     drawingsDescription:
@@ -53,23 +46,17 @@ const messages = {
   'zh-CN': {
     imageAttached_one: '保存时将附加该图片。',
     imageAttached_other: '保存时将附加这些图片。',
-    cannotEditItem: '无法编辑对象',
     deleteCancel: '取消',
-    checkedOutBy: '已由 {{name}} 检出',
-    cannotEditHistorical: '无法编辑历史版本',
     mainProtected:
       '此设计空间已有发布对象，因此 main 受保护。请切换到工程变更单或工作区分支来编辑此对象。',
-    editingUnavailable: '此上下文中不可编辑',
     backToParts: '返回零件列表',
     createNewPart: '创建新零件',
     newPart: '新零件',
     configurable: '可配置',
     configurableTitle: '此零件具有选项类别；其物料清单行可携带选项条件',
     familyVariantTitle: '产品族和独立修订的变体',
-    checkedOutByYou: '已由您检出',
     newPartSummary: '输入新零件的详细信息',
     revisionSummary: '修订 {{revision}} · {{name}}',
-    unnamed: '未命名',
     createPart: '创建零件',
     impactAnalysis: '影响分析',
     protectedDeleteHint: '此零件在 main 上受保护。请使用工程变更单将其移除。',
@@ -84,7 +71,6 @@ const messages = {
     descriptionPlaceholder: '输入描述...',
     fileUploadedTitle: '文件已上传',
     fileUploadedDescription: '文件上传成功',
-    uploadFailed: '上传失败',
     galleryDescription: '附加到此零件的图片 — 点击查看大图',
     drawingsDescription: '附加到此零件的 PDF 图纸 — 点击预览',
     noDrawings: '暂无图纸 PDF',

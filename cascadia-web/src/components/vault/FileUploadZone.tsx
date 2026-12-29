@@ -200,7 +200,7 @@ export function FileUploadZone({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, t('uploadFailed'))
+        throw await apiErrorFromResponse(response, tc('uploadFailed'))
       }
 
       const result = await response.json()

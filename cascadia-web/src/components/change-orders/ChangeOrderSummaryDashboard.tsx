@@ -208,7 +208,7 @@ export function ChangeOrderSummaryDashboard({
                       {t('itemCount', { count: design.itemsAffected })}
                     </div>
                     {design.hasCheckedOutItems && (
-                      <Badge variant="warning">{t('checkedOut')}</Badge>
+                      <Badge variant="warning">{tc('checkedOut')}</Badge>
                     )}
                   </div>
                 </div>

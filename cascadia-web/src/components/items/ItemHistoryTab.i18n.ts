@@ -21,7 +21,6 @@ const messages = {
     loadFailed: 'Failed to load history.',
     added: 'Added',
     modified: 'Modified',
-    deleted: 'Deleted',
     noHistoryTitle: 'No Version History Available',
     noHistoryDescription:
       'This item is not associated with a design and does not have version history. Assign this item to a design to enable version tracking.',
@@ -53,7 +52,6 @@ const messages = {
     loadFailed: '加载历史失败。',
     added: '新增',
     modified: '修改',
-    deleted: '删除',
     noHistoryTitle: '无版本历史',
     noHistoryDescription:
       '此对象未关联设计空间，因此没有版本历史。将此对象分配到设计空间以启用版本追踪。',

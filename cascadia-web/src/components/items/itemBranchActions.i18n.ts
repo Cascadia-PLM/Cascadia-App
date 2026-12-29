@@ -5,7 +5,7 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    thisItem: 'this {{item}}',
+    thisItemOfType: 'this {{item}}',
     thisBranch: 'this branch',
     removeEcoTitle: 'Remove {{item}} from ECO',
     removeEcoDescription:
@@ -28,7 +28,7 @@ const messages = {
       'Are you sure you want to delete {{item}}? This action cannot be undone.',
   },
   'zh-CN': {
-    thisItem: '此{{item}}',
+    thisItemOfType: '此{{item}}',
     thisBranch: '此分支',
     removeEcoTitle: '从工程变更单移除{{item}}',
     removeEcoDescription:

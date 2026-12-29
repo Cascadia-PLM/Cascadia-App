@@ -372,7 +372,7 @@ export function ItemHistoryTab({
       case 'modified':
         return <Badge variant="default">{t('modified')}</Badge>
       case 'deleted':
-        return <Badge variant="destructive">{t('deleted')}</Badge>
+        return <Badge variant="destructive">{tc('deleted')}</Badge>
     }
   }
 

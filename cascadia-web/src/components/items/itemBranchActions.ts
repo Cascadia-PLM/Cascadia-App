@@ -59,7 +59,8 @@ export function resolveItemBranchActions({
   const tc = i18n.getFixedT(null, common_i18n_namespace)
   const translatedItemLabel = getItemTypeLabel(itemLabel)
   const lowerItemLabel = translatedItemLabel.toLowerCase()
-  const itemDisplay = itemNumber || t('thisItem', { item: lowerItemLabel })
+  const itemDisplay =
+    itemNumber || t('thisItemOfType', { item: lowerItemLabel })
   const needsCheckout =
     !isCreateMode && context.type === 'main' && isMainProtected
   let editButtonLabel: string

@@ -36,6 +36,16 @@ import { Slot } from '@/ui/slot-registry'
 
 const COLLAPSED_GROUPS_KEY = 'nav-groups-collapsed'
 
+type NavTranslate = (key: string, options: { ns: string }) => string
+
+/**
+ * Narrow the dynamic namespace lookup so TypeScript does not expand every
+ * registered namespace at each call site.
+ */
+function translateNavLabel(t: unknown, label: NavGroupDef['label']): string {
+  return (t as NavTranslate)(label.key, { ns: label.ns })
+}
+
 function readCollapsedGroups(): Set<string> {
   try {
     const stored: unknown = JSON.parse(
@@ -92,7 +102,7 @@ function NavGroup({
           className="mt-6 mb-2 w-full flex items-center justify-between px-3 text-xs font-semibold text-fg-muted uppercase tracking-wider hover:text-fg-secondary"
           data-testid={`nav-group-toggle-${group.id}`}
         >
-          <span>{t(group.label.key, { ns: group.label.ns })}</span>
+          <span>{translateNavLabel(t, group.label)}</span>
           {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
         </button>
       ) : (
@@ -104,7 +114,7 @@ function NavGroup({
             key={item.to}
             to={item.to}
             icon={item.icon}
-            label={t(item.label.key, { ns: item.label.ns })}
+            label={translateNavLabel(t, item.label)}
             isOpen={isOpen}
             iconSize={iconSize}
             onClick={onNavClick}

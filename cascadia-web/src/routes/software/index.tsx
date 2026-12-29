@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useTranslation } from 'react-i18next'
 import { Plus } from 'lucide-react'
 import { z } from 'zod'
+import { softwareIndex_i18n_namespace } from './index.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import type { ItemFilters } from '@/query'
 import { PageContainer, PageHeader } from '@/components/layout'
@@ -23,6 +25,7 @@ import {
   useInvalidateResources,
 } from '@/query'
 import { apiFetch } from '@/api/client'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   LifecycleStateChips,
   selectedStateIds,
@@ -90,6 +93,8 @@ export const Route = createFileRoute('/software/')({
 })
 
 function SoftwareListPage() {
+  const { t } = useTranslation(softwareIndex_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const navigate = useNavigate()
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
@@ -114,10 +119,10 @@ function SoftwareListPage() {
     if (!sw.id) return
 
     confirm({
-      title: 'Delete Software',
-      description: `Are you sure you want to delete ${sw.itemNumber}? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: t('deleteTitle'),
+      description: t('deleteDescription', { itemNumber: sw.itemNumber }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -125,10 +130,13 @@ function SoftwareListPage() {
             method: 'DELETE',
           })
 
-          showSuccess('Software deleted', `${sw.itemNumber} has been deleted`)
+          showSuccess(
+            t('deletedTitle'),
+            t('deletedDescription', { itemNumber: sw.itemNumber }),
+          )
           await invalidate('software')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete software' })
+          handleError(error, { title: t('deleteFailed') })
         }
       },
     })
@@ -150,7 +158,7 @@ function SoftwareListPage() {
   return (
     <PageContainer>
       <PageHeader
-        title="Software"
+        title={t('title')}
         badge={
           selectedDesignId && (
             <Badge variant={getContextBadgeVariant()} className="text-sm">
@@ -165,7 +173,7 @@ function SoftwareListPage() {
         >
           <Button disabled={!isEditable && context.type !== 'main'}>
             <Plus className="h-4 w-4 mr-2" />
-            Create Software
+            {t('createSoftware')}
           </Button>
         </Link>
       </PageHeader>

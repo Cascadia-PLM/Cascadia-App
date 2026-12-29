@@ -4,7 +4,9 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { softwareNew_i18n_namespace } from './new.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import { SoftwareDetail } from '@/components/software/SoftwareDetail'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -24,6 +26,7 @@ export const Route = createFileRoute('/software/new')({
 })
 
 function NewSoftwarePage() {
+  const { t } = useTranslation(softwareNew_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -48,15 +51,17 @@ function NewSoftwarePage() {
       )
 
       showSuccess(
-        'Software created',
-        `${software.name || 'Software item'} has been created successfully`,
+        t('createdTitle'),
+        t('createdDescription', {
+          name: software.name || t('softwareItemFallback'),
+        }),
       )
 
       await invalidate('software')
 
       navigate({ to: '/software/$id', params: { id: result.data.item.id! } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create software' })
+      handleError(error, { title: t('createFailed') })
       throw error
     } finally {
       setIsSubmitting(false)

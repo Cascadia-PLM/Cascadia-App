@@ -2,9 +2,12 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { SourceDiffDialog } from './SourceDiffDialog'
+import { sourceChangesList_i18n_namespace } from './SourceChangesList.i18n'
 import type { SourceDiffTarget } from './SourceDiffDialog'
 import { Badge } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface SourceFieldChange {
   fieldName: string // 'added' | 'modified' | 'deleted'
@@ -40,7 +43,16 @@ export function SourceChangesList({
   itemId: string
   changes: Array<SourceFieldChange>
 }) {
+  const { t } = useTranslation(sourceChangesList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [diffTarget, setDiffTarget] = useState<SourceDiffTarget | null>(null)
+
+  const changeLabel = (fieldName: string): string => {
+    if (fieldName === 'added') return tc('added')
+    if (fieldName === 'modified') return tc('modified')
+    if (fieldName === 'deleted') return tc('deleted')
+    return fieldName
+  }
 
   return (
     <div className="space-y-1">
@@ -57,18 +69,18 @@ export function SourceChangesList({
                 path: change.fieldPath ?? '',
                 oldHash,
                 newHash,
-                oldLabel: 'Previous',
-                newLabel: 'This commit',
+                oldLabel: t('previous'),
+                newLabel: t('thisCommit'),
               })
             }
             className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-sm hover:bg-surface-muted"
-            title="Show line diff"
+            title={t('showLineDiff')}
           >
             <Badge
               variant={statusVariant[change.fieldName] ?? 'secondary'}
               className="w-20 justify-center text-xs"
             >
-              {change.fieldName}
+              {changeLabel(change.fieldName)}
             </Badge>
             <span className="truncate font-mono text-fg-secondary">
               {change.fieldPath}

@@ -3,7 +3,9 @@
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Edit, Eye, MoreVertical, Trash2 } from 'lucide-react'
+import { softwareTable_i18n_namespace } from './SoftwareTable.i18n'
 import type { Software } from '@cascadia/commons/items/types/software'
 import type {
   ColumnFiltersState,
@@ -26,6 +28,24 @@ import {
 } from '@/components/ui/ContextMenu'
 import { StateBadge } from '@/components/items/StateBadge'
 import { useLifecyclePhases } from '@/hooks/useLifecyclePhases'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
+
+type SoftwareType =
+  'firmware' | 'application' | 'library' | 'configuration' | 'fpga'
+type SourceMode = 'internal' | 'external'
+
+const SOFTWARE_TYPE_KEYS: Record<string, SoftwareType> = {
+  firmware: 'firmware',
+  application: 'application',
+  library: 'library',
+  configuration: 'configuration',
+  fpga: 'fpga',
+}
+
+const SOURCE_MODE_KEYS: Record<string, SourceMode> = {
+  internal: 'internal',
+  external: 'external',
+}
 
 interface SoftwareTableProps {
   items: Array<Software>
@@ -73,6 +93,8 @@ export function SoftwareTable({
   pagination,
   onPaginationChange,
 }: SoftwareTableProps) {
+  const { t } = useTranslation(softwareTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // State filter options and badges come from the Software lifecycle's
   // configuration, not from a list in code
   const { data: lifecycle } = useLifecyclePhases('Software')
@@ -81,14 +103,24 @@ export function SoftwareTable({
     value: state.id,
   }))
 
+  const softwareTypeLabel = (value: string): string => {
+    const key = SOFTWARE_TYPE_KEYS[value]
+    return key ? t(key) : value
+  }
+
+  const sourceModeLabel = (value: string): string => {
+    const key = SOURCE_MODE_KEYS[value]
+    return key ? t(key) : value
+  }
+
   const columns: Array<DataGridColumn<Software>> = [
     {
       id: 'itemNumber',
-      header: 'Item Number',
+      header: tc('itemNumber'),
       accessorKey: 'itemNumber',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -104,16 +136,16 @@ export function SoftwareTable({
     },
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'revision',
-      header: 'Rev',
+      header: tc('rev'),
       accessorKey: 'revision',
       enableFiltering: false,
       cell: ({ getValue }) => (
@@ -122,30 +154,30 @@ export function SoftwareTable({
     },
     {
       id: 'softwareType',
-      header: 'Type',
+      header: tc('type'),
       accessorKey: 'softwareType',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Firmware', value: 'firmware' },
-        { label: 'Application', value: 'application' },
-        { label: 'Library', value: 'library' },
-        { label: 'Configuration', value: 'configuration' },
-        { label: 'FPGA', value: 'fpga' },
+        { label: t('firmware'), value: 'firmware' },
+        { label: t('application'), value: 'application' },
+        { label: t('library'), value: 'library' },
+        { label: t('configuration'), value: 'configuration' },
+        { label: t('fpga'), value: 'fpga' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         if (!value) return '-'
-        return <span className="capitalize">{value}</span>
+        return <span className="capitalize">{softwareTypeLabel(value)}</span>
       },
     },
     {
       id: 'version',
-      header: 'Version',
+      header: tc('version'),
       accessorKey: 'version',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         return value ? <span className="font-mono text-sm">{value}</span> : '-'
@@ -153,36 +185,36 @@ export function SoftwareTable({
     },
     {
       id: 'targetHardware',
-      header: 'Target Hardware',
+      header: t('targetHardware'),
       accessorKey: 'targetHardware',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Filter...',
+      filterPlaceholder: tc('filterPlaceholder'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {
       id: 'sourceMode',
-      header: 'Source',
+      header: tc('source'),
       accessorKey: 'sourceMode',
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: 'Internal', value: 'internal' },
-        { label: 'External', value: 'external' },
+        { label: t('internal'), value: 'internal' },
+        { label: t('external'), value: 'external' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string | undefined
         if (!value) return '-'
         return (
           <Badge variant={value === 'internal' ? 'default' : 'secondary'}>
-            {value}
+            {sourceModeLabel(value)}
           </Badge>
         )
       },
     },
     {
       id: 'state',
-      header: 'State',
+      header: tc('state'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',
@@ -205,7 +237,7 @@ export function SoftwareTable({
         <DropdownMenuTrigger asChild>
           <Button size="icon-sm" variant="ghost">
             <MoreVertical className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -213,14 +245,14 @@ export function SoftwareTable({
             <DropdownMenuItem asChild>
               <Link to="/software/$id" params={{ id: sw.id }}>
                 <Eye className="mr-2 h-4 w-4" />
-                View details
+                {tc('viewDetails')}
               </Link>
             </DropdownMenuItem>
           )}
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit(sw)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </DropdownMenuItem>
           )}
           {onDelete && (
@@ -231,7 +263,7 @@ export function SoftwareTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -251,7 +283,7 @@ export function SoftwareTable({
           {onEdit && (
             <ContextMenuItem onClick={() => onEdit(sw)}>
               <Edit className="mr-2 h-4 w-4" />
-              Edit
+              {tc('edit')}
             </ContextMenuItem>
           )}
           {onDelete && (
@@ -262,14 +294,14 @@ export function SoftwareTable({
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </ContextMenuItem>
             </>
           )}
         </>
       )
     },
-    [onEdit, onDelete],
+    [onEdit, onDelete, tc],
   )
 
   const getRowUrl = useCallback((row: Software) => {
@@ -290,8 +322,8 @@ export function SoftwareTable({
       defaultSorting={defaultSorting}
       defaultColumnFilters={defaultColumnFilters}
       defaultGlobalFilter={defaultGlobalFilter}
-      emptyMessage="No software items found"
-      emptyDescription="Create your first software item to get started"
+      emptyMessage={t('emptyMessage')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="software"
       serverSidePagination={serverSidePagination}
       totalRows={totalRows}

@@ -3,10 +3,13 @@
 
 import { Link } from '@tanstack/react-router'
 import { useCallback } from 'react'
+import { useTranslation } from 'react-i18next'
 import { CheckCircle, Edit2, Trash2, XCircle } from 'lucide-react'
+import { lifecycleTable_i18n_namespace } from './LifecycleTable.i18n'
 import type { LifecycleDefinition } from '@cascadia/commons/lifecycles/types'
 import type { DataGridColumn, Row } from '@/components/ui'
 import { Badge, Button, DataGrid } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,14 +28,16 @@ interface LifecycleTableProps {
 }
 
 export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
+  const { t } = useTranslation(lifecycleTable_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const columns: Array<DataGridColumn<LifecycleDefinition>> = [
     {
       id: 'name',
-      header: 'Name',
+      header: tc('name'),
       accessorKey: 'name',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search lifecycles...',
+      filterPlaceholder: t('searchLifecycles'),
       cell: ({ row }) =>
         row.original.id ? (
           <Link
@@ -48,11 +53,11 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
     },
     {
       id: 'description',
-      header: 'Description',
+      header: tc('description'),
       accessorKey: 'description',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: 'Search descriptions...',
+      filterPlaceholder: t('searchDescriptions'),
       cell: ({ getValue }) => {
         const value = getValue() as string
         return (
@@ -64,33 +69,33 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
     },
     {
       id: 'statesCount',
-      header: 'States',
+      header: t('states'),
       accessorFn: (row) => row.states.length,
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' },
     },
     {
       id: 'changeActionsCount',
-      header: 'Change Actions',
+      header: t('changeActions'),
       accessorFn: (row) => Object.keys(row.changeActionMappings || {}).length,
       enableSorting: true,
       enableFiltering: true,
       filterType: 'range',
-      filterPlaceholder: 'Any',
+      filterPlaceholder: tc('any'),
       meta: { align: 'right' },
     },
     {
       id: 'isActive',
-      header: 'Status',
+      header: tc('status'),
       accessorKey: 'isActive',
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: 'Active', value: 'true' },
-        { label: 'Inactive', value: 'false' },
+        { label: tc('active'), value: 'true' },
+        { label: tc('inactive'), value: 'false' },
       ],
       cell: ({ getValue }) => {
         const isActive = getValue() as boolean
@@ -98,14 +103,14 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
           return (
             <Badge variant="success">
               <CheckCircle className="h-3 w-3 mr-1" />
-              Active
+              {tc('active')}
             </Badge>
           )
         }
         return (
           <Badge variant="secondary">
             <XCircle className="h-3 w-3 mr-1" />
-            Inactive
+            {tc('inactive')}
           </Badge>
         )
       },
@@ -122,7 +127,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
         <DropdownMenuTrigger asChild>
           <Button size="icon" variant="ghost">
             <Edit2 className="h-4 w-4" />
-            <span className="sr-only">Open menu</span>
+            <span className="sr-only">{tc('openMenu')}</span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
@@ -130,7 +135,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
             <DropdownMenuItem asChild>
               <Link to="/lifecycles/$id" params={{ id: lifecycle.id }}>
                 <Edit2 className="mr-2 h-4 w-4" />
-                Edit lifecycle
+                {t('editLifecycle')}
               </Link>
             </DropdownMenuItem>
           )}
@@ -142,7 +147,7 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
                 className="text-danger-fg focus:text-danger-fg"
               >
                 <Trash2 className="mr-2 h-4 w-4" />
-                Delete
+                {tc('delete')}
               </DropdownMenuItem>
             </>
           )}
@@ -164,12 +169,12 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
             className="text-danger-fg focus:text-danger-fg"
           >
             <Trash2 className="mr-2 h-4 w-4" />
-            Delete
+            {tc('delete')}
           </ContextMenuItem>
         </>
       )
     },
-    [onDelete],
+    [onDelete, tc],
   )
 
   const getRowUrl = useCallback((row: LifecycleDefinition) => {
@@ -186,8 +191,8 @@ export function LifecycleTable({ lifecycles, onDelete }: LifecycleTableProps) {
       enableContextMenu
       getRowUrl={getRowUrl}
       renderContextMenuItems={renderContextMenuItems}
-      emptyMessage="No lifecycles found"
-      emptyDescription="Create your first lifecycle to get started"
+      emptyMessage={t('noLifecyclesFound')}
+      emptyDescription={t('emptyDescription')}
       exportFilename="lifecycles"
     />
   )

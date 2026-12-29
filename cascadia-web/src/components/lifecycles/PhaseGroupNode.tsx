@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { Edit2, RotateCcw, Trash2 } from 'lucide-react'
 import { NO_REVISION_MARKER } from '@cascadia/commons/types/lifecycle'
+import { phaseGroupNode_i18n_namespace } from './PhaseGroupNode.i18n'
 import type { Node, NodeProps } from '@xyflow/react'
 import type { LifecyclePhaseConfig } from '@cascadia/commons/types/lifecycle'
 
@@ -96,6 +98,7 @@ function PhaseGroupNodeComponent({
   data,
   selected,
 }: NodeProps<PhaseGroupNodeType>) {
+  const { t } = useTranslation(phaseGroupNode_i18n_namespace)
   const { phase, onEdit, onDelete } = data
   const colors = getPhaseColors(phase.color)
   const revLabel = revisionSchemeLabel(phase)
@@ -122,7 +125,10 @@ function PhaseGroupNodeComponent({
             {phase.name}
           </span>
           {phase.resetRevisionOnEntry && (
-            <span className="text-warning-fg" title="Resets revision on entry">
+            <span
+              className="text-warning-fg"
+              title={t('resetsRevisionOnEntry')}
+            >
               <RotateCcw className="h-3 w-3" />
             </span>
           )}
@@ -143,7 +149,7 @@ function PhaseGroupNodeComponent({
                   onEdit(phase)
                 }}
                 className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-accent-fg"
-                title="Edit phase"
+                title={t('editPhase')}
               >
                 <Edit2 className="h-3 w-3" />
               </button>
@@ -156,7 +162,7 @@ function PhaseGroupNodeComponent({
                   onDelete(phase.id)
                 }}
                 className="p-0.5 rounded hover:bg-white/50 dark:hover:bg-black/20 text-fg-muted hover:text-danger-fg"
-                title="Delete phase"
+                title={t('deletePhase')}
               >
                 <Trash2 className="h-3 w-3" />
               </button>

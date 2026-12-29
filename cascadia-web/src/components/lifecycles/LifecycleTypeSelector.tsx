@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Info } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { lifecycleTypeSelector_i18n_namespace } from './LifecycleTypeSelector.i18n'
 import type { LifecycleType } from '@cascadia/commons/lifecycles/types'
 
 interface LifecycleTypeSelectorProps {
@@ -10,36 +12,37 @@ interface LifecycleTypeSelectorProps {
   disabled?: boolean
 }
 
-const lifecycleTypeInfo: Record<
-  LifecycleType,
-  { label: string; description: string; examples: string }
-> = {
+const lifecycleTypeInfo = {
   Free: {
-    label: 'Free',
-    description: 'Self-controlled with manual transitions',
-    examples: 'Programs, Projects, Designs',
+    labelKey: 'freeLabel',
+    descriptionKey: 'freeDescription',
+    examplesKey: 'freeExamples',
   },
   Driven: {
-    label: 'Driven',
-    description: 'Controlled by change orders (states only, no transitions)',
-    examples: 'Parts, Documents',
+    labelKey: 'drivenLabel',
+    descriptionKey: 'drivenDescription',
+    examplesKey: 'drivenExamples',
   },
   Driving: {
-    label: 'Driving',
-    description: 'Change-order workflows that drive Driven lifecycles',
-    examples: 'Change Orders (ECO, XCO, MCO)',
+    labelKey: 'drivingLabel',
+    descriptionKey: 'drivingDescription',
+    examplesKey: 'drivingExamples',
   },
-}
+} as const satisfies Record<
+  LifecycleType,
+  { labelKey: string; descriptionKey: string; examplesKey: string }
+>
 
 export function LifecycleTypeSelector({
   value,
   onChange,
   disabled = false,
 }: LifecycleTypeSelectorProps) {
+  const { t } = useTranslation(lifecycleTypeSelector_i18n_namespace)
   return (
     <div className="space-y-3">
       <label className="text-sm font-medium text-fg-secondary">
-        Lifecycle Type
+        {t('lifecycleType')}
       </label>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         {(Object.keys(lifecycleTypeInfo) as Array<LifecycleType>).map(
@@ -62,13 +65,13 @@ export function LifecycleTypeSelector({
                   ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}
                 `}
               >
-                <div className="font-medium text-fg">{info.label}</div>
+                <div className="font-medium text-fg">{t(info.labelKey)}</div>
                 <div className="text-sm text-fg-secondary mt-1">
-                  {info.description}
+                  {t(info.descriptionKey)}
                 </div>
                 <div className="text-xs text-fg-muted mt-2 flex items-center gap-1">
                   <Info className="h-3 w-3" />
-                  {info.examples}
+                  {t(info.examplesKey)}
                 </div>
               </button>
             )
@@ -77,14 +80,12 @@ export function LifecycleTypeSelector({
       </div>
       {value === 'Driven' && (
         <div className="text-sm text-warning-fg bg-warning-soft p-3 rounded-lg">
-          Driven lifecycles only define valid states. Transitions are handled
-          automatically when ECOs move affected items between states.
+          {t('drivenNotice')}
         </div>
       )}
       {value === 'Driving' && (
         <div className="text-sm text-accent-fg bg-accent-soft p-3 rounded-lg">
-          Driving lifecycles can include &quot;Transition Driven Item&quot;
-          actions on their transitions to move affected items to target states.
+          {t('drivingNotice')}
         </div>
       )}
     </div>

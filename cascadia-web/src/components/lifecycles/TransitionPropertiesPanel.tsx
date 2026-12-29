@@ -3,7 +3,9 @@
 
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Mail, Plus, Trash2, X } from 'lucide-react'
+import { transitionPropertiesPanel_i18n_namespace } from './TransitionPropertiesPanel.i18n'
 import type {
   ActionType,
   FieldOperator,
@@ -32,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui'
 import { roleListQuery, userListQuery } from '@/query/options/users'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface TransitionPropertiesPanelProps {
   transition: LifecycleTransition
@@ -42,28 +45,44 @@ interface TransitionPropertiesPanelProps {
 }
 
 // approval_count is gone: approvals are gated by state approvers, not guards
-const guardTypes: Array<{ value: GuardType; label: string }> = [
-  { value: 'field_value', label: 'Field Value' },
-  { value: 'user_role', label: 'User Role' },
-]
+const guardTypes = [
+  { value: 'field_value', labelKey: 'fieldValue' },
+  { value: 'user_role', labelKey: 'userRole' },
+] as const satisfies ReadonlyArray<{
+  value: GuardType
+  labelKey: 'fieldValue' | 'userRole'
+}>
 
-const fieldOperators: Array<{ value: FieldOperator; label: string }> = [
-  { value: 'equals', label: 'Equals' },
-  { value: 'not_equals', label: 'Not Equals' },
-  { value: 'contains', label: 'Contains' },
-  { value: 'is_empty', label: 'Is Empty' },
-  { value: 'is_not_empty', label: 'Is Not Empty' },
-  { value: 'greater_than', label: 'Greater Than' },
-  { value: 'less_than', label: 'Less Than' },
-]
+const fieldOperators = [
+  { value: 'equals', labelKey: 'equals' },
+  { value: 'not_equals', labelKey: 'notEquals' },
+  { value: 'contains', labelKey: 'contains' },
+  { value: 'is_empty', labelKey: 'isEmpty' },
+  { value: 'is_not_empty', labelKey: 'isNotEmpty' },
+  { value: 'greater_than', labelKey: 'greaterThan' },
+  { value: 'less_than', labelKey: 'lessThan' },
+] as const satisfies ReadonlyArray<{
+  value: FieldOperator
+  labelKey:
+    | 'equals'
+    | 'notEquals'
+    | 'contains'
+    | 'isEmpty'
+    | 'isNotEmpty'
+    | 'greaterThan'
+    | 'lessThan'
+}>
 
 // The transition_driven_item action type is gone: changeActionMappings
 // applied at merge are the single mechanism for ECO-driven state change.
 // create_task is gone too — it only ever threw NotImplementedError (D5).
-const actionTypes: Array<{ value: ActionType; label: string }> = [
-  { value: 'send_notification', label: 'Send Notification' },
-  { value: 'update_field', label: 'Update Field' },
-]
+const actionTypes = [
+  { value: 'send_notification', labelKey: 'sendNotification' },
+  { value: 'update_field', labelKey: 'updateField' },
+] as const satisfies ReadonlyArray<{
+  value: ActionType
+  labelKey: 'sendNotification' | 'updateField'
+}>
 
 export function TransitionPropertiesPanel({
   transition,
@@ -72,6 +91,8 @@ export function TransitionPropertiesPanel({
   onDelete,
   onClose,
 }: TransitionPropertiesPanelProps) {
+  const { t } = useTranslation(transitionPropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const [expandedGuards, setExpandedGuards] = useState<Set<string>>(new Set())
   const [expandedActions, setExpandedActions] = useState<Set<string>>(new Set())
   const isWorkflow = kind === 'workflow'
@@ -118,7 +139,7 @@ export function TransitionPropertiesPanel({
   const addGuard = () => {
     const newGuard: TransitionGuard = {
       id: `guard-${Date.now()}`,
-      name: 'New Guard',
+      name: t('newGuard'),
       type: 'field_value',
       config: { fieldName: '', operator: 'is_not_empty' },
     }
@@ -140,7 +161,7 @@ export function TransitionPropertiesPanel({
   const addAction = () => {
     const newAction: TransitionAction = {
       id: `action-${Date.now()}`,
-      name: 'New Action',
+      name: t('newAction'),
       type: 'send_notification',
       executeOn: 'after',
       config: { recipients: [], templateId: 'workflow_transition' },
@@ -179,9 +200,11 @@ export function TransitionPropertiesPanel({
     <Card className="w-96 shadow-lg max-h-[80vh] overflow-y-auto">
       <CardHeader className="pb-3 sticky top-0 bg-surface z-10">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Transition Properties</CardTitle>
+          <CardTitle className="text-base">
+            {t('transitionProperties')}
+          </CardTitle>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             type="button"
             variant="ghost"
             size="icon"
@@ -196,35 +219,35 @@ export function TransitionPropertiesPanel({
         {/* Transition Name */}
         <div className="space-y-1.5">
           <Label htmlFor="transitionName" className="text-xs">
-            Name
+            {tc('name')}
           </Label>
           <Input
             id="transitionName"
             value={transition.name}
             onChange={(e) => handleChange({ name: e.target.value })}
             className="h-8 text-sm"
-            placeholder="e.g., Submit, Approve, Release"
+            placeholder={t('namePlaceholder')}
           />
         </div>
 
         {/* Description */}
         <div className="space-y-1.5">
           <Label htmlFor="transitionDescription" className="text-xs">
-            Description
+            {tc('description')}
           </Label>
           <textarea
             id="transitionDescription"
             value={transition.description || ''}
             onChange={(e) => handleChange({ description: e.target.value })}
             className="w-full h-16 px-3 py-2 text-sm rounded-md border border-border-strong bg-surface resize-none"
-            placeholder="What happens during this transition?"
+            placeholder={t('descriptionPlaceholder')}
           />
         </div>
 
         {/* Required approvals */}
         <div className="space-y-1.5">
           <Label htmlFor="transitionApprovals" className="text-xs">
-            Required approvals
+            {t('requiredApprovals')}
           </Label>
           <Input
             id="transitionApprovals"
@@ -243,17 +266,13 @@ export function TransitionPropertiesPanel({
             }}
             className="h-8 text-sm"
           />
-          <p className="text-xs text-fg-muted">
-            Minimum distinct approvals recorded at the source state before this
-            transition can fire. Applies on top of any named approvers on that
-            state. 0 means named approvers alone decide.
-          </p>
+          <p className="text-xs text-fg-muted">{t('requiredApprovalsHelp')}</p>
         </div>
 
         {/* Guards Section */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <Label className="text-xs font-semibold">Guards</Label>
+            <Label className="text-xs font-semibold">{t('guards')}</Label>
             <Button
               type="button"
               variant="outline"
@@ -262,12 +281,10 @@ export function TransitionPropertiesPanel({
               className="h-6 text-xs"
             >
               <Plus className="h-3 w-3 mr-1" />
-              Add Guard
+              {t('addGuard')}
             </Button>
           </div>
-          <p className="text-xs text-fg-muted">
-            Conditions that must be met before this transition can occur
-          </p>
+          <p className="text-xs text-fg-muted">{t('guardsHelp')}</p>
 
           {transition.guards?.map((guard, index) => (
             <div key={guard.id} className="border rounded-md bg-surface-muted">
@@ -296,7 +313,7 @@ export function TransitionPropertiesPanel({
                       updateGuard(index, { name: e.target.value })
                     }
                     className="h-7 text-xs"
-                    placeholder="Guard name"
+                    placeholder={t('guardNamePlaceholder')}
                   />
 
                   {/* Guard Type */}
@@ -313,7 +330,7 @@ export function TransitionPropertiesPanel({
                     }
                   >
                     <SelectTrigger
-                      aria-label="Guard type"
+                      aria-label={t('guardTypeAria')}
                       className="h-7 text-xs"
                     >
                       <SelectValue />
@@ -321,7 +338,7 @@ export function TransitionPropertiesPanel({
                     <SelectContent>
                       {guardTypes.map((type) => (
                         <SelectItem key={type.value} value={type.value}>
-                          {type.label}
+                          {t(type.labelKey)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -341,7 +358,7 @@ export function TransitionPropertiesPanel({
                           })
                         }
                         className="h-7 text-xs"
-                        placeholder="Field name (e.g., description)"
+                        placeholder={t('fieldNamePlaceholder')}
                       />
                       <Select
                         value={(guard.config as any).operator || 'is_not_empty'}
@@ -352,7 +369,7 @@ export function TransitionPropertiesPanel({
                         }
                       >
                         <SelectTrigger
-                          aria-label="Operator"
+                          aria-label={t('operatorAria')}
                           className="h-7 text-xs"
                         >
                           <SelectValue />
@@ -360,7 +377,7 @@ export function TransitionPropertiesPanel({
                         <SelectContent>
                           {fieldOperators.map((op) => (
                             <SelectItem key={op.value} value={op.value}>
-                              {op.label}
+                              {tc(op.labelKey)}
                             </SelectItem>
                           ))}
                         </SelectContent>
@@ -379,7 +396,7 @@ export function TransitionPropertiesPanel({
                             })
                           }
                           className="h-7 text-xs"
-                          placeholder="Value to compare"
+                          placeholder={t('valueToCompare')}
                         />
                       )}
                     </div>
@@ -402,7 +419,7 @@ export function TransitionPropertiesPanel({
                         })
                       }
                       className="h-7 text-xs"
-                      placeholder="Roles (comma-separated)"
+                      placeholder={t('rolesPlaceholder')}
                     />
                   )}
 
@@ -413,7 +430,7 @@ export function TransitionPropertiesPanel({
                       updateGuard(index, { errorMessage: e.target.value })
                     }
                     className="h-7 text-xs"
-                    placeholder="Error message when guard fails"
+                    placeholder={t('guardErrorMessagePlaceholder')}
                   />
 
                   {/* Remove Guard */}
@@ -425,7 +442,7 @@ export function TransitionPropertiesPanel({
                     className="h-6 text-xs text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                   >
                     <Trash2 className="h-3 w-3 mr-1" />
-                    Remove Guard
+                    {t('removeGuard')}
                   </Button>
                 </div>
               )}
@@ -437,7 +454,7 @@ export function TransitionPropertiesPanel({
         {isWorkflow && (
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <Label className="text-xs font-semibold">Actions</Label>
+              <Label className="text-xs font-semibold">{tc('actions')}</Label>
               <Button
                 type="button"
                 variant="outline"
@@ -446,12 +463,10 @@ export function TransitionPropertiesPanel({
                 className="h-6 text-xs"
               >
                 <Plus className="h-3 w-3 mr-1" />
-                Add Action
+                {t('addAction')}
               </Button>
             </div>
-            <p className="text-xs text-fg-muted">
-              Operations to perform during the transition
-            </p>
+            <p className="text-xs text-fg-muted">{t('actionsHelp')}</p>
 
             {transition.actions?.map((action, index) => (
               <div
@@ -485,7 +500,7 @@ export function TransitionPropertiesPanel({
                         updateAction(index, { name: e.target.value })
                       }
                       className="h-7 text-xs"
-                      placeholder="Action name"
+                      placeholder={t('actionNamePlaceholder')}
                     />
 
                     {/* Action Type */}
@@ -499,7 +514,7 @@ export function TransitionPropertiesPanel({
                       }
                     >
                       <SelectTrigger
-                        aria-label="Action type"
+                        aria-label={t('actionTypeAria')}
                         className="h-7 text-xs"
                       >
                         <SelectValue />
@@ -507,7 +522,7 @@ export function TransitionPropertiesPanel({
                       <SelectContent>
                         {actionTypes.map((type) => (
                           <SelectItem key={type.value} value={type.value}>
-                            {type.label}
+                            {t(type.labelKey)}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -520,14 +535,19 @@ export function TransitionPropertiesPanel({
                         updateAction(index, { executeOn: value })
                       }
                     >
-                      <SelectTrigger aria-label="Run" className="h-7 text-xs">
+                      <SelectTrigger
+                        aria-label={t('runAria')}
+                        className="h-7 text-xs"
+                      >
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="before">
-                          Before Transition
+                          {t('beforeTransition')}
                         </SelectItem>
-                        <SelectItem value="after">After Transition</SelectItem>
+                        <SelectItem value="after">
+                          {t('afterTransition')}
+                        </SelectItem>
                       </SelectContent>
                     </Select>
 
@@ -536,20 +556,22 @@ export function TransitionPropertiesPanel({
                       <div className="space-y-2 pt-2 border-t border-purple-200 dark:border-purple-800">
                         <div className="flex items-center gap-1 text-xs font-medium text-purple-700 dark:text-purple-300">
                           <Mail className="h-3 w-3" />
-                          Notification Settings
+                          {t('notificationSettings')}
                         </div>
 
                         {/* Template (read-only for now) */}
                         <div className="text-xs text-fg-secondary bg-surface-muted p-2 rounded">
-                          <span className="font-medium">Template:</span>{' '}
-                          Workflow Transition Notification
+                          <span className="font-medium">
+                            {t('templateLabel')}
+                          </span>{' '}
+                          {t('workflowTransitionNotification')}
                         </div>
 
                         {/* Recipients */}
                         <div className="space-y-1">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-medium">
-                              Recipients
+                              {t('recipients')}
                             </span>
                             <Button
                               type="button"
@@ -579,7 +601,7 @@ export function TransitionPropertiesPanel({
                               className="h-5 text-xs px-2"
                             >
                               <Plus className="h-3 w-3 mr-1" />
-                              Add
+                              {tc('add')}
                             </Button>
                           </div>
 
@@ -590,7 +612,7 @@ export function TransitionPropertiesPanel({
                             )?.recipients ?? []
                           ).length === 0 && (
                             <p className="text-xs text-fg-muted italic">
-                              No recipients configured
+                              {t('noRecipients')}
                             </p>
                           )}
 
@@ -627,14 +649,18 @@ export function TransitionPropertiesPanel({
                                 }}
                               >
                                 <SelectTrigger
-                                  aria-label="Recipient type"
+                                  aria-label={t('recipientTypeAria')}
                                   className="h-6 text-xs w-20"
                                 >
                                   <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                  <SelectItem value="user">User</SelectItem>
-                                  <SelectItem value="role">Role</SelectItem>
+                                  <SelectItem value="user">
+                                    {tc('user')}
+                                  </SelectItem>
+                                  <SelectItem value="role">
+                                    {tc('role')}
+                                  </SelectItem>
                                 </SelectContent>
                               </Select>
 
@@ -662,10 +688,12 @@ export function TransitionPropertiesPanel({
                                     }}
                                   >
                                     <SelectTrigger
-                                      aria-label="User"
+                                      aria-label={tc('user')}
                                       className="h-6 text-xs"
                                     >
-                                      <SelectValue placeholder="Select user" />
+                                      <SelectValue
+                                        placeholder={t('selectUser')}
+                                      />
                                     </SelectTrigger>
                                     <SelectContent>
                                       {users.map((user) => (
@@ -707,10 +735,12 @@ export function TransitionPropertiesPanel({
                                     }}
                                   >
                                     <SelectTrigger
-                                      aria-label="Role"
+                                      aria-label={tc('role')}
                                       className="h-6 text-xs"
                                     >
-                                      <SelectValue placeholder="Select role" />
+                                      <SelectValue
+                                        placeholder={t('selectRole')}
+                                      />
                                     </SelectTrigger>
                                     <SelectContent>
                                       {roles.map((role) => (
@@ -759,8 +789,7 @@ export function TransitionPropertiesPanel({
                         </div>
 
                         <p className="text-xs text-fg-muted">
-                          Recipients will only be notified if they have
-                          permission to view the item.
+                          {t('recipientNotice')}
                         </p>
                       </div>
                     )}
@@ -774,7 +803,7 @@ export function TransitionPropertiesPanel({
                       className="h-6 text-xs text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
                     >
                       <Trash2 className="h-3 w-3 mr-1" />
-                      Remove Action
+                      {t('removeAction')}
                     </Button>
                   </div>
                 )}
@@ -789,13 +818,8 @@ export function TransitionPropertiesPanel({
             transitions of flexible workflows, where WI-4.2 enforces them.) */}
         {isWorkflow && (
           <div className="space-y-1">
-            <Label className="text-xs font-semibold">Approvals</Label>
-            <p className="text-xs text-fg-muted">
-              Approvals are enforced through state approvers: open the source
-              state&apos;s properties and add the required approvers there.
-              Every required approver must approve before the workflow can leave
-              that state.
-            </p>
+            <Label className="text-xs font-semibold">{t('approvals')}</Label>
+            <p className="text-xs text-fg-muted">{t('approvalsNote')}</p>
           </div>
         )}
 
@@ -809,7 +833,7 @@ export function TransitionPropertiesPanel({
             className="text-danger-fg hover:text-danger-fg hover:bg-danger-soft"
           >
             <Trash2 className="h-4 w-4 mr-1" />
-            Delete Transition
+            {t('deleteTransition')}
           </Button>
         </div>
       </CardContent>

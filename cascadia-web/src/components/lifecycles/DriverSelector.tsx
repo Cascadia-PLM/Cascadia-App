@@ -3,9 +3,12 @@
 
 import { useQuery } from '@tanstack/react-query'
 import { Check, Loader2, X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
+import { driverSelector_i18n_namespace } from './DriverSelector.i18n'
 import type { LifecycleDefinition } from '@cascadia/commons/lifecycles/types'
 import { Badge } from '@/components/ui/Badge'
 import { lifecycleListQuery } from '@/query/options/lifecycles'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface DriverSelectorProps {
   selectedDriverIds: Array<string>
@@ -18,6 +21,8 @@ export function DriverSelector({
   onChange,
   disabled = false,
 }: DriverSelectorProps) {
+  const { t } = useTranslation(driverSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   // Drivers are the ECO workflows — the Driving lifecycles in the one
   // definitions list. API responses always carry the resolved lifecycleType.
   const { data: lifecycles = [], isPending: loading } =
@@ -39,29 +44,25 @@ export function DriverSelector({
     return (
       <div className="flex items-center gap-2 text-fg-muted py-4">
         <Loader2 className="h-4 w-4 animate-spin" />
-        <span className="text-sm">Loading available drivers...</span>
+        <span className="text-sm">{t('loadingDrivers')}</span>
       </div>
     )
   }
 
   if (drivingLifecycles.length === 0) {
-    return (
-      <div className="text-sm text-fg-muted py-4">
-        No Driving lifecycles found. Create an ECO workflow first.
-      </div>
-    )
+    return <div className="text-sm text-fg-muted py-4">{t('noDrivers')}</div>
   }
 
   return (
     <div className="space-y-3">
       <label className="text-sm font-medium text-fg-secondary">
-        Allowed Drivers
+        {t('allowedDrivers')}
       </label>
       <p className="text-sm text-fg-muted">
-        Select which ECO workflows can control items using this lifecycle.
+        {t('allowedDriversHelp')}
         {selectedDriverIds.length === 0 && (
           <span className="block mt-1 text-warning-fg">
-            If none selected, any ECO can control items on this lifecycle.
+            {t('noDriversWarning')}
           </span>
         )}
       </p>
@@ -127,7 +128,7 @@ export function DriverSelector({
                 {lifecycle?.name || id}
                 <button
                   type="button"
-                  aria-label="Remove"
+                  aria-label={tc('remove')}
                   onClick={() => toggleDriver(id)}
                   disabled={disabled}
                   className="hover:text-danger-fg"

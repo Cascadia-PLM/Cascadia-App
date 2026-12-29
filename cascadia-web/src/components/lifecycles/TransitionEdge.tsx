@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { memo, useCallback, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   BaseEdge,
   EdgeLabelRenderer,
@@ -10,6 +11,7 @@ import {
   useStore,
 } from '@xyflow/react'
 import { Edit2, GripVertical, ShieldCheck, Zap } from 'lucide-react'
+import { transitionEdge_i18n_namespace } from './TransitionEdge.i18n'
 import type { Edge, EdgeProps } from '@xyflow/react'
 import type { LifecycleTransition } from '@cascadia/commons/lifecycles/types'
 
@@ -87,6 +89,7 @@ function TransitionEdgeComponent({
   selected,
   markerEnd,
 }: EdgeProps<TransitionEdgeType>) {
+  const { t } = useTranslation(transitionEdge_i18n_namespace)
   const { screenToFlowPosition } = useReactFlow()
 
   // Where this edge's label sits in the fan of edges joining the same two
@@ -260,7 +263,7 @@ function TransitionEdgeComponent({
             `}
             title={
               !readOnly && data?.onLabelPositionChange
-                ? 'Drag to reposition • Double-click to reset'
+                ? t('dragToReposition')
                 : undefined
             }
           >
@@ -275,7 +278,7 @@ function TransitionEdgeComponent({
             <div className="flex flex-col items-center gap-1">
               {/* Transition name */}
               <span className="text-xs font-medium text-fg-secondary">
-                {transition?.name || 'Transition'}
+                {transition?.name || t('transitionFallback')}
               </span>
 
               {/* Indicators for guards/actions */}
@@ -284,7 +287,9 @@ function TransitionEdgeComponent({
                   {hasGuards && (
                     <span
                       className="flex items-center gap-0.5 text-[10px] text-warning-fg"
-                      title={`${transition.guards?.length} guard(s)`}
+                      title={t('guardCount', {
+                        count: transition.guards?.length ?? 0,
+                      })}
                     >
                       <ShieldCheck className="h-3 w-3" />
                       {transition.guards?.length}
@@ -293,7 +298,9 @@ function TransitionEdgeComponent({
                   {hasActions && (
                     <span
                       className="flex items-center gap-0.5 text-[10px] text-purple-600 dark:text-purple-400"
-                      title={`${transition.actions?.length} action(s)`}
+                      title={t('actionCount', {
+                        count: transition.actions?.length ?? 0,
+                      })}
                     >
                       <Zap className="h-3 w-3" />
                       {transition.actions?.length}
@@ -310,7 +317,7 @@ function TransitionEdgeComponent({
             {labelPosition && !readOnly && (
               <div
                 className="absolute -top-1 -left-1 w-2 h-2 rounded-full bg-accent opacity-0 group-hover:opacity-100 transition-opacity"
-                title="Custom position (double-click label to reset)"
+                title={t('customPosition')}
               />
             )}
 
@@ -323,7 +330,7 @@ function TransitionEdgeComponent({
                   data.onEdit?.(transition)
                 }}
                 className="absolute -right-2 -top-2 p-1 rounded-full bg-surface border border-border-strong shadow-sm opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent-soft"
-                title="Edit transition"
+                title={t('editTransition')}
               >
                 <Edit2 className="h-3 w-3 text-fg-muted" />
               </button>

@@ -2,11 +2,14 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { X } from 'lucide-react'
+import { useTranslation } from 'react-i18next'
 import { RevisionSchemeSelector } from './RevisionSchemeSelector'
+import { phasePropertiesPanel_i18n_namespace } from './PhasePropertiesPanel.i18n'
 import type {
   LifecyclePhaseConfig,
   RevisionScheme,
 } from '@cascadia/commons/types/lifecycle'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import {
   Button,
   Card,
@@ -30,14 +33,14 @@ interface PhasePropertiesPanelProps {
 }
 
 const colorOptions = [
-  { value: 'gray', label: 'Gray', class: 'bg-surface-stronger' },
-  { value: 'blue', label: 'Blue', class: 'bg-accent-soft' },
-  { value: 'green', label: 'Green', class: 'bg-success-border' },
-  { value: 'yellow', label: 'Yellow', class: 'bg-warning-border' },
-  { value: 'orange', label: 'Orange', class: 'bg-warning-border' },
-  { value: 'red', label: 'Red', class: 'bg-danger-border' },
-  { value: 'purple', label: 'Purple', class: 'bg-purple-400' },
-  { value: 'cyan', label: 'Cyan', class: 'bg-accent-soft' },
+  { value: 'gray', class: 'bg-surface-stronger' },
+  { value: 'blue', class: 'bg-accent-soft' },
+  { value: 'green', class: 'bg-success-border' },
+  { value: 'yellow', class: 'bg-warning-border' },
+  { value: 'orange', class: 'bg-warning-border' },
+  { value: 'red', class: 'bg-danger-border' },
+  { value: 'purple', class: 'bg-purple-400' },
+  { value: 'cyan', class: 'bg-accent-soft' },
 ]
 
 export function PhasePropertiesPanel({
@@ -46,6 +49,30 @@ export function PhasePropertiesPanel({
   onDelete,
   onClose,
 }: PhasePropertiesPanelProps) {
+  const { t } = useTranslation(phasePropertiesPanel_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const colorLabel = (value: string): string => {
+    switch (value) {
+      case 'blue':
+        return tc('blue')
+      case 'green':
+        return tc('green')
+      case 'yellow':
+        return tc('yellow')
+      case 'red':
+        return tc('red')
+      case 'purple':
+        return tc('purple')
+      case 'gray':
+        return tc('gray')
+      case 'orange':
+        return tc('orange')
+      case 'cyan':
+        return tc('cyan')
+      default:
+        return value
+    }
+  }
   const handleChange = (updates: Partial<LifecyclePhaseConfig>) => {
     onUpdate({ ...phase, ...updates })
   }
@@ -54,9 +81,9 @@ export function PhasePropertiesPanel({
     <Card className="w-80 shadow-lg">
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base">Phase Properties</CardTitle>
+          <CardTitle className="text-base">{t('phaseProperties')}</CardTitle>
           <Button
-            aria-label="Close"
+            aria-label={tc('close')}
             type="button"
             variant="ghost"
             size="icon"
@@ -71,25 +98,25 @@ export function PhasePropertiesPanel({
         {/* Phase Name */}
         <div className="space-y-1.5">
           <Label htmlFor="phaseName" className="text-xs">
-            Name
+            {tc('name')}
           </Label>
           <Input
             id="phaseName"
             value={phase.name}
             onChange={(e) => handleChange({ name: e.target.value })}
             className="h-8 text-sm"
-            placeholder="e.g., Prototype, Production"
+            placeholder={t('namePlaceholder')}
           />
         </div>
 
         {/* Color */}
         <div className="space-y-1.5">
-          <Label className="text-xs">Color</Label>
+          <Label className="text-xs">{tc('color')}</Label>
           <Select
             value={phase.color || 'gray'}
             onValueChange={(value) => handleChange({ color: value })}
           >
-            <SelectTrigger aria-label="Color" className="h-8 text-sm">
+            <SelectTrigger aria-label={tc('color')} className="h-8 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -97,7 +124,7 @@ export function PhasePropertiesPanel({
                 <SelectItem key={color.value} value={color.value}>
                   <div className="flex items-center gap-2">
                     <div className={`w-3 h-3 rounded-full ${color.class}`} />
-                    {color.label}
+                    {colorLabel(color.value)}
                   </div>
                 </SelectItem>
               ))}
@@ -108,7 +135,7 @@ export function PhasePropertiesPanel({
         {/* Order */}
         <div className="space-y-1.5">
           <Label htmlFor="phaseOrder" className="text-xs">
-            Order
+            {tc('order')}
           </Label>
           <Input
             id="phaseOrder"
@@ -142,12 +169,10 @@ export function PhasePropertiesPanel({
               className="rounded border-border-strong"
             />
             <span className="text-sm text-fg-secondary">
-              Reset revision on entry
+              {t('resetRevisionOnEntry')}
             </span>
           </label>
-          <p className="text-xs text-fg-muted">
-            When items enter this phase, their revision starts over
-          </p>
+          <p className="text-xs text-fg-muted">{t('resetRevisionHelp')}</p>
         </div>
 
         {/* Delete Phase */}
@@ -159,7 +184,7 @@ export function PhasePropertiesPanel({
             className="w-full"
             onClick={() => onDelete(phase.id)}
           >
-            Delete Phase
+            {t('deletePhase')}
           </Button>
         </div>
       </CardContent>

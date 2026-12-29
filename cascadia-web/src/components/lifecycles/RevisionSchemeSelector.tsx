@@ -2,6 +2,8 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { NO_REVISION_MARKER } from '@cascadia/commons/types/lifecycle'
+import { useTranslation } from 'react-i18next'
+import { revisionSchemeSelector_i18n_namespace } from './RevisionSchemeSelector.i18n'
 import type { RevisionScheme } from '@cascadia/commons/types/lifecycle'
 import {
   Input,
@@ -12,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface RevisionSchemeSelectorProps {
   value?: RevisionScheme
@@ -41,7 +44,12 @@ function getStartAt(scheme?: RevisionScheme): number {
 }
 
 /** Preview of example revision sequence (pure client-side, no server imports) */
-function getPreview(type: SchemeType, prefix: string, startAt: number): string {
+function getPreview(
+  type: SchemeType,
+  prefix: string,
+  startAt: number,
+  neverAdvances: string,
+): string {
   const n = (offset: number) => startAt + offset
   switch (type) {
     case 'alpha':
@@ -53,16 +61,19 @@ function getPreview(type: SchemeType, prefix: string, startAt: number): string {
     case 'none':
       // Not "(no revision)": a released item does carry a revision under this
       // scheme — the fixed marker — it just never advances.
-      return `${NO_REVISION_MARKER} -> ${NO_REVISION_MARKER} (never advances)`
+      return `${NO_REVISION_MARKER} -> ${NO_REVISION_MARKER} (${neverAdvances})`
   }
 }
 
 export function RevisionSchemeSelector({
   value,
   onChange,
-  label = 'Revision Scheme',
+  label,
   allowNone = true,
 }: RevisionSchemeSelectorProps) {
+  const { t } = useTranslation(revisionSchemeSelector_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
+  const resolvedLabel = label ?? t('revisionScheme')
   const schemeType = getSchemeType(value)
   const prefix = getPrefix(value)
   const startAt = getStartAt(value)
@@ -108,33 +119,35 @@ export function RevisionSchemeSelector({
 
   return (
     <div className="space-y-2">
-      <Label className="text-xs">{label}</Label>
+      <Label className="text-xs">{resolvedLabel}</Label>
       <Select
         value={schemeType}
         onValueChange={(v) => handleTypeChange(v as SchemeType)}
       >
-        <SelectTrigger aria-label={label} className="h-8 text-sm">
+        <SelectTrigger aria-label={resolvedLabel} className="h-8 text-sm">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="alpha">Alpha (A, B, C)</SelectItem>
-          <SelectItem value="numeric">Numeric (1, 2, 3)</SelectItem>
-          <SelectItem value="prefixed-numeric">Prefixed-Numeric</SelectItem>
-          {allowNone && <SelectItem value="none">None</SelectItem>}
+          <SelectItem value="alpha">{t('alpha')}</SelectItem>
+          <SelectItem value="numeric">{t('numeric')}</SelectItem>
+          <SelectItem value="prefixed-numeric">
+            {t('prefixedNumeric')}
+          </SelectItem>
+          {allowNone && <SelectItem value="none">{tc('none')}</SelectItem>}
         </SelectContent>
       </Select>
 
       {schemeType === 'prefixed-numeric' && (
         <div className="space-y-1.5">
           <Label htmlFor="revPrefix" className="text-xs">
-            Prefix
+            {t('prefix')}
           </Label>
           <Input
             id="revPrefix"
             value={prefix}
             onChange={(e) => handlePrefixChange(e.target.value)}
             className="h-8 text-sm"
-            placeholder="e.g., X, P, REV"
+            placeholder={t('prefixPlaceholder')}
           />
         </div>
       )}
@@ -142,7 +155,7 @@ export function RevisionSchemeSelector({
       {(schemeType === 'numeric' || schemeType === 'prefixed-numeric') && (
         <div className="space-y-1.5">
           <Label htmlFor="revStartAt" className="text-xs">
-            Start at
+            {t('startAt')}
           </Label>
           <Input
             id="revStartAt"
@@ -156,7 +169,8 @@ export function RevisionSchemeSelector({
       )}
 
       <div className="text-xs text-fg-muted">
-        Preview: {getPreview(schemeType, prefix, startAt)}
+        {tc('preview')}:{' '}
+        {getPreview(schemeType, prefix, startAt, t('neverAdvances'))}
       </div>
     </div>
   )

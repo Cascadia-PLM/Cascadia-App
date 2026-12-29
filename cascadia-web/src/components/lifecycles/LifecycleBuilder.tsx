@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import {
   Background,
   Controls,
@@ -24,6 +25,7 @@ import { PhaseGroupNode } from './PhaseGroupNode'
 import { StatePropertiesPanel } from './StatePropertiesPanel'
 import { TransitionPropertiesPanel } from './TransitionPropertiesPanel'
 import { PhasePropertiesPanel } from './PhasePropertiesPanel'
+import { lifecycleBuilder_i18n_namespace } from './LifecycleBuilder.i18n'
 import type { TransitionEdgeType } from './TransitionEdge'
 import type { PhaseGroupNodeType } from './PhaseGroupNode'
 import type {
@@ -43,6 +45,7 @@ import type {
 import type { LifecyclePhaseConfig } from '@cascadia/commons/types/lifecycle'
 import { useTheme } from '@/theme'
 import { Button } from '@/components/ui/Button'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface LifecycleBuilderProps {
   definition?: Partial<LifecycleDefinition>
@@ -214,6 +217,8 @@ function WorkflowBuilderInner({
   readOnly = false,
   disableTransitions = false,
 }: LifecycleBuilderProps) {
+  const { t } = useTranslation(lifecycleBuilder_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { theme } = useTheme()
   const { screenToFlowPosition } = useReactFlow()
 
@@ -282,7 +287,7 @@ function WorkflowBuilderInner({
       return {
         ...transition,
         id: edge.id,
-        name: transition?.name ?? 'Transition',
+        name: transition?.name ?? t('defaultTransitionName'),
         fromStateId: edge.source,
         toStateId: edge.target,
         guards: transition?.guards ?? [],
@@ -343,7 +348,7 @@ function WorkflowBuilderInner({
 
       const newTransition: LifecycleTransition = {
         id: `transition-${Date.now()}`,
-        name: 'New Transition',
+        name: t('newTransition'),
         fromStateId: connection.source,
         toStateId: connection.target,
         guards: [],
@@ -361,7 +366,7 @@ function WorkflowBuilderInner({
 
       setEdges((eds) => addEdge(newEdge, eds))
     },
-    [readOnly, kind, setEdges],
+    [readOnly, kind, setEdges, t],
   )
 
   // Track when connection drag starts
@@ -403,7 +408,7 @@ function WorkflowBuilderInner({
 
       const newState: LifecycleState = {
         id: `state-${Date.now()}`,
-        name: 'New State',
+        name: t('newState'),
         color: 'gray',
         isInitial: false,
         isFinal: false,
@@ -419,7 +424,7 @@ function WorkflowBuilderInner({
       // Create transition from source node to new node
       const newTransition: LifecycleTransition = {
         id: `transition-${Date.now()}`,
-        name: 'New Transition',
+        name: t('newTransition'),
         fromStateId: connectingNodeId.current,
         toStateId: newState.id,
         guards: [],
@@ -443,7 +448,7 @@ function WorkflowBuilderInner({
       // Select the new state for editing
       setSelectedState(newState)
     },
-    [kind, setNodes, setEdges],
+    [kind, setNodes, setEdges, t],
   )
 
   // Close context menu
@@ -456,7 +461,7 @@ function WorkflowBuilderInner({
   const addState = useCallback(() => {
     const newState: LifecycleState = {
       id: `state-${Date.now()}`,
-      name: 'New State',
+      name: t('newState'),
       color: 'gray',
       isInitial: nodes.length === 0,
       isFinal: false,
@@ -470,7 +475,7 @@ function WorkflowBuilderInner({
     }
 
     setNodes((nds) => [...nds, newNode])
-  }, [nodes.length, setNodes])
+  }, [nodes.length, setNodes, t])
 
   // Update a state
   const updateState = useCallback(
@@ -546,7 +551,7 @@ function WorkflowBuilderInner({
           const updatedTransition: LifecycleTransition = {
             ...currentTransition,
             id: currentTransition?.id ?? edge.id,
-            name: currentTransition?.name ?? 'Transition',
+            name: currentTransition?.name ?? t('defaultTransitionName'),
             fromStateId: currentTransition?.fromStateId ?? edge.source,
             toStateId: currentTransition?.toStateId ?? edge.target,
             guards: currentTransition?.guards ?? [],
@@ -561,7 +566,7 @@ function WorkflowBuilderInner({
         }),
       )
     },
-    [setEdges],
+    [setEdges, t],
   )
 
   // Auto-layout (also resets custom label positions)
@@ -595,7 +600,7 @@ function WorkflowBuilderInner({
     const phases = definition?.phases ?? []
     const newPhase: LifecyclePhaseConfig = {
       id: `phase-${Date.now()}`,
-      name: `Phase ${phases.length + 1}`,
+      name: t('phaseName', { number: phases.length + 1 }),
       color: [
         'blue',
         'green',
@@ -612,7 +617,7 @@ function WorkflowBuilderInner({
       ...definition,
       phases: [...phases, newPhase],
     })
-  }, [definition, onChange])
+  }, [definition, onChange, t])
 
   // Update a phase
   const updatePhase = useCallback(
@@ -704,7 +709,7 @@ function WorkflowBuilderInner({
         { transition?: LifecycleTransition } | undefined
       const transition: LifecycleTransition = existingData?.transition ?? {
         id: edge.id,
-        name: 'Transition',
+        name: t('defaultTransitionName'),
         fromStateId: edge.source,
         toStateId: edge.target,
         guards: [],
@@ -725,14 +730,25 @@ function WorkflowBuilderInner({
           isCrossPhase,
           onEdit: readOnly
             ? undefined
-            : (t: LifecycleTransition) => setSelectedTransition(t),
+            : (transitionData: LifecycleTransition) =>
+                setSelectedTransition(transitionData),
           onDelete: readOnly ? undefined : deleteTransition,
           onLabelPositionChange: readOnly ? undefined : updateLabelPosition,
           readOnly,
         },
       }
     })
-  }, [edges, readOnly, deleteTransition, updateLabelPosition, statePhaseMap])
+  }, [edges, readOnly, deleteTransition, updateLabelPosition, statePhaseMap, t])
+
+  const stateCount = nodes.filter(
+    (node) => (node.type as string) === 'stateNode',
+  ).length
+  const phaseCount = definition?.phases?.length ?? 0
+  const infoParts = [
+    t('infoStates', { count: stateCount }),
+    t('infoTransitions', { count: edges.length }),
+    ...(phaseCount > 0 ? [t('infoPhases', { count: phaseCount })] : []),
+  ]
 
   return (
     <div className="relative h-full w-full">
@@ -792,7 +808,7 @@ function WorkflowBuilderInner({
               className="bg-surface shadow-sm"
             >
               <Plus className="h-4 w-4 mr-1" />
-              Add State
+              {t('addState')}
             </Button>
             <Button
               type="button"
@@ -802,7 +818,7 @@ function WorkflowBuilderInner({
               className="bg-surface shadow-sm"
             >
               <Layers className="h-4 w-4 mr-1" />
-              Add Phase
+              {t('addPhase')}
             </Button>
             <Button
               type="button"
@@ -812,7 +828,7 @@ function WorkflowBuilderInner({
               className="bg-surface shadow-sm"
             >
               <LayoutGrid className="h-4 w-4 mr-1" />
-              Auto Layout
+              {t('autoLayout')}
             </Button>
             {onSave && (
               <Button
@@ -822,7 +838,7 @@ function WorkflowBuilderInner({
                 className="shadow-sm"
               >
                 <Save className="h-4 w-4 mr-1" />
-                Save
+                {tc('save')}
               </Button>
             )}
           </Panel>
@@ -830,14 +846,7 @@ function WorkflowBuilderInner({
 
         {/* Info panel */}
         <Panel position="bottom-right" className="text-xs text-fg-muted">
-          {nodes.filter((n) => (n.type as string) === 'stateNode').length} state
-          {nodes.filter((n) => (n.type as string) === 'stateNode').length !== 1
-            ? 's'
-            : ''}
-          , {edges.length} transition
-          {edges.length !== 1 ? 's' : ''}
-          {(definition?.phases?.length ?? 0) > 0 &&
-            `, ${definition?.phases?.length} phase${(definition?.phases?.length ?? 0) !== 1 ? 's' : ''}`}
+          {infoParts.join(tc('listSeparator'))}
         </Panel>
       </ReactFlow>
 
@@ -894,7 +903,7 @@ function WorkflowBuilderInner({
               }
             >
               <Plus className="h-4 w-4" />
-              Add State
+              {t('addState')}
             </button>
           </div>
         </>

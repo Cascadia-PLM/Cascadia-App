@@ -19,7 +19,7 @@ RUN mkdir -p /licenses && \
     (cd /opt/conda/pkgs && \
      find . -path '*/info/licenses/*' -type f -exec cp --parents {} /licenses/ \;) || true
 
-FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c AS runtime
 # OCP (VTK) and gmsh (FLTK/OpenGL) link these even though nothing is ever
 # drawn; they are the system libraries the conda-packed environment expects
 # from the host image.

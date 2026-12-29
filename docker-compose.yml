@@ -1,7 +1,7 @@
 services:
   # PostgreSQL Database
   postgres:
-    image: docker.io/library/postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+    image: docker.io/library/postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     container_name: cascadia-postgres
     restart: unless-stopped
     environment:
@@ -207,7 +207,7 @@ services:
   # Jobs Worker (development mode - mounts source for live reload)
   # NOTE: Uses host.docker.internal for database when postgres runs on host machine
   jobs-worker-dev:
-    image: docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498
+    image: docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400
     container_name: cascadia-jobs-worker-dev
     restart: unless-stopped
     profiles:

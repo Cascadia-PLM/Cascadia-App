@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
+import { useTranslation } from 'react-i18next'
 import { Image as ImageIcon, Link2, Loader2 } from 'lucide-react'
+import { dropOverlay_i18n_namespace } from './DropOverlay.i18n'
 import type { EnrichmentKind } from './useDropEnrichment'
 
 interface DropOverlayProps {
@@ -16,6 +18,8 @@ interface DropOverlayProps {
  * `relative` wrapper; `pointer-events-none` so it never swallows the drop.
  */
 export function DropOverlay({ isDragging, enriching }: DropOverlayProps) {
+  const { t } = useTranslation(dropOverlay_i18n_namespace)
+
   if (!isDragging && !enriching) return null
 
   return (
@@ -25,9 +29,7 @@ export function DropOverlay({ isDragging, enriching }: DropOverlayProps) {
           <>
             <Loader2 className="h-8 w-8 animate-spin text-accent-fg" />
             <p className="text-sm font-medium text-fg-secondary">
-              {enriching === 'image'
-                ? 'Reading the image and filling in details…'
-                : 'Reading the link and filling in details…'}
+              {enriching === 'image' ? t('readingImage') : t('readingLink')}
             </p>
           </>
         ) : (
@@ -37,12 +39,9 @@ export function DropOverlay({ isDragging, enriching }: DropOverlayProps) {
               <ImageIcon className="h-8 w-8" />
             </div>
             <p className="text-sm font-medium text-fg-secondary">
-              Drop a link or image to auto-fill this form
+              {t('dropTitle')}
             </p>
-            <p className="text-xs text-fg-muted">
-              A product page, photo, nameplate, or spec sheet — we’ll fill the
-              empty fields from it
-            </p>
+            <p className="text-xs text-fg-muted">{t('dropDescription')}</p>
           </>
         )}
       </div>

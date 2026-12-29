@@ -3,12 +3,14 @@
 
 import { useCallback, useRef, useState } from 'react'
 import { MAX_ENRICHMENT_IMAGES } from '@cascadia/commons/items/enrichment/limits'
+import { useDropEnrichment_i18n_namespace } from './useDropEnrichment.i18n'
 import { readTransferSources, transferHasSources } from './enrichment-sources'
 import { prepareImageForAi } from './image-payload'
 import type { EnrichmentSources } from './enrichment-sources'
 import type { EnrichmentImage } from '@cascadia/commons/items/enrichment/limits'
 import { apiPost } from '@/api/client'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
+import { i18n } from '@/i18n'
 
 /**
  * `POST /api/v1/items/enrich` response. Mirrors `ItemEnrichmentResult` in
@@ -79,36 +81,28 @@ export function useDropEnrichment({
 
   const enrich = useCallback(
     async (sources: EnrichmentSources, gesture: 'drop' | 'paste') => {
+      const t = i18n.getFixedT(null, useDropEnrichment_i18n_namespace)
       if (inFlight.current) {
-        showWarning(
-          'Still reading the last one',
-          'Wait for it to finish, then drop again.',
-        )
+        showWarning(t('stillReadingTitle'), t('stillReadingDescription'))
         return
       }
 
       let images = sources.images
       if (images.length > MAX_ENRICHMENT_IMAGES) {
         showWarning(
-          `Reading the first ${MAX_ENRICHMENT_IMAGES} images`,
-          `Up to ${MAX_ENRICHMENT_IMAGES} images can be read at a time.`,
+          t('readingFirstTitle', { count: MAX_ENRICHMENT_IMAGES }),
+          t('readingFirstDescription', { count: MAX_ENRICHMENT_IMAGES }),
         )
         images = images.slice(0, MAX_ENRICHMENT_IMAGES)
       }
       if (sources.skippedFiles > 0) {
-        showWarning(
-          'Only images can be read',
-          'Drop a photo, screenshot, or spec-sheet image to auto-fill the form.',
-        )
+        showWarning(t('onlyImagesTitle'), t('onlyImagesDescription'))
       }
       if (images.length === 0 && !sources.url) {
         // A drop of plain text is a miss worth saying so about; a paste of
         // plain text outside a field is most likely nothing to do with us.
         if (gesture === 'drop' && sources.text) {
-          showWarning(
-            'Not a valid link',
-            'Drop a web link (http or https) or an image to auto-fill the form.',
-          )
+          showWarning(t('invalidLinkTitle'), t('invalidLinkDescription'))
         }
         return
       }
@@ -123,7 +117,10 @@ export function useDropEnrichment({
             prepared.push(await prepareImageForAi(file))
             readable.push(file)
           } catch {
-            showWarning(`Couldn’t read ${file.name}`, 'Try a PNG or JPEG.')
+            showWarning(
+              t('couldNotReadFileTitle', { name: file.name }),
+              t('couldNotReadFileDescription'),
+            )
           }
         }
         if (prepared.length === 0 && !sources.url) return
@@ -139,7 +136,8 @@ export function useDropEnrichment({
         onEnriched(response.data, { ...sources, images: readable })
       } catch (error) {
         handleError(error, {
-          title: `Could not read the ${images.length > 0 ? 'image' : 'link'}`,
+          title:
+            images.length > 0 ? t('couldNotReadImage') : t('couldNotReadLink'),
         })
       } finally {
         inFlight.current = false

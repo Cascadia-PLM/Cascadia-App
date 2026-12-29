@@ -7,8 +7,11 @@
  * suggestion fills what the user has not touched, and never what they have.
  */
 
+import { applyEnrichment_i18n_namespace } from './apply-enrichment.i18n'
 import type { EnrichmentSources } from './enrichment-sources'
 import type { EnrichmentResult } from './useDropEnrichment'
+import { i18n } from '@/i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 /**
  * Suggested attributes under the existing ones (existing keys win), plus the
@@ -58,69 +61,74 @@ export interface EnrichmentNotice {
   description: string
 }
 
-/** What was dropped, for the notice: "the link", "the image", "the images". */
-function sourceLabel(sources: EnrichmentSources): string {
-  if (sources.images.length > 1) return 'images'
-  if (sources.images.length === 1) return 'image'
-  return 'link'
-}
-
-function count(n: number, singular: string, plural = `${singular}s`): string {
-  return `${n} ${n === 1 ? singular : plural}`
-}
-
 /** The toast a form shows once suggestions have been merged. */
 export function describeEnrichment(
   result: EnrichmentResult,
   sources: EnrichmentSources,
 ): EnrichmentNotice {
-  const what = sourceLabel(sources)
-  const linkSaved = result.link
-    ? ' The link was saved as a custom attribute.'
-    : ''
+  const t = i18n.getFixedT(null, applyEnrichment_i18n_namespace)
+  const tc = i18n.getFixedT(null, common_i18n_namespace)
+
+  let source: string
+  if (sources.images.length > 1) source = t('sourceImages')
+  else if (sources.images.length === 1) source = t('sourceImage')
+  else source = t('sourceLink')
+
+  const linkSaved = result.link ? t('linkSavedSuffix') : ''
 
   if (!result.aiEnabled) {
     return {
       variant: 'info',
-      title: result.link ? 'Link saved' : 'AI isn’t connected',
-      description: `AI isn’t connected, so nothing was read from the ${what}.${linkSaved} Connect AI in settings to auto-fill from links and images.`,
+      title: result.link ? t('linkSavedTitle') : t('aiDisconnectedTitle'),
+      description: t('aiDisconnectedDescription', { source, linkSaved }),
     }
   }
 
   if (result.extractionFailed) {
-    const textOnly =
-      sources.images.length > 0
-        ? ' A text-only model cannot read images — check the model in AI settings.'
-        : ''
+    const textOnly = sources.images.length > 0 ? t('textOnlyModel') : ''
     return {
       variant: 'info',
-      title: `Couldn’t read the ${what}`,
-      description: `The AI model returned an error.${textOnly}${linkSaved}`,
+      title: t('couldNotReadTitle', { source }),
+      description: t('couldNotReadDescription', { textOnly, linkSaved }),
     }
   }
 
   const fieldCount = Object.keys(result.fields).length
   const attrCount = Object.keys(result.attributes).length
   const capCount = Object.keys(result.capabilities ?? {}).length
-  const warning = result.warning ? ` ${result.warning}.` : ''
+  const warning = result.warning
+    ? t('warningText', { warning: result.warning })
+    : ''
 
   if (fieldCount + attrCount + capCount === 0) {
     return {
       variant: 'info',
-      title: `Nothing found in the ${what}`,
-      description: `Couldn’t pull any details from the ${what}.${warning}${linkSaved}`,
+      title: t('nothingFoundTitle', { source }),
+      description: t('nothingFoundDescription', {
+        source,
+        warning,
+        linkSaved,
+      }),
     }
   }
 
-  const filled = [count(fieldCount, 'field'), count(attrCount, 'attribute')]
-  if (capCount > 0) filled.push(count(capCount, 'capability', 'capabilities'))
-  const truncated = result.attributesTruncated
-    ? ' Some attributes were left out — there were more than fit.'
-    : ''
+  const filled: Array<string> = [
+    t('fieldCount', { count: fieldCount }),
+    t('attributeCount', { count: attrCount }),
+  ]
+  if (capCount > 0) {
+    filled.push(t('capabilityCount', { count: capCount }))
+  }
+  const truncated = result.attributesTruncated ? t('truncatedAttributes') : ''
 
   return {
     variant: 'success',
-    title: 'Details added',
-    description: `Filled ${filled.join(', ')} from the ${what}.${truncated}${warning}`,
+    title: t('detailsAddedTitle'),
+    description: t('detailsAddedDescription', {
+      filled: filled.join(tc('listSeparator')),
+      source,
+      truncated,
+      warning,
+    }),
   }
 }

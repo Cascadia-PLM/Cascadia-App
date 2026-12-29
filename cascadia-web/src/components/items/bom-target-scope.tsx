@@ -2,8 +2,10 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useMemo } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import { Info } from 'lucide-react'
+import { bomTargetScope_i18n_namespace } from './bom-target-scope.i18n'
 import { designDetailQuery, entityQuery } from '@/query'
 import {
   itemSearchQuery,
@@ -320,27 +322,23 @@ export function useRelationshipTargets({
 
 /** Explains why the target picker is showing these parts and no others. */
 export function BomScopeNotice({ scope }: { scope: BomTargetScope }) {
+  const { t } = useTranslation(bomTargetScope_i18n_namespace)
+
   if (!scope.active) return null
 
   return (
     <div className="flex gap-3 p-3 bg-accent-soft border border-accent rounded-lg">
       <Info className="h-5 w-5 text-accent-fg flex-shrink-0 mt-0.5" />
       <div className="text-sm">
-        <p className="font-medium text-accent-fg">
-          BOM lines stay within one design
-        </p>
+        <p className="font-medium text-accent-fg">{t('bomWithinDesign')}</p>
         <p className="text-accent-fg mt-0.5">
           {scope.noDesign ? (
-            <>
-              This item belongs to no design, so only library parts can be
-              added.
-            </>
+            t('noDesign')
           ) : (
             <>
-              Only parts in{' '}
-              <strong>{scope.designLabel ?? 'this item’s design'}</strong> and
-              the libraries can be added. To reference a part from another
-              design, use a different relationship type.
+              {t('onlyPartsPrefix')}
+              <strong>{scope.designLabel ?? t('thisItemDesign')}</strong>
+              {t('onlyPartsSuffix')}
             </>
           )}
         </p>

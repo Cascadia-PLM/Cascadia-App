@@ -6,7 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArrowLeft, FileBox, GitBranch, GitMerge, Trash2 } from 'lucide-react'
 import { z } from 'zod'
-import { PageContainer } from '@/components/layout'
+import { DetailHeader, PageContainer } from '@/components/layout'
 import {
   Badge,
   Button,
@@ -122,49 +122,44 @@ function WorkspaceDetailPage() {
 
   return (
     <PageContainer>
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-4">
+      <DetailHeader
+        back={
           <Link to="/designs/workspaces">
             <Button aria-label="Back" variant="outline" size="icon">
               <ArrowLeft className="h-4 w-4" />
             </Button>
           </Link>
-          <div>
-            <div className="flex items-center gap-3">
-              <GitBranch className="h-8 w-8 text-accent-fg" />
-              <h1 className="text-xl font-semibold text-fg">{displayName}</h1>
-              <Badge variant="secondary" className="text-base">
-                Workspace
-              </Badge>
-            </div>
-            <p className="text-fg-secondary mt-1">{workspace.designName}</p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Button
-            variant="default"
-            onClick={() => setConvertToChangeOrderDialogOpen(true)}
-            disabled={workspace.itemCount === 0}
-          >
-            <FileBox className="h-4 w-4 mr-2" />
-            Convert to ECO
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => setMergeToChangeOrderDialogOpen(true)}
-            disabled={workspace.itemCount === 0}
-          >
-            <GitMerge className="h-4 w-4 mr-2" />
-            Merge to ECO
-          </Button>
-          <Button variant="destructive" onClick={handleDelete}>
-            <Trash2 className="h-4 w-4 mr-2" />
-            Delete
-          </Button>
-        </div>
-      </div>
+        }
+        media={<GitBranch className="h-8 w-8 text-accent-fg" />}
+        title={displayName}
+        badges={
+          <Badge variant="secondary" className="text-base">
+            Workspace
+          </Badge>
+        }
+        summary={workspace.designName}
+      >
+        <Button
+          variant="default"
+          onClick={() => setConvertToChangeOrderDialogOpen(true)}
+          disabled={workspace.itemCount === 0}
+        >
+          <FileBox className="h-4 w-4 mr-2" />
+          Convert to ECO
+        </Button>
+        <Button
+          variant="outline"
+          onClick={() => setMergeToChangeOrderDialogOpen(true)}
+          disabled={workspace.itemCount === 0}
+        >
+          <GitMerge className="h-4 w-4 mr-2" />
+          Merge to ECO
+        </Button>
+        <Button variant="destructive" onClick={handleDelete}>
+          <Trash2 className="h-4 w-4 mr-2" />
+          Delete
+        </Button>
+      </DetailHeader>
 
       {/* Tabs */}
       <Tabs

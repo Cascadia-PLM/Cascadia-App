@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-30
+
 ### Added
 
 - **Settings for the database connection pool.** `DATABASE_POOL_MAX` is the number of connections one process opens (default 10, at least 2) and `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` ends a transaction that has been left idle (default 60000, `0` turns it off). `?max=` in `DATABASE_URL` is honoured as well; the driver used to read it as 1. An installation that set it will now really open that many connections, so compare it with the server's `max_connections`.

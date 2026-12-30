@@ -1,6 +1,6 @@
 {
   "name": "@cascadia/requirements",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Cascadia PLM module: requirements, test plans and test cases, the traceability matrix, coverage and gap analysis.",
   "license": "AGPL-3.0-or-later",
   "private": true,

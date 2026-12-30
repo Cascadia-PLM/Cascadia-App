@@ -1,6 +1,6 @@
 {
   "name": "@cascadia/web",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Cascadia PLM — the Vite + TanStack Router web client: routes, components, queries.",
   "license": "AGPL-3.0-or-later",
   "private": true,

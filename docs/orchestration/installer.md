@@ -103,7 +103,7 @@ same checks run; a combination that fails them writes nothing and exits 1.
     "jobs": true,
     "cadConverter": "node",
     "datasets": ["admin", "catalog"],
-    "imageVersion": "v0.6.0"
+    "imageVersion": "0.7.0"
   }
 }
 ```

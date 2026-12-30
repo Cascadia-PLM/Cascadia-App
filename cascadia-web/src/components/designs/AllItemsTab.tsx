@@ -126,7 +126,7 @@ export function AllItemsTab({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Input
-            placeholder={t('searchPlaceholder')}
+            placeholder={tc('searchItems')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="w-64"

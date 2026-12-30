@@ -10,7 +10,7 @@ const messages = {
     viewGraph: 'View graph',
     fillInDetails: 'Fill in details',
     seeSuggestedActions: 'See suggested actions',
-    viewItem: 'View {{itemNumber}}',
+    viewItemByNumber: 'View {{itemNumber}}',
     openDesignWorkspace: 'Open Design Workspace',
   },
   'zh-CN': {
@@ -19,7 +19,7 @@ const messages = {
     viewGraph: '查看图',
     fillInDetails: '填写详情',
     seeSuggestedActions: '查看建议操作',
-    viewItem: '查看 {{itemNumber}}',
+    viewItemByNumber: '查看 {{itemNumber}}',
     openDesignWorkspace: '打开设计工作区',
   },
 } as const

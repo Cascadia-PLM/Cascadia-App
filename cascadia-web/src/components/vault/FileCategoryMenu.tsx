@@ -95,7 +95,7 @@ export function FileCategoryMenu({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => onChange(null)}>
               <RotateCcw className="mr-2 h-4 w-4" />
-              {t('resetToAuto')}
+              {tc('resetToAuto')}
             </DropdownMenuItem>
           </>
         )}

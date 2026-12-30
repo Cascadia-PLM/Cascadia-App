@@ -108,7 +108,7 @@ export function DocumentTable({
       accessorKey: 'fileName',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('searchFiles'),
+      filterPlaceholder: tc('searchFiles'),
       cell: ({ getValue }) => (getValue() as string) || '-',
     },
     {

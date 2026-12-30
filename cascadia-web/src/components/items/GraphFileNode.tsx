@@ -21,6 +21,7 @@ import {
   isFileCategory,
 } from '@cascadia/commons/vault/file-categories'
 import { graphFileNode_i18n_namespace } from './GraphFileNode.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 interface GraphFileNodeProps {
   data: {
@@ -65,6 +66,7 @@ function FileTypeIcon({
  */
 export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
   const { t } = useTranslation(graphFileNode_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const {
     fileId,
     fileName,
@@ -142,7 +144,7 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
         )}
         {isPrimaryModel && (
           <span className="text-xs px-2 py-0.5 rounded bg-success-soft text-success-fg">
-            {t('primary')}
+            {tc('primary')}
           </span>
         )}
       </div>

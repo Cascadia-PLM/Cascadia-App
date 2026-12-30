@@ -8,13 +8,11 @@ const messages = {
     changeCategory: 'Change category',
     setManually: 'set manually',
     autoDetected: 'auto-detected',
-    resetToAuto: 'Reset to auto-detected',
   },
   'zh-CN': {
     changeCategory: '更改类别',
     setManually: '手动设置',
     autoDetected: '自动检测',
-    resetToAuto: '重置为自动检测',
   },
 } as const
 

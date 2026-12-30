@@ -11,7 +11,6 @@ const messages = {
     deletedTitle: 'Document deleted',
     deletedDescription: '{{itemNumber}} has been deleted',
     deleteFailed: 'Failed to delete document',
-    title: 'Documents',
     createDocument: 'Create Document',
   },
   'zh-CN': {
@@ -20,7 +19,6 @@ const messages = {
     deletedTitle: '文档已删除',
     deletedDescription: '{{itemNumber}} 已删除',
     deleteFailed: '删除文档失败',
-    title: '文档',
     createDocument: '创建文档',
   },
 } as const

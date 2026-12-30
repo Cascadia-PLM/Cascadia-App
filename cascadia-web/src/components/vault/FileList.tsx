@@ -191,19 +191,19 @@ export function FileList({
       const response = await fetch(`/api/v1/files/${file.id}/download`)
 
       if (!response.ok) {
-        throw new Error(t('downloadFailed'))
+        throw new Error(tc('downloadFailed'))
       }
 
       downloadBlob(await response.blob(), file.originalFileName)
     } catch (err) {
-      handleError(err, { title: t('downloadFailed') })
+      handleError(err, { title: tc('downloadFailed') })
     }
   }
 
   const handleDelete = (fileId: string) => {
     if (readOnly) return
     confirm({
-      title: t('deleteFile'),
+      title: tc('deleteFile'),
       description: t('deleteConfirm'),
       actionLabel: tc('delete'),
       cancelLabel: tc('cancel'),
@@ -215,13 +215,13 @@ export function FileList({
           })
 
           if (!response.ok) {
-            throw await apiErrorFromResponse(response, t('deleteFailed'))
+            throw await apiErrorFromResponse(response, tc('deleteFailed'))
           }
 
           await invalidate('files')
           onFileDeleted?.(fileId)
         } catch (err) {
-          handleError(err, { title: t('deleteFailed') })
+          handleError(err, { title: tc('deleteFailed') })
         }
       },
     })
@@ -323,12 +323,12 @@ export function FileList({
       })
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, t('updateCategoryFailed'))
+        throw await apiErrorFromResponse(response, tc('updateCategoryFailed'))
       }
 
       await invalidate('files')
     } catch (err) {
-      handleError(err, { title: t('updateCategoryFailed') })
+      handleError(err, { title: tc('updateCategoryFailed') })
     }
   }
 
@@ -385,7 +385,7 @@ export function FileList({
     // marks the file the GLB was made from.
     const primary = primaryIds.has(file.id) ? (
       <Badge variant="success" className="text-xs">
-        {t('primary')}
+        {tc('primary')}
       </Badge>
     ) : null
 
@@ -494,7 +494,7 @@ export function FileList({
       accessorKey: 'originalFileName',
       enableFiltering: true,
       filterType: 'text',
-      filterPlaceholder: t('searchFiles'),
+      filterPlaceholder: tc('searchFiles'),
       cell: ({ row }) => {
         const file = row.original
         return (
@@ -593,7 +593,7 @@ export function FileList({
             v{file.fileVersion}
             {file.isLatestVersion && (
               <span className="ml-2 text-xs text-success-fg">
-                {t('latest')}
+                {tc('latest')}
               </span>
             )}
           </span>
@@ -619,7 +619,7 @@ export function FileList({
       enableFiltering: true,
       filterType: 'select',
       filterOptions: [
-        { label: t('available'), value: 'false' },
+        { label: tc('available'), value: 'false' },
         { label: t('checkedOut'), value: 'true' },
       ],
       cell: ({ getValue }) => {
@@ -635,7 +635,7 @@ export function FileList({
         return (
           <div className="flex items-center gap-1 text-success-fg">
             <Unlock className="w-3 h-3" />
-            <span className="text-xs">{t('available')}</span>
+            <span className="text-xs">{tc('available')}</span>
           </div>
         )
       },
@@ -662,7 +662,7 @@ export function FileList({
             variant="ghost"
             size="icon"
             onClick={() => onViewCAD(file.id, file.originalFileName)}
-            title={t('viewIn3d')}
+            title={tc('viewIn3d')}
           >
             <Eye className="w-4 h-4" />
           </Button>
@@ -769,7 +769,7 @@ export function FileList({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">{t('allFiles')}</SelectItem>
+              <SelectItem value="all">{tc('allFiles')}</SelectItem>
               {activeMakes.map((make) => (
                 <SelectItem key={make.code} value={make.code}>
                   {make.code}

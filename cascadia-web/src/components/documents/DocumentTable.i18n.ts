@@ -5,12 +5,10 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    searchFiles: 'Search files...',
     emptyMessage: 'No documents found',
     emptyDescription: 'Create your first document to get started',
   },
   'zh-CN': {
-    searchFiles: '搜索文件...',
     emptyMessage: '未找到文档',
     emptyDescription: '创建您的第一个文档以开始使用',
   },

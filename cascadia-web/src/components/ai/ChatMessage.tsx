@@ -298,7 +298,8 @@ export function ChatMessage({
                 className="text-xs gap-1.5 bg-surface hover:bg-accent-soft border-accent text-accent-fg"
               >
                 <ExternalLink className="h-3 w-3" />
-                {offer.label || t('viewItem', { itemNumber: offer.itemNumber })}
+                {offer.label ||
+                  t('viewItemByNumber', { itemNumber: offer.itemNumber })}
               </Button>
             ))}
           </div>

@@ -608,14 +608,14 @@ export function SourceViewer({
       )
     },
     invalidates: ['software'],
-    onError: (error) => handleError(error, { title: t('failedToDeleteFile') }),
+    onError: (error) => handleError(error, { title: tc('failedToDeleteFile') }),
   })
 
   const handleDeleteFile = useCallback(() => {
     if (selectedPath === null) return
     const path = selectedPath
     confirm({
-      title: t('deleteFile'),
+      title: tc('deleteFile'),
       description: t('deleteFileDescription', { path }),
       actionLabel: tc('delete'),
       cancelLabel: tc('cancel'),

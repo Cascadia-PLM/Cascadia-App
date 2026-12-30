@@ -7,12 +7,10 @@ const messages = {
   en: {
     download: 'Download file',
     file: 'File',
-    primary: 'Primary',
   },
   'zh-CN': {
     download: '下载文件',
     file: '文件',
-    primary: '主模型',
   },
 } as const
 

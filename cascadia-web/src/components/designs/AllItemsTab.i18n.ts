@@ -9,7 +9,6 @@ const messages = {
       'Failed to load items. The API endpoint may not be implemented yet.',
     errorHint:
       'This feature requires the items API endpoint to be implemented.',
-    searchPlaceholder: 'Search items...',
     state: 'State',
     allStates: 'All States',
     newItem: 'New Item',
@@ -26,7 +25,6 @@ const messages = {
   'zh-CN': {
     errorLoading: '加载对象失败。该 API 端点可能尚未实现。',
     errorHint: '此功能需要实现 items API 端点。',
-    searchPlaceholder: '搜索对象...',
     state: '状态',
     allStates: '全部状态',
     newItem: '新建对象',

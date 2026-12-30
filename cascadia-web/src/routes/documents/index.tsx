@@ -174,7 +174,7 @@ function DocumentsListPage() {
   return (
     <PageContainer>
       <PageHeader
-        title={t('title')}
+        title={tc('documents')}
         badge={
           selectedDesignId && (
             <Badge variant={getContextBadgeVariant()} className="text-sm">

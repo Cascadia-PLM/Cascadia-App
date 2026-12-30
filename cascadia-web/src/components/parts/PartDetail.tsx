@@ -827,7 +827,7 @@ export function PartDetail({
               <TabsTrigger value="gallery">{tc('gallery')}</TabsTrigger>
             )}
             {hasDrawings && (
-              <TabsTrigger value="drawings">{t('drawings')}</TabsTrigger>
+              <TabsTrigger value="drawings">{tc('drawings')}</TabsTrigger>
             )}
             <TabsTrigger value="relationships">
               {tc('relationships')}
@@ -1031,7 +1031,7 @@ export function PartDetail({
             <TabsContent value="drawings" className="mt-6">
               <Card>
                 <CardHeader>
-                  <CardTitle>{t('drawings')}</CardTitle>
+                  <CardTitle>{tc('drawings')}</CardTitle>
                   <CardDescription>{t('drawingsDescription')}</CardDescription>
                 </CardHeader>
                 <CardContent>

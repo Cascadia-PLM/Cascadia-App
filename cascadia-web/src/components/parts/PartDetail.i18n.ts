@@ -24,7 +24,6 @@ const messages = {
     protectedDeleteHint:
       'This part is protected on main. Use a change order to remove it.',
     unavailableInContext: 'Not available in this context',
-    drawings: 'Drawings',
     variants: 'Variants',
     sources: 'Sources',
     overviewDescription: 'General information about this part',
@@ -61,7 +60,6 @@ const messages = {
     impactAnalysis: '影响分析',
     protectedDeleteHint: '此零件在 main 上受保护。请使用工程变更单将其移除。',
     unavailableInContext: '此上下文中不可用',
-    drawings: '图纸',
     variants: '变体',
     sources: '来源',
     overviewDescription: '此零件的一般信息',

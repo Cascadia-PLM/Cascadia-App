@@ -3,8 +3,10 @@
 
 import { createFileRoute } from '@tanstack/react-router'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
 import { fileCategoryLabel } from '@cascadia/commons/vault/file-categories'
+import { filesIndex_i18n_namespace } from './index.i18n'
 import type { ColumnFiltersState, SortingState } from '@tanstack/react-table'
 import type { FileRecordWithItem } from '@cascadia/commons/vault/types'
 import type { FileCategory } from '@cascadia/commons/vault/file-categories'
@@ -22,6 +24,7 @@ import { useErrorHandler } from '@/hooks/useErrorHandler'
 import { fileListQuery, useInvalidateResources } from '@/query'
 import { apiErrorFromResponse, apiFetch } from '@/api/client'
 import { downloadBlob } from '@/utils/download'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 
 // Search schema for URL validation
 const filesSearchSchema = z.object({
@@ -42,6 +45,8 @@ export const Route = createFileRoute('/files/')({
 })
 
 function FilesListPage() {
+  const { t } = useTranslation(filesIndex_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const { confirm } = useAlertDialog()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -74,12 +79,12 @@ function FilesListPage() {
       const response = await fetch(`/api/v1/files/${file.id}/download`)
 
       if (!response.ok) {
-        throw await apiErrorFromResponse(response, 'Download failed')
+        throw await apiErrorFromResponse(response, tc('downloadFailed'))
       }
 
       downloadBlob(await response.blob(), file.originalFileName)
     } catch (error) {
-      handleError(error, { title: 'Failed to download file' })
+      handleError(error, { title: tc('failedToDownloadFile') })
     }
   }
 
@@ -94,32 +99,40 @@ function FilesListPage() {
         body: JSON.stringify({ category }),
       })
 
-      showSuccess(
-        'Category updated',
-        category === null
-          ? `${file.originalFileName} is back to its auto-detected category`
-          : `${file.originalFileName} is now tagged ${fileCategoryLabel(category)}`,
-      )
+      let description: string
+      if (category === null) {
+        description = t('categoryResetDescription', {
+          fileName: file.originalFileName,
+        })
+      } else {
+        description = t('categoryTaggedDescription', {
+          fileName: file.originalFileName,
+          category: fileCategoryLabel(category),
+        })
+      }
+      showSuccess(t('categoryUpdatedTitle'), description)
 
       await invalidate('files')
     } catch (error) {
-      handleError(error, { title: 'Failed to update category' })
+      handleError(error, { title: tc('updateCategoryFailed') })
     }
   }
 
   const handleDelete = (file: FileRecordWithItem) => {
     if (file.isCheckedOut) {
-      handleError(new Error('Cannot delete a file that is checked out'), {
-        title: 'Delete failed',
+      handleError(new Error(t('cannotDeleteCheckedOut')), {
+        title: tc('deleteFailed'),
       })
       return
     }
 
     confirm({
-      title: 'Delete File',
-      description: `Are you sure you want to delete "${file.originalFileName}"? This action cannot be undone.`,
-      actionLabel: 'Delete',
-      cancelLabel: 'Cancel',
+      title: tc('deleteFile'),
+      description: t('deleteConfirmDescription', {
+        name: file.originalFileName,
+      }),
+      actionLabel: tc('delete'),
+      cancelLabel: tc('cancel'),
       variant: 'destructive',
       onConfirm: async () => {
         try {
@@ -128,13 +141,13 @@ function FilesListPage() {
           })
 
           showSuccess(
-            'File deleted',
-            `${file.originalFileName} has been deleted`,
+            t('fileDeletedTitle'),
+            t('fileDeletedDescription', { name: file.originalFileName }),
           )
 
           await invalidate('files')
         } catch (error) {
-          handleError(error, { title: 'Failed to delete file' })
+          handleError(error, { title: tc('failedToDeleteFile') })
         }
       },
     })
@@ -158,10 +171,8 @@ function FilesListPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold text-fg">Files</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Browse all files in the vault
-          </p>
+          <h1 className="text-xl font-semibold text-fg">{tc('files')}</h1>
+          <p className="text-sm text-fg-muted mt-0.5">{t('filesSubtitle')}</p>
         </div>
       </div>
 
@@ -169,25 +180,25 @@ function FilesListPage() {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Total Files</CardDescription>
+            <CardDescription>{tc('totalFiles')}</CardDescription>
             <CardTitle className="text-3xl">{totalFiles}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>CAD Models</CardDescription>
+            <CardDescription>{tc('cadModels')}</CardDescription>
             <CardTitle className="text-3xl">{cadModels}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Drawings</CardDescription>
+            <CardDescription>{tc('drawings')}</CardDescription>
             <CardTitle className="text-3xl">{drawings}</CardTitle>
           </CardHeader>
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>Documents</CardDescription>
+            <CardDescription>{tc('documents')}</CardDescription>
             <CardTitle className="text-3xl">{documents}</CardTitle>
           </CardHeader>
         </Card>
@@ -196,9 +207,9 @@ function FilesListPage() {
       {/* Files Table */}
       <Card>
         <CardHeader>
-          <CardTitle>All Files</CardTitle>
+          <CardTitle>{tc('allFiles')}</CardTitle>
           <CardDescription>
-            {totalFiles} {totalFiles === 1 ? 'file' : 'files'} in the vault
+            {t('vaultFileCount', { count: totalFiles })}
           </CardDescription>
         </CardHeader>
         <CardContent>

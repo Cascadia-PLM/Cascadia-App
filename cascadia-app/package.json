@@ -1,6 +1,6 @@
 {
   "name": "@cascadia/app",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Cascadia PLM \u2014 the application: core plus its first-party modules.",
   "license": "AGPL-3.0-or-later",
   "private": true,

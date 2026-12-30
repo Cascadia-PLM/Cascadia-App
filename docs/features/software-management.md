@@ -125,6 +125,8 @@ export const software = pgTable('software', {
 
 Because each item _version_ is a separate `items` row (master/instance pattern), and `ItemService` copies the extension row on checkout, **`manifestId` is naturally version-pinned**: Rev A's `software` row points at Rev A's manifest, the ECO working copy points at the draft manifest, and time travel through `VersionResolver` lands on exactly the right source tree with zero new resolution logic.
 
+Source that is saved and not committed (`draftManifestId`) is not part of a version: a new revision starts from the committed manifest. The copy a change order or a workspace opens of an item that was never released is no new version, so the uncommitted source goes along and is committed there. A release publishes the committed manifest only.
+
 ### 3.2 Content-addressed source store (internal mode)
 
 Two tables, modeled on git's blob/tree split but radically simplified for firmware-scale trees (tens to a few hundred files, mostly small text):

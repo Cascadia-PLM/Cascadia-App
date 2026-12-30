@@ -54,6 +54,8 @@ ExecutionSignOff                          ← unchanged; per-execution superviso
   never mutate a traveler that is already on the floor; a template deletion leaves the
   traveler intact (provenance FK goes null, snapshot stays). An instance can be re-synced
   from its template **only until execution begins** — after that the record is history.
+  Its words never change. An id in it does, once: a part or an instruction that was
+  still a draft is named by its released version from its first release on.
 - **Execution = run of an instance.** Step data is captured against the snapshot's block
   ids. `requiredCount` on the instance says how many completed runs the line needs
   (1 for a batch step, order quantity for per-unit steps). `unitLabel` optionally tags a
@@ -134,7 +136,8 @@ repeat a procedure at different sequence points. `populate` dedupes; manual adds
   `instantiate` (transactional snapshot; `perUnit: true` pins `requiredCount` to order
   quantity), `populate` (walk the order part's BOM depth-first, instantiate every
   attachment on every part in the tree, deepest first — children are built before the
-  assembly; idempotent by (template, part)), `list` (+ derived status & execution
+  assembly; idempotent by (template, part); templates and parts the caller cannot open
+  are left out, and `hasRestricted` in the answer says that some are still missing), `list` (+ derived status & execution
   counts), `get`, `reorder`, `updateRequiredCount`, `skip`/`unskip`,
   `refreshSnapshot` (rejected once executions exist), `remove` (rejected once executions
   exist — skip instead), `assertReadyForCompletion` (the WO completion gate),
@@ -157,7 +160,8 @@ repeat a procedure at different sequence points. `populate` dedupes; manual adds
   refreshed work order in its legacy shape.
 - **`WorkOrderMaterialService.produce`** — syncs `quantityCompleted` from produced units.
 - **`ParametricResolutionService.resolveBlocks`** — resolves parametric blocks from
-  snapshot content (shared by the template path).
+  snapshot content (shared by the template path), for the person reading: a part they
+  cannot open is `available: false`, like one that does not exist.
 
 ## 5. API
 
@@ -186,6 +190,10 @@ Work instruction routes lose every `/executions` endpoint and gain
 Permissions: traveler management = `work_orders:update`; running executions =
 `work_instructions:read` (technician seats, as before); sign-off = `work_orders:update`;
 resubmit = `work_instructions:read` (service enforces original-executor).
+
+A line is a full copy of its template that everyone who can open the order reads. So
+whoever adds one must be able to open the template and the part the line is for, and
+whoever has it read again with `refresh`, the template.
 
 ## 6. UI
 

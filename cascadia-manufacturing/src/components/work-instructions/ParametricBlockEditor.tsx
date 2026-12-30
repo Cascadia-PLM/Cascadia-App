@@ -26,6 +26,8 @@ interface ResolvableAttribute {
 interface ParametricBlockEditorProps {
   block: StepContentBlock
   workInstructionId: string
+  /** The branch the instruction is edited on, whose own parts are on offer. */
+  branchId?: string | null
   onUpdate: (block: StepContentBlock) => void
   onDelete: () => void
   onError?: (error: Error) => void
@@ -34,6 +36,7 @@ interface ParametricBlockEditorProps {
 export function ParametricBlockEditor({
   block,
   workInstructionId: _workInstructionId,
+  branchId,
   onUpdate,
   onDelete,
   onError: _onError,
@@ -73,7 +76,12 @@ export function ParametricBlockEditor({
   const debouncedSearch = useDebouncedValue(partSearch)
   const { data: searchResults = [], isFetching: searching } = useQuery(
     itemTextSearchQuery<PartSearchResult>(
-      { q: debouncedSearch, types: ['Part'], limit: 10 },
+      {
+        q: debouncedSearch,
+        types: ['Part'],
+        limit: 10,
+        branchId: branchId ?? undefined,
+      },
       debouncedSearch.length >= 2,
     ),
   )

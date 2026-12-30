@@ -10,6 +10,7 @@ import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { toolUpdateSchema } from '@/manufacturing/api-schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import '@/items/registerItemTypes.server'
 
 const adapt = tagged('Tools')
@@ -48,6 +49,7 @@ app.put(
       // Tool interface spells as an absent optional; both the service and the
       // type handler read null as "clear the column".
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         const tool = await ItemService.update<Tool>(
           params.id,
           body as Partial<Tool>,

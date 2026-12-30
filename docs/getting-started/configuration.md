@@ -73,6 +73,13 @@ See [Azure Blob Storage](../features/file-vault.md#azure-blob-storage) for the r
 
 SSL is enabled automatically in production (`NODE_ENV=production`) unless connecting via Cloud SQL Unix socket. Provide a CA certificate path for strict verification, or the driver falls back to `ssl: 'require'`.
 
+### Database Connections
+
+`DATABASE_POOL_MAX` (default `10`) limits the connections each process opens, and
+`DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` (default `60000`) how long a transaction
+may sit idle. How to size them:
+[Configuration Reference](../orchestration/configuration.md#database-connections).
+
 ### Security
 
 | Variable         | Description                                                           |
@@ -124,12 +131,13 @@ Required for notification jobs in production. In development, emails are logged 
 
 ### OAuth providers (optional)
 
-Cascadia supports OAuth login via GitHub. It is optional -- local email/password authentication works without it.
+Cascadia supports OAuth login via GitHub and Google. It is optional -- local email/password authentication works without it. A provider signs in people who already have an account; it creates accounts only if `OAUTH_SIGNUP_PROVIDERS` names it -- see [OAuth Providers](../orchestration/configuration.md#oauth-providers-optional).
 
-| Variable               | Description                            |
-| ---------------------- | -------------------------------------- |
-| `GITHUB_CLIENT_ID`     | GitHub OAuth application client ID     |
-| `GITHUB_CLIENT_SECRET` | GitHub OAuth application client secret |
+| Variable                 | Description                                                                        |
+| ------------------------ | ---------------------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`       | GitHub OAuth application client ID                                                 |
+| `GITHUB_CLIENT_SECRET`   | GitHub OAuth application client secret                                             |
+| `OAUTH_SIGNUP_PROVIDERS` | Providers whose first sign-in creates an account (`github`, `google`). Unset: none |
 
 There is no separate redirect-URI variable: the callback URL is derived from `BASE_URL`.
 

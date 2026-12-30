@@ -5,6 +5,8 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Loader2 } from 'lucide-react'
 import { formatRevision } from '@cascadia/commons/types/lifecycle'
+import { leftOutDesignsNote } from './added-items-answer'
+import type { AddedItemsAnswer } from './added-items-answer'
 import type { BOMTreeNode } from './ChangeOrderTreeTable'
 import type { ChangeAction } from '@cascadia/commons/types/lifecycle'
 import { changeActionOptionsQuery } from '@/query'
@@ -112,15 +114,18 @@ export function BatchAddToChangeOrderDialog({
         return
       }
 
-      await apiFetch(`/api/v1/change-orders/${changeOrderId}/affected-items`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: itemsPayload }),
-      })
+      const answer = await apiFetch<AddedItemsAnswer>(
+        `/api/v1/change-orders/${changeOrderId}/affected-items`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: itemsPayload }),
+        },
+      )
 
       alert({
         title: 'Items Added',
-        description: `${itemsPayload.length} item${itemsPayload.length !== 1 ? 's' : ''} added to the change order.`,
+        description: `${itemsPayload.length} item${itemsPayload.length !== 1 ? 's' : ''} added to the change order.${leftOutDesignsNote(answer)}`,
       })
 
       setDescription('')

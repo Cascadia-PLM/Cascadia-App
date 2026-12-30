@@ -23,7 +23,8 @@ import { ProgramService } from './ProgramService'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUser } from '@/__tests__/fixtures/users'
-import { NotFoundError, ValidationError } from '@/errors'
+import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import { DesignService } from '@/services/DesignService'
 
 describe('ProgramService', () => {
   const testDb = new TestDatabase()
@@ -318,6 +319,27 @@ describe('ProgramService', () => {
       await expect(
         ProgramService.delete('00000000-0000-0000-0000-000000000000'),
       ).rejects.toThrow(NotFoundError)
+    })
+
+    it('keeps a program that holds designs when nobody answers for opening them', async () => {
+      // Its designs outlive a program, in none: open to every user
+      const program = await ProgramService.create(
+        { name: 'Holds a design', code: uniqueCode() },
+        user.id,
+      )
+      const code = uniqueCode('HELD')
+      const design = await DesignService.create(
+        { programId: program.id, name: code, code, designType: 'Engineering' },
+        user.id,
+      )
+
+      await expect(ProgramService.delete(program.id)).rejects.toThrow(
+        PermissionDeniedError,
+      )
+
+      expect(await DesignService.getById(design.id)).toMatchObject({
+        programId: program.id,
+      })
     })
   })
 

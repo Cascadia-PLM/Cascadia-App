@@ -35,6 +35,7 @@ import {
 import { and, eq, isNull } from 'drizzle-orm'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { OptionApplicability } from '@cascadia/commons/types/variants'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { ConcurrentTestDatabase } from '@/__tests__/helpers/concurrent-db'
 import { branchItems, changeOrderDesigns, items, vaultFiles } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
@@ -629,8 +630,9 @@ describe('files after a change order releases', () => {
   })
 
   /**
-   * Until an item is first saved on the branch it is still main's row there,
-   * so an upload lands beside the originals rather than beside copies.
+   * A branch used to stay on main's row until the item was first saved there,
+   * so an upload landed beside the originals rather than beside copies. Open
+   * change orders in existing databases still hold some.
    */
   describe('a file uploaded before the item was first saved', () => {
     it('replaces the original when the item is never saved', async () => {
@@ -639,7 +641,7 @@ describe('files after a change order releases', () => {
       await upload(part.id, 'bracket.step', 'old', { branchId: mainBranchId })
       await upload(part.id, 'drawing.pdf', 'pdf')
       const eco = await changeOrder()
-      await checkOut(eco.branchId, part)
+      await checkOutShared(eco.branchId, part, userId)
       await upload(part.id, 'bracket.step', 'new', { branchId: eco.branchId })
       await edit(eco.branchId, other)
       await release(eco)
@@ -654,7 +656,7 @@ describe('files after a change order releases', () => {
       const part = await partOnMain()
       await upload(part.id, 'bracket.step', 'old')
       const eco = await changeOrder()
-      await checkOut(eco.branchId, part)
+      await checkOutShared(eco.branchId, part, userId)
       const uploaded = await upload(part.id, 'bracket.step', 'new', {
         branchId: eco.branchId,
       })

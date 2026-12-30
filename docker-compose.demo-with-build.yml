@@ -105,6 +105,8 @@ services:
       # Demo Postgres is on a private compose network — no TLS available.
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       BASE_URL: http://localhost:3000
       # Plain HTTP, so no Secure flag on the session cookie — see the note on
       # DEMO_BIND at the top of this file.
@@ -153,6 +155,8 @@ services:
       NODE_ENV: production
       DATABASE_SSL: disable
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/cascadia
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+      DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
       RABBITMQ_URL: amqp://cascadia:cascadia@rabbitmq:5672
       # The same vault, at the same path, as the app: CAD conversion runs in
       # this worker, which reads the uploaded STEP out of it and writes the

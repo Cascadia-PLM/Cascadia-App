@@ -29,9 +29,11 @@ import {
 export type ConflictResolution = 'keep_ours' | 'keep_theirs' | 'skip'
 export type FieldResolution = 'ours' | 'theirs'
 
+/** The answer for one item: one for the whole of it, or one per conflict. */
 export interface ResolvedConflict {
   itemId: string
-  resolution: ConflictResolution
+  itemNumber: string
+  resolution?: ConflictResolution
   fieldResolutions?: Record<string, FieldResolution> // fieldName -> resolution
 }
 
@@ -41,6 +43,8 @@ export interface ExtendedMergeConflict extends Omit<
   'conflictType'
 > {
   fieldConflicts?: Array<FieldConflict>
+  /** The only answers that settle it, when not every one does. */
+  settledBy?: Array<ConflictResolution>
   conflictType?:
     | 'checkout'
     | 'concurrent_modification'
@@ -58,11 +62,10 @@ function formatValue(value: unknown): string {
 }
 
 interface MergeConflictDialogProps {
-  open: boolean
-  onOpenChange: (open: boolean) => void
+  onClose: () => void
   conflicts: Array<ExtendedMergeConflict>
   changeOrderNumber: string
-  onResolve: (resolutions: Array<ResolvedConflict>) => Promise<void>
+  onResolve: (resolutions: Array<ResolvedConflict>) => void
   isResolving?: boolean
 }
 
@@ -147,14 +150,14 @@ function FieldConflictResolver({
                 <div className="grid grid-cols-3 gap-2 text-xs">
                   <div>
                     <span className="text-fg-muted">Base:</span>
-                    <p className="text-fg-secondary truncate">
+                    <p className="text-fg-secondary break-words">
                       {formatValue(fc.baseValue)}
                     </p>
                   </div>
                   <div>
                     <span className="text-accent-fg">Ours:</span>
                     <p
-                      className={`truncate ${resolution === 'ours' ? 'font-bold text-accent-fg' : 'text-accent-fg/70'}`}
+                      className={`break-words ${resolution === 'ours' ? 'font-bold text-accent-fg' : 'text-accent-fg/70'}`}
                     >
                       {formatValue(fc.ourValue)}
                     </p>
@@ -162,7 +165,7 @@ function FieldConflictResolver({
                   <div>
                     <span className="text-warning-fg">Theirs:</span>
                     <p
-                      className={`truncate ${resolution === 'theirs' ? 'font-bold text-warning-fg' : 'text-warning-fg/70'}`}
+                      className={`break-words ${resolution === 'theirs' ? 'font-bold text-warning-fg' : 'text-warning-fg/70'}`}
                     >
                       {formatValue(fc.theirValue)}
                     </p>
@@ -177,9 +180,12 @@ function FieldConflictResolver({
   )
 }
 
+/**
+ * Rendered while it is open and no longer, so that it asks everything anew the
+ * next time: an answer belongs to the conflicts it was given for.
+ */
 export function MergeConflictDialog({
-  open,
-  onOpenChange,
+  onClose,
   conflicts,
   changeOrderNumber,
   onResolve,
@@ -240,30 +246,28 @@ export function MergeConflictDialog({
     return false
   })
 
-  const handleResolve = async () => {
+  const handleResolve = () => {
     const resolvedConflicts: Array<ResolvedConflict> = resolvableConflicts.map(
       (conflict) => {
         const itemResolution = resolutions.get(conflict.itemId)
-        const itemFieldRes = fieldResolutions.get(conflict.itemId)
 
         return {
           itemId: conflict.itemId,
-          resolution: itemResolution || 'keep_ours', // Default to keep_ours if using per-field resolution
-          fieldResolutions: itemFieldRes,
+          itemNumber: conflict.itemNumber,
+          // Only an answer somebody gave. A choice for the whole item made up
+          // here would settle what has come up since the list was loaded, and
+          // answers given one by one are hidden behind one for the whole item.
+          ...(itemResolution
+            ? { resolution: itemResolution }
+            : { fieldResolutions: fieldResolutions.get(conflict.itemId) }),
         }
       },
     )
-    await onResolve(resolvedConflicts)
-  }
-
-  const handleClose = () => {
-    setResolutions(new Map())
-    setFieldResolutions(new Map())
-    onOpenChange(false)
+    onResolve(resolvedConflicts)
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleClose}>
+    <Dialog open onOpenChange={onClose}>
       <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto auto-hide-scroll">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -311,6 +315,9 @@ export function MergeConflictDialog({
               </h4>
               {resolvableConflicts.map((conflict) => {
                 const currentResolution = resolutions.get(conflict.itemId)
+                const { settledBy } = conflict
+                const cannot = (resolution: ConflictResolution) =>
+                  settledBy !== undefined && !settledBy.includes(resolution)
 
                 return (
                   <div
@@ -345,7 +352,7 @@ export function MergeConflictDialog({
                         onClick={() =>
                           setResolution(conflict.itemId, 'keep_ours')
                         }
-                        disabled={isResolving}
+                        disabled={isResolving || cannot('keep_ours')}
                       >
                         <Check className="h-4 w-4 mr-1" />
                         Keep ECO Changes
@@ -360,7 +367,7 @@ export function MergeConflictDialog({
                         onClick={() =>
                           setResolution(conflict.itemId, 'keep_theirs')
                         }
-                        disabled={isResolving}
+                        disabled={isResolving || cannot('keep_theirs')}
                       >
                         <RefreshCw className="h-4 w-4 mr-1" />
                         Keep Main Version
@@ -394,7 +401,7 @@ export function MergeConflictDialog({
                               resolution,
                             )
                           }
-                          disabled={isResolving}
+                          disabled={isResolving || settledBy !== undefined}
                         />
                       )}
                   </div>
@@ -411,11 +418,7 @@ export function MergeConflictDialog({
         </div>
 
         <DialogFooter>
-          <Button
-            variant="outline"
-            onClick={handleClose}
-            disabled={isResolving}
-          >
+          <Button variant="outline" onClick={onClose} disabled={isResolving}>
             Cancel
           </Button>
           {resolvableConflicts.length > 0 && otherConflicts.length === 0 && (

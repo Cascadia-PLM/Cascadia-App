@@ -42,7 +42,7 @@ Only the latest release receives security patches. We recommend always running t
 - Sessions are opaque 256-bit random tokens stored hashed in the database — there is no session signing secret to configure or rotate. Revoking a session is a database row delete.
 - **Immediately change the default `admin@cascadia.local` password** (`Cascadia`) — it is only intended for local development bootstrap.
 - Enable HTTPS in production. Session cookies are not secure over plain HTTP.
-- Configure GitHub OAuth for SSO where possible — it is the only OAuth provider implemented today.
+- GitHub and Google sign-in admit only people who already have an account. `OAUTH_SIGNUP_PROVIDERS` lets a provider create accounts on first sign-in: leave `github` out of it unless anyone with a GitHub account may come in, and name `google` only together with `GOOGLE_ALLOWED_DOMAINS`.
 
 ### Database
 

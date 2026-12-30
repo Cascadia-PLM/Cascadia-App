@@ -62,14 +62,24 @@ import {
 import { CommitService } from '../../services/CommitService'
 import { BranchService } from '../../services/BranchService'
 import { ItemService } from '../../items/services/ItemService'
+import { holdContent } from '../../items/hold-content'
+import { changesInPlace } from '../../services/version-taken'
+import { copyAnnotationsForRows } from './file-annotation-copy'
 import { copyFileStructuresForRows } from './file-structure-copy'
-import { fileKey, fileMergeActions, planFileMerge } from './file-merge'
+import {
+  fileKey,
+  fileMergeActions,
+  filesAsTaken,
+  planFileMerge,
+} from './file-merge'
 import type {
   CategorySource,
   FileCategory,
 } from '@cascadia/commons/vault/file-categories'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
+import type { JudgedContent } from '../../items/hold-content'
+import type { ChangesInPlace } from '../../services/version-taken'
 import type { FileUploadMetadata, VaultStorage } from '../storage'
 import type { FileChange, FileMergeSide, VaultFileRow } from './file-merge'
 import type { AccessScope } from '@/db/filters'
@@ -93,6 +103,15 @@ import {
   ResourceLockedError,
   ValidationError,
 } from '@/errors'
+
+/** Values per query, well under Postgres's 65,535 bind parameters. */
+const LOOKUP_CHUNK = 10_000
+
+/** The files of some items, dead ones included, and which branches are main's. */
+interface FilesOfItems {
+  byItem: ReadonlyMap<string, Array<VaultFileRow>>
+  mainBranchIds: ReadonlySet<string>
+}
 
 /**
  * How a file's bytes were read, as recorded in `vault_file_history`.
@@ -132,6 +151,12 @@ export interface UploadFileOptions {
    * with it. See `resolveDerivativeSource` for which files it may name.
    */
   derivativeSourceFileId?: string
+  /**
+   * What the caller's edit gate judged, held until the file is recorded (see
+   * `holdContent`). Every write below takes it. Omitted only by a system
+   * writer, which no gate was asked for.
+   */
+  judged?: JudgedContent
 }
 
 export interface CheckoutInfo {
@@ -172,11 +197,11 @@ export interface ItemFileSummary {
 }
 
 /**
- * Item ids per summary query: well under Postgres's 65,535 bind parameters.
- * The item list's `limit` is uncapped, so a page is not bounded by anything
- * smaller.
+ * Item ids per query: well under Postgres's 65,535 bind parameters. The item
+ * list's `limit` is uncapped and so is what a release publishes, so neither is
+ * bounded by anything smaller.
  */
-const FILE_SUMMARY_CHUNK = 10_000
+const ITEM_ID_CHUNK = 10_000
 
 /**
  * The conditions, beside the item's own, that decide which of its files a
@@ -353,6 +378,7 @@ export class FileService {
       isItemThumbnail = false,
       applicability = null,
       derivativeSourceFileId,
+      judged,
     } = options
 
     // Validate file size
@@ -531,14 +557,16 @@ export class FileService {
         isPrimaryModel = existingCadFiles.length === 0
       }
 
-      // A newly designated thumbnail replaces any previous one for this item
-      if (isItemThumbnail) {
-        await this.clearItemThumbnailFlag(itemId)
-      }
-
       // Insert file record
-      fileRecord = await db.transaction(async (tx) =>
-        recordFileEvent(
+      fileRecord = await db.transaction(async (tx) => {
+        await holdContent(tx, [judged])
+
+        // A newly designated thumbnail replaces any previous one for this item
+        if (isItemThumbnail) {
+          await this.clearItemThumbnailFlag(itemId, tx)
+        }
+
+        return recordFileEvent(
           tx,
           FILE_UPLOADED,
           uploadedBy,
@@ -572,8 +600,8 @@ export class FileService {
               })
               .returning(),
           ),
-        ),
-      )
+        )
+      })
     } catch (error) {
       await this.discardOrphanedBlob(storagePath)
       throw error
@@ -608,7 +636,9 @@ export class FileService {
     if (item.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(itemId, {
+          userId: uploadedBy,
+        })
         let targetBranchId: string | null = branchId ?? null
 
         if (!targetBranchId) {
@@ -839,6 +869,7 @@ export class FileService {
     fileId: string,
     applicability: OptionApplicability | null,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord> {
     const file = await this.getFileMetadata(fileId)
     if (!file) throw new NotFoundError('File', fileId)
@@ -867,6 +898,7 @@ export class FileService {
     }
 
     const updated = await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       // A Part may have one primary CAD model in each applicability scope.
       // Moving a primary file into a scope therefore replaces that scope's
       // existing primary without disturbing primaries for other executions.
@@ -927,7 +959,9 @@ export class FileService {
         .where(eq(items.id, file.itemId))
         .limit(1)
       if (item?.designId) {
-        const branchInfo = await ItemService.getItemBranchInfo(file.itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(file.itemId, {
+          userId,
+        })
         const targetBranchId = file.branchId ?? branchInfo?.branchId ?? null
         if (targetBranchId) {
           await CommitService.create(
@@ -1041,7 +1075,7 @@ export class FileService {
    * An item with no design is read with no context, as its listing is.
    *
    * One query for the designs' main branches and one for the files, per
-   * `FILE_SUMMARY_CHUNK` items — never one per item. Every item given has an
+   * `ITEM_ID_CHUNK` items — never one per item. Every item given has an
    * entry in the result, zeroed when it has no files.
    */
   static async summarizeItemFiles(
@@ -1057,8 +1091,8 @@ export class FileService {
     }
 
     const itemIds = [...summaries.keys()]
-    for (let i = 0; i < itemIds.length; i += FILE_SUMMARY_CHUNK) {
-      const chunk = itemIds.slice(i, i + FILE_SUMMARY_CHUNK)
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const chunk = itemIds.slice(i, i + ITEM_ID_CHUNK)
 
       const designIds = [
         ...new Set(
@@ -1220,8 +1254,12 @@ export class FileService {
   }
 
   /**
-   * Promote files from a branch to main (set branchId to null)
-   * Called when an ECO is released/merged to make branch files visible everywhere
+   * Publish a branch's files on the item rows its release puts on main, by
+   * setting their branchId to null.
+   *
+   * Only on those rows. A branch can have attached a file to a row it does not
+   * release: one main shares with it, one somebody else has released since.
+   * What it says there is not part of this release.
    *
    * A file uploaded on the branch under the name of one the item already had
    * replaces it: the older file becomes history and the new one takes over its
@@ -1230,10 +1268,16 @@ export class FileService {
    */
   static async promoteFilesToMain(
     branchId: string,
+    itemIds: Array<string>,
     tx?: TransactionClient,
   ): Promise<number> {
+    if (itemIds.length === 0) return 0
     const client = tx ?? db
-    const replacements = await this.findBranchReplacements(branchId, client)
+    const replacements = await this.findBranchReplacements(
+      branchId,
+      itemIds,
+      client,
+    )
 
     const replacedIds = replacements.flatMap((r) => r.replacedIds)
     if (replacedIds.length > 0) {
@@ -1250,11 +1294,20 @@ export class FileService {
         .where(inArray(vaultFiles.id, replacedIds))
     }
 
-    const result = await client
-      .update(vaultFiles)
-      .set({ branchId: null })
-      .where(eq(vaultFiles.branchId, branchId))
-      .returning({ id: vaultFiles.id })
+    let published = 0
+    for (let i = 0; i < itemIds.length; i += ITEM_ID_CHUNK) {
+      const rows = await client
+        .update(vaultFiles)
+        .set({ branchId: null })
+        .where(
+          and(
+            eq(vaultFiles.branchId, branchId),
+            inArray(vaultFiles.itemId, itemIds.slice(i, i + ITEM_ID_CHUNK)),
+          ),
+        )
+        .returning({ id: vaultFiles.id })
+      published += rows.length
+    }
 
     // After the demote, never before: `uq_vault_files_item_thumbnail` allows an
     // item one designated thumbnail at a time.
@@ -1269,7 +1322,7 @@ export class FileService {
         .where(eq(vaultFiles.id, fileId))
     }
 
-    return result.length
+    return published
   }
 
   /**
@@ -1289,15 +1342,16 @@ export class FileService {
    * name, so a second one is not its predecessor. Only a file that started as
    * an upload on the branch (its first version is there) takes a name over.
    *
-   * **Only the row the branch releases is considered.** A file uploaded before
-   * the item was first saved sits on main's own row. Once a save has minted a
-   * working copy, that row is the prior revision, and its files stay its own.
+   * **Only the rows the branch releases are considered** (`itemIds`). A file
+   * uploaded before the item had a working copy sits on main's own row, which
+   * is the prior revision from then on, and its files stay its own.
    *
    * Generated previews are left out: the converter names every one of them
    * `thumbnail.png`, so a shared name says nothing about what they show.
    */
   private static async findBranchReplacements(
     branchId: string,
+    itemIds: Array<string>,
     client: TransactionClient | typeof db,
   ): Promise<
     Array<{
@@ -1379,9 +1433,10 @@ export class FileService {
         .map((file) => `${file.masterId}\u0000${nameOf(file)}`),
     )
 
+    const released = new Set(itemIds)
     const newestUploads = new Map<string, (typeof uploads)[number]>()
     for (const file of uploads) {
-      if (!file.isLatestVersion) continue
+      if (!file.isLatestVersion || !released.has(file.itemId)) continue
       if (file.releasedItemId && file.releasedItemId !== file.itemId) continue
       if (!startedOnBranch.has(`${file.masterId}\u0000${nameOf(file)}`)) {
         continue
@@ -1394,8 +1449,8 @@ export class FileService {
     }
     if (newestUploads.size === 0) return []
 
-    // An item not yet saved on the branch is still main's row, so what an
-    // upload replaces there is main's own file: one on no branch, or one
+    // An item released where it stands is main's own row, so what an upload
+    // replaces there is main's own file: one on no branch, or one
     // uploaded in the main branch's context.
     const mainFiles = await client
       .select(columns)
@@ -1618,6 +1673,8 @@ export class FileService {
       tx: client,
     })
 
+    await copyAnnotationsForRows({ copies: newIds, targetItemId, tx: client })
+
     return sourceFiles.length
   }
 
@@ -1629,33 +1686,40 @@ export class FileService {
    * Converting main's model from a change order tags the preview with that
    * change order but links it from main's file, which would otherwise lose it.
    */
-  private static async filesVisibleOn(
+  static async filesVisibleOn(
     files: Array<typeof vaultFiles.$inferSelect>,
     branchId: string | null,
     client: TransactionClient | typeof db,
   ): Promise<Array<typeof vaultFiles.$inferSelect>> {
-    const otherBranchIds = [
-      ...new Set(
-        files
-          .map((file) => file.branchId)
-          .filter((id): id is string => id !== null && id !== branchId),
-      ),
-    ]
-    if (otherBranchIds.length === 0) return files
-
-    const mainBranchIds = new Set(
-      (
-        await client
-          .select({ id: branches.id })
-          .from(branches)
-          .where(
-            and(
-              inArray(branches.id, otherBranchIds),
-              eq(branches.branchType, 'main'),
-            ),
-          )
-      ).map((row) => row.id),
+    const elsewhere = files.filter((file) => file.branchId !== branchId)
+    return this.visibleOf(
+      files,
+      branchId,
+      await this.mainBranchesOf(elsewhere, client),
     )
+  }
+
+  /** Those of the branches these files are on that are a design's main. */
+  private static async mainBranchesOf(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    client: TransactionClient | typeof db,
+  ): Promise<ReadonlySet<string>> {
+    const branchIds = [...new Set(files.flatMap((file) => file.branchId ?? []))]
+    if (branchIds.length === 0) return new Set()
+    const mains = await client
+      .select({ id: branches.id })
+      .from(branches)
+      .where(
+        and(inArray(branches.id, branchIds), eq(branches.branchType, 'main')),
+      )
+    return new Set(mains.map((row) => row.id))
+  }
+
+  private static visibleOf(
+    files: Array<typeof vaultFiles.$inferSelect>,
+    branchId: string | null,
+    mainBranchIds: ReadonlySet<string>,
+  ): Array<typeof vaultFiles.$inferSelect> {
     const visible = files.filter(
       (file) =>
         file.branchId === null ||
@@ -1684,6 +1748,25 @@ export class FileService {
     tx?: TransactionClient
   }): Promise<Array<FileChange>> {
     return planFileMerge(await this.filesToMerge(args))
+  }
+
+  /**
+   * Those of these copies that `planMergeFromMain` has nothing for, any number
+   * of them with the same few queries. Main still holds the row each was taken
+   * from, and nobody is known to have changed it since (`leftInPlace`).
+   */
+  static async withoutFilesFromMain<
+    T extends { baseItemId: string; ourItemId: string; branchId: string },
+  >(copies: Array<T>, tx?: TransactionClient): Promise<Array<T>> {
+    const files = await this.filesOfItems(
+      copies.flatMap(({ baseItemId, ourItemId }) => [baseItemId, ourItemId]),
+      tx,
+    )
+    return copies.filter((copy) => {
+      const { baseItemId, ourItemId, branchId } = copy
+      const args = { baseItemId, ourItemId, theirItemId: baseItemId, branchId }
+      return planFileMerge(this.versionsToMerge(args, files, null)).length === 0
+    })
   }
 
   /**
@@ -1927,6 +2010,9 @@ export class FileService {
    * The rows of the three versions a merge compares, dead ones included, each
    * as its own reader sees it. Nothing without a base: there is no telling who
    * changed what.
+   *
+   * Main changes the base where it stands until it releases another version. It
+   * counts as it was when the branch took its copy.
    */
   private static async filesToMerge(args: {
     baseItemId: string | null
@@ -1940,24 +2026,77 @@ export class FileService {
     theirs: Array<VaultFileRow>
     shared: boolean
   }> {
-    const { baseItemId, ourItemId, theirItemId, branchId, tx } = args
-    const shared = ourItemId === baseItemId
-    if (!baseItemId) return { base: [], ours: [], theirs: [], shared }
+    const { baseItemId, ourItemId, theirItemId, tx } = args
+    if (!baseItemId) {
+      return {
+        base: [],
+        ours: [],
+        theirs: [],
+        shared: ourItemId === baseItemId,
+      }
+    }
+    return this.versionsToMerge(
+      { ...args, baseItemId },
+      await this.filesOfItems([baseItemId, ourItemId, theirItemId], tx),
+      await changesInPlace(baseItemId, ourItemId, tx),
+    )
+  }
+
+  private static async filesOfItems(
+    itemIds: Array<string>,
+    tx?: TransactionClient,
+  ): Promise<FilesOfItems> {
     const client = tx ?? db
-    const rows = await client
-      .select()
-      .from(vaultFiles)
-      .where(inArray(vaultFiles.itemId, [baseItemId, ourItemId, theirItemId]))
-    const seenFrom = (itemId: string, reader: string | null) =>
-      this.filesVisibleOn(
-        rows.filter((file) => file.itemId === itemId),
-        reader,
-        client,
-      )
+    const wanted = [...new Set(itemIds)]
+    const byItem = new Map(
+      wanted.map((itemId) => [itemId, [] as Array<VaultFileRow>]),
+    )
+    for (let i = 0; i < wanted.length; i += LOOKUP_CHUNK) {
+      const rows = await client
+        .select()
+        .from(vaultFiles)
+        .where(inArray(vaultFiles.itemId, wanted.slice(i, i + LOOKUP_CHUNK)))
+      for (const row of rows) byItem.get(row.itemId)?.push(row)
+    }
     return {
-      base: await seenFrom(baseItemId, null),
-      ours: await seenFrom(ourItemId, branchId),
-      theirs: await seenFrom(theirItemId, null),
+      byItem,
+      mainBranchIds: await this.mainBranchesOf(
+        [...byItem.values()].flat(),
+        client,
+      ),
+    }
+  }
+
+  private static versionsToMerge(
+    {
+      baseItemId,
+      ourItemId,
+      theirItemId,
+      branchId,
+    }: {
+      baseItemId: string
+      ourItemId: string
+      theirItemId: string
+      branchId: string
+    },
+    { byItem, mainBranchIds }: FilesOfItems,
+    since: ChangesInPlace | null,
+  ) {
+    const shared = ourItemId === baseItemId
+    const seenFrom = (itemId: string, reader: string | null) =>
+      this.visibleOf(byItem.get(itemId) ?? [], reader, mainBranchIds)
+    const theirs = seenFrom(theirItemId, null)
+    const ours = seenFrom(ourItemId, branchId)
+    const base = seenFrom(baseItemId, null)
+    return {
+      // A new version of a file is recorded by no commit, so the row main
+      // still has is always worked out
+      base:
+        since || (baseItemId === theirItemId && !shared)
+          ? filesAsTaken(base, ours, since)
+          : base,
+      ours,
+      theirs,
       shared,
     }
   }
@@ -1965,7 +2104,11 @@ export class FileService {
   /**
    * Delete a file (soft delete)
    */
-  static async deleteFile(fileId: string, userId: string): Promise<void> {
+  static async deleteFile(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -1991,6 +2134,7 @@ export class FileService {
 
     // Soft delete, with its fact in the same transaction.
     await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       const deleted = (
         await tx
           .update(vaultFiles)
@@ -2021,7 +2165,9 @@ export class FileService {
     if (item?.designId) {
       try {
         // Determine which branch to commit to
-        const branchInfo = await ItemService.getItemBranchInfo(file.itemId)
+        const branchInfo = await ItemService.getItemBranchInfo(file.itemId, {
+          userId,
+        })
         let targetBranchId: string | null = file.branchId
 
         if (!targetBranchId) {
@@ -2453,6 +2599,7 @@ export class FileService {
     newFileData?: Buffer,
     metadata?: FileUploadMetadata,
     derivativeSourceFileId?: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord | null> {
     const file = await this.getFileMetadata(fileId)
 
@@ -2548,7 +2695,8 @@ export class FileService {
       // chain is a state no reader models: `listItemFiles` shows the file
       // twice, `listFileVersions` reports a duplicated version number, and
       // which bytes an item's "current" drawing means depends on row order.
-      const newRecord = await db.transaction(async (tx) => {
+      const write = db.transaction(async (tx) => {
+        await holdContent(tx, [judged])
         // The ownership precondition read above rides into the WHERE with the
         // chain-head predicate: the lock must still be ours at write time, not
         // merely have been ours when we looked.
@@ -2613,6 +2761,10 @@ export class FileService {
               .returning(),
           ),
         )
+      })
+      const newRecord = await write.catch(async (error: unknown) => {
+        await FileService.discardOrphanedBlob(storagePath)
+        throw error
       })
 
       if (!newRecord) {
@@ -2695,6 +2847,8 @@ export class FileService {
     /** History action for the rewrite, e.g. 'watermark'. */
     action: string
     details?: Record<string, unknown>
+    /** As `UploadFileOptions.judged`: a rewrite somebody asked for has one. */
+    judged?: JudgedContent
   }): Promise<FileRecord> {
     const { fileId, data, userId, action } = args
 
@@ -2744,7 +2898,8 @@ export class FileService {
     const storage = await this.getStorage()
     await storage.store(storagePath, data)
 
-    const newRecord = await db.transaction(async (tx) => {
+    const write = db.transaction(async (tx) => {
+      await holdContent(tx, [args.judged])
       // Every precondition read above rides into the WHERE, because a machine
       // rewrite runs unattended and its read can be arbitrarily stale: the row
       // must still be the chain head, still undeleted, and still unlocked at
@@ -2807,6 +2962,10 @@ export class FileService {
             .returning(),
         ),
       )
+    })
+    const newRecord = await write.catch(async (error: unknown) => {
+      await FileService.discardOrphanedBlob(storagePath)
+      throw error
     })
 
     if (!newRecord) {
@@ -3042,7 +3201,11 @@ export class FileService {
    * the winner's flag and takes the designation, so the last caller in wins,
    * which is what a user pressing "use this image" means.
    */
-  static async setItemThumbnail(fileId: string, userId: string): Promise<void> {
+  static async setItemThumbnail(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -3070,6 +3233,7 @@ export class FileService {
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         await db.transaction(async (tx) => {
+          await holdContent(tx, [judged])
           await FileService.clearItemThumbnailFlag(file.itemId, tx)
 
           await tx
@@ -3112,10 +3276,14 @@ export class FileService {
   static async clearItemThumbnail(
     itemId: string,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<void> {
     const current = await this.getDesignatedThumbnail(itemId)
 
-    await this.clearItemThumbnailFlag(itemId)
+    await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
+      await this.clearItemThumbnailFlag(itemId, tx)
+    })
 
     if (current) {
       await this.logAction({
@@ -3147,6 +3315,7 @@ export class FileService {
     fileId: string,
     category: FileCategory | null,
     userId: string,
+    judged?: JudgedContent,
   ): Promise<FileRecord> {
     const file = await this.getFileMetadata(fileId)
 
@@ -3192,8 +3361,9 @@ export class FileService {
       isPrimaryModel = !sameScopePrimary
     }
 
-    const updated = (
-      await db
+    const [updated] = await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
+      return tx
         .update(vaultFiles)
         .set({
           fileCategory: nextCategory,
@@ -3202,7 +3372,7 @@ export class FileService {
         })
         .where(eq(vaultFiles.id, fileId))
         .returning()
-    ).at(0)
+    })
 
     if (!updated) {
       throw new NotFoundError('File', fileId)
@@ -3225,7 +3395,11 @@ export class FileService {
   }
 
   /** Set the primary CAD model within this file's applicability scope. */
-  static async setPrimaryModel(fileId: string, userId: string): Promise<void> {
+  static async setPrimaryModel(
+    fileId: string,
+    userId: string,
+    judged?: JudgedContent,
+  ): Promise<void> {
     const file = await this.getFileMetadata(fileId)
 
     if (!file) {
@@ -3241,6 +3415,7 @@ export class FileService {
     // model at all, and the CAD converter calls this from a background job
     // nobody is watching.
     await db.transaction(async (tx) => {
+      await holdContent(tx, [judged])
       // A common primary remains the fallback for execution-specific scopes.
       await tx
         .update(vaultFiles)

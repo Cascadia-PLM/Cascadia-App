@@ -70,8 +70,8 @@ Cascadia supports multiple revision schemes, configured per lifecycle:
 ### How Revision Assignment Works
 
 1. An item exists on main as `PN-001 Rev A (Released)`.
-2. An engineer checks it out to an ECO branch. The working copy gets a placeholder revision of `-` (dash) and a state of `Draft` or `Editable`.
-3. The engineer makes changes and commits them. The revision remains `-` throughout.
+2. An engineer checks it out to an ECO branch. The working copy gets a placeholder revision (`-` and the first characters of the branch's id) and starts over at the lifecycle's initial state. An item that was never released gets a working copy in the same way, in the state it is in.
+3. The engineer makes changes and commits them. The placeholder revision stays throughout.
 4. When the ECO is approved and released, the system:
    - Looks up the **current** revision on main (which may have advanced if another ECO released first).
    - Calculates the next revision: `A -> B`, `Z -> AA`, `AZ -> BA`.
@@ -86,6 +86,8 @@ Items created for the first time have no previous revision. On their first relea
 On ECO branch:    PN-NEW Rev - (Draft)
 After release:    PN-NEW Rev A (Released)
 ```
+
+It does not matter where the item was made or what was done with it. A new item on the branch, a draft from main that was edited on the branch and one that was only listed all get the initial revision -- or the one an administrator approved for a product that comes with a history of its own (see [Imported Initial Revisions](./change-management.md#imported-initial-revisions)) -- and the release preview names the same one.
 
 This holds for an item created directly on main during the pre-release phase as well, and for the same reason: **a create never states a revision.** `revision` is optional on every create schema, and `ItemService.create` writes the value the item's lifecycle implies -- the placeholder `-` for an ECO-controlled (`Driven`) type, whose revision is the release's to assign, and the scheme's initial revision for anything else, which no release ever revises.
 
@@ -141,8 +143,14 @@ only the source's side of it:
 - The merge rebuilds those outgoing edges on the released row, re-pointing a
   target that was revised in the same change order.
 
-Everything else is left exactly where it was pointing, which breaks a naive
-read from either direction:
+An item's **first** release goes further. Whoever named the draft did not mean
+one of its versions, so everything that names it -- lines and links of other
+items with their affirmations, usages, issues, work orders, instructions -- is
+pointed at the revision the release makes of it, in the same transaction
+(`cascadia-api/src/services/first-release.ts`).
+
+From revision A on, everything else is left exactly where it was pointing, which
+breaks a naive read from either direction:
 
 | Read                                | What goes wrong after a revision                                                                                                                                               |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -197,7 +205,8 @@ whole lineage.
 An edge is not the only way one item names another. A few type-specific
 columns are foreign keys doing the same job -- `requirements.parent_requirement_id`
 is the derive hierarchy -- and they are written once and copied forward by the
-type handler onto every later revision of the row that owns them. They need
+type handler onto every later revision of the row that owns them. Only the first
+release of what they name moves them, as it moves an edge. They need
 the same treatment, and got it late: until this change the reads matched
 the id they were handed.
 
@@ -233,6 +242,7 @@ The edge is **suspect** when either end has moved on:
 | The source was checked out              | The carried copy hangs off the working copy while its affirmation names the released row: `source_revised`, on the branch |
 | Affirmed on the branch, then released   | The merge re-homes the edge with its metadata and re-points the affirmation to the released row: released affirmed        |
 | Never looked at on the branch, released | The affirmation still names the superseded row: released suspect                                                          |
+| Either end released for the first time  | The affirmation goes to the released row with the edge: a draft has no earlier version to be suspect against              |
 
 Suspicion is judged against released rows -- a target pinned to a working copy
 is a branch's own edit and counts as current, as everywhere else here.
@@ -253,7 +263,8 @@ written onto the copy (the released row, by its author, when it was made), so
 it is suspect there like any other while main's own row is left as it was.
 Taken off a working copy -- a rebase or a pull from main minting a fresh row --
 it follows the edge onto the new row, so a claim affirmed on the branch stays
-affirmed through either.
+affirmed through either. The affirmation is no part of the claim when versions
+are compared: a link main removed meanwhile goes, affirmed on the branch or not.
 
 The release preview (`traceImpact` on `GET /api/v1/change-orders/{id}/release`)
 lists the claims a release will leave suspect, computed by the same rule
@@ -341,18 +352,20 @@ Because it is unrecoverable, the hard delete is bounded to rows that do not yet 
 
 - the item's state is in its lifecycle's **released family** (released, revising, obsolete, superseded) — released lineage is immutable everywhere else, and this is not an exception;
 - the item's state is **final with a `finalKind` of `release` or `complete`** — the record that a release or a build happened. Against the shipped lifecycles that is an approved change order and a completed work order; `cancel` finals and finals that declare no kind (a retired tool, a scrapped physical part) stay deletable;
-- the item is governed by a **Driving** definition — a change order — and has **left its initial state**. A change order past Draft holds votes, a locked branch and an affected-item list.
+- the item is governed by a **Driving** definition — a change order — and has **left its initial state**. A change order past Draft holds votes, a locked branch and an affected-item list. Back in its initial state it still cannot be deleted once one of its designs is released.
 - the item is a working copy an **archived branch** made and never merged, such as a cancelled change order's draft. The branch's history records it, and deleting the row would take that record with it.
 
 Everything past those bounds is retired through its lifecycle instead: cancel the change order, obsolete the part, or delete it on a branch so the deletion is itself recorded. The rules are read from lifecycle configuration, never from state names, so a renamed or custom lifecycle follows them unchanged.
 
 The hard delete is also refused while **another design references the item**: a [cross-design reference](./programs-and-designs.md#cross-design-references) on that design's main, or one added on a change-order or workspace branch that is still open. `design_cross_references.referenced_item_id` carries no foreign key, so nothing cascades to the reference. Left behind, it would name nothing: the referencing design's structure resolves no node for it and silently loses that root, and with no node there is nothing for its Structure tab to offer Remove Reference on.
 
+A **line or link of another item** holds an item back in the same way where whoever deletes may not change that other item: while a released item names it, and while a change order or a workspace has an item open that does. The refusal names those items, and counts the ones the user cannot open. Take the line out there first; on a released item that takes a change order. An item that only an earlier revision still names is deleted on a change order, which keeps its row and with it what that revision says. The lines of unreleased items on main go with the deleted item, and each is recorded as a `relationship.removed` event. The link a derivation writes from a definition to the usage it made is no use of that usage, and goes with it.
+
 The delete refuses rather than taking the reference with it, because the reference belongs to the other design. Its main may be protected, where structure changes only through a change order; it may sit in a program the deleting user cannot read; and a reference removed on main leaves no record. The refusal names the referencing designs the user can read — with the branch, where the reference exists only on one — and counts the rest without naming them. Remove those references, then delete.
 
 Rows that name the item without being a reference anyone sees go with it, in the same transaction: a branch's `deleted` marker, and an addition on a branch that has been archived. The check runs again inside that transaction, under a lock on the item row that `CrossDesignReferenceService.createReference` also takes, so a reference created while the delete runs is either seen, and the delete refused, or finds no item left to reference. References an earlier hard delete had already stranded are removed on upgrade by the data-only migration `0009_dangling_cross_references`.
 
-The same rule bounds the two other hard deletes of `items` rows, both of which discard workspace drafts: deleting a workspace (`BranchService.deleteWorkspaceBranch`) and removing a draft from one (`BranchService.removeWorkspaceItem`). Each refuses, before it writes anything, while another design references a draft it would discard, and removes the bookkeeping rows naming the drafts it does discard, under the same lock. It can meet a reference only if the reference is older than the refusal in `CrossDesignReferenceService.createReference`, which turns away an item that exists only as a draft on a workspace or change-order branch. The migration removes the references earlier workspace discards stranded too, since it matches every row whose item is gone.
+The same rule bounds the two other hard deletes of `items` rows, both of which discard workspace drafts: deleting a workspace (`BranchService.deleteWorkspaceBranch`) and removing a draft from one (`BranchService.removeWorkspaceItem`). Each refuses, before it writes anything, while another design references a draft it would discard or an item outside the workspace has a line to one, and removes the bookkeeping rows naming the drafts it does discard, under the same lock. It can meet a reference only if the reference is older than the refusal in `CrossDesignReferenceService.createReference`, which turns away an item that exists only as a draft on a workspace or change-order branch. The migration removes the references earlier workspace discards stranded too, since it matches every row whose item is gone.
 
 ---
 
@@ -426,9 +439,49 @@ When viewing items on a branch, the `VersionResolver` follows this logic:
 
 This means an ECO branch sees a composite view: its own modified items overlaid on top of the current main baseline. Items not touched by the ECO appear exactly as they do on main.
 
+Two rules keep the rows of one branch apart from those of main and of other branches:
+
+- **A row a branch made is that branch's.** Until a change order releases it, an item created on a branch, or the branch's working copy of an item, is on no other change order's list, on the end of no line outside the branch, and in no dialog that offers items to another branch or to main. A line that is created names its target as its source sees it, whichever version the request named: main's version for an item on main, the branch's own or else main's for an item on a branch. A target that only another branch has is refused with the field error `TARGET_ON_ANOTHER_BRANCH`. A trace link of a test case on main is the exception, because such a link [answers to its other end](./item-types.md#traceability-links-and-branch-protection): it names the requirement or part of the branch where that is checked out to the caller.
+- **A row main tracks is main's.** A save on a branch writes a working copy and never the row main has, and discarding or deleting an item on a branch leaves main's row as it is; only the branch's record of it goes.
+
+### A Branch Holds Items of Its Own Design
+
+A branch belongs to one design, and only items of that design go on it. Every
+write that puts an item on a branch, or changes one there -- checkout, save,
+create, delete, adopting a workspace -- refuses an item of another design with a
+validation error, whatever the caller may open. A change order that covers two
+designs has a branch on each, and an item goes on the branch of its own design.
+There is no exception for an item without a design: it has no main to merge
+into.
+
+The rule is `cascadia-api/src/services/design-boundary.ts`. A merge asks it
+again inside its transaction. A database written by an earlier version may still
+hold such a row: the release preview then reports it, nothing of that change
+order is released, and the way out is to remove the item from the change order
+together with its branch changes, or to cancel the change order.
+
+A workspace that holds such a row is not stuck either. Its owner removes the
+item from the workspace (`DELETE /api/v1/workspaces/:id/items/:masterId`) or
+deletes the workspace. Either takes away the row that tracks the item and
+nothing else: the item belongs to its own design and stays as it is, whatever
+the row says was done to it.
+
 ### Lazy Branch Item Creation
 
 Branch items are created lazily -- only when an item is first checked out to a branch. This avoids copying the entire design's item set when a branch is created, which is critical for large designs with thousands of parts.
+
+### A Branch Edits a Row of Its Own
+
+On a branch that is not main, nothing is written to a row main also holds. The checkout gives the branch its own copy of the item -- fields, relationship lines, files and source, under the branch's working revision -- for a draft exactly as for a released item (`CheckoutService.checkout`). What is changed there reaches main with the release, and not before; when the change order is cancelled, main is as it was.
+
+- **The checkout answers with the row to edit** (`branchItem.currentItemId`), which is another one than the caller asked with when the copy was just made. The pages go there. Main refuses an edit to its own row for as long as the change order has a version of the item (see [Branch Protection](#branch-protection)).
+- **A cancelled checkout leaves no copy of a draft nobody changed.** The copy is taken away again, main is free, and what came to name the copy meanwhile names main's version. The item stays on the change order's list, and is released with it, until it is taken off. A copy with a change in it stays on the branch, and so does the copy of a released item, which is to be its next revision. The answer to the cancel names the row the branch shows from then on.
+- **Opening a draft is no change to it.** When a change order is released with a copy of a draft that nobody changed, and the item is not listed on it, or another change order has released the item meanwhile, the copy is taken away first and main keeps its version. Neither the conflict list nor the release preview mentions it.
+- **An item given up can come back.** Taken off a change order or a workspace, skipped, or gone to a change order with the changes of its workspace, it can be listed, checked out and edited there again, and a new part can be created there again under the same number.
+- **An item the branch deletes is not edited there.** Taking it off the change order undoes the deletion.
+- **Exempt types are edited in place.** An item whose lifecycle is Free or Driving is outside branch protection, and its checkout is a lock and nothing else.
+
+A change order that was open before this rule may hold a checkout of a draft that is still on main's row (`branchItems.changeType` is null). Saving a field there makes the copy. A relationship line or a file is refused with a message that says to check the item out again, and checking it out again, as the person who holds it, makes the copy. A file uploaded there before is carried onto it. Giving the item up removes what the branch attached to main's row. A release does not: where it would publish neither that row nor a copy of the branch's own, it is refused and names the file.
 
 ### Branch Types
 
@@ -475,7 +528,7 @@ Created (active) --> Merged/Archived (ECO released or cancelled)
 
 ### Branch Protection
 
-The main branch becomes protected after the first ECO release (when released items exist). Before any items are released (pre-release phase), main is unprotected and allows direct editing for initial setup. Item types whose lifecycle is Free or Driving (work instructions, change orders) are exempt and stay editable on main in either phase.
+The main branch becomes protected after the first ECO release (when released items exist). Before any items are released (pre-release phase), main is unprotected and allows direct editing for initial setup, except of an item that an open change order has changed (below). Item types whose lifecycle is Free or Driving (work instructions, change orders) are exempt and stay editable on main in either phase.
 
 What a protected main refuses is a per-program setting, `settings.branchProtectionScope`:
 
@@ -486,11 +539,15 @@ What a protected main refuses is a per-program setting, `settings.branchProtecti
 
 The structure rule exists because releasing an assembly does not require its children to be released. Under `released-items` without it, a Draft child of a released assembly could be edited on main, and BOM lines added under it, changing the released assembly with no change order. So the child, its own children, and the lines beneath them are protected exactly like the released item above them. Release rules themselves are unchanged under either scope.
 
-"Released" is decided from the item as main currently resolves it (`VersionResolver.getReleasedVersion`) and from the row being written, by its own lifecycle's released family (`LifecycleService.isReleasedFamilyState`) — never a state name. The structure walk follows BOM lines on main within the design, matching each line to its child by master, the same rule where-used uses. A new item may be created on main under `released-items` unless it asks to start in a released state.
+"Released" is decided from the item as main currently resolves it (`VersionResolver.getReleasedVersion`) and from the row being written, by its own lifecycle's released family (`LifecycleService.isReleasedFamilyState`) — never a state name. The structure walk follows BOM lines on main within the design, matching each line to its child by master, the same rule where-used uses. It asks what main holds of each parent (`mainVersions`), so a parent created or copied straight onto main counts before it has any history. A new item may be created on main under `released-items` unless it asks to start in a released state.
 
-**One policy.** `canEditOnMain` in `cascadia-api/src/items/branch-protection.ts` is the only place this is decided. `ItemService.create`, the content-edit gate every field edit, delete and structure edit passes (`ItemEditPolicy.requireContentEditable`), `CheckoutService.checkout` and `.createOnBranch` on main, `GET /items/:id/edit-context` (which drives the Edit button), and the AI write tools' change-order suggestion all ask it, so none of them can disagree.
+**An item an open change order has changed.** Protected or not, main leaves such an item alone until the change order is released, cancelled or lets go of it: the edit is made on that change order. Main edits an unreleased item in the same row, so an edit made there meanwhile would be written over by the release with nothing to notice it by. Checking an item out on a change order is enough, because the branch has its own version from then on; cancelling the checkout before anything was changed lets go of it again. An edit on main at the moment a change order opens the item is in the change order's version, or it is refused. A workspace does not hold an item, and neither does a change order whose lifecycle has completed; what a workspace's version would undo is shown in the release preview of the change order that adopts it. Exempt types stay exempt, and a release, a cancellation and the jobs that attach converted files are not edits in this sense.
 
-**Status surfaces.** The design-wide fields keep their v1 meaning under either scope: `isMainBranchProtected`, `phase: 'post-release'`, `canEditMainDirectly: false` and the main branch's `isEditable: false` all say main is under change control — not every item on it is editable. What that means is carried by fields added beside them: `branchProtectionScope` on `GET /designs/:id/status` (both halves) and `GET /branches/:id/status`, and `branchOptions.canCreateOnMain` for whether a new item may go straight onto main. The per-item answer is the edit-context's `isMainProtected`. Sheet imports still require a branch for any post-release design, under either scope: their BOM wiring links to existing parents without the per-item edit gate.
+**One policy.** `canEditOnMain` in `cascadia-api/src/items/branch-protection.ts` is the only place this is decided. `ItemService.create`, the content-edit gate every field edit, delete and structure edit passes (`ItemEditPolicy.requireContentEditable`), `CheckoutService.checkout` and `.createOnBranch` on main, a part copied or pulled into a design or put on its top level (`design-structure-writes.ts`), `GET /items/:id/edit-context` (which drives the Edit button), and the AI write tools' change-order suggestion all ask it, so none of them can disagree.
+
+**The answer holds until the write.** It is given before the edit is written, and a release can come in between. Every edit therefore begins by holding its item (`holdContent` in `cascadia-api/src/items/hold-content.ts`): it is part of the release, or it is refused with `409`; and with `403` when a change order has opened the item since. See [Editing an Item While It Is Released](../development/database-patterns.md#editing-an-item-while-it-is-released).
+
+**Status surfaces.** The design-wide fields keep their v1 meaning under either scope: `isMainBranchProtected`, `phase: 'post-release'`, `canEditMainDirectly: false` and the main branch's `isEditable: false` all say main is under change control — not every item on it is editable. What that means is carried by fields added beside them: `branchProtectionScope` on `GET /designs/:id/status` (both halves) and `GET /branches/:id/status`, and `branchOptions.canCreateOnMain` for whether a new item may go straight onto main. The per-item answer is the edit-context's `isMainProtected`. Sheet imports still require a branch for any post-release design, under either scope; only an Administrator's `bypassBranchProtection` lifts that, and each existing parent a line goes under passes the per-item edit gate as well.
 
 **Who may change it.** Changing the scope, or creating a program with a non-default one, requires `system:manage` (Administrator) in addition to whatever admits the program edit — a program admin or `programs:update` holder cannot loosen or tighten change control. Every change is recorded as a `program.branch_protection_scope_changed` domain event carrying the previous and new scope, a `loosensProtection` flag, the actor and the program.
 
@@ -512,9 +569,11 @@ Merge Commit:
   }
 ```
 
+The second parent says where the change came from: the history graph draws it, and a comparison of two commits follows it. What main _holds_ is read along `parentId` alone ([Version Resolution](#12-version-resolution)), because the merge commit records every item the release published, and the branch also holds edits that were taken off the change order before it was released.
+
 ### What Happens During Merge
 
-The `ChangeOrderMergeService.mergeBranchToMain()` method orchestrates the following within a serializable transaction:
+The `ChangeOrderMergeService.mergeBranchToMain()` method orchestrates the following within a serializable transaction. It first holds every item it moves and only then reads what the branch changed:
 
 1. **For each modified item on the ECO branch:**
    - Resolve the placeholder revision (`-`) against main's current revision.
@@ -549,12 +608,15 @@ Before merge, the system runs conflict detection via `ConflictDetectionService`:
 | `concurrent_modification` | Error    | Main moved on for this item since the branch was created (another ECO released first) |
 | `field_conflict`          | Error    | Same field was changed differently on two branches                                    |
 | `cross_eco`               | Warning  | Same item is being modified by another active ECO                                     |
+| `foreign_item`            | Error    | The branch holds an item of another design (reported by the preview and the merge)    |
 | `no_changes`              | Info     | Branch has no changes to merge (skipped)                                              |
 | `branch_not_found`        | Error    | Invalid branch reference                                                              |
 
 Error-severity conflicts block the release, and the same verdict is reported by
 the Conflicts tab, the release preview, and the merge itself. Resolve them with
-rebase or pull-from-main.
+rebase or pull-from-main. An item's fields, files and relationship lines are all
+compared, and all merged: see
+[change-management.md](./change-management.md#relationship-lines).
 
 Warnings do not block. They can be marked reviewed (`conflictReviews`) to record
 that someone looked at them -- an audit annotation, not an override: nothing is
@@ -708,10 +770,10 @@ Returns the working version on a specific branch:
 
 Returns the item as it existed at a specific point in time:
 
-1. Compute the full ancestry of the target commit using a recursive CTE.
+1. Compute the line of the target commit, following `parentId` back to the design's first commit, using a recursive CTE. The `mergeParentId` of a merge commit is not followed: it leads to a branch cut from an older main, so versions main has since replaced would count as recent again, and so would edits the branch recorded and then dropped.
 2. Find all `itemVersion` records for this item's `masterId`.
-3. Walk the item versions in reverse chronological order.
-4. Return the first version whose `commitId` is in the ancestor set.
+3. Walk the item versions from the commit nearest the target back.
+4. Return the first version whose `commitId` is on that line.
 5. If the most recent match is a `deleted` change type, return null.
 
 **Tag context** (`type: 'tag'`):
@@ -723,7 +785,7 @@ Resolves to the tag's commit and delegates to the commit strategy.
 For listing all items at a context (e.g., the Design Structure view), `getItemsAtContext()` uses optimized batch queries:
 
 - For **branch context**: Fetches all released items, then overlays branch-specific modifications.
-- For **commit context**: Fetches all items and `itemVersions` for the design in bulk, then resolves per-masterId in memory using the commit ancestry set.
+- For **commit context**: Fetches all items and `itemVersions` for the design in bulk, then resolves per-masterId in memory using the same commit line.
 
 ### Cross-Design Resolution
 
@@ -745,8 +807,8 @@ The equivalent of a `currentItemVersions` view is computed dynamically:
 **For the main branch:**
 
 1. Start from the main branch's `headCommitId`.
-2. Compute the commit ancestry (all commits reachable by walking `parentId` and `mergeParentId` chains).
-3. For each unique `masterId` in the design, find the most recent `itemVersion` record whose `commitId` is in the ancestry set.
+2. Compute main's line (the commits reached by walking the `parentId` chain; a merge commit records every item its release published, so the merged branch adds nothing).
+3. For each unique `masterId` in the design, find the `itemVersion` record nearest the head on that line.
 4. If the most recent record has `changeType: 'deleted'`, the item does not exist at this point.
 5. Otherwise, return the `itemId` from that `itemVersion` record.
 
@@ -758,8 +820,8 @@ The equivalent of a `currentItemVersions` view is computed dynamically:
 
 **For commit/tag contexts:**
 
-1. Compute the commit ancestry from the specific commit.
-2. For each `masterId`, find the most recent `itemVersion` in that ancestry.
+1. Compute the commit's line the same way, from the specific commit.
+2. For each `masterId`, find the `itemVersion` nearest it on that line.
 3. This gives a point-in-time snapshot that never changes (commits are immutable).
 
 ### Why Not a Materialized View?
@@ -785,11 +847,12 @@ A database view would need to be recomputed on every commit and would not handle
 2. ADD AFFECTED ITEMS           items table: existing Released items identified
    |
    v
-3. CHECKOUT ITEM TO ECO         branchItems: entry created with baseItemId = released version
-   |                            branches: eco branch created (if first checkout)
+3. CHECKOUT ITEM TO ECO         branches: eco branch created (if first checkout)
+   |                            items: working copy created for the branch
+   |                            branchItems: baseItemId = main's version, changeType 'modified'
    v
 4. EDIT ITEM                    items: working copy updated on branch
-   |                            branchItems: changeType set to 'modified'
+   |
    v
 5. COMMIT CHANGES               commits: new commit on ECO branch
    |                            itemVersions: links commit to changed items
@@ -855,20 +918,20 @@ User requests item at context
 
 ## Git Analogy Reference
 
-| Git Concept       | Cascadia Equivalent   | Notes                                               |
-| ----------------- | --------------------- | --------------------------------------------------- |
-| Repository        | Design                | Version container for a set of related items        |
-| Branch            | Branch                | `main`, `eco/ECO-001`, `workspace/kai`              |
-| Commit            | Commit                | Immutable snapshot with parent chain                |
-| HEAD              | `branch.headCommitId` | Latest commit on a branch                           |
-| Merge commit      | Merge commit          | Two parents: main HEAD + ECO branch HEAD            |
-| Tag               | Tag                   | Named pointer to a commit                           |
-| `git checkout`    | Checkout to branch    | Creates `branchItem` entry, copies released version |
-| `git diff`        | Field-level changes   | `itemFieldChanges` table records precise diffs      |
-| `git log`         | Commit history        | Walk parent chain from HEAD                         |
-| Working directory | Branch items view     | Composite of branch changes + main baseline         |
-| `.gitignore`      | N/A                   | All items are tracked                               |
-| `git stash`       | N/A                   | Use workspace branches for experimental work        |
+| Git Concept       | Cascadia Equivalent   | Notes                                             |
+| ----------------- | --------------------- | ------------------------------------------------- |
+| Repository        | Design                | Version container for a set of related items      |
+| Branch            | Branch                | `main`, `eco/ECO-001`, `workspace/kai`            |
+| Commit            | Commit                | Immutable snapshot with parent chain              |
+| HEAD              | `branch.headCommitId` | Latest commit on a branch                         |
+| Merge commit      | Merge commit          | Two parents: main HEAD + ECO branch HEAD          |
+| Tag               | Tag                   | Named pointer to a commit                         |
+| `git checkout`    | Checkout to branch    | Creates `branchItem` entry, copies main's version |
+| `git diff`        | Field-level changes   | `itemFieldChanges` table records precise diffs    |
+| `git log`         | Commit history        | Walk parent chain from HEAD                       |
+| Working directory | Branch items view     | Composite of branch changes + main baseline       |
+| `.gitignore`      | N/A                   | All items are tracked                             |
+| `git stash`       | N/A                   | Use workspace branches for experimental work      |
 
 ---
 

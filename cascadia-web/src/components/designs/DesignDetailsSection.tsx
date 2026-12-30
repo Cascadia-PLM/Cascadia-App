@@ -207,9 +207,14 @@ export const DesignDetailsSection = forwardRef<
 
   const attributeCount = Object.keys(design.attributes || {}).length
 
-  // Build program select options
+  // Build program select options. A design in no program is open to every
+  // user, so taking one out of its program is an administrator's choice; the
+  // server refuses it to anybody else.
+  const { allowed: canManageSystem } = usePermission('system', 'manage')
   const programOptions = [
-    { value: 'none', label: 'No Program' },
+    ...(canManageSystem || !design.programId
+      ? [{ value: 'none', label: 'No Program' }]
+      : []),
     ...programs.map((p) => ({ value: p.id, label: `${p.code} - ${p.name}` })),
   ]
 

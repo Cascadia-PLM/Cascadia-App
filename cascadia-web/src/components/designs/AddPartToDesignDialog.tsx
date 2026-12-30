@@ -71,10 +71,7 @@ interface AddPartToDesignDialogProps {
   designId: string
   designCode: string
   designName: string
-  /**
-   * The branch the design page is viewing, for the create path; undefined
-   * is main. The use-existing path is unchanged and does not read it.
-   */
+  /** The branch the design page is viewing; undefined is main. */
   branchId?: string
   onSuccess?: () => void
 }
@@ -147,13 +144,13 @@ export function AddPartToDesignDialog({
   const debouncedQuery = useDebouncedValue(searchQuery.trim())
   const { data: partsByType = [], isFetching: listing } = useQuery(
     itemSearchQuery<Item>(
-      { itemType: 'Part', limit: 50, ...scope },
+      { itemType: 'Part', limit: 50, branchId, ...scope },
       existing && !debouncedQuery,
     ),
   )
   const { data: partsByText = [], isFetching: textSearching } = useQuery(
     itemTextSearchQuery<Item>(
-      { q: debouncedQuery, types: ['Part'], limit: 50, ...scope },
+      { q: debouncedQuery, types: ['Part'], limit: 50, branchId, ...scope },
       existing && Boolean(debouncedQuery),
     ),
   )
@@ -199,45 +196,54 @@ export function AddPartToDesignDialog({
     })
   }
 
-  // A fan-out of one POST per selected part, with partial-success reporting.
+  // One POST per selected part, with partial-success reporting. One after
+  // another, because a copy brings its whole subtree along: of two parts that
+  // share a child, the second is to use the copy the first made of it, and the
+  // server refuses the later of two requests that make the same one at once.
   // Resolves (rather than rejects) on a partial failure so the successful
   // writes still get invalidated; only a total failure rejects, since there
   // is then nothing new in the cache to refresh.
   const addParts = useResourceMutation({
     mutationFn: async (items: Array<Item>) => {
-      const results = await Promise.allSettled(
-        items.map((item) =>
-          apiFetch(`/api/v1/designs/${designId}/items`, {
+      let successCount = 0
+      // Each refusal as the server gave it, against the part it is about
+      const failures: Array<{ item: string; reason: unknown }> = []
+      for (const item of items) {
+        try {
+          await apiFetch(`/api/v1/designs/${designId}/items`, {
             method: 'POST',
             body: JSON.stringify({
               itemId: item.id,
               mode: addMode,
+              branchId,
               suffixItemNumber:
                 addMode === 'usage_copy'
                   ? suffixItemNumbers || undefined
                   : undefined,
             }),
-          }),
-        ),
-      )
-
-      const successCount = results.filter(
-        (r) => r.status === 'fulfilled',
-      ).length
-      const failedCount = results.filter((r) => r.status === 'rejected').length
-
-      if (successCount === 0) {
-        throw new Error('Failed to add parts to design')
+          })
+          successCount++
+        } catch (reason) {
+          failures.push({ item: item.itemNumber, reason })
+        }
       }
 
-      return { successCount, failedCount }
+      if (successCount === 0) {
+        throw failures[0]?.reason ?? new Error('Failed to add parts to design')
+      }
+
+      return { successCount, failures }
     },
     invalidates: ['designs'],
-    onSuccess: ({ successCount, failedCount }) => {
-      if (failedCount > 0) {
+    onSuccess: ({ successCount, failures }) => {
+      if (failures.length > 0) {
+        const reasons = failures.map(
+          ({ item, reason }) =>
+            `${item}: ${reason instanceof Error ? reason.message : 'failed to add'}`,
+        )
         alert({
           title: 'Partial Success',
-          description: `Added ${successCount} part(s). ${failedCount} failed to add.`,
+          description: `Added ${successCount} part(s). ${failures.length} failed to add. ${reasons.join(' ')}`,
           variant: 'default',
         })
       }

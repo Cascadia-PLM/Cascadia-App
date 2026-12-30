@@ -12,6 +12,35 @@ import { GitHub, Google } from 'arctic'
 
 let _githubProvider: GitHub | null = null
 let _googleProvider: Google | null = null
+let _githubSignupWarned = false
+
+/**
+ * The providers whose first sign-in creates an account, from
+ * OAUTH_SIGNUP_PROVIDERS: a comma-separated list of `github` and `google`.
+ *
+ * Empty unless it is set, and that default is the point. A provider only
+ * proves who somebody is at GitHub or Google, which says nothing about whether
+ * they belong here; an account made on that proof alone, with the default
+ * role, hands every signed-in permission to anyone who can reach the login
+ * page. So a provider signs in the people an administrator has already given
+ * an account, found by the verified email address it reports, and makes new
+ * accounts only where the deployment has asked for that by name. A name this
+ * server does not know opens nothing.
+ */
+export function getOAuthSignupProviders(): Array<string> {
+  return (process.env.OAUTH_SIGNUP_PROVIDERS || '')
+    .split(',')
+    .map((provider) => provider.trim().toLowerCase())
+    .filter(Boolean)
+}
+
+/** Whether a first sign-in through this provider may create an account. */
+export function isOAuthSignupAllowed(
+  provider: string,
+  signupProviders: Array<string> = getOAuthSignupProviders(),
+): boolean {
+  return signupProviders.includes(provider)
+}
 
 /**
  * Get the GitHub OAuth provider instance.
@@ -31,6 +60,15 @@ export function getGitHubProvider(): GitHub {
   if (!clientId || !clientSecret) {
     throw new Error(
       'GitHub OAuth not configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET environment variables.',
+    )
+  }
+
+  // Said once, beside the first sign-in it applies to: GitHub has no
+  // organisation to narrow this by, so an open sign-up admits the internet.
+  if (!_githubSignupWarned && isOAuthSignupAllowed('github')) {
+    _githubSignupWarned = true
+    console.warn(
+      'GitHub sign-in creates an account for anyone with a GitHub account, because OAUTH_SIGNUP_PROVIDERS names github. Remove it to admit only people who already have an account.',
     )
   }
 
@@ -64,10 +102,9 @@ export function getAllowedGoogleDomains(): Array<string> {
 /**
  * Whether a Google account may sign in, given the `hd` claim of its id token.
  *
- * With no domains configured every account is admitted — the same posture as
- * GitHub, where any account with a verified email may sign in and is
- * provisioned on first sight. With a list, only accounts whose `hd` is on it
- * are admitted.
+ * With no domains configured every account is admitted to the sign-in, and
+ * with a list only accounts whose `hd` is on it are. Being admitted is not
+ * being given an account: that is `isOAuthSignupAllowed`, asked afterwards.
  *
  * `hd` is checked rather than the email's domain because `hd` is what Google
  * asserts about which Workspace the account belongs to. The email domain is
@@ -106,11 +143,17 @@ export function getGoogleProvider(): Google {
 
   // Said once, at the first sign-in attempt rather than at boot, so it lands
   // next to the request it describes. A self-hosted deployment that meant to
-  // restrict sign-in and lost the variable would otherwise open up silently.
-  if (!_unrestrictedWarned && getAllowedGoogleDomains().length === 0) {
+  // restrict sign-up and lost the variable would otherwise open up silently.
+  // Without sign-up there is nothing to warn of: an account from any domain
+  // signs in only if an administrator made it.
+  if (
+    !_unrestrictedWarned &&
+    isOAuthSignupAllowed('google') &&
+    getAllowedGoogleDomains().length === 0
+  ) {
     _unrestrictedWarned = true
     console.warn(
-      'Google sign-in is open to any Google account. Set GOOGLE_ALLOWED_DOMAINS to restrict it to your Workspace domains.',
+      'Google sign-in creates an account for any Google account, because OAUTH_SIGNUP_PROVIDERS names google. Set GOOGLE_ALLOWED_DOMAINS to restrict it to your Workspace domains.',
     )
   }
 

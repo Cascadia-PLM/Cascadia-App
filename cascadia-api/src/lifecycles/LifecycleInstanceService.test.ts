@@ -42,9 +42,7 @@ import {
 } from '@/db/schema'
 import { takeFirst } from '@/db/take-first'
 import { ItemService } from '@/items/services/ItemService'
-import { ItemTypeRegistry } from '@/items/registry'
 import {
-  SYSTEM_USER_ID,
   overrideItemTypeConfig,
   seedStandardPartLifecycle,
 } from '@/__tests__/fixtures/lifecycles'
@@ -4472,7 +4470,6 @@ const freeLifecycleDefinition = {
 
 describe('LifecycleInstanceService Free-lifecycle transitions', () => {
   const testDb = new TestDatabase()
-  let restoreItemTypeConfig: (() => Promise<void>) | undefined
   let user: TestUser
   let uniquePrefix: string
 
@@ -4499,25 +4496,19 @@ describe('LifecycleInstanceService Free-lifecycle transitions', () => {
           isActive: true,
         },
       })
-
-    restoreItemTypeConfig = await overrideItemTypeConfig(
-      testDb.db,
-      'Issue',
-      { lifecycleDefinitionId: FREE_LIFECYCLE_ID },
-      SYSTEM_USER_ID,
-    )
-
-    await ItemTypeRegistry.reload()
   })
 
   afterAll(async () => {
-    // Shared row: put back what this suite found before it wrote.
-    await restoreItemTypeConfig?.()
     await testDb.teardown()
   })
 
   beforeEach(async () => {
     await testDb.beginTransaction()
+    // In the test's own transaction: the row is shared with every other suite,
+    // and an interrupted run cannot leave it pointing at this suite's lifecycle
+    await overrideItemTypeConfig(testDb.db, 'Issue', {
+      lifecycleDefinitionId: FREE_LIFECYCLE_ID,
+    })
     uniquePrefix = `LC-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
     user = await insertTestUser(testDb.db)
   })

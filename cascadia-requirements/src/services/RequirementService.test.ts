@@ -33,11 +33,13 @@ import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { BranchService } from '@/services/BranchService'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { overrideItemTypeConfig } from '@/__tests__/fixtures/lifecycles'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import {
   branchItems,
   itemRelationships,
   items,
+  lifecycleDefinitions,
   programMembers,
   programs,
 } from '@/db/schema'
@@ -53,6 +55,7 @@ import { ItemRelationshipService } from '@/items/services/ItemRelationshipServic
 import { resolveEdgeGuardEnd } from '@/items/traceability-relationships'
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { takeFirst } from '@/db/take-first'
+import { TEST_CASE_LIFECYCLE_DEFINITION } from '@/requirements/lifecycles'
 import '@/items/registerItemTypes.server'
 
 describe('RequirementService', () => {
@@ -1331,6 +1334,24 @@ describe('RequirementService', () => {
       return testCase
     }
 
+    /** A lifecycle whose items branch protection leaves alone. */
+    async function freeLifecycle(): Promise<string> {
+      const { id } = takeFirst(
+        await testDb.db
+          .insert(lifecycleDefinitions)
+          .values({
+            name: `Test case ${Date.now()}`,
+            version: 1,
+            workflowType: 'flexible',
+            definition: TEST_CASE_LIFECYCLE_DEFINITION,
+            isActive: true,
+            lifecycleType: 'Free',
+          })
+          .returning({ id: lifecycleDefinitions.id }),
+      )
+      return id
+    }
+
     /** The row the ECO branch is currently working from for a master. */
     async function branchRowId(masterId: string): Promise<string | null> {
       const [row] = await testDb.db
@@ -1430,6 +1451,58 @@ describe('RequirementService', () => {
       expect(
         await RequirementService.getVerifyingTests(requirement.id),
       ).toHaveLength(0)
+    })
+
+    it('links a test case main keeps to what is checked out on the ECO, and to nothing else there', async () => {
+      // Such a test case is on no branch, so the link answers to its other end
+      const restore = await overrideItemTypeConfig(testDb.db, 'TestCase', {
+        lifecycleDefinitionId: await freeLifecycle(),
+      })
+      try {
+        const ids = [(await createTestCase()).id!]
+        const part = await createReleased('Part')
+        await ChangeOrderService.checkoutItem(changeOrderId, part.id, user.id)
+        const partCopyId = await branchRowId(part.masterId)
+        const { item } = await ItemService.createOnBranch(
+          'Requirement',
+          {
+            itemNumber: `REQ-${Date.now()}`,
+            itemType: 'Requirement',
+            designId,
+            name: 'Drafted on the ECO',
+          },
+          changeOrderBranchId,
+          'Added requirement',
+          user.id,
+        )
+        const draft = item as PersistedItem
+        const verify = () =>
+          RequirementService.linkVerification(draft.id, ids, user.id)
+
+        await expect(verify()).rejects.toThrow(ItemCheckoutRequiredError)
+        await CheckoutService.checkout(
+          { itemMasterId: draft.masterId, branchId: changeOrderBranchId },
+          user.id,
+        )
+        await verify()
+        await ItemRelationshipService.addRelationshipBatch([
+          {
+            sourceId: ids[0]!,
+            targetId: partCopyId!,
+            relationshipType: 'VALIDATES',
+            userId: user.id,
+          },
+        ])
+        const linked = await testDb.db
+          .select({ id: itemRelationships.targetId })
+          .from(itemRelationships)
+          .where(eq(itemRelationships.sourceId, ids[0]!))
+        expect(new Set(linked.map(({ id }) => id))).toEqual(
+          new Set([draft.id, partCopyId]),
+        )
+      } finally {
+        await restore()
+      }
     })
 
     it('refuses a link on a branch row nobody has checked out', async () => {

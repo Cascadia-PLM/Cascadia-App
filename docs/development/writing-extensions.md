@@ -130,8 +130,11 @@ answers from a different snapshot than the cursor you are about to advance; a
 write on `db` does not roll back when your handler throws, leaving a side effect
 for an event the log still considers undelivered.
 
-This is not enforceable by the compiler — `import { db }` is one line away in a
-package the compiler accepts — so it is a rule you keep.
+It also asks the pool for a second connection while the run holds one, which is
+how a busy process comes to a standstill: see
+[transactions](./database-patterns.md#one-connection-at-a-time). The compiler
+cannot see it, but the database handle does. Outside production a query on `db`
+inside a handler throws; in production it is logged as an error and answered.
 
 ## Idempotency
 
@@ -169,6 +172,15 @@ included — or was cancelled releases it, so the redelivery that follows a fail
 submits the work again rather than being handed the dead job. Retrying a failed
 job whose key another job has taken since is refused.
 
+**The job belongs to your run's transaction.** `submit` finds the transaction by
+itself. It writes the job row there and sends the broker message once the run has
+committed. If your handler throws after the submit, or the run fails at COMMIT,
+there is no job and no message, and the redelivery submits it. The job you get
+back is therefore still `pending`: record its id if you need it, but do not wait
+for its result inside the handler. A message that cannot be sent after the
+commit is not lost either: the row stays `pending` and the retry sweep sends it
+within a few minutes. The same holds in any other transaction that submits a job.
+
 **An outage costs the handler a retry, not a job row.** `submit` connects to the
 broker before it writes anything, so while the broker is unreachable it throws a
 connection error — which the runtime treats as transient, backing off without
@@ -176,13 +188,10 @@ ever parking — and leaves no job behind. A key already held is still answered
 with its job, so a redelivery of work queued before the outage goes through
 without the broker.
 
-**Why this is a column on the jobs table and not a row you write yourself.** Your
-handler runs in a savepoint; `JobService.submit` writes through the module-level
-connection. Every way a duplicate arises — your handler throwing after the
-submit, or the run transaction failing at COMMIT — rolls back everything _you_
-wrote and leaves the job standing. So a dedupe row inside the handler cannot see
-the job it is trying to deduplicate against. The key can, because it is on the
-row that survived.
+**Why you still need the key.** A committed event can be delivered again: an
+operator rewinds the cursor, or a handler that ran past its deadline finishes
+after its run was rolled back. The key is on the job's own row, so it finds the
+job whoever submitted it.
 
 ### Any other external effect: an intent row
 
@@ -211,9 +220,9 @@ at all.
 Know what this does and does not buy. It makes a **committed** run's redelivery a
 no-op, which is the case an operator can reach by rewinding a cursor. It does
 **not** survive your own handler throwing after the effect, or the run failing at
-COMMIT — both roll the intent row back and leave the effect. That is the same
-limit described above, and it is why a job uses `dedupeKey` instead: where the
-effect's own store can hold the key, put it there.
+COMMIT — both roll the intent row back and leave the effect. A job does not have
+that limit, because its row is in the same transaction. For any other effect,
+put the key where the effect is: in the store that holds it, if it can.
 
 ## The abort signal
 
@@ -229,6 +238,10 @@ handler: async ({ event, signal }) => {
 
 Without it, a deadline bounds the cursor lock but not the call itself: a broker
 that accepts a frame and goes quiet holds the lock with nothing to interrupt it.
+
+The run is one transaction, and PostgreSQL ends a transaction that has sat idle
+for `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` (a minute by default). A longer
+`handlerTimeoutMs` gives a handler more time to work, not more time to wait.
 
 ## No outside world under the cursor lock
 

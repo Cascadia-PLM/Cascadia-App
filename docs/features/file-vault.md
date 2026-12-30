@@ -303,7 +303,9 @@ markup that no longer applies.
 Markup hangs off a `vault_files` row — one version of one file — so branch
 visibility and file versioning come for free: redlines drawn on an ECO branch
 are visible exactly where that file version is, and are promoted with it on
-release.
+release. The copy a checkout makes of a draft that was never released carries
+the markup on its files, with authors and dates. A new revision of a released
+item starts without: that markup belongs to the revision it was drawn on.
 
 ```
 GET    /api/v1/files/{fileId}/annotations
@@ -570,7 +572,7 @@ Cascadia has three complementary locking mechanisms that operate at different le
 
 ### 1. Item Checkout (PLM Workflow)
 
-The primary mechanism for editing items in Cascadia's branching workflow. When an item is checked out to an ECO branch, it creates a `branchItem` record linking the item to the branch. This prevents other users from checking out the same item on the same branch, but does **not** prevent edits on other branches.
+The primary mechanism for editing items in Cascadia's branching workflow. When an item is checked out to an ECO branch, the branch gets its own version of it and a `branchItem` record that tracks it. This prevents other users from checking out the same item on the same branch, but does **not** prevent edits on other change orders and workspaces. Main is the exception: while an open change order has a version of an item, main accepts no edit of it (see [Branch Protection](./versioning.md#branch-protection)).
 
 - **Scope:** Item on a specific branch
 - **API:** `POST /api/v1/items/{id}/checkout`
@@ -948,17 +950,22 @@ The upload endpoint accepts a `branchId` field in the form data. When provided, 
 
 ## File Promotion on Merge
 
-When an ECO is released and its branch is merged to main, all files uploaded on that branch must become globally visible. This is handled by the `promoteFilesToMain` method.
+When an ECO is released and its branch is merged to main, the files uploaded there for the items it releases must become globally visible. This is handled by the `promoteFilesToMain` method.
 
 ### What Happens
 
 During ECO release (in `ChangeOrderMergeService`), after all item merges and revision assignments:
 
 ```typescript
-const filesPromoted = await FileService.promoteFilesToMain(branchId)
+const filesPromoted = await FileService.promoteFilesToMain(
+  branchId,
+  releasedItemIds,
+)
 ```
 
-This sets `branchId = null` on every vault file that was uploaded on the ECO branch. Once `branchId` is null, the files are visible regardless of branch context.
+This sets `branchId = null` on every vault file of the ECO branch that belongs to one of the item rows this release puts on main. Once `branchId` is null, the files are visible regardless of branch context.
+
+A checkout gives the branch its own row of an item, so a file uploaded there belongs to that row. Older branches can still hold a file on a row main has too. Such a file is released only with the item it belongs to, by this ECO -- never on a revision another ECO released -- and it is removed when the branch gives the item up: when the item is taken off the ECO or skipped, its checkout is cancelled, or the ECO is cancelled. A release never removes it: one that would leave such a file behind is refused, and names the item and the file.
 
 This is step 7 in the ECO merge sequence, ensuring that file visibility is always consistent with item visibility after release.
 
@@ -972,24 +979,26 @@ version row and looks files up by that row's id.
 That matters because most of the versioning machinery works by minting a **new**
 `items` row:
 
-| Step                                                              | New row for                        |
-| ----------------------------------------------------------------- | ---------------------------------- |
-| `ChangeOrderService.createRevisionWorkingCopy()`                  | the working copy on the ECO branch |
-| `CheckoutService.saveChanges()` (first save)                      | the working copy on the branch     |
-| `ConflictDetectionService.rebaseItem()` / `pullChangesFromMain()` | the rebased working copy           |
-| `ChangeOrderMergeService` merging an `added` item                 | the released revision              |
-| `ItemService.revise()` (affected-item `revise` action)            | the released revision              |
+| Step                                                                                                        | New row for                    |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `CheckoutService.checkout()`, `ChangeOrderService.addAffectedItem()`, both by `createRevisionWorkingCopy()` | the working copy on the branch |
+| `CheckoutService.saveChanges()` of an item that still has none (an exempt type)                             | the working copy on the branch |
+| `ConflictDetectionService.rebaseItem()` / `pullChangesFromMain()`                                           | the rebased working copy       |
+| `ChangeOrderMergeService` merging an `added` item                                                           | the released revision          |
+| `ItemService.revise()` (affected-item `revise` action)                                                      | the released revision          |
 
 A new row starts with no files. Promoting `branchId` does nothing about this: the
 rows still point at the version that was superseded, so the part's CAD and
 attachments simply stop appearing. Each of these steps therefore calls
 `FileService.copyFilesToItem()`, the same way each already carries type-specific
-data and BOM structure forward.
+data and relationship lines forward.
 
 A rebase or a pull also has to bring in the files main has released since, which
 is `FileService.mergeFilesFromMain()`. Without it the branch's next release
 replaces main's version with one that lacks them. See
-[Conflict Detection](./change-management.md#files).
+[Conflict Detection](./change-management.md#files). The item's relationship
+lines are merged the same way, by `mergeLinesFromMain()` in
+`cascadia-api/src/services/item-structure.ts`.
 
 The revise path that promotes a working copy **in place** (the common case) needs
 no copy at merge time — the released row and the working copy are the same row —

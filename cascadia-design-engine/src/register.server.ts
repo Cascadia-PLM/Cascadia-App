@@ -8,6 +8,8 @@ import { initiateCollaborativeDesignTool } from '@/ai/tools/design-engine-tool'
 import { registerTool } from '@/ai/tools/registry'
 import { registerMultidomainStages } from '@/design-engine/stage-applicability'
 import { DESIGN_ENGINE_MODULE } from '@/design-engine/definitions'
+import { refuseForeignMarker } from '@/design-engine/materialize'
+import { EVERY_ITEM_TYPE, registerItemBodyGate } from '@/auth/item-body-gates'
 import { isItemTypeAvailable, isModuleEnabled } from '@/modules/enablement'
 import { aiGenerationConfig } from '@/jobs/definitions/ai-generation/config'
 import { assemblyComposeConfig } from '@/jobs/definitions/assembly-composition/config'
@@ -54,6 +56,7 @@ export function registerDesignEngine(): void {
   registerMultidomainStages({
     workInstructionsAvailable: () => isItemTypeAvailable('WorkInstruction'),
   })
+  registerItemBodyGate(EVERY_ITEM_TYPE, { check: refuseForeignMarker })
   if (!isModuleEnabled(DESIGN_ENGINE_MODULE)) return
   registerTool(initiateCollaborativeDesignTool)
   registerRoutes('api-root', '/api/v1/design-engine', designEngine)

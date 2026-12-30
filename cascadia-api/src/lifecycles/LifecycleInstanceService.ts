@@ -81,8 +81,10 @@ export class LifecycleInstanceService {
     context?: Record<string, unknown>,
     tx?: TransactionClient,
   ): Promise<LifecycleInstance> {
-    const definition =
-      await LifecycleDefinitionService.getById(workflowDefinitionId)
+    const definition = await LifecycleDefinitionService.getById(
+      workflowDefinitionId,
+      tx,
+    )
     if (!definition) {
       throw new NotFoundError('Workflow definition', workflowDefinitionId)
     }
@@ -191,8 +193,9 @@ export class LifecycleInstanceService {
    */
   static async getInstanceByItemId(
     itemId: string,
+    tx?: TransactionClient,
   ): Promise<LifecycleInstance | null> {
-    const instanceResults = await db
+    const instanceResults = await (tx ?? db)
       .select()
       .from(lifecycleInstances)
       .where(eq(lifecycleInstances.itemId, itemId))
@@ -756,6 +759,17 @@ export class LifecycleInstanceService {
     }
   }
 
+  /** Whether a release or a cancellation holds the claim on this instance. */
+  static isBeingCompleted(
+    instance: Pick<LifecycleInstance, 'releasingAt'>,
+  ): boolean {
+    return (
+      instance.releasingAt !== undefined &&
+      Date.now() - instance.releasingAt.getTime() <
+        this.RELEASE_CLAIM_TIMEOUT_MS
+    )
+  }
+
   /**
    * Release a claim taken by claimRelease (after a failed close/cancel),
    * making the instance transitionable again.
@@ -843,12 +857,7 @@ export class LifecycleInstanceService {
     }
 
     // While a release claim is held, only the claim owner may transition
-    if (
-      !options?.ownedClaim &&
-      instance.releasingAt &&
-      Date.now() - instance.releasingAt.getTime() <
-        LifecycleInstanceService.RELEASE_CLAIM_TIMEOUT_MS
-    ) {
+    if (!options?.ownedClaim && this.isBeingCompleted(instance)) {
       return {
         success: false,
         fromState: instance.currentState,

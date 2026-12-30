@@ -230,6 +230,12 @@ Add one or more items to the change order's affected items list. Requires `chang
 }
 ```
 
+Each item may carry a `changeDescription`, the reason the reviewers read. In a
+batch, an item the change order lists already is returned as it is, with the
+action it was listed with: a checkout or a pull-in has usually listed it first.
+If it has no description yet, it takes the one the request brings, as long as
+the change-order scope is open (`400` once it is locked).
+
 **Status:** `201 Created`
 
 ### Set an Imported Initial Revision
@@ -268,6 +274,11 @@ permission.
 Pass `discardBranchChanges=true` to discard the ECO working copy and release
 any checkout together with the scope row. After removal, the item is no longer
 available in that ECO's version-context selector.
+
+The caller has to be able to open the design whose branch holds the item, or the
+item's own design when no branch of the change order holds it (`403`). While
+another user has the item checked out on that branch the removal is refused with
+`423`, with or without `discardBranchChanges`.
 
 ## Checkout Item to a Change Order
 
@@ -730,6 +741,12 @@ GET /api/v1/change-orders/:id/conflicts
 
 Detects merge conflicts for the change order, including field-level conflicts and cross-change-order conflicts. Results are enriched with review status. Requires `change_orders.read` permission.
 
+`conflicts` lists those in designs the caller may open. When something is left
+out `hasRestricted` is `true`; `hasConflicts`, `hasBlockingConflicts` and
+`summary` are for the whole change order either way. The reviews at
+`/conflict-reviews` follow the same rule, with `hasRestricted` beside `data`: a
+conflict or a review that is not listed answers `404`.
+
 ### Response
 
 ```json
@@ -754,7 +771,8 @@ Detects merge conflicts for the change order, including field-level conflicts an
       "warnings": 3,
       "reviewedWarnings": 1,
       "unreviewedWarnings": 2
-    }
+    },
+    "hasRestricted": false
   }
 }
 ```
@@ -775,6 +793,12 @@ copy carries, and `newRevision` is the letter the release will actually assign.
 A change order whose lifecycle instance has finished previews nothing: `designs` is empty,
 `canRelease` is `false`, and `validationIssues` says why. `alreadyReleased` is
 `true` when it finished by releasing, as opposed to being cancelled.
+
+`designs`, `allConflicts` and `validationIssues` hold what lies in designs the
+caller may open, and `hasRestricted` is `true` when something is left out.
+`canRelease` is the answer for the whole change order: when it is `false` for a
+reason the caller may not see, `validationIssues` carries one sentence that says
+only that.
 
 ### Response
 
@@ -801,7 +825,8 @@ A change order whose lifecycle instance has finished previews nothing: `designs`
     "canRelease": true,
     "validationIssues": [],
     "allConflicts": [],
-    "alreadyReleased": false
+    "alreadyReleased": false,
+    "hasRestricted": false
   }
 }
 ```

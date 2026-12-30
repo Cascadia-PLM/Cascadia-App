@@ -9,7 +9,7 @@ import { safeReturnPath } from '@cascadia/commons/auth/return-path'
 import { tagged } from '../adapter'
 import { enabledModules } from '@/modules/enablement'
 import { apiHandler } from '@/api/handler'
-import { AuthService } from '@/auth/AuthService'
+import { AuthService, OAuthAccountRequiredError } from '@/auth/AuthService'
 import { UserService } from '@/auth/UserService'
 import { hashSessionToken } from '@/auth/password'
 import { SessionManager } from '@/auth/session'
@@ -494,6 +494,11 @@ app.get(
 
         return new Response(null, { status: 302, headers })
       } catch (error) {
+        // Expected, and worth its own sentence: nothing failed, the person
+        // has no account and this deployment does not make one for them.
+        if (error instanceof OAuthAccountRequiredError) {
+          return loginRedirect(request, 'no_account')
+        }
         console.error('GitHub OAuth error:', error)
         return loginRedirect(request, 'oauth_failed')
       }
@@ -638,6 +643,9 @@ app.get(
 
         return new Response(null, { status: 302, headers })
       } catch (error) {
+        if (error instanceof OAuthAccountRequiredError) {
+          return loginRedirect(request, 'no_account')
+        }
         // A deactivated account is a normal outcome worth naming, rather than
         // sending someone to the generic "try again" message forever.
         if (error instanceof AuthenticationError) {

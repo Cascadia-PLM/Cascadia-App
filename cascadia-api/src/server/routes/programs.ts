@@ -11,6 +11,7 @@ import {
   moduleVisibleItemsCondition,
 } from '@/modules/visibility'
 import {
+  PROGRAM_HOLDS_DESIGNS,
   ProgramService,
   memberAddSchema,
   memberUpdateSchema,
@@ -20,7 +21,7 @@ import {
 import { CommitGraphService } from '@/services/CommitGraphService'
 import { DesignService } from '@/services/DesignService'
 import { AccessControlService } from '@/auth/AccessControlService'
-import { requirePermission } from '@/auth/server'
+import { requireKeyScope, requirePermission } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { db } from '@/db'
 import { items } from '@/db/schema/items'
@@ -49,8 +50,8 @@ const app = new Hono()
  * A program admin or a `programs:update` holder edits a program; neither may
  * decide how much of its released baseline a protected main guards. Passed to
  * the service as a callback so it runs only when the stored scope would
- * actually change, inside the write's transaction — an ordinary edit that
- * echoes the current scope back needs nothing extra.
+ * actually change — an ordinary edit that echoes the current scope back needs
+ * nothing extra.
  */
 function branchProtectionScopeAuthority(request: Request) {
   return {
@@ -304,8 +305,11 @@ app.put(
     apiHandler<{ id: string }, z.infer<typeof programUpdateSchema>>(
       {
         // Program admins manage their own program; anyone else needs the
-        // RBAC grant. Authorized before the body is parsed.
+        // RBAC grant. Authorized before the body is parsed. The key is asked
+        // first and on its own: being the program's admin says what the
+        // person may do, not what a key drawn narrower than them was given.
         access: async ({ params, request, user }) => {
+          await requireKeyScope(request, 'programs', 'update')
           const userRole = await ProgramService.getUserRole(user.id, params.id)
           if (userRole !== 'admin') {
             await requirePermission(request, 'programs', 'update')
@@ -331,13 +335,25 @@ app.delete(
   '/:id',
   adapt(
     apiHandler<{ id: string }>({}, async ({ params, request, user }) => {
-      // Check if user is an admin of the program AND has org-level permission
+      // The program's admin may delete it; anyone else needs the RBAC grant.
+      // Either way the key in use has to cover it.
+      await requireKeyScope(request, 'programs', 'delete')
       const userRole = await ProgramService.getUserRole(user.id, params.id)
       if (userRole !== 'admin') {
         await requirePermission(request, 'programs', 'delete')
       }
 
-      await ProgramService.delete(params.id)
+      await ProgramService.delete(params.id, {
+        userId: user.id,
+        authorizeOpeningDesigns: async () => {
+          await requirePermission(
+            request,
+            'system',
+            'manage',
+            PROGRAM_HOLDS_DESIGNS,
+          )
+        },
+      })
       return { success: true }
     }),
   ),
@@ -413,8 +429,11 @@ app.post(
         // Program admins and leads manage the team; anyone else needs the
         // RBAC programs:manage grant (the Administrator role has it).
         // Authorized before the body is parsed, so outsiders get a 403 rather
-        // than a schema tour.
+        // than a schema tour. A key needs programs:manage whoever holds it:
+        // the team is the program's boundary, and a role in the program is
+        // no part of a key's scope.
         access: async ({ params, request, user }) => {
+          await requireKeyScope(request, 'programs', 'manage')
           const userRole = await ProgramService.getUserRole(user.id, params.id)
           if (userRole !== 'admin' && userRole !== 'lead') {
             await requirePermission(request, 'programs', 'manage')
@@ -454,6 +473,7 @@ app.put(
     >(
       {
         access: async ({ params, request, user }) => {
+          await requireKeyScope(request, 'programs', 'manage')
           const userRole = await ProgramService.getUserRole(user.id, params.id)
           if (userRole !== 'admin') {
             await requirePermission(request, 'programs', 'manage')
@@ -483,6 +503,7 @@ app.delete(
     apiHandler<{ id: string; userId: string }>(
       {},
       async ({ params, request, user }) => {
+        await requireKeyScope(request, 'programs', 'manage')
         const userRole = await ProgramService.getUserRole(user.id, params.id)
         if (userRole !== 'admin') {
           await requirePermission(request, 'programs', 'manage')

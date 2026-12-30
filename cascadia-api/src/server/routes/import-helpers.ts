@@ -14,6 +14,7 @@ import type { ItemFieldConfig } from '@cascadia/commons/import'
 import type { OpenApiMetadata } from '@/api/openapi-helpers'
 import { generateXlsxTemplate } from '@/import/xlsx-template'
 import { DesignService } from '@/services/DesignService'
+import { resolveEditContext } from '@/services/system-edit'
 import { ValidationError } from '@/errors'
 import { requireBranchAccess, requireDesignAccess } from '@/auth/access'
 import { requireRole } from '@/auth/server'
@@ -67,6 +68,7 @@ export async function authorizeDesignImport(
   await requireDesignAccess(userId, designId)
   if (branchId) {
     await requireBranchAccess(userId, branchId)
+    await resolveEditContext(designId, branchId)
   }
 
   // Bypass branch protection requires Administrator role

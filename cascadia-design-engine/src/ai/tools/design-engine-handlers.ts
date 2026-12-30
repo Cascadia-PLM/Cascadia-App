@@ -24,7 +24,8 @@ import { db } from '@/db'
 import { programs } from '@/db/schema'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { permissionService } from '@/auth/permission-service'
-import { DesignService } from '@/services/DesignService'
+import { requireSessionDesign } from '@/auth/session-access'
+import { AppError } from '@/errors'
 
 interface InitiateInput {
   description: string
@@ -99,19 +100,17 @@ async function initiateCollaborativeDesignImpl(
     )
   }
 
-  // If a target design was given, it must exist and belong to the program —
-  // materialization will create items in it.
-  if (input.designId) {
-    const design = await DesignService.getById(input.designId)
-    if (!design) {
-      return {
-        error: `Could not find design "${input.designId}". Omit designId to create a new design, or use search_designs to find the right one.`,
-      }
-    }
-    if (design.programId !== programId) {
-      return {
-        error: `Design "${design.name}" belongs to a different program. Pass the design's own program as programId, or omit designId to create a new design.`,
-      }
+  // If a target design was given, the user must be able to open it and it must
+  // belong to the program — materialization will create items in it.
+  try {
+    await requireSessionDesign(context.userId, {
+      programId,
+      designId: input.designId,
+    })
+  } catch (error) {
+    if (!(error instanceof AppError)) throw error
+    return {
+      error: `Design "${input.designId}" cannot be used for this session. Pass a design of program "${rawProgramId}", or omit designId to create a new design; search_designs finds the right one.`,
     }
   }
 

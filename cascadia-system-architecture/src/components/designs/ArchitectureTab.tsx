@@ -211,6 +211,7 @@ export function ArchitectureTab({
             <ItemLink
               itemType="SystemElement"
               itemId={node.itemId}
+              search={{ branch: versionContext.branchId }}
               className="font-medium font-mono text-accent-fg hover:underline truncate"
             >
               {node.itemNumber}

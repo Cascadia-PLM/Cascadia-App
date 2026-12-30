@@ -8,16 +8,22 @@ import { assertItemTypeEnabled } from '@/modules/enablement'
 import { assertDesignModuleVisible } from '@/modules/visibility'
 import { BranchService } from '@/services/BranchService'
 import { DesignService } from '@/services/DesignService'
+import { designsChangedBy } from '@/services/design-boundary'
 import { ProgramService } from '@/services/ProgramService'
 import { FileService } from '@/vault/services/FileService'
 import { db } from '@/db'
 import {
-  changeOrderDesigns,
   issueDesigns,
   issues,
+  itemRelationships,
   items,
 } from '@/db/schema/items'
-import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
+import {
+  AppError,
+  NotFoundError,
+  PermissionDeniedError,
+  ValidationError,
+} from '@/errors'
 
 /**
  * Verify user can access a design. Throws PermissionDeniedError if not.
@@ -96,6 +102,11 @@ export async function requireDesignManageAuthority(
  * `restrictedCount` is deliberately not returned. Callers get a boolean,
  * because how many items or designs sit behind the boundary is itself a
  * disclosure — it sizes a program the caller cannot open.
+ *
+ * Whether anything is withheld is judged on every design the ECO *changes*
+ * (`designsChangedBy`), not only on its links: the boolean is what submitting
+ * and releasing are gated on, and those act on its branches and its affected
+ * items. Opening it stays a question about the links.
  */
 export async function resolveChangeOrderDesignScope(
   userId: string,
@@ -103,6 +114,8 @@ export async function resolveChangeOrderDesignScope(
 ): Promise<{
   /** Every design linked to the ECO. */
   linked: Array<string>
+  /** Every design it changes: the linked ones, and any its content names. */
+  changed: Array<string>
   /** The subset this caller may read. */
   reachable: Array<string>
   /** Whether anything was withheld — never how much. */
@@ -110,17 +123,13 @@ export async function resolveChangeOrderDesignScope(
   /** Cross-program authority: bounded by nothing, including "no links at all". */
   unrestricted: boolean
 }> {
-  const rows = await db
-    .select({ designId: changeOrderDesigns.designId })
-    .from(changeOrderDesigns)
-    .where(eq(changeOrderDesigns.changeOrderId, changeOrderId))
-
-  const linked = [...new Set(rows.map((r) => r.designId))]
+  const { linked, all: changed } = await designsChangedBy(changeOrderId)
 
   const scope = await AccessControlService.getAccessibleDesignIds(userId)
   if (scope === null) {
     return {
       linked,
+      changed,
       reachable: linked,
       hasRestricted: false,
       unrestricted: true,
@@ -131,8 +140,9 @@ export async function resolveChangeOrderDesignScope(
   const reachable = linked.filter((id) => allowed.has(id))
   return {
     linked,
+    changed,
     reachable,
-    hasRestricted: reachable.length < linked.length,
+    hasRestricted: changed.some((id) => !allowed.has(id)),
     unrestricted: false,
   }
 }
@@ -312,9 +322,10 @@ export async function requireItemAccess(
  * every type with a registered rule — keep the rules those arms encode. A `designId`-only
  * check would silently pass every ECO, whose `designId` is always null.
  *
- * Ids are de-duplicated and read in one query; the per-item checks then run on
- * rows already in hand. An unknown id is a `NotFoundError` naming it, matching
- * what the by-id routes answer for the same id.
+ * Ids are de-duplicated and read in one query; the checks then run on rows
+ * already in hand. An unknown id is a `NotFoundError` naming it, matching
+ * what the by-id routes answer for the same id. As there, an id in capitals is
+ * the same id; the answer is keyed by the ids as they were given.
  */
 export async function requireItemsAccess(
   userId: string,
@@ -326,16 +337,105 @@ export async function requireItemsAccess(
   const rows = await db.query.items.findMany({
     where: inArray(items.id, uniqueIds),
   })
-  const byId = new Map(rows.map((row) => [row.id, row]))
-
-  const missing = uniqueIds.find((id) => !byId.has(id))
-  if (missing) throw new NotFoundError('Item', missing)
-
+  const stored = new Map(rows.map((row) => [row.id, row]))
+  const byId: typeof stored = new Map()
   for (const id of uniqueIds) {
-    await requireItemAccess(userId, byId.get(id)!)
+    const row = stored.get(id.toLowerCase())
+    if (!row) throw new NotFoundError('Item', id)
+    byId.set(id, row)
   }
+  await requireAccessToRows(userId, byId.values())
 
   return byId
+}
+
+/**
+ * These items in groups that `requireItemAccess` cannot tell apart, in the
+ * order they came: those of one type in one design. An item whose reach is its
+ * own row's stands alone.
+ */
+function byAccessDecision(
+  rows: Iterable<typeof items.$inferSelect>,
+): Array<Array<typeof items.$inferSelect>> {
+  const groups = new Map<string, Array<typeof items.$inferSelect>>()
+  for (const row of rows) {
+    const decidedByRow =
+      row.itemType === 'ChangeOrder' ||
+      row.itemType === 'Issue' ||
+      itemAccessRuleOf(row.itemType) !== undefined
+    const key = decidedByRow ? row.id : `${row.itemType}:${row.designId}`
+    const group = groups.get(key)
+    if (group) group.push(row)
+    else groups.set(key, [row])
+  }
+  return [...groups.values()]
+}
+
+/**
+ * `requireItemAccess` for rows already in hand, asked once for each group of
+ * them it answers alike: a copied assembly has thousands of parts in one or
+ * two designs.
+ */
+export async function requireAccessToRows(
+  userId: string,
+  rows: Iterable<typeof items.$inferSelect>,
+): Promise<void> {
+  for (const group of byAccessDecision(rows)) {
+    await requireItemAccess(userId, group[0]!)
+  }
+}
+
+/**
+ * The ids of those among these items that the caller may open: the same as a
+ * question, for a caller that has another answer ready for an item out of
+ * reach. An item of a feature module that is switched off is not served to
+ * anyone, so it is not among them.
+ */
+export async function openableItems(
+  userId: string,
+  rows: Iterable<typeof items.$inferSelect>,
+): Promise<Set<string>> {
+  const openable = new Set<string>()
+  for (const group of byAccessDecision(rows)) {
+    try {
+      await requireItemAccess(userId, group[0]!)
+    } catch (error) {
+      // A refusal is the answer; a failure to find out is not
+      if (error instanceof AppError && error.httpStatus < 500) continue
+      throw error
+    }
+    for (const row of group) openable.add(row.id)
+  }
+  return openable
+}
+
+/**
+ * Both ends of one stored edge, by the edge's own id.
+ *
+ * A route that addresses an edge by an id names neither of the items it joins,
+ * so it has nothing to charge until it reads the row. Without this, the
+ * blanket `parts` tuple was the whole gate: any caller holding it could edit or
+ * delete any edge in the instance by id, across every program, and the service
+ * layer checks existence rather than access. Both ends are charged, because an
+ * edge is equally a fact about each.
+ */
+export async function requireEdgeAccess(
+  userId: string,
+  relationshipId: string,
+): Promise<{ sourceId: string; targetId: string }> {
+  const [edge] = await db
+    .select({
+      sourceId: itemRelationships.sourceId,
+      targetId: itemRelationships.targetId,
+    })
+    .from(itemRelationships)
+    .where(eq(itemRelationships.id, relationshipId))
+    .limit(1)
+
+  if (!edge) throw new NotFoundError('ItemRelationship', relationshipId)
+
+  await requireItemsAccess(userId, [edge.sourceId, edge.targetId])
+  return edge
 }
 
 /**

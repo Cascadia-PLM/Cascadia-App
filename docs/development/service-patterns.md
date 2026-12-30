@@ -246,6 +246,11 @@ return db.transaction(async (tx) => {
 }, { isolationLevel: 'repeatable read' })
 ```
 
+Such a transaction cannot go on once it had to wait for a row somebody else then changed: PostgreSQL ends it with `40001`. Whatever writes a commit writes the branch's row, so two people working on one branch are enough. Two things follow:
+
+- Take the locks with the first statement, in the order every other writer takes them: the `branch_items` row, the item, and the branch last (`CommitService.create` locks it).
+- Wrap the transaction in `withSerializableRetry(fn, retries, ['40001', '40P01'])` from `cascadia-api/src/db/retry.ts`. `fn` must read or check again everything it relies on, because the reason for starting over is that something changed. `CheckoutService.saveChanges` repeats the whole save; `ConflictDetectionService.applyToWorkingCopy` checks that what it compared beforehand still holds.
+
 ### Composing Transactions Across Services — `withTx`
 
 A service that always calls `db.transaction()` cannot take part in a
@@ -286,13 +291,12 @@ Real call sites to copy from: `ChangeOrderService.addAffectedItem` /
 `docs/architecture/service-layer.md` ("Transaction Boundaries") tells the
 same story from the architecture side.
 
-**A green test suite does not verify this.** `TestDatabase` injects its
-gate transaction as the global `db` and caps the pool at one connection,
-so a service that ignores the caller's `tx` and opens its own still lands
-on the same connection — as a savepoint nested inside the caller's — and
-rolls back with it. Ignoring `tx` therefore looks perfectly atomic under
-test and is not atomic at all in production, where the global handle is a
-pool. Review this by reading the call chain, not by trusting the suite.
+**Forgetting `tx` fails a test.** Inside a transaction the global `db` refuses
+to run a query, so any test that reaches the call shows it. In production the
+same mistake is logged and the query is answered on a second connection, outside
+the caller's transaction. A test sees only the paths it runs, so still read the
+call chain. The rule and the three ways to keep it are in
+[database-patterns.md](./database-patterns.md#one-connection-at-a-time).
 
 ## Service Composition
 

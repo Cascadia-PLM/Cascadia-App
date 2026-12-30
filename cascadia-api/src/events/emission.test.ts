@@ -46,6 +46,7 @@ import {
   domainEvents,
   lifecycleDefinitions,
   lifecycleInstances,
+  programMembers,
   programs,
 } from '@/db/schema'
 import { ItemTypeRegistry } from '@/items/registry'
@@ -130,6 +131,9 @@ describe('domain event emission', () => {
         })
         .returning(),
     )
+    await testDb.db
+      .insert(programMembers)
+      .values({ programId: program.id, userId: user.id, role: 'lead' })
     const design = await DesignService.create(
       {
         programId: program.id,

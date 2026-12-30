@@ -73,6 +73,8 @@ function hasTraceFlags(rels: Array<Relationship>): boolean {
 interface RelationshipSectionProps {
   itemId: string
   itemType: string
+  /** The branch the item is on; undefined is main. */
+  branchId?: string
   /**
    * Hide add/remove affordances. Relationship changes are content edits of
    * the item, so they follow the click-Edit (checkout) policy — the parent
@@ -85,6 +87,7 @@ interface RelationshipSectionProps {
 export function RelationshipSection({
   itemId,
   itemType,
+  branchId,
   readOnly = false,
 }: RelationshipSectionProps) {
   const { confirm } = useAlertDialog()
@@ -529,6 +532,7 @@ export function RelationshipSection({
           onOpenChange={setAddDialogOpen}
           itemId={itemId}
           relationshipType={selectedType}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}
@@ -539,6 +543,7 @@ export function RelationshipSection({
           onOpenChange={setNewTypeDialogOpen}
           itemId={itemId}
           itemType={itemType}
+          branchId={branchId}
           onSuccess={handleRelationshipAdded}
         />
       )}

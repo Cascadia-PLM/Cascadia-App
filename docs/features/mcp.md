@@ -155,7 +155,8 @@ human-readable summary; the mutation only happens when the call is repeated
 with `"confirmed": true`. The server's instructions tell agents to show the
 summary to their user before confirming. ECO-as-Branch rules apply
 unchanged — released items in protected designs answer with
-`suggestCreateChangeOrder` instead of mutating.
+`suggestCreateChangeOrder` instead of mutating, and an item another change order
+has a version of answers with an error that names that change order.
 
 ---
 

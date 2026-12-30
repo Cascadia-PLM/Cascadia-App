@@ -222,6 +222,17 @@ scope, a `loosensProtection` flag, the actor). `settings` is strict: only
 `approvalWorkflow`, `changeOrderNumberFormat` and `branchProtectionScope` are
 accepted, and a request writes the keys it names without removing the others.
 
+### Which Program a Design Is In
+
+A design's program decides who can open it, so moving a design takes authority
+at both ends: `can_manage_designs` in the program it is in and in the one it
+moves to, or cross-program authority. Taking a design out of every program
+opens it to all users and requires `system:manage`; so does deleting a program
+that still holds designs, which does the same to each of them. A global
+`designs:update` is not enough for any of these. Each move is recorded as a
+`design.program_changed` domain event (previous and new program, the actor).
+See [Moving a Design Between Programs](../features/programs-and-designs.md#moving-a-design-between-programs).
+
 ### Program-Level Roles
 
 Within a program, users have one of four roles that control fine-grained permissions:
@@ -295,6 +306,55 @@ Two convenience functions in `cascadia-api/src/auth/access.ts` enforce design an
 - `requireBranchAccess(userId, branchId)` -- Looks up the branch's design, then checks design access. Returns the branch object for convenience.
 
 These functions are used by API routes handling design and branch operations.
+
+An item has its own, `requireItemAccess` and `requireItemsAccess`, and an item a
+request names in its **body** is checked with them exactly like one in the path.
+In a batch each item is judged for itself: a refused item is one entry in
+`errors` that says access was denied and nothing else about it, and the rest of
+the batch goes on.
+
+### Ids an item carries
+
+Several items carry the id of something else: the part a work order builds, the
+program and the designs of an issue, a requirement's parent, a document's file,
+the definition a usage copy stands for. Whoever writes such an id has to be able
+to open what it names, whether the item is created or edited, one at a time, in
+a batch, from a sheet or by the assistant. Only a new id is asked about. One the
+item already carries, sent back with the rest of the form, is no new claim: an
+issue that two programs share stays editable for a member of either.
+
+`cascadia-api/src/auth/item-body-gates.ts` is the one place that decides it. A
+module package adds the fields of its own types with `registerItemBodyGate`
+([Adding Item Types](../development/adding-item-types.md#step-6-add-api-schemas)).
+Two things are refused outright, because only the server sets them: the source and
+build output of a new software item (`manifestId`, `draftManifestId`,
+`buildArtifactFileId`), and the marker the design engine leaves on what it made.
+
+A batch create and a sheet import are checked whole when the request is made,
+and one id the caller cannot open refuses all of it. A batch update judges each
+row for itself.
+
+An id that is stored already may name something its reader cannot open, when
+somebody with access to both sides wrote it. In where-used, for a requirement's
+parent and children, and in parametric values the reader is shown nothing in its
+place. Where a request did less than it was asked for that reason, the answer
+says so with `hasRestricted`, and never what or how many was left out.
+
+Trace links are not filtered that way. A requirement's satisfying parts and
+verifying tests, the traceability matrix, an item's relationship list and its
+history show the number and the name of the item at the other end, whoever
+reads them; opening that item is refused. Somebody who links items of two
+programs, or an item of a library, shows its number and name to the readers of
+both sides.
+
+Checking an item out and checking it in need the role permission to `update`
+that item's type, as saving it does. So do a rebase and a pull from main.
+
+A checkout keeps everybody else out, so somebody can always end it. The person
+who holds it can cancel it with whatever role they have by then, and also when
+they have left the program; an API key still needs `update` in its scope. An
+administrator (`system:manage`) can cancel anybody's, on main and on a branch,
+with `POST /api/v1/items/:id/cancel-checkout`. What the holder saved stays.
 
 ## There is no per-item-type permission configuration
 

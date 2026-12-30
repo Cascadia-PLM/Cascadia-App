@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 Cascadia PLM LLC
 
-import { eq } from 'drizzle-orm'
+import { desc, eq, inArray } from 'drizzle-orm'
+import { withStepContentIds } from '../step-content-ids'
 import { registerTypeHandler } from '@/items/type-handlers/index'
 import { db } from '@/db'
 import { ValidationError } from '@/errors'
@@ -12,6 +13,7 @@ import {
   workInstructionSteps,
   workInstructions,
 } from '@/db/schema/manufacturing'
+import { findForeignDrafts } from '@/services/foreign-drafts'
 
 registerTypeHandler('WorkInstruction', {
   table: workInstructions,
@@ -185,6 +187,66 @@ registerTypeHandler('WorkInstruction', {
           })),
         )
         .onConflictDoNothing()
+    }
+  },
+
+  /**
+   * In a clone an instruction is for the clone's parts, and shows them and the
+   * clone's files. An attachment to any other part goes: it would put the
+   * clone's instruction on work orders for a part of another design. So does
+   * one to the copy of a part on a change order, which is not main's before
+   * the order is released. What an instruction builds, it always names. A step
+   * goes on showing what the clone has no copy of, such as a library part.
+   */
+  async repointClone(itemIds, maps, tx) {
+    const { id, workInstructionId, isOutput } = workInstructionPartAttachments
+    const attachments = await tx
+      .select({ attachment: workInstructionPartAttachments, part: items })
+      .from(workInstructionPartAttachments)
+      .innerJoin(items, eq(items.id, workInstructionPartAttachments.partId))
+      .where(inArray(workInstructionId, itemIds))
+      // Attached to two versions of a part, it is attached to the clone of the
+      // part once, and to the one it builds rather than the other
+      .orderBy(desc(isOutput))
+    const drafts = await findForeignDrafts(
+      attachments.map(({ part }) => part),
+      new Set(),
+      tx,
+    )
+    const attached = new Set<string>()
+    for (const { attachment } of attachments) {
+      const partId =
+        attachment.isOutput || !drafts.has(attachment.partId)
+          ? maps.itemIds.get(attachment.partId)
+          : undefined
+      const place = `${attachment.workInstructionId} ${partId}`
+      if (!partId || attached.has(place)) {
+        await tx
+          .delete(workInstructionPartAttachments)
+          .where(eq(id, attachment.id))
+        continue
+      }
+      attached.add(place)
+      await tx
+        .update(workInstructionPartAttachments)
+        .set({ partId })
+        .where(eq(id, attachment.id))
+    }
+
+    const steps = await tx
+      .select()
+      .from(workInstructionSteps)
+      .where(inArray(workInstructionSteps.workInstructionId, itemIds))
+    for (const step of steps) {
+      await tx
+        .update(workInstructionSteps)
+        .set({
+          content: withStepContentIds(step.content, {
+            partId: maps.itemIds,
+            fileId: maps.fileIds,
+          }),
+        })
+        .where(eq(workInstructionSteps.id, step.id))
     }
   },
 })

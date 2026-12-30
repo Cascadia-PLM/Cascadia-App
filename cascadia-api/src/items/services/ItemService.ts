@@ -5,11 +5,18 @@ import { randomUUID } from 'node:crypto'
 import { and, eq, ne, or } from 'drizzle-orm'
 import { ZodError } from 'zod'
 import { db, withTx } from '../../db'
-import { branchItems, branches, designs, items } from '../../db/schema'
+import {
+  branchItems,
+  branches,
+  designs,
+  items,
+  lifecycleInstances,
+} from '../../db/schema'
 import {
   ITEM_CREATED,
   ITEM_DELETED,
   ITEM_UPDATED,
+  RELATIONSHIP_REMOVED,
   publishDomainEvent,
 } from '../../events'
 import {
@@ -22,7 +29,9 @@ import {
   orNull,
 } from '../../extensions'
 import { itemDeleteIntent, itemUpdateIntent } from '../guard-intents'
+import { holdContent, holdInOrder } from '../hold-content'
 import { NumberingService } from '../numbering'
+import { publishStructureEdges } from '../structure-events'
 import { ItemTypeRegistry } from '../registry'
 import { assertItemTypeEnabled } from '../../modules/enablement'
 import { getTypeHandler } from '../type-handlers'
@@ -32,6 +41,7 @@ import '../type-handlers/init'
 import {
   AlreadyExistsError,
   BranchProtectionError,
+  ConflictError,
   InternalError,
   NotFoundError,
   PermissionDeniedError,
@@ -49,10 +59,13 @@ import { BranchService } from '../../services/BranchService'
 import { parseBaselineReleaseRevision } from '../../import/baseline-revision'
 import { CrossDesignReferenceService } from '../../services/CrossDesignReferenceService'
 import { releaseBranchLocks } from '../../services/checkout-locks'
+import { describeUsers, usersOnDelete } from '../../services/item-users'
+import { assertNothingReleased } from '../../services/released-already'
 // Imported directly rather than through auth/access.ts, whose static
 // FileService import would recreate the ItemService <-> FileService cycle that
 // the dynamic import further down this file exists to break.
 import { AccessControlService } from '../../auth/AccessControlService'
+import { openableItems } from '../../auth/access'
 import { RevisionService } from '../../services/RevisionService'
 import { UsageService } from '../../services/UsageService'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
@@ -64,6 +77,7 @@ import type { OptionCondition } from '@cascadia/commons/types/variants'
 import type { Part } from '@cascadia/commons/items/types/part'
 import type { CrossDesignReferenceToItem } from '../../services/CrossDesignReferenceService'
 import type { AccessScope } from '../../db/filters'
+import type { JudgedContent } from '../hold-content'
 import type { TypeHandlerContext } from '../type-handlers'
 import type { SQL } from 'drizzle-orm'
 import type { TransactionClient } from '../../db'
@@ -438,13 +452,19 @@ export class ItemService {
               type,
             )
 
-            const mainBranch = await BranchService.getMainBranch(item.designId)
-            const targetBranchId = mainBranch?.id ?? null
+            // On a savepoint: a query the database refuses undoes this part
+            // and no more, where on `tx` itself it would refuse the item too.
+            const { designId } = item
+            await tx.transaction(async (savepoint) => {
+              const mainBranch = await BranchService.getMainBranch(
+                designId,
+                savepoint,
+              )
+              if (!mainBranch) return
 
-            if (targetBranchId) {
               const commit = await CommitService.create(
                 {
-                  branchId: targetBranchId,
+                  branchId: mainBranch.id,
                   message: options?.importAsReleased
                     ? `${type} ${validatedData.itemNumber || 'item'} imported as released revision ${revision}`
                     : `${type} ${validatedData.itemNumber || 'item'} created`,
@@ -457,14 +477,14 @@ export class ItemService {
                   ],
                 },
                 userId,
-                tx,
+                savepoint,
               )
 
-              await tx
+              await savepoint
                 .update(items)
                 .set({ commitId: commit.id })
                 .where(eq(items.id, item.id))
-            }
+            })
           } catch (error) {
             if (isTransactionConflict(error)) throw error
             // Log but don't fail - commit tracking is optional during pre-release
@@ -483,7 +503,10 @@ export class ItemService {
         // best-effort commit block above — an import that cannot be tracked
         // must not land as a release main does not know about.
         if (options?.importAsReleased && item.designId) {
-          const mainBranch = await BranchService.getMainBranch(item.designId)
+          const mainBranch = await BranchService.getMainBranch(
+            item.designId,
+            tx,
+          )
           if (!mainBranch) {
             throw new NotFoundError('Main branch', item.designId, {
               operation: 'importBaselineRelease',
@@ -563,14 +586,29 @@ export class ItemService {
    * a caller who may not touch the item learns that rather than which of its
    * fields are immutable.
    *
-   * Items with no design (change orders, tools, physical parts) fall through:
-   * there is no design to check. ECOs are gated on their own routes.
+   * Items with no design (tools, physical parts) fall through: there is no
+   * design to check. A change order has several. Whoever may open it, which
+   * every route asks first, reaches one of them, and that is enough to update
+   * its header; deleting it archives the branch on every one, so it asks for
+   * all it changes, as a cancel does.
    */
   private static async requireDesignAccess(
     item: BaseItem,
     userId: string,
     action: 'update' | 'delete',
   ): Promise<void> {
+    if (item.itemType === 'ChangeOrder' && item.id && action === 'delete') {
+      // Imported here: `auth/access` imports the services that import this one
+      const { resolveChangeOrderDesignScope } =
+        await import('../../auth/access')
+      const { hasRestricted } = await resolveChangeOrderDesignScope(
+        userId,
+        item.id,
+      )
+      if (hasRestricted) {
+        throw new PermissionDeniedError('the whole change order', action)
+      }
+    }
     if (!item.designId) return
     if (await AccessControlService.canAccessDesign(userId, item.designId)) {
       return
@@ -749,12 +787,10 @@ export class ItemService {
       isLocked: boolean
       changeType: string | null
     } | null = null
+    const isJudged =
+      oldItem.designId && !options?.bypassBranchProtection && !isChangeOrder
 
-    if (
-      oldItem.designId &&
-      !options?.bypassBranchProtection &&
-      !isChangeOrder
-    ) {
+    if (isJudged) {
       branchInfo = await ItemEditPolicy.requireContentEditable(
         oldItem,
         userId,
@@ -825,6 +861,10 @@ export class ItemService {
     // Wrap all database operations in a transaction for atomicity — the
     // caller's, when it has one
     return withTx(options?.tx, async (tx) => {
+      if (isJudged) {
+        await holdContent(tx, [{ item: oldItem, branch: branchInfo }])
+      }
+
       // Update base item - only update fields that are provided
       const updateData: any = {
         modifiedBy: userId,
@@ -851,11 +891,14 @@ export class ItemService {
       // Must use tx to see uncommitted changes within this transaction
       const completeItem = await this.findById(id, tx)
 
+      // It was there when this began, so somebody has taken it away since: the
+      // branch's copy goes with a cancelled checkout, for one. The write above
+      // waited for that, and is undone.
       if (!completeItem) {
-        throw new InternalError('Failed to fetch updated item', undefined, {
-          operation: 'update',
-          itemId: id,
-        })
+        throw new ConflictError(
+          `Item '${oldItem.itemNumber || id}' was taken away while it was being saved. Reload and try again.`,
+          { operation: 'update', itemId: id },
+        )
       }
 
       // What changed, by field: the commit's content below and the event's
@@ -869,27 +912,31 @@ export class ItemService {
           completeItem as unknown as Record<string, unknown>,
           oldItem.itemType,
         ),
+        tx,
       )
       let commitId: string | null = null
-      let branchId: string | null = null
+      // Widened, because it is assigned inside the closure below, which
+      // control-flow analysis does not see.
+      let branchId = null as string | null
 
-      // Create commit for history tracking if item has a designId and skipCommit is not set
-      if (oldItem.designId && !options?.skipCommit) {
+      // Create commit for history tracking if item has a designId and skipCommit
+      // is not set. On a savepoint, as in `create`: what fails here is undone
+      // here and does not refuse the edit.
+      const { designId: homeDesignId } = oldItem
+      if (homeDesignId && !options?.skipCommit) {
         try {
           if (fieldChanges.length > 0) {
-            if (branchInfo) {
-              branchId = branchInfo.branchId
-            } else {
-              const mainBranch = await BranchService.getMainBranch(
-                oldItem.designId,
-              )
-              branchId = mainBranch?.id || null
-            }
+            commitId = await tx.transaction(async (savepoint) => {
+              const targetBranchId = branchInfo
+                ? branchInfo.branchId
+                : (await BranchService.getMainBranch(homeDesignId, savepoint))
+                    ?.id
+              branchId = targetBranchId ?? null
+              if (!targetBranchId) return null
 
-            if (branchId) {
               const commit = await CommitService.create(
                 {
-                  branchId,
+                  branchId: targetBranchId,
                   message:
                     options?.commitMessage ??
                     `${oldItem.itemType} ${oldItem.itemNumber || 'item'} updated`,
@@ -902,15 +949,15 @@ export class ItemService {
                   ],
                 },
                 userId,
-                tx,
+                savepoint,
               )
 
-              await tx
+              await savepoint
                 .update(items)
                 .set({ commitId: commit.id })
                 .where(eq(items.id, id))
-              commitId = commit.id
-            }
+              return commit.id
+            })
           }
         } catch (error) {
           // Not a failure to record history: the transaction is lost, and
@@ -972,6 +1019,8 @@ export class ItemService {
    *   votes, a locked branch and its affected-item list. Bounding it here is
    *   what keeps ChangeOrderService.create's cleanup of a change order it just
    *   failed to link working, and nothing wider.
+   *   Nor once one of its designs has merged, whatever its state: a release
+   *   that stopped half way can be moved back to that initial state.
    *
    * A change order's state mirrors its workflow instance rather than an item
    * lifecycle, so the flags are read from the *governing* definition:
@@ -984,6 +1033,11 @@ export class ItemService {
   ): Promise<void> {
     const { LifecycleService } = await import('../../services/LifecycleService')
     const label = item.itemNumber || id
+
+    // First, because the refusals below advise to cancel it instead
+    if (item.itemType === 'ChangeOrder') {
+      await assertNothingReleased(id, 'delete')
+    }
 
     if (
       await LifecycleService.isReleasedFamilyState(item.itemType, item.state)
@@ -1122,7 +1176,12 @@ export class ItemService {
       await this.requireDesignAccess(item, userId, 'delete')
     }
 
-    const branchInfo = await ItemEditPolicy.requireContentEditable(item, userId)
+    const branchInfo = await ItemEditPolicy.requireContentEditable(
+      item,
+      userId,
+      // Refused below for being on the branch at all
+      { allowSharedBase: true },
+    )
     if (branchInfo) {
       throw new ValidationError(
         `Item '${item.itemNumber || id}' is tracked on branch "${branchInfo.branchName}". Use the branch delete operation (deleteOnBranch) so the change is recorded on the branch.`,
@@ -1131,6 +1190,8 @@ export class ItemService {
 
     await this.requireNoRetainedEvidence(item, id)
     await this.requireNoCrossDesignReferences(item, id, userId)
+    const usedBy = (await usersOnDelete(id)).users
+    if (usedBy.length > 0) throw await this.usedRefusal(item, usedBy, userId)
 
     // The `item.delete` guard: after the evidence and reference checks, before
     // the transaction. A refusal here leaves no row of any kind — nothing has
@@ -1142,20 +1203,63 @@ export class ItemService {
       })
     }
 
-    const referencedMeanwhile = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const meanwhile = await db.transaction(
+      async (
+        tx,
+      ): Promise<{
+        references: Array<CrossDesignReferenceToItem>
+        users: Array<typeof items.$inferSelect>
+      }> => {
+        if (item.itemType === 'ChangeOrder') {
+          // It goes with the change order, by its foreign key and last of all.
+          // A checkout holds it from the start and then asks for the branch,
+          // so it is taken first here as well
+          await tx
+            .select({ id: lifecycleInstances.id })
+            .from(lifecycleInstances)
+            .where(eq(lifecycleInstances.itemId, id))
+            .for('update')
+        }
+        await holdInOrder(tx, {
+          tracking: or(
+            eq(branchItems.currentItemId, id),
+            eq(branchItems.baseItemId, id),
+          ),
+          items: [id],
+        })
+        // Another delete of it came first: the same end, reported once
+        const left = await tx
+          .select({ id: items.id })
+          .from(items)
+          .where(eq(items.id, id))
+        if (left.length === 0) return { references: [], users: [] }
+        await holdContent(tx, [{ item, branch: null }])
+
         // First, and before anything else writes: a refusal here returns and
         // the transaction commits, so nothing may have been written by then —
         // retiring the branches below included.
-        const referenced =
+        const references =
           await CrossDesignReferenceService.releaseReferencesToDeletedItems(
             [id],
             tx,
           )
-        if (referenced.length > 0) return referenced
+        const { users, lines } = await usersOnDelete(id, tx)
+        if (references.length > 0 || users.length > 0) {
+          return { references, users }
+        }
+        // The lines of unreleased items go with the row they name
+        await publishStructureEdges(
+          tx,
+          RELATIONSHIP_REMOVED,
+          lines.map((edge) => ({ edge, actorId: userId })),
+        )
 
         await this.retireOwnedBranches(id, userId, tx)
         await this.releaseBranchTracking(item, id, tx)
+        // Again, now that a release of its branches would have to wait
+        if (item.itemType === 'ChangeOrder') {
+          await assertNothingReleased(id, 'delete', tx)
+        }
         await tx.delete(items).where(eq(items.id, id))
         await publishDomainEvent(tx, ITEM_DELETED, {
           actorId: userId,
@@ -1172,22 +1276,40 @@ export class ItemService {
             state: item.state,
           },
         })
-        return []
+        return { references: [], users: [] }
       },
     )
 
-    // A reference committed after the check above, and the transaction wrote
-    // nothing. The refusal is raised out here because naming the designs reads
-    // the caller's access scope on the pool, which must not wait for a
-    // connection while the transaction still holds one.
-    if (referencedMeanwhile.length > 0) {
+    // A reference or a line committed after the checks above, and the
+    // transaction wrote nothing. The refusal is raised out here because naming
+    // the designs reads the caller's access scope on the pool, which must not
+    // wait for a connection while the transaction still holds one.
+    if (meanwhile.references.length > 0) {
       throw await this.crossDesignReferenceRefusal(
         item,
         id,
         userId,
-        referencedMeanwhile,
+        meanwhile.references,
       )
     }
+    if (meanwhile.users.length > 0) {
+      throw await this.usedRefusal(item, meanwhile.users, userId)
+    }
+  }
+
+  /**
+   * The refusal for an item that released items, or copies on an open change
+   * order or workspace, have a line or link to. See `item-users.ts`.
+   */
+  private static async usedRefusal(
+    item: BaseItem,
+    users: Array<typeof items.$inferSelect>,
+    userId: string,
+  ): Promise<ValidationError> {
+    const openable = await openableItems(userId, users)
+    return new ValidationError(
+      `'${item.itemNumber || item.id}' is used by ${describeUsers(users, (user) => openable.has(user.id))}, so it cannot be deleted. Take it out there first; on a released item that takes a change order. What only an earlier revision names can be deleted on a change order, which keeps its record.`,
+    )
   }
 
   /**
@@ -1201,14 +1323,15 @@ export class ItemService {
    * each item it touched, still holding its locks, with no change order left
    * to cancel.
    *
-   * They end the way `ChangeOrderService.cancel` ends them: each lock released
-   * as a cancellation, since the edits under it are discarded, then the branch
-   * archived. The working copies stay behind on the archived branch, inert, as
-   * a cancel leaves them. Keyed on the column the delete clears rather than on
-   * the item's type or its design links, so nothing that column links can be
-   * orphaned by it.
+   * Cancelling a change order ends its branches here as well, and so does
+   * releasing one, for those the release had nothing to merge from. Each lock
+   * is released as a cancellation, since the edits under it are discarded, and
+   * recorded; then the branch is archived. The working copies stay behind on
+   * the archived branch, inert. Keyed on the column the delete clears rather
+   * than on the item's type or its design links, so nothing that column links
+   * can be orphaned by it.
    */
-  private static async retireOwnedBranches(
+  static async retireOwnedBranches(
     id: string,
     userId: string,
     tx: TransactionClient,
@@ -1421,6 +1544,15 @@ export class ItemService {
         tx,
       })
 
+      // And its relationship lines, which hang off the version row the same
+      // way: an assembly revised without them ships with an empty BOM.
+      await ItemRelationshipService.copyRelationshipsToItem({
+        sourceItemId: currentItem.id,
+        targetItemId: newItem.id,
+        userId,
+        tx,
+      })
+
       return {
         ...newItem,
         name: newItem.name,
@@ -1620,17 +1752,6 @@ export class ItemService {
   }
 
   /**
-   * Resolve exact item numbers to ids, keyed by lowercased item number
-   * @delegate ItemSearchService.findIdsByItemNumbers
-   */
-  static async findIdsByItemNumbers(
-    itemNumbers: Array<string>,
-    options?: { designIds?: Array<string>; currentOnly?: boolean },
-  ): Promise<Map<string, string>> {
-    return ItemSearchService.findIdsByItemNumbers(itemNumbers, options)
-  }
-
-  /**
    * Search for items by item number or name
    * @delegate ItemSearchService.searchByItemNumber
    */
@@ -1641,6 +1762,7 @@ export class ItemService {
       offset?: number
       itemTypes?: Array<string>
       currentOnly?: boolean
+      draftsOf?: ReadonlySet<string>
       designIds?: Array<string>
       accessScope?: AccessScope | null
     },
@@ -1700,7 +1822,11 @@ export class ItemService {
       option?: OptionCondition | null
       targetMakeCode?: string | null
     },
-    options?: { bypassEditGuard?: boolean },
+    options?: {
+      bypassEditGuard?: boolean
+      bypassBranchProtection?: boolean
+      created?: JudgedContent
+    },
   ): Promise<typeof itemRelationships.$inferSelect> {
     return ItemRelationshipService.addRelationship(
       sourceId,
@@ -1905,7 +2031,10 @@ export class ItemService {
   // ============================================================================
 
   /** @see ItemEditPolicy.getItemBranchInfo */
-  static async getItemBranchInfo(itemId: string): Promise<{
+  static async getItemBranchInfo(
+    itemId: string,
+    reader?: { branchId?: string | null; userId?: string },
+  ): Promise<{
     branchId: string
     branchName: string
     branchType: string
@@ -1913,7 +2042,7 @@ export class ItemService {
     checkedOutBy: string | null
     changeType: string | null
   } | null> {
-    return ItemEditPolicy.getItemBranchInfo(itemId)
+    return ItemEditPolicy.getItemBranchInfo(itemId, reader)
   }
 
   /** @see ItemEditPolicy.requireContentEditable */
@@ -1927,7 +2056,11 @@ export class ItemService {
       state?: string | null
     },
     userId: string,
-    options?: { allowSharedBase?: boolean },
+    options?: {
+      allowSharedBase?: boolean
+      bypassBranchProtection?: boolean
+      branchId?: string | null
+    },
   ) {
     return ItemEditPolicy.requireContentEditable(item, userId, options)
   }

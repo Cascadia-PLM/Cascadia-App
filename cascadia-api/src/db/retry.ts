@@ -47,10 +47,15 @@ export function isTransactionConflict(error: unknown): boolean {
   return code === '40001' || code === '40P01'
 }
 
+/**
+ * `longestPauseMs` stops the pauses from doubling further: for work that waits
+ * in line for its turn anyway, where a longer pause only leaves the line empty.
+ */
 export async function withSerializableRetry<T>(
   fn: () => Promise<T>,
   maxRetries = 3,
   retryCodes: ReadonlyArray<string> = ['40001'],
+  longestPauseMs = Infinity,
 ): Promise<T> {
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
@@ -59,7 +64,8 @@ export async function withSerializableRetry<T>(
       const code = pgErrorCode(error)
       if (code === null || !retryCodes.includes(code) || attempt === maxRetries)
         throw error
-      await new Promise((r) => setTimeout(r, 50 * Math.pow(2, attempt)))
+      const pause = Math.min(50 * Math.pow(2, attempt), longestPauseMs)
+      await new Promise((r) => setTimeout(r, pause))
     }
   }
   throw new Error('Unreachable')

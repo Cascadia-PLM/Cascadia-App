@@ -30,10 +30,14 @@ import {
   computeInitialFieldValues,
 } from './CheckoutService'
 import { BranchService } from './BranchService'
+import { ChangeOrderMergeService } from './ChangeOrderMergeService'
 import { DesignService } from './DesignService'
 import { RevisionService } from './RevisionService'
+import { mainVersions } from './main-version'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { saveBesideDraft } from '@/__tests__/fixtures/second-draft'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import {
   BranchProtectionError,
@@ -451,18 +455,9 @@ describe('CheckoutService', () => {
       ).toBe(true)
     })
 
-    it('eager working-copy mint registers the item on the owning change order', async () => {
+    it('gives a released item its working copy and lists it on the owning change order', async () => {
       const part = await createReleasedPart()
 
-      // The checkout routes mint the working copy before taking the lock, so
-      // checkout finds the row and claims it — the claim path never
-      // registers, deliberately (that is the row-creator's job). The mint is
-      // the row creator here, so registration is its job.
-      await CheckoutService.ensureRevisionWorkingCopy(
-        part,
-        changeOrderBranchId,
-        user.id,
-      )
       const branchItem = await CheckoutService.checkout(
         { itemMasterId: part.masterId, branchId: changeOrderBranchId },
         user.id,
@@ -500,11 +495,6 @@ describe('CheckoutService', () => {
           ),
       )
 
-      await CheckoutService.ensureRevisionWorkingCopy(
-        part,
-        changeOrderBranchId,
-        user.id,
-      )
       const branchItem = await CheckoutService.checkout(
         { itemMasterId: part.masterId, branchId: changeOrderBranchId },
         user.id,
@@ -518,14 +508,13 @@ describe('CheckoutService', () => {
       ).toHaveLength(1)
     })
 
-    it('refuses the eager working-copy mint for a new item once scope is locked', async () => {
+    it('refuses the checkout of a new item once scope is locked, and writes nothing', async () => {
       await lockChangeOrderScope()
 
       const latecomer = await createReleasedPart()
       await expect(
-        CheckoutService.ensureRevisionWorkingCopy(
-          latecomer,
-          changeOrderBranchId,
+        CheckoutService.checkout(
+          { itemMasterId: latecomer.masterId, branchId: changeOrderBranchId },
           user.id,
         ),
       ).rejects.toThrow(ValidationError)
@@ -552,20 +541,22 @@ describe('CheckoutService', () => {
       ).toBe(false)
     })
 
-    it('still mints the working copy during review for an item already in scope', async () => {
+    it('gives a checkout taken before it made a copy one when its holder asks again, during review too', async () => {
       const part = await createReleasedPart()
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: changeOrderBranchId },
+      await checkOutShared(changeOrderBranchId, part, user.id)
+      await ChangeOrderService.registerBranchChange(
+        changeOrderBranchId,
+        part.masterId,
+        part.id,
         user.id,
       )
 
       await lockChangeOrderScope()
 
       // Scope locking freezes WHAT the change order covers, not the detail
-      // work on it — same rule the lazy mint in saveChanges follows.
-      await CheckoutService.ensureRevisionWorkingCopy(
-        part,
-        changeOrderBranchId,
+      // work on it — same rule the first save of such a checkout follows.
+      await CheckoutService.checkout(
+        { itemMasterId: part.masterId, branchId: changeOrderBranchId },
         user.id,
       )
 
@@ -582,7 +573,7 @@ describe('CheckoutService', () => {
       )
       expect(row.changeType).toBe('modified')
       expect(row.currentItemId).not.toBe(part.id)
-      expect(row.checkedOutBy).toBe(user.id) // lock preserved through upsert
+      expect(row.checkedOutBy).toBe(user.id) // the lock was kept
 
       const affected = await ChangeOrderService.getAffectedItems(changeOrderId)
       expect(
@@ -819,6 +810,96 @@ describe('CheckoutService', () => {
       )
 
       expect(second.item.name).toBe('Second edit')
+    })
+
+    describe('on main', () => {
+      async function draftOpenOnMain() {
+        const draft = await ItemService.create(
+          'Part',
+          {
+            itemNumber: `PN-${uniquePrefix}-ON-MAIN`,
+            revision: '-',
+            name: 'Draft Part',
+            designId,
+          } as any,
+          user.id,
+        )
+        const { id, masterId } = draft as { id: string; masterId: string }
+        const save = (name: string) =>
+          CheckoutService.saveChanges(
+            {
+              branchId: mainBranchId,
+              itemId: id,
+              changes: { name },
+              commitMessage: name,
+            },
+            user.id,
+          )
+        const open = () =>
+          CheckoutService.checkout(
+            { itemMasterId: masterId, branchId: mainBranchId },
+            user.id,
+          )
+        await open()
+        return { id, masterId, save, open }
+      }
+      const versionsOf = (masterId: string) =>
+        testDb.db
+          .select({
+            id: items.id,
+            name: items.name,
+            revision: items.revision,
+            isDeleted: items.isDeleted,
+          })
+          .from(items)
+          .where(eq(items.masterId, masterId))
+
+      it('changes the draft itself, as often as it is saved', async () => {
+        const { id, masterId, save, open } = await draftOpenOnMain()
+
+        const { commit } = await save('First edit')
+        await save('Second edit')
+        // ... and under a new checkout, as somebody coming back to it does
+        await CheckoutService.checkin(masterId, mainBranchId, user.id)
+        await open()
+        await save('Third edit')
+
+        expect(commit.branchId).toBe(mainBranchId)
+        expect(await versionsOf(masterId)).toEqual([
+          { id, name: 'Third edit', revision: '-', isDeleted: false },
+        ])
+      })
+
+      it('is refused once a release protects the item, whenever it was checked out', async () => {
+        const { id, masterId, save } = await draftOpenOnMain()
+        await save('Edited on main')
+        await ChangeOrderService.addAffectedItem(
+          changeOrderId,
+          { affectedItemId: id, changeAction: 'release' },
+          user.id,
+        )
+        await ChangeOrderMergeService.merge(changeOrderId, user.id)
+        const released = await versionsOf(masterId)
+        expect(released.map(({ revision }) => revision)).toContain('A')
+
+        await expect(save('Past the approval')).rejects.toThrow(
+          BranchProtectionError,
+        )
+
+        expect(await versionsOf(masterId)).toEqual(released)
+      })
+
+      it('of an earlier version stays when a later checkout is cancelled', async () => {
+        const { id, masterId, open } = await draftOpenOnMain()
+        await CheckoutService.cancelCheckout(masterId, mainBranchId, user.id)
+        const saved = await saveBesideDraft(id, undefined, user.id)
+
+        await open()
+        await CheckoutService.cancelCheckout(masterId, mainBranchId, user.id)
+
+        const held = await mainVersions(designId, [masterId])
+        expect(held.get(masterId)?.id).toBe(saved)
+      })
     })
 
     it('keeps working copies of the same item on separate branches apart', async () => {
@@ -1760,13 +1841,7 @@ describe('CheckoutService', () => {
     it('createRevisionWorkingCopy repoints an existing checkout row and keeps the lock', async () => {
       const part = await createReleasedPart()
 
-      // Plain checkout first: row points at the shared released version
-      const plain = await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: changeOrderBranchId },
-        user.id,
-      )
-      expect(plain.currentItemId).toBe(part.id)
-      expect(plain.changeType).toBeNull()
+      await checkOutShared(changeOrderBranchId, part, user.id)
 
       const { workingCopy } =
         await ChangeOrderService.createRevisionWorkingCopy(
@@ -1954,11 +2029,7 @@ describe('CheckoutService', () => {
 
     it('field updates on a checked-out shared row route through the working copy', async () => {
       const part = await createReleasedPart({ name: 'Shared Base' })
-
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: changeOrderBranchId },
-        user.id,
-      )
+      await checkOutShared(changeOrderBranchId, part, user.id)
 
       // Legacy path: PUT /parts/:id style update against the released row id.
       // The update must land on a new working copy, never the released row.
@@ -2120,12 +2191,7 @@ describe('CheckoutService', () => {
         changeType: 'added',
       })
 
-      // Checkout onto the ECO branch: the branch row still points at the
-      // shared Frozen version (changeType null) until a working copy exists
-      await CheckoutService.checkout(
-        { itemMasterId: doc.masterId, branchId: changeOrderBranchId },
-        user.id,
-      )
+      await checkOutShared(changeOrderBranchId, doc, user.id)
 
       // Structural edits cannot reroute through saveChanges, so they must be
       // rejected — under the literal-list check this slipped through, because

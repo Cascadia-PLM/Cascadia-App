@@ -5107,6 +5107,7 @@
         ]
       },
       "post": {
+        "description": "Also links the designs that hold usage copies of an item that is not a first release, as far as the caller and the creator of the change order may open them. `hasRestricted` says that others were left out.",
         "operationId": "postApiV1ChangeOrdersByIdAffectedItems",
         "parameters": [
           {
@@ -6524,8 +6525,7 @@
                         }
                       },
                       "required": [
-                        "itemId",
-                        "resolution"
+                        "itemId"
                       ],
                       "type": "object"
                     },
@@ -11777,6 +11777,18 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "branchId": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "itemId": {
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
@@ -11833,6 +11845,10 @@
                   "branchId": {
                     "format": "uuid",
                     "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  },
+                  "changeDescription": {
+                    "maxLength": 10000,
                     "type": "string"
                   },
                   "itemId": {
@@ -20265,6 +20281,17 @@
             "required": false,
             "schema": {
               "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "branchId",
+            "required": false,
+            "schema": {
+              "description": "The branch the items are picked for: the search then lists the unreleased items of its change order or workspace as well. Without it only items on main are listed.",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
           }
@@ -34532,6 +34559,16 @@
               "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "branch",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -39894,6 +39931,7 @@
     },
     "/api/v1/work-orders/{id}/instructions/populate": {
       "post": {
+        "description": "Instructions the caller cannot open are left out. `hasRestricted` says that some are still missing, never how many or which.",
         "operationId": "postApiV1WorkOrdersByIdInstructionsPopulate",
         "parameters": [
           {

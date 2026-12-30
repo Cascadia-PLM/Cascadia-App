@@ -22,14 +22,14 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { and, eq } from 'drizzle-orm'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import { DERIVES_FROM_RELATIONSHIP } from '@/requirements/relationships'
-import { BranchProtectionError, ValidationError } from '@/errors'
+import { BranchProtectionError, ConflictError, ValidationError } from '@/errors'
 import { BranchService } from '@/services/BranchService'
-import { CheckoutService } from '@/services/CheckoutService'
 import { DesignService } from '@/services/DesignService'
 import { RequirementService } from '@/services/RequirementService'
 import { VerificationService } from '@/services/VerificationService'
@@ -37,6 +37,7 @@ import { ItemRelationshipService } from '@/items/services/ItemRelationshipServic
 import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { ItemService } from '@/items/services/ItemService'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { seedStandardPartLifecycle } from '@/__tests__/fixtures/lifecycles'
 import {
@@ -354,12 +355,10 @@ describe('ItemRelationshipService — the trace catalog', () => {
           branch.id,
           user.id,
         )
-      // Checked out but never saved: the branch tracks the part, and the row
-      // it shows for it is still the released one.
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      // Checked out before a checkout gave the branch a row of its own, and
+      // never saved: the branch tracks the part, and the row it shows for it
+      // is still the released one.
+      await checkOutShared(branch.id, part, user.id)
 
       expect(
         (await RequirementService.getSatisfyingItems(requirementCopy.id)).map(
@@ -408,6 +407,40 @@ describe('ItemRelationshipService — the trace catalog', () => {
       await expect(
         ItemRelationshipService.suspectStatesFor([edges[0]!.id]),
       ).resolves.toBeInstanceOf(Map)
+    })
+
+    it('adds no edge once the branch it derived on is closed off', async () => {
+      const parent = await create('Requirement', 'parent')
+      const branch = await BranchService.createWorkspaceBranch(
+        designId,
+        user.id,
+        `ws-${uniquePrefix}`,
+      )
+      const createOnBranch = ItemService.createOnBranch.bind(ItemService)
+      let childId: string | undefined
+      const creating = vi
+        .spyOn(ItemService, 'createOnBranch')
+        .mockImplementation(async (...args) => {
+          const created = await createOnBranch(...args)
+          childId = created.item.id
+          await BranchService.lockBranch(branch.id)
+          return created
+        })
+
+      try {
+        await expect(
+          RequirementService.deriveRequirement(
+            parent.id,
+            { name: 'Branch child' },
+            user.id,
+            { branchId: branch.id },
+          ),
+        ).rejects.toBeInstanceOf(ConflictError)
+      } finally {
+        creating.mockRestore()
+      }
+
+      expect(await edgesOfType(DERIVES_FROM_RELATIONSHIP, childId!)).toEqual([])
     })
   })
 })

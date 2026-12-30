@@ -18,7 +18,11 @@ import { DesignSessionFileService } from '@/design-engine/session-files'
 import { StorageFactory } from '@/vault/storage'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { NotFoundError, PermissionDeniedError, ValidationError } from '@/errors'
-import { requireSessionAccess } from '@/auth/session-access'
+import { requireAuth, requireKeyScope, requirePermission } from '@/auth/server'
+import {
+  requireSessionAccess,
+  requireSessionDesign,
+} from '@/auth/session-access'
 import { acquireStreamSlot, releaseStreamSlot } from '@/ai/stream-limits'
 import { applyArtifactsPatch } from '@/design-engine/artifacts-patch'
 import {
@@ -384,32 +388,51 @@ app.get(
   ),
 )
 
+/**
+ * What an API key needs to start or steer a session.
+ *
+ * A session belongs to its user and writes nothing into PLM before it is
+ * materialized, so these routes ask a person only whether they are in the
+ * program, and whether the session is theirs. Neither is anything a key's
+ * scope says, so a key drawn to read only could start sessions and run the
+ * engine: the program's AI budget, and jobs on the workers. A key is asked
+ * what the assistant's own tool for starting a session asks,
+ * `parts:create`. A session, and a key with no scope, carry everything.
+ */
+function requireKeyScopeToDesign(request: Request): Promise<void> {
+  return requireKeyScope(request, 'parts', 'create')
+}
+
 // POST /api/design-engine/sessions
 app.post(
   '/sessions',
   adapt(
-    apiHandler({ body: createSessionSchema }, async ({ body, user }) => {
-      // Validate program membership before creating session
-      const canAccess = await AccessControlService.canAccessProgram(
-        user.id,
-        body.programId,
-      )
-      if (!canAccess) {
-        throw new PermissionDeniedError('program', 'access')
-      }
+    apiHandler(
+      { body: createSessionSchema },
+      async ({ body, request, user }) => {
+        await requireKeyScopeToDesign(request)
+        // Validate program membership before creating session
+        const canAccess = await AccessControlService.canAccessProgram(
+          user.id,
+          body.programId,
+        )
+        if (!canAccess) {
+          throw new PermissionDeniedError('program', 'access')
+        }
 
-      const session = await DesignSessionService.create(user.id, body)
+        const session = await DesignSessionService.create(user.id, body)
 
-      return created({
-        session: {
-          id: session.id,
-          title: session.title,
-          stage: session.stage,
-          status: session.status,
-          workspaceUrl: `/designs/collaborative/${session.id}`,
-        },
-      })
-    }),
+        return created({
+          session: {
+            id: session.id,
+            title: session.title,
+            stage: session.stage,
+            status: session.status,
+            workspaceUrl: `/designs/collaborative/${session.id}`,
+          },
+        })
+      },
+    ),
   ),
 )
 
@@ -438,7 +461,8 @@ app.patch(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof sessionPatchSchema>>(
       { body: sessionPatchSchema },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
+        await requireKeyScopeToDesign(request)
         if (!params.id) throw new ValidationError('Session id is required')
         const session = await DesignSessionService.getById(params.id)
 
@@ -513,7 +537,8 @@ app.post(
   adapt(
     apiHandler<{ id: string }, z.infer<typeof forkSessionSchema> | undefined>(
       { body: forkSessionSchema.optional() },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
+        await requireKeyScopeToDesign(request)
         if (!params.id) throw new ValidationError('Session id is required')
         const session = await DesignSessionService.getById(params.id)
 
@@ -558,7 +583,8 @@ app.post(
             'Creates a new session that begins with the requirements, BOM and geometry of a materialized session and one sentence saying what is different. It re-enters at requirements; parts the change leaves alone are shared with the source design.',
         },
       },
-      async ({ params, body, user }) => {
+      async ({ params, body, request, user }) => {
+        await requireKeyScopeToDesign(request)
         if (!params.id) throw new ValidationError('Session id is required')
         const session = await DesignSessionService.getById(params.id)
         if (!session) {
@@ -734,6 +760,8 @@ app.get(
         throw new ValidationError('No BOM to materialize')
       }
 
+      // The preview names the target design
+      await requireSessionDesign(user.id, session)
       const preview = await MaterializationService.preview(session)
       return { preview }
     }),
@@ -744,7 +772,7 @@ app.get(
 app.post(
   '/sessions/:id/materialize',
   adapt(
-    apiHandler({}, async ({ params, user }) => {
+    apiHandler({}, async ({ params, request, user }) => {
       if (!params.id) throw new ValidationError('Session id is required')
       const session = await DesignSessionService.getById(params.id)
 
@@ -775,7 +803,11 @@ app.post(
         )
       }
 
-      const result = await MaterializationService.execute(session, user.id)
+      const { scope } = await requireAuth(request)
+      const result = await MaterializationService.execute(session, {
+        userId: user.id,
+        keyScope: scope,
+      })
       return { result }
     }),
   ),
@@ -788,6 +820,7 @@ app.post(
     apiHandler<{ id: string }, z.infer<typeof streamActionSchema>>(
       { body: streamActionSchema },
       async ({ params, request, body, user }) => {
+        await requireKeyScopeToDesign(request)
         if (!params.id) throw new ValidationError('Session id is required')
         const session = await DesignSessionService.getById(params.id)
 
@@ -796,6 +829,17 @@ app.post(
         }
 
         await requireSessionAccess(user.id, session, 'write')
+        // Once materialized, what a session generates goes onto its items.
+        await requireSessionDesign(user.id, {
+          programId: session.programId,
+          designId: session.materializedDesignId,
+        })
+        // …so it is an edit of those parts, and takes what editing them by
+        // hand takes — of the person's role, and of a key's scope. Generating
+        // CAD for a part from its own page asks the same (`parts-cad.ts`).
+        if (session.artifacts?.materializationResult) {
+          await requirePermission(request, 'parts', 'update')
+        }
 
         const parsed = { data: body }
         const { action } = body

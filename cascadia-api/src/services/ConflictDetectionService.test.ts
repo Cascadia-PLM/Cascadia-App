@@ -30,6 +30,7 @@ import { ConflictDetectionService } from './ConflictDetectionService'
 import { RevisionService } from './RevisionService'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
+import { checkOutShared } from '@/__tests__/fixtures/shared-checkout'
 import { insertTestUser } from '@/__tests__/fixtures/users'
 import { takeFirst } from '@/db/take-first'
 import {
@@ -136,6 +137,43 @@ describe('ConflictDetectionService', () => {
       } as any,
       user.id,
     )
+  }
+
+  // Helper to make a version the one main holds, as a release does. Only
+  // main's current version can be rebased onto or pulled
+  async function trackOnMain<T extends { id?: string; masterId?: string }>(
+    version: T,
+  ): Promise<T> {
+    await testDb.db
+      .insert(branchItems)
+      .values({
+        branchId: mainBranchId,
+        itemMasterId: version.masterId!,
+        currentItemId: version.id!,
+      })
+      .onConflictDoUpdate({
+        target: [branchItems.branchId, branchItems.itemMasterId],
+        set: { currentItemId: version.id! },
+      })
+    return version
+  }
+
+  // Helper to release a next version of a part. Inserted, because
+  // `ItemService.create` always starts a lineage of its own
+  async function newVersionOnMain(
+    part: { id?: string; masterId?: string },
+    name: string,
+  ) {
+    const previous = takeFirst(
+      await testDb.db.select().from(items).where(eq(items.id, part.id!)),
+    )
+    const version = takeFirst(
+      await testDb.db
+        .insert(items)
+        .values({ ...previous, id: undefined, revision: 'B', name })
+        .returning(),
+    )
+    return trackOnMain(version)
   }
 
   describe('detectFieldConflicts', () => {
@@ -479,10 +517,7 @@ describe('ConflictDetectionService', () => {
           changeOrder.id,
           user.id,
         )
-      await CheckoutService.checkout(
-        { itemMasterId: parent.masterId, branchId: changeOrderBranch.id },
-        user.id,
-      )
+      await checkOutShared(changeOrderBranch.id, parent, user.id)
       await CheckoutService.checkin(
         parent.masterId,
         changeOrderBranch.id,
@@ -863,6 +898,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Attempt rebase
       const result = await ConflictDetectionService.rebaseItem(
@@ -938,6 +974,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1024,6 +1061,16 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
+
+      // As every step that mints a version does, this one carries the lines
+      await testDb.db.insert(itemRelationships).values({
+        sourceId: newBaseItem.id,
+        targetId: child.id,
+        relationshipType: 'BOM',
+        quantity: '4',
+        createdBy: user.id,
+      })
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1100,6 +1147,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Provide resolution
       const result = await ConflictDetectionService.rebaseItem(
@@ -1172,6 +1220,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       const result = await ConflictDetectionService.rebaseItem(
         branchItem.id,
@@ -1264,6 +1313,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // Rebase with resolution provided
       const result = await ConflictDetectionService.rebaseItem(
@@ -2018,18 +2068,7 @@ describe('ConflictDetectionService', () => {
       )
 
       // Create a version on main that this new item could rebase to
-      const newBaseItem = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: newPart.masterId, // Same master
-          itemNumber: newPartNumber,
-          revision: 'B',
-          name: 'Base Version',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBaseItem = await newVersionOnMain(newPart, 'Base Version')
 
       // Attempt rebase from no base to new base
       const result = await ConflictDetectionService.rebaseItem(
@@ -2125,6 +2164,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      await trackOnMain(newBaseItem)
 
       // First attempt without resolutions - should detect name conflict
       const conflictResult = await ConflictDetectionService.rebaseItem(
@@ -2175,18 +2215,7 @@ describe('ConflictDetectionService', () => {
       }
 
       // Create conflicting new base using ItemService
-      const newBase = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: part.masterId,
-          itemNumber: part.itemNumber,
-          revision: 'B',
-          name: 'Different Name',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBase = await newVersionOnMain(part, 'Different Name')
 
       // Attempt with empty resolutions - should succeed, keeping newBase values for conflicts
       const result = await ConflictDetectionService.rebaseItem(
@@ -2210,10 +2239,7 @@ describe('ConflictDetectionService', () => {
         changeOrder.id,
         user.id,
       )
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      await checkOutShared(branch.id, part, user.id)
       await CheckoutService.checkin(part.masterId, branch.id, user.id)
 
       // Get branch item before rebase
@@ -2227,18 +2253,7 @@ describe('ConflictDetectionService', () => {
       const originalCurrentId = branchItemBefore.currentItemId
 
       // Create new base version
-      const newBase = await ItemService.create(
-        'Part',
-        {
-          designId,
-          masterId: part.masterId,
-          itemNumber: part.itemNumber,
-          revision: 'B',
-          name: 'New Base',
-          state: 'Draft',
-        } as any,
-        user.id,
-      )
+      const newBase = await newVersionOnMain(part, 'New Base')
 
       // Rebase
       const result = await ConflictDetectionService.rebaseItem(
@@ -2306,7 +2321,7 @@ describe('ConflictDetectionService', () => {
       name: string,
       revision = 'B',
     ) {
-      return takeFirst(
+      const version = takeFirst(
         await testDb.db
           .insert(items)
           .values({
@@ -2323,6 +2338,7 @@ describe('ConflictDetectionService', () => {
           })
           .returning(),
       )
+      return trackOnMain(version)
     }
 
     /** Every row of this master carrying this branch's working revision. */
@@ -2514,7 +2530,7 @@ describe('ConflictDetectionService', () => {
       )
     })
 
-    it('still mints a working copy for the plain-checkout shape', async () => {
+    it('still mints a working copy where the branch shares main’s row', async () => {
       // The other shape: currentItemId is the shared released row, which
       // belongs to main and must not be written in place.
       const part = await createPartOnMain('Checkout Shape Part')
@@ -2524,10 +2540,7 @@ describe('ConflictDetectionService', () => {
         changeOrder.id,
         user.id,
       )
-      await CheckoutService.checkout(
-        { itemMasterId: part.masterId, branchId: branch.id },
-        user.id,
-      )
+      await checkOutShared(branch.id, part, user.id)
       await CheckoutService.checkin(part.masterId, branch.id, user.id)
 
       const branchItem = takeFirst(

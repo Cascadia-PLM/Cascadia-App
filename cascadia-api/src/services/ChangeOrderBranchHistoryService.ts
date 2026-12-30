@@ -482,20 +482,30 @@ export class ChangeOrderBranchHistoryService {
    *
    * A graph shows one design at a time — `designId` picks it, defaulting to the
    * first affected design — but every affected design is listed so the caller
-   * can offer the switch.
+   * can offer the switch. `mayShow` leaves out those a reader may not open.
    */
   static async getGraph(
     changeOrderId: string,
-    options: { designId?: string | null; limit?: number } = {},
+    options: {
+      designId?: string | null
+      limit?: number
+      mayShow?: (designId: string) => boolean
+    } = {},
   ): Promise<ChangeOrderBranchGraph> {
-    const { designId: selectedDesignId, limit = 50 } = options
+    const {
+      designId: selectedDesignId,
+      limit = 50,
+      mayShow = () => true,
+    } = options
 
     const changeOrder = await ItemService.findById(changeOrderId)
     if (!changeOrder) {
       throw new NotFoundError('Change order', changeOrderId)
     }
 
-    const affectedDesigns = await this.getAffectedDesigns(changeOrderId)
+    const affectedDesigns = (
+      await this.getAffectedDesigns(changeOrderId)
+    ).filter(({ designId }) => mayShow(designId))
 
     const empty = {
       ecoNumber: changeOrder.itemNumber,

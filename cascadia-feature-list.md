@@ -97,7 +97,7 @@ Personal sandbox branches for exploratory work that has not yet earned a change 
 
 | Feature                 | Status | Notes                                                                |
 | ----------------------- | ------ | -------------------------------------------------------------------- |
-| Create workspace        | ✅     | Per-user branch on any design the user can access                    |
+| Create workspace        | ✅     | Per-user branch on any design the user may change                    |
 | Workspace item edits    | ✅     | Same checkout/edit flow as a change-order branch, isolated from main |
 | Convert to change order | ✅     | Promote the workspace into a new change order                        |
 | Merge into change order | ✅     | Fold workspace changes into an existing change order                 |

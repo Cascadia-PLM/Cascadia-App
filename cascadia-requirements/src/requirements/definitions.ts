@@ -226,7 +226,6 @@ export function defineRequirements(): void {
         parentItemNumber: row.parentItemNumber,
         attributes: row.attributes,
       })),
-      bypassBranchProtection: context.designPhase === 'pre-release',
       importAsReleased: context.importAsReleased,
     }),
   })

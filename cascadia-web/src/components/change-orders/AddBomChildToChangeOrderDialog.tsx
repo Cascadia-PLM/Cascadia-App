@@ -48,6 +48,8 @@ interface AddBomChildToChangeOrderDialogProps {
   parentItemNumber: string
   currentDesignId: string
   currentDesignCode: string
+  /** The change order's branch in that design, once it has one. */
+  branchId?: string | null
   onSuccess: () => void
 }
 
@@ -59,6 +61,7 @@ export function AddBomChildToChangeOrderDialog({
   parentItemNumber,
   currentDesignId,
   currentDesignCode,
+  branchId,
   onSuccess,
 }: AddBomChildToChangeOrderDialogProps) {
   const { handleError } = useErrorHandler()
@@ -78,6 +81,7 @@ export function AddBomChildToChangeOrderDialog({
         types: ['Part'],
         designScope,
         contextDesignId: currentDesignId,
+        branchId: branchId ?? undefined,
       },
       debouncedQuery.length >= 2,
     ),

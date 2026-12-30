@@ -49,6 +49,7 @@ import {
 } from 'vitest'
 import { LIFECYCLE_IDS } from '@cascadia/commons/items/lifecycle-ids'
 import {
+  createChangeOrderHandler,
   createItemHandler,
   createRelationshipHandler,
   transitionItemStateHandler,
@@ -74,11 +75,18 @@ import {
   seedSystemUser,
 } from '@/__tests__/fixtures/lifecycles'
 import { ItemService } from '@/items/services/ItemService'
+import { ChangeOrderService } from '@/items/services/ChangeOrderService'
 import { DesignService } from '@/services/DesignService'
 import { ProgramService } from '@/services/ProgramService'
 import { permissionService } from '@/auth/permission-service'
 import { branchItems, branches } from '@/db/schema/versioning'
-import { changeOrderDesigns, itemRelationships, items } from '@/db/schema/items'
+import {
+  changeOrderAffectedItems,
+  changeOrderDesigns,
+  itemRelationships,
+  items,
+} from '@/db/schema/items'
+import { takeFirst } from '@/db/take-first'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
@@ -338,6 +346,210 @@ describe('AI write tools — program isolation', () => {
 
     expect(await itemsInDesign()).toBe(itemsBefore)
     expect(await edgesFromAssembly()).toBe(edgesBefore)
+  })
+
+  // A change order takes an item onto a branch, so a tool that routes an edit
+  // or an affected item through one answers to both boundaries: the caller has
+  // to be able to open the item, and the change order.
+  describe('through a change order', () => {
+    /** Released in the member's design. */
+    let memberPart: { id: string; masterId: string }
+    /** Released in the outsider's design. */
+    let outsiderPart: { id: string; masterId: string }
+    let outsiderDesignId: string
+    let memberChangeOrderId: string
+    let outsiderChangeOrderId: string
+
+    beforeEach(async () => {
+      const releasedPart = async (inDesign: string, user: TestUser) => {
+        const part = await ItemService.create<Part>(
+          'Part',
+          {
+            itemType: 'Part',
+            designId: inDesign,
+            revision: 'A',
+            name: 'Released Bracket',
+            partType: 'Manufacture',
+          },
+          user.id,
+          { bypassBranchProtection: true, importAsReleased: true },
+        )
+        return { id: part.id!, masterId: part.masterId! }
+      }
+      const changeOrder = async (inDesign: string, user: TestUser) => {
+        const eco = await ChangeOrderService.create(
+          { changeType: 'ECO', name: 'AI Write ECO' },
+          [inDesign],
+          user.id,
+        )
+        return eco.id!
+      }
+
+      const program = await ProgramService.create(
+        {
+          name: 'AI Write Outsider Design Program',
+          code: `AIWP-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
+        },
+        outsider.id,
+      )
+      const outsiderDesign = await DesignService.create(
+        {
+          programId: program.id,
+          name: 'AI Write Outsider Design',
+          code: `AIWX-${Date.now()}-${randomUUID().slice(0, 4).toUpperCase()}`,
+          designType: 'Engineering',
+        },
+        outsider.id,
+      )
+      outsiderDesignId = outsiderDesign.id
+      memberPart = await releasedPart(designId, member)
+      outsiderPart = await releasedPart(outsiderDesignId, outsider)
+      memberChangeOrderId = await changeOrder(designId, member)
+      outsiderChangeOrderId = await changeOrder(outsiderDesignId, outsider)
+    })
+
+    /** Both steps of a tool call, as far as it lets the caller go. */
+    async function call<T extends object>(
+      handler: (input: T, context: ToolContext) => Promise<unknown>,
+      input: T,
+    ): Promise<WriteEnvelope> {
+      const preview = (await handler(input, ctx(outsider))) as WriteEnvelope
+      if (!preview.confirmationToken) return preview
+      return (await handler(
+        { ...input, confirmationToken: preview.confirmationToken },
+        ctx(outsider),
+      )) as WriteEnvelope
+    }
+
+    /** The versions of an item, the branches tracking it, the scopes listing it. */
+    const footprint = async (masterId: string) => ({
+      versions: await testDb.db
+        .select()
+        .from(items)
+        .where(eq(items.masterId, masterId)),
+      tracking: await testDb.db
+        .select()
+        .from(branchItems)
+        .where(eq(branchItems.itemMasterId, masterId)),
+      scope: await testDb.db
+        .select()
+        .from(changeOrderAffectedItems)
+        .where(eq(changeOrderAffectedItems.affectedItemMasterId, masterId)),
+    })
+
+    const branchesOfDesign = () =>
+      testDb.db.select().from(branches).where(eq(branches.designId, designId))
+
+    it('update_item writes nothing for an item the caller may not open', async () => {
+      const before = await footprint(memberPart.masterId)
+      const branchesBefore = await branchesOfDesign()
+
+      const response = await call(updateItemHandler, {
+        itemId: memberPart.id,
+        name: 'Renamed',
+        changeOrderId: outsiderChangeOrderId,
+      })
+
+      expect(response.success).toBe(false)
+      expect(await footprint(memberPart.masterId)).toEqual(before)
+      expect(await branchesOfDesign()).toEqual(branchesBefore)
+    })
+
+    it('create_change_order writes nothing for an affected item the caller may not open', async () => {
+      const before = await footprint(memberPart.masterId)
+      const branchesBefore = await branchesOfDesign()
+
+      // Refused whole or created without the item: either way, the item and
+      // its design are as they were.
+      await call(createChangeOrderHandler, {
+        name: 'Reaches too far',
+        changeType: 'ECO',
+        designIds: [outsiderDesignId],
+        affectedItemIds: [memberPart.id],
+      })
+
+      expect(await footprint(memberPart.masterId)).toEqual(before)
+      expect(await branchesOfDesign()).toEqual(branchesBefore)
+    })
+
+    it('create_change_order is refused whole for a design the caller may not open', async () => {
+      const branchesBefore = await branchesOfDesign()
+
+      const response = await call(createChangeOrderHandler, {
+        name: 'Reaches too far',
+        changeType: 'ECO',
+        designIds: [outsiderDesignId, designCode],
+      })
+
+      expect.soft(response.success).toBe(false)
+      expect(await branchesOfDesign()).toEqual(branchesBefore)
+    })
+
+    it('update_item describes no item the caller may not open, in a preview or a suggestion', async () => {
+      const { itemNumber } = takeFirst(
+        await testDb.db
+          .select({ itemNumber: items.itemNumber })
+          .from(items)
+          .where(eq(items.id, memberPart.id)),
+      )
+
+      for (const changeOrderId of [undefined, outsiderChangeOrderId]) {
+        const answer = (await updateItemHandler(
+          { itemId: memberPart.id, name: 'Renamed', changeOrderId },
+          ctx(outsider),
+        )) as WriteEnvelope
+
+        expect.soft(answer.success).toBe(false)
+        expect(answer.confirmationToken).toBeUndefined()
+        expect(JSON.stringify(answer)).not.toContain(itemNumber)
+        expect(JSON.stringify(answer)).not.toContain('Released Bracket')
+      }
+    })
+
+    it('update_item writes nothing to a change order the caller may not open', async () => {
+      const contents = async () => ({
+        links: await testDb.db
+          .select()
+          .from(changeOrderDesigns)
+          .where(eq(changeOrderDesigns.changeOrderId, memberChangeOrderId)),
+        scope: await testDb.db
+          .select()
+          .from(changeOrderAffectedItems)
+          .where(
+            eq(changeOrderAffectedItems.changeOrderId, memberChangeOrderId),
+          ),
+      })
+      const before = await contents()
+
+      const response = await call(updateItemHandler, {
+        itemId: outsiderPart.id,
+        name: 'Renamed',
+        changeOrderId: memberChangeOrderId,
+      })
+
+      expect.soft(response.success).toBe(false)
+      expect(await contents()).toEqual(before)
+    })
+
+    it('keeps serving update_item through a change order the caller may open', async () => {
+      const response = await call(updateItemHandler, {
+        itemId: outsiderPart.id,
+        name: 'Renamed',
+        changeOrderId: outsiderChangeOrderId,
+      })
+
+      expect(response.success).toBe(true)
+      // On the change order's working copy; the released row is main's.
+      const { versions } = await footprint(outsiderPart.masterId)
+      expect(
+        versions
+          .map(({ name, isCurrent }) => ({ name, isCurrent }))
+          .sort((a, b) => Number(b.isCurrent) - Number(a.isCurrent)),
+      ).toEqual([
+        { name: 'Released Bracket', isCurrent: true },
+        { name: 'Renamed', isCurrent: false },
+      ])
+    })
   })
 })
 

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import type { SessionService } from './SessionService'
+import type { ToolContext } from './tools/permission-wrapper'
 import { AccessControlService } from '@/auth/AccessControlService'
 import { requireDesignAccess } from '@/auth/access'
 import { PermissionDeniedError } from '@/errors'
@@ -108,4 +109,33 @@ export async function resolveChatScope(
   }
 
   return { sessionId: null, programId, designId }
+}
+
+/**
+ * The context a chat turn's tools run in.
+ *
+ * `keyScope` is the part that is easy to leave out, and was: the chat route
+ * accepts an API key like any other, and built this without the key's scope,
+ * so every tool ran with all its owner's role permissions — a key drawn to
+ * read documents could search parts, and preview and confirm a write. The
+ * tools already narrow themselves to a scope they are given, as they do over
+ * MCP; a session carries none, and is unaffected.
+ */
+export function chatToolContext(turn: {
+  userId: string
+  /** The scope of the API key that made the request; null for a session. */
+  keyScope: Record<string, Array<string>> | null
+  session: { id: string; programId: string | null; designId: string | null }
+  mode: 'chat' | 'search'
+}): ToolContext {
+  return {
+    userId: turn.userId,
+    keyScope: turn.keyScope,
+    sessionId: turn.session.id,
+    programId: turn.session.programId || undefined,
+    designId: turn.session.designId || undefined,
+    // A panel is rendering this session's results: tools may store
+    // dialogs for it (see `@/ai/dialogs`).
+    surface: turn.mode,
+  }
 }

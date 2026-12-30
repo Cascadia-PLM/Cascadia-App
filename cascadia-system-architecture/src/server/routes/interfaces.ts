@@ -6,6 +6,7 @@ import { tagged } from '@/server/adapter'
 import { ItemService } from '@/items/services/ItemService'
 import { NotFoundError } from '@/errors'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { interfaceUpdateSchema } from '@/system-architecture/api-schemas'
@@ -48,6 +49,7 @@ app.put(
         ignoreKeys: () => itemReadEchoFields('Interface'),
       },
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         // The schema permits `null` where the column is nullable, which the
         // interface spells as an absent optional; the type handler reads null
         // as "clear the column".

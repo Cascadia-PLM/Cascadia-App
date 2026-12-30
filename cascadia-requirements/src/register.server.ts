@@ -11,6 +11,8 @@ import testCases from '@/server/routes/test-cases'
 import testPlans from '@/server/routes/test-plans'
 import { registerRoutes } from '@/api/route-registry'
 import { registerItemUpdateSchema } from '@/api/schemas'
+import { requireItemsAccess } from '@/auth/access'
+import { registerItemBodyGate } from '@/auth/item-body-gates'
 import { registerDefaultLifecycle } from '@/items/default-lifecycles'
 import { JobTypeRegistry } from '@/jobs/registry'
 import { importRequirementsConfig } from '@/jobs/definitions/import-requirements'
@@ -28,6 +30,8 @@ import {
 import { REQUIREMENTS_LIFECYCLES } from '@/requirements/lifecycles'
 import { VERIFIED_BY_RELATIONSHIP } from '@/requirements/relationships'
 import { registerRelationshipEffect } from '@/items/relationship-effects'
+import { registerDraftFollower } from '@/services/first-release'
+import { followRequirementDrafts } from '@/services/requirements-first-release'
 import { registerRequirementsThread } from '@/services/thread-contributions'
 import { registerGraphPinnedSourceEdgeTypes } from '@/services/graph-contributions'
 import { rollupVerificationForMasters } from '@/services/verification-rollup'
@@ -54,6 +58,13 @@ export function registerRequirementsData(): void {
   registerItemUpdateSchema('Requirement', requirementUpdateSchema)
   registerItemUpdateSchema('TestPlan', testPlanUpdateSchema)
   registerItemUpdateSchema('TestCase', testCaseUpdateSchema)
+  // What these items name: a requirement its parent, a test case its plan.
+  registerItemBodyGate('Requirement', {
+    names: { parentRequirementId: requireItemsAccess },
+  })
+  registerItemBodyGate('TestCase', {
+    names: { testPlanId: requireItemsAccess },
+  })
   for (const { lifecycle, link } of REQUIREMENTS_LIFECYCLES) {
     registerDefaultLifecycle(lifecycle, link)
   }
@@ -73,6 +84,9 @@ export function registerRequirementsData(): void {
       ...(change.sourceId ? { testCaseId: change.sourceId } : {}),
     })
   })
+  // A parent and a test run name an item by its row, which the item's first
+  // release can replace.
+  registerDraftFollower(followRequirementDrafts)
   // The thread lanes and impact rules: reads over data that is still there
   // when the module is off, where core's own visibility filter hides them.
   registerRequirementsThread()

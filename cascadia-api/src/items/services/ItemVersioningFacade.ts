@@ -5,7 +5,12 @@ import { ZodError } from 'zod'
 import { eq } from 'drizzle-orm'
 import { db } from '../../db'
 import { designs } from '../../db/schema'
-import { NotFoundError, ValidationError } from '../../errors'
+import {
+  AlreadyExistsError,
+  NotFoundError,
+  ValidationError,
+} from '../../errors'
+import { isUniqueViolation } from '../../errors/pg'
 import { VersionResolver } from '../../services/VersionResolver'
 import { disabledItemTypes } from '../../modules/enablement'
 import { CheckoutService } from '../../services/CheckoutService'
@@ -277,7 +282,18 @@ export class ItemVersioningFacade {
           },
         )
       },
-    )
+    ).catch((error: unknown) => {
+      // As `ItemService.create` answers on main: the number is given out in
+      // this design already, on this branch
+      if (isUniqueViolation(error, { table: 'items' })) {
+        throw new AlreadyExistsError(
+          `${type} number`,
+          validatedData.itemNumber!,
+          { operation: 'createOnBranch', resource: type, branchId },
+        )
+      }
+      throw error
+    })
 
     // Fetch complete item with type-specific data
     const completeItem = await ItemService.findById(result.item.id)

@@ -26,6 +26,8 @@ import { cn } from '@/utils'
 
 export interface BlockNodeData extends Record<string, unknown> {
   element: ArchitectureNode
+  /** The branch the diagram shows; undefined is main. */
+  branchId?: string
   isContainer: boolean
   ports: Array<PlacedPort>
   /** Lines can be drawn and ports edited; false at a tag or a commit. */
@@ -50,7 +52,7 @@ export const BlockNode = memo(function BlockNode({
   data,
   selected,
 }: NodeProps<BlockNodeType>) {
-  const { element, isContainer, ports, editable, onPortClick } = data
+  const { element, branchId, isContainer, ports, editable, onPortClick } = data
   return (
     <div
       className={cn(
@@ -67,6 +69,7 @@ export const BlockNode = memo(function BlockNode({
           <ItemLink
             itemType="SystemElement"
             itemId={element.itemId}
+            search={{ branch: branchId }}
             className="nodrag truncate font-mono text-xs font-medium text-accent-fg hover:underline"
           >
             {element.itemNumber}

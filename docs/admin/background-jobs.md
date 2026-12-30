@@ -162,7 +162,7 @@ In `multi`, the Node converter hands over only what is beyond it — a decomposi
 | Priority     | high                   |
 | Handler      | Node.js worker         |
 
-Clones an entire design including all items, branches, and relationships. Runs at high priority because the user is typically waiting for the result.
+Clones a design as its main branch shows it: the items, their relationships and their current files, not its branches or history. See [Clone Design](../features/programs-and-designs.md#clone-design). Runs at high priority because the user is typically waiting for the result. A job that is cancelled stops once the items are copied, and then removes them again.
 
 ### Imports and Batch Create
 

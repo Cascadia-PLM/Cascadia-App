@@ -16,17 +16,23 @@ import type { BaseItem } from '@cascadia/commons/items/types/base'
 // =============================================================================
 //
 // Each payload is the request body the route already validated and
-// authorized, plus the user it was authorized for. The route is the only
-// gate: the worker writes as `userId` and re-checks nothing, the same trust
-// `design.clone` places in its payload. Nesting the body under `request`
-// keeps it byte-for-byte what the caller sent, so no request key can ever
-// collide with the job's own.
+// authorized, plus the user it was authorized for and what else the route found
+// out about them. The route is the only gate: the worker writes as `userId`
+// and re-checks nothing, the same trust `design.clone` places in its payload.
+// Nesting the body under `request` keeps it byte-for-byte what the caller
+// sent, so no request key can ever collide with the job's own.
 
 export const userIdSchema = z.string().uuid()
 
 export const importPartsPayloadSchema = z.object({
   userId: userIdSchema,
   request: importPartsWithBomRequestSchema,
+  /**
+   * Whether the caller may change parts that are there already, as the route
+   * found it for the credential they came with. A job that does not say, as
+   * one queued by an earlier version, may not.
+   */
+  mayUpdateParts: z.boolean().optional(),
 })
 export type ImportPartsPayload = z.infer<typeof importPartsPayloadSchema>
 

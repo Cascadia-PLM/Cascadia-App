@@ -15,8 +15,10 @@ import {
   ValidationError,
 } from '../../errors'
 import { requireItemAccess } from '../../auth/access'
+import { holdContent } from '../../items/hold-content'
 import { VersionResolver } from '../../services/VersionResolver'
 import type { TransactionClient } from '../../db'
+import type { JudgedContent } from '../../items/hold-content'
 import type {
   CadFileStructure,
   CadFileStructureIssue,
@@ -191,6 +193,8 @@ export class FileStructureService {
     fileId: string
     snapshot: CadFileStructure
     userId: string
+    /** What the caller's edit gate judged; see `holdContent`. */
+    judged?: JudgedContent
   }): Promise<CadFileStructure> {
     const { fileId, snapshot, userId } = args
 
@@ -199,7 +203,13 @@ export class FileStructureService {
       throw new ValidationError('Invalid CAD structure snapshot', issues)
     }
 
+    // Settled before the transaction opens: the access rules read the database
+    // through services that take no transaction. A file row never moves to
+    // another item, so the answer holds for the rows read inside.
+    const readable = await this.readableReferenceItemIds(snapshot, userId)
+
     return db.transaction(async (tx) => {
+      await holdContent(tx, [args.judged])
       // Lock the file row: a concurrent check-in updates this same row when it
       // demotes the old version, so the latest/native checks and the upsert
       // are serialised against it. If this transaction wins, the snapshot
@@ -249,7 +259,7 @@ export class FileStructureService {
         tx,
         snapshot,
         file.branchId,
-        userId,
+        readable,
       )
       if (referenceIssues.length > 0) {
         throw new ValidationError(
@@ -497,18 +507,39 @@ export class FileStructureService {
     })
   }
 
+  /** The items behind a snapshot's explicit references that `userId` may read. */
+  private static async readableReferenceItemIds(
+    snapshot: CadFileStructure,
+    userId: string,
+  ): Promise<ReadonlySet<string>> {
+    const ids = [
+      ...new Set(
+        snapshot.references.flatMap((reference) => reference.fileId || []),
+      ),
+    ]
+    if (ids.length === 0) return new Set()
+    const rows = await db
+      .select({ itemId: vaultFiles.itemId })
+      .from(vaultFiles)
+      .where(inArray(vaultFiles.id, ids))
+    return readableItemIds(
+      userId,
+      rows.map((row) => row.itemId),
+    )
+  }
+
   /**
    * State the write path must check for every explicit reference `fileId`.
-   * The writer must be able to read the referenced file's item: one they may
-   * not read is `REFERENCE_FILE_NOT_FOUND`, checked before deletion and
-   * branch, so the codes cannot confirm that a file outside their reach
-   * exists.
+   * The writer must be able to read the referenced file's item — it must be
+   * among `readable`: one they may not read is `REFERENCE_FILE_NOT_FOUND`,
+   * checked before deletion and branch, so the codes cannot confirm that a
+   * file outside their reach exists.
    */
   private static async validateReferenceFileIds(
     tx: TransactionClient,
     snapshot: CadFileStructure,
     contextBranchId: string | null,
-    userId: string,
+    readable: ReadonlySet<string>,
   ): Promise<Array<CadFileStructureIssue>> {
     const entries = snapshot.references
       .map((reference, index) => ({ reference, index }))
@@ -529,10 +560,6 @@ export class FileStructureService {
       .from(vaultFiles)
       .leftJoin(branches, eq(branches.id, vaultFiles.branchId))
       .where(inArray(vaultFiles.id, ids))
-    const readable = await readableItemIds(
-      userId,
-      rows.map((row) => row.itemId),
-    )
     const byId = new Map(
       rows
         .filter((row) => readable.has(row.itemId))

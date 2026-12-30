@@ -81,7 +81,7 @@ export function WorkOrderTravelerSection({
   workOrderId,
   readOnly = false,
 }: WorkOrderTravelerSectionProps) {
-  const { handleError, showSuccess } = useErrorHandler()
+  const { handleError, showSuccess, showWarning } = useErrorHandler()
   const invalidate = useInvalidateResources()
   const [addOpen, setAddOpen] = useState(false)
   const [skipTarget, setSkipTarget] = useState<WorkOrderInstruction | null>(
@@ -112,11 +112,22 @@ export function WorkOrderTravelerSection({
   const handlePopulate = () =>
     act(async () => {
       const result = await apiFetch<{
-        data: { created: Array<WorkOrderInstruction>; skipped: number }
+        data: {
+          created: Array<WorkOrderInstruction>
+          skipped: number
+          hasRestricted: boolean
+        }
       }>(`/api/v1/work-orders/${workOrderId}/instructions/populate`, {
         method: 'POST',
       })
       const created = result.data.created.length
+      if (result.data.hasRestricted) {
+        showWarning(
+          'The traveler may be incomplete',
+          `${created} instruction${created === 1 ? '' : 's'} added. Some that are attached across this order's BOM lie in designs you cannot open and were left out.`,
+        )
+        return
+      }
       showSuccess(
         created > 0
           ? `${created} instruction${created === 1 ? '' : 's'} added`

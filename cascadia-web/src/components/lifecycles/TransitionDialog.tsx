@@ -4,6 +4,9 @@
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Check, Loader2 } from 'lucide-react'
+import { ReleaseFieldChanges } from './ReleaseFieldChanges'
+import { ReleaseLineChanges } from './ReleaseLineChanges'
+import { inReadingOrder } from './release-order'
 import { TraceImpactSummary } from './TraceImpactSummary'
 import type {
   AvailableTransition,
@@ -35,6 +38,16 @@ interface TransitionDialogProps {
   initialTransitionId?: string | null
   onConfirm: (toStateId: string, comments?: string) => Promise<void>
   isSubmitting?: boolean
+}
+
+/**
+ * What a release changes, or why it cannot happen, is what the reader is asked
+ * to confirm. On a laptop it starts below the edge of the part that scrolls,
+ * where nothing would say that it is there. Once, when it first appears: from
+ * then on the reader decides what to look at.
+ */
+function bringIntoView(preview: HTMLDivElement | null): void {
+  preview?.scrollIntoView({ block: 'nearest' })
 }
 
 export function TransitionDialog({
@@ -134,7 +147,12 @@ export function TransitionDialog({
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent
-        className={cn(isReleaseTransition ? 'max-w-lg' : 'max-w-md')}
+        className={cn(
+          // Only the middle scrolls: however much a release changes, the
+          // buttons stay in the window
+          'max-h-[85vh] grid-rows-[auto_1fr_auto] overflow-hidden',
+          isReleaseTransition ? 'max-w-lg' : 'max-w-md',
+        )}
       >
         <DialogHeader>
           <DialogTitle>Sign Off Workflow</DialogTitle>
@@ -143,7 +161,7 @@ export function TransitionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4 space-y-4">
+        <div className="min-h-0 overflow-y-auto py-4 space-y-4">
           {/* Current State */}
           <div>
             <label className="text-sm font-medium text-fg">Current State</label>
@@ -244,13 +262,25 @@ export function TransitionDialog({
               <div className="text-sm font-medium text-warning-fg mb-2">
                 Release Preview
               </div>
-              {loadingPreview ? (
+              {loadingPreview && !releasePreview ? (
                 <div className="flex items-center gap-2 text-sm text-warning-fg">
                   <Loader2 className="h-4 w-4 animate-spin" />
                   Loading preview...
                 </div>
               ) : releasePreview ? (
-                <div className="space-y-2 text-sm">
+                <div
+                  ref={bringIntoView}
+                  className="scroll-mt-10 space-y-2 text-sm"
+                >
+                  {releasePreview.hasRestricted && (
+                    <div
+                      className="text-xs text-warning-fg"
+                      data-testid="release-restricted-notice"
+                    >
+                      Part of this lies in designs you cannot open and is not
+                      shown here.
+                    </div>
+                  )}
                   {(releasePreview.validationIssues ?? []).length > 0 && (
                     <div className="space-y-1">
                       {(releasePreview.validationIssues ?? []).map(
@@ -275,7 +305,7 @@ export function TransitionDialog({
                     {releasePreview.totalItems} item(s) will be merged to main
                   </div>
                   {(releasePreview.designs ?? []).map((design) => {
-                    const items = design.items ?? []
+                    const items = inReadingOrder(design.items ?? [])
                     return (
                       <div
                         key={design.designId}
@@ -295,6 +325,8 @@ export function TransitionDialog({
                               .join(', ')}
                           </span>
                         )}
+                        <ReleaseLineChanges items={items} />
+                        <ReleaseFieldChanges items={items} />
                       </div>
                     )
                   })}

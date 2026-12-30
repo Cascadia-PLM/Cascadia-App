@@ -235,36 +235,71 @@ function WorkInstructionDetailView({
       return
     }
 
+    let rowId: string | null
     try {
-      await apiFetch(`/api/v1/items/${workInstruction.id}/checkout`, {
+      const res = await apiFetch<{
+        data: { branchItem: { currentItemId: string | null } }
+      }>(`/api/v1/items/${workInstruction.id}/checkout`, {
         method: 'POST',
         body: JSON.stringify({ branchId: ctx.lockBranchId }),
       })
+      rowId = res.data.branchItem.currentItemId
     } catch (error) {
       handleError(error, { title: 'Cannot edit work instruction' })
       void loadEditContext()
       return
     }
-    void loadEditContext()
+    // The checkout names the row to edit, which on a branch is the branch's own
+    if (rowId && rowId !== workInstruction.id) {
+      await navigate({
+        to: '/work-instructions/$id',
+        params: { id: rowId },
+        search: { tab: search.tab, edit: true },
+      })
+    } else {
+      void loadEditContext()
+    }
     setIsEditing(true)
-  }, [editContext, loadEditContext, workInstruction.id, handleError])
+  }, [
+    editContext,
+    loadEditContext,
+    workInstruction.id,
+    handleError,
+    navigate,
+    search.tab,
+  ])
 
   const handleStopEditing = useCallback(async () => {
     const ctx = editContext
+    let shownId = workInstruction.id
     if (ctx?.lockBranchId && workInstruction.id) {
       try {
         // cancel-checkout clears the lock; if nothing was changed it also
         // removes the empty branch row (content edits are already saved)
-        await apiFetch(`/api/v1/items/${workInstruction.id}/cancel-checkout`, {
-          method: 'POST',
-          body: JSON.stringify({ branchId: ctx.lockBranchId }),
-        })
+        const res = await apiFetch<{ data: { currentItemId: string | null } }>(
+          `/api/v1/items/${workInstruction.id}/cancel-checkout`,
+          {
+            method: 'POST',
+            body: JSON.stringify({ branchId: ctx.lockBranchId }),
+          },
+        )
+        shownId = res.data.currentItemId ?? shownId
       } catch {
         // Lock release is best-effort; the user can re-enter edit mode
       }
     }
-    void loadEditContext()
     setIsEditing(false)
+    if (shownId && shownId !== workInstruction.id) {
+      // The copy went with its checkout: go on at the row the branch shows now
+      await navigate({
+        to: '/work-instructions/$id',
+        params: { id: shownId },
+        search: { tab: search.tab },
+        replace: true,
+      })
+    } else {
+      void loadEditContext()
+    }
     // Cancelling the checkout is not a local change: it clears the lock, and
     // when nothing was edited it also deletes the branch row and the
     // working-copy item that the checkout created. A bare `router.invalidate()`
@@ -273,7 +308,14 @@ function WorkInstructionDetailView({
     // pages kept offering a branch that no longer exists. Name all three
     // resources so the caches that hold them go stale together.
     await invalidate('work-instructions', 'branches', 'items')
-  }, [editContext, loadEditContext, workInstruction.id, invalidate])
+  }, [
+    editContext,
+    loadEditContext,
+    workInstruction.id,
+    invalidate,
+    navigate,
+    search.tab,
+  ])
 
   // After a CheckoutDialog revise-checkout, the working copy lives on the
   // chosen branch — navigate to it in edit mode.
@@ -829,6 +871,7 @@ function WorkInstructionDetailView({
         <TabsContent value="parts" className="mt-6">
           <PartAttachmentPanel
             workInstructionId={workInstruction.id ?? ''}
+            branchId={editContext?.lockBranchId}
             readOnly={!isEditing}
             onError={(error) =>
               handleError(error, { title: 'Part attachment error' })

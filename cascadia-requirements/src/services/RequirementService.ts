@@ -14,6 +14,7 @@ import type {
 import type { PersistedItem } from '@cascadia/commons/items/types/base'
 import type { RequirementSheetRow } from '@/import/types/requirement'
 import type { Requirement, VerificationWaiver } from '@/items/types/requirement'
+import { openableItems } from '@/auth/access'
 import { db } from '@/db'
 import { notDeleted } from '@/db/filters'
 import { designs } from '@/db/schema/designs'
@@ -33,6 +34,7 @@ import { publishDomainEvent } from '@/events'
 import { REQUIREMENT_VERIFICATION_CHANGED } from '@/events/definitions/verification'
 import { BranchService } from '@/services/BranchService'
 import { resolveLinkEndIds, resolveLinkEnds } from '@/services/link-ends'
+import { currentOnMain } from '@/services/main-version'
 import { VersionResolver } from '@/services/VersionResolver'
 import { suspectFields } from '@/items/trace-affirmation'
 import { assertItemTypeEnabled, isItemTypeEnabled } from '@/modules/enablement'
@@ -635,7 +637,8 @@ export class RequirementService {
 
     const branchId =
       options?.branchId ??
-      (await ItemService.getItemBranchInfo(parentRequirementId))?.branchId
+      (await ItemService.getItemBranchInfo(parentRequirementId, { userId }))
+        ?.branchId
 
     // No branch in play: create on main. ItemService.create is what rejects
     // this once the design has released something.
@@ -685,10 +688,10 @@ export class RequirementService {
    * `parentRequirementId` is what the hierarchy readers follow; the
    * `DERIVES_FROM` edge is what the relationship graph, the catalog's pickers
    * and the demo dataset agree on, and until 2026-10-09 only the dataset had
-   * it. Written with the edit guard bypassed, in the same breath as the
-   * child's creation: it is the child's own initial structure, the way a
-   * materialization writes a new part's BOM lines, and on a branch the child
-   * is not yet checked out to anyone.
+   * it. Written in the same breath as the child's creation, and without asking
+   * whether the child may be edited: it is the child's own initial structure,
+   * the way a materialization writes a new part's BOM lines, and on a branch
+   * the child is not yet checked out to anyone.
    */
   private static async recordDerivation(
     child: Requirement,
@@ -698,18 +701,15 @@ export class RequirementService {
   ): Promise<void> {
     // A created requirement carries the base columns at runtime; `Requirement`
     // types them as optional because the same shape is used for input.
-    const ends = await resolveLinkEnds(
-      child as unknown as PersistedItem,
-      parent,
-      branchId,
-    )
+    const created = child as unknown as PersistedItem
+    const ends = await resolveLinkEnds(created, parent, branchId)
     await ItemService.addRelationship(
       ends.source.id,
       ends.target.id,
       DERIVES_FROM_RELATIONSHIP,
       userId,
       undefined,
-      { bypassEditGuard: true },
+      { created: { item: created, branch: branchId ? { branchId } : null } },
     )
   }
 
@@ -964,7 +964,7 @@ export class RequirementService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
           notDeleted(),
         ),
       )
@@ -1185,10 +1185,12 @@ export class RequirementService {
   /**
    * The design's current requirements as sheet rows, the way the requirements
    * export writes them: every import field but the revision, each a string,
-   * the parent by item number so the hierarchy survives a round trip.
+   * the parent by item number so the hierarchy survives a round trip — left
+   * blank when it lies in a design the reader cannot open.
    */
   static async exportRows(
     designId: string,
+    readerId: string,
   ): Promise<Array<RequirementSheetRow>> {
     const rows = await db
       .select({
@@ -1209,7 +1211,7 @@ export class RequirementService {
         and(
           eq(items.designId, designId),
           eq(items.itemType, 'Requirement'),
-          eq(items.isCurrent, true),
+          currentOnMain(),
           notDeleted(),
         ),
       )
@@ -1224,12 +1226,14 @@ export class RequirementService {
     ]
     const parents =
       parentIds.length > 0
-        ? await db
-            .select({ id: items.id, itemNumber: items.itemNumber })
-            .from(items)
-            .where(inArray(items.id, parentIds))
+        ? await db.select().from(items).where(inArray(items.id, parentIds))
         : []
-    const numberById = new Map(parents.map((p) => [p.id, p.itemNumber]))
+    const openable = await openableItems(readerId, parents)
+    const numberById = new Map(
+      parents
+        .filter((p) => openable.has(p.id))
+        .map((p) => [p.id, p.itemNumber]),
+    )
 
     return rows.map((row) => ({
       itemNumber: row.itemNumber,

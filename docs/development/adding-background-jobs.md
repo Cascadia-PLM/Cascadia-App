@@ -309,6 +309,11 @@ Submit jobs from services or API routes using `JobService.submit()`:
 > caller retrying through an outage does not leave a failed job behind per
 > attempt; a key already held is still answered with its job. A publish that fails
 > once connected marks its row failed, as above.
+>
+> Inside a transaction the job is part of it. The row is written with the rest,
+> the message is sent after the commit, and a rollback leaves neither. The job is
+> returned `pending`, and a message that cannot be sent then is left to the retry
+> sweep. Do not wait for the job's result before the transaction has ended.
 
 ```typescript
 import { JobService } from '@/jobs'

@@ -66,7 +66,9 @@ requirement criteria) is explicitly out of scope.
    scoped by `sourceId` (the versioned item being released). Edges whose source is a
    non-versioned operational item are never touched by versioning machinery, and an edge
    _targeting_ a part version row stays pinned to that exact version forever — which is
-   precisely the as-built semantic. The convention "WO/PhysicalPart is the source;
+   precisely the as-built semantic. A part that was still a draft has no version to pin:
+   its first release takes what named the draft along to revision A, and nothing moves
+   after that. The convention "WO/PhysicalPart is the source;
    versioned items appear only as targets" makes consumption/production edges safe in
    `item_relationships` with no special cases.
 5. **No financials, ever.** Cost fields on parts remain engineering estimates. POs,
@@ -309,7 +311,8 @@ branched on the part's `trackingMode`:
 - `lot` → find-or-create lot PhysicalPart, create/increment `Consumes` edge with qty.
 - `none` → `Consumes` edge WO → current part version row with qty.
   Plus `remove()` (delete edge, revert unit state). Endpoints:
-  `GET/POST/DELETE /api/v1/work-orders/:id/materials`. Materials section on the WO page,
+  `GET/POST/DELETE /api/v1/work-orders/:id/materials`; whoever consumes a part must be
+  able to open it. Materials section on the WO page,
   scan-first entry (part picker → serial/lot input → qty where applicable).
   **Tests (mandatory, data-integrity gate):** double-consume of a serial rejected; exactly
   one PhysicalPart per (part, serial) ever exists; remove restores Available; edge + state
@@ -333,7 +336,8 @@ assembly WO → assembly unit); recall query returns every ancestor end-item.
 
 `ThreadService`: add `physical` domain — WO and PhysicalPart nodes, Consumes/Produces
 edge traversal, domain mapping; fifth swim lane in `DigitalThreadNavigator`. `Evidences`
-edges: attach/review flow on PhysicalPart detail linking a cert file to a Requirement.
+edges: attach/review flow on PhysicalPart detail linking a cert file to a Requirement
+the person can open.
 **Qualification rollup view** (per design or per WO): every requirement flowing into
 consumed materials, satisfied where an Evidences edge exists, **flagged where a consumed
 material carries no evidence**. Optional: seed expected materials from `MbomService`

@@ -57,6 +57,7 @@ import { inArray, or, sql } from 'drizzle-orm'
 import { insertTestUserWithRole } from '../fixtures/users'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { TestUser } from '../fixtures/users'
+import type { TransactionClient } from '@/db'
 import * as schema from '@/db/schema'
 import {
   branchItems,
@@ -191,6 +192,75 @@ export class ConcurrentTestDatabase {
     this.trackDesign(design.id)
 
     return { user, programId: program.id, designId: design.id }
+  }
+
+  /**
+   * Start `caller` while another transaction has written and not committed,
+   * and commit that one once the caller waits on a lock it holds. Answers how
+   * the caller ended.
+   *
+   * This is the worst moment of a check followed by a write: a caller that
+   * looks before it locks sees nothing of the open transaction, and one that
+   * locks first waits and then sees all of it. A caller that never waits runs
+   * to its end before the commit.
+   *
+   * `meanwhile` is what others do, and commit, while the caller waits.
+   */
+  async overtakenBy<T>(
+    write: (tx: TransactionClient) => Promise<unknown>,
+    caller: () => Promise<T>,
+    meanwhile?: () => Promise<unknown>,
+  ): Promise<PromiseSettledResult<T>> {
+    let commit: () => void = () => {}
+    const mayCommit = new Promise<void>((resolve) => {
+      commit = resolve
+    })
+    let written: (pid: number) => void = () => {}
+    const backend = new Promise<number>((resolve) => {
+      written = resolve
+    })
+    const writing = this.db.transaction(async (tx) => {
+      const [row] = await tx.execute<{ pid: number }>(
+        sql`select pg_backend_pid() as pid`,
+      )
+      await write(tx)
+      written(row!.pid)
+      await mayCommit
+    })
+
+    try {
+      const pid = await Promise.race([
+        backend,
+        writing.then(() => {
+          throw new Error('The transaction ended before it was committed')
+        }),
+      ])
+      const outcome = Promise.allSettled([caller()]).then(([result]) => result)
+      const caught = new AbortController()
+      await Promise.race([outcome, this.somethingWaitsOn(pid, caught.signal)])
+      caught.abort()
+      await meanwhile?.()
+      commit()
+      await writing
+      return await outcome
+    } finally {
+      commit()
+      await writing.catch(() => {})
+    }
+  }
+
+  /** Resolves once some backend waits on a lock that `pid` holds. */
+  private async somethingWaitsOn(
+    pid: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    for (let attempt = 0; attempt < 200 && !signal.aborted; attempt++) {
+      const [row] = await this.db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where ${pid} = any(pg_blocking_pids(pid))`,
+      )
+      if (row && row.waiting > 0) return
+      await new Promise((resolve) => setTimeout(resolve, 25))
+    }
   }
 
   /**

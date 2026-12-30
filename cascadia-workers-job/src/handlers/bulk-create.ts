@@ -25,11 +25,10 @@ export const importPartsHandler: JobHandler<
   type: IMPORT_JOB_TYPES.parts,
   execute: (payload, context) =>
     logged(context, 'part import', payload.request.rows.length, () =>
-      ImportService.importParts(
-        payload.request,
-        payload.userId,
-        bulkRunOptions(context),
-      ),
+      ImportService.importParts(payload.request, payload.userId, {
+        ...bulkRunOptions(context),
+        mayUpdateParts: payload.mayUpdateParts ?? false,
+      }),
     ),
 }
 

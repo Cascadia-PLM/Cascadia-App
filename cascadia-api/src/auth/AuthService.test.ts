@@ -19,13 +19,13 @@ import {
   it,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
-import { AuthService } from './AuthService'
+import { AuthService, OAuthAccountRequiredError } from './AuthService'
 import type { TestUser } from '@/__tests__/fixtures/users'
 import { TestDatabase } from '@/__tests__/helpers/db'
-import { insertTestUser } from '@/__tests__/fixtures/users'
+import { insertTestUser, seedBuiltInRoles } from '@/__tests__/fixtures/users'
 import { hashPassword } from '@/auth/password'
 import { SessionManager } from '@/auth/session'
-import { users } from '@/db/schema'
+import { authEvents, roles, userRoles, users } from '@/db/schema'
 import { AuthenticationError, ValidationError } from '@/errors'
 
 describe('AuthService', () => {
@@ -838,5 +838,129 @@ describe('AuthService Edge Cases', () => {
 
       expect(result.success).toBe(true)
     })
+  })
+})
+
+/**
+ * Security gate: a provider proves who somebody is, never that they belong
+ * here. The invariant is that a sign-in through GitHub or Google leaves the
+ * set of accounts as it found it unless the deployment named that provider in
+ * OAUTH_SIGNUP_PROVIDERS.
+ */
+describe('AuthService.loginWithOAuth and who gets an account', () => {
+  const testDb = new TestDatabase()
+  const original = process.env.OAUTH_SIGNUP_PROVIDERS
+
+  const stranger = () => ({
+    provider: 'github' as const,
+    providerId: `gh-${crypto.randomUUID()}`,
+    email: `stranger-${crypto.randomUUID()}@example.com`,
+    name: 'A Stranger',
+  })
+
+  const accountsFor = (email: string) =>
+    testDb.db.select().from(users).where(eq(users.email, email))
+
+  beforeAll(async () => {
+    await testDb.setup()
+  })
+
+  afterAll(async () => {
+    await testDb.teardown()
+  })
+
+  beforeEach(async () => {
+    await testDb.beginTransaction()
+    await seedBuiltInRoles(testDb.db)
+    delete process.env.OAUTH_SIGNUP_PROVIDERS
+  })
+
+  afterEach(async () => {
+    await testDb.rollback()
+    if (original === undefined) delete process.env.OAUTH_SIGNUP_PROVIDERS
+    else process.env.OAUTH_SIGNUP_PROVIDERS = original
+  })
+
+  it('refuses somebody with no account, and makes none, unless told otherwise', async () => {
+    const who = stranger()
+
+    await expect(AuthService.loginWithOAuth(who)).rejects.toBeInstanceOf(
+      OAuthAccountRequiredError,
+    )
+
+    expect(await accountsFor(who.email)).toHaveLength(0)
+    const refusals = (
+      await testDb.db
+        .select()
+        .from(authEvents)
+        .where(eq(authEvents.eventType, 'login_failed'))
+    ).filter(
+      (event) =>
+        (event.metadata as { username?: string } | null)?.username ===
+        who.email,
+    )
+    expect(refusals).toHaveLength(1)
+  })
+
+  it('signs in the account an administrator made, and makes no second one', async () => {
+    const who = stranger()
+    const made = await insertTestUser(testDb.db, {
+      email: who.email,
+      active: true,
+    })
+
+    const result = await AuthService.loginWithOAuth(who)
+
+    expect(result.user.id).toBe(made.id)
+    const rows = await accountsFor(who.email)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.provider).toBe('github')
+    expect(rows[0]?.providerId).toBe(who.providerId)
+
+    // And again, now found by the provider's own id.
+    expect((await AuthService.loginWithOAuth(who)).user.id).toBe(made.id)
+  })
+
+  it('still refuses an account that was deactivated', async () => {
+    const who = stranger()
+    await insertTestUser(testDb.db, { email: who.email, active: false })
+
+    const refused = AuthService.loginWithOAuth(who)
+    await expect(refused).rejects.toBeInstanceOf(AuthenticationError)
+    await expect(refused).rejects.not.toBeInstanceOf(OAuthAccountRequiredError)
+  })
+
+  it('makes an account with the default role only for a provider that was named', async () => {
+    process.env.OAUTH_SIGNUP_PROVIDERS = ' Google '
+    const viaGitHub = stranger()
+    const viaGoogle = { ...stranger(), provider: 'google' as const }
+
+    await expect(AuthService.loginWithOAuth(viaGitHub)).rejects.toBeInstanceOf(
+      OAuthAccountRequiredError,
+    )
+    expect(await accountsFor(viaGitHub.email)).toHaveLength(0)
+
+    const result = await AuthService.loginWithOAuth(viaGoogle)
+    const rows = await accountsFor(viaGoogle.email)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.id).toBe(result.user.id)
+    expect(rows[0]?.active).toBe(true)
+
+    const held = await testDb.db
+      .select({ name: roles.name })
+      .from(userRoles)
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(eq(userRoles.userId, result.user.id))
+    expect(held.map((role) => role.name)).toEqual(['User'])
+  })
+
+  it('opens nothing for a name it does not know', async () => {
+    process.env.OAUTH_SIGNUP_PROVIDERS = 'true, all, *'
+    const who = stranger()
+
+    await expect(AuthService.loginWithOAuth(who)).rejects.toBeInstanceOf(
+      OAuthAccountRequiredError,
+    )
+    expect(await accountsFor(who.email)).toHaveLength(0)
   })
 })

@@ -14,12 +14,14 @@ import { requirePermission } from '@/auth/server'
 import { NotFoundError, PermissionDeniedError } from '@/errors'
 import { moduleHiddenItemIds } from '@/modules/visibility'
 import { ItemService } from '@/items/services/ItemService'
+import { holdContent } from '@/items/hold-content'
 import { getResourceType } from '@/items/item-type-resources'
 import { getTypeHandler } from '@/items/type-handlers'
 import { ItemRelationshipService } from '@/items/services/ItemRelationshipService'
-import { ImpactAssessmentService } from '@/items/services/ImpactAssessmentService'
 import { isSuspectable, suspectFields } from '@/items/trace-affirmation'
+import { findWhereUsedForViewer } from '@/items/where-used-visibility'
 import { BranchService } from '@/services/BranchService'
+import { RevisionService } from '@/services/RevisionService'
 import { VersionResolver } from '@/services/VersionResolver'
 import {
   ImpactAnalysisService,
@@ -616,7 +618,7 @@ app.get(
       const relationshipType = url.searchParams.get('type') || undefined
       const branchId = url.searchParams.get('branch') || undefined
 
-      const relationships = branchId
+      const found = branchId
         ? await ItemRelationshipService.getRelationshipsWithDetailsForBranch(
             params.id,
             branchId,
@@ -626,6 +628,16 @@ app.get(
             params.id,
             relationshipType,
           )
+      const relationships = RevisionService.isWorkingRevision(subject.revision)
+        ? [
+            ...found,
+            ...(await ItemRelationshipService.getLinesToDeletedItems(
+              params.id,
+              found,
+              relationshipType,
+            )),
+          ]
+        : found
 
       // A trace claim among them carries its suspect flag, as every
       // dedicated trace reader does; the lookup is confined to the types
@@ -768,6 +780,7 @@ app.post(
         )
         const { id } = params
         const userId = user.id
+        const branch = await ItemService.requireContentEditable(item, userId)
 
         const { properties } = body
 
@@ -789,16 +802,9 @@ app.post(
           updatedFields.push('state')
         }
 
-        // Update base item if there are changes
-        if (Object.keys(baseUpdates).length > 2) {
-          // More than just modifiedBy/modifiedAt
-          await db.update(items).set(baseUpdates).where(eq(items.id, id))
-        }
-
         // Update type-specific properties based on item type
+        const partUpdates: any = {}
         if (item.itemType === 'Part') {
-          const partUpdates: any = {}
-
           if (properties.material !== undefined) {
             partUpdates.material = properties.material
             updatedFields.push('material')
@@ -838,14 +844,28 @@ app.post(
             partUpdates.leadTimeDays = properties.leadTimeDays
             updatedFields.push('leadTimeDays')
           }
-
-          // Update parts table if there are changes
-          if (Object.keys(partUpdates).length > 0) {
-            await db.update(parts).set(partUpdates).where(eq(parts.itemId, id))
-          }
         }
 
+        await db.transaction(async (tx) => {
+          await holdContent(tx, [{ item, branch }])
+          // Update base item if there are changes
+          if (Object.keys(baseUpdates).length > 2) {
+            // More than just modifiedBy/modifiedAt
+            await tx.update(items).set(baseUpdates).where(eq(items.id, id))
+          }
+          // Update parts table if there are changes
+          if (Object.keys(partUpdates).length > 0) {
+            await tx.update(parts).set(partUpdates).where(eq(parts.itemId, id))
+          }
+        })
+
         // TODO: Handle other item types (Documents, etc.)
+
+        // A change to any of them is one to the item. No commit records it, so
+        // the date is all that shows it to whoever compares two versions.
+        if (updatedFields.length > 0) {
+          await db.update(items).set(baseUpdates).where(eq(items.id, id))
+        }
 
         return {
           success: true,
@@ -1007,7 +1027,7 @@ app.post(
 //
 // See the tuple note above GET /:id/at-context. As with /:id/relationships,
 // the tuple charges the path item's resource and says nothing about the
-// parents the traversal returns.
+// parents the traversal returns; those the caller cannot open are withheld.
 app.get(
   '/:id/where-used',
   adapt(
@@ -1024,14 +1044,17 @@ app.get(
         ? Math.min(Math.max(parseInt(maxDepthParam, 10) || 10, 1), 50)
         : 10
 
-      const whereUsed = await ImpactAssessmentService.findWhereUsed(params.id, {
-        maxDepth,
-      })
+      const { whereUsed, hasRestricted } = await findWhereUsedForViewer(
+        params.id,
+        user.id,
+        { maxDepth },
+      )
 
       return {
         itemId: params.id,
         whereUsed,
         totalUsages: whereUsed.length,
+        hasRestricted,
       }
     }),
   ),

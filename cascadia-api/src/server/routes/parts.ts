@@ -11,6 +11,7 @@ import { NotFoundError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 import { mountRoutes } from '@/api/route-registry'
 import { partUpdateSchema } from '@/api/schemas'
 // Register item types (server-side version)
@@ -79,6 +80,7 @@ app.put(
       async ({ params, body, user }) => {
         const { id } = params
         await requireItemAccess(user.id, id)
+        await requireNamedReachOnItem(user.id, id, body)
         // The schema permits `null` where the column is nullable, which the
         // Part interface spells as an absent optional. `ItemService.update`
         // and the part type handler both read null as "clear the column".

@@ -359,12 +359,32 @@ describe('ChangeOrderService.adoptWorkspaceItems', () => {
   })
 
   it('skips masters already in the change order scope, leaving them on the workspace', async () => {
-    const { workspace, item } = await createWorkspaceWithDraft('skip')
+    const part = await ItemService.create(
+      'Part',
+      {
+        itemNumber: `PN-${uniquePrefix}-BOTH`,
+        revision: 'A',
+        name: 'Released Part',
+        state: 'Released',
+        designId,
+        partType: 'Manufacture',
+      } as any,
+      user.id,
+    )
+    const workspace = await BranchService.createWorkspaceBranch(
+      designId,
+      user.id,
+      'ws-skip',
+    )
+    await CheckoutService.checkout(
+      { itemMasterId: part.masterId!, branchId: workspace.id },
+      user.id,
+    )
     const changeOrder = await createChangeOrder()
 
     await ChangeOrderService.addAffectedItem(
       changeOrder.id,
-      { affectedItemId: item.id, changeAction: 'release' },
+      { affectedItemId: part.id!, changeAction: 'revise' },
       user.id,
     )
 

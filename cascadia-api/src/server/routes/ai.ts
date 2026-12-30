@@ -25,7 +25,7 @@ import {
 import { knowledgeService } from '@/ai/KnowledgeService'
 import { sessionService } from '@/ai/SessionService'
 import { dialogService } from '@/ai/dialogs/DialogService'
-import { resolveChatScope } from '@/ai/chat-scope'
+import { chatToolContext, resolveChatScope } from '@/ai/chat-scope'
 import { chatPageSchema, resolveChatPage } from '@/ai/page-context'
 import {
   HISTORY_TRIMMED_NOTE,
@@ -34,6 +34,7 @@ import {
 } from '@/ai/history'
 import { maxOutputTokens } from '@/ai/chat-options'
 import { AccessControlService } from '@/auth/AccessControlService'
+import { requireAuth } from '@/auth/server'
 import { acquireStreamSlot, releaseStreamSlot } from '@/ai/stream-limits'
 import { createSearchTools, createServerTools } from '@/ai/tools'
 import { respondToConfirmation } from '@/ai/tools/confirmation-store'
@@ -313,16 +314,14 @@ app.post(
           abortController.abort()
         })
 
-        // Create AI tools with user context for permission checking
-        const toolContext = {
+        // Create AI tools with user context for permission checking — and,
+        // for a request made with an API key, held to that key's scope.
+        const toolContext = chatToolContext({
           userId: user.id,
-          sessionId: session.id,
-          programId: session.programId || undefined,
-          designId: session.designId || undefined,
-          // A panel is rendering this session's results: tools may store
-          // dialogs for it (see `@/ai/dialogs`).
-          surface: mode,
-        }
+          keyScope: (await requireAuth(request)).scope,
+          session,
+          mode,
+        })
         const tools =
           mode === 'search'
             ? createSearchTools(toolContext)

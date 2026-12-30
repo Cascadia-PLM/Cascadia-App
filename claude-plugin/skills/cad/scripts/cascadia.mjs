@@ -808,9 +808,9 @@ async function checkOutParts({ changeOrder, entries }, held) {
       throw error
     })
     held.push(item.id)
-    // A part that was never released is still shared with `main` here, and a BOM
-    // line changed now would change on `main`. The first save, even of the same
-    // name, gives the change order its own copy.
+    // An older Cascadia still shares a part that was never released with `main`
+    // here, and a BOM line changed now would change on `main`. The first save,
+    // even of the same name, gives the change order its own copy.
     if (branchItem.changeType === null) {
       await api('PUT', `/items/${item.id}`, {
         query: { branchId },

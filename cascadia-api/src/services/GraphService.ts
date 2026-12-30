@@ -401,10 +401,9 @@ export class GraphService {
       }
 
       // ---- Level batch: usage rows for every definition in the frontier ----
-      // One query serves both getUsageCount (group size) and
-      // getUsagesOfDefinition (the rows): the walk only asks for items that
-      // are themselves definitions, so UsageService's resolveDefinition chain
-      // is the identity here.
+      // One query serves both the group size and the rows: the walk only asks
+      // for items that are themselves definitions, so UsageService's
+      // resolveDefinition chain is the identity here.
       const definitionIds = includeUsages
         ? levelItems
             .filter((i) => UsageService.isDefinition(i))

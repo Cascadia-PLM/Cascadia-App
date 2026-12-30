@@ -314,7 +314,9 @@ item's lifecycle. `GET`-equivalent preview of the same resolution is available a
 
 3. **Design association**: If the item belongs to a design, `ensureDesignAssociation()` creates the change-order branch (or reuses an existing one).
 
-4. **Cross-design association**: `associateRelatedDesigns()` finds all other designs that contain usage copies of the same definition item and creates `change_order_designs` records for them. This ensures cross-design impact is visible.
+4. **Cross-design association**: `associateRelatedDesigns()` finds the other designs that contain usage copies of the same definition item and creates `change_order_designs` records for them, so the change order shows in those designs. Not for a `release`.
+   - Submitting, releasing or cancelling takes access to every linked design, and nobody named these. So one is linked only when the person adding the item and the creator of the change order can both open it. When some were left out, the answer carries `hasRestricted: true` and the dialog says so, without naming them.
+   - A design that was left out gets no change-order branch, no commit that registers the change order and no baseline at the release, and its members do not see the change order. The release itself is the same: it changes no usage copy. A copy goes on naming the version of the definition it was made from, in a linked design as in any other.
 
 5. **Working copy creation** (for `revise` action on Released items):
    - Creates a new `items` row with `state = 'Draft'`, `revision = -{branchId8}` (placeholder).
@@ -337,6 +339,24 @@ item's lifecycle. `GET`-equivalent preview of the same resolution is available a
    - `initialRevisionOverride` (optional, administrator-approved source-system
      revision used only for an item's first formal `release`)
    - `workingCopyId` (if a working copy was created for revise)
+
+An item without a released revision is judged and listed as the version the change order's own
+branch has of it, where there is one, whichever row was named. An item listed for its first
+release is listed as a revision instead as soon as the change order opens a version that another
+change order has released in the meantime; an initial revision set for it is dropped then.
+
+### Drafts of Another Branch
+
+An item that was created on a change order or in a workspace is that branch's until a change order
+has released it, and the working copy a branch has of an item on main stays that branch's. A change
+order lists neither from another branch: `addAffectedItem()` refuses it, one at a time, in a batch
+and from the assistant, and `getChangeActionOptions()` says the same beforehand as the item's
+`blockedReason`. The branches a change order has in several designs count as one, and an archived
+branch counts like an open one. The Add Parts and Add Child dialogs do not offer such a draft
+either. `cascadia-api/src/services/foreign-drafts.ts` is the one answer to whose a row is; see also
+[Branch Isolation](./versioning.md#how-isolation-works).
+
+To carry a workspace's drafts into a change order, merge the workspace into it.
 
 ### Imported Initial Revisions
 
@@ -381,26 +401,26 @@ Once items are on an change-order branch, engineers edit them through the checko
 
 `CheckoutService.checkout(itemMasterId, branchId, userId)`:
 
-1. Validates the branch is not `main`, not locked, not archived.
-2. If a `branch_items` record exists and is already checked out by the same user, returns it (idempotent).
-3. If checked out by another user, throws an error (exclusive lock).
-4. If no `branch_items` record exists, creates one pointing to the current released version.
-5. Sets `checkedOutBy = userId` and `checkedOutAt = now`.
+1. Validates that the branch is not locked and not archived, and that main allows the edit when the branch is `main`.
+2. Takes the lock (`checkedOutBy`, `checkedOutAt`) on the `branch_items` record, which it creates from the version main holds when the branch does not track the item yet. If another user has the lock, it throws an error (exclusive lock). An item main no longer holds, and one the branch deletes, are refused.
+3. Gives the branch a row of its own when it has none: a working copy with the type-specific fields, relationship lines and files of main's version, for a draft as for a released item. Types outside branch protection are edited in place and get none.
+4. Lists the item on the change order that owns the branch.
+
+All of it is one transaction, so somebody who does not get the lock leaves nothing behind. It answers with the `branch_items` record, whose `currentItemId` is the row to edit. Asking again as the holder changes nothing. See [A Branch Edits a Row of Its Own](./versioning.md#a-branch-edits-a-row-of-its-own).
 
 ### Save Changes
 
 `CheckoutService.saveChanges(branchId, itemId, changes, commitMessage, userId)`:
 
 1. Validates the user has the item checked out on this branch.
-2. On the first save, creates a new `items` row with the merged changes (new
-   `id`, same `masterId`, branch-scoped working revision `-{branchId8}`). Later
-   saves edit that working copy in place — a row per save would collide on the
-   items unique constraint. Lifecycle and identity fields (`state`, `revision`,
-   `itemNumber`) are stripped from the change set rather than rejected.
+2. Edits the working copy the checkout made in place — a row per save would
+   collide on the items unique constraint. Lifecycle and identity fields
+   (`state`, `revision`, `itemNumber`) are stripped from the change set rather
+   than rejected. Where the branch still shares main's row (an exempt type, or a
+   checkout from before the checkout made the copy), the first save makes it:
+   new `id`, same `masterId`, branch-scoped working revision `-{branchId8}`.
 3. Computes field-level differences via `computeFieldChanges()`.
-4. Updates `branch_items.currentItemId` to the new item row.
-5. Sets `branch_items.changeType` to `'modified'` (or keeps `'added'` for new items).
-6. Creates a commit with `itemFieldChanges` for full audit trail.
+4. Creates a commit with `itemFieldChanges` for full audit trail.
 
 Each save is a commit. The branch accumulates a linear commit history, just like Git.
 
@@ -415,8 +435,20 @@ Each save is a commit. The branch accumulates a linear commit history, just like
 
 `CheckoutService.cancelCheckout(itemMasterId, branchId, userId)`:
 
-- If no changes were made (`changeType = null`), removes the `branch_items` record entirely.
-- If changes exist, just clears the checkout lock.
+- Clears the checkout lock. What was saved stays on the branch.
+- Takes the working copy of a never-released item away again when nobody changed
+  it: fields, lines, incoming links, files and source are compared with the
+  version it was made from. The branch then shows main's version, and main is
+  free to be edited. The copy of a released item stays; it is to be the next
+  revision, and taking the item off the change order is what gives it up.
+- Decides under the lock on the `branch_items` record, so a save that got there
+  first is seen and kept.
+- The affected-items list does not change: an item listed for its first release
+  is still released with the change order.
+
+The holder can always cancel, whatever their role allows by then. An
+administrator (`system:manage`) can cancel anybody's, through
+`POST /api/v1/items/:id/cancel-checkout` with the branch.
 
 ### Creating New Items on a Branch
 
@@ -446,8 +478,7 @@ release, naming items it had never been given the chance to list.
   named-holder `ResourceLockedError` a contended checkout returns. A delete is
   a write to the working copy, so it answers to the exclusive lock exactly as
   `cancelCheckout`, `saveChanges` and `checkin` do. There is no bypass flag:
-  the holder cancels their own checkout, and the admin lock-force paths stay
-  the deliberate override.
+  the holder cancels their own checkout, or an administrator does it for them.
 - Runs the scope gate above when the branch does not track the master yet,
   because minting branch content for it is new scope.
 - If the item was added on this branch (`changeType = 'added'`), removes the
@@ -455,7 +486,10 @@ release, naming items it had never been given the chance to list.
   (`ChangeOrderService.unregisterBranchChange()`) when no branch of that change
   order carries the master any more — the item existed only on the branch, so
   leaving the scope row would have the branchless merge path release a draft
-  that no longer exists.
+  that no longer exists. The lines on the branch that name the item go with it,
+  or name main's usage of the same definition when main has one by now (see
+  [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)).
+  Taking the item off the change order with its branch changes does the same.
 - Otherwise, sets `branch_items.changeType = 'deleted'` and records the master
   on the owning change order as an `obsolete` affected item
   (`ChangeOrderService.registerBranchChange()`), so deletions appear in the
@@ -471,6 +505,10 @@ or removed between the first read and the write, and the insert on the
 no-row path carries `ON CONFLICT DO NOTHING` against `branch_items_unique`
 so a lost race resolves onto the winner's row rather than surfacing a
 constraint violation.
+
+### Taking an Item off a Change Order
+
+Removing an affected item with its changes, and skipping it as a conflict, take the branch's version of the item off the branch. An assembly that stays on the change order can name that version in a line. The line then names main's version of the item, with the same quantity, position and condition, as it did before the item was put on the change order. If the assembly lists main's version in the same place already, one line of the two is left; if the two differ, the item stays on the change order until one of them is removed. Removing an item from a workspace does the same. The lines to an item the branch itself added are settled as described under [Deleting Items on a Branch](#deleting-items-on-a-branch).
 
 ---
 
@@ -518,6 +556,8 @@ Key properties:
 1. If the affected item is a usage copy (`usageOf` is set), the definition is the `usageOf` target.
 2. If the affected item is a definition (no `usageOf`), look for all items with `usageOf = item.id`.
 3. Group impacted items by their design, excluding the change order's own designs.
+
+The report is one per change order and holds every design. Each reader is shown the ones they can open; `hasRestricted` says that there are others.
 
 The result includes relationship types: `bom_where_used`, `definition_instance`, `definition_source`, `usage_cousin`, `cross_design_ref`.
 
@@ -569,13 +609,50 @@ Cancelling deliberately skips both: it merges nothing, and a change order being 
 its conflicts must not be trapped by them.
 
 The merge then applies its own checks — the driver allow-list, scope reconciliation, and
-per-branch `validateMerge`, which compares extension-table fields and BOM structure as well as
-the base item row.
+per-branch `validateMerge`, which compares extension-table fields, files and relationship lines
+as well as the base item row (see [What counts as a change on main](#what-counts-as-a-change-on-main)).
 
 Scope reconciliation (`assertScopeMatchesBranchContent`) refuses to release branch content the
 change order does not list. `previewMerge()` reports the same finding as a `validationIssue`
 with `canRelease: false`, so `GET /api/v1/change-orders/:id/release` — and the release preview
 in the transition dialog — show it before anyone approves, rather than at the release itself.
+
+The same goes for a line or link that would leave an item of main naming something main does not
+have (`cascadia-api/src/services/line-targets.ts`). Every line of a version the release puts on
+main has to name an item that is on main, in this revision or an earlier one, or one that the same
+change order releases. A version of another change order or of a workspace is neither, and an item
+main has deleted since is not either. The refusal names the assembly and the item, for as many
+lines as there are, and comes before the first design is merged. The way out is to remove the line
+from the assembly on the change order, and to add the item again if main has it. For that, the
+relationships of an unreleased version also list a line whose item was deleted. A line that the
+released revision on main has already does not hold up the next one.
+
+A change order from an earlier version may still list an item that exists only on another branch.
+Its release refuses that before it writes anything, and the preview names the item as a blocking
+`validationIssue`. Take the item out of the change order; the branch that has it keeps it.
+
+It may also hold a file it attached to main's own draft, from before a branch edited a version of
+its own. Where the release would neither publish that draft nor a version of the branch's, it
+refuses in the same way and names the file (`cascadia-api/src/services/working-copy.ts`). Checking
+the item out again gives the change order a version with the file on it.
+
+An item on main that is listed for release without a branch of its own is in the preview's items
+like any other, and "no changes to merge" is said only of a design in which the release finds
+nothing to do.
+
+For each revised item the preview lists `lineChanges`: every BOM line or link main's current
+version has that the release would remove or change, with what it says now and what it will say.
+The transition dialog shows them, so a revision that drops a part says so before it is approved.
+It reads main's version as it is at that moment, not the version the branch started from.
+`fieldChanges` says the same of the item's fields. Where such a difference is something main
+changed after the branch took its copy, it is a conflict as well, also for an unreleased item
+that main edits in the same row. The dialog names a field that holds the id of another record
+without its values, and calls a software item's `manifestId` "Source files". For an item the
+change order deletes, the preview shows the revision main has now, which is the one the release
+retires.
+
+An item the change order adds and main has already, saying the same, is not in the preview's
+items. A `validationIssue` that does not block says that the release uses main's.
 
 The preview also carries `traceImpact`: the trace claims the release will leave suspect — the
 working copies' claims nobody affirmed on the branch, released `source_revised`, and every claim
@@ -610,6 +687,15 @@ after the lifecycle instance's own state write failed re-runs nothing — in par
 the branchless `revise` arm, which would otherwise base a second letter on the
 version the first pass created.
 
+From the moment the first design has landed, the change order can only be completed
+(`cascadia-api/src/services/released-already.ts`). It cannot be cancelled or deleted, and what
+the landed design released cannot be taken off its affected items: that content is on main, and
+the change order is what says why. Each of these refusals, and the one that stopped the release,
+names the design that is released already. Releasing again completes the rest. If a conflict in
+another design is what stopped it, settle that conflict, or move the change order back to its
+initial state, take the item in conflict off it, and submit and release it again. A design with
+nothing left on its branch is then skipped.
+
 For each `change_order_designs` record with a branch:
 
 1. **Auto-checkin**: All checked-out items on the branch are automatically checked in.
@@ -618,14 +704,16 @@ For each `change_order_designs` record with a branch:
 
 3. **Merge branch to main** via `mergeBranchToMain()`, running in a serializable transaction:
 
-   For each changed `branch_items` record:
+   It begins by holding every item it is going to release, and reads what the branch changed only then. A save, a line or a file that was accepted before that is part of the release. One that comes later waits, and is refused with `409`, because its item has been released. Several change orders of one design that are released at the same moment go one after the other.
+
+   Then, an added item that main has by now is replaced by main's (see [Two change orders that bring in the same part](#two-change-orders-that-bring-in-the-same-part)). After that, for each remaining changed `branch_items` record:
    - **`added` items**: Creates a new released item version with the initial revision letter (e.g., `A`). Updates or creates the main branch's `branch_items` record. Marks the draft item as `isCurrent = false`.
 
    - **`modified` items** (with working copy): If the working copy has a placeholder revision (starts with `-`), calculates the next revision from main's current version (not the base, since another change order may have released a newer revision between branch creation and now). Updates the working copy to `Released` state with the final revision. Marks the old version on main as `Superseded`.
 
    - **`modified` items** (legacy, no working copy): Creates a new item version with the next revision letter. This is the fallback path for backward compatibility.
 
-   - **`deleted` items**: Marks the item as `isCurrent = false` on main and sets state to `Obsolete`.
+   - **`deleted` items**: Marks main's version of the item, as it is at that moment, as deleted, sets its state to `Obsolete` and removes the item from main's `branch_items`. The merge commit names that version. It can be a newer one than the branch started from: another change order may have released a revision in between that says the same, and one that says something else is a conflict. If main no longer has the item, there is nothing left to retire.
 
 4. **Create merge commit**: Records the merge on main with:
    - `mergeParentId` pointing to the change-order branch HEAD (two-parent merge, like Git)
@@ -634,10 +722,11 @@ For each `change_order_designs` record with a branch:
 
 5. **Update design tracking**: Sets `change_order_designs.mergeStatus = 'merged'`, records `mergedAt` and `mergeCommitId`.
 
-6. **Update BOM relationships**: Remaps item relationship source/target IDs from draft items to their released counterparts.
+6. **Update BOM relationships**: Remaps item relationship source/target IDs from draft items to their released counterparts. For an item's first release that covers whatever named the draft: the lines of every other item, usages, issues, and the columns a module keeps (`first-release.ts`).
 
-7. **Promote vault files**: `FileService.promoteFilesToMain()` makes the branch's
-   file attachments visible on main.
+7. **Promote vault files**: `FileService.promoteFilesToMain()` makes the files the
+   branch attached to the items it released visible on main. A file it attached
+   to a row it did not release stays out of main.
 
 #### Affected Items Path (no branches)
 
@@ -677,13 +766,19 @@ per-attempt accumulator. The set of masters the branch merge already handled is 
 before the transaction and deliberately stays there: it records what has already committed,
 which no retry of this pass can change.
 
+Both passes begin like the branch merge, by holding the items they act on. If somebody makes
+the first change on one of the change order's branches after the release found that branch
+empty, the pass stops with `409`: it would release main's version and leave the change behind.
+Releasing again merges it.
+
 #### Scope reconciliation
 
 Before any branch merges, the release checks that every item changed on the change order's branches
 appears in its affected items list, and refuses otherwise. The merge releases branch content
 while reviewers approve the affected items list, so without this the two could describe
 different changes. It is one-directional — affected items with no branch content are normal,
-since `obsolete`, `promote` and `release` change state without touching a branch.
+since `obsolete`, `promote` and `release` change state without touching a branch. Each merge
+checks again in its own transaction, for an item changed on the branch in the meantime.
 
 #### Baseline Tags
 
@@ -691,7 +786,8 @@ If the change order has `isBaseline = true` and a `baselineName`, a design tag i
 
 #### Post-Merge
 
-- change-order branches are archived (`BranchService.archiveBranch()`). Archived branches are
+- change-order branches are archived (`BranchService.archiveBranch()`), one that held no
+  changes included. Archived branches are
   ignored by conflict detection: they are finished work, and walking one compared
   its base against the very row the merge promoted onto main.
 - `change_orders.implementedAt` is set inside the affected-item pass — the record
@@ -730,7 +826,7 @@ The revision scheme is configurable per lifecycle and per phase:
 | Type                      | Severity  | Description                                                                                              |
 | ------------------------- | --------- | -------------------------------------------------------------------------------------------------------- |
 | `checkout`                | `error`   | Item still checked out on the branch. Must be checked in before merge.                                   |
-| `concurrent_modification` | `warning` | Main changed this item after the branch was created, but different fields were modified. Suggest rebase. |
+| `concurrent_modification` | `error`   | Main changed this item after the branch was created, but nothing the branch changed too. Suggest rebase. |
 | `field_conflict`          | `error`   | Same field modified differently on both the branch and main (or another change order). Blocks approval.  |
 | `cross_eco`               | `warning` | Another active change order is modifying the same item. Coordinate with that change order's owner.       |
 | `no_changes`              | `info`    | No changes to merge. Branch is skipped during merge.                                                     |
@@ -769,6 +865,45 @@ Files hang off an item _version_, not the item, so they are compared separately 
 
 A model the CAD converter made (`bracket.step.glb`) raises no conflict of its own. It goes with the file it was made from.
 
+### Relationship lines
+
+BOM lines and links hang off an item _version_ as well, and are compared the same way (`planLineMerge()` in `cascadia-api/src/services/line-merge.ts`), for every relationship type:
+
+- **Only main changed the line** — added, changed or removed it: `concurrent_modification`, listed line by line, and the rebase takes main's.
+- **Only we changed it:** no conflict, ours stays.
+- **Both changed it**, or one changed what the other removed: one `field_conflict` for the line, under a name such as `BOM line BOLT-10 at R1`, answered like any other field. Without an answer nothing is rebased.
+- **Both made the same change:** no conflict.
+
+Two lines are the same line when they have the same type, child, option condition, execution (`targetMakeCode`) and, on a BOM line, reference designators. The child counts by its master: a line that only names another version of its child was changed by nobody, and after a rebase it names the branch's own version of the child if there is one, else main's. A usage the branch added and main's usage of the same definition under the same number count as one child as well, so two change orders that put the same part into one assembly are asked about one line, `4` against `2`, and are asked nothing where both say the same.
+
+An assembly can hold the same line twice, under two versions of one child. Lines are counted, not only looked up: each line of one side stands for at most one of the other, the one that names the same version of the child first. A branch that left such lines alone ends with exactly main's, and both keep the version they name.
+
+Editing the designators, the option or the execution gives a line another identity. If both sides did that to one line, or one did and the other changed the line, it is still **one** question: main's answer leaves exactly main's lines for it, and ours exactly ours. The child's other lines are not part of it.
+
+What is recorded about a line rather than by it — its dates and authors, and the affirmation of a trace link — is not a difference.
+
+The merged structure answers to the rules a hand edit does. A rebase or a pull is refused, with nothing written, if a line taken from main would put the item beneath itself, or if an option condition or execution would name something the other side retired.
+
+### Two change orders that bring in the same part
+
+A design has one usage of a definition. Two change orders that need the same part of another design each bring in a copy, because neither sees the other's until it is released. `cascadia-api/src/services/duplicate-usages.ts` settles that for whichever is released second. An item the branch **adds** whose number and type main's design has by then is one of three things:
+
+- **A usage of the same definition that says the same.** Fields, type-specific fields and lines are compared, and a file uploaded to the branch's copy counts as a difference. Lines are compared with such pairs taken as one item, so an assembly both change orders brought in pairs as a whole. The release uses main's item: the lines of the change order's items name it, the copy is not published, and the affected items list shows main's item in its place. Nobody is asked.
+- **A usage of the same definition that says something else.** A blocking `field_conflict` that names what differs. The definition's revision, a different approved initial revision, main's item being out of service, and an assembly that names both items are such differences as well. **Keep main** and **Skip item** both put main's item in the copy's place; the first keeps it on the change order's list and is allowed after submit, the second is a change of scope. **Keep ours** is refused: use main's item, and edit that one on the change order. Where an assembly has a line to each of the two, the line to main's item is the one that stays.
+- **Another item with that number**, or a number that was given out before in this design. A blocking conflict that only taking the item out settles. An item keeps the number it was created with, so create it again under another number.
+
+Bringing a part in is refused with `409`, before anything is written, when a release has already given out the number the copy would get, to an item of that type that is not a usage of the same definition, that was deleted since, or that this change order deletes. The refusal names what does work: taking that deletion off the change order, or adding the copy with the design's suffix on its number.
+
+The release asks again inside its transaction, so two change orders released at the same moment also end with one item.
+
+### What counts as a change on main
+
+`ConflictDetectionService.changesOnMain()` decides, and the conflict list, the release preview and the release itself all ask it: fields, type-specific fields, files and lines. A release rewrites the revision and the state of what it touches, so those two do not count. Main having **deleted** the item, or moved it to a state no release leaves a version in, does, and blocks the release; an item deleted on main can only be skipped. What a type declares as derived (`derivedFields` of its type handler), such as the verification status and the waiver of a requirement, is a record about the item and no change to it.
+
+Main can also take the very version the branch started from **out of service**, by an `obsolete` action for instance: into a state that is neither one a release or a revision starts from or leaves behind, nor one that the lifecycle's transitions, or a promotion, lead on from to such a state. A requirement whose text is still in review on main, or was sent back, is therefore in service there, and a change order that carries the approved text releases it. An item out of service is reported and blocks the release in the same way, and the item can only be skipped. A change order that deletes the item itself is not held up by it.
+
+The version the branch started from can also be **changed where it stands**, because main edits an item that was never released in the same row, and releases it there. Main then holds no newer version to compare with, and the branch's copy is compared with what that row said when the copy was taken: `cascadia-api/src/services/version-taken.ts` works it out from main's history, by undoing what was recorded about the row since. What only main changed, and what both sides changed, is reported and blocks the release as it does for an item main released again, and a rebase settles it. If something wrote to the row and the history does not say what, a field in which main's row and the copy differ, and whose value either side is not known to have changed, is a conflict between the two with "not recorded" as the value they started from: somebody decides which one stays. It is no different once another change order has released the item, because that release carries what main had changed. This holds for change orders that were opened before the check existed too. Being released where it stands is no change by itself, and neither is a model converted from a file that stayed the same.
+
 ### Cross-change-order Conflict Detection
 
 `detectCrossChangeOrderConflicts()` finds other active change orders (lifecycle instance not completed) that affect the same items:
@@ -780,13 +915,17 @@ A model the CAD converter made (`bracket.step.glb`) raises no conflict of its ow
 
 ### Resolution
 
-**Rebase** (`ConflictDetectionService.rebaseItem()`): Creates a new working copy that starts from main's current version and applies our non-conflicting changes. For conflicting fields, accepts resolution values passed by the user. Main's files are merged in as described under [Files](#files); a file both sides changed must be given a resolution, or nothing is rebased. A file somebody has checked out on the branch is never replaced: the rebase is refused until it is checked in or the checkout is cancelled.
+**Rebase** (`ConflictDetectionService.rebaseItem()`): Rewrites the branch's working copy to start from main's current version with our non-conflicting changes applied. For conflicting fields, accepts resolution values passed by the user. Main's files and lines are merged in as described under [Files](#files) and [Relationship lines](#relationship-lines); a file or a line both sides changed must be given a resolution, or nothing is rebased. A file somebody has checked out on the branch is never replaced: the rebase is refused until it is checked in or the checkout is cancelled.
 
-**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Creates a new working copy based on main's current item and updates `branch_items.baseItemId` to main's current. Files are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same file.
+**Pull from main** (`ConflictDetectionService.pullChangesFromMain()`): Simpler operation where main's values always win. Files and lines are the exception to main winning: ours are kept and main's are merged in, and the pull is refused when both sides changed the same one.
 
-Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution.
+Both make main's current version the working copy's base, and create a commit on the branch that records the fields and lines they changed. An item the branch still shares with main gets its working copy here. The copy keeps its own lifecycle state: main's is never copied onto it. A line taken from main, or removed because main removed it, is published as `relationship.added` or `relationship.removed` like an edit by hand.
 
-**From the release-conflicts dialog** (`POST /api/v1/change-orders/:id/resolve-conflicts`, `ChangeOrderService.resolveConflicts()`): the three choices map onto those operations rather than onto raw branch writes. **Keep ours** and **Keep theirs** are the rebase, with every conflicting field resolved to the branch's value or main's respectively and a per-field choice overriding the item-level one; changes made on one side only survive either way, and the item stays in scope and is released with main's changes underneath its own. **Skip item** removes the item from the change order — its scope row and its branch content — through `removeAffectedItem()`, so it is refused once the scope is locked like any other scope change; after submit, return the change order to its initial state first. Branch content the affected items do not list is skipped by dropping it from the branch directly, which is refused once the change order's workflow has completed. The rebase and that drop act only on the change order's live branches, the ones detection walks, so neither writes to an archived branch. Each item reports its own outcome (`207 Multi-Status` when some failed).
+Both operations use `REPEATABLE READ` transaction isolation to prevent phantom reads during conflict resolution. Their first statement locks the working copy and the branch, in the order a save takes them, so somebody saving another item of the same change order waits for the merge to end and is not refused, nor is the merge. A merge that had to wait itself starts its transaction again, up to six times. What was compared beforehand is checked at each start: if the working copy, its base or main's version was changed in the meantime, the answer is a conflict (`409`) that asks for the comparison to be repeated.
+
+Both take only the version of this same item that main holds now, and ask for it twice: before the merge is worked out, and again under the branch row's lock in the transaction that writes it. Any other item is refused with a validation error, and a version main has since replaced with a conflict (`409`), which asks the caller to reload and compare again. Both are refused (`423`) while another user holds the item's checkout on the branch, and need the role permission to update the item's type.
+
+**From the release-conflicts dialog** (`POST /api/v1/change-orders/:id/resolve-conflicts`, `ChangeOrderService.resolveConflicts()`): the three choices map onto those operations rather than onto raw branch writes. **Keep ours** and **Keep theirs** are the rebase, with every conflicting field, file and line resolved to the branch's value or main's respectively; changes made on one side only survive either way, and the item stays in scope and is released with main's changes underneath its own. What is chosen for a line is exactly what the release publishes. The source of a Software item is one value: an answer takes the whole source tree of one side, also the files only the other side changed, so carry those over by hand. The choices can also be made one by one, in `fieldResolutions`, and `resolution` for the whole item is then left out unless somebody chose one. Every file and every line in conflict needs a choice of its own: one without is named, the conflicts have to be reloaded, and nothing is written for that item. A field without one follows the item-level choice, if there is one. **Skip item** removes the item from the change order — its scope row and its branch content — through `removeAffectedItem()`, so it is refused once the scope is locked like any other scope change, and the refusal says that the change order has to go back to its initial state first. Branch content the affected items do not list is skipped by dropping it from the branch directly, which is refused once the change order's workflow has completed. The rebase and that drop act only on the change order's live branches, the ones detection walks, so neither writes to an archived branch. Each item reports its own outcome (`207 Multi-Status` when some failed).
 
 ---
 
@@ -794,18 +933,20 @@ Both operations use `REPEATABLE READ` transaction isolation to prevent phantom r
 
 Change-order cancellation is a lifecycle transition like any other. When a change order transitions to a final state whose kind is `cancel` (or is abandoned), the associated branches are archived.
 
+A change order that has released one of its designs already cannot be cancelled any more, only completed: see [Branch Merge Path](#branch-merge-path-designs-with-branches).
+
 ### What Happens on Cancellation
 
 1. **Transition**: The change order transitions to a final state whose
    `finalKind` is `'cancel'` (`Cancelled` in the shipped lifecycle). The
    semantics come from `finalKind`, never from the state's name.
 
-2. **Branch archival**: `BranchService.archiveBranch()` sets `isArchived = true` and `archivedAt` on each associated branch. Archived branches:
+2. **Branch archival**: `BranchService.archiveBranch()` sets `isArchived = true` and `archivedAt` on every branch the change order owns, in whatever design it lies and whether or not that design is linked to the change order. Archived branches:
    - Accept no further writes. A checkout, a save, creating or deleting an item, a revision working copy, a commit, a rebase or pull from main, and a usage or cross-design reference pulled in on the branch are all refused with a validation error (`BranchService.assertNotArchived`), and so is an edit, a relationship change or a hard delete addressed to a working copy the branch left behind. Releasing a lock still on the branch — check-in or cancel checkout — stays allowed: it writes no content, and a lock can outlive its branch (see [Archiving a Branch by Hand](#archiving-a-branch-by-hand)).
    - Do not appear in branch selectors
    - Remain in the database for audit trail
 
-3. **Working copies**: Items created on the change-order branch (with `isCurrent = false` and placeholder revisions) remain in the database but are orphaned -- they are never merged to main and never become `isCurrent`. They serve as historical evidence of what was attempted.
+3. **Working copies**: Items created on the change-order branch keep their placeholder revision and remain in the database but are orphaned -- they are never merged to main, and what reads main leaves them out. They serve as historical evidence of what was attempted. A file the branch attached to a row main holds is removed instead: that row is not part of the evidence, and the file was never published.
 
 4. **No revision consumption**: Because revisions are only assigned at merge time, cancelling a change order wastes no revision letters.
 
@@ -813,7 +954,7 @@ Change-order cancellation is a lifecycle transition like any other. When a chang
 
 ### Deleting a Change Order
 
-A change order can also be deleted outright, but only while it is still in its initial state; past that it is cancelled instead (see [Deleting an Item, and What Survives](./versioning.md#deleting-an-item-and-what-survives)). Deleting retires the change order's branches exactly as cancelling does, in the transaction that removes it: every checkout lock still held on them is released and recorded as `item.checkout_cancelled`, and each branch is archived and recorded as `branch.archived`. The working copies stay behind on the archived branches, inert.
+A change order can also be deleted outright, but only while it is still in its initial state; past that it is cancelled instead (see [Deleting an Item, and What Survives](./versioning.md#deleting-an-item-and-what-survives)). One that has released a design already cannot be deleted either, also when it is back in its initial state. Deleting retires the change order's branches exactly as cancelling does, in the transaction that removes it: every checkout lock still held on them is released and recorded as `item.checkout_cancelled`, and each branch is archived and recorded as `branch.archived`. The working copies stay behind on the archived branches, inert. A delete waits for a checkout that is under way on the change order, and a checkout that comes after it is refused.
 
 `ItemService.delete` finds the branches by `branches.change_order_item_id`, the column the delete clears — it is `SET NULL` so that a draft change order can be deleted at all. Before the delete retired them, that left each branch live with no owner: still offered in the version picker of every item it touched, still holding its locks, with no change order left to cancel.
 
@@ -876,6 +1017,8 @@ It refuses a branch an open change order owns: one whose workflow has not comple
 | `cascadia-api/src/services/ChangeOrderMergeService.ts`       | Branch merge and release: merge to main, revision assignment, BOM remapping                             |
 | `cascadia-api/src/services/CheckoutService.ts`               | Item checkout, save changes, checkin, create/delete on branch                                           |
 | `cascadia-api/src/services/ConflictDetectionService.ts`      | Three-way conflict detection, cross-change-order conflicts, rebase                                      |
+| `cascadia-api/src/services/line-merge.ts`                    | The three-way merge of an item's relationship lines, as a pure function                                 |
+| `cascadia-api/src/services/item-structure.ts`                | Loading an item's lines, and writing the merged ones onto a working copy                                |
 | `cascadia-api/src/items/services/ImpactAssessmentService.ts` | Where-used traversal, cross-design impact, risk identification                                          |
 | `cascadia-api/src/services/BranchService.ts`                 | Branch CRUD, change-order branch creation, lock, archive                                                |
 | `cascadia-api/src/services/CommitService.ts`                 | Commit creation, merge commits, field change tracking                                                   |

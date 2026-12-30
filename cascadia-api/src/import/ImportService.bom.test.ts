@@ -18,6 +18,8 @@
  *     was accepted still stands
  *   - a run whose signal aborts stops between rows: the rows it wrote stay
  *     written, and no row after the abort is
+ *   - what an assembly lists is read once, however many of its lines the
+ *     sheet restates
  *
  * The import runs on the jobs worker (`POST /api/v1/import/parts` only
  * authorizes and queues it), so these call `ImportService` the way the
@@ -35,6 +37,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest'
 import { eq } from 'drizzle-orm'
 import {
@@ -43,6 +46,7 @@ import {
 } from '@cascadia/commons/import'
 import { ImportService } from './ImportService'
 import type { BomImportResult } from '@cascadia/commons/import'
+import type * as DbModule from '@/db'
 import { TestDatabase } from '@/__tests__/helpers/db'
 import { insertTestUserWithRole } from '@/__tests__/fixtures/users'
 import { DesignService } from '@/services/DesignService'
@@ -51,6 +55,20 @@ import { takeFirst } from '@/db/take-first'
 
 // Import to register item types
 import '@/items/registerItemTypes.server'
+
+// Counts the selects a run makes, as `GraphService.test.ts` does: `db` is a
+// resolution Proxy, so a spy on it sees nothing.
+const queryCounter = vi.hoisted(() => ({ selects: 0 }))
+vi.mock('@/db', async (importOriginal) => {
+  const mod = await importOriginal<typeof DbModule>()
+  const counting = new Proxy(mod.db, {
+    get(target, prop) {
+      if (prop === 'select') queryCounter.selects++
+      return Reflect.get(target, prop)
+    },
+  })
+  return { ...mod, db: counting }
+})
 
 /** Anything that would mean the driver's exception reached the caller. */
 function expectNoQueryText(result: BomImportResult) {
@@ -208,6 +226,36 @@ describe('part import', () => {
     expect(failure?.error).toContain('SCR-1')
     // The service names it by item id; that must not be what surfaces here.
     expect(failure?.error).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/)
+  })
+
+  it('reads what an assembly lists once, however many of its lines come again', async () => {
+    const children = Array.from({ length: 8 }, (_, i) => `SCR-${i + 1}`)
+    const line = (childItemNumber: string) => ({
+      parentItemNumber: 'ASM-1',
+      childItemNumber,
+      quantity: 1,
+    })
+    await importParts({
+      rows: [part('ASM-1'), ...children.map((number) => part(number))],
+      bomRelationships: children.map(line),
+    })
+
+    const restating = async (count: number) => {
+      queryCounter.selects = 0
+      const result = await importParts(
+        {
+          rows: [part('ASM-1')],
+          bomRelationships: children.slice(0, count).map(line),
+        },
+        { mayUpdateParts: true },
+      )
+      expect(result.relationshipsFailed).toBe(count)
+      return queryCounter.selects
+    }
+
+    // Once ahead, for what the process reads the first time only
+    await restating(1)
+    expect(await restating(8)).toBe(await restating(2))
   })
 
   it('stops between rows when its signal aborts, keeping what it wrote', async () => {

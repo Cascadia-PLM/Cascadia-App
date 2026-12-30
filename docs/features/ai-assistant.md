@@ -232,7 +232,7 @@ Reverse BOM query -- find all parent assemblies that use an item.
 | `itemId`   | string | Item UUID                        |
 | `maxDepth` | number | Max levels up (1-15, default 15) |
 
-Returns parent assemblies with depth information and cross-design references.
+Returns parent assemblies with depth information and cross-design references. Assemblies in designs the user cannot open are left out, and `hasRestricted` says that there are some, never how many.
 
 ### analyze_change_impact
 
@@ -244,7 +244,7 @@ Analyze the impact of changing a specific item.
 | `includeDocuments`      | boolean | Include related documents (default true)                   |
 | `includeRelatedChanges` | boolean | Find other active ECOs affecting same items (default true) |
 
-Returns affected assemblies, related documents, related change orders, and a risk assessment with severity levels (`low`, `medium`, `high`, `critical`).
+Returns affected assemblies, related documents, related change orders, and a risk assessment with severity levels (`low`, `medium`, `high`, `critical`). The affected assemblies are those `get_where_used` would list for the user, with the same `hasRestricted`, and the counts and the risk are derived from them.
 
 ### offer_navigation
 
@@ -264,7 +264,7 @@ Search programs by name, code, customer, or status. Results are scoped to progra
 
 ### search_designs
 
-Search designs by name, code, type, or program. Accepts program ID or code for filtering. Excludes archived designs by default.
+Search designs by name, code, type, or program. Accepts program ID or code for filtering; a program the user is not a member of has no results. Excludes archived designs by default.
 
 ### get_suspect_links
 
@@ -312,7 +312,7 @@ If the target design has released items and no `changeOrderId` is provided, the 
 
 ### update_item
 
-Update an existing item's properties (name, description, material, cost, weight, etc.). Released items on main branch require an ECO checkout first.
+Update an existing item's properties (name, description, material, cost, weight, etc.). Released items on main branch require an ECO checkout first. An item that an open ECO has a version of is refused with an error that names that ECO, where the change belongs.
 
 ### create_relationship
 
@@ -331,6 +331,8 @@ Create a new Engineering Change Order. Change types come from
 2. Auto-starts the workflow
 3. Adds specified designs (creating ECO branches)
 4. Adds specified affected items with appropriate change actions (`revise` for Released items, `release` for Draft items)
+
+`hasRestricted` in the answer says that some designs holding usage copies of an affected item were not linked, because the user or the creator of the change order cannot open them.
 
 ### affirm_link
 
@@ -561,8 +563,9 @@ instance level by `requireItemAccess`.
 
 These tuples are checked in the tool wrapper, which is the only RBAC gate on
 this path: the services below it do not re-check. The wrapper also intersects
-an API key's scope with the user's role permissions, so an MCP key can narrow
-what a tool reaches but never widen it. RBAC is type-level only — the
+an API key's scope with the user's role permissions, so a key can narrow what a
+tool reaches but never widen it — over MCP, and on `POST /api/v1/ai/chat`
+when a key makes the request. RBAC is type-level only — the
 instance-level program and design boundaries are drawn inside each handler.
 
 ---

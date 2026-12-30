@@ -29,6 +29,7 @@ import {
   tasks,
 } from '../../db/schema'
 import { accessScopeCondition, notDeleted } from '../../db/filters'
+import { offeredTo } from '../../services/foreign-drafts'
 import { getTypeHandler } from '../type-handlers'
 import { itemTextCondition } from './item-text-search'
 // Registers the handlers this file reads the extension tables from.
@@ -58,6 +59,12 @@ export interface SearchCriteria {
    */
   accessScope?: AccessScope | null
   currentOnly?: boolean // Only return isCurrent=true items (default: true)
+  /**
+   * Whose unreleased drafts to list besides what is on main, for a search that
+   * offers items to pick: `ownersOn` the branch it is made from, nobody's on
+   * main. Omitted, drafts of every branch are listed.
+   */
+  draftsOf?: ReadonlySet<string>
   definitionsOnly?: boolean // Only return definitions (usageOf IS NULL), excludes usages
   includeUsageCount?: boolean // Include count of usages for each definition
   limit?: number
@@ -121,12 +128,6 @@ export interface GlobalSearchRow extends BaseItem {
 }
 
 /**
- * Item numbers per query in `findIdsByItemNumbers`: well under Postgres's
- * 65,535 bind parameters, leaving room for the design ids beside them.
- */
-const ITEM_NUMBER_LOOKUP_CHUNK = 10_000
-
-/**
  * Service layer for item search operations
  * Extracted from ItemService to keep search logic separate from CRUD operations
  */
@@ -162,6 +163,8 @@ export class ItemSearchService {
     if (criteria.currentOnly !== false) {
       conditions.push(eq(items.isCurrent, true))
     }
+
+    if (criteria.draftsOf) conditions.push(offeredTo(criteria.draftsOf))
 
     // Filter for definitions only (usageOf IS NULL)
     // This excludes usage items, showing only canonical definitions
@@ -303,67 +306,6 @@ export class ItemSearchService {
   }
 
   /**
-   * Resolve an exact set of item numbers to their ids, keyed by lowercased
-   * item number.
-   *
-   * Distinct from `searchByItemNumber`, which is a ranked text search with a
-   * row limit. Callers that already know which item numbers they need — bulk
-   * import wiring up BOM relationships, say — must not page through a search
-   * and hope their targets are on the first page. Lookup is by exact number,
-   * so the result is complete for the set asked about however large the
-   * design is.
-   *
-   * The set is looked up in chunks. Each number is a bind parameter, and an
-   * import has no row cap, so one `IN (…)` over a large enough sheet would
-   * pass Postgres's 65,535-parameter limit and fail the whole lookup.
-   */
-  static async findIdsByItemNumbers(
-    itemNumbers: Array<string>,
-    options?: { designIds?: Array<string>; currentOnly?: boolean },
-  ): Promise<Map<string, string>> {
-    const wanted = [
-      ...new Set(
-        itemNumbers.map((n) => n.trim().toLowerCase()).filter(Boolean),
-      ),
-    ]
-    const byNumber = new Map<string, string>()
-
-    for (let i = 0; i < wanted.length; i += ITEM_NUMBER_LOOKUP_CHUNK) {
-      const chunk = wanted.slice(i, i + ITEM_NUMBER_LOOKUP_CHUNK)
-      const conditions = [
-        inArray(sql`lower(${items.itemNumber})`, chunk),
-        notDeleted(),
-      ]
-
-      if (options?.currentOnly !== false) {
-        conditions.push(eq(items.isCurrent, true))
-      }
-
-      if (options?.designIds) {
-        conditions.push(
-          options.designIds.length > 0
-            ? inArray(items.designId, options.designIds)
-            : sql`false`,
-        )
-      }
-
-      const rows = await db
-        .select({ id: items.id, itemNumber: items.itemNumber })
-        .from(items)
-        .where(and(...conditions))
-
-      for (const row of rows) {
-        if (!row.itemNumber) continue
-        const key = row.itemNumber.toLowerCase()
-        // First writer wins, so a caller's own freshly-created items (seeded
-        // into the map before this lookup) are never displaced by an older one
-        if (!byNumber.has(key)) byNumber.set(key, row.id)
-      }
-    }
-    return byNumber
-  }
-
-  /**
    * Search for items by item number or name
    * Used for autocomplete in affected items manager
    */
@@ -374,6 +316,8 @@ export class ItemSearchService {
       offset?: number
       itemTypes?: Array<string>
       currentOnly?: boolean
+      /** See `SearchCriteria`. */
+      draftsOf?: ReadonlySet<string>
       designIds?: Array<string> // Filter by multiple designs (for cross-design search)
       /** What the caller may read; `null`/omitted is unrestricted. See `SearchCriteria`. */
       accessScope?: AccessScope | null
@@ -393,6 +337,8 @@ export class ItemSearchService {
     if (options?.currentOnly !== false) {
       conditions.push(eq(items.isCurrent, true))
     }
+
+    if (options?.draftsOf) conditions.push(offeredTo(options.draftsOf))
 
     // Filter by item types if specified
     if (options?.itemTypes && options.itemTypes.length > 0) {

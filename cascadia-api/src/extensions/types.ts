@@ -181,6 +181,10 @@ interface ExtensionCommon {
    *
    * Both forms **fail open** on an error, as the disabled-set lookup does: a
    * configuration lookup must never be able to stop a write.
+   *
+   * A predicate that reads the database runs inside the write's transaction
+   * for the `in-transaction` phase, and must not ask the pool for a second
+   * connection there: answer from memory or the environment.
    */
   enabled?: boolean | (() => boolean | Promise<boolean>)
   /**
@@ -233,6 +237,9 @@ export interface ConsumedExtension<
    * How long one invocation may run before it is aborted and counted a
    * failure. Default 30 s. A handler that hung would otherwise hold this
    * consumer's cursor row, and with it every later event, forever.
+   *
+   * More time to work, not to wait: a run that leaves its transaction idle for
+   * `DATABASE_IDLE_TRANSACTION_TIMEOUT_MS` is ended by the server.
    */
   handlerTimeoutMs?: number
 }

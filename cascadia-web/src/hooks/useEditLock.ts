@@ -2,10 +2,15 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useCallback } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { VersionContext } from '@/hooks/useVersionContext'
 import { apiFetch } from '@/api/client'
-import { authSessionQuery, itemEditContextQuery } from '@/query'
+import {
+  authSessionQuery,
+  invalidateResources,
+  itemEditContextQuery,
+  qk,
+} from '@/query'
 import { itemCheckoutQuery } from '@/query/options/checkout'
 
 export interface EditLockStatus {
@@ -71,6 +76,11 @@ export interface UseEditLockOptions {
  *   item revises through the CheckoutDialog, and anything else has to move to
  *   an ECO or workspace branch first
  * - tag/commit: read-only, no lock
+ *
+ * On a branch other than main a checkout gives the branch a row of its own, so
+ * the row to edit can be another than the one the page shows; cancelling can
+ * take that row away again. `acquire` and `cancel` answer with the id of the
+ * row to go on with, and the page goes there when it is not its own.
  */
 export function useEditLock({
   itemId,
@@ -78,6 +88,7 @@ export function useEditLock({
   editContext,
   currentUserId,
 }: UseEditLockOptions) {
+  const queryClient = useQueryClient()
   const { data: session } = useQuery({
     ...authSessionQuery(),
     enabled: !currentUserId,
@@ -113,17 +124,46 @@ export function useEditLock({
       return result.isError ? null : (result.data ?? null)
     }, [itemId, lockBranchId, refetch])
 
-  /** Acquire the edit lock (the Edit button). Throws if held by another user. */
-  const acquire = useCallback(async () => {
+  /**
+   * Make the cache fit the row the server named. When that is another row, the
+   * page is about to leave this one, so what it has open is only marked stale:
+   * after a cancelled checkout this row may not exist any more.
+   */
+  const followRow = useCallback(
+    async (rowId: string): Promise<string> => {
+      if (rowId === itemId || !lockBranchId) {
+        await refreshStatus()
+        return rowId
+      }
+      queryClient.removeQueries({ queryKey: qk.detail('items', rowId) })
+      await invalidateResources(queryClient, ['branch-items'], 'none')
+      // The page has to know who holds the lock as soon as it opens the row
+      await queryClient.prefetchQuery({
+        ...itemCheckoutQuery(rowId, lockBranchId),
+        retry: false,
+      })
+      return rowId
+    },
+    [itemId, lockBranchId, queryClient, refreshStatus],
+  )
+
+  /**
+   * Acquire the edit lock (the Edit button) and answer with the id of the row
+   * to edit. Throws if held by another user. Asking again for a lock already
+   * held changes nothing.
+   */
+  const acquire = useCallback(async (): Promise<string> => {
     if (!itemId || !lockBranchId) {
       throw new Error('No editable branch available for checkout')
     }
-    await apiFetch(`/api/v1/items/${itemId}/checkout`, {
+    const result = await apiFetch<{
+      data: { branchItem: { currentItemId: string | null } }
+    }>(`/api/v1/items/${itemId}/checkout`, {
       method: 'POST',
       body: JSON.stringify({ branchId: lockBranchId }),
     })
-    await refreshStatus()
-  }, [itemId, lockBranchId, refreshStatus])
+    return followRow(result.data.branchItem.currentItemId ?? itemId)
+  }, [itemId, lockBranchId, followRow])
 
   /** Release the lock keeping changes (leaving edit mode after save). */
   const checkin = useCallback(async () => {
@@ -138,18 +178,24 @@ export function useEditLock({
     }
   }, [itemId, lockBranchId, refreshStatus])
 
-  /** Release the lock discarding the checkout (cancelling edit mode). */
-  const cancel = useCallback(async () => {
-    if (!itemId || !lockBranchId) return
+  /**
+   * Release the lock discarding the checkout (cancelling edit mode) and answer
+   * with the id of the row the branch shows from then on.
+   */
+  const cancel = useCallback(async (): Promise<string | undefined> => {
+    if (!itemId || !lockBranchId) return itemId
+    let result: { data: { currentItemId: string | null } }
     try {
-      await apiFetch(`/api/v1/items/${itemId}/cancel-checkout`, {
+      result = await apiFetch(`/api/v1/items/${itemId}/cancel-checkout`, {
         method: 'POST',
         body: JSON.stringify({ branchId: lockBranchId }),
       })
-    } finally {
+    } catch (error) {
       await refreshStatus()
+      throw error
     }
-  }, [itemId, lockBranchId, refreshStatus])
+    return followRow(result.data.currentItemId ?? itemId)
+  }, [itemId, lockBranchId, followRow, refreshStatus])
 
   const holder = status?.checkedOutBy
   const heldByMe = !!(

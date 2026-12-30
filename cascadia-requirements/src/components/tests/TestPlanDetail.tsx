@@ -22,6 +22,7 @@ import { DigitalThreadNavigator } from '@/components/thread'
 import { RelationshipSection } from '@/components/items/RelationshipSection'
 import { ItemHistoryTab } from '@/components/items/ItemHistoryTab'
 import { CheckoutDialog } from '@/components/items/CheckoutDialog'
+import { useMainRowOfItem } from '@/hooks/useRowAtContext'
 import { useVersionContext } from '@/hooks/useVersionContext'
 import { useEditLock, useItemEditContext } from '@/hooks/useEditLock'
 import { WorkspaceContextBanner } from '@/components/workspaces/WorkspaceContextBanner'
@@ -158,8 +159,10 @@ export function TestPlanDetail({
   })
 
   // The testPlan as it stood at the selected version context. Viewing `main`
-  // addresses nothing, so the query stays disabled and the caller's copy is
-  // shown — the same rule the shared factory encodes for every detail page.
+  // asks nothing here: the page is on main's own row, which the hook sees to.
+  const isLeavingCopy = useMainRowOfItem(testPlan, context, {
+    stay: isEditing || isSubmitting,
+  })
   const { data: versionAtContext, isFetching: isLoadingVersion } = useQuery(
     itemAtContextQuery<TestPlan>(
       testPlan.id ?? '',
@@ -174,7 +177,11 @@ export function TestPlanDetail({
   // The plan's test cases. Recording a run invalidates `test-cases`, which
   // fans out to `test-plans` so this rollup restages itself.
   const { data: testCases = [], isLoading: loadingTestCases } = useQuery(
-    testPlanTestCasesQuery(testPlan.id ?? '', !isCreateMode && !!testPlan.id),
+    testPlanTestCasesQuery(
+      testPlan.id ?? '',
+      context.branchId,
+      !isCreateMode && !!testPlan.id,
+    ),
   )
 
   useEffect(() => {
@@ -224,9 +231,15 @@ export function TestPlanDetail({
     }
     // Acquire the edit lock (checkout) before entering edit mode — the
     // server rejects saves without it, and other users see the lock.
-    if (!isCreateMode && editLock.canLock && !editLock.heldByMe) {
+    // Asked while the lock is ours already, too: the answer names the row to
+    // edit, which on a branch is the branch's own.
+    if (!isCreateMode && editLock.lockBranchId) {
       try {
-        await editLock.acquire()
+        const rowId = await editLock.acquire()
+        if (rowId !== initialTestPlan.id) {
+          await handleCheckoutComplete(editLock.lockBranchId, rowId)
+          return
+        }
       } catch (error) {
         handleError(error, { title: 'Cannot edit item' })
         return
@@ -239,20 +252,25 @@ export function TestPlanDetail({
   // A revise-checkout mints the branch working copy up front, so editing
   // belongs on that row's page: the route-level save PUTs the id in the URL,
   // and from the released row's page it would target the released version and
-  // be refused (BRANCH_PROTECTED). Navigate there in edit mode — the route
-  // component survives the param change, so `isEditing` carries over and the
-  // working copy drops into the form via the initialTestPlan effect above.
-  const handleCheckoutComplete = (branchId: string, currentItemId?: string) => {
-    setTestPlan(currentTestPlan)
-    setIsEditing(true)
-    if (currentItemId && currentItemId !== currentTestPlan.id) {
-      navigate({
+  // be refused (BRANCH_PROTECTED). Navigate there first — the route
+  // component survives the param change, and the working copy drops
+  // into the form via the initialTestPlan effect above — then edit: what is typed
+  // before the row has arrived would be lost with the form it was typed into.
+  const handleCheckoutComplete = async (
+    branchId: string,
+    currentItemId?: string,
+  ) => {
+    if (currentItemId && currentItemId !== initialTestPlan?.id) {
+      await navigate({
         to: '/test-plans/$id',
         params: { id: currentItemId },
         search: { branch: branchId, tab: activeTab },
       } as any)
+      setIsEditing(true)
       return
     }
+    setTestPlan(currentTestPlan)
+    setIsEditing(true)
     // The branch still tracks the row this page is showing — edit in place.
     setContext({ type: 'branch', branchId })
   }
@@ -277,16 +295,24 @@ export function TestPlanDetail({
     }
   }
 
-  const handleCancelEdit = () => {
+  const handleCancelEdit = async () => {
     if (isCreateMode) {
       onCancel()
-    } else {
-      if (editLock.heldByMe) {
-        // Discard the checkout (removes the untouched branch row entirely)
-        void editLock.cancel().catch(() => {})
-      }
-      setTestPlan(currentTestPlan)
-      setIsEditing(false)
+      return
+    }
+    setTestPlan(currentTestPlan)
+    setIsEditing(false)
+    if (!editLock.heldByMe) return
+    // Discard the checkout. A copy nobody changed goes with it, and the branch
+    // shows main's row again: go on there.
+    const rowId = await editLock.cancel().catch(() => undefined)
+    if (rowId && rowId !== initialTestPlan.id) {
+      void navigate({
+        to: '/test-plans/$id',
+        params: { id: rowId },
+        search: { branch: editLock.lockBranchId, tab: activeTab },
+        replace: true,
+      } as any)
     }
   }
 
@@ -459,6 +485,7 @@ export function TestPlanDetail({
                           variant="outline"
                           onClick={handleEdit}
                           disabled={
+                            isLeavingCopy ||
                             (!isEditable && !needsCheckout) ||
                             editLock.lockedByOther
                           }
@@ -486,7 +513,9 @@ export function TestPlanDetail({
                     variant="outline"
                     onClick={handleEdit}
                     disabled={
-                      (!isEditable && !needsCheckout) || editLock.lockedByOther
+                      isLeavingCopy ||
+                      (!isEditable && !needsCheckout) ||
+                      editLock.lockedByOther
                     }
                   >
                     {needsCheckout ? (
@@ -792,6 +821,7 @@ export function TestPlanDetail({
                         key={tc.id}
                         to="/test-cases/$id"
                         params={{ id: tc.id }}
+                        search={{ branch: context.branchId }}
                         className="block"
                       >
                         <div className="flex items-center justify-between p-3 rounded-lg border hover:bg-surface-muted transition-colors">
@@ -836,6 +866,7 @@ export function TestPlanDetail({
               <RelationshipSection
                 itemId={currentTestPlan.id}
                 itemType="TestPlan"
+                branchId={context.branchId}
                 readOnly={!isEditing}
               />
             </>

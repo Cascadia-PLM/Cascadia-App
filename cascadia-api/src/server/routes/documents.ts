@@ -10,6 +10,7 @@ import { apiHandler } from '@/api/handler'
 import { itemReadEchoFields } from '@/api/item-read-echo'
 import { documentUpdateSchema } from '@/api/schemas'
 import { requireItemAccess } from '@/auth/access'
+import { requireNamedReachOnItem } from '@/auth/item-body-gates'
 // Register item types (server-side version)
 import '@/items/registerItemTypes.server'
 
@@ -48,6 +49,7 @@ app.put(
       // The schema permits `null` where the column is nullable, which the
       // Document interface spells as an absent optional.
       async ({ params, body, user }) => {
+        await requireNamedReachOnItem(user.id, params.id, body)
         const document = await ItemService.update<Document>(
           params.id,
           body as Partial<Document>,

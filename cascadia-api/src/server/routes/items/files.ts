@@ -365,13 +365,13 @@ app.put(
 
         // Re-resolve the body-named file after body validation. This also
         // verifies that it belongs to the editable branch context.
-        const { file } = await requireFileMutation(request, fileId, userId)
+        const judged = await requireFileMutation(request, fileId, userId)
 
-        if (file.itemId !== itemId) {
+        if (judged.file.itemId !== itemId) {
           throw new ValidationError('File does not belong to this item')
         }
 
-        await FileService.setPrimaryModel(fileId, userId)
+        await FileService.setPrimaryModel(fileId, userId, judged)
 
         return {
           success: true,
@@ -422,13 +422,13 @@ app.put(
       async ({ body: { fileId }, params, request, user }) => {
         const { itemId } = params
 
-        const { file } = await requireFileMutation(request, fileId, user.id)
+        const judged = await requireFileMutation(request, fileId, user.id)
 
-        if (file.itemId !== itemId) {
+        if (judged.file.itemId !== itemId) {
           throw new ValidationError('File does not belong to this item')
         }
 
-        await FileService.setItemThumbnail(fileId, user.id)
+        await FileService.setItemThumbnail(fileId, user.id, judged)
 
         return {
           success: true,
@@ -445,8 +445,12 @@ app.delete(
   '/:itemId/files/thumbnail',
   adapt(
     apiHandler<{ itemId: string }>({}, async ({ params, request, user }) => {
-      await requireItemFileMutation(request, params.itemId, user.id)
-      await FileService.clearItemThumbnail(params.itemId, user.id)
+      const judged = await requireItemFileMutation(
+        request,
+        params.itemId,
+        user.id,
+      )
+      await FileService.clearItemThumbnail(params.itemId, user.id, judged)
 
       return { success: true, message: 'Thumbnail cleared' }
     }),
@@ -562,7 +566,7 @@ app.post(
           .uuid()
           .optional()
           .parse(formData.get('branchId')?.toString() || undefined)
-        await requireUploadBranchContext(item, branch, branchId)
+        await requireUploadBranchContext(item, branch, branchId, userId)
 
         const uploadedFiles: Array<any> = []
 
@@ -600,6 +604,7 @@ app.post(
                 formData.get(`${key}_isThumbnail`)?.toString() === 'true',
               applicability: applicabilityFromForm(formData, key),
               derivativeSourceFileId,
+              judged: { item, branch },
             })
 
             uploadedFiles.push(fileRecord)

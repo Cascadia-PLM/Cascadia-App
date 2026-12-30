@@ -93,11 +93,12 @@ export class AnnotationService {
    * the checkout can still delete markup that no longer applies.
    */
   static async update(
+    fileId: string,
     annotationId: string,
     input: UpdateAnnotationInput,
     userId: string,
   ): Promise<FileAnnotation> {
-    const existing = await this.getOrThrow(annotationId)
+    const existing = await this.getOrThrow(fileId, annotationId)
     await this.requireEditableFileOwner(existing.fileId, userId)
 
     if (existing.authorId !== userId) {
@@ -132,8 +133,12 @@ export class AnnotationService {
   }
 
   /** Remove markup. The author, or anyone else holding the checkout, may. */
-  static async delete(annotationId: string, userId: string): Promise<void> {
-    const existing = await this.getOrThrow(annotationId)
+  static async delete(
+    fileId: string,
+    annotationId: string,
+    userId: string,
+  ): Promise<void> {
+    const existing = await this.getOrThrow(fileId, annotationId)
     await this.requireEditableFileOwner(existing.fileId, userId)
 
     await db
@@ -165,12 +170,26 @@ export class AnnotationService {
   // Internals
   // ============================================
 
-  private static async getOrThrow(annotationId: string) {
+  /**
+   * The markup, as markup of the file the caller named.
+   *
+   * A route decides who may write by the file in its path — the type of the
+   * item it belongs to, and with an API key the scope for that type. So the
+   * markup has to be that file's: looked up by its id alone, a request could
+   * name a file the caller may write and the markup of one they may not.
+   * Markup of another file answers as markup that does not exist.
+   */
+  private static async getOrThrow(fileId: string, annotationId: string) {
     const row = (
       await db
         .select()
         .from(vaultFileAnnotations)
-        .where(eq(vaultFileAnnotations.id, annotationId))
+        .where(
+          and(
+            eq(vaultFileAnnotations.id, annotationId),
+            eq(vaultFileAnnotations.fileId, fileId),
+          ),
+        )
         .limit(1)
     )[0]
 

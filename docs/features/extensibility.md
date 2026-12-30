@@ -143,7 +143,7 @@ A type absent there is a type nothing in that instance publishes.
 | Items        | `item.created`, `item.updated`, `item.deleted`, `item.released`, `item.obsoleted`, `item.checked_out`, `item.checked_in`, `item.checkout_cancelled` |
 | Change       | `change_order.released`, `change_order.cancelled`, `design.released`, `lifecycle.transitioned`, `approval.voted`                                    |
 | Structure    | `relationship.added`, `relationship.removed`, `relationship.updated`                                                                                |
-| Hierarchy    | `program.created`, `program.branch_protection_scope_changed`, `design.created`, `branch.created`, `branch.archived`                                 |
+| Hierarchy    | `program.created`, `program.branch_protection_scope_changed`, `design.created`, `design.program_changed`, `branch.created`, `branch.archived`       |
 | Files        | `file.uploaded`, `file.checked_in`, `file.deleted`, `file.restored`                                                                                 |
 | Work         | `work_order.run_completed`, `work_order.sign_off_submitted`                                                                                         |
 | Verification | `test.executed`, `requirement.verification_changed`                                                                                                 |
@@ -256,7 +256,7 @@ These exclusions are decisions, each with a reason:
 | Not emitted                                  | Why                                                                                                                                                                                                                      |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | The version-carry path                       | A checkout mints a working copy carrying every edge forward. Emitting there would turn one checkout into a BOM storm of edges nobody edited.                                                                             |
-| The release's re-pointing of edges           | Same reason: mechanical, derived from edits already recorded, and high-volume.                                                                                                                                           |
+| The release's re-pointing of edges           | Same reason: mechanical, derived from edits already recorded, and high-volume. Only a line it takes off, because the same line to the released version is there already, is a `relationship.removed`.                    |
 | `Consumes` / `Produces` / `Evidences`        | Physical traceability edges are records of shop-floor events, not hand-edited structure. `work_order.*` covers what changed there.                                                                                       |
 | The masters and edges a clone or MBOM copies | Both copy a whole design in one operation. The new design itself is announced, as `design.created`.                                                                                                                      |
 | `physical_part.registered`                   | Its write delegates to a service owning its own transaction, so the event would commit separately from the row — the first crack in the outbox contract.                                                                 |
@@ -306,7 +306,8 @@ of the two switched an extension off.
 ## Known gaps
 
 1. **Not every fact names a program.** `context.programId` is set by
-   `program.created`, `design.created`, and a change order's facts when every
+   `program.created`, `design.created`, `design.program_changed` (the program the
+   design is in now), and a change order's facts when every
    design it links belongs to one program; most other facts name a design, and a
    design names its program. A fact about something outside any design — an item
    with no design, a work order outside one, a change order spanning programs —
@@ -317,8 +318,8 @@ of the two switched an extension off.
    `items` outside `ItemService`, three of them HTTP route handlers, so "every
    update fires `item.updated`" is not true of this tree today; each writer has a
    verdict in `item.updated`'s definition. The worst is the item detail route's
-   `sync-properties` handler: mounted, gated by the item type's update
-   permission, and writing `name`, `state` and part fields with no event at all,
+   `sync-properties` handler: mounted, held to the rules of any other edit of
+   the item, and writing `name`, `state` and part fields with no event at all,
    because its direct `state` write is a lifecycle-rule question to settle
    before an emit is added.
 3. **A lifecycle transition fires no `item.updated`**, as above. A rule written
@@ -332,8 +333,9 @@ of the two switched an extension off.
    the others serving a stale merged config. `LISTEN/NOTIFY` is the right answer;
    minting durable event types for an internal cache concern is not.
 6. **An `in-transaction` extension extends the lock window** of whatever
-   transaction it joins. The `tx`-only rule is the mitigation and is not a hard
-   stop: `import { db }` is one line away in a package the compiler accepts.
+   transaction it joins. The `tx`-only rule is the mitigation. `import { db }` is
+   one line away in a package the compiler accepts; a query on it from inside the
+   transaction is refused outside production, and logged and answered in it.
 7. **The relay has publisher confirms; the jobs path does not.** A job's broker
    publish still completes on buffer acceptance rather than broker persistence.
 8. **A regenerated migration drops the sequencing trigger.** drizzle-kit cannot

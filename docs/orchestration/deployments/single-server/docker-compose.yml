@@ -47,6 +47,10 @@ x-database: &database
   # `disable` for the bundled database, which is reachable only on the private
   # network and does not advertise TLS; `require` for a managed one.
   DATABASE_SSL: ${DATABASE_SSL:-disable}
+  # Connections each process keeps, and how long a transaction may sit idle.
+  # Empty means the default; see docs/orchestration/configuration.md.
+  DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-}
+  DATABASE_IDLE_TRANSACTION_TIMEOUT_MS: ${DATABASE_IDLE_TRANSACTION_TIMEOUT_MS:-}
 
 x-features:
   &features # Which optional features are off. Identical on the app and the jobs worker.

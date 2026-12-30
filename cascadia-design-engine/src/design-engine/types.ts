@@ -893,7 +893,6 @@ export interface DesignEngine {
     sessionId: string,
     targetStage: ReopenableStage,
   ) => Promise<void>
-  materialize: (sessionId: string) => Promise<MaterializationResult>
 }
 
 // ============================================================================

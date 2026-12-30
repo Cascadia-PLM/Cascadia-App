@@ -8,7 +8,10 @@ import {
 } from '@cascadia/commons/types/variants'
 import { formatCount, throwIfStopped } from './bulk-run'
 import type { BulkRunOptions } from './bulk-run'
-import type { BaseItem } from '@cascadia/commons/items/types/base'
+import type {
+  BaseItem,
+  PersistedItem,
+} from '@cascadia/commons/items/types/base'
 import type {
   BomImportResult,
   ImportDocumentsRequest,
@@ -16,8 +19,18 @@ import type {
   ImportPartsWithBomRequest,
   ImportResult,
 } from '@cascadia/commons/import'
-import { ItemService } from '@/items/services/ItemService'
+import type { JudgedContent } from '@/items/hold-content'
+import type { EditContext, ItemRow } from '@/services/system-edit'
+import { permissionService } from '@/auth/permission-service'
 import { AlreadyExistsError, AppError } from '@/errors'
+import { ItemService } from '@/items/services/ItemService'
+import { lineKey, linesOf } from '@/services/item-structure'
+import {
+  SystemEdits,
+  numberKey,
+  resolveEditContext,
+  visibleItemsByNumber,
+} from '@/services/system-edit'
 import '@/items/registerItemTypes.server'
 
 /**
@@ -37,23 +50,74 @@ export function importErrorMessage(error: unknown, fallback: string): string {
 /** Row 1 is the header, so a sheet's data starts at row 2. */
 export const FIRST_DATA_ROW = 2
 
-/**
- * Whether a design-scoped import writes on its branch or directly.
- *
- * A branch id with neither override means the post-release path: every row is
- * a commit on that branch. Otherwise the row is created directly — pre-release
- * designs, an administrator's bypass, or a formal release imported as such.
- */
-export function writesOnBranch(request: {
+/** What every design-scoped sheet import is told about where to write. */
+interface DesignImportRequest {
+  designId: string
   branchId?: string
   bypassBranchProtection: boolean
   importAsReleased: boolean
-}): request is { branchId: string } & typeof request {
-  return Boolean(
-    request.branchId &&
-    !request.bypassBranchProtection &&
-    !request.importAsReleased,
-  )
+}
+
+/**
+ * Where a design-scoped import works: on its branch, or on main. An
+ * administrator's override and a formal release imported as such go to main
+ * whatever branch is named. Asked before the first row, so that a branch of
+ * another design is refused with nothing written.
+ */
+export async function importContext(
+  request: DesignImportRequest,
+): Promise<EditContext> {
+  const named = await resolveEditContext(request.designId, request.branchId)
+  return request.bypassBranchProtection || request.importAsReleased
+    ? { designId: request.designId }
+    : named
+}
+
+/**
+ * How a design-scoped import creates its rows: each a commit on the import's
+ * branch, or an item on main.
+ *
+ * A number that is given out already is refused, at whatever revision the item
+ * there stands. A second item under it would be another item, not a new
+ * version of that one, and a branch that held it could not be released. Main is
+ * asked beside the branch: what the branch deletes is main's until its release.
+ * Looked up once, for all rows of the sheet.
+ */
+export async function sheetRowWriter(
+  itemType: string,
+  request: DesignImportRequest & { rows: Array<{ itemNumber?: string }> },
+  context: EditContext,
+  userId: string,
+): Promise<(data: BaseItem, commitMessage: string) => Promise<BaseItem>> {
+  const { designId, rows, bypassBranchProtection, importAsReleased } = request
+  const numbers = rows.flatMap(({ itemNumber }) => itemNumber ?? [])
+  const taken = new Set<string>()
+  for (const place of context.branchId ? [context, { designId }] : [context]) {
+    const shown = await visibleItemsByNumber(place, itemType, numbers)
+    for (const number of shown.keys()) taken.add(number)
+  }
+
+  return async (data, commitMessage) => {
+    if (data.itemNumber && taken.has(numberKey(data.itemNumber))) {
+      throw new AlreadyExistsError(`${itemType} number`, data.itemNumber)
+    }
+    const created = context.branchId
+      ? (
+          await ItemService.createOnBranch(
+            itemType,
+            data,
+            context.branchId,
+            commitMessage,
+            userId,
+          )
+        ).item
+      : await ItemService.create(itemType, data, userId, {
+          bypassBranchProtection: bypassBranchProtection || importAsReleased,
+          importAsReleased,
+        })
+    if (created.itemNumber) taken.add(numberKey(created.itemNumber))
+    return created
+  }
 }
 
 export function emptyResult(totalRows: number): ImportResult {
@@ -66,6 +130,37 @@ export function emptyResult(totalRows: number): ImportResult {
   }
 }
 
+type BomLine = NonNullable<
+  ImportPartsWithBomRequest['bomRelationships']
+>[number]
+
+/** What the BOM lines of one parts import share. Parts by lowercased number. */
+interface BomRun {
+  /** The parts this import created, as it created them. */
+  created: Map<string, JudgedContent>
+  /** Parts that were there before it, as its branch or main shows them. */
+  existing: Map<string, ItemRow>
+  /** The lines each of those had, read once per assembly the sheet names. */
+  linesBefore: Map<string, Set<string>>
+  /** Its user may change parts that were there before it. */
+  mayUpdateParts: boolean
+  edits: SystemEdits
+  /** An administrator said to write on a protected main. */
+  bypassBranchProtection: boolean
+  seenEdges: Set<string>
+  userId: string
+  result: BomImportResult
+}
+
+export interface PartImportOptions extends BulkRunOptions {
+  /**
+   * Whether the import may put lines under parts that are there already, which
+   * takes the right to update parts. The route answers for the credential the
+   * request came with; left out, the user's own roles decide.
+   */
+  mayUpdateParts?: boolean
+}
+
 /**
  * Sheet imports: parts (with their BOM), documents and issues. A module
  * package's item type brings its own (see `registerImportType`).
@@ -76,7 +171,8 @@ export function emptyResult(totalRows: number): ImportResult {
  * as a job — and they assume that authorization has happened: design access,
  * branch access, the administrator role for `bypassBranchProtection` and
  * `importAsReleased`, and the post-release branch requirement are all the
- * route's to check before anything is queued.
+ * route's to check before anything is queued. What a line may do to a part
+ * that is there already is decided here, line by line.
  *
  * There is no row cap. The run is bounded by its job's timeout and stops
  * between rows when its signal aborts; see `BulkRunOptions`.
@@ -87,8 +183,10 @@ export class ImportService {
     userId: string,
     options: BulkRunOptions = {},
   ): Promise<ImportResult> {
-    const { designId, rows, bypassBranchProtection, importAsReleased } = request
+    const { designId, rows } = request
     const result = emptyResult(rows.length)
+    const context = await importContext(request)
+    const createRow = await sheetRowWriter('Document', request, context, userId)
 
     for (const [i, row] of rows.entries()) {
       throwIfStopped(options.signal)
@@ -108,28 +206,10 @@ export class ImportService {
           attributes: row.attributes,
         }
 
-        let createdItem: BaseItem
-        if (writesOnBranch(request)) {
-          const branchResult = await ItemService.createOnBranch(
-            'Document',
-            documentData,
-            request.branchId,
-            `Imported document: ${row.name}`,
-            userId,
-          )
-          createdItem = branchResult.item
-        } else {
-          createdItem = await ItemService.create(
-            'Document',
-            documentData,
-            userId,
-            {
-              bypassBranchProtection:
-                bypassBranchProtection || importAsReleased,
-              importAsReleased,
-            },
-          )
-        }
+        const createdItem = await createRow(
+          documentData,
+          `Imported document: ${row.name}`,
+        )
 
         result.successCount++
         result.createdItems.push({
@@ -234,15 +314,10 @@ export class ImportService {
   static async importParts(
     request: ImportPartsWithBomRequest,
     userId: string,
-    options: BulkRunOptions = {},
+    options: PartImportOptions = {},
   ): Promise<BomImportResult> {
-    const {
-      designId,
-      rows,
-      bypassBranchProtection,
-      importAsReleased,
-      bomRelationships = [],
-    } = request
+    const { designId, rows, bypassBranchProtection } = request
+    const bomRelationships = request.bomRelationships ?? []
 
     const result: BomImportResult = {
       ...emptyResult(rows.length),
@@ -250,6 +325,9 @@ export class ImportService {
       relationshipsFailed: 0,
       failedRelationships: [],
     }
+    const context = await importContext(request)
+    const createRow = await sheetRowWriter('Part', request, context, userId)
+    const created: BomRun['created'] = new Map()
 
     // Rows first, then the BOM lines between them: one progress bar over both.
     const total = rows.length + bomRelationships.length
@@ -277,22 +355,14 @@ export class ImportService {
           attributes: row.attributes,
         }
 
-        let createdItem: BaseItem
-        if (writesOnBranch(request)) {
-          const branchResult = await ItemService.createOnBranch(
-            'Part',
-            partData,
-            request.branchId,
-            `Imported part: ${row.name}`,
-            userId,
-          )
-          createdItem = branchResult.item
-        } else {
-          createdItem = await ItemService.create('Part', partData, userId, {
-            bypassBranchProtection: bypassBranchProtection || importAsReleased,
-            importAsReleased,
-          })
-        }
+        const createdItem = await createRow(
+          partData,
+          `Imported part: ${row.name}`,
+        )
+        created.set(numberKey(createdItem.itemNumber!), {
+          item: createdItem as PersistedItem,
+          branch: context.branchId ? { branchId: context.branchId } : null,
+        })
 
         result.successCount++
         result.createdItems.push({
@@ -317,55 +387,55 @@ export class ImportService {
       })
     }
 
-    if (bomRelationships.length > 0 && result.successCount > 0) {
-      // itemNumber -> itemId for the parts this import created
-      const itemNumberToId = new Map<string, string>()
-      for (const item of result.createdItems) {
-        itemNumberToId.set(item.itemNumber.toLowerCase(), item.itemId)
-      }
-
+    if (bomRelationships.length > 0) {
       // Resolve the parents/children this import references but did not
-      // create. Looked up by exact item number rather than by paging a
-      // search: a page cap here silently mapped nothing for designs larger
-      // than the page, and every such relationship then failed with a "not
-      // found" naming an item that plainly existed.
-      //
-      // `.toLowerCase()` with no trim, matching how this map is keyed above
-      // and read below.
-      const unresolved = bomRelationships
-        .flatMap((rel) => [rel.parentItemNumber, rel.childItemNumber])
-        .filter((n) => !itemNumberToId.has(n.toLowerCase()))
+      // create, the rows it refused because they are there already among them:
+      // after the rows, so that one somebody else added meanwhile is found
+      // too. Looked up by exact item number rather than by paging a search: a
+      // page cap here silently mapped nothing for designs larger than the
+      // page, and every such relationship then failed with a "not found"
+      // naming an item that plainly existed. A failure here makes every
+      // external reference look missing, so it fails the run rather than
+      // degrading to a misleading per-relationship error.
+      const existing = await visibleItemsByNumber(
+        context,
+        'Part',
+        bomRelationships
+          .flatMap((rel) => [rel.parentItemNumber, rel.childItemNumber])
+          .filter((n) => !created.has(numberKey(n))),
+      )
 
-      if (unresolved.length > 0) {
-        // A failure here makes every external reference look missing, so it
-        // fails the run rather than degrading to a misleading
-        // per-relationship error.
-        const existing = await ItemService.findIdsByItemNumbers(unresolved, {
-          designIds: [designId],
-          currentOnly: true,
-        })
-        for (const [itemNumber, id] of existing) {
-          if (!itemNumberToId.has(itemNumber)) {
-            itemNumberToId.set(itemNumber, id)
-          }
-        }
+      const run: BomRun = {
+        created,
+        existing,
+        linesBefore: new Map(),
+        mayUpdateParts:
+          options.mayUpdateParts ??
+          (await permissionService.canUser(userId, 'update', 'parts')),
+        edits: new SystemEdits(context, userId),
+        bypassBranchProtection,
+        // Keep this identity aligned with ItemRelationshipService.edgeKey and
+        // the unique index: one child may occur more than once when its option
+        // condition, selected execution or reference designators differ.
+        seenEdges: new Set(),
+        userId,
+        result,
       }
 
-      // Keep this identity aligned with ItemRelationshipService.edgeKey and
-      // the unique index: one child may occur more than once when its option
-      // condition, selected execution or reference designators differ.
-      const seenEdges = new Set<string>()
+      try {
+        for (const [r, rel] of bomRelationships.entries()) {
+          throwIfStopped(options.signal)
+          await this.importBomLine(rel, run)
 
-      for (const [r, rel] of bomRelationships.entries()) {
-        throwIfStopped(options.signal)
-        await this.importBomLine(rel, itemNumberToId, seenEdges, userId, result)
-
-        done++
-        await options.onProgress?.({
-          done,
-          total,
-          message: `Processed ${formatCount(r + 1)} of ${formatCount(bomRelationships.length)} BOM lines`,
-        })
+          done++
+          await options.onProgress?.({
+            done,
+            total,
+            message: `Processed ${formatCount(r + 1)} of ${formatCount(bomRelationships.length)} BOM lines`,
+          })
+        }
+      } finally {
+        await run.edits.close()
       }
     }
 
@@ -373,13 +443,8 @@ export class ImportService {
   }
 
   /** One BOM line of a parts import, its outcome recorded on `result`. */
-  private static async importBomLine(
-    rel: NonNullable<ImportPartsWithBomRequest['bomRelationships']>[number],
-    itemNumberToId: Map<string, string>,
-    seenEdges: Set<string>,
-    userId: string,
-    result: BomImportResult,
-  ): Promise<void> {
+  private static async importBomLine(rel: BomLine, run: BomRun): Promise<void> {
+    const { created, existing, seenEdges, userId, result } = run
     const fail = (error: string) => {
       result.relationshipsFailed++
       result.failedRelationships.push({
@@ -389,22 +454,35 @@ export class ImportService {
       })
     }
 
-    const parentId = itemNumberToId.get(rel.parentItemNumber.toLowerCase())
+    const parentKey = numberKey(rel.parentItemNumber)
+    const existingParent = existing.get(parentKey)
+    const createdParent = created.get(parentKey)
+    let parentId = createdParent?.item.id ?? existingParent?.id
     if (!parentId) {
       fail(`Parent item not found: ${rel.parentItemNumber}`)
       return
     }
-    const childId = itemNumberToId.get(rel.childItemNumber.toLowerCase())
+    const childKey = numberKey(rel.childItemNumber)
+    const existingChild = existing.get(childKey)
+    const childId = created.get(childKey)?.item.id ?? existingChild?.id
     if (!childId) {
       fail(`Child item not found: ${rel.childItemNumber}`)
+      return
+    }
+    // A line under an assembly this import did not create is an edit of it,
+    // which the right to create parts does not cover
+    if (existingParent && !run.mayUpdateParts) {
+      fail(
+        `${rel.parentItemNumber} cannot be changed: you do not have permission to update parts`,
+      )
       return
     }
 
     try {
       const option = rel.option ? parseOptionText(rel.option) : null
       const edgeKey = [
-        rel.parentItemNumber.toLowerCase(),
-        rel.childItemNumber.toLowerCase(),
+        parentKey,
+        childKey,
         optionConditionKey(option),
         rel.targetMakeCode?.trim().toUpperCase() ?? '',
         referenceDesignatorKey('BOM', rel.referenceDesignator),
@@ -418,21 +496,45 @@ export class ImportService {
       }
       seenEdges.add(edgeKey)
 
-      // Bulk import wires up items it just created — a system flow, exempt
-      // from the per-user edit lock.
+      const line = {
+        option,
+        targetMakeCode: rel.targetMakeCode,
+        referenceDesignator: rel.referenceDesignator,
+      }
+      if (existingParent) {
+        // Before opening it: a sheet that restates a line changes nothing, so
+        // it must not put the assembly on the change order either
+        let linesBefore = run.linesBefore.get(parentKey)
+        if (!linesBefore) {
+          const lines = (await linesOf([parentId])).get(parentId) ?? []
+          linesBefore = new Set(lines.map(({ key }) => key))
+          run.linesBefore.set(parentKey, linesBefore)
+        }
+        const restated =
+          existingChild &&
+          lineKey(existingChild.masterId, { relationshipType: 'BOM', ...line })
+        if (restated && linesBefore.has(restated)) {
+          fail(`${rel.parentItemNumber} already lists ${rel.childItemNumber}`)
+          return
+        }
+        const opened = await run.edits.open(existingParent)
+        existing.set(parentKey, opened)
+        parentId = opened.id
+      }
+
       await ItemService.addRelationship(
         parentId,
         childId,
         'BOM',
         userId,
+        { quantity: String(rel.quantity), findNumber: rel.findNumber, ...line },
+        // An assembly this import created is its own to wire up. One that was
+        // there before answers to the per-user edit gate like any other edit;
+        // of that gate an administrator may waive main's protection, no more.
         {
-          quantity: String(rel.quantity),
-          findNumber: rel.findNumber,
-          referenceDesignator: rel.referenceDesignator,
-          option,
-          targetMakeCode: rel.targetMakeCode,
+          created: createdParent,
+          bypassBranchProtection: run.bypassBranchProtection,
         },
-        { bypassEditGuard: true },
       )
       result.relationshipsCreated++
     } catch (error) {

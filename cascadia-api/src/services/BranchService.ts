@@ -28,9 +28,15 @@ import {
   ValidationError,
 } from '../errors'
 import { getMainProtectionSummary } from '../items/branch-protection'
+import { holdInOrder } from '../items/hold-content'
 import { CrossDesignReferenceService } from './CrossDesignReferenceService'
 import { DesignService } from './DesignService'
 import { releaseBranchLocks } from './checkout-locks'
+import { findForeignBranchItems } from './design-boundary'
+import { pointLinesAtMain } from './line-targets'
+import { removeFilesOnSharedRows } from './working-copy'
+import { describeUsers, usersOutside } from './item-users'
+import { trackedByMain } from './main-version'
 import type { CrossDesignReferenceToItem } from './CrossDesignReferenceService'
 import type { TransactionClient } from '../db'
 import type { BranchType } from '@cascadia/commons/versioning/branch-types'
@@ -57,6 +63,13 @@ export interface BranchFilters {
   includeArchived?: boolean
   limit?: number
   offset?: number
+}
+
+/** What keeps a workspace's drafts from being discarded; nothing, mostly. */
+interface DraftUses {
+  references: Array<CrossDesignReferenceToItem>
+  /** Items outside the workspace with a line to one of them. */
+  users: Array<typeof items.$inferSelect>
 }
 
 /**
@@ -90,14 +103,25 @@ export class BranchService {
    * `tx` is required, not optional: a row lock taken on the pooled handle is
    * released the moment the statement's implicit transaction ends, which would
    * make this an ordinary read wearing lock syntax.
+   *
+   * `'no key update'` lets others go on adding rows that point at the branch;
+   * `'update'` waits for those too, for as long as colleagues go on doing so.
+   * A commit needs the weaker one as well: most of its callers have added such
+   * a row themselves, and two of them would otherwise each wait for the
+   * other's. Which rows a transaction holds before the branch's is said in
+   * `items/hold-content.ts`.
    */
-  static async getByIdForUpdate(id: string, tx: TransactionClient) {
+  static async getByIdForUpdate(
+    id: string,
+    tx: TransactionClient,
+    strength: 'update' | 'no key update' = 'no key update',
+  ) {
     const result = await tx
       .select()
       .from(branches)
       .where(eq(branches.id, id))
       .limit(1)
-      .for('update')
+      .for(strength)
 
     return result.at(0) || null
   }
@@ -120,6 +144,33 @@ export class BranchService {
   }
 
   /**
+   * What a change order's branch is called on any design: eco/{its number}.
+   * Only a change order has one, so any other item is answered as missing.
+   */
+  private static async changeOrderBranchName(
+    changeOrderItemId: string,
+    operation: string,
+    tx?: TransactionClient,
+  ): Promise<string> {
+    const changeOrder = await (tx ?? db)
+      .select({ itemNumber: items.itemNumber })
+      .from(items)
+      .where(
+        and(
+          eq(items.id, changeOrderItemId),
+          eq(items.itemType, 'ChangeOrder'),
+          notDeleted(),
+        ),
+      )
+      .limit(1)
+      .then((rows) => rows.at(0))
+    if (!changeOrder) {
+      throw new NotFoundError('Change Order', changeOrderItemId, { operation })
+    }
+    return `eco/${changeOrder.itemNumber}`
+  }
+
+  /**
    * Create an ECO branch for a design
    * Branch naming: eco/{changeOrderItemNumber}
    */
@@ -129,21 +180,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ) {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'createChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'createChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)
@@ -255,11 +296,12 @@ export class BranchService {
       )
     }
 
-    // Get the tag to find its commit
+    // Get the tag to find its commit: one of this design, whose content the
+    // branch then holds
     const tag = await db
       .select({ commitId: tags.commitId })
       .from(tags)
-      .where(eq(tags.id, tagId))
+      .where(and(eq(tags.id, tagId), eq(tags.designId, designId)))
       .limit(1)
 
     const sourceTag = tag[0]
@@ -297,21 +339,11 @@ export class BranchService {
     userId: string,
     tx?: TransactionClient,
   ): Promise<{ branch: typeof branches.$inferSelect; created: boolean }> {
-    // Get the change order item to get its item number
-    const changeOrderItem = await (tx ?? db)
-      .select({ itemNumber: items.itemNumber })
-      .from(items)
-      .where(and(eq(items.id, changeOrderItemId), notDeleted()))
-      .limit(1)
-
-    const changeOrder = changeOrderItem[0]
-    if (!changeOrder) {
-      throw new NotFoundError('Change Order', changeOrderItemId, {
-        operation: 'getOrCreateChangeOrderBranch',
-      })
-    }
-
-    const branchName = `eco/${changeOrder.itemNumber}`
+    const branchName = await this.changeOrderBranchName(
+      changeOrderItemId,
+      'getOrCreateChangeOrderBranch',
+      tx,
+    )
 
     // Check if branch already exists
     const existing = await this.getByName(designId, branchName, tx)
@@ -379,6 +411,9 @@ export class BranchService {
    * The rows that only record branch bookkeeping about a draft go with it —
    * see `CrossDesignReferenceService.releaseReferencesToDeletedItems`.
    *
+   * An item of another design is not the workspace's to discard, whatever its
+   * row says. The row goes and the item stays as it is.
+   *
    * Everything it does is recorded, in its one transaction: a
    * `branch.archived` with the owner as actor, an `item.deleted` per draft it
    * discards, and an `item.checkout_cancelled` per lock it releases.
@@ -404,8 +439,8 @@ export class BranchService {
       throw new PermissionDeniedError('workspace', 'delete')
     }
 
-    const referencesToDrafts = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const { references: referencesToDrafts, users: outside } =
+      await db.transaction(async (tx): Promise<DraftUses> => {
         // Find all items that were created on this workspace (changeType: 'added')
         // These items exist only on this branch and should be deleted. Locked,
         // ahead of the items below as `CheckoutService.deleteOnBranch` takes
@@ -445,11 +480,22 @@ export class BranchService {
               ).map((r) => r.masterId)
             : [],
         )
+        const foreignMasters = new Set(
+          (await findForeignBranchItems([branchId], {}, tx)).map(
+            (row) => row.itemMasterId,
+          ),
+        )
 
-        const itemIds = workspaceOnlyItems
-          .filter((bi) => !referencedMasters.has(bi.itemMasterId))
+        const created = workspaceOnlyItems
+          .filter(
+            (bi) =>
+              !referencedMasters.has(bi.itemMasterId) &&
+              !foreignMasters.has(bi.itemMasterId),
+          )
           .map((bi) => bi.currentItemId)
           .filter((id): id is string => id !== null)
+        const mainsOwn = await trackedByMain(created, tx)
+        const itemIds = created.filter((id) => !mainsOwn.has(id))
 
         // Before anything writes: a refusal returns and the transaction
         // commits, so nothing may have been written by then — releasing the
@@ -459,7 +505,10 @@ export class BranchService {
             itemIds,
             tx,
           )
-        if (references.length > 0) return references
+        const users = await usersOutside(branchId, itemIds, tx)
+        if (references.length > 0 || users.length > 0) {
+          return { references, users }
+        }
 
         // Every lock on the workspace goes with it, recorded as a cancellation:
         // the workspace's edits are being discarded.
@@ -468,6 +517,17 @@ export class BranchService {
           { branchId, designId: branch.designId },
           'checkout_cancelled',
         )
+
+        if (foreignMasters.size > 0) {
+          await tx
+            .delete(branchItems)
+            .where(
+              and(
+                eq(branchItems.branchId, branchId),
+                inArray(branchItems.itemMasterId, [...foreignMasters]),
+              ),
+            )
+        }
 
         // Delete the actual items — tracking rows first, then the rows they
         // point at, the order removeWorkspaceItem already keeps. Deleting the
@@ -494,9 +554,8 @@ export class BranchService {
         // Archived through `archiveBranch`, so the archive records its own fact
         // with the owner as its actor. A raw update used to archive it silently.
         await this.archiveBranch(branchId, tx, userId)
-        return []
-      },
-    )
+        return { references: [], users: [] }
+      })
 
     if (referencesToDrafts.length > 0) {
       throw await this.draftReferenceRefusal(
@@ -504,6 +563,9 @@ export class BranchService {
         userId,
         'workspace',
       )
+    }
+    if (outside.length > 0) {
+      throw await this.draftUsedRefusal(outside, userId, 'workspace')
     }
   }
 
@@ -550,11 +612,12 @@ export class BranchService {
    * An 'added' row is a draft that exists nowhere else: removing it deletes
    * the draft item itself — unless a change order has since adopted the
    * master, in which case only the branch row goes and the item survives for
-   * the ECO. For every other row only the branch row is removed: the
-   * workspace stops overriding the item and it resolves to its released
-   * version again. A modified row's working copy is left behind unreferenced,
-   * exactly as deleteWorkspaceBranch leaves it; working revisions never
-   * resolve outside their branch, so it is inert.
+   * the ECO, or it belongs to another design, whose item it is to keep. For
+   * every other row only the branch row is removed: the workspace stops
+   * overriding the item and it resolves to its released version again. A
+   * modified row's working copy is left behind unreferenced, exactly as
+   * deleteWorkspaceBranch leaves it; working revisions never resolve outside
+   * their branch, so it is inert.
    *
    * A draft another design still references is not removed: the removal is
    * refused with nothing written, as deleteWorkspaceBranch refuses, and the
@@ -580,8 +643,8 @@ export class BranchService {
       throw new PermissionDeniedError('workspace', 'modify')
     }
 
-    const referencesToDraft = await db.transaction(
-      async (tx): Promise<Array<CrossDesignReferenceToItem>> => {
+    const { references: referencesToDraft, users: outside } =
+      await db.transaction(async (tx): Promise<DraftUses> => {
         // Read under a lock in the transaction that removes it, and ahead of
         // the draft's own row — the order `CheckoutService.deleteOnBranch`
         // takes the two in.
@@ -616,8 +679,17 @@ export class BranchService {
               )
               .limit(1)
           ).length > 0
+        const foreign =
+          (await findForeignBranchItems([branchId], { itemMasterId }, tx))
+            .length > 0
         const draftId =
-          row.changeType === 'added' && !adopted ? row.currentItemId : null
+          row.changeType === 'added' &&
+          !adopted &&
+          !foreign &&
+          row.currentItemId &&
+          (await trackedByMain([row.currentItemId], tx)).size === 0
+            ? row.currentItemId
+            : null
 
         // Before anything writes: a refusal returns and the transaction
         // commits, so nothing may have been written by then.
@@ -627,7 +699,10 @@ export class BranchService {
               [draftId],
               tx,
             )
-          if (references.length > 0) return references
+          const users = await usersOutside(branchId, [draftId], tx)
+          if (references.length > 0 || users.length > 0) {
+            return { references, users }
+          }
         }
 
         // The holder's claim goes with the row, recorded as a cancellation: the
@@ -641,6 +716,8 @@ export class BranchService {
           },
           'checkout_cancelled',
         )
+        await removeFilesOnSharedRows(branchId, userId, tx, itemMasterId)
+        if (!foreign) await pointLinesAtMain({ branch, copy: row, userId, tx })
         await tx.delete(branchItems).where(eq(branchItems.id, row.id))
 
         if (draftId) {
@@ -652,13 +729,36 @@ export class BranchService {
             await this.recordDraftDeleted(tx, draft, userId, branchId)
           }
         }
-        return []
-      },
-    )
+        return { references: [], users: [] }
+      })
 
     if (referencesToDraft.length > 0) {
       throw await this.draftReferenceRefusal(referencesToDraft, userId, 'draft')
     }
+    if (outside.length > 0) {
+      throw await this.draftUsedRefusal(outside, userId, 'draft')
+    }
+  }
+
+  /**
+   * The refusal for discarding drafts that items outside the workspace have a
+   * line to, raised like `draftReferenceRefusal` once the transaction is over.
+   */
+  private static async draftUsedRefusal(
+    users: Array<typeof items.$inferSelect>,
+    userId: string,
+    discarding: 'workspace' | 'draft',
+  ): Promise<ValidationError> {
+    // Loaded here: the access checks import this module
+    const { openableItems } = await import('../auth/access')
+    const openable = await openableItems(userId, users)
+    const usedBy = describeUsers(users, (user) => openable.has(user.id))
+    return new ValidationError(
+      (discarding === 'workspace'
+        ? `This workspace cannot be deleted: a draft in it is used by ${usedBy}`
+        : `This draft cannot be removed from the workspace: it is used by ${usedBy}`) +
+        '. Take it out there first, or keep it by merging the workspace into a change order.',
+    )
   }
 
   /**
@@ -831,6 +931,7 @@ export class BranchService {
     await db.transaction(async (tx) => {
       // Held to the end, so a second retire racing this one waits and then
       // finds the branch archived rather than archiving it again
+      await holdInOrder(tx, { tracking: eq(branchItems.branchId, branchId) })
       const current = await this.getByIdForUpdate(branchId, tx)
       if (!current) {
         throw new NotFoundError('Branch', branchId, {
@@ -864,6 +965,13 @@ export class BranchService {
      * after the fact.
      */
     actorId?: string,
+    options: {
+      /**
+       * The branch ends by being released, and the release still has rows to
+       * act on that the branch attached files to: it settles them itself.
+       */
+      keepFilesOnSharedRows?: boolean
+    } = {},
   ) {
     // The archive and its event commit together — in the caller's
     // transaction when there is one (the release), otherwise in their own.
@@ -890,6 +998,9 @@ export class BranchService {
           archivedAt: new Date(),
         })
         .where(eq(branches.id, branchId))
+      if (!options.keepFilesOnSharedRows) {
+        await removeFilesOnSharedRows(branchId, actorId ?? null, client)
+      }
 
       await publishDomainEvent(client, BRANCH_ARCHIVED, {
         actorId: actorId ?? null,
@@ -1050,10 +1161,8 @@ export class BranchService {
     },
     outerTx?: TransactionClient,
   ) {
-    // Get the design to verify it exists and get default branch. These stay on
-    // the pool even when a caller's transaction is threaded through: the design
-    // and its main branch necessarily predate anything created inside it.
-    const design = await DesignService.getById(data.designId)
+    // Get the design to verify it exists and get default branch
+    const design = await DesignService.getById(data.designId, outerTx)
     if (!design) {
       throw new NotFoundError('Design', data.designId, {
         operation: 'createBranch',
@@ -1061,7 +1170,10 @@ export class BranchService {
     }
 
     // Get the main branch to use its HEAD as base commit
-    const mainBranch = await DesignService.getDefaultBranch(data.designId)
+    const mainBranch = await DesignService.getDefaultBranch(
+      data.designId,
+      outerTx,
+    )
     if (!mainBranch) {
       throw new ValidationError('Design has no main branch')
     }
@@ -1159,11 +1271,14 @@ export class BranchService {
    * whose parts used a lifecycle with a differently-named released state never
    * became protected: released items stayed directly editable on main forever.
    */
-  static async isMainBranchProtected(designId: string): Promise<boolean> {
-    const releasedStates = await this.getReleasedStateIds(designId)
+  static async isMainBranchProtected(
+    designId: string,
+    tx?: TransactionClient,
+  ): Promise<boolean> {
+    const releasedStates = await this.getReleasedStateIds(designId, tx)
     if (releasedStates.length === 0) return false
 
-    const releasedItems = await db
+    const releasedItems = await (tx ?? db)
       .select({ id: items.id })
       .from(items)
       .where(
@@ -1189,8 +1304,9 @@ export class BranchService {
    */
   static async getBranchProtectionScope(
     designId: string,
+    tx?: TransactionClient,
   ): Promise<BranchProtectionScope> {
-    const row = await db
+    const row = await (tx ?? db)
       .select({ settings: programs.settings })
       .from(designs)
       .innerJoin(programs, eq(designs.programId, programs.id))
@@ -1212,10 +1328,11 @@ export class BranchService {
    */
   private static async getReleasedStateIds(
     designId: string,
+    tx?: TransactionClient,
   ): Promise<Array<string>> {
     const { LifecycleService } = await import('./LifecycleService')
 
-    const presentTypes = await db
+    const presentTypes = await (tx ?? db)
       .selectDistinct({ itemType: items.itemType })
       .from(items)
       .where(and(eq(items.designId, designId), notDeleted()))
@@ -1353,7 +1470,7 @@ export class BranchService {
   /**
    * Get the main branch for a design
    */
-  static async getMainBranch(designId: string) {
-    return DesignService.getDefaultBranch(designId)
+  static async getMainBranch(designId: string, tx?: TransactionClient) {
+    return DesignService.getDefaultBranch(designId, tx)
   }
 }

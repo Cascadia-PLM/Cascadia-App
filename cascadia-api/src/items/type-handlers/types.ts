@@ -28,6 +28,20 @@ export interface TypeHandlerContext {
   userId: string
 }
 
+/**
+ * Where what a cloned design's items name is found in the clone. Null is what
+ * the source has and the clone does not. What is not listed is not the
+ * source's: another design's, or nobody's.
+ */
+export interface CloneMaps {
+  /** Row id of an item, whichever version it is of, to its clone's row id. */
+  itemIds: ReadonlyMap<string, string | null>
+  /** Master id of an item to its clone's. */
+  masterIds: ReadonlyMap<string, string | null>
+  /** Row id of a file, whichever version it is of, to the copy of the file. */
+  fileIds: ReadonlyMap<string, string | null>
+}
+
 export interface TypeHandler {
   /** The type's extension table, for column-driven operations. */
   table: ExtensionTable
@@ -54,6 +68,12 @@ export interface TypeHandler {
     fieldName: string
     mode: 'inherit' | 'copy' | 'usage-only'
   }>
+  /**
+   * The type's columns that are worked out from other records and that no edit
+   * of the item writes. Two versions are not compared in them: what is recorded
+   * on main meanwhile is nobody's change to the item, and no conflict.
+   */
+  derivedFields?: Array<string>
   insert: (
     itemId: string,
     data: any,
@@ -72,15 +92,16 @@ export interface TypeHandler {
     tx?: TransactionClient,
   ) => Promise<void>
   /**
-   * Re-point the columns of this type that name another item, after a design
-   * has been cloned row for row. `itemIds` are the clone's rows (of every
-   * type); the maps lead from a source row or master to its clone. A pointer
-   * whose target was cloned follows it; one that was not is cleared. Only
-   * types with such columns declare it.
+   * Re-point what this type's own tables name — another item, a file — after a
+   * design has been cloned row for row. `itemIds` are the clone's rows (of
+   * every type). What was cloned is named by its clone from here on. A column
+   * that names what only the source has is cleared, and one that names another
+   * design's item stays, as lines to one do. Only types with such columns
+   * declare it, and for a plain column `repointColumn` writes it.
    */
   repointClone?: (
     itemIds: Array<string>,
-    maps: { itemIds: Map<string, string>; masterIds: Map<string, string> },
+    maps: CloneMaps,
     tx: TransactionClient,
   ) => Promise<void>
 }

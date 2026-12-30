@@ -855,6 +855,136 @@ describe('SoftwareSourceService', () => {
     })
   })
 
+  // What is saved and not committed is part of an unreleased item too. The
+  // editor saves by itself, so there may be nothing but such a draft.
+  describe('a draft main has when a change order opens the item', () => {
+    async function draftOpened({ released = false } = {}) {
+      const sw = await createSoftware()
+      const { manifest } = await SoftwareSourceService.saveFileToDraft(
+        sw.id!,
+        'main.c',
+        Buffer.from('v1\n'),
+        user.id,
+      )
+      if (released) await releaseOnMain(sw)
+      const changeOrder = await createChangeOrder()
+      const { branch } = await BranchService.getOrCreateChangeOrderBranch(
+        designId,
+        changeOrder.id,
+        user.id,
+      )
+      const row = { branchId: branch.id, itemMasterId: sw.masterId! }
+      const branchItem = await CheckoutService.checkout(row, user.id)
+      const copyId = branchItem.currentItemId!
+      expect(copyId).not.toBe(sw.id)
+      return { sw, manifest, changeOrder, row, copyId }
+    }
+
+    it('is released once it is committed there', async () => {
+      const { sw, manifest, changeOrder, row, copyId } = await draftOpened()
+      await SoftwareSourceService.commitDraft(copyId, 'First version', user.id)
+      await CheckoutService.checkin(row.itemMasterId, row.branchId, user.id)
+      await ChangeOrderMergeService.mergeBranchToMain(
+        row.branchId,
+        changeOrder.id,
+        user.id,
+      )
+
+      const [released] = await testDb.db
+        .select()
+        .from(items)
+        .where(and(eq(items.masterId, sw.masterId!), eq(items.isCurrent, true)))
+      expect((await getSoftwareRow(released!.id))?.manifestId).toBe(manifest.id)
+    })
+
+    it.each([
+      ['nobody has done anything there', () => Promise.resolve()],
+      [
+        'it was discarded there',
+        (copyId: string) => SoftwareSourceService.discardDraft(copyId, user.id),
+      ],
+      [
+        'an earlier version of the application left it behind',
+        (copyId: string) =>
+          testDb.db
+            .update(software)
+            .set({ draftManifestId: null })
+            .where(eq(software.itemId, copyId)),
+      ],
+    ])(
+      'is main’s to commit when the checkout is cancelled and %s',
+      async (_when, there) => {
+        const { sw, manifest, row, copyId } = await draftOpened()
+        await there(copyId)
+        await CheckoutService.cancelCheckout(
+          row.itemMasterId,
+          row.branchId,
+          user.id,
+        )
+
+        const { item } = await SoftwareSourceService.commitDraft(
+          sw.id!,
+          'First version',
+          user.id,
+        )
+        expect(item.manifestId).toBe(manifest.id)
+      },
+    )
+
+    it.each([
+      ['goes along', false],
+      ['is left out of the next revision of a released item', true],
+    ])('%s', async (_what, released) => {
+      const { sw, manifest, row, copyId } = await draftOpened({ released })
+      const expected = released ? null : manifest.id
+      expect((await getSoftwareRow(copyId))?.draftManifestId).toBe(expected)
+
+      // Once a checkout left the branch on main's row, and the first save there
+      // made the copy
+      await testDb.db
+        .update(branchItems)
+        .set({ currentItemId: sw.id!, baseItemId: sw.id!, changeType: null })
+        .where(eq(branchItems.currentItemId, copyId))
+      await testDb.db.delete(items).where(eq(items.id, copyId))
+      const { item } = await CheckoutService.saveChanges(
+        {
+          branchId: row.branchId,
+          itemId: sw.id!,
+          changes: { name: 'Renamed' },
+          commitMessage: 'Rename',
+        },
+        user.id,
+      )
+      expect(item.id).not.toBe(sw.id)
+      expect((await getSoftwareRow(item.id))?.draftManifestId).toBe(expected)
+    })
+
+    it('stays on the change order when it was continued there', async () => {
+      const { sw, row, copyId } = await draftOpened()
+      const { manifest } = await SoftwareSourceService.saveFileToDraft(
+        copyId,
+        'util.c',
+        Buffer.from('v1\n'),
+        user.id,
+      )
+      const { currentItemId } = await CheckoutService.cancelCheckout(
+        row.itemMasterId,
+        row.branchId,
+        user.id,
+      )
+
+      expect(currentItemId).toBe(copyId)
+      expect((await getSoftwareRow(copyId))?.draftManifestId).toBe(manifest.id)
+      expect(manifest.entries.map((e) => e.path).sort()).toEqual([
+        'main.c',
+        'util.c',
+      ])
+      await expect(
+        SoftwareSourceService.commitDraft(sw.id!, 'On main', user.id),
+      ).rejects.toThrow(BranchProtectionError)
+    })
+  })
+
   // ==========================================================================
   // Phase 2: checkout gating (security gate)
   // ==========================================================================

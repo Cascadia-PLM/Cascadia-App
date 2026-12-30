@@ -67,7 +67,9 @@ Program codes are **system-wide unique**. The code format is enforced as `^[A-Z0
 | Create program           | `POST /api/v1/programs`       | `programs:create` permission                                         |
 | Get program              | `GET /api/v1/programs/:id`    | Program member, `programs:manage`, or `programs:update`              |
 | Update program           | `PUT /api/v1/programs/:id`    | Program admin or `programs:update` permission                        |
-| Delete program           | `DELETE /api/v1/programs/:id` | Program admin or `programs:delete` permission                        |
+| Delete program           | `DELETE /api/v1/programs/:id` | Program admin or `programs:delete` permission; see below             |
+
+A design outlives its program: deleting the program leaves each design it held in no program, where every user can open it. Deleting a program that still holds designs, archived ones included, therefore takes `system:manage` as well, as [moving one out](#moving-a-design-between-programs) does, and records each of them as moved. Move the designs to another program first, and the program admin can delete the empty one.
 
 When a program is created, the creator is automatically added as an **admin** member with full permissions.
 
@@ -137,8 +139,8 @@ Permissions flow downward through the hierarchy:
 1. **Cross-program authority** (`programs:manage`, the Administrator role) -- Bypasses all program membership checks. Can access all programs, all designs, all items.
 2. **Program membership** -- Required to access any design in a program. The membership role determines what actions are available.
 3. **Design access** -- Checked via `requireDesignAccess()`. If a design has a `programId`, the user must be a member of that program (or hold cross-program authority).
-4. **Design operations** -- Creating/updating/deleting designs within a program requires the `canManageDesigns` flag on the membership.
-5. **ECO operations** -- Creating ECOs requires `canCreateEco`; approving requires `canApproveEco`; advancing one through its workflow requires reach to every design it links (see below).
+4. **Design operations** -- Creating/updating/deleting designs within a program requires the `canManageDesigns` flag on the membership, or the global `designs` permission of a role on top of access to the design. Moving a design to another program requires the flag at both ends (see [Moving a Design Between Programs](#moving-a-design-between-programs)).
+5. **ECO operations** -- Creating ECOs requires `canCreateEco`; approving requires `canApproveEco`; advancing one through its workflow requires reach to every design it changes (see below).
 
 #### A change order spans designs, so its reach rule has three tiers
 
@@ -149,8 +151,13 @@ rule is widest for reading and narrowest for acting:
 | Doing this                                 | Requires                                                                                                                                            |
 | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Reading** it                             | Reach to **any one** linked design. What you cannot reach is redacted, and `hasRestricted` says something was withheld -- never how much, or whose. |
-| **Voting** on it                           | Membership with `canApproveEco` in **every** linked program. Approving half a change order is not a thing.                                          |
-| **Advancing** it (submit, release, cancel) | Reach to **every** linked design.                                                                                                                   |
+| **Voting** on it                           | Membership with `canApproveEco` in the program of **every** design it changes. Approving half a change order is not a thing.                        |
+| **Advancing** it (submit, release, cancel) | Reach to **every** design it changes.                                                                                                               |
+| **Deleting** it                            | Reach to **every** design it changes, as for cancelling: its branches go with it.                                                                   |
+
+The designs a change order _changes_ are the ones it links, those of the items
+on its branches and those of its affected items (`designsChangedBy`). For a
+change order built through the application the three are the same set.
 
 Advancing sits with voting rather than with reading because of what a final
 transition does: a release merges every linked design's branch and assigns
@@ -161,6 +168,24 @@ may legally declare a releasing transition requiring no votes at all -- so the
 reach check is the gate. Submit is included because it locks the ECO's scope;
 unlike the other two it is reversible, since rework back to an initial state
 clears the lock again.
+
+Taking one item out of a change order acts on one design, and is asked about
+that one: reach to the design of the branch that holds the item's changes, or to
+the item's own design when no branch of the change order holds any. It takes the
+item off that branch, so it is refused (`423`) while another user has the item
+checked out there.
+
+What a release would do -- the preview, the conflict list and its reviews, the
+branch history -- is read by the first row of the table: only what lies in
+designs you may open is listed, with `hasRestricted: true` when something is
+left out. The verdicts are not cut down with it. `canRelease`,
+`hasBlockingConflicts` and the conflict counts always speak for the whole change
+order, and when what stops the release is not yours to see, one neutral sentence
+in `validationIssues` says so. A line that names an item you may not open is
+left out the same way. The impact report and the risks drawn from it cannot be
+cut that way, because their sentences name items of any design, so they need
+reach to every design the change order changes. The one place for these rules is
+`cascadia-api/src/items/change-order-visibility.ts`.
 
 Designs outside any program (Library and Unassigned) are reachable by everyone,
 so they never make an ECO unadvanceable. Cross-program authority bypasses all
@@ -251,13 +276,15 @@ Designs are version containers that hold engineering items. Each design has its 
 
 ### Design CRUD
 
-| Operation      | Endpoint                     | Permission                                                         |
-| -------------- | ---------------------------- | ------------------------------------------------------------------ |
-| List designs   | `GET /api/v1/designs`        | Authenticated (filtered by program access)                         |
-| Create design  | `POST /api/v1/designs`       | `canManageDesigns` in target program, or `designs:create` globally |
-| Get design     | `GET /api/v1/designs/:id`    | Program member or cross-program authority                          |
-| Update design  | `PUT /api/v1/designs/:id`    | `canManageDesigns` or `designs:update`                             |
-| Archive design | `DELETE /api/v1/designs/:id` | `canManageDesigns` or `designs:delete` (soft delete)               |
+| Operation      | Endpoint                     | Permission                                                                                          |
+| -------------- | ---------------------------- | --------------------------------------------------------------------------------------------------- |
+| List designs   | `GET /api/v1/designs`        | Authenticated (filtered by program access)                                                          |
+| Create design  | `POST /api/v1/designs`       | In a program: `canManageDesigns` there, or cross-program authority. In no program: `designs:create` |
+| Get design     | `GET /api/v1/designs/:id`    | Program member or cross-program authority                                                           |
+| Update design  | `PUT /api/v1/designs/:id`    | Access to it, and `canManageDesigns` or `designs:update`                                            |
+| Archive design | `DELETE /api/v1/designs/:id` | Access to it, and `canManageDesigns` or `designs:delete` (soft delete)                              |
+
+A global `designs:update` or `designs:delete` says what kind of thing a role may change, not which programs it reaches: every write under `/api/v1/designs/:id` first needs access to that design. And every write under `/api/v1/designs` through an API key needs the matching scope on the key -- `designs:create`, `designs:update` or `designs:delete`, or for the structure routes `parts:update` -- including where the key's owner is allowed by program membership rather than by a role.
 
 **On creation**, Engineering, Library, and Manufacturing designs automatically get:
 
@@ -268,6 +295,23 @@ Designs are version containers that hold engineering items. Each design has its 
 **Family designs** do not get branches or commits -- they are purely containers.
 
 **The Standard Library** (`code: STD-LIB`) is a special Library design with no program association. It is accessible to all authenticated users and cannot be archived.
+
+### Moving a Design Between Programs
+
+The program decides who can open a design, so changing `programId` in `PUT /api/v1/designs/:id` hands the design, and everything in it, from one program's members to another's. It takes more than editing the design does:
+
+| Move                        | Who can make it                                                                          |
+| --------------------------- | ---------------------------------------------------------------------------------------- |
+| From one program to another | `canManageDesigns` in **both** programs, or cross-program authority                      |
+| Into a program, from none   | The design's creator with `canManageDesigns` in that program, or cross-program authority |
+| A Library, into a program   | Cross-program authority                                                                  |
+| Out of its program, to none | `system:manage` -- a design in no program is open to every user                          |
+
+An update that repeats the current program, as the edit form does, is not a move. A move must leave the design's [family](#design-families) in the same program as the design: change or clear `parentDesignId` in the same request, and take a family's members out of it before moving the family. If the design was moved by someone else in the meantime, the request answers `409` and changes nothing.
+
+Every move is recorded on the domain event log as `design.program_changed` -- who moved which design, from which program and to which -- in the same transaction as the move.
+
+The rule is held by `DesignService.update`, below the routes, so it binds every caller that acts for a user.
 
 ### Design Listing with Access Control
 
@@ -299,6 +343,8 @@ Family designs are containers that group related Engineering designs. They follo
 | Add design to family   | `POST /api/v1/designs/:id/members`                | Set parentDesignId on a child design |
 | Remove from family     | `DELETE /api/v1/designs/:id/members?designId=...` | Clear parentDesignId                 |
 
+Naming a family, whether through these routes or as `parentDesignId` when updating a design, needs the same access and authority on the family as editing it does, and adding or removing a member needs them on the member too. A design the caller cannot open answers `403`; one they can open but which is in another program is a `400`.
+
 Family members are returned with enriched data: item count, release status (has any Released items), and latest tag name.
 
 ---
@@ -309,10 +355,10 @@ Each design has a **protection status** that determines how items can be modifie
 
 ### Protection Phases
 
-| Phase            | Condition                         | Main Branch | Allowed Operations                                                               |
-| ---------------- | --------------------------------- | ----------- | -------------------------------------------------------------------------------- |
-| **Pre-Release**  | No Released items in the design   | Unprotected | Edit items directly on main, create workspace branches                           |
-| **Post-Release** | At least one Released item exists | Protected   | Must use ECO branches for changes; workspace and release branches also available |
+| Phase            | Condition                         | Main Branch | Allowed Operations                                                                                       |
+| ---------------- | --------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------- |
+| **Pre-Release**  | No Released items in the design   | Unprotected | Edit items directly on main, unless an open change order has changed the item; create workspace branches |
+| **Post-Release** | At least one Released item exists | Protected   | Must use ECO branches for changes; workspace and release branches also available                         |
 
 The status endpoint:
 
@@ -363,7 +409,7 @@ Design-level statistics are available through several endpoints:
 
 ### Item Counts
 
-`GET /api/v1/designs/:id/items` returns items with total count. Supports filtering by type, state, and search. Also supports historical views via `tag` or `commit` query parameters for point-in-time queries.
+`GET /api/v1/designs/:id/items` returns items with total count: what main has, and with `branch` also the items created on that branch. An item created on another change order or workspace is in neither. Supports filtering by type, state, and search. Also supports historical views via `tag` or `commit` query parameters for point-in-time queries.
 
 ### ECO Activity
 
@@ -381,6 +427,14 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 
 `GET /api/v1/designs/:id/branches` returns all branches for the design with optional `includeArchived` filter. Each branch includes its type, head/base commit IDs, and lock/archive status.
 
+`POST /api/v1/designs/:id/branches` starts one, and is a change to the design whatever kind it starts: it takes `can_manage_designs` in the design's program (or cross-program authority), or the `designs:update` permission, and through an API key the `designs:update` scope. `POST /api/v1/workspaces` asks the same.
+
+| `branchType` | What it does                                                                                                                                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace`  | A branch of the caller's own.                                                                                                                                                                                                                                                                                                    |
+| `release`    | A branch from a tag of this design. Another design's tag is treated as one that does not exist.                                                                                                                                                                                                                                  |
+| `eco`        | Puts the design on the change order named, exactly as `POST /api/v1/change-orders/:id/designs` does: `change_orders:update`, a change order the caller may open, its scope still open and its workflow not finished. The design is linked to it. On a change order that has the design already, the branch it has is the answer. |
+
 ### Tags and Baselines
 
 `GET /api/v1/designs/:id/tags` lists named baselines for the design. Each tag points to a specific commit and has a type:
@@ -392,7 +446,7 @@ Supports filtering by ECO status (Draft, In Review, Approved, Released, etc.).
 | `milestone`   | Project milestone (e.g., PDR, CDR)            |
 | `eco-release` | Automatically created when an ECO is released |
 
-Creating tags requires program `admin` or `lead` role (or cross-program authority).
+Creating tags requires program `admin` or `lead` role (or cross-program authority), and through an API key its `designs:update` scope. A design in no program has no such roles: there it requires the `designs:update` permission.
 
 ---
 
@@ -406,12 +460,21 @@ Cloning creates a new design by duplicating items as **usage copies** following 
 2. A background job (`design.clone`) is queued via RabbitMQ.
 3. The job:
    - Creates the target design with `cloneSourceDesignId` pointing to the source.
-   - For each item on the source's main branch, creates a **usage** in the target design.
+   - For each item main shows, creates a **usage** in the target design.
    - Each usage's `usageOf` field points to the canonical **definition** (not the source's usage).
    - Field values are copied inline from the source, including any modifications.
    - All cloned items start at revision `-` and state `Draft`.
-   - BOM relationships are copied with remapped IDs.
-   - Vault file references are shared (not duplicated on disk).
+   - Relationships are copied with remapped IDs. A line to an item of another design, such as a library part, goes on naming that item. The links between an EBOM and the manufacturing BOM made from it are not copied: nothing was made from the clone.
+   - The current version of each file is copied as version 1. The stored file is shared, not duplicated on disk.
+   - What an item names inside the design — the parent of a requirement or a task, the part a work instruction builds and the parts and files its steps show, the build output of a software item — is named by its clone. What it names in another design stays, except that a work instruction is not attached to parts of other designs in the clone. Nor is it attached to a part that has it only on a change order.
+
+A clone is the source **as main shows it** when the job starts. Lines and files that belong to an earlier revision, or to a change order that is open or was cancelled, are not in it. If somebody edits an item while the job runs, its clone can have some of the new field values and some of the old. The items appear in the clone all at once. Work in the source goes on meanwhile, with one exception: deleting, moving or releasing an item that a work instruction, a requirement or a task of the source names can wait until the items are copied. A clone that fails leaves a design that is archived and renamed, so the code can be used again. The cloned items are removed from it, unless somebody has already opened one or put an item of their own under one: then all of them stay in the archived design.
+
+Three kinds of line are left out, and the dialog lists them when the job is done, as `relationshipsLeftOut` in the job's result does:
+
+- A line to an item main does not have, for example because a change order deleted it. The clone has nothing for it to point at.
+- A link from a test case that was made on a change order or in a workspace, for the draft that is there. It counts for main once that draft is released.
+- One of two lines for the same place (same type, reference designators, option and make) that name two revisions of an item. The clone has one revision of each item, so it gets the line that names the one main shows, or else the newer one. The other is listed only if it says something else, such as a different quantity.
 
 ### Item Number Suffixing
 
@@ -444,7 +507,7 @@ Returns `202 Accepted` with a job ID for tracking progress.
 
 - Only `Engineering` designs can be cloned (not Family or Library).
 - Read access to the source design is required.
-- Create permission (`canManageDesigns`) in the target program is required.
+- Permission to create a design in the target program is required: `canManageDesigns` there, or cross-program authority. A clone that lands in no program, because the source is in none and no target is named, requires `designs:create`.
 
 ---
 
@@ -486,7 +549,19 @@ When an ECO is released, branch-specific references are merged:
 | Remove reference      | `DELETE /api/v1/designs/:id/cross-references?refId=...&branch=...` | DELETE |
 | Pull in as usage copy | `POST /api/v1/designs/:id/cross-references`                        | POST   |
 
-**Access.** A request that brings an item into a design — creating a reference, the usage copy behind `POST /api/v1/designs/:id/items`, or a pull-in — needs read access to that item, not only to the design in the path, and a usage copy needs it to every item in the BOM subtree it copies. An item the caller cannot read and an id that names no item are refused alike, so the refusal does not say which ids exist: `403`, or `404` to a caller with cross-program authority. The other ids these requests carry — a reference to remove or pull in, a BOM line to re-point, a branch — must belong to the design in the path, and another design's is treated as one that does not exist.
+**Permissions.** Every request that writes a design's structure -- the three writes above, and `POST`, `DELETE` and `PATCH /api/v1/designs/:id/items` -- needs the `parts:update` permission. One that copies items in also needs the create permission of each type it copies: `parts:create` for a part, `documents:create` for a document.
+
+**Where a structure write lands.** It is an edit, and is held to the rules of one:
+
+- With no branch named it is made on main, and refused (`403`, `BRANCH_PROTECTED`) where main is [protected](./versioning.md#branch-protection): a copy or a reference as a new item on main is, a re-pointed line or a change to the top level as an edit of that part is.
+- With a branch named -- `branchId` in a body, `branch` in a query -- everything it writes is that branch's, and main does not change until the branch is released. The usages it creates are listed on the change order as new items, each with the `changeDescription` the request gave. A change order whose scope is closed, and a branch that is locked, takes no usage, and no reference can be added to it or removed from it. On a workspace they are tracked and listed nowhere.
+- A line or a part it changes must be checked out to the caller on that branch: `409` (`ITEM_CHECKOUT_REQUIRED`) when it is not, `423` when somebody else holds it. The line may be named by main's id; the matching line of the branch's working copy is the one written.
+- "Already used in this design" means used on main or on the branch the request names. A copy that exists only on another branch, open or cancelled, is neither found nor changed, and does not stop this request from making its own.
+- Everything is checked before anything is written, and written in one transaction. What another request can change in between -- the change order submitted, the branch locked or archived, main protected by a first release -- is checked once more at the start of that transaction, and a submit that arrives while a copy is being written waits for it.
+- A copy whose number a release has given out before in the design is refused with `409` before anything is written, also when the item that had it is deleted. The refusal says what works instead: the copy with the design's suffix on its number, or, where the same change order deletes the item, taking that deletion off it.
+- Of several requests that copy one part to the same place at the same moment one succeeds. The others get `409` (`RESOURCE_ALREADY_EXISTS`), as does a copy whose item number another item of the design has.
+
+**Access.** A request that brings an item into a design — creating a reference, the usage copy behind `POST /api/v1/designs/:id/items`, or a pull-in — needs read access to that item, not only to the design in the path, and a usage copy needs it to every item in the BOM subtree it copies. An item the caller cannot read and an id that names no item are refused alike, so the refusal does not say which ids exist: `403`, or `404` to a caller with cross-program authority. An item that is itself a usage is copied for what it is: the copy is a usage of the same definition, and takes the definition's current fields if the caller can read the definition too, or the fields of the usage named if not. The other ids these requests carry — a reference to remove or pull in, a BOM line to re-point, a branch — must belong to the design in the path, and another design's is treated as one that does not exist.
 
 **Creating a reference** validates that:
 
@@ -496,14 +571,16 @@ When an ECO is released, branch-specific references are merged:
 
 **Pulling in a reference** converts a cross-design reference to a usage copy:
 
-1. The cross-design reference is removed (branch-aware).
+1. The cross-design reference is removed (branch-aware). A branch can remove main's references and its own; another branch's is treated as one that does not exist.
 2. A usage copy is created from the referenced item.
-3. BOM relationships are remapped to the new usage copy.
+3. BOM relationships are remapped to the new usage copy, and with `parentBomRelationshipId` the line that pointed at the original points at the copy.
 4. Supports batch chain mode (`itemIds` array) for pulling in an entire ancestor chain at once.
+
+An item of the chain the design already has a usage of is that usage, as it stands: its own lines are not copied again. An item that would hang only under such a usage is refused with `409`, because the change to make is to that usage.
 
 **Deleting the referenced item** — the hard delete behind `DELETE /api/v1/parts/:id`, and `DELETE /api/v1/items/:id` without a branch — is refused while any design still references it, on that design's main or on a change-order or workspace branch that is still open. The refusal names the referencing designs the caller can read and counts the rest. `referenced_item_id` carries no foreign key, so nothing would cascade: a reference left behind would name nothing, the structure tree would resolve no node for it, and there would be no node to remove it from. Remove the references first. A branch's `deleted` marker, or an addition on a branch that has since been archived, is bookkeeping rather than a reference, and goes with the item. [Versioning](./versioning.md#deleting-an-item-and-what-survives) covers everything else that bounds a hard delete.
 
-**Discarding a workspace draft** — deleting the workspace (`DELETE /api/v1/workspaces/:id`), or removing the draft from it (`DELETE /api/v1/workspaces/:id/items/:masterId`) — is a hard delete of the draft, and follows the same rule: it is refused, and writes nothing, while a live reference names the draft, and the bookkeeping rows naming a draft it does discard go with it. Only a reference made before references to drafts were refused can name one, and no structure tree has shown it, so Remove Reference cannot reach it. Remove it through the API — `GET /api/v1/designs/:id/cross-references` lists its `id` — or keep the draft by converting the workspace to a change order, which moves the draft rather than discarding it.
+**Discarding a workspace draft** — deleting the workspace (`DELETE /api/v1/workspaces/:id`), or removing the draft from it (`DELETE /api/v1/workspaces/:id/items/:masterId`) — is a hard delete of the draft, and follows the same rule: it is refused, and writes nothing, while a live reference or a line of an item outside the workspace names the draft, and the bookkeeping rows naming a draft it does discard go with it. Only a reference made before references to drafts were refused can name one, and no structure tree has shown it, so Remove Reference cannot reach it. Remove it through the API — `GET /api/v1/designs/:id/cross-references` lists its `id` — or keep the draft by converting the workspace to a change order, which moves the draft rather than discarding it.
 
 ### In the Design Structure Tree
 
@@ -603,6 +680,8 @@ A part is a top-level part only because something designated it:
 | "Remove from Structure" (`DELETE /api/v1/designs/:id/items`)                                                                     | cleared                                                   |
 | Nesting the part under a parent in its own design (a BOM line)                                                                   | cleared                                                   |
 
+"Add to Structure" and "Remove from Structure" are edits of the part: with a branch named (`branchId` in the body, `branch` in the query) they write the working copy the caller has checked out there; with none, they write the item named, main's or a working copy. On a protected main they are refused.
+
 Nesting clears the designation so that removing the line later does not promote the child: a part whose only parent dropped it is listed with the non-structure items, where "Add to Structure" makes it a root on purpose. The column defaults to `false`, so a row minted by a path that never considered the structure is not silently a top-level part.
 
 On a change-order branch the clearing is confined to the branch: nesting a main row under a branch's working copy leaves main's row alone (main has not changed), and the release clears it when the line is merged. A child removed from an assembly's working copy on the branch therefore shows as a non-structure item on that branch, and stays one on main after the release.
@@ -613,7 +692,7 @@ Every row of the Structure tab, in the tree and in Non-Structure Items, has an a
 
 | Action                    | Offered on                                                 | Effect                                                                                                                                                                                                                   |
 | ------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Remove from Structure** | A root part of this design                                 | Clears the designation. The part stays in the design, listed with the non-structure items, and "Add to Structure" puts it back.                                                                                          |
+| **Remove from Structure** | A root part of this design                                 | Clears the designation, on the branch's working copy when the page is viewing a branch. The part stays in the design, listed with the non-structure items, and "Add to Structure" puts it back.                          |
 | **Remove Reference**      | A cross-design reference                                   | Removes the reference (`DELETE /api/v1/designs/:id/cross-references`), confined to the branch when the page is viewing one. The part it names, in its own design, is untouched.                                          |
 | **Delete Part**           | A part of this design, while the design has no release yet | Deletes the part (`DELETE /api/v1/parts/:id`) and its BOM lines with it: assemblies that used it lose the line, and parts under it stay in the design — as non-structure items, unless another assembly still uses them. |
 

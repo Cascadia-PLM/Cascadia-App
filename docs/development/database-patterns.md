@@ -326,9 +326,106 @@ return db.transaction(async (tx) => {
 
 ### Transaction Gotchas
 
-- **Compose with `withTx`, never with bare `db.transaction()` in callees**: a service method accepts an optional trailing `tx?: TransactionClient`, threads it to callees, and wraps its own writes in `withTx(tx, fn)` from `@/db`. A callee that ignores the caller's `tx` and opens its own transaction commits independently on another pooled connection — the caller's rollback leaves those writes behind, and the test suite cannot show it (its single-connection pool turns the mistake into a savepoint). See the `withTx` docblock in `cascadia-api/src/db/index.ts`.
-- **Use `tx` consistently**: Inside a transaction callback, always use the `tx` parameter, not the global `db` instance.
-- **Keep transactions short**: Long-running transactions hold locks. Do preparation work before starting the transaction.
+- **Compose with `withTx`, never with bare `db.transaction()` in callees**: a service method accepts an optional trailing `tx?: TransactionClient`, threads it to callees, and wraps its own writes in `withTx(tx, fn)` from `@/db`. A callee that ignores the caller's `tx` and opens its own transaction commits independently on another pooled connection — the caller's rollback leaves those writes behind. See the `withTx` docblock in `cascadia-api/src/db/index.ts`.
+- **Use `tx` consistently**: Inside a transaction callback, and in everything it calls, use the `tx` parameter, never the global `db` instance. The next section says why, and what tells you when you forget.
+- **Keep transactions short**: Long-running transactions hold locks. Do preparation work before starting the transaction. PostgreSQL ends a transaction that sits idle for a minute (`DATABASE_IDLE_TRANSACTION_TIMEOUT_MS`), so nothing waits for a file, another service or a person inside one.
+
+### One Connection at a Time
+
+**Code that holds a database connection never waits for a second one.** A
+transaction holds one connection until it ends. If something inside it asks the
+pool for another, that works until as many writers are busy as the pool has
+connections. Then each holds one and waits for one, and the process stops
+answering.
+
+The database handle enforces it. `db`, `autonomousDb`, `withTx` without a `tx`
+and `reserveConnection` know whether the running code is inside a transaction.
+Outside production they throw there, so any test that runs the code finds it. In
+production they log `Second connection in a transaction` with the call stack,
+once for each, and answer the query. That log line is a bug to fix.
+
+When you meet it, in this order:
+
+1. **Pass `tx` on.** Give the callee an optional trailing `tx?: TransactionClient`.
+2. **Do it before the transaction opens.** Permission checks, numbering and
+   reading what you are about to copy belong there.
+3. **Do it after the commit.** `await afterCommit(() => …)` from `@/db` runs its
+   work once the outermost transaction has committed, never after a rollback,
+   and at once when there is no transaction. Use it for what others act on:
+   clearing a cache, sending a message.
+
+Work that may fail without failing the write (a best-effort `try`/`catch`) needs
+a savepoint of its own, `tx.transaction(async (savepoint) => …)`, with every
+query on `savepoint`. PostgreSQL refuses everything after a failed statement
+until the savepoint around it is rolled back. Rethrow a failure for which
+`isTransactionConflict` (`cascadia-api/src/db/retry.ts`) is true: a deadlock or a
+serialization failure undid the work for another transaction's sake, and the
+whole write has to be sent again.
+
+Open savepoints on one `tx` one after another, not in a `Promise.all`. They
+share a connection, so the second would be inside the first and go with it when
+the first is rolled back.
+
+`currentTransaction()` finds the transaction without a parameter. It is for the
+two shared caches (`items/registry.ts`, `extensions/enablement.ts`) and for
+`JobService.submit`, whose callers do not know that they reach the database.
+Everything else takes `tx`, where a reader can see it.
+
+### Editing an Item While It Is Released
+
+Whether an item may be edited is judged before the write
+(`ItemService.requireContentEditable`), and a change order can release the item
+in between. So the judgement goes with the write: every transaction that writes
+an item's fields, lines, files, source or instruction steps **begins with
+`holdContent`** (`cascadia-api/src/items/hold-content.ts`).
+
+```typescript
+const branch = await ItemService.requireContentEditable(item, userId)
+
+await db.transaction(async (tx) => {
+  await holdContent(tx, [{ item, branch }])
+  await tx.insert(vaultFiles).values({ ... })
+})
+```
+
+`holdContent` refuses with a `ConflictError` (409) when the item has been
+released, replaced or deleted since, or its branch closed. Otherwise the
+release waits for the write and includes it. It writes the row without changing
+it, because a lock alone does not tell a serializable transaction that waited
+that something has happened.
+
+A change order that opens a draft holds main's version in the same way before it
+copies it (`ChangeOrderService.createRevisionWorkingCopy`). An edit on main that
+is under way is then in the copy. One that comes later is refused with a
+`BranchProtectionError` (403), because `holdContent` asks once more whether a
+change order has the item. An entry marked `isOnlyRead`, which the write names or
+copies and does not edit, is not asked about.
+
+A write that adds to a branch without making a commit there (a copy, a
+reference) uses `holdBranch` in the same way, after `holdWorkflow`, which makes
+a submit, a release or a delete of the change order wait for it.
+
+A write that **names** an item without a revision, a new line for instance,
+holds that item as well (`draftsNamed`). Its first release takes along what
+names it, and has to find the new line among that.
+
+### Lock Order
+
+Two transactions that lock the same rows in a different order wait for each
+other until PostgreSQL ends one of them. Everybody takes them in this order,
+each kind by id:
+
+1. `workflow_instances`: the change order's workflow, shared for whoever adds
+   to the change order
+2. `branch_items`
+3. `items`
+4. `branches` (a commit takes its branch's row, so commit last)
+
+Lock all but the first with `.for('no key update')`. `.for('update')` also waits for everyone who
+is adding a row that points at the one you want. On a branch or a design,
+colleagues never stop doing that. `holdInOrder` takes several rows at once in
+this order. The exceptions, and the reasons for them, are in the comment at the
+top of `hold-content.ts`.
 
 ## Migration Workflow
 

@@ -76,6 +76,8 @@ interface RequirementLinkingPanelProps {
   itemId: string
   /** The item's design ID for filtering requirements */
   designId?: string
+  /** The branch the item is on, whose own requirements are on offer too */
+  branchId?: string
   /** Whether the panel is read-only */
   readOnly?: boolean
   /** Callback when requirements are updated */
@@ -89,6 +91,7 @@ interface RequirementLinkingPanelProps {
 export function RequirementLinkingPanel({
   itemId,
   designId,
+  branchId,
   readOnly = false,
   onUpdate,
 }: RequirementLinkingPanelProps) {
@@ -129,13 +132,14 @@ export function RequirementLinkingPanel({
         types: ['Requirement'],
         limit: 20,
         designIds: designId,
+        branchId,
       },
       addDialogOpen && debouncedSearch.length >= 2,
     ),
   )
   const { data: browseHits = [], isFetching: browsing } = useQuery(
     itemSearchQuery<RequirementSearchResult>(
-      { itemType: 'Requirement', limit: 5, designIds: designId },
+      { itemType: 'Requirement', limit: 5, designIds: designId, branchId },
       addDialogOpen && debouncedSearch.length === 0,
     ),
   )

@@ -23,6 +23,7 @@ import { REQUIREMENTS_MODULE } from '@/requirements/definitions'
 /** The part page's Relationships tab: requirement links, then validation. */
 export function PartRequirementPanels({
   part,
+  branchId,
   isEditing,
 }: SlotProps['part-relationship-panels']) {
   const enabled = useModuleEnabled(REQUIREMENTS_MODULE)
@@ -32,6 +33,7 @@ export function PartRequirementPanels({
       <RequirementLinkingPanel
         itemId={part.id}
         designId={part.designId}
+        branchId={branchId}
         readOnly={!isEditing}
       />
       <PartValidationPanel

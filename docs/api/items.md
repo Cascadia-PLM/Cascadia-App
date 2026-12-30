@@ -278,7 +278,13 @@ When version context is provided:
 PUT /api/v1/items/:id
 ```
 
-Updates an item. When `branchId` is provided, changes are saved on that branch via the checkout/commit workflow.
+Updates an item. When `branchId` is provided, changes are saved on that branch via the checkout/commit workflow: the item has to be checked out to you there.
+
+On a change order's branch the changes go to the branch's own version of the item. On the main branch they go to the item itself, as they do without `branchId`, and the same rules apply: once a release protects the item, a save on main is refused with `403`, also under a checkout that was made before the release.
+
+Where a change order or a workspace works on the item itself and not on a version of its own, as it does for types that are edited in place, the checkout there is the one that counts. A save on main without it is refused with `409`, which names that branch, or with `423` while somebody else holds it.
+
+A `revision` in the body is always ignored. A `state` is ignored with `branchId`. Without it, a value other than the item's own is refused with `400`.
 
 ### Query Parameters
 
@@ -453,6 +459,7 @@ Search for items with autocomplete and type filtering.
 | `designScope`     | string  | `current`, `all`, or `library`          |
 | `contextDesignId` | UUID    | Current design (for `isExternal` flag)  |
 | `designIds`       | string  | Comma-separated design IDs              |
+| `branchId`        | UUID    | List the drafts of this branch as well  |
 
 ### Response
 
@@ -629,11 +636,15 @@ DELETE /api/v1/change-orders/:id # permission: change_orders.delete
 
 These follow the same patterns as the generic `/api/v1/items/:id` endpoints but enforce type-specific permissions.
 
+Deleting a change order, on either path, also takes access to every design it
+changes, as cancelling one does (`403` otherwise).
+
 ## Branch-Aware Operations
 
 Cascadia's versioning model means items can exist on multiple branches simultaneously. Key behaviors:
 
 1. **Without `branchId`**: Operations target the item directly (pre-release or legacy mode).
 2. **With `branchId`**: Operations create commits on the specified branch, preserving full history.
-3. **Main branch protection**: Once a design has released items, direct edits on main are blocked. Changes must go through ECO branches.
-4. **Version resolution**: When querying with `branch`, `commit`, or `tag` parameters, the API resolves the item to the version that existed at that point.
+3. **Main has one version of an item**: naming the main branch as `branchId` changes the item itself, not a copy of it.
+4. **Main branch protection**: Once a design has released items, direct edits on main are blocked. Changes must go through ECO branches.
+5. **Version resolution**: When querying with `branch`, `commit`, or `tag` parameters, the API resolves the item to the version that existed at that point.

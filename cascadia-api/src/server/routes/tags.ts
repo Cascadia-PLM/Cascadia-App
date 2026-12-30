@@ -8,6 +8,7 @@ import {
   requireDesignAccess,
   requireDesignManageAuthority,
 } from '@/auth/access'
+import { requireKeyScope } from '@/auth/server'
 import { NotFoundError } from '@/errors'
 import { apiHandler } from '@/api/handler'
 
@@ -53,7 +54,11 @@ app.delete(
         // `if (design.programId)` with no else, so an unassigned design's tags
         // could be deleted by anyone signed in. See
         // `requireDesignManageAuthority`.
-        access: async ({ params, user }) => {
+        //
+        // That is about the person. A key needs what creating a tag needs of
+        // it, `designs:update`, whoever holds it.
+        access: async ({ params, request, user }) => {
+          await requireKeyScope(request, 'designs', 'update')
           const tag = await DesignService.getTag(params.id)
           if (!tag) throw new NotFoundError('Tag', params.id)
           await requireDesignManageAuthority(user.id, tag.designId, 'delete')

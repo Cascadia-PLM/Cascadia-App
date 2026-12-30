@@ -58,15 +58,24 @@ export function itemRelationshipsQuery<T>(
   })
 }
 
+export interface ItemWhereUsed<T> {
+  whereUsed: Array<T>
+  /** Whether assemblies in programs the viewer cannot open were withheld. */
+  hasRestricted: boolean
+}
+
 /** The assemblies an item is consumed by, walked upward. */
 export function itemWhereUsedQuery<T>(itemId: string, enabled = true) {
   return queryOptions({
     queryKey: qk.sub('items', itemId, 'where-used'),
-    queryFn: async (): Promise<Array<T>> => {
-      const result = await apiFetch<{ data: { whereUsed?: Array<T> } }>(
+    queryFn: async (): Promise<ItemWhereUsed<T>> => {
+      const { data } = await apiFetch<{ data: Partial<ItemWhereUsed<T>> }>(
         `/api/v1/items/${itemId}/where-used`,
       )
-      return result.data.whereUsed ?? []
+      return {
+        whereUsed: data.whereUsed ?? [],
+        hasRestricted: data.hasRestricted ?? false,
+      }
     },
     enabled: enabled && Boolean(itemId),
   })

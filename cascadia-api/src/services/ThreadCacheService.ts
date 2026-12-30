@@ -13,7 +13,7 @@ import {
   or,
   sql,
 } from 'drizzle-orm'
-import { db } from '../db'
+import { afterCommit, db } from '../db'
 import { items, threadPathCache } from '../db/schema'
 import type { ThreadPathCacheSelect } from '../db/schema'
 import type { ThreadRequest, ThreadResponse } from './ThreadService'
@@ -212,9 +212,15 @@ export class ThreadCacheService {
    * logged rather than failing the write it follows. A stale cache entry
    * costs a wrong thread until it expires; failing a release or a checkout
    * over the cache would cost far more.
+   *
+   * Inside a transaction it waits for the commit. Before that a reader still
+   * finds the old rows, and would store the thread they make once more after
+   * it had been dropped.
    */
   static invalidateForItemsSoon(itemIds: Array<string>): void {
-    void this.invalidateForItemsQuietly(itemIds)
+    void afterCommit(() => {
+      void this.invalidateForItemsQuietly(itemIds)
+    })
   }
 
   /** `invalidateForItemsSoon`, awaited: for a caller with time to wait. */

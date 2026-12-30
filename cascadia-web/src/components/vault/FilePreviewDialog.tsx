@@ -38,9 +38,7 @@ export function FilePreviewDialog({
 }: FilePreviewDialogProps) {
   return (
     <Dialog open={file !== null} onOpenChange={onOpenChange}>
-      {/* `cn` is plain clsx, so an unprefixed `max-w-*` cannot beat the
-          base `max-w-lg`; the `sm:` variant wins on specificity instead. */}
-      <DialogContent className="grid-rows-[auto_1fr] overflow-hidden sm:h-[90vh] sm:max-w-6xl">
+      <DialogContent className="grid-rows-[auto_1fr] overflow-hidden sm:h-[90vh] max-w-6xl">
         <DialogHeader className="pr-8">
           <DialogTitle className="truncate">
             {file?.originalFileName ?? 'Preview'}

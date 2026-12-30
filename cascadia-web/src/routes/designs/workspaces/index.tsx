@@ -3,9 +3,9 @@
 
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, GitBranch, Trash2 } from 'lucide-react'
+import { GitBranch, Trash2 } from 'lucide-react'
 import type { Workspace } from '@/query'
-import { PageContainer } from '@/components/layout'
+import { PageContainer, PageHeader } from '@/components/layout'
 import {
   Badge,
   Button,
@@ -96,29 +96,8 @@ function WorkspacesPage() {
   }, {})
 
   return (
-    <PageContainer maxWidth="wide">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <Link to="/designs">
-          <Button aria-label="Back" variant="ghost" size="icon">
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-        </Link>
-        <div>
-          <h1 className="text-xl font-semibold text-fg">My Workspaces</h1>
-          <p className="text-sm text-fg-muted mt-0.5">
-            Manage your private development branches
-          </p>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardDescription>Total Workspaces</CardDescription>
-          <CardTitle className="text-3xl">{workspaces.length}</CardTitle>
-        </CardHeader>
-      </Card>
+    <PageContainer>
+      <PageHeader title="My Workspaces" />
 
       {/* Workspaces by Design */}
       {Object.keys(workspacesByDesign).length === 0 ? (

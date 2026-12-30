@@ -17,7 +17,7 @@
 # seconds. The stages that install from it copy only `/manifests`, and BuildKit
 # keys that copy on the checksum of what it copies, so `npm ci` stays cached
 # until a manifest actually changes.
-FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS manifests
+FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS manifests
 
 WORKDIR /src
 COPY . .
@@ -36,7 +36,7 @@ RUN mkdir /manifests && cp package.json package-lock.json /manifests/ && \
 # =============================================================================
 # Stage 2: Dependencies
 # =============================================================================
-FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS deps
+FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS deps
 
 WORKDIR /app
 
@@ -51,7 +51,7 @@ RUN npm ci
 # =============================================================================
 # Stage 3: Builder
 # =============================================================================
-FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS builder
+FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS builder
 
 WORKDIR /app
 
@@ -109,7 +109,7 @@ RUN mkdir /runtime && tar cf - tsconfig.base.json tsconfig.json scripts \
 # that copy is what used to drag a ten-minute Vite build in front of any
 # attempt to exercise the install below. CI's Docker Build Smoke job builds
 # this target for exactly that reason.
-FROM docker.io/library/node:22-alpine@sha256:2dcba0c1231f6aeb65339ab6c76a46f4c1e5f697de5a48243abdcbf50edbc498 AS runtime-deps
+FROM docker.io/library/node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS runtime-deps
 
 WORKDIR /app
 

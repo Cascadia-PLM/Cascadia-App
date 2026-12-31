@@ -102,11 +102,10 @@ describe('loadProviderConfig — monthly token budget', () => {
     })
   }
 
-  const lastMonth = () => {
-    const d = new Date()
-    d.setMonth(d.getMonth() - 1)
-    return d
-  }
+  // Counted in days, not with `setMonth(-1)`: on the 31st that asks for a day
+  // the previous month may not have, and rolls forward into the current one.
+  // No month is longer than 31 days, so 32 back is always before this one.
+  const lastMonth = () => new Date(Date.now() - 32 * 24 * 60 * 60 * 1000)
 
   it('throws RateLimitedError once month-to-date spend reaches the budget', async () => {
     await insertSettings(programId, 1000)

@@ -44,9 +44,9 @@ Multi-level BOMs carry quantities, find numbers and reference designators, and e
 
 ### CAD files and 3D in the browser
 
-![Part page for the cart assembly with its CAD files and an interactive 3D model](./docs/images/readme/part-3d.png)
+![Part page for the cart assembly with its CAD files and an interactive 3D model, the bed plate selected and identified as PUC-1200](./docs/images/readme/part-3d.png)
 
-The vault stores native CAD next to neutral formats, with check-out, check-in and version history. STEP and IGES files are converted on the server into a 3D view that anyone can open without a CAD seat. Click a component in the model to jump to its part record.
+The vault stores native CAD next to neutral formats, with check-out, check-in and version history. STEP and IGES files are converted on the server into a 3D view that anyone can open without a CAD seat. Click a component in the model to see which part it is, or right-click it to open that part's page.
 
 ### Requirements traced to evidence
 
@@ -69,7 +69,7 @@ curl -O https://raw.githubusercontent.com/Cascadia-PLM/Cascadia-App/main/docker-
 docker compose -f docker-compose.demo.yml up -d
 ```
 
-The first run pulls about 1.2 GB of pre-built images from GitHub Container Registry (2-5 minutes on a typical connection) and seeds the database. When `docker compose -f docker-compose.demo.yml logs app` shows the server is listening, open <http://localhost:3000> and log in with `admin@cascadia.local` / `Cascadia`.
+The first run pulls about 1.2 GB of pre-built images from GitHub Container Registry (2-5 minutes on a typical connection) and seeds the database. When `docker compose -f docker-compose.demo.yml logs app` shows the server is listening, open <http://localhost:3000> and log in with `admin@cascadia.local` / `Cascadia`. The first login opens a setup wizard, which you can skip.
 
 Good places to start:
 
@@ -88,19 +88,19 @@ The demo's volumes are namespaced (`cascadia_demo_*`) and won't touch any local 
 
 ## What's included
 
-| Area                  | Included                                                                                                                                                   |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Change management     | ECO, ECN, MCO and deviation change orders on their own branches, impact analysis, conflict detection, approval voting, configurable lifecycles             |
-| Parts and BOMs        | Multi-level BOMs, where-used, product variants, approved manufacturer lists, spreadsheet import with BOM auto-detection                                    |
-| Documents and CAD     | File vault with check-in/check-out and version history, local, S3-compatible or Azure Blob storage, STEP/IGES conversion, in-browser 3D viewer             |
-| Versioning            | Branches, commits, merges and baseline tags for engineering data; field-level change history; personal workspaces for exploratory work                     |
-| Requirements and V&V  | Requirement hierarchies, allocation, satisfaction and verification links, suspect-link tracking, test plans and cases, gap analysis, a traceability matrix |
-| Systems engineering   | Logical architecture (system elements) realized by parts and software, and a SysML v2 API                                                                  |
-| Manufacturing         | Work instructions, work orders with travelers and sign-offs, serialized units and lots, genealogy, as-built comparison, recall queries                     |
-| Software and firmware | Software items with a versioned source store, per-file diffs and change-order control alongside the hardware they ship with                                |
-| Platform              | REST API with an OpenAPI contract, webhooks, an ordered event log, role-based access by program, full-text search, reports, background jobs                |
-| AI                    | A chat assistant that can query and edit PLM data with confirmation (bring your own Anthropic or OpenAI key), and an MCP server exposing the same tools    |
-| AI design engine      | Collaborative, staged sessions that take a design brief to requirements, a BOM, real PLM items on a change order, generated CAD and a composed assembly    |
+| Area                  | Included                                                                                                                                                                                                           |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Change management     | ECO, ECN, MCO and deviation change orders on their own branches, impact analysis, conflict detection, approval voting, configurable lifecycles                                                                     |
+| Parts and BOMs        | Multi-level BOMs, where-used, product variants, approved manufacturer lists, spreadsheet import with BOM auto-detection                                                                                            |
+| Documents and CAD     | File vault with check-in/check-out and version history, local, S3-compatible or Azure Blob storage, STEP/IGES conversion, in-browser 3D viewer                                                                     |
+| Versioning            | Branches, commits, merges and baseline tags for engineering data; field-level change history; personal workspaces for exploratory work                                                                             |
+| Requirements and V&V  | Requirement hierarchies, allocation, satisfaction and verification links, suspect-link tracking, test plans and cases, gap analysis, a traceability matrix                                                         |
+| Systems engineering   | Logical architecture (system elements, ports and interfaces) with a block diagram editor, realized by parts and software, and a SysML v2 API                                                                       |
+| Manufacturing         | Work instructions, work orders with travelers and sign-offs, serialized units and lots, genealogy, as-built comparison, recall queries                                                                             |
+| Software and firmware | Software items with a versioned source store, per-file diffs and change-order control alongside the hardware they ship with                                                                                        |
+| Platform              | REST API with an OpenAPI contract, webhooks, an ordered event log, role-based access by program, full-text search, reports, background jobs                                                                        |
+| AI                    | A chat assistant that can query and edit PLM data with confirmation (bring your own Anthropic or OpenAI key), and an MCP server exposing the same tools, with browser sign-in from Claude                          |
+| AI design engine      | Collaborative, staged sessions that take a design brief to requirements, a BOM, electronics, generated CAD, a composed assembly, firmware, simulation checks and work instructions, then create the real PLM items |
 
 The [feature list](./cascadia-feature-list.md) tracks the status of every capability, including what is partial or planned. Two gaps worth knowing up front: manufacturing BOM management is at an early stage, and native CAD connectors (Solid Edge, SolidWorks) are planned but not yet built. Today CAD files reach Cascadia through the vault.
 
@@ -130,7 +130,7 @@ The [orchestration guide](./docs/orchestration/README.md) covers the services an
 
 ## For developers
 
-Cascadia is TypeScript end to end: a [Hono](https://hono.dev/) API server, a [Vite](https://vite.dev/) and [TanStack Router](https://tanstack.com/router) single-page app, PostgreSQL 18 with [Drizzle ORM](https://orm.drizzle.team), RabbitMQ for background jobs, and a Python worker built on pythonocc for CAD conversion. Tests run on Vitest and Playwright.
+Cascadia is TypeScript end to end: a [Hono](https://hono.dev/) API server, a [Vite](https://vite.dev/) and [TanStack Router](https://tanstack.com/router) single-page app, PostgreSQL 18 with [Drizzle ORM](https://orm.drizzle.team), and RabbitMQ for background jobs. CAD conversion runs in the Node.js jobs worker on an OpenCascade WebAssembly build; Python workers serve the AI design engine. Tests run on Vitest and Playwright.
 
 ### Run from source
 
@@ -153,18 +153,23 @@ The seed creates a bootstrap admin account (`admin@cascadia.local` / `Cascadia`)
 
 ### How the code is organized
 
-An npm workspace of four packages with a one-way dependency graph, a module that plugs into them, and the app that composes them:
+An npm workspace of four packages with a one-way dependency graph, four modules that plug into them, and the app that composes them:
 
-| Package                  | Role                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------- |
-| `cascadia-commons`       | Shared by server and client: item schemas, permissions, lifecycle and wire types |
-| `cascadia-api`           | The server: routes, services, the database schema, jobs, events, AI tools        |
-| `cascadia-web`           | The client: routes, components, the query layer                                  |
-| `cascadia-workers-job`   | The background jobs worker                                                       |
-| `cascadia-design-engine` | Module: the collaborative AI design engine and its generative CAD                |
-| `cascadia-app`           | Composition root: entry points, build configuration, migrations, Dockerfile      |
+| Package                        | Role                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------- |
+| `cascadia-commons`             | Shared by server and client: item schemas, permissions, lifecycle and wire types  |
+| `cascadia-api`                 | The server: routes, services, the database schema, jobs, events, AI tools         |
+| `cascadia-web`                 | The client: routes, components, the query layer                                   |
+| `cascadia-workers-job`         | The background jobs worker                                                        |
+| `cascadia-manufacturing`       | Module: work instructions, work orders, physical parts, tools, manufacturing BOMs |
+| `cascadia-requirements`        | Module: requirements, test plans and cases, the traceability matrix               |
+| `cascadia-system-architecture` | Module: system elements, interfaces, SysML v2 exchange                            |
+| `cascadia-design-engine`       | Module: the collaborative AI design engine and its generative CAD                 |
+| `cascadia-app`                 | Composition root: entry points, build configuration, migrations, Dockerfile       |
 
-`cascadia-workers-job` also carries the CAD conversion path: an OCCT WebAssembly converter turns uploaded STEP/IGES files into the GLB the viewer loads, so a fresh stack needs no Python environment. `cascadia-workers-cad` holds the legacy Python converter, now an opt-in profile; `cascadia-workers-cad-generator` (CadQuery) and `cascadia-workers-freecad-runner` (headless FreeCAD) are the Python workers behind the design engine's CAD generation. The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
+Each module can be switched off for a deployment with `CASCADIA_DISABLED_MODULES`.
+
+`cascadia-workers-job` also carries the CAD conversion path: an OCCT WebAssembly converter turns uploaded STEP/IGES files into the GLB the viewer loads, so a fresh stack needs no Python environment. `cascadia-workers-cad` holds the legacy Python converter, now an opt-in profile. The other Python workers serve the design engine: `cascadia-workers-cad-generator` (CadQuery), `cascadia-workers-freecad-runner` (headless FreeCAD), `cascadia-workers-kicad`, `cascadia-workers-firmware` (PlatformIO) and `cascadia-workers-sim` (ngspice, CalculiX). The [architecture overview](./docs/architecture/overview.md) explains how the pieces fit together.
 
 ### Extending it
 

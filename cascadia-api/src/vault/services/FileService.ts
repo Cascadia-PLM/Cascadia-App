@@ -3412,8 +3412,7 @@ export class FileService {
 
     // Clear the scope's current primary and set the new one together: done
     // as two statements, a failure between them left the item with no primary
-    // model at all, and the CAD converter calls this from a background job
-    // nobody is watching.
+    // model at all.
     await db.transaction(async (tx) => {
       await holdContent(tx, [judged])
       // A common primary remains the fallback for execution-specific scopes.

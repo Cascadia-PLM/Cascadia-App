@@ -42,10 +42,11 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { and, eq, inArray, isNull, or } from 'drizzle-orm'
 import { db } from '@cascadia/api/db'
 import { takeFirst } from '@cascadia/api/db/take-first'
-import { vaultFiles } from '@cascadia/api/db/schema/vault'
+import { items } from '@cascadia/api/db/schema/items'
+import { vaultFileHistory, vaultFiles } from '@cascadia/api/db/schema/vault'
 import { JobService } from '@cascadia/api/jobs/JobService'
 import { NonRetryableJobError } from '@cascadia/api/jobs/execution-errors'
 import { cadConversionConfig } from '@cascadia/api/jobs/definitions/conversion/config'
@@ -73,6 +74,7 @@ import {
   isConversionRunning,
   tryAcquireConversionSlot,
 } from './conversion-single-flight'
+import { supersedeEarlierMeshes } from './conversion-supersede'
 import { rewriteConverterGlb } from './glb-nodes'
 import type {
   ConversionChildFailure,
@@ -364,6 +366,15 @@ export function derivativeSourceLabel(
     : 'unknown'
 }
 
+export interface StoredFile {
+  fileId: string
+  reused: boolean
+  /** False for a mesh a newer conversion has already replaced. */
+  isCurrent: boolean
+  /** The earlier meshes that became history when this one was inserted. */
+  supersededIds: Array<string>
+}
+
 /**
  * Store one generated file and insert its vault row — or, on a retried
  * attempt, bring the row the earlier attempt wrote up to date.
@@ -373,6 +384,12 @@ export function derivativeSourceLabel(
  * rather than hang a second copy of the model on the item. The row's size and
  * hash are rewritten with the bytes they describe, because a retry is a fresh
  * conversion and nothing promises it is byte-identical to the last one.
+ *
+ * A mesh takes the place of the ones converted from the same file before it
+ * (`conversion-supersede.ts`), in the transaction that inserts it. So a retry
+ * has nothing left to supersede, and leaves alone what has happened since: a
+ * newer conversion may have replaced its row, or somebody chosen another
+ * primary model.
  */
 export async function storeGeneratedFile(options: {
   itemId: string
@@ -388,8 +405,10 @@ export async function storeGeneratedFile(options: {
   cadMetadata?: VaultCadMetadata
   /** Present for a converted derivative: what it was generated from. */
   derivative?: DerivativeSource
+  /** Make this mesh its item's primary model, if it is current. */
+  makePrimary?: boolean
   storage: VaultStorage
-}): Promise<{ fileId: string; reused: boolean }> {
+}): Promise<StoredFile> {
   await options.storage.store(options.storagePath, options.data)
 
   const described = {
@@ -406,41 +425,93 @@ export async function storeGeneratedFile(options: {
     derivativeConverterVersion: options.derivative?.converterVersion ?? null,
   }
 
-  const existing = await db
-    .update(vaultFiles)
-    .set(described)
-    .where(
-      and(
-        eq(vaultFiles.itemId, options.itemId),
-        eq(vaultFiles.storagePath, options.storagePath),
-        isNull(vaultFiles.deletedAt),
-      ),
-    )
-    .returning({ id: vaultFiles.id })
-  const existingId = existing[0]?.id
-  if (existingId) return { fileId: existingId, reused: true }
+  return db.transaction(async (tx) => {
+    // One output at a time per item: two conversions deciding side by side
+    // would each miss the other's row and both insert a current one.
+    await tx
+      .select({ id: items.id })
+      .from(items)
+      .where(eq(items.id, options.itemId))
+      .for('no key update')
 
-  const row = takeFirst(
-    await db
-      .insert(vaultFiles)
-      .values({
-        ...described,
-        itemId: options.itemId,
-        branchId: options.branchId,
-        fileName: options.fileName,
-        originalFileName: options.fileName,
-        storageType: options.storage.type,
-        storagePath: options.storagePath,
-        fileVersion: 1,
-        isLatestVersion: true,
-        uploadedBy: options.uploadedBy,
-        applicability: options.applicability,
-        fileCategory: options.fileCategory,
+    const existing = (
+      await tx
+        .update(vaultFiles)
+        .set(described)
+        .where(
+          and(
+            eq(vaultFiles.itemId, options.itemId),
+            eq(vaultFiles.storagePath, options.storagePath),
+            isNull(vaultFiles.deletedAt),
+          ),
+        )
+        .returning({
+          id: vaultFiles.id,
+          isCurrent: vaultFiles.isLatestVersion,
+        })
+    ).at(0)
+    if (existing) {
+      return {
+        fileId: existing.id,
+        reused: true,
+        isCurrent: existing.isCurrent,
+        supersededIds: [],
+      }
+    }
+
+    const placement = options.derivative
+      ? await supersedeEarlierMeshes(tx, {
+          itemId: options.itemId,
+          branchId: options.branchId,
+          fileName: options.fileName,
+          storagePath: options.storagePath,
+          sourceFileId: options.derivative.sourceFileId,
+          applicability: options.applicability,
+          makePrimary: options.makePrimary ?? false,
+        })
+      : {
+          fileVersion: 1,
+          isCurrent: true,
+          supersededIds: [],
+          isPrimaryModel: false,
+        }
+
+    const row = takeFirst(
+      await tx
+        .insert(vaultFiles)
+        .values({
+          ...described,
+          itemId: options.itemId,
+          branchId: options.branchId,
+          fileName: options.fileName,
+          originalFileName: options.fileName,
+          storageType: options.storage.type,
+          storagePath: options.storagePath,
+          fileVersion: placement.fileVersion,
+          isLatestVersion: placement.isCurrent,
+          isPrimaryModel: placement.isPrimaryModel,
+          uploadedBy: options.uploadedBy,
+          applicability: options.applicability,
+          fileCategory: options.fileCategory,
+        })
+        .returning({ id: vaultFiles.id }),
+      'vault_files row',
+    )
+    if (placement.isPrimaryModel) {
+      await tx.insert(vaultFileHistory).values({
+        fileId: row.id,
+        action: 'set_primary',
+        performedBy: options.uploadedBy,
+        details: { itemId: options.itemId, fileName: options.fileName },
       })
-      .returning({ id: vaultFiles.id }),
-    'vault_files row',
-  )
-  return { fileId: row.id, reused: false }
+    }
+    return {
+      fileId: row.id,
+      reused: false,
+      isCurrent: placement.isCurrent,
+      supersededIds: placement.supersededIds,
+    }
+  })
 }
 
 // ============================================================================
@@ -492,10 +563,8 @@ async function convertAndStore(
   plan: ConversionPlan,
 ): Promise<CadConversionResult> {
   const { payload, context, source, operation, converter, limits } = plan
-  const [{ FileService }, { StorageFactory }] = await Promise.all([
-    import('@cascadia/api/vault/services/FileService'),
-    import('@cascadia/api/vault/storage/storage-factory'),
-  ])
+  const { StorageFactory } =
+    await import('@cascadia/api/vault/storage/storage-factory')
 
   // Rows queued before `outputFormats` existed carry none and mean both,
   // exactly as the Python worker reads them.
@@ -601,6 +670,8 @@ async function convertAndStore(
     const vaultDir = `cad-output/${context.jobId}`
     const storedFormats: Array<CadOutputFormat> = []
     const storedFileIds: Array<string> = []
+    // False when a newer conversion's result was there first.
+    let isCurrent = true
     const commonMetadata = {
       software,
       conversionJobId: context.jobId,
@@ -661,15 +732,15 @@ async function convertAndStore(
           converter: 'occt-wasm',
           converterVersion: converter.release,
         },
+        // The generated mesh is what the item's 3D view should open by
+        // default.
+        makePrimary: true,
         storage,
       })
       glbFileId = stored.fileId
+      isCurrent &&= stored.isCurrent
       storedFileIds.push(stored.fileId)
       storedFormats.push('glb')
-
-      // The generated mesh is what the item's 3D view should open by
-      // default. Idempotent, so safe on a retried attempt.
-      await FileService.setPrimaryModel(stored.fileId, payload.userId)
 
       await context.log.info('GLB stored', {
         glbFileId: stored.fileId,
@@ -678,6 +749,8 @@ async function convertAndStore(
         polygonCount: glbStats?.polygonCount ?? null,
         parts: nodeManifest.length,
         reused: stored.reused,
+        current: stored.isCurrent,
+        superseded: stored.supersededIds,
       })
     }
 
@@ -712,6 +785,7 @@ async function convertAndStore(
           storage,
         })
         stlFileId = stored.fileId
+        isCurrent &&= stored.isCurrent
         storedFileIds.push(stored.fileId)
         storedFormats.push('stl')
         await context.log.info('STL stored', {
@@ -720,6 +794,8 @@ async function convertAndStore(
           size: stl.length,
           polygonCount: stlTriangles,
           reused: stored.reused,
+          current: stored.isCurrent,
+          superseded: stored.supersededIds,
         })
       }
     }
@@ -748,10 +824,16 @@ async function convertAndStore(
         .update(vaultFiles)
         .set({ thumbnailFileId })
         .where(
-          inArray(vaultFiles.id, [
-            ...storedFileIds,
-            ...(source.itemId === payload.itemId ? [payload.vaultFileId] : []),
-          ]),
+          or(
+            inArray(vaultFiles.id, storedFileIds),
+            source.itemId === payload.itemId
+              ? and(
+                  eq(vaultFiles.id, payload.vaultFileId),
+                  // A newer conversion's preview stays on the source.
+                  isCurrent ? undefined : isNull(vaultFiles.thumbnailFileId),
+                )
+              : undefined,
+          ),
         )
       await context.log.info('Thumbnail stored', {
         thumbnailFileId,

@@ -448,6 +448,18 @@ POST /api/v1/files/batch-checkin
 
 Note: Batch check-in only performs the "unlock only" variant. To upload new versions, files must be checked in individually via multipart upload.
 
+### Converted meshes
+
+A GLB or STL the built-in CAD converter writes is a file of its own, and a later conversion of the same source replaces it in the same way a check-in would: the new mesh is current under the next `fileVersion`, and the earlier ones stay in the version history.
+
+- Converting a **newer version** of the source replaces every mesh made from an earlier version, in any format. They show a shape the part no longer has, even when the new conversion was asked for the GLB alone.
+- Converting the **same version** again replaces only the formats it writes.
+- A mesh is recognised by its provenance (`derivativeSourceFileId`, `derivativeConverter`), never by its name alone. An uploaded mesh, one of another item or branch, and one that is checked out stay as they are. Converting on a change order does not change main's files.
+- A conversion that finishes after a newer one is stored as history and does not become the primary model.
+- Versions of a file are told by its name, so the meshes of a source that was renamed at a check-in, or that shares its name with another current file, are left alone.
+
+The Python converter (`CAD_CONVERTER=python`, and what `multi` hands to it) still adds its output beside the earlier meshes. The next conversion by the built-in converter cleans up after it.
+
 **Enforcement:** Only the user who checked out the file can check it in. Attempting to check in someone else's checkout returns an error.
 
 ---

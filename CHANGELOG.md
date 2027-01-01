@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Converting a CAD file again replaces the meshes made from it before.** Each conversion added a GLB and an STL beside the earlier ones, so a part checked in four times listed four of each, all current. The new ones now take over as the next version and the earlier ones stay in the version history. Only what a converter made from the same file, on the same item and branch, is replaced: uploaded meshes, checked-out meshes and main's files during a change order stay as they are. Duplicates an item already has go the next time that file is converted. The optional Python converter does not do this yet.
+
 ## [0.7.0] - 2026-12-30
 
 ### Added

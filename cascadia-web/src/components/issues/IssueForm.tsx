@@ -88,7 +88,7 @@ export function IssueForm({
           {(field) => (
             <ItemNumberField
               itemType="Issue"
-              label={t('issueNumber')}
+              label={tc('issueNumber')}
               name={field.name}
               value={field.state.value}
               onChange={field.handleChange}
@@ -102,7 +102,7 @@ export function IssueForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label={t('issueTitle')}
+              label={tc('issueTitle')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -142,7 +142,10 @@ export function IssueForm({
         {/* Severity */}
         <form.Field name="severity">
           {(field) => (
-            <FormField label={t('severity')} error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('severity')}
+              error={field.state.meta.errors[0]}
+            >
               <Select
                 value={field.state.value}
                 onValueChange={(value) =>
@@ -265,7 +268,7 @@ export function IssueForm({
         <form.Field name="assignedTo">
           {(field) => (
             <FormField
-              label={t('assignedTo')}
+              label={tc('assignedTo')}
               error={field.state.meta.errors[0]}
               helpText={t('assignedToHelp')}
             >
@@ -285,7 +288,7 @@ export function IssueForm({
         <form.Field name="rootCause">
           {(field) => (
             <FormField
-              label={t('rootCause')}
+              label={tc('rootCause')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -306,7 +309,7 @@ export function IssueForm({
         <form.Field name="resolution">
           {(field) => (
             <FormField
-              label={t('resolution')}
+              label={tc('resolution')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >

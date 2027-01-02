@@ -2,9 +2,12 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { assert } from '@cascadia/commons/types/assert'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { useState } from 'react'
 import { z } from 'zod'
+import { issueNewRoute_i18n_namespace } from './new.i18n'
 import type { Issue } from '@cascadia/commons/items/types/issue'
 import { IssueDetail } from '@/components/issues/IssueDetail'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -27,6 +30,7 @@ export const Route = createFileRoute('/issues/new')({
 })
 
 function NewIssuePage() {
+  const { t } = useTranslation(issueNewRoute_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess } = useErrorHandler()
   const invalidate = useInvalidateResources()
@@ -49,16 +53,15 @@ function NewIssuePage() {
         },
       )
 
-      showSuccess(
-        'Issue created',
-        `${issue.itemNumber || result.data.item.itemNumber} has been created successfully`,
-      )
+      const itemNumber = issue.itemNumber || result.data.item.itemNumber
+      assert(itemNumber !== undefined, 'Created issue has an item number')
+      showSuccess(t('createdTitle'), t('createdDescription', { itemNumber }))
 
       await invalidate('issues')
 
       navigate({ to: '/issues/$id', params: { id: result.data.item.id! } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create issue' })
+      handleError(error, { title: t('createFailed') })
       throw error
     } finally {
       setIsSubmitting(false)

@@ -185,6 +185,13 @@ const messages = {
     actualHours: 'Actual Hours',
     tagsCommaSeparated: 'Tags (comma-separated)',
     assignment: 'Assignment',
+    issueNumber: 'Issue Number',
+    issueTitle: 'Issue Title',
+    title: 'Title',
+    severity: 'Severity',
+    assignedTo: 'Assigned To',
+    rootCause: 'Root Cause',
+    resolution: 'Resolution',
 
     // PLM concepts & navigation
     designTypeEngineering: 'Engineering',
@@ -515,6 +522,13 @@ const messages = {
     actualHours: '实际工时',
     tagsCommaSeparated: '标签（逗号分隔）',
     assignment: '分配',
+    issueNumber: '问题编号',
+    issueTitle: '问题标题',
+    title: '标题',
+    severity: '严重程度',
+    assignedTo: '指派给',
+    rootCause: '根本原因',
+    resolution: '解决方案',
 
     // PLM concepts & navigation
     designTypeEngineering: '工程',

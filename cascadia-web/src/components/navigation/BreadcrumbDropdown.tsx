@@ -189,7 +189,7 @@ export function BreadcrumbDropdown({
             <>
               <div className="mx-3 my-1 border-t border-border" />
               <div className="px-3 py-1 text-xs font-medium text-fg-muted">
-                {tc('libraries')}
+                {tc('designLibraries')}
               </div>
               {visibleLibrary.map((item) => (
                 <button
@@ -221,7 +221,7 @@ export function BreadcrumbDropdown({
           {/* No results message */}
           {noResults && (
             <div className="px-3 py-3 text-sm text-fg-subtle text-center">
-              {t('noResults')}
+              {tc('noResultsFound')}
             </div>
           )}
         </div>

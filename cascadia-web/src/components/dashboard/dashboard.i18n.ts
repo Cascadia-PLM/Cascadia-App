@@ -70,10 +70,10 @@ const messages = {
   },
 } as const
 
-export const dashboard_i18n_namespace = bundle('dashboard', messages)
+export const dashboard_i18n_namespace = bundle('routes.dashboard', messages)
 
 declare global {
   interface I18nResources {
-    dashboard: typeof messages.en
+    'routes.dashboard': typeof messages.en
   }
 }

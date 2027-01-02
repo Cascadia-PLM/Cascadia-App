@@ -51,7 +51,7 @@ import {
   ViewEditBadge,
   ViewEditText,
   ViewEditTextarea,
-} from '@/components/ui/view-edit-field'
+} from '@/components/ui/ViewEditField'
 import {
   AttributesEditor,
   formatAttributeValue,

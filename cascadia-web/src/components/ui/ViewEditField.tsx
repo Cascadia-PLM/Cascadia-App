@@ -3,7 +3,7 @@
 
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
-import { viewEditField_i18n_namespace } from './view-edit-field.i18n'
+import { viewEditField_i18n_namespace } from './ViewEditField.i18n'
 import { Input } from './Input'
 import { Textarea } from './Textarea'
 import {

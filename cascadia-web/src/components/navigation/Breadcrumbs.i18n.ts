@@ -14,13 +14,10 @@ const messages = {
   },
 } as const
 
-export const breadcrumbs_i18n_namespace = bundle(
-  'navigation.breadcrumbs',
-  messages,
-)
+export const breadcrumbs_i18n_namespace = bundle('layout.breadcrumbs', messages)
 
 declare global {
   interface I18nResources {
-    'navigation.breadcrumbs': typeof messages.en
+    'layout.breadcrumbs': typeof messages.en
   }
 }

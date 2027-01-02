@@ -116,7 +116,7 @@ export function OptionModelEditor({
                     <Input
                       className={`h-8 text-sm font-mono ${codeInvalid ? 'border-danger' : ''}`}
                       value={family.code}
-                      placeholder={tc('codePlaceholder')}
+                      placeholder="color"
                       onChange={(e) =>
                         updateFamily(index, {
                           code: e.target.value.toLowerCase(),

@@ -773,7 +773,7 @@ export function DataGrid<T>({
     if (enableRowActions && renderRowActions) {
       cols.push({
         id: '_actions',
-        header: 'Actions',
+        header: tc('actions'),
         cell: ({ row }) => renderRowActions(row),
         enableSorting: false,
         enableResizing: false,
@@ -796,6 +796,8 @@ export function DataGrid<T>({
     openFilters,
     enableColumnLayout,
     setFilterOpen,
+    t,
+    tc,
   ])
 
   // Calculate page count for server-side pagination

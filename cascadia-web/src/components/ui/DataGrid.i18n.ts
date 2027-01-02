@@ -23,7 +23,7 @@ const messages = {
     pageOf: 'Page {{page}} of {{total}}',
   },
   'zh-CN': {
-    emptyDescription: '请尝试调整搜索条件或筛选条件',
+    emptyDescription: '请尝试调整搜索或筛选条件',
     collapseRow: '收起行',
     expandRow: '展开行',
     dragMoveColumn: '拖动以移动此列',

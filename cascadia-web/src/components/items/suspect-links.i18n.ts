@@ -25,7 +25,7 @@ const messages = {
     couldNotAffirm: '无法确认链接',
     suspect: '可疑',
     affirm: '确认',
-    affirmAll: '确认全部可疑项 ({{count}})',
+    affirmAll: '确认全部可疑项（{{count}}）',
     timeline: '此对象的变更时间线',
   },
 } as const

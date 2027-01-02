@@ -15,10 +15,10 @@ const messages = {
   'zh-CN': {
     resizeColumn: '调整 {{column}} 列宽',
     resizeColumnValue: '{{width}} 像素',
-    dragResizeTitle: '拖动以调整宽度，双击以适应内容。',
+    dragResizeTitle: '拖动调整列宽，双击适应内容',
     moveColumnEarlier: '将 {{column}} 前移',
     moveColumnLater: '将 {{column}} 后移',
-    resetColumns: '重置列',
+    resetColumns: '重置列设置',
   },
 } as const
 

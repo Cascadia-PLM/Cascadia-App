@@ -11,6 +11,7 @@ import {
   Package,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
+import { ITEM_TYPE_DEFINITIONS } from '@cascadia/commons/items/item-type-definitions'
 import { impactResultsTable_i18n_namespace } from './ImpactResultsTable.i18n'
 import type { DataGridColumn } from '@/components/ui/DataGrid'
 import type {
@@ -18,6 +19,7 @@ import type {
   ImpactedItem,
 } from '@cascadia/commons/services/types/impact-analysis'
 import type { ThreadDomain } from '@cascadia/commons/thread/types'
+import type { ItemTypeTextRef } from '@cascadia/commons/items/types/base'
 import {
   useEnabledItemTypeOptions,
   useThreadDomainEnabled,
@@ -71,12 +73,20 @@ const domainLabelKeys = {
  * Table showing detailed impact analysis results.
  * Supports filtering by domain and severity, and row selection for ECO creation.
  */
-const IMPACT_ITEM_TYPE_OPTIONS = [
-  { label: 'Part', value: 'Part' },
-  { label: 'Requirement', value: 'Requirement' },
-  { label: 'Document', value: 'Document' },
-  { label: 'TestCase', value: 'TestCase' },
-]
+const IMPACT_ITEM_TYPES = [
+  'Part',
+  'Requirement',
+  'Document',
+  'TestCase',
+] as const
+
+const IMPACT_ITEM_TYPE_OPTIONS = IMPACT_ITEM_TYPES.map((value) => ({ value }))
+
+type TranslateLabel = (key: string, options: { ns: string }) => string
+
+function translateItemTypeLabel(t: unknown, ref: ItemTypeTextRef): string {
+  return (t as TranslateLabel)(ref.key, { ns: ref.ns })
+}
 
 const IMPACT_DOMAIN_OPTIONS = [
   { label: 'Requirements', value: 'requirements' },
@@ -94,7 +104,21 @@ export function ImpactResultsTable({
   const { t: tc } = useTranslation(common_i18n_namespace)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
   // Filters offer only the types and lanes this deployment runs.
-  const itemTypeOptions = useEnabledItemTypeOptions(IMPACT_ITEM_TYPE_OPTIONS)
+  const enabledItemTypes = useEnabledItemTypeOptions(IMPACT_ITEM_TYPE_OPTIONS)
+  const itemTypeOptions = useMemo(
+    () =>
+      enabledItemTypes.flatMap(({ value }) => {
+        const definition = ITEM_TYPE_DEFINITIONS[value]
+        if (!definition) return []
+        return [
+          {
+            value,
+            label: translateItemTypeLabel(t, definition.label),
+          },
+        ]
+      }),
+    [enabledItemTypes, t],
+  )
   const domainEnabled = useThreadDomainEnabled()
   const domainFilterOptions = useMemo(
     () =>

@@ -12,7 +12,7 @@ const messages = {
   },
   'zh-CN': {
     graphView: '图谱视图',
-    openFullscreen: '打开全屏视图',
+    openFullscreen: '全屏查看',
     exitFullscreen: '退出全屏',
     closeFullscreen: '关闭全屏视图',
   },

@@ -9,8 +9,8 @@ const messages = {
     currency: '{{label}} currency',
   },
   'zh-CN': {
-    unit: '{{label}} 单位',
-    currency: '{{label}} 货币',
+    unit: '{{label}}单位',
+    currency: '{{label}}币种',
   },
 } as const
 

@@ -5,10 +5,6 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    typePart: 'Part',
-    typeRequirement: 'Requirement',
-    typeDocument: 'Document',
-    typeTestCase: 'TestCase',
     selectItem: 'Select {{itemNumber}}',
     filterByItemNumber: 'Filter by item number...',
     domain: 'Domain',
@@ -23,10 +19,6 @@ const messages = {
     emptyDescription: 'This change does not appear to impact any other items',
   },
   'zh-CN': {
-    typePart: '零件',
-    typeRequirement: '需求',
-    typeDocument: '文档',
-    typeTestCase: '测试用例',
     selectItem: '选择 {{itemNumber}}',
     filterByItemNumber: '按对象编号筛选...',
     domain: '领域',

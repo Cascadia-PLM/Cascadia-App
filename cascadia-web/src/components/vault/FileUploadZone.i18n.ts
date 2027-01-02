@@ -19,7 +19,7 @@ const messages = {
     dropHere: '将文件拖到此处或点击浏览',
     maxFileSize: '最大文件大小：{{size}}',
     selectFiles: '选择文件',
-    selectedFiles: '已选文件 ({{count}})',
+    selectedFiles: '已选文件（{{count}}）',
     willBeThumbnail: '将用作缩略图',
     doNotUseAsThumbnail: '不用作缩略图',
     useAsThumbnail: '用作缩略图',

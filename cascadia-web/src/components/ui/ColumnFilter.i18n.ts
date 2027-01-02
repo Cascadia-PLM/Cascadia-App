@@ -17,12 +17,12 @@ const messages = {
   'zh-CN': {
     filterColumn: '筛选 {{column}}',
     filterColumnHeading: '筛选 {{column}}',
-    typeToFilter: '输入以筛选...',
+    typeToFilter: '输入关键词筛选...',
     clearFilterText: '清除筛选文本',
     min: '最小值',
     max: '最大值',
-    noMin: '无最小值',
-    noMax: '无最大值',
+    noMin: '最小值不限',
+    noMax: '最大值不限',
   },
 } as const
 

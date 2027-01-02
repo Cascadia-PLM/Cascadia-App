@@ -26,7 +26,7 @@ const messages = {
     reviewStep: '检查',
     importStep: '导入',
     dialogTitle: '导入{{itemType}}',
-    dialogDescription: '从 Excel (.xlsx) 或 CSV 文件导入{{itemType}}',
+    dialogDescription: '从 Excel（.xlsx）或 CSV 文件导入{{itemType}}',
     done: '完成',
     processing: '处理中...',
     continue: '继续',

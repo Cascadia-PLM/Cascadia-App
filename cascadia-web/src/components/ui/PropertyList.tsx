@@ -4,6 +4,7 @@
 import { Children, isValidElement } from 'react'
 import { useTranslation } from 'react-i18next'
 import { propertyList_i18n_namespace } from './PropertyList.i18n'
+import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { cn } from '@/utils'
 
 /**
@@ -63,6 +64,7 @@ function isSet(value: React.ReactNode): boolean {
  */
 export function PropertyList({ children }: { children: React.ReactNode }) {
   const { t } = useTranslation(propertyList_i18n_namespace)
+  const { t: tc } = useTranslation(common_i18n_namespace)
   const rows = Children.toArray(children).flatMap((child) =>
     isValidElement<PropertyProps>(child) ? [child.props] : [],
   )
@@ -93,7 +95,7 @@ export function PropertyList({ children }: { children: React.ReactNode }) {
             {t('notSet', { count: unset.length })}
           </dt>
           <dd className="min-w-0 text-fg-subtle">
-            {unset.map((row) => row.label).join(', ')}
+            {unset.map((row) => row.label).join(tc('listSeparator'))}
           </dd>
         </div>
       )}

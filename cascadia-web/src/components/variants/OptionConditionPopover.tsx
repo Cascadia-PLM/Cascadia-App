@@ -166,7 +166,7 @@ export function OptionConditionPopover({
                   <Input
                     id="opt-new-code"
                     className="h-8 text-sm font-mono"
-                    placeholder={tc('codePlaceholder')}
+                    placeholder="color"
                     value={newCode}
                     onChange={(e) => setNewCode(e.target.value)}
                   />

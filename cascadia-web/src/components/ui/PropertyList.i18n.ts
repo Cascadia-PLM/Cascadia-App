@@ -10,7 +10,7 @@ const messages = {
   },
   'zh-CN': {
     properties: '属性',
-    notSet: '未设置 ({{count}})',
+    notSet: '未设置（{{count}}）',
   },
 } as const
 

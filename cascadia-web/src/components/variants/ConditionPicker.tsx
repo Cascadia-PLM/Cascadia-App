@@ -2,11 +2,11 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { useTranslation } from 'react-i18next'
+import { conditionPicker_i18n_namespace } from './ConditionPicker.i18n'
 import type {
   OptionCondition,
   OptionModel,
 } from '@cascadia/commons/types/variants'
-import { common_i18n_namespace } from '@/i18n/common.i18n'
 import { Checkbox } from '@/components/ui'
 
 /**
@@ -29,7 +29,7 @@ export function ConditionPicker({
   onChange: (next: OptionCondition | null) => void
   disabled?: boolean
 }) {
-  const { t } = useTranslation(common_i18n_namespace)
+  const { t } = useTranslation(conditionPicker_i18n_namespace)
   const isTicked = (family: string, code: string) =>
     value?.all.some((e) => e.family === family && e.values.includes(code)) ??
     false

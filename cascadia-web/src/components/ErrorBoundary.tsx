@@ -3,6 +3,7 @@
 
 import { Component } from 'react'
 import { AlertTriangle, Home, RefreshCw } from 'lucide-react'
+import { errorBoundary_i18n_namespace } from './ErrorBoundary.i18n'
 import type { ErrorInfo, ReactNode } from 'react'
 import { i18n } from '@/i18n'
 import { common_i18n_namespace } from '@/i18n/common.i18n'
@@ -91,7 +92,8 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   render() {
-    const t = i18n.getFixedT(null, common_i18n_namespace)
+    const t = i18n.getFixedT(null, errorBoundary_i18n_namespace)
+    const tc = i18n.getFixedT(null, common_i18n_namespace)
     if (this.state.hasError) {
       // Use custom fallback if provided
       if (this.props.fallback) {
@@ -105,7 +107,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <AlertTriangle className="h-5 w-5" />
             <span>{t('somethingWentWrong')}</span>
             <Button size="sm" variant="ghost" onClick={this.handleRetry}>
-              {t('tryAgain')}
+              {tc('tryAgain')}
             </Button>
           </div>
         )
@@ -145,7 +147,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <CardFooter className="flex gap-2">
               <Button onClick={this.handleRetry} className="flex-1">
                 <RefreshCw className="h-4 w-4 mr-2" />
-                {t('tryAgain')}
+                {tc('tryAgain')}
               </Button>
               <Button
                 variant="outline"
@@ -195,7 +197,8 @@ export class InlineErrorBoundary extends Component<
   }
 
   render() {
-    const t = i18n.getFixedT(null, common_i18n_namespace)
+    const t = i18n.getFixedT(null, errorBoundary_i18n_namespace)
+    const tc = i18n.getFixedT(null, common_i18n_namespace)
     if (this.state.hasError) {
       if (this.props.fallback) {
         return this.props.fallback
@@ -210,7 +213,7 @@ export class InlineErrorBoundary extends Component<
             onClick={this.handleRetry}
             className="font-medium hover:underline"
           >
-            {t('retry')}
+            {tc('retry')}
           </button>
         </div>
       )

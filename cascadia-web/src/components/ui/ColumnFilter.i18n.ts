@@ -6,7 +6,6 @@ import { bundle } from '@/i18n/bundle'
 const messages = {
   en: {
     filterColumn: 'Filter {{column}}',
-    filterColumnHeading: 'Filter {{column}}',
     typeToFilter: 'Type to filter...',
     clearFilterText: 'Clear filter text',
     min: 'Min',
@@ -16,7 +15,6 @@ const messages = {
   },
   'zh-CN': {
     filterColumn: '筛选 {{column}}',
-    filterColumnHeading: '筛选 {{column}}',
     typeToFilter: '输入关键词筛选...',
     clearFilterText: '清除筛选文本',
     min: '最小值',

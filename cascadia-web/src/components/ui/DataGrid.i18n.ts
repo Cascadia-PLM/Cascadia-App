@@ -26,7 +26,7 @@ const messages = {
     emptyDescription: '请尝试调整搜索或筛选条件',
     collapseRow: '收起行',
     expandRow: '展开行',
-    dragMoveColumn: '拖动以移动此列',
+    dragMoveColumn: '拖动此列调整顺序',
     sortAscending: '升序排序',
     sortDescending: '降序排序',
     clearSort: '清除排序',

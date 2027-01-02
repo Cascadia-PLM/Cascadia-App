@@ -10,7 +10,7 @@ const messages = {
     archive: 'Archive',
     emptyMessage: 'No designs found',
     emptyDescription: 'Create your first design to get started',
-    exportFilename: '设计空间',
+    exportFilename: 'designs',
   },
   'zh-CN': {
     program: '项目',

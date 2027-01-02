@@ -88,7 +88,7 @@ export function ColumnFilterPopover({
       >
         <div className="space-y-3">
           <div className="text-sm font-medium text-fg-secondary">
-            {t('filterColumnHeading', { column: columnHeader })}
+            {t('filterColumn', { column: columnHeader })}
           </div>
 
           {filterType === 'text' && (

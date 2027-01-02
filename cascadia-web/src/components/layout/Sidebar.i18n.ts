@@ -57,7 +57,7 @@ const messages = {
     apiKeys: 'API 密钥',
     jobs: '后台作业',
     domainEvents: '领域事件',
-    webhooks: 'Webhook',
+    webhooks: 'Webhooks', // 保留英文：Webhooks 是通用技术名词，不翻译
     aiAssistant: 'AI 助手',
   },
 } as const

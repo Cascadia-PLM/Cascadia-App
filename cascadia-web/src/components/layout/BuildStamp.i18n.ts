@@ -14,7 +14,7 @@ const messages = {
     version: 'Cascadia {{version}}',
     build: '构建 {{tag}}',
     commit: '提交 {{sha}}',
-    dirty: '工作区存在未提交更改',
+    dirty: '基于含未提交更改的工作树构建',
   },
 } as const
 

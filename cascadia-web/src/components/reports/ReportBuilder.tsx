@@ -124,6 +124,9 @@ type BuilderFieldCommonLabelKey =
   | 'riskLevel'
   | 'status'
   | 'category'
+  | 'dueDate'
+  | 'estimatedHours'
+  | 'actualHours'
 
 type BuilderFieldLocalLabelKey =
   | 'fieldCreatedAt'
@@ -132,9 +135,6 @@ type BuilderFieldLocalLabelKey =
   | 'fieldWeight'
   | 'fieldCost'
   | 'fieldLeadTimeDays'
-  | 'fieldDueDate'
-  | 'fieldEstimatedHours'
-  | 'fieldActualHours'
 
 type BuilderField = Omit<FieldDefinition, 'label'> &
   (
@@ -324,19 +324,22 @@ function getAvailableFields(itemType: string): Array<BuilderField> {
       },
       {
         path: 'tasks.dueDate',
-        label: 'fieldDueDate',
+        label: 'dueDate',
+        labelIsCommon: true,
         type: 'date',
         table: 'tasks',
       },
       {
         path: 'tasks.estimatedHours',
-        label: 'fieldEstimatedHours',
+        label: 'estimatedHours',
+        labelIsCommon: true,
         type: 'number',
         table: 'tasks',
       },
       {
         path: 'tasks.actualHours',
-        label: 'fieldActualHours',
+        label: 'actualHours',
+        labelIsCommon: true,
         type: 'number',
         table: 'tasks',
       },

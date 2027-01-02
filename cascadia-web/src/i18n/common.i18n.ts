@@ -184,6 +184,14 @@ const messages = {
     order: 'Order',
     customAttributes: 'Custom Attributes',
     noCustomAttributes: 'No custom attributes defined.',
+    taskNumber: 'Task Number',
+    taskName: 'Task Name',
+    assignee: 'Assignee',
+    dueDate: 'Due Date',
+    estimatedHours: 'Estimated Hours',
+    actualHours: 'Actual Hours',
+    tagsCommaSeparated: 'Tags (comma-separated)',
+    assignment: 'Assignment',
 
     // PLM concepts & navigation
     engineering: 'Engineering',
@@ -513,6 +521,14 @@ const messages = {
     order: '顺序',
     customAttributes: '自定义属性',
     noCustomAttributes: '暂无自定义属性',
+    taskNumber: '任务编号',
+    taskName: '任务名称',
+    assignee: '负责人',
+    dueDate: '截止日期',
+    estimatedHours: '预计工时',
+    actualHours: '实际工时',
+    tagsCommaSeparated: '标签（逗号分隔）',
+    assignment: '分配',
 
     // PLM concepts & navigation
     engineering: '工程设计空间',

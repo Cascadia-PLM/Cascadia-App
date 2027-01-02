@@ -87,7 +87,7 @@ export function TaskForm({
           {(field) => (
             <ItemNumberField
               itemType="Task"
-              label={t('taskNumber')}
+              label={tc('taskNumber')}
               name={field.name}
               value={field.state.value}
               onChange={field.handleChange}
@@ -101,7 +101,7 @@ export function TaskForm({
         <form.Field name="name">
           {(field) => (
             <FormField
-              label={t('taskName')}
+              label={tc('taskName')}
               error={field.state.meta.errors[0]}
               className="md:col-span-2"
             >
@@ -219,7 +219,7 @@ export function TaskForm({
         <form.Field name="assignee">
           {(field) => (
             <FormField
-              label={t('assignee')}
+              label={tc('assignee')}
               error={field.state.meta.errors[0]}
               helpText={t('assigneeHelp')}
             >
@@ -238,7 +238,7 @@ export function TaskForm({
         {/* Due Date */}
         <form.Field name="dueDate">
           {(field) => (
-            <FormField label={t('dueDate')} error={field.state.meta.errors[0]}>
+            <FormField label={tc('dueDate')} error={field.state.meta.errors[0]}>
               <Input
                 name={field.name}
                 value={
@@ -259,7 +259,7 @@ export function TaskForm({
         <form.Field name="estimatedHours">
           {(field) => (
             <FormField
-              label={t('estimatedHours')}
+              label={tc('estimatedHours')}
               error={field.state.meta.errors[0]}
             >
               <Input
@@ -280,7 +280,7 @@ export function TaskForm({
         <form.Field name="actualHours">
           {(field) => (
             <FormField
-              label={t('actualHours')}
+              label={tc('actualHours')}
               error={field.state.meta.errors[0]}
             >
               <Input

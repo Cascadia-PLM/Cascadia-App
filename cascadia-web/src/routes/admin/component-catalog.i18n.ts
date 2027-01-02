@@ -31,7 +31,6 @@ const messages = {
     selectCategory: 'Select category...',
     descriptionPlaceholder: 'Dense, keyword-rich description for search...',
     entryTypeLabel: 'Entry Type',
-    tagsCommaSeparated: 'Tags (comma-separated)',
     designNotes: 'Design Notes (LLM guidance)',
     designNotesPlaceholder:
       'Pair with A4988 driver. Mount with M3x8 screws on 31mm bolt circle.',
@@ -99,7 +98,6 @@ const messages = {
     selectCategory: '选择分类...',
     descriptionPlaceholder: '用于搜索的、内容丰富的关键词描述...',
     entryTypeLabel: '条目类型',
-    tagsCommaSeparated: '标签（逗号分隔）',
     designNotes: '设计备注（LLM 指导）',
     designNotesPlaceholder:
       '与 A4988 驱动器配合使用。使用 M3x8 螺钉安装在 31mm 螺栓圆上。',

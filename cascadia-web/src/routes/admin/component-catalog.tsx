@@ -607,7 +607,7 @@ function EntryDialog({
           </div>
 
           <div>
-            <Label>{t('tagsCommaSeparated')}</Label>
+            <Label>{tc('tagsCommaSeparated')}</Label>
             <Input
               value={tags}
               onChange={(e) => setTags(e.target.value)}

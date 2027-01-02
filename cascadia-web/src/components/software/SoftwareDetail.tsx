@@ -541,7 +541,7 @@ export function SoftwareDetail({
   let revisionLabel = ''
   if (!isCreateMode) {
     assert(current.revision !== undefined, 'Saved software has a revision')
-    revisionLabel = tc('revWithValue', { revision: current.revision })
+    revisionLabel = tc('revisionWithValue', { revision: current.revision })
   }
 
   return (

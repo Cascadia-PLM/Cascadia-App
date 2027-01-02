@@ -232,7 +232,10 @@ export function IssueForm({
         {/* State */}
         <form.Field name="state">
           {(field) => (
-            <FormField label={tc('state')} error={field.state.meta.errors[0]}>
+            <FormField
+              label={tc('lifecycleState')}
+              error={field.state.meta.errors[0]}
+            >
               <Select
                 value={field.state.value}
                 onValueChange={(value) => field.handleChange(value)}

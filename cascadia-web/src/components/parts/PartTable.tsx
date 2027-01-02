@@ -122,7 +122,7 @@ export function PartTable({
     },
     {
       id: 'revision',
-      header: t('rev'),
+      header: t('revision'),
       accessorKey: 'revision',
       enableSorting: true,
       enableFiltering: false, // Revisions are short, filtering not useful

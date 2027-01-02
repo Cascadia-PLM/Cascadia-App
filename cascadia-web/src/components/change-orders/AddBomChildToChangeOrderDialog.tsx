@@ -135,7 +135,7 @@ export function AddBomChildToChangeOrderDialog({
 
   const scopeOptions: Array<{ value: DesignScope; label: string }> = [
     { value: 'current', label: t('thisDesign') },
-    { value: 'library', label: tc('libraries') },
+    { value: 'library', label: tc('designLibraries') },
   ]
 
   return (

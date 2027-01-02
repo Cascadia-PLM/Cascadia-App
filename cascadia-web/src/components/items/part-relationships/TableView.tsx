@@ -214,7 +214,7 @@ export function TableView({
       },
       {
         id: 'revision',
-        header: t('rev'),
+        header: t('revision'),
         accessorFn: (row) => row.targetItem.revision,
         enableSorting: true,
         enableFiltering: false,

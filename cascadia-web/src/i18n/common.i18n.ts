@@ -187,10 +187,10 @@ const messages = {
     assignment: 'Assignment',
 
     // PLM concepts & navigation
-    engineering: 'Engineering',
-    family: 'Family',
-    library: 'Library',
-    libraries: 'Libraries',
+    designTypeEngineering: 'Engineering',
+    designFamily: 'Family',
+    designLibrary: 'Library',
+    designLibraries: 'Libraries',
     design: 'Design',
     program: 'Program',
     requirements: 'Requirements',
@@ -268,12 +268,11 @@ const messages = {
     markup: 'Markup',
 
     // Lifecycle, versions & change management
-    state: 'State',
+    lifecycleState: 'State',
     phase: 'Phase',
     revision: 'Revision',
-    rev: 'Rev',
-    revWithValue: 'Rev {{revision}}',
-    revWithState: 'Rev {{revision}} ({{state}})',
+    revisionWithValue: 'Revision {{revision}}',
+    revisionWithState: 'Revision {{revision}} ({{state}})',
     version: 'Version',
     versionLabel: 'Version:',
     thisVersion: 'This version',
@@ -518,10 +517,10 @@ const messages = {
     assignment: '分配',
 
     // PLM concepts & navigation
-    engineering: '工程设计空间',
-    family: '设计族',
-    library: '设计库',
-    libraries: '设计库',
+    designTypeEngineering: '工程',
+    designFamily: '设计族',
+    designLibrary: '设计库',
+    designLibraries: '设计库',
     design: '设计空间',
     program: '项目',
     requirements: '需求',
@@ -599,12 +598,11 @@ const messages = {
     markup: '标注',
 
     // Lifecycle, versions & change management
-    state: '状态',
+    lifecycleState: '状态',
     phase: '阶段',
     revision: '修订',
-    rev: '修订',
-    revWithValue: '修订 {{revision}}',
-    revWithState: '修订 {{revision}}（{{state}}）',
+    revisionWithValue: '修订 {{revision}}',
+    revisionWithState: '修订 {{revision}}（{{state}}）',
     version: '版本',
     versionLabel: '版本：',
     thisVersion: '此版本',
@@ -647,9 +645,9 @@ const messages = {
     lessThanOrEqual: '小于或等于',
     inList: '在列表中',
     notInList: '不在列表中',
-    startsWith: '以…开头',
-    endsWith: '以…结尾',
-    between: '介于…之间',
+    startsWith: '以...开头',
+    endsWith: '以...结尾',
+    between: '介于...之间',
 
     // Colors
     yellow: '黄色',

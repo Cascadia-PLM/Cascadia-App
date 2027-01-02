@@ -79,7 +79,7 @@ export function WhereUsedView({
                     <TableHead>{t('itemNumber')}</TableHead>
                     <TableHead>{tc('name')}</TableHead>
                     <TableHead>{tc('type')}</TableHead>
-                    <TableHead>{t('rev')}</TableHead>
+                    <TableHead>{t('revision')}</TableHead>
                     <TableHead>{t('state')}</TableHead>
                     <TableHead>{t('depth')}</TableHead>
                     <TableHead>{t('design')}</TableHead>

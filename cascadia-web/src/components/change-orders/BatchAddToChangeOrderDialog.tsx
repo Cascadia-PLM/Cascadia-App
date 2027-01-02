@@ -156,8 +156,12 @@ export function BatchAddToChangeOrderDialog({
                 <TableRow>
                   <TableHead>{tc('item')}</TableHead>
                   <TableHead>{tc('name')}</TableHead>
-                  <TableHead className="text-center!">{tc('rev')}</TableHead>
-                  <TableHead className="text-center!">{tc('state')}</TableHead>
+                  <TableHead className="text-center!">
+                    {tc('revision')}
+                  </TableHead>
+                  <TableHead className="text-center!">
+                    {tc('lifecycleState')}
+                  </TableHead>
                   <TableHead className="text-center!">{tc('action')}</TableHead>
                   <TableHead className="text-center!">{tc('target')}</TableHead>
                 </TableRow>
@@ -231,7 +235,7 @@ export function BatchAddToChangeOrderDialog({
                       <TableCell className="text-center text-xs text-fg-muted">
                         {target?.targetState
                           ? target.targetRevision
-                            ? tc('revWithState', {
+                            ? tc('revisionWithState', {
                                 revision: target.targetRevision,
                                 state: target.targetState,
                               })

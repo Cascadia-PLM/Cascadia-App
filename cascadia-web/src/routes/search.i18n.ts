@@ -12,7 +12,7 @@ const messages = {
     found_one: '{{count}} item found',
     found_other: '{{count}} items found',
     itemNumber: 'Item Number',
-    revision: 'Rev',
+    revision: 'Revision',
     state: 'State',
     program: 'Program',
     design: 'Design',

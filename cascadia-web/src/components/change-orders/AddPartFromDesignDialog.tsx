@@ -399,7 +399,7 @@ export function AddPartFromDesignDialog({
 
   const scopeOptions: Array<{ value: ImportDesignScope; label: string }> = [
     { value: 'all', label: t('allDesigns') },
-    { value: 'library', label: tc('libraries') },
+    { value: 'library', label: tc('designLibraries') },
   ]
 
   // Determine effective selected items for display
@@ -474,7 +474,7 @@ export function AddPartFromDesignDialog({
     },
     {
       id: 'revision',
-      header: tc('rev'),
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: false,
       meta: { width: '60px', align: 'center' as const },
@@ -482,7 +482,7 @@ export function AddPartFromDesignDialog({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableSorting: false,
       cell: ({
@@ -783,9 +783,11 @@ export function AddPartFromDesignDialog({
                   <TableRow>
                     <TableHead>{tc('item')}</TableHead>
                     <TableHead>{tc('name')}</TableHead>
-                    <TableHead className="text-center!">{tc('rev')}</TableHead>
                     <TableHead className="text-center!">
-                      {tc('state')}
+                      {tc('revision')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('lifecycleState')}
                     </TableHead>
                     <TableHead className="text-center!">
                       {tc('source')}
@@ -854,9 +856,11 @@ export function AddPartFromDesignDialog({
                   <TableRow>
                     <TableHead>{tc('item')}</TableHead>
                     <TableHead>{tc('name')}</TableHead>
-                    <TableHead className="text-center!">{tc('rev')}</TableHead>
                     <TableHead className="text-center!">
-                      {tc('state')}
+                      {tc('revision')}
+                    </TableHead>
+                    <TableHead className="text-center!">
+                      {tc('lifecycleState')}
                     </TableHead>
                     <TableHead className="text-center!">
                       {tc('action')}
@@ -935,7 +939,7 @@ export function AddPartFromDesignDialog({
                         <TableCell className="text-center text-xs text-fg-muted">
                           {target?.targetState
                             ? target.targetRevision
-                              ? tc('revWithState', {
+                              ? tc('revisionWithState', {
                                   revision: target.targetRevision,
                                   state: target.targetState,
                                 })

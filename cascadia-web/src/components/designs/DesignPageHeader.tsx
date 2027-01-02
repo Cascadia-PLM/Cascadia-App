@@ -143,11 +143,11 @@ export function DesignPageHeader({
               }
             >
               {design.designType === 'Engineering'
-                ? tc('engineering')
+                ? tc('designTypeEngineering')
                 : design.designType === 'Family'
-                  ? tc('family')
+                  ? tc('designFamily')
                   : design.designType === 'Library'
-                    ? tc('library')
+                    ? tc('designLibrary')
                     : design.designType}
             </Badge>
             <Badge variant={getContextBadgeVariant()}>

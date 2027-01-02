@@ -70,7 +70,7 @@ export function CADSelectionCaption({
             {node.part.name ?? node.name}
           </span>
           <span className="text-[11px] text-fg-subtle shrink-0">
-            {t('rev', { revision: node.part.revision })}
+            {t('revision', { revision: node.part.revision })}
           </span>
           <StateBadge itemType={node.part.itemType} state={node.part.state} />
         </div>

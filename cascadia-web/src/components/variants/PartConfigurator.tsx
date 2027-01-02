@@ -144,7 +144,7 @@ export function PartConfigurator({
     },
     {
       id: 'rev',
-      label: tc('rev'),
+      label: tc('revision'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (
@@ -153,7 +153,7 @@ export function PartConfigurator({
     },
     {
       id: 'state',
-      label: tc('state'),
+      label: tc('lifecycleState'),
       width: 'w-24 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (

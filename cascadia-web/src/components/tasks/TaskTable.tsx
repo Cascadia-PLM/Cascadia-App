@@ -106,7 +106,7 @@ export function TaskTable({
     },
     {
       id: 'revision',
-      header: tc('rev'),
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: true,
     },
@@ -149,7 +149,7 @@ export function TaskTable({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',

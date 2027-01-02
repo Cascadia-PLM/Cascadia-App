@@ -76,7 +76,7 @@ export function EventConsumersTable({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorFn: (row) =>
         row.abandonedAt
           ? 'abandoned'

@@ -198,7 +198,7 @@ export function AllItemsTab({
                 <div className="w-24">{t('number')}</div>
                 <div className="w-20">{tc('type')}</div>
                 <div className="flex-1">{tc('name')}</div>
-                <div className="w-16 text-center">{t('rev')}</div>
+                <div className="w-16 text-center">{t('revision')}</div>
                 <div className="w-24 text-center">{t('state')}</div>
                 <div className="w-32">{t('modified')}</div>
                 <div className="w-20"></div>

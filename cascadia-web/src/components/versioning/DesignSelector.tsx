@@ -110,7 +110,7 @@ export function DesignSelector({
         {/* Library designs (if any) - shown separately */}
         {libraryDesigns.length > 0 && regularDesigns.length > 0 && (
           <div className="px-2 py-1.5 text-xs font-semibold text-fg-muted">
-            {tc('libraries')}
+            {tc('designLibraries')}
           </div>
         )}
         {libraryDesigns.map((design) => (

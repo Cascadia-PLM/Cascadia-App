@@ -7,7 +7,7 @@ const messages = {
   en: {
     item: 'Item',
     qty: 'Qty',
-    rev: 'Rev',
+    revision: 'Revision',
     state: 'State',
     option: 'Option',
     refDes: 'Ref Des',
@@ -20,7 +20,7 @@ const messages = {
   'zh-CN': {
     item: '对象',
     qty: '数量',
-    rev: '修订',
+    revision: '修订',
     state: '状态',
     option: '选项',
     refDes: '元件位号',

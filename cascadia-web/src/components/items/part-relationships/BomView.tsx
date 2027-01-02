@@ -172,7 +172,7 @@ export function BomView({
       : []),
     {
       id: 'rev',
-      label: t('rev'),
+      label: t('revision'),
       width: 'w-14 flex-shrink-0',
       align: 'center',
       renderCell: (node) => (

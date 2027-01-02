@@ -348,7 +348,7 @@ function ConflictCard({
               <div>
                 <p className="text-fg-muted text-xs uppercase">{t('base')}</p>
                 <p className="font-medium">
-                  {tc('revWithValue', { revision: conflict.baseRevision })}
+                  {tc('revisionWithValue', { revision: conflict.baseRevision })}
                 </p>
               </div>
             )}
@@ -357,7 +357,7 @@ function ConflictCard({
                 {t('oursBranch', { branch: conflict.ourBranchName })}
               </p>
               <p className="font-medium text-accent-fg">
-                {tc('revWithValue', { revision: conflict.ourRevision })}
+                {tc('revisionWithValue', { revision: conflict.ourRevision })}
               </p>
             </div>
             {conflict.theirRevision && (
@@ -367,7 +367,9 @@ function ConflictCard({
                   {t('theirsBranch', { branch: conflict.theirBranchName! })}
                 </p>
                 <p className="font-medium text-warning-fg">
-                  {tc('revWithValue', { revision: conflict.theirRevision })}
+                  {tc('revisionWithValue', {
+                    revision: conflict.theirRevision,
+                  })}
                 </p>
               </div>
             )}

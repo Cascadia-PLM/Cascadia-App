@@ -579,7 +579,7 @@ function BomTreeNodeFlow<T extends BOMTreeNode>({
           <span className="text-fg-secondary truncate">{node.name}</span>
 
           <span className="text-xs text-fg-muted">
-            {tc('revWithValue', { revision: node.revision })}
+            {tc('revisionWithValue', { revision: node.revision })}
           </span>
 
           <StateBadge

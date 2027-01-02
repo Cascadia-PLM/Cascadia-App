@@ -183,8 +183,8 @@ export function WorkspaceItemsPanel({
                   <TableHead>{tc('name')}</TableHead>
                   <TableHead>{tc('type')}</TableHead>
                   <TableHead>{tc('changeType')}</TableHead>
-                  <TableHead>{tc('state')}</TableHead>
-                  <TableHead>{tc('rev')}</TableHead>
+                  <TableHead>{tc('lifecycleState')}</TableHead>
+                  <TableHead>{tc('revision')}</TableHead>
                   {!readOnly && (
                     <TableHead className="text-right">
                       {tc('actions')}

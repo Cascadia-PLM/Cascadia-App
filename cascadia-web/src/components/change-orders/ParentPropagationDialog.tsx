@@ -120,7 +120,7 @@ export function ParentPropagationDialog({
     const target = option.actions.find((a) => a.action === action)
     if (!target?.targetState) return option.actions[0]?.label ?? null
     return target.targetRevision
-      ? tc('revWithState', {
+      ? tc('revisionWithState', {
           revision: target.targetRevision,
           state: target.targetState,
         })
@@ -265,7 +265,7 @@ export function ParentPropagationDialog({
                 </span>
               </div>
               <div className="text-sm text-fg-secondary mt-1">
-                {tc('revWithState', {
+                {tc('revisionWithState', {
                   revision: formatRevision(targetItem.revision),
                   state: targetItem.state,
                 })}{' '}
@@ -301,7 +301,7 @@ export function ParentPropagationDialog({
                         </span>
                       </div>
                       <div className="text-xs text-fg-secondary ml-5">
-                        {tc('revWithState', {
+                        {tc('revisionWithState', {
                           revision: formatRevision(ancestor.revision),
                           state: ancestor.state,
                         })}{' '}
@@ -343,7 +343,7 @@ export function ParentPropagationDialog({
                         </span>
                       </div>
                       <div className="text-xs text-fg-secondary ml-5">
-                        {tc('revWithState', {
+                        {tc('revisionWithState', {
                           revision: formatRevision(ancestor.revision),
                           state: ancestor.state,
                         })}{' '}

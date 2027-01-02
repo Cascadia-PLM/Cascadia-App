@@ -161,7 +161,7 @@ function DesignsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>{tc('engineering')}</CardDescription>
+            <CardDescription>{tc('designTypeEngineering')}</CardDescription>
             <CardTitle className="text-3xl text-accent-fg">
               {counts?.design ?? 0}
             </CardTitle>
@@ -177,7 +177,7 @@ function DesignsListPage() {
         </Card>
         <Card>
           <CardHeader className="pb-3">
-            <CardDescription>{tc('libraries')}</CardDescription>
+            <CardDescription>{tc('designLibraries')}</CardDescription>
             <CardTitle className="text-3xl text-purple-600 dark:text-purple-400">
               {counts?.library ?? 0}
             </CardTitle>

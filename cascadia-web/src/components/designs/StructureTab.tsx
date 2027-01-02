@@ -352,7 +352,7 @@ export function StructureTab({
       },
       {
         id: 'revision',
-        header: t('rev'),
+        header: t('revision'),
         accessorKey: 'revision',
         meta: { width: '70px', align: 'center' },
       },

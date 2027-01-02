@@ -6,7 +6,7 @@ import { bundle } from '@/i18n/bundle'
 const messages = {
   en: {
     itemNumber: 'Item Number',
-    rev: 'Rev',
+    revision: 'Revision',
     variants: 'Variants',
     material: 'Material',
     state: 'State',
@@ -23,7 +23,7 @@ const messages = {
   },
   'zh-CN': {
     itemNumber: '对象编号',
-    rev: '修订',
+    revision: '修订',
     variants: '变体',
     material: '材料',
     state: '状态',

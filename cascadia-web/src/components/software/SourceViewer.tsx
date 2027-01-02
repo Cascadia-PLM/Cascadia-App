@@ -330,7 +330,7 @@ function VersionPicker({
           className="flex w-full items-center justify-between rounded border border-border px-3 py-2 text-left text-sm hover:bg-surface-muted"
         >
           <span className="font-mono">
-            {tc('revWithValue', { revision: v.revision })}
+            {tc('revisionWithValue', { revision: v.revision })}
           </span>
           <span className="text-fg-muted">
             {v.state}
@@ -1088,7 +1088,7 @@ export function SourceViewer({
                       path: change.path,
                       oldHash: change.oldHash ?? null,
                       newHash: change.newHash ?? null,
-                      oldLabel: tc('revWithValue', {
+                      oldLabel: tc('revisionWithValue', {
                         revision: compareFrom.revision,
                       }),
                       newLabel: tc('thisVersion'),

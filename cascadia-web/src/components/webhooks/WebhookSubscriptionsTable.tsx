@@ -88,7 +88,7 @@ export function WebhookSubscriptionsTable({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorFn: (row) =>
         row.disabledAt ? 'auto-disabled' : row.enabled ? 'active' : 'off',
       enableFiltering: true,

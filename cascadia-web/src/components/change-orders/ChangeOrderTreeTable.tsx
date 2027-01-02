@@ -156,7 +156,7 @@ export function ChangeOrderTreeTable({
     },
     {
       id: 'rev',
-      label: tc('rev'),
+      label: tc('revision'),
       width: 'w-16 flex-shrink-0',
       align: 'center',
       filterType: 'text',
@@ -169,7 +169,7 @@ export function ChangeOrderTreeTable({
     },
     {
       id: 'state',
-      label: tc('state'),
+      label: tc('lifecycleState'),
       width: 'w-24 flex-shrink-0',
       align: 'center',
       // The tree spans item types, each with its own lifecycle: a free text

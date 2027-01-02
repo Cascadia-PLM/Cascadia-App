@@ -300,7 +300,7 @@ function ThreadNodeComponent({
             {/* Physical items are not versioned — a revision is meaningless */}
             {data.domain !== 'physical' && (
               <span className="text-xs font-medium text-fg-muted">
-                {tc('revWithValue', { revision: data.revision })}
+                {tc('revisionWithValue', { revision: data.revision })}
               </span>
             )}
           </div>

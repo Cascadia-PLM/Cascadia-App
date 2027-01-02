@@ -249,10 +249,10 @@ export function DesignForm({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="Engineering">
-                    {tc('engineering')}
+                    {tc('designTypeEngineering')}
                   </SelectItem>
-                  <SelectItem value="Family">{tc('family')}</SelectItem>
-                  <SelectItem value="Library">{tc('library')}</SelectItem>
+                  <SelectItem value="Family">{tc('designFamily')}</SelectItem>
+                  <SelectItem value="Library">{tc('designLibrary')}</SelectItem>
                 </SelectContent>
               </Select>
             </FormField>

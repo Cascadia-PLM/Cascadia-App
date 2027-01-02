@@ -5,7 +5,7 @@ import { bundle } from '@/i18n/bundle'
 
 const messages = {
   en: {
-    rev: 'Rev {{revision}}',
+    revision: 'Revision {{revision}}',
     notBomPart: 'not a BOM part',
     noMatchingPart: 'no matching part',
     clickToSelect: 'Click a part to select it',
@@ -20,15 +20,15 @@ const messages = {
     hidePart: 'Hide this part',
   },
   'zh-CN': {
-    rev: '修订 {{revision}}',
+    revision: '修订 {{revision}}',
     notBomPart: '非物料清单零件',
     noMatchingPart: '无匹配零件',
     clickToSelect: '点击零件以选择',
     openInNewTab: '在新标签页打开',
     markedNotBom: '标记为非物料清单零件',
     noMatchingInBom: '此物料清单中无匹配零件',
-    linkDifferent: '链接到其他零件…',
-    linkPart: '链接到零件…',
+    linkDifferent: '链接到其他零件...',
+    linkPart: '链接到零件...',
     copyPartNumber: '复制零件编号',
     copyCadName: '复制 CAD 节点名',
     showOnly: '仅显示此零件',

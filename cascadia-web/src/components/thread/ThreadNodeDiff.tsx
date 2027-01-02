@@ -237,7 +237,7 @@ function ThreadNodeDiffComponent({
               </span>
             )}
             <span className="text-xs font-medium text-fg-muted">
-              {tc('revWithValue', { revision: data.node.revision })}
+              {tc('revisionWithValue', { revision: data.node.revision })}
             </span>
           </div>
 

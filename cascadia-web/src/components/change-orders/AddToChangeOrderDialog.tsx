@@ -164,7 +164,7 @@ export function AddToChangeOrderDialog({
               <span className="text-fg-muted">{t('targetLabel')} </span>
               <span className="font-medium text-fg">
                 {targetInfo.targetRevision
-                  ? tc('revWithState', {
+                  ? tc('revisionWithState', {
                       revision: targetInfo.targetRevision,
                       state: targetInfo.targetState,
                     })

@@ -145,7 +145,7 @@ export function SoftwareTable({
     },
     {
       id: 'revision',
-      header: tc('rev'),
+      header: tc('revision'),
       accessorKey: 'revision',
       enableFiltering: false,
       cell: ({ getValue }) => (
@@ -214,7 +214,7 @@ export function SoftwareTable({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',

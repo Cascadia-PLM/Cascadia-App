@@ -117,7 +117,7 @@ export function exportBomTreeToCsv(
     t('designation'),
     tc('name'),
     tc('revision'),
-    tc('state'),
+    tc('lifecycleState'),
     tc('type'),
     tc('quantity'),
     t('findNumber'),

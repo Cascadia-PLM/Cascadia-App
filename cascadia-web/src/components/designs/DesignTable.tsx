@@ -154,19 +154,19 @@ export function DesignTable({
       enableFiltering: true,
       filterType: 'multiSelect',
       filterOptions: [
-        { label: tc('engineering'), value: 'Engineering' },
-        { label: tc('family'), value: 'Family' },
-        { label: tc('library'), value: 'Library' },
+        { label: tc('designTypeEngineering'), value: 'Engineering' },
+        { label: tc('designFamily'), value: 'Family' },
+        { label: tc('designLibrary'), value: 'Library' },
       ],
       cell: ({ getValue }) => {
         const value = getValue() as string
         const label =
           value === 'Engineering'
-            ? tc('engineering')
+            ? tc('designTypeEngineering')
             : value === 'Family'
-              ? tc('family')
+              ? tc('designFamily')
               : value === 'Library'
-                ? tc('library')
+                ? tc('designLibrary')
                 : value
         return <Badge variant={getDesignTypeBadgeVariant(value)}>{label}</Badge>
       },

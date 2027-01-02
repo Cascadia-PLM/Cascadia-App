@@ -121,7 +121,7 @@ export function ChangeOrderTable({
     },
     {
       id: 'revision',
-      header: tc('rev'),
+      header: tc('revision'),
       accessorKey: 'revision',
       enableSorting: true,
     },
@@ -184,7 +184,7 @@ export function ChangeOrderTable({
     },
     {
       id: 'state',
-      header: tc('state'),
+      header: tc('lifecycleState'),
       accessorKey: 'state',
       enableFiltering: true,
       filterType: 'multiSelect',

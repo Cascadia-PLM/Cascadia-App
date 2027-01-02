@@ -14,7 +14,7 @@ const messages = {
     nextImage: 'Next image',
   },
   'zh-CN': {
-    loading: '正在加载图片...',
+    loading: '加载图片中...',
     noImages: '此对象未附加图片',
     uploadHint: '在“详情”页签上传图片以开始图库',
     uploaded: '上传于 {{date}}',

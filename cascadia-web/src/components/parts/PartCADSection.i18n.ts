@@ -23,7 +23,7 @@ const messages = {
   },
   'zh-CN': {
     model3d: '3D CAD 模型',
-    comparingHint: '正在比较两个版本 — 请在面板中选择每一侧',
+    comparingHint: '比较两个版本 — 请在面板中选择每一侧',
     selectable_one: '{{count}} 个可选零件',
     selectable_other: '{{count}} 个可选零件',
     interactive: '交互式 3D 可视化',

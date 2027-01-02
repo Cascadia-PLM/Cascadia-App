@@ -42,7 +42,7 @@ const messages = {
       '将工作区 {{workspaceName}} 中的 {{count}} 个对象合并到现有工程变更单。',
     dialogDescription_other:
       '将工作区 {{workspaceName}} 中的 {{count}} 个对象合并到现有工程变更单。',
-    loadingChangeOrders: '正在加载工程变更单...',
+    loadingChangeOrders: '加载工程变更单中...',
     noEditableChangeOrders:
       '此设计空间没有可编辑的工程变更单。工程变更单的范围锁定后无法再接收对象。',
     considerConvert: '考虑将此工作区转换为新的工程变更单。',

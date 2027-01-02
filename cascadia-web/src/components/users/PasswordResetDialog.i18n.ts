@@ -25,7 +25,7 @@ const messages = {
     newPassword: '新密码',
     passwordHelp: '8 到 128 个字符',
     confirmPassword: '确认密码',
-    resetting: '正在重置...',
+    resetting: '重置中...',
   },
 } as const
 

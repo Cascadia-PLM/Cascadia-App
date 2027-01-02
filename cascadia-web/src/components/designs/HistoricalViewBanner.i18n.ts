@@ -17,7 +17,7 @@ const messages = {
     tag: '标签 {{id}}',
     commit: '提交 {{id}}',
     historicalState: '历史状态',
-    viewingHistorical: '正在查看历史状态',
+    viewingHistorical: '历史状态查看中',
     returnToCurrent: '返回当前状态',
     notice: '显示的所有数据反映该时间点的状态。编辑和创建操作已禁用。',
   },

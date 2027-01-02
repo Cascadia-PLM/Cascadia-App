@@ -15,7 +15,7 @@ const messages = {
     previewFailed: '预览失败',
     cannotPreview: '{{fileName}} 无法预览。请下载后在另一个应用中打开。',
     previewUnavailable: '预览不可用',
-    loading: '正在加载 {{fileName}}...',
+    loading: '加载 {{fileName}} 中...',
   },
 } as const
 

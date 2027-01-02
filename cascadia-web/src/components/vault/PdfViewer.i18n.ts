@@ -29,7 +29,7 @@ const messages = {
     previousPage: '上一页',
     nextPage: '下一页',
     resetZoom: '重置缩放以适应宽度',
-    loading: '正在加载 {{name}}...',
+    loading: '加载 {{name}} 中...',
     document: '文档',
   },
 } as const

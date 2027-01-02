@@ -58,7 +58,7 @@ const messages = {
     compareVersions: '比较版本',
     swapSides: '交换 A/B 两侧',
     closeComparison: '关闭比较',
-    loadingVersions: '正在加载版本…',
+    loadingVersions: '加载版本中…',
     noVersions: '此零件没有任何版本包含可比较的 3D 模型。',
     onlyOneVersion: '此零件只有一个版本有 3D 模型，因此两侧只能显示它。',
     sameFile: '两侧显示同一个文件 — 请在其中一侧选择其他版本或模型。',

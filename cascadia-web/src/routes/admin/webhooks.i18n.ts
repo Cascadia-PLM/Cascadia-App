@@ -38,7 +38,7 @@ const messages = {
     deleteDescription:
       '该订阅会立即停止匹配事件，其签名密钥也将无法使用。仍在队列中的投递会过期而不会发送。其投递历史在保留策略清理之前仍可查看。',
     deleteSubscription: '删除订阅',
-    nothingDelivered: '当前没有任何内容正在投递。',
+    nothingDelivered: '当前没有任何内容在投递。',
     noDispatcherYet: '此实例上尚无作业工作进程运行 Webhook 调度器。',
     dispatcherBehind:
       'Webhook 调度器自 {{time}} 起未有进展，目前已落后 {{lag}} 个事件。',

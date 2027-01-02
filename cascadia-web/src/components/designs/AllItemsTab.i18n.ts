@@ -31,7 +31,7 @@ const messages = {
     allItems: '全部对象',
     itemsShown_one: '显示 {{shown}} / {{total}} 个对象',
     itemsShown_other: '显示 {{shown}} / {{total}} 个对象',
-    historical: '（正在查看历史状态）',
+    historical: '（历史状态查看中）',
     number: '编号',
     rev: '修订',
     modified: '修改时间',

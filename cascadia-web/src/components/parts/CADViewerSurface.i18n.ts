@@ -10,7 +10,7 @@ const messages = {
   },
   'zh-CN': {
     loadFailed: '加载 CAD 模型失败',
-    compareLoadFailed: '加载正在比较的模型失败',
+    compareLoadFailed: '加载比较中的模型失败',
   },
 } as const
 

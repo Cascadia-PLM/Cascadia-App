@@ -31,7 +31,7 @@ const messages = {
     showingAllTypes: '显示全部类型',
     selectedTypes: '已选择 {{total}} 种类型中的 {{selected}} 种',
     showingLast: '{{error}} — 显示上次成功加载的版本。',
-    loadingGraph: '正在加载图谱...',
+    loadingGraph: '加载图谱中...',
     nothingToShow: '没有可显示的内容',
     nodeCount_one: '{{count}} 个节点',
     nodeCount_other: '{{count}} 个节点',

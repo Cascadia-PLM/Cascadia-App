@@ -35,7 +35,7 @@ const messages = {
     partialSuccess: '部分成功',
     searchDesigns: '搜索设计空间',
     searchByCodeOrName: '按编码或名称搜索...',
-    loadingDesigns: '正在加载设计空间...',
+    loadingDesigns: '加载设计空间中...',
     noDesignsMatchSearch: '没有符合搜索条件的设计空间。',
   },
 } as const

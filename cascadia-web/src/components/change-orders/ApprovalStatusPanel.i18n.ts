@@ -27,7 +27,7 @@ const messages = {
     submitApproval: 'Submit Approval',
   },
   'zh-CN': {
-    loadingApprovals: '正在加载审批...',
+    loadingApprovals: '加载审批中...',
     noApprovalInfo: '暂无审批信息',
     description: '审阅并提交各工作流状态的审批',
     noRequirements: '此工作流未配置审批要求',

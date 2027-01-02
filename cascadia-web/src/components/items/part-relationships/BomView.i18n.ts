@@ -46,7 +46,7 @@ const messages = {
     drawingFile: '图纸文件',
     caption:
       '图纸中列出的零件。已链接的 PDM 对象仍保留在上方的物料清单树中；图纸行与 PDM 对象的匹配将在后续版本提供。',
-    loadingCad: '正在加载 CAD 文件结构…',
+    loadingCad: '加载 CAD 文件结构中…',
     cadError: '无法加载此文件的 CAD 文件结构。',
     cadAbsent: '尚未收到此图纸的 CAD 文件结构。',
     noBom: '未找到物料清单结构',

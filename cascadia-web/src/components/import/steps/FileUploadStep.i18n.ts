@@ -23,7 +23,7 @@ const messages = {
     uploadHeading: '上传你的 {{itemType}} 文件',
     uploadSubheading: '支持 Excel（.xlsx）或 CSV 文件，行数不限。',
     downloadTemplate: '下载模板',
-    processingFile: '正在处理文件...',
+    processingFile: '处理文件中...',
     dropHint: '将文件拖到此处，或点击浏览',
     supported: '支持：{{extensions}} | 最大大小：{{size}}',
     previewFirstRows: '预览（前 3 行）：',

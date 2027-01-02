@@ -50,7 +50,7 @@ const messages = {
     title: '检出对象',
     description:
       '将 {{item}} 检出到工程变更单或工作区分支以进行编辑。在工程变更单分支上，该对象会自动添加到该变更单。',
-    loadingBranches: '正在加载分支...',
+    loadingBranches: '加载分支中...',
     checkoutTo: '检出到：',
     existingChangeOrder: '现有工程变更单',
     selectChangeOrderBranch: '选择工程变更单分支',

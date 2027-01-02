@@ -23,7 +23,7 @@ const messages = {
   'zh-CN': {
     stillReadingTitle: '仍在读取上一次内容',
     stillReadingDescription: '请等待读取完成后再拖入。',
-    readingFirstTitle: '正在读取前 {{count}} 张图片',
+    readingFirstTitle: '读取前 {{count}} 张图片',
     readingFirstDescription: '一次最多可读取 {{count}} 张图片。',
     onlyImagesTitle: '只能读取图片',
     onlyImagesDescription: '拖入照片、截图或规格表图片以自动填充表单。',

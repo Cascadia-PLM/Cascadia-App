@@ -42,20 +42,20 @@ const messages = {
   },
   'zh-CN': {
     queueUnavailable:
-      '导入任务在后台任务 worker 上运行，但目前无法连接到其任务队列。请联系管理员检查 RabbitMQ 和任务 worker 是否正在运行，然后重试。',
+      '导入任务在后台任务 worker 上运行，但目前无法连接到其任务队列。请联系管理员检查 RabbitMQ 和任务 worker 是否在运行，然后重试。',
     importFailed: '导入失败',
     importFailedDefault: '导入失败。',
     importCancelled: '导入已取消。',
     hadReached: '它已进行到：{{message}}。',
     createdBeforeStoppedKept: '停止前已创建的内容均已保留。',
-    importingHeading: '正在导入 {{itemType}}...',
-    creatingItems: '正在系统中创建 {{count}} 个{{itemType}}',
+    importingHeading: '导入 {{itemType}} 中...',
+    creatingItems: '创建 {{count}} 个{{itemType}} 中',
     creatingItemsWithBom:
-      '正在系统中创建 {{count}} 个{{itemType}} 以及 {{bom}} 条物料清单关系',
+      '创建 {{count}} 个{{itemType}} 及 {{bom}} 条物料清单关系中',
     queuedWaiting: '已排队，等待开始…',
-    sendingSheet: '正在发送表格…',
+    sendingSheet: '发送表格中…',
     workerWaitHint:
-      '仍在等待任务 worker 开始此导入。如果它没有很快开始，请管理员检查任务 worker 是否正在运行。',
+      '仍在等待任务 worker 开始此导入。如果它没有很快开始，请管理员检查任务 worker 是否在运行。',
     importRunsServer: '导入在服务器上运行；即使你关闭此窗口，它也会继续。',
     completeHeading: '导入完成！',
     completedIssuesHeading: '导入已完成，但存在一些问题',

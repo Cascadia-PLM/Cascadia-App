@@ -29,12 +29,12 @@ const messages = {
   },
   'zh-CN': {
     reloadedSuccessfully: '配置已成功重新加载',
-    loadingConfigurations: '正在加载配置...',
+    loadingConfigurations: '加载配置中...',
     title: '对象类型配置',
     subtitle: '为每个对象类型指定管辖其生命周期',
     typeCount_one: '{{count}} 个类型',
     typeCount_other: '{{count}} 个类型',
-    reloading: '正在重新加载...',
+    reloading: '重新加载中...',
     reloadAll: '全部重新加载',
     codeFirstLabel: '代码优先配置：',
     codeFirstDescription:

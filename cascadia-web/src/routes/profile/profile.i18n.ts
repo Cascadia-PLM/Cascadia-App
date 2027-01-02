@@ -80,7 +80,7 @@ const messages = {
     activeCount_one: '{{count}} 个启用',
     keysScopeDescription:
       '密钥的权限永远不能超过你本人。请按客户端实际需要限制范围——即使泄露，影响范围也仅限于此。',
-    loadingKeys: '正在加载密钥…',
+    loadingKeys: '加载密钥中…',
     usingAKey: '使用密钥',
     usingAKeyDescription: '在任意 /api/v1 请求中将其作为 Bearer 令牌发送。',
     mcpHint: '同一个密钥也可用于认证 /api/mcp 的 MCP 端点。',

@@ -34,7 +34,7 @@ const messages = {
   },
   'zh-CN': {
     saveFailed: '保存变体数据失败',
-    saving: '正在保存…',
+    saving: '保存中…',
     saveVariantData: '保存变体数据',
     productFamily: '产品族',
     productFamilyDescription:
@@ -47,7 +47,7 @@ const messages = {
     optionModel: '选项模型',
     optionModelDescription:
       '配置可选的选项类别，以及选项类别之间的约束。物料清单行会引用这些内容。',
-    executionsTitle: '配置组合 (MK)',
+    executionsTitle: '配置组合（MK）',
     executionsDescription:
       '此确切零件修订的命名配置。配置组合不独立修订；完整代号由对象编号 + 修订 + MK 编码组成。',
     checks: '检查',
@@ -57,7 +57,7 @@ const messages = {
     warningCount_one: '{{count}} 个警告',
     warningCount_other: '{{count}} 个警告',
     clean: '无问题',
-    checking: '正在检查…',
+    checking: '检查中…',
     nothingToReport: '没有需要报告的问题。',
   },
 } as const

@@ -25,7 +25,7 @@ const messages = {
   },
   'zh-CN': {
     loadError: '加载项目历史图谱失败，请重试。',
-    loadingHistory: '正在加载项目历史...',
+    loadingHistory: '加载项目历史中...',
     noCommitsYet: '暂无提交',
     noCommitsDescription: '对该项目中的设计空间进行更改后，提交将显示在这里',
     legendChangeOrder: '工程变更单',

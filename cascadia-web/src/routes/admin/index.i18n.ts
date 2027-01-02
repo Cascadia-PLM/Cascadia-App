@@ -69,7 +69,7 @@ const messages = {
     adminSubtitle: '系统配置与设置',
     vaultConfigTitle: '库配置',
     vaultConfigDescription: '文件库的存储配置',
-    loadingConfig: '正在加载配置...',
+    loadingConfig: '加载配置中...',
     storageType: '存储类型',
     s3Storage: 'S3 对象存储',
     azureStorage: 'Azure Blob 存储',

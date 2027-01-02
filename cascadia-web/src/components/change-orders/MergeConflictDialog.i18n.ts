@@ -46,7 +46,7 @@ const messages = {
     resolutionKeepTheirs: '保留对方',
     resolutionSkip: '跳过',
     noConflictsToResolve: '没有需要解决的冲突。',
-    resolving: '正在解决...',
+    resolving: '解决中...',
     resolveCount_one: '解决 {{count}} 个冲突',
     resolveCount_other: '解决 {{count}} 个冲突',
   },

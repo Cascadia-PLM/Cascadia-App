@@ -253,7 +253,7 @@ export function DigitalThreadNavigator({
       t('testCount', { count: validationCount }),
     )
   }
-  const summary = summaryParts.join(t('listSeparator'))
+  const summary = summaryParts.join(tc('listSeparator'))
   const totalItems = stats?.totalNodes || nodes.length
   const totalRelationships = stats?.totalRelationships || edges.length
 

@@ -55,7 +55,7 @@ const messages = {
   },
   'zh-CN': {
     configurationSaved: '配置保存成功！',
-    loadingConfiguration: '正在加载配置...',
+    loadingConfiguration: '加载配置中...',
     configureType: '配置 {{itemType}}',
     typeLabel: '类型：',
     introBeforeLink:

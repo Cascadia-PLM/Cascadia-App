@@ -46,7 +46,7 @@ const messages = {
     findNumber: '查找编号',
     blocked:
       '此设计空间处于变更控制中，不能在 main 上创建对象。请切换到工程变更单或工作区分支后再创建零件。',
-    creating: '正在创建...',
+    creating: '创建中...',
     createAndAddToBom: '创建并添加到物料清单',
     createPart: '创建零件',
   },

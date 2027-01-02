@@ -27,7 +27,7 @@ const messages = {
     totalRows: '总行数',
     executionTime: '执行时间',
     activeFilters: '生效的筛选条件',
-    executingReport: '正在执行报表...',
+    executingReport: '执行报表中...',
     noDataDescription: '未找到符合报表条件的数据。',
     showingResults: '显示 {{shown}} / {{total}} 条结果',
     moreResultsSuffix: '（还有更多结果）',

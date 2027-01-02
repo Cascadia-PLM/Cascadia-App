@@ -51,7 +51,7 @@ const messages = {
     cancelOption: '取消——归档分支但不合并',
     finalKindRequired:
       '必填：选择在此状态完成工作流时的操作。它绝不会从状态名称推断。',
-    loadingApprovers: '正在加载审批人...',
+    loadingApprovers: '加载审批人中...',
     eachRequiredApprover: '每个必需审批人在工作流离开此状态前都必须批准。',
     addApprover: '添加审批人',
     approverType: '审批人类型',

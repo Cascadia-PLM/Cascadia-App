@@ -29,7 +29,7 @@ const messages = {
     thisOnly: '仅此对象',
     levels: '{{count}} 层',
     relationshipTypes: '关系类型：',
-    loading: '正在加载图谱...',
+    loading: '加载图谱中...',
     noRelationships: '未找到关系',
     relationshipGraph: '关系图谱',
     subtitle: '{{items}} 个对象，{{rels}} 条关系',

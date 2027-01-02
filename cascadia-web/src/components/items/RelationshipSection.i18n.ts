@@ -51,7 +51,7 @@ const messages = {
     affirmTitle: '记录此声明对其当前两端版本仍然成立',
     editRelationship: '编辑关系',
     removeRelationship: '移除关系',
-    loading: '正在加载关系...',
+    loading: '加载关系中...',
     newRelationshipType: '新建关系类型',
     noRelationshipsYet: '暂无关系',
     addFirst: '添加第一条关系',

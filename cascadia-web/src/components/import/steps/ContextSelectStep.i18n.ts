@@ -45,12 +45,12 @@ const messages = {
     selectProgramPlaceholder: '选择一个项目...',
     designHelp: '选择要导入 {{itemType}} 的设计空间',
     selectProgramFirst: '请先选择项目',
-    loadingDesigns: '正在加载设计空间...',
+    loadingDesigns: '加载设计空间中...',
     selectDesignPlaceholder: '选择一个设计空间...',
     branchHelpPostRelease:
       '此设计空间已有发布对象。请选择分支以导入新的 {{itemType}}。',
     branchHelpPreRelease: '{{itemType}} 将导入到 main 分支。',
-    loadingBranches: '正在加载分支...',
+    loadingBranches: '加载分支中...',
     selectBranchPlaceholder: '选择一个分支...',
     importAsReleasedLabel: '作为既有正式发布导入',
     importAsReleasedHelp:

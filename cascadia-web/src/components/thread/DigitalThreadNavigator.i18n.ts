@@ -28,7 +28,6 @@ const messages = {
     physicalCount: '{{count}} physical',
     requirementCount: '{{count}} requirement',
     testCount: '{{count}} test',
-    listSeparator: ', ',
     showing:
       'Showing {{summary}} items. Dashed lines indicate cross-domain links.',
     usageHelp:
@@ -41,7 +40,7 @@ const messages = {
     bomDepth: '物料清单深度：',
     verticalLayout: '纵向布局',
     horizontalLayout: '横向布局',
-    loadingThread: '正在加载数字主线...',
+    loadingThread: '加载数字主线中...',
     noRelationships: '未找到此对象的数字主线关系。',
     subtitle: '{{items}} 个对象，{{relationships}} 条关系',
     subtitle_one: '{{items}} 个对象，{{relationships}} 条关系',
@@ -58,8 +57,7 @@ const messages = {
     physicalCount: '{{count}} 个实物对象',
     requirementCount: '{{count}} 个需求',
     testCount: '{{count}} 个测试',
-    listSeparator: '、',
-    showing: '显示 {{summary}} 个项目。虚线表示跨领域链接。',
+    showing: '显示 {{summary}} 个对象。虚线表示跨领域链接。',
     usageHelp:
       '使用鼠标滚轮缩放，拖动平移。点击对象编号进行导航。使用节点上的 +/− 按钮展开或折叠其相邻对象。',
   },

@@ -51,7 +51,7 @@ const messages = {
     level: '{{count}} 层',
     relationshipTypes: '关系类型：',
     showingTypes: '显示 {{total}} 种类型中的 {{shown}} 种',
-    loading: '正在加载图谱...',
+    loading: '加载图谱中...',
     error: '错误：{{error}}',
     noRelationships: '未找到关系',
     subtitle_one: '{{items}} 个对象，{{rels}} 条关系',

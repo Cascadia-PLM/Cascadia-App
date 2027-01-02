@@ -8,7 +8,7 @@ const messages = {
     retrying: 'Retrying...',
   },
   'zh-CN': {
-    retrying: '正在重试...',
+    retrying: '重试中...',
   },
 } as const
 

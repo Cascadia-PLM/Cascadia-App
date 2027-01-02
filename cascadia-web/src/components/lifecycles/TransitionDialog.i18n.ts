@@ -35,7 +35,7 @@ const messages = {
     selectTargetState: '选择目标状态',
     guardFailed: '校验条件“{{name}}”未通过',
     releasePreview: '发布预览',
-    loadingPreview: '正在加载预览...',
+    loadingPreview: '加载预览中...',
     mergeToMain: '将把 {{designs}} 个设计空间、{{items}} 个对象合并到 main',
     itemsCount: '{{count}} 个对象',
     revisionsPrefix: '，修订：',

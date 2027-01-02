@@ -15,7 +15,7 @@ const messages = {
   },
   'zh-CN': {
     userManagement: '用户管理',
-    loadingUsers: '正在加载用户...',
+    loadingUsers: '加载用户中...',
     userCount_one: '{{count}} 个用户',
     userCount_other: '{{count}} 个用户',
     searchPlaceholder: '按姓名或邮箱搜索...',

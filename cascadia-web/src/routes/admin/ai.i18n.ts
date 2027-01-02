@@ -47,7 +47,7 @@ const messages = {
   'zh-CN': {
     title: 'AI 助手',
     subtitle: '配置 AI 聊天机器人提供商和设置',
-    loadingSettings: '正在加载 AI 设置...',
+    loadingSettings: '加载 AI 设置中...',
     envVarsDetected: '检测到环境变量',
     configured: '已配置',
     envVarsOverride: '启用后，数据库设置会覆盖环境变量。',
@@ -66,7 +66,7 @@ const messages = {
     model: '模型',
     selectModel: '选择模型',
     refreshModels: '从提供商刷新模型列表',
-    loadingModels: '正在加载模型…',
+    loadingModels: '加载模型中…',
     modelsAvailable: '{{source}} 提供 {{count}} 个可用模型。',
     builtInModels: '当前显示内置列表。{{reason}}',
     baseUrl: '基础 URL',

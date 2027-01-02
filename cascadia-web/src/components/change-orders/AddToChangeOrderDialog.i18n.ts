@@ -26,7 +26,7 @@ const messages = {
     title: '添加到工程变更单',
     description: '将 {{itemNumber}} 添加到此工程变更单。',
     currentValue: '当前：修订 {{revision}}（{{state}}）',
-    resolvingActions: '正在解析可用操作...',
+    resolvingActions: '解析可用操作中...',
     selectAction: '选择操作',
     noActionForState: '状态为 {{state}} 的对象没有可用的变更操作。',
     targetLabel: '目标：',

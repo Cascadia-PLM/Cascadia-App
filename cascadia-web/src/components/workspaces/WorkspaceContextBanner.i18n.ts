@@ -11,7 +11,7 @@ const messages = {
     viewWorkspace: 'View Workspace',
   },
   'zh-CN': {
-    viewingInWorkspace: '正在工作区中查看',
+    viewingInWorkspace: '工作区查看中',
     workspaceNotice:
       '您正在工作区上下文中查看此对象。在转换为工程变更单或合并到 main 之前，此处所做的更改均为私有。',
     viewWorkspace: '查看工作区',

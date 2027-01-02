@@ -11,7 +11,7 @@ const messages = {
   },
   'zh-CN': {
     loadFailed: '加载差异失败',
-    loadingDiff: '正在加载差异...',
+    loadingDiff: '加载差异中...',
     binaryDiffUnavailable: '二进制文件 - 无法显示行级差异',
   },
 } as const

@@ -20,7 +20,7 @@ const messages = {
     title: '向设计族添加成员',
     description: '选择一个独立设计空间，添加到“{{code}}”设计族',
     searchPlaceholder: '搜索设计空间...',
-    loading: '正在加载设计空间...',
+    loading: '加载设计空间中...',
     noMatching: '没有匹配“{{query}}”的设计空间',
     noEligible:
       '未找到符合条件的设计空间。设计空间必须为独立设计空间（无父级）且属于同一项目。',

@@ -28,7 +28,7 @@ const messages = {
   'zh-CN': {
     failedToSave: '保存策略失败',
     expirationPolicy: '过期策略',
-    loadingPolicy: '正在加载策略…',
+    loadingPolicy: '加载策略中…',
     policyDescription:
       '应用于密钥签发时。更改此策略不会缩短已在使用的密钥有效期——请显式撤销这些密钥。',
     defaultLifetime: '默认有效期（天）',

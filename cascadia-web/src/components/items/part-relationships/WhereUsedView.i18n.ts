@@ -18,7 +18,7 @@ const messages = {
     design: 'Design',
   },
   'zh-CN': {
-    loading: '正在加载使用处数据...',
+    loading: '加载使用处数据中...',
     notUsedInAssemblies: '此对象未被任何装配使用。',
     notUsedInAccessibleAssemblies: '此对象未被您有权访问的任何装配使用。',
     found_one: '在 {{count}} 个父装配中找到',

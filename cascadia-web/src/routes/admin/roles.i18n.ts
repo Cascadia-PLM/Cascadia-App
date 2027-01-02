@@ -27,7 +27,7 @@ const messages = {
     viewOnlyDescription: 'Read-only access to all items',
   },
   'zh-CN': {
-    loadingRoles: '正在加载角色...',
+    loadingRoles: '加载角色中...',
     roleManagement: '角色管理',
     roleCount_one: '{{count}} 个角色',
     roleCount_other: '{{count}} 个角色',

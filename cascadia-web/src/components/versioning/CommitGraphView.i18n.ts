@@ -17,7 +17,7 @@ const messages = {
   },
   'zh-CN': {
     loadFailed: '加载提交图谱失败，请重试。',
-    loading: '正在加载提交图谱...',
+    loading: '加载提交图谱中...',
     noCommits: '暂无提交',
     noCommitsDescription: '进行更改后，提交将显示在此处',
     legendParent: '父提交',

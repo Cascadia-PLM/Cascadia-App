@@ -62,7 +62,7 @@ const messages = {
     noProgram: '无项目',
     parentFamily: '父设计族',
     parentFamilyHelp: '可选：将此设计空间归入某个设计族',
-    loadingFamilies: '正在加载设计族...',
+    loadingFamilies: '加载设计族中...',
     selectFamily: '选择设计族（可选）',
     noFamily: '无设计族',
     plannedQuantity: '计划数量',

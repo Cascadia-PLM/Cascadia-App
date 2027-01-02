@@ -40,7 +40,7 @@ const messages = {
     keysDescription:
       '密钥内容仅在创建时显示一次，之后不再显示——系统只保存哈希，因此丢失的密钥只能轮换，无法找回。',
     searchPlaceholder: '按密钥名称、前缀或所有者搜索',
-    loadingKeys: '正在加载密钥…',
+    loadingKeys: '加载密钥中…',
     connectedAppsTitle: '已连接应用',
     connectedAppsDescription:
       '用户登录过的应用，例如 Claude。每个应用仅通过 MCP 端点，以连接它的用户身份操作。',

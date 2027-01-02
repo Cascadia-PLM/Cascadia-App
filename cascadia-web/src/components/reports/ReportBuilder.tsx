@@ -112,7 +112,7 @@ type BuilderFieldCommonLabelKey =
   | 'itemNumber'
   | 'revision'
   | 'name'
-  | 'state'
+  | 'lifecycleState'
   | 'description'
   | 'type'
   | 'fileName'
@@ -164,7 +164,12 @@ function getAvailableFields(itemType: string): Array<BuilderField> {
       type: 'string',
     },
     { path: 'name', label: 'name', labelIsCommon: true, type: 'string' },
-    { path: 'state', label: 'state', labelIsCommon: true, type: 'string' },
+    {
+      path: 'state',
+      label: 'lifecycleState',
+      labelIsCommon: true,
+      type: 'string',
+    },
     { path: 'createdAt', label: 'fieldCreatedAt', type: 'datetime' },
     { path: 'modifiedAt', label: 'fieldModifiedAt', type: 'datetime' },
   ]

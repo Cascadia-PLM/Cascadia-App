@@ -33,7 +33,7 @@ const messages = {
     noLogsRecorded: 'No logs recorded',
   },
   'zh-CN': {
-    moreCharacters: '… 还有 {{count}} 个字符',
+    moreCharacters: '... 还有 {{count}} 个字符',
     failedToRetry: '重试作业失败',
     cancelConfirm: '确定要取消此作业吗？',
     failedToCancel: '取消作业失败',

@@ -80,8 +80,8 @@ const messages = {
     addTeamMemberDescription:
       '授予用户访问 {{code}} 的权限。其项目角色决定默认的工程变更单和产品权限。',
     user: '用户',
-    selectUserPlaceholder: '选择用户…',
-    searchUsersPlaceholder: '搜索用户…',
+    selectUserPlaceholder: '选择用户...',
+    searchUsersPlaceholder: '搜索用户...',
     noUsersAvailable: '没有可添加的用户。',
     programRole: '项目角色',
     memberUpdated: '成员已更新',

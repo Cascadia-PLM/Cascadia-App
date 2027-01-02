@@ -12,8 +12,8 @@ const messages = {
       'A product page, photo, nameplate, or spec sheet — we’ll fill the empty fields from it',
   },
   'zh-CN': {
-    readingImage: '读取图片并填写详细信息中…',
-    readingLink: '读取链接并填写详细信息中…',
+    readingImage: '读取图片并填写详细信息中...',
+    readingLink: '读取链接并填写详细信息中...',
     dropTitle: '拖入链接或图片以自动填充此表单',
     dropDescription: '产品页面、照片、铭牌或规格表——我们会从中填充空白字段',
   },

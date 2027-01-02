@@ -66,7 +66,7 @@ const messages = {
     model: '模型',
     selectModel: '选择模型',
     refreshModels: '从提供商刷新模型列表',
-    loadingModels: '加载模型中…',
+    loadingModels: '加载模型中...',
     modelsAvailable: '{{source}} 提供 {{count}} 个可用模型。',
     builtInModels: '当前显示内置列表。{{reason}}',
     baseUrl: '基础 URL',

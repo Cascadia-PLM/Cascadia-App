@@ -47,7 +47,7 @@ const messages = {
     approvedSources: '批准的来源',
     approvedSourcesDescription: '批准用于满足此零件的制造商零件（AML）',
     addSource: '添加来源',
-    loading: '加载来源中…',
+    loading: '加载来源中...',
     noApprovedSources: '暂无批准的来源。采购零件应至少列出一个制造商零件。',
     manufacturer: '制造商',
     supplier: '供应商',

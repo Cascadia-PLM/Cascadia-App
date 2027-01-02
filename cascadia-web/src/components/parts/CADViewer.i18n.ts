@@ -10,7 +10,7 @@ const messages = {
     bothFailed: 'Both models failed to load',
   },
   'zh-CN': {
-    loadingSides: '加载 {{sides}} 中…',
+    loadingSides: '加载 {{sides}} 中...',
     sideFailed: '{{side}} 侧加载失败',
     bothFailed: '两个模型均加载失败',
   },

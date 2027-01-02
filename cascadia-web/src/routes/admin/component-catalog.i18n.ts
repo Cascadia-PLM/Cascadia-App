@@ -121,7 +121,7 @@ const messages = {
     jsonMustBeArray: 'JSON 必须是条目数组',
     importFailed: '导入失败',
     rowError: '第 {{row}} 行：{{message}}',
-    moreErrors: '…还有 {{count}} 条',
+    moreErrors: '...还有 {{count}} 条',
     importSummary: '已导入 {{rows}} 条，涉及 {{files}} {{fileLabel}}。',
     rowsFailed: '{{count}} 行失败。',
     filesFailed_one: '{{count}} 个文件处理失败。',

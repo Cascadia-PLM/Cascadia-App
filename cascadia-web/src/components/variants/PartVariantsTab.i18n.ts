@@ -34,7 +34,7 @@ const messages = {
   },
   'zh-CN': {
     saveFailed: '保存变体数据失败',
-    saving: '保存中…',
+    saving: '保存中...',
     saveVariantData: '保存变体数据',
     productFamily: '产品族',
     productFamilyDescription:
@@ -57,7 +57,7 @@ const messages = {
     warningCount_one: '{{count}} 个警告',
     warningCount_other: '{{count}} 个警告',
     clean: '无问题',
-    checking: '检查中…',
+    checking: '检查中...',
     nothingToReport: '没有需要报告的问题。',
   },
 } as const

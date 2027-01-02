@@ -21,8 +21,8 @@ const messages = {
   },
   'zh-CN': {
     title: '活动',
-    description: '{{name}}（{{prefix}}…）— 按时间从新到旧。',
-    loading: '加载活动中…',
+    description: '{{name}}（{{prefix}}...）— 按时间从新到旧。',
+    loading: '加载活动中...',
     samplingNote:
       '成功请求每分钟最多采样一次，因此这是使用时间线而非完整的请求日志。每次拒绝都会被记录。',
     noActivity: '此密钥尚未记录任何活动。',

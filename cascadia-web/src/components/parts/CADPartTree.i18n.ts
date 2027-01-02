@@ -32,7 +32,7 @@ const messages = {
     selectable_other: '{{count}} 个可选零件',
     noStructure: '此模型中没有零件结构',
     closePartTree: '关闭零件树',
-    filterPlaceholder: '按名称、编号或路径筛选…',
+    filterPlaceholder: '按名称、编号或路径筛选...',
     filterParts: '筛选零件',
     matchingRows: '{{count}} 个匹配行',
     noAssemblies: '无装配',

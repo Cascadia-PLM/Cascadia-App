@@ -30,7 +30,7 @@ const messages = {
       '范围更改会在下一次请求时生效。密钥本身不变——请使用“轮换”来替换它。',
     createDescription:
       '密钥以其所有者身份操作。请将其限定为客户端实际需要的最小权限和角色范围。',
-    namePlaceholder: 'CI 流水线、CAD 连接器等…',
+    namePlaceholder: 'CI 流水线、CAD 连接器等...',
     expiresInDays: '过期时间（天）',
     policyDefault: '策略默认值',
     policyDefaultValue: '策略默认值：{{days}}',

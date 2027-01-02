@@ -137,7 +137,7 @@ const messages = {
     skipStep: '跳过此步骤',
     skipWizard: '跳过向导',
     finish: '完成设置',
-    saving: '保存中…',
+    saving: '保存中...',
     saved: '已保存',
     saveAndContinue: '保存并继续',
     continue: '继续',

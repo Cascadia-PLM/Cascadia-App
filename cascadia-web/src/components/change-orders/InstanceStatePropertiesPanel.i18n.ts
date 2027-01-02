@@ -46,7 +46,7 @@ const messages = {
     finalState: '终态',
     completesWorkflow: '（完成工作流）',
     onCompletion: '完成时',
-    chooseReleaseOrCancel: '选择发布或取消…',
+    chooseReleaseOrCancel: '选择发布或取消...',
     releaseOption: '发布——合并分支并分配修订',
     cancelOption: '取消——归档分支但不合并',
     finalKindRequired:

@@ -52,8 +52,8 @@ const messages = {
     creatingItems: '创建 {{count}} 个{{itemType}} 中',
     creatingItemsWithBom:
       '创建 {{count}} 个{{itemType}} 及 {{bom}} 条物料清单关系中',
-    queuedWaiting: '已排队，等待开始…',
-    sendingSheet: '发送表格中…',
+    queuedWaiting: '已排队，等待开始...',
+    sendingSheet: '发送表格中...',
     workerWaitHint:
       '仍在等待任务 worker 开始此导入。如果它没有很快开始，请管理员检查任务 worker 是否在运行。',
     importRunsServer: '导入在服务器上运行；即使你关闭此窗口，它也会继续。',

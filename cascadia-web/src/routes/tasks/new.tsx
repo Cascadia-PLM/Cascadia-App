@@ -3,6 +3,8 @@
 
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { taskNewRoute_i18n_namespace } from './new.i18n'
 import type { Task } from '@cascadia/commons/items/types/task'
 import { TaskDetail } from '@/components/tasks/TaskDetail'
 import { useErrorHandler } from '@/hooks/useErrorHandler'
@@ -13,6 +15,7 @@ export const Route = createFileRoute('/tasks/new')({
 })
 
 function NewTaskPage() {
+  const { t } = useTranslation(taskNewRoute_i18n_namespace)
   const navigate = useNavigate()
   const { handleError, showSuccess } = useErrorHandler()
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -27,12 +30,12 @@ function NewTaskPage() {
       })
 
       showSuccess(
-        'Task created',
-        `${task.itemNumber} has been created successfully`,
+        t('createdTitle'),
+        t('createdDescription', { itemNumber: task.itemNumber }),
       )
       navigate({ to: '/tasks/$id', params: { id: result.data.item.id! } })
     } catch (error) {
-      handleError(error, { title: 'Failed to create task' })
+      handleError(error, { title: t('createFailed') })
       throw error
     } finally {
       setIsSubmitting(false)

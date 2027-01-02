@@ -6,8 +6,8 @@
  * program that still holds some can be deleted by an administrator only, and
  * leaves them in no program, where every user can open them.
  */
-import { i18n } from '@/i18n'
 import { deleteProgramWarning_i18n_namespace } from './delete-program-warning.i18n'
+import { i18n } from '@/i18n'
 
 export function deleteProgramWarning(code: string): string {
   const t = i18n.getFixedT(null, deleteProgramWarning_i18n_namespace)

@@ -2,9 +2,9 @@
 // Copyright (c) 2026 Cascadia PLM LLC
 
 import { Lock } from 'lucide-react'
-import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { restrictedStructureNotice_i18n_namespace } from './RestrictedStructureNotice.i18n'
+import type { ReactNode } from 'react'
 import { cn } from '@/utils'
 
 /**

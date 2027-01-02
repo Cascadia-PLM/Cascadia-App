@@ -7,9 +7,9 @@ import { useState } from 'react'
 import { ArrowLeft, FileBox, GitBranch, GitMerge, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { z } from 'zod'
+import { workspaceDetail_i18n_namespace } from './$id.i18n'
 import { DetailHeader, PageContainer } from '@/components/layout'
 import { common_i18n_namespace } from '@/i18n/common.i18n'
-import { workspaceDetail_i18n_namespace } from './$id.i18n'
 import {
   Badge,
   Button,

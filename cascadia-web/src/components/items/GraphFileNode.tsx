@@ -144,7 +144,7 @@ export const GraphFileNode = memo(({ data }: GraphFileNodeProps) => {
         )}
         {isPrimaryModel && (
           <span className="text-xs px-2 py-0.5 rounded bg-success-soft text-success-fg">
-            {tc('primary')}
+            {tc('primaryFile')}
           </span>
         )}
       </div>

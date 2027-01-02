@@ -142,7 +142,7 @@ export function FileTable({
         </Badge>
         {isPrimary && (
           <Badge variant="success" className="text-xs">
-            {tc('primary')}
+            {tc('primaryFile')}
           </Badge>
         )}
       </div>

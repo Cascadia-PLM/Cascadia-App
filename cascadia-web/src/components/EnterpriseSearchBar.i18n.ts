@@ -12,7 +12,7 @@ const messages = {
   },
   'zh-CN': {
     placeholder: '搜索对象...{{shortcut}}',
-    noResults: '未找到“{{query}}”的条目',
+    noResults: '未找到与“{{query}}”匹配的对象',
     design: '设计空间：',
     viewAll: '查看“{{query}}”的全部结果',
   },

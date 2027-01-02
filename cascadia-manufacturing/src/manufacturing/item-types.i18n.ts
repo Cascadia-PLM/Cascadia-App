@@ -16,9 +16,13 @@ const names = {
   } as const,
   'zh-CN': {
     WorkInstruction: '作业指导书',
+    WorkInstruction_plural: '作业指导书',
     Tool: '工装工具',
+    Tool_plural: '工装工具',
     PhysicalPart: '实物零件',
+    PhysicalPart_plural: '实物零件',
     WorkOrder: '工单',
+    WorkOrder_plural: '工单',
   } as const,
 } as const
 

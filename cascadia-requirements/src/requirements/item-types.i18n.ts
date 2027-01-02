@@ -14,8 +14,11 @@ const names = {
   } as const,
   'zh-CN': {
     Requirement: '需求',
+    Requirement_plural: '需求',
     TestPlan: '测试计划',
+    TestPlan_plural: '测试计划',
     TestCase: '测试用例',
+    TestCase_plural: '测试用例',
   } as const,
 } as const
 

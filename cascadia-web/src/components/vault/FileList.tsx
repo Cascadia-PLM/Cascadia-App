@@ -385,7 +385,7 @@ export function FileList({
     // marks the file the GLB was made from.
     const primary = primaryIds.has(file.id) ? (
       <Badge variant="success" className="text-xs">
-        {tc('primary')}
+        {tc('primaryFile')}
       </Badge>
     ) : null
 

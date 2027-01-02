@@ -10,8 +10,8 @@ const messages = {
     noResults: 'No results found',
   },
   'zh-CN': {
-    showAllItems: '显示全部 {{count}} 个条目',
-    showAllLibraries: '显示全部 {{count}} 个资料库',
+    showAllItems: '显示全部 {{count}} 个对象',
+    showAllLibraries: '显示全部 {{count}} 个设计库',
     noResults: '未找到结果',
   },
 } as const

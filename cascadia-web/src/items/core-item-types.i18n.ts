@@ -20,10 +20,15 @@ const names = {
   } as const,
   'zh-CN': {
     Part: '零件',
+    Part_plural: '零件',
     Document: '文档',
+    Document_plural: '文档',
     Task: '任务',
+    Task_plural: '任务',
     ChangeOrder: '工程变更单',
+    ChangeOrder_plural: '工程变更单',
     Issue: '问题',
+    Issue_plural: '问题',
     Software: '软件',
   } as const,
 } as const
@@ -44,9 +49,9 @@ const descriptions = {
     Part: '产品结构中的物理或逻辑组件',
     Document: '受版本控制的工程文档容器',
     Task: '跟踪至完成的工作任务',
-    ChangeOrder: '控制已发布对象变更的工程变更',
-    Issue: '跟踪至解决的问题或缺陷',
-    Software: '具有受管源码的固件或软件配置项',
+    ChangeOrder: '用于控制已发布对象变更的工程变更单',
+    Issue: '跟踪至关闭的问题或缺陷',
+    Software: '源码受版本管理的固件或软件配置项',
   } as const,
 } as const
 

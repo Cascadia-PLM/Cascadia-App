@@ -56,7 +56,7 @@ const messages = {
     failedRemoveAffected: '移除受影响对象失败',
     failedSetInitialRevision: '设置初始修订失败',
     restrictedNotice:
-      '此工程变更单影响你所在项目之外的设计空间。这些条目不会显示，也无法在此提交或发布。请联系管理员获取此工程变更单涉及的其他项目的访问权限。',
+      '此工程变更单影响你所在项目之外的设计空间。这些对象不会显示，也无法在此提交或发布。请联系管理员获取此工程变更单涉及的其他项目的访问权限。',
     importedBaselineRevisions: '导入的基线修订',
     importedBaselineHelp:
       '在表格视图中，管理员可以为每个对象的首次发布输入现有正式修订。留空以使用生命周期默认值。工程变更单离开初始状态后，这些值将锁定。',
@@ -68,7 +68,7 @@ const messages = {
     summaryCounts: '{{designs}}，{{items}}',
     addDesign: '添加设计空间',
     noDesignsAffected: '此工程变更单尚未影响任何设计空间。',
-    loadingStructureGraph: '正在加载结构图谱...',
+    loadingStructureGraph: '加载结构图谱中...',
     noDesignsAdded: '尚未向此工程变更单添加设计空间',
     addDesignHint: '添加设计空间以查看物料清单结构图谱',
     affectedItemsGraph: '受影响对象图谱',

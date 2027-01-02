@@ -12,7 +12,9 @@ const names = {
   } as const,
   'zh-CN': {
     SystemElement: '系统元素',
+    SystemElement_plural: '系统元素',
     Interface: '接口',
+    Interface_plural: '接口',
   } as const,
 } as const
 

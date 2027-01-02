@@ -21,3 +21,4 @@
 | Driver / Driving lifecycle | A lifecycle definition used as a change-order workflow; it drives Driven lifecycles and controls their items' state changes.                                 | 驱动工作流     |
 | Execution / Make           | A named, complete set of option selections stored on one Part revision, identified by an MK code (e.g. MK1). Not a revision.                                 | 配置组合       |
 | Digital Thread             | The cross-domain traceability graph around an item: requirements, validation, engineering (EBOM), manufacturing (MBOM) and physical, with its relationships. | 数字主线       |
+| Physical (thread domain)   | The physical / as-built lane of the digital thread: physical parts, work orders and what was actually produced.                                              | 实物对象       |

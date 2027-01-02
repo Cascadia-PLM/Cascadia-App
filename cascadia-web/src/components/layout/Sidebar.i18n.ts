@@ -34,7 +34,7 @@ const messages = {
   },
   'zh-CN': {
     navigation: '导航',
-    pinMenu: '固定菜单',
+    pinMenu: '固定菜单并保持展开',
     pinMenuAria: '固定菜单',
     unpinMenu: '取消固定',
     collapseMenu: '收起菜单',
@@ -55,9 +55,9 @@ const messages = {
     rolesPermissions: '角色与权限',
     itemTypes: '对象类型',
     apiKeys: 'API 密钥',
-    jobs: '后台任务',
+    jobs: '后台作业',
     domainEvents: '领域事件',
-    webhooks: 'Webhooks',
+    webhooks: 'Webhook',
     aiAssistant: 'AI 助手',
   },
 } as const
